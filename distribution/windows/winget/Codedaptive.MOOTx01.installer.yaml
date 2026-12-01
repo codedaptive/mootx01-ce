@@ -26,7 +26,7 @@
 #   loudly at winget validation rather than shipping a wrong hash.
 
 PackageIdentifier: Codedaptive.MOOTx01
-PackageVersion: 1.1.6
+PackageVersion: 1.1.7
 
 InstallerType: inno
 Scope: user
@@ -46,11 +46,11 @@ AppsAndFeaturesEntries:
 
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/codedaptive/mootx01-ce/releases/download/v1.1.6/mootx01-1.1.6-windows-x86_64-setup.exe
-    InstallerSha256: E06BAF7975EFB178ED318C05424D91A203E6D8DEB8A6922C646C0C7B27537487
+    InstallerUrl: https://github.com/codedaptive/mootx01-ce/releases/download/v1.1.7/mootx01-1.1.7-windows-x86_64-setup.exe
+    InstallerSha256: AD38964757A37DC57FD4EFC96C30A5AEC739E05D8BD6E9F38DC26DF308591C96
   - Architecture: arm64
-    InstallerUrl: https://github.com/codedaptive/mootx01-ce/releases/download/v1.1.6/mootx01-1.1.6-windows-arm64-setup.exe
-    InstallerSha256: FF23F75A711313013AB8398E262E1729DEE4E2EC8DA9F250D81136F8A4BD059B
+    InstallerUrl: https://github.com/codedaptive/mootx01-ce/releases/download/v1.1.7/mootx01-1.1.7-windows-arm64-setup.exe
+    InstallerSha256: 3E339FE2C6D00E8BFE2EF1A831AFC05241304E03FA7CF0930321070C10749272
 
 ManifestType: installer
 ManifestVersion: 1.12.0
