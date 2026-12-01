@@ -1849,7 +1849,7 @@ dependencies = [
 
 [[package]]
 name = "mootx01-cli"
-version = "1.1.6"
+version = "1.1.7"
 dependencies = [
  "aria-mcp",
  "context-distill-lib",

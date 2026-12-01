@@ -5,6 +5,20 @@ All notable code changes to MOOTx01 are recorded here. Versions follow
 line in development use an explicit SemVer qualifier, `1.1.0-beta-YY` or
 `1.1.0-rcN`.
 
+## 1.1.7 — 2026-11-30
+
+**Security: the macOS installer no longer changes file ownership as root in
+your home folder.** Earlier `.pkg` installers ran `chown -R` as root on
+`~/.mootx01`, and `chown -h` on `~/.local` and `~/.local/bin`, after placing the
+files. `chown` follows hard links, so a local user who could write in the
+installing user's home could hard-link a root-owned file there before an
+administrator ran the installer and get that file handed to them. The installer
+now copies the files and creates the PATH links as the installing user, through
+`sudo -u`, and runs no `chown` in the home folder. If a leftover directory
+owned by another user blocks the copy, the installer says so on stderr and names
+the one directory to re-own. Only the macOS `.pkg` changed; the archives,
+`install.sh` and the Windows installer are the same as in 1.1.6.
+
 ## 1.1.6 — 2026-11-25
 
 **Subject backfill no longer re-asks the same drawers for ever.** The on-device

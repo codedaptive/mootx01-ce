@@ -8,20 +8,32 @@
 # the staging directory. This script validates the staging area before
 # trusting any content: it rejects symlinks, non-root ownership, and
 # group/other-writable permissions. Only after those checks pass does
-# it copy, symlink, chown, and launch the staged binaries.
+# it copy the staged binaries.
 #
 # This script:
-#   1. Validates the staging directory (ownership, not-a-symlink, permissions, realpath).
-#   2. Validates each staged file (not-a-symlink) before ditto.
-#   3. Moves the staged files to ~/.mootx01/ in the installing user's home.
-#   4. Creates ~/.local/bin symlinks (same layout as install.sh).
-#   5. Launches the setup assistant for interactive client wiring.
+#   1. Finds the installing user (the owner of $HOME, or of /dev/console when
+#      that is unknown); with none, or root, it writes nothing into $HOME.
+#   2. Validates the staging directory (ownership, not-a-symlink, permissions, realpath).
+#   3. As the installing user, copies bin/ and the setup app to ~/.mootx01/,
+#      refusing a symlinked staged source or destination; then, unless place_payload
+#      returns 1 (a refused install directory, a failed mkdir or a failed
+#      copy), root removes the staging directory. With no installing user,
+#      nothing is placed and the staging directory is kept.
+#   4. As the installing user, creates the ~/.local/bin symlinks (same layout
+#      as install.sh), with a notice on stderr when they did not take.
+#   5. Reloads the user's resident services and launches the setup assistant.
+#
+# Root writes nothing into $HOME and runs no chown there: every write there runs
+# as the installing user (see "No root writes under $HOME" below).
+#
+# It stays one file: Installer runs it as root, and it sources nothing, so no
+# helper file in the scripts folder has to be trusted.
 #
 # IMPORTANT: this script must NEVER return non-zero. A postinstall
 # failure causes the macOS Installer to roll back ALL file placement,
 # which is worse than any individual step failing here. Every command
-# is guarded; exit 0 is unconditional. Validation failures abort the
-# file-placement block but do not prevent the exit 0.
+# is guarded; exit 0 is unconditional. Validation failures skip file
+# placement but do not prevent the exit 0.
 
 # The staging area that pkgbuild placed the payload into.
 # /Library/Application Support is owned by root:wheel (mode 755),
@@ -33,21 +45,16 @@ LOCAL_BIN="$HOME/.local/bin"
 
 # ── Path safety: never operate THROUGH a symlink ─────────────────────────────
 #
-# This script runs as ROOT and every destination path is derived from $HOME. If
-# a destination is a symlink, each root operation is redirected to wherever that
-# link points:
-#
-#   * `mkdir -p`, `ditto` and `ln -sf` become root-privileged WRITES to the link
-#     target — the stronger primitive, and why this is checked before file
-#     placement and not only before the chown.
-#   * `chown` without -h re-owns the link TARGET, handing an attacker-chosen
-#     root-owned path to REAL_USER.
-#
-# A local user who can prepare their home before an admin-authorized install
-# pre-creates ~/.local, ~/.local/bin or ~/.mootx01 as a symlink to a root-owned
-# path and gets it written to and re-owned. Reported against 508ac60f5, which
-# added the ~/.local chown without this guard: the staged SOURCES were already
-# symlink-checked, the DESTINATIONS were not.
+# Every destination path is derived from $HOME. The writes into it (mkdir -p,
+# ditto, ln) run as the installing user through `sudo -u`, so a destination a
+# process running as that user swaps for a symlink, even after the check below,
+# only redirects the user's own rights: it can reach nothing that user could not
+# already write. Root writes nothing on these paths; it only reads them. The
+# checks still refuse a symlink or non-directory at ~/.mootx01, its bin/,
+# bin/share and Mootx01Setup.app, and at
+# ~/.local and ~/.local/bin, so an ordinary install never writes through a link. The PATH link names are
+# replaced with `ln -sfh`, which does not follow a link name that points to a
+# directory. The staged sources are symlink-checked in place_payload.
 path_is_safe() {
     # Safe means: does not exist yet, or exists as a REAL directory. A symlink
     # is refused even when it currently points somewhere harmless — the target
@@ -61,9 +68,158 @@ path_is_safe() {
     return 0
 }
 
+# place_payload <staging> <install_dir> <user>: copies the staged bin/ and the
+# setup app into
+# <install_dir>, writing as <user>. A refused or failed bin does not stop the
+# app, nor the reverse. Returns 1, writing nothing, when <user> is empty or root
+# or <install_dir> itself is refused; returns 1 with a notice on stderr when
+# <install_dir> cannot be created (its parent is not writable by <user>; the
+# notice names the parent and the non-recursive `sudo chown -h` that re-owns it)
+# or either copy fails (a leftover owned by another user, which root does not
+# re-own; the notice names the copy target, or its parent when the target could
+# not be created, and the `sudo chown -h` that re-owns that one directory, which
+# does not clear a leftover inside it). A
+# refused (symlinked) source or destination alone still returns 0.
+place_payload() {
+    local staging="$1" install_dir="$2" user="$3"
+    local bin_src="$staging/bin" app_src="$staging/Mootx01Setup.app"
+    local bin_dst="$install_dir/bin" app_dst="$install_dir/Mootx01Setup.app"
+    local failed=0
+    if [ -z "$user" ] || [ "$user" = "root" ]; then
+        echo "postinstall: no installing user (empty or root) — skipping file placement" >&2
+        return 1
+    fi
+    if ! path_is_safe "$install_dir"; then
+        echo "postinstall: SECURITY: $install_dir is a symlink or not a directory — skipping file placement" >&2
+        return 1
+    fi
+    # As the user, not root: a path swapped after the checks then gains no rights.
+    if ! sudo -u "$user" mkdir -p "$install_dir" 2>/dev/null; then
+        local parent
+        parent="$(dirname "$install_dir")"
+        echo "postinstall: could not create $install_dir as $user (is $parent writable by $user?) — run \`sudo chown -h $user $parent\`, then install again" >&2
+        return 1
+    fi
+
+    if [ -L "$bin_src" ]; then
+        echo "postinstall: SECURITY: staged bin/ is a symlink — skipping bin placement" >&2
+    elif [ -d "$bin_src" ]; then
+        if path_is_safe "$bin_dst" && path_is_safe "$bin_dst/share"; then
+            # ditto for a reliable recursive merge (handles .app bundles, xattrs).
+            place_copy "$bin_src" "$bin_dst" "$user" || failed=1
+        else
+            echo "postinstall: SECURITY: $bin_dst or $bin_dst/share is a symlink or not a directory — skipping bin placement" >&2
+        fi
+    fi
+
+    if [ -L "$app_src" ]; then
+        echo "postinstall: SECURITY: staged Mootx01Setup.app is a symlink — skipping app placement" >&2
+    elif [ -d "$app_src" ]; then
+        if path_is_safe "$app_dst"; then
+            place_copy "$app_src" "$app_dst" "$user" || failed=1
+        else
+            echo "postinstall: SECURITY: $app_dst is a symlink or not a directory — skipping app placement" >&2
+        fi
+    fi
+    return "$failed"
+}
+
+# place_copy <src> <dst> <user>: ditto <src> onto <dst> as <user>; returns 1
+# with a notice on stderr when the copy fails. The notice names the directory to
+# re-own with `sudo chown -h`: <dst> when it exists, else its parent (which then
+# did not let <user> create <dst>). Re-owning that one directory does not clear
+# a leftover inside it.
+place_copy() {
+    local src="$1" dst="$2" user="$3"
+    local parent
+    if sudo -u "$user" ditto "$src" "$dst" 2>/dev/null; then
+        return 0
+    fi
+    if [ -e "$dst" ]; then
+        echo "postinstall: could not place $dst as $user (owned by another user?) — run \`sudo chown -h $user $dst\`, then install again" >&2
+    else
+        parent="$(dirname "$dst")"
+        echo "postinstall: could not place $dst as $user (is $parent writable by $user?) — run \`sudo chown -h $user $parent\`, then install again" >&2
+    fi
+    return 1
+}
+
+# place_path_links <install_dir> <local_bin> <user>: links mootx01 and moot-mgr
+# into <local_bin> (same layout as install.sh), writing as <user>. Returns 1,
+# writing nothing, when <user> is empty or root or <local_bin> or its parent is
+# refused; returns 1 with a notice on stderr when either link does not point to
+# <install_dir>/bin/mootx01 or <install_dir>/bin/moot-mgr afterwards. The notice
+# names the path to re-own (root does not re-own it): the parent of <local_bin>
+# when <local_bin> could not be created, else <local_bin> itself.
+place_path_links() {
+    local install_dir="$1" local_bin="$2" user="$3"
+    local parent
+    if [ -z "$user" ] || [ "$user" = "root" ]; then
+        echo "postinstall: no installing user (empty or root) — skipping PATH symlinks" >&2
+        return 1
+    fi
+    parent="$(dirname "$local_bin")"
+    if ! path_is_safe "$parent" || ! path_is_safe "$local_bin"; then
+        echo "postinstall: SECURITY: $parent or $local_bin is a symlink or not a directory — skipping PATH symlinks" >&2
+        return 1
+    fi
+    # As the user, not root; -h replaces a link name that points to a directory
+    # instead of creating the new link inside that directory.
+    sudo -u "$user" mkdir -p "$local_bin" 2>/dev/null
+    sudo -u "$user" ln -sfh "$install_dir/bin/mootx01"  "$local_bin/mootx01"  2>/dev/null
+    sudo -u "$user" ln -sfh "$install_dir/bin/moot-mgr" "$local_bin/moot-mgr" 2>/dev/null
+    if [ "$(readlink "$local_bin/mootx01")" != "$install_dir/bin/mootx01" ] ||
+       [ "$(readlink "$local_bin/moot-mgr")" != "$install_dir/bin/moot-mgr" ]; then
+        if [ ! -d "$local_bin" ]; then
+            echo "postinstall: could not create the PATH links in $local_bin (is $parent owned by another user?) — run \`sudo chown -h $user $parent\`, then \`mootx01 install\`" >&2
+        else
+            echo "postinstall: could not create the PATH links in $local_bin (is it owned by another user?) — run \`sudo chown -h $user $local_bin\`, then \`mootx01 install\`" >&2
+        fi
+        return 1
+    fi
+    return 0
+}
+
+# Sourced (a test harness does this): define the functions above and run nothing.
+if [ "${BASH_SOURCE[0]}" != "$0" ]; then return 0; fi
+
+# ── Installing user ───────────────────────────────────────────────────────────
+# pkgbuild runs postinstall as root, but everything placed in $HOME belongs to
+# the user who owns it, and the writes run as that user.
+#
+# The user is derived from $HOME — the SAME value that decides where to write.
+# Everything below installs into "$HOME/.mootx01" and "$HOME/.local/bin", so the
+# user who owns $HOME is by definition the user who must own things inside it.
+# One source of truth, so the two cannot disagree.
+#
+# Not a /dev/console -> $SUDO_USER -> $USER chain: that is a SECOND,
+# independent source of truth for the same fact, any divergence from $HOME
+# produces mis-owned files, and it diverges in three real situations:
+#
+#   * Fast User Switching — two users logged in at once, and /dev/console does
+#     not reliably follow the active session.
+#   * Headless installs (installer -pkg, MDM) — nobody at the console, so it
+#     falls through to $SUDO_USER, then $USER, which is empty or root in a
+#     headless run; the != root guard below then skips placement.
+#   * `su` into another account — $USER and the real home disagree.
+#
+# $HOME's owner is also strictly less attacker-influenceable than $USER (the
+# usual argument for reading /dev/console instead): if $HOME
+# were attacker-controlled the script is already writing into an attacker-chosen
+# directory, and the owner is the least of the problems.
+#
+# /dev/console is a fallback ONLY when $HOME's owner cannot be determined at all.
+# Deliberately NOT when the answer is "root": a root-owned $HOME means a genuine
+# root install, and the != root guard below then skips every write into $HOME.
+# Falling back on root would write as whoever happens to hold the console.
+REAL_USER="$(stat -f '%Su' "$HOME" 2>/dev/null)"
+if [ -z "$REAL_USER" ]; then
+    REAL_USER="$(stat -f '%Su' /dev/console 2>/dev/null)"
+fi
+
 # ── Staging directory validation ─────────────────────────────────────────────
-# All checks run before ANY content is trusted. Any failure aborts the
-# file-placement block and skips ditto/chown/launch. exit 0 is still
+# All checks run before ANY content is trusted. Any failure skips file
+# placement and the removal of the staging area. exit 0 is still
 # unconditional (see IMPORTANT note above).
 
 STAGING_OK=0  # 0 = checks passed, 1 = failed
@@ -126,112 +282,39 @@ else
     STAGING_OK=1
 fi
 
-# ── File placement (only if all staging checks passed) ───────────────────────
-
-INSTALL_DIR_OK=1
-if ! path_is_safe "$INSTALL_DIR"; then
-    echo "postinstall: SECURITY: $INSTALL_DIR is a symlink or not a directory — skipping file placement" >&2
-    INSTALL_DIR_OK=0
-    STAGING_OK=1
-fi
-
-if [ "$STAGING_OK" -eq 0 ]; then
-    mkdir -p "$INSTALL_DIR" 2>/dev/null
-
-    # Validate each source before ditto: must not be a symlink.
-    # If either source is a symlink, skip placement for that item.
-    BIN_SRC="$STAGING/bin"
-    APP_SRC="$STAGING/Mootx01Setup.app"
-
-    if [ -L "$BIN_SRC" ]; then
-        echo "postinstall: SECURITY: staged bin/ is a symlink — skipping bin placement" >&2
-    elif [ -d "$BIN_SRC" ]; then
-        # Use ditto for reliable recursive merge (handles .app bundles, xattrs).
-        ditto "$BIN_SRC" "$INSTALL_DIR/bin" 2>/dev/null
-    fi
-
-    if [ -L "$APP_SRC" ]; then
-        echo "postinstall: SECURITY: staged Mootx01Setup.app is a symlink — skipping app placement" >&2
-    elif [ -d "$APP_SRC" ]; then
-        ditto "$APP_SRC" "$INSTALL_DIR/Mootx01Setup.app" 2>/dev/null
-    fi
-
-    # Clean up the staging area now that content has been copied out.
-    rm -rf "$STAGING" 2>/dev/null
-fi
-
-# ── Symlinks onto PATH ────────────────────────────────────────────────────────
-LOCAL_BIN_OK=0
-if path_is_safe "$HOME/.local" && path_is_safe "$LOCAL_BIN"; then
-    LOCAL_BIN_OK=1
-    mkdir -p "$LOCAL_BIN" 2>/dev/null
-    ln -sf "$INSTALL_DIR/bin/mootx01"  "$LOCAL_BIN/mootx01"  2>/dev/null
-    ln -sf "$INSTALL_DIR/bin/moot-mgr" "$LOCAL_BIN/moot-mgr" 2>/dev/null
-else
-    echo "postinstall: SECURITY: ~/.local or ~/.local/bin is a symlink or not a directory — skipping PATH symlinks" >&2
-fi
-
-# ── Fix ownership ─────────────────────────────────────────────────────────────
-# pkgbuild runs postinstall as root, but these are user-owned files.
-#
-# The owner is derived from $HOME — the SAME value that decided where to write.
-# Everything above installs into "$HOME/.mootx01" and "$HOME/.local/bin", so the
-# user who owns $HOME is by definition the user who must own things inside it.
-# One source of truth, so the two cannot disagree.
-#
-# This replaced a /dev/console -> $SUDO_USER -> $USER chain (2026-08-05), which
-# was a SECOND, independent source of truth for the same fact. Any divergence
-# from $HOME produced mis-owned files, and it diverged in three real situations:
-#
-#   * Fast User Switching — two users logged in at once, and /dev/console does
-#     not reliably follow the active session.
-#   * Headless installs (installer -pkg, MDM) — nobody at the console, so it
-#     fell through to $SUDO_USER/$USER, which under sudo is root; the != root
-#     guard below then skipped the chown entirely and left everything root-owned.
-#   * `su` into another account — $USER and the real home disagree.
-#
-# $HOME's owner is also strictly less attacker-influenceable than $USER, which
-# was the stated reason for reading /dev/console in the first place: if $HOME
-# were attacker-controlled the script is already writing into an attacker-chosen
-# directory, and the chown target is the least of the problems.
-#
-# /dev/console is a fallback ONLY when $HOME's owner cannot be determined at all.
-# Deliberately NOT when the answer is "root": a root-owned $HOME means a genuine
-# root install, root is the correct owner, and the != root guard below then
-# correctly leaves ownership alone. Falling back on root would chown root's own
-# files to whoever happens to hold the console.
-REAL_USER="$(stat -f '%Su' "$HOME" 2>/dev/null)"
-if [ -z "$REAL_USER" ]; then
-    REAL_USER="$(stat -f '%Su' /dev/console 2>/dev/null)"
-fi
+# ── Fail closed without an installing user ───────────────────────────────────
+# The home writes run as REAL_USER; with no such user (empty, or root) nothing
+# is written into $HOME.
+USER_OK=0  # 1 = REAL_USER is a non-root user
 if [ -n "$REAL_USER" ] && [ "$REAL_USER" != "root" ]; then
-    if [ "$INSTALL_DIR_OK" -eq 1 ]; then
-        chown -R "$REAL_USER" "$INSTALL_DIR" 2>/dev/null
+    USER_OK=1
+else
+    echo "postinstall: no installing user (REAL_USER empty or root) — skipping file placement and PATH links" >&2
+fi
+
+# ── No root writes under $HOME ───────────────────────────────────────────────
+# Root runs no chown under $HOME. chown re-owns the inode, and it follows a
+# hard link whatever -h does (-h stops only symlinks); a user can hard-link a
+# root-owned file on the same volume into their home, so any root chown there
+# could hand that file to the user. A leftover in ~/.mootx01 or ~/.local owned
+# by another user is reported on stderr when it makes a write in
+# place_payload or place_path_links fail, and is not repaired here. The notice
+# suggests a non-recursive `sudo chown -h` on the one directory it names: a
+# recursive chown -R, run by the user under sudo, would follow such a hard link
+# the same way.
+
+# ── File placement and PATH links ────────────────────────────────────────────
+if [ "$STAGING_OK" -eq 0 ] && [ "$USER_OK" -eq 1 ]; then
+    # Root removes the root-owned staging area once place_payload has run on
+    # it. When place_payload returns 1 (a refused ~/.mootx01, a failed mkdir,
+    # or a failed ditto) the staging is kept; a refused bin or app alone still
+    # removes it.
+    if place_payload "$STAGING" "$INSTALL_DIR" "$REAL_USER"; then
+        rm -rf "$STAGING" 2>/dev/null
     fi
-    # The PATH directory and its parent, NOT just the symlinks inside it.
-    # `mkdir -p "$LOCAL_BIN"` above runs as root, so any component it had to
-    # create — commonly both ~/.local and ~/.local/bin on a fresh Mac — is left
-    # root-owned. Chowning only the symlinks (as this did until 2026-08-05) still
-    # leaves the user unable to REPLACE them, because unlink needs write on the
-    # containing directory. `mootx01 install` then dies with
-    # NSCocoaErrorDomain 513 / EPERM 13 "couldn't be removed because you don't
-    # have permission", and the follow-up setup never runs: no server, no
-    # database. Reported from a clean 1.0.38 install on 2026-08-05.
-    #
-    # Deliberately NOT recursive: ~/.local is shared with pipx, cargo, codegraph
-    # and others, and re-owning their files would be a far worse bug than the one
-    # being fixed. Only the two directories themselves.
-    #
-    # -h on all four, and only when the destinations passed path_is_safe above.
-    # -h is what makes this safe against a swap in the window between that check
-    # and this line: on a real directory it is an ordinary chown, and if the path
-    # has since become a symlink it re-owns the LINK rather than following it to
-    # a root-owned target. The check alone is a TOCTOU race; -h closes it.
-    if [ "$LOCAL_BIN_OK" -eq 1 ]; then
-        chown -h "$REAL_USER" "$HOME/.local" "$LOCAL_BIN" 2>/dev/null
-        chown -h "$REAL_USER" "$LOCAL_BIN/mootx01" 2>/dev/null
-        chown -h "$REAL_USER" "$LOCAL_BIN/moot-mgr" 2>/dev/null
-    fi
+fi
+if [ "$USER_OK" -eq 1 ]; then
+    place_path_links "$INSTALL_DIR" "$LOCAL_BIN" "$REAL_USER"
 fi
 
 # ── Restart resident services (upgrade path) ─────────────────────────────────
