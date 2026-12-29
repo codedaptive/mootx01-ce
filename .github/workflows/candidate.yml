@@ -60,31 +60,43 @@ jobs:
         with:
           toolchain: stable
           targets: ${{ matrix.target }}
-      - name: Build native Rust products from the workspace
-        if: runner.os != 'macOS'
-        shell: bash
+      - name: Build native Linux products from the workspace
+        if: runner.os == 'Linux'
         env:
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
           cargo build --locked --release --target "$TARGET" -p mootx01-cli -p moot-mgr --bins
           mkdir staging
-          ext=
-          if [[ "$RUNNER_OS" == Windows ]]; then ext=.exe; fi
-          for product in mootx01 mootai moot-mgr; do
-            cp "target/$TARGET/release/$product$ext" staging/
-          done
+          cp "target/$TARGET/release/"{mootx01,mootai,moot-mgr} staging/
+      # Git Bash shadows Strawberry Perl with an incomplete Perl installation.
+      # Keep the entire Windows build in PowerShell, as in release.yml.
+      - name: Build and archive native Windows products
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          perl -MLocale::Maketext::Simple -MIPC::Cmd -e 1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --locked --release --target $env:TARGET -p mootx01-cli -p moot-mgr --bins
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Path staging | Out-Null
+          foreach ($product in 'mootx01','mootai','moot-mgr') {
+            Copy-Item "target/$env:TARGET/release/$product.exe" staging/
+          }
+          & ./staging/mootx01.exe --version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Compress-Archive -Path staging/*.exe -DestinationPath candidate.zip
       - name: Check CLI and archive sibling binaries
+        if: runner.os != 'Windows'
         shell: bash
         run: |
           set -euo pipefail
           cd staging
           ./mootx01 --version
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            powershell.exe -NoProfile -Command 'Compress-Archive -Path *.exe -DestinationPath ../candidate.zip -ErrorAction Stop'
-          else
-            tar -czf ../candidate.tar.gz .
-          fi
+          tar -czf ../candidate.tar.gz .
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: mootx01-1.2.0-${{ matrix.platform }}-${{ github.sha }}
