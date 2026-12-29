@@ -19,6 +19,7 @@ apps/mootx01/rust/Cargo.toml; every other site must match it.
 """
 from __future__ import annotations
 import json
+import tomllib
 import re
 import sys
 from pathlib import Path
@@ -61,17 +62,7 @@ def fail(errs: list[str]) -> None:
 
 def cargo_package_version() -> str:
     """The [package] version in Cargo.toml — the authoritative product version."""
-    text = read("apps/mootx01/rust/Cargo.toml")
-    in_pkg = False
-    for line in text.splitlines():
-        s = line.strip()
-        if s.startswith("["):
-            in_pkg = s == "[package]"
-        elif in_pkg and s.startswith("version"):
-            m = re.search(r'"([^"]+)"', s)
-            if m:
-                return m.group(1)
-    raise SystemExit("version-verify: could not read [package] version from Cargo.toml")
+    return tomllib.loads(read("apps/mootx01/rust/Cargo.toml"))["package"]["version"]
 
 
 def main() -> None:
@@ -89,10 +80,10 @@ def main() -> None:
         errs.append(f"MootMain.currentVersion {m.group(1) if m else '?'!r} != {expected!r}")
     m_swift_date = re.search(r'releaseDate\s*=\s*"([^"]+)"', mm)
 
-    lock = read("Cargo.lock")
-    m = re.search(r'name\s*=\s*"mootx01-cli"\s*\nversion\s*=\s*"([^"]+)"', lock)
-    if not m or m.group(1) != expected:
-        errs.append(f"Cargo.lock mootx01-cli version {m.group(1) if m else '?'!r} != {expected!r}")
+    lock = tomllib.loads(read("Cargo.lock"))
+    versions = [p["version"] for p in lock["package"] if p["name"] == "mootx01-cli"]
+    if versions != [expected]:
+        errs.append(f"Cargo.lock mootx01-cli versions {versions} != [{expected!r}]")
 
     librs = read("apps/mootx01/rust/src/release_date.rs")
     m_rust_date = re.search(r'RELEASE_DATE:\s*&str\s*=\s*"([^"]+)"', librs)

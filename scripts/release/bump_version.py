@@ -26,6 +26,8 @@ cut a release on its own; verify_version.py is the invariant either way.
 from __future__ import annotations
 import argparse
 import datetime
+import json
+import tomllib
 import re
 import subprocess
 import sys
@@ -77,39 +79,67 @@ def sub_once(rel: str, old: str, new: str, *, required: int = 1) -> int:
     return n
 
 
-def sub_once_re(rel: str, pattern: str, repl, *, required: int = 1) -> int:
-    """Regex-replace in a file; assert an exact occurrence count."""
-    text = rd(rel)
-    n = len(re.findall(pattern, text))
-    if n != required:
-        raise SystemExit(
-            f"bump: {rel}: expected {required} match(es) of {pattern!r}, found {n}"
-        )
-    wr(rel, re.sub(pattern, repl, text))
-    return n
-
-
-def sub_all(rel: str, old: str, new: str) -> int:
-    """Literal-replace every `old`→`new`; return count (must be > 0)."""
-    text = rd(rel)
-    n = text.count(old)
-    if n == 0:
-        raise SystemExit(f"bump: {rel}: no occurrence of {old!r} to replace")
-    wr(rel, text.replace(old, new))
-    return n
-
-
 def current_version() -> str:
-    in_pkg = False
-    for line in rd(CARGO_TOML).splitlines():
-        s = line.strip()
-        if s.startswith("["):
-            in_pkg = s == "[package]"
-        elif in_pkg and s.startswith("version"):
-            m = re.search(r'"([^"]+)"', s)
-            if m:
-                return m.group(1)
-    raise SystemExit("bump: could not read current [package] version")
+    return tomllib.loads(rd(CARGO_TOML))["package"]["version"]
+
+
+def stamp_document(rel: str, old: str, new: str) -> None:
+    """Edit the parsed product field. Preserve comments and formatting by
+    accepting only a source patch that parses to exactly that edited document.
+    """
+    text = rd(rel)
+    parse = json.loads if rel.endswith(".json") else tomllib.loads
+    document = parse(text)
+    prefix = ""
+    if rel == CARGO_LOCK:
+        package, = (item for item in document["package"] if item["name"] == "mootx01-cli")
+        prefix = 'name = "mootx01-cli"\nversion = '
+    elif rel == CARGO_TOML:
+        package = document["package"]
+        prefix = "version = "
+    else:
+        package = document
+    if package["version"] != old:
+        raise SystemExit(f"bump: unexpected version in {rel}")
+    package["version"] = new
+    token = prefix + json.dumps(old)
+    replacement = prefix + json.dumps(new)
+    for i in range(len(text)):
+        if text.startswith(token, i):
+            candidate = text[:i] + replacement + text[i + len(token):]
+            if parse(candidate) == document:
+                wr(rel, candidate)
+                return
+    raise SystemExit(f"bump: cannot preserve formatting for {rel}")
+
+
+def stamp_bundle(old: str, new: str) -> None:
+    """Validate each embedded package edit before updating the two byte images."""
+    text = rd(INSTALL_BUNDLE)
+    bundle = json.loads(text)
+    packages = bundle["packages"]
+    count = 0
+    for name, source in packages.items():
+        if Path(name).name not in {"plugin.json", "gemini-extension.json", "plugin.yaml",
+                                   "README.md", "CHANGELOG.md"}:
+            continue
+        if source.count(old) != 1:
+            raise SystemExit(f"bump: ambiguous stamp in {name}")
+        amended = source.replace(old, new)
+        if name.endswith(".json"):
+            expected = json.loads(source)
+            expected["version"] = new
+            if json.loads(amended) != expected:
+                raise SystemExit(f"bump: unexpected manifest change in {name}")
+        elif name.endswith(".yaml") and f"version: {old}" not in source.splitlines():
+            raise SystemExit(f"bump: unexpected YAML stamp in {name}")
+        packages[name] = amended
+        count += 1
+    candidate = text.replace(old, new)
+    if not count or text.count(old) != count or json.loads(candidate) != bundle:
+        raise SystemExit("bump: unexpected installer bundle change")
+    sub_once(EMBEDDED_SWIFT, old, new, required=count)
+    wr(INSTALL_BUNDLE, candidate)
 
 
 def current_release_date() -> str:
@@ -161,38 +191,12 @@ def main() -> None:
     sub_once(MOOTMAIN, f'currentVersion = "{cur}"', f'currentVersion = "{new}"')
     sub_once(MOOTMAIN, f'releaseDate = "{cur_date}"', f'releaseDate = "{new_date}"')
     sub_once(LIBRS, f'RELEASE_DATE: &str = "{cur_date}";', f'RELEASE_DATE: &str = "{new_date}";')
-    sub_once_re(CARGO_TOML, r'(?m)^version = "' + re.escape(cur) + r'"$', f'version = "{new}"')
-    sub_once(CARGO_LOCK,
-             f'name = "mootx01-cli"\nversion = "{cur}"',
-             f'name = "mootx01-cli"\nversion = "{new}"')
-
-    # --- Group 2: plugin manifests (version value only, format preserved) ---
-    for rel in PLUGIN_MANIFESTS:
-        # Whitespace-tolerant around the colon. These manifests come from two
-        # writers: Foundation's prettyPrinted emits `"version" : "x"`, plain JSON
-        # writers emit `"version": "x"`. A literal match on the spaced form
-        # silently missed distribution/plugin/plugin.json on the 1.0.x line
-        # (2026-08-06), stamping four of five manifests and exiting non-zero with
-        # the tree half-bumped. Not json.load/dump: that would rewrite the whole
-        # file and normalise the very spacing that differs, turning a one-line
-        # version bump into a whole-file diff.
-        sub_once_re(rel, r'("version"\s*:\s*)"' + re.escape(cur) + '"',
-                    lambda m: f'{m.group(1)}"{new}"')
+    for rel in (CARGO_TOML, CARGO_LOCK, *PLUGIN_MANIFESTS):
+        stamp_document(rel, cur, new)
     sub_once(README, f"Version {cur}", f"Version {new}")
     sub_once(PLUGIN_CHANGELOG, f"## [{cur}]", f"## [{new}]")
 
-    # --- Group 3: embedded installer copies (every current-version token) ---
-    # All 3-part tokens equal to `cur` in these bundles are current-version
-    # fields (per-host plugin.json/README/changelog embedded); IPs and 2-part
-    # roadmap tokens don't equal `cur`, so a literal `cur`→`new` is exact. The
-    # verify pass below re-checks byte-consistency and that no stray token remains.
-    nj = sub_all(INSTALL_BUNDLE, cur, new)
-    ns = sub_all(EMBEDDED_SWIFT, cur, new)
-    if nj != ns:
-        raise SystemExit(
-            f"bump: embedded copies disagree on occurrence count "
-            f"(install-bundle-v2.json {nj} vs EmbeddedArtifactsV2.swift {ns}) — inspect before committing"
-        )
+    stamp_bundle(cur, new)
 
     print(f"bump: rewrote all stamps. Verifying at {new}…")
     if run_verify(new) != 0:
