@@ -1,7 +1,8 @@
+// codechi:test rit
 // Integration tests for federation inbound event dispatch.
 // Covers insert replication and delete behavior across several policies;
 // does not exercise update behavior or insert behavior through every
-// conflict policy. Mirrors FederationInboundEventTests.swift.
+// conflict policy.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -74,7 +75,7 @@ fn row_exists(storage: &Arc<dyn Storage>, row_id: Uuid) -> bool {
     storage
         .row_store()
         .count("items", Some(&predicate))
-        .unwrap_or(0)
+        .expect("count items")
         > 0
 }
 
@@ -112,7 +113,7 @@ fn seed_row(engine_a: &mut FederationSyncEngine, engine_b: &mut FederationSyncEn
     assert!(pull.pulled > 0, "seed pull should have at least one record");
 }
 
-// ── existing path ─────────────────────────────────────────────────────────────
+// ── insert path ─────────────────────────────────────────────────────────────
 
 #[test]
 fn remote_insert_still_replicates() {

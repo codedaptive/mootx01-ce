@@ -1,0 +1,21 @@
+{
+  "source": "VAULTKIT_SPEC § 6 Automated mode and Rejected notes; K-261, R-230, K-292",
+  "cases": [
+    {"name": "no labels", "frontmatter": {}, "accepted": true},
+    {"name": "public exportability", "frontmatter": {"exportability": "public"}, "accepted": true},
+    {"name": "private exportability", "frontmatter": {"exportability": "private"}, "accepted": false},
+    {"name": "unknown exportability", "frontmatter": {"exportability": "unknown"}, "accepted": false},
+    {"name": "empty exportability", "frontmatter": {"exportability": ""}, "accepted": true},
+    {"name": "normal sensitivity", "frontmatter": {"sensitivity": "normal"}, "accepted": true},
+    {"name": "elevated sensitivity", "frontmatter": {"sensitivity": "elevated"}, "accepted": true},
+    {"name": "restricted sensitivity", "frontmatter": {"sensitivity": "restricted"}, "accepted": false},
+    {"name": "secret sensitivity", "frontmatter": {"sensitivity": "secret"}, "accepted": false},
+    {"name": "unknown sensitivity", "frontmatter": {"sensitivity": "unknown"}, "accepted": false},
+    {"name": "whitespace sensitivity", "frontmatter": {"sensitivity": "   "}, "accepted": false},
+    {"name": "empty sensitivity", "frontmatter": {"sensitivity": ""}, "accepted": true},
+    {"name": "miscased sensitivity", "frontmatter": {"Sensitivity": "normal"}, "accepted": false},
+    {"name": "miscased exportability", "frontmatter": {"EXPORTABILITY": "public"}, "accepted": false},
+    {"name": "sensitivity twin", "frontmatter": {"sensitivity": "normal", "Sensitivity": "normal"}, "accepted": false},
+    {"name": "exportability twin", "frontmatter": {"exportability": "public", "EXPORTABILITY": "public"}, "accepted": false}
+  ]
+}

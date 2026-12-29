@@ -1,8 +1,7 @@
-//! DCP M1 golden corpus — Rust leg. The hardcoded literals here are the
-//! CROSS-PORT FIXTURE: `ConflictProjectionGoldenTests.swift` asserts the
-//! byte-identical strings from the same inputs, so the two ports cannot
-//! silently diverge in canonical values, outcome classes, reason codes,
-//! or stable identities. Ledger cases (SUBSTRATEML_SPEC § 5.29): F01–F05,
+// codechi:test rit
+//! Golden corpus. The hardcoded literals here pin byte-identical canonical
+//! values, outcome classes, reason codes, and stable identities across
+//! implementations. Ledger cases (SUBSTRATEML_SPEC § 5.29): F01–F05,
 //! F07–F10, F17, F20.
 
 use substrate_ml::conflict_projection::*;
@@ -53,7 +52,7 @@ fn employer_pair() -> (ConflictSignature, ConflictSignature) {
     )
 }
 
-/// Golden identity literals (generated once, pinned in both ports).
+/// Golden identity literals (generated once, pinned across implementations).
 #[test]
 fn golden_stable_identities() {
     let (a, b) = employer_pair();

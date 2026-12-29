@@ -420,11 +420,11 @@
   ],
   "cookbook_section": "§8.8",
   "format_version": "1",
-  "generated_at": "2026-05-17T15:01:18Z",
+  "generated_at": "2026-10-18T11:22:34Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "glref-swift-PartialStateRecall.swift"
+    "reference_file": "GeniusLocusReference/glref-swift-PartialStateRecall.swift"
   },
   "output_crc32": "0xe8d3b221",
   "primitive": "partial_state_recall",

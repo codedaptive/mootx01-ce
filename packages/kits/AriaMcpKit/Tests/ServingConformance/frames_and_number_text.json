@@ -1,0 +1,45 @@
+{
+  "format": "serving-conformance-v1",
+  "cases": [
+    {
+      "name": "an envelope with jsonrpc 1.0 is an invalid request with a null id",
+      "request": {"jsonrpc": "1.0", "id": 1, "method": "ping"},
+      "expect": {"status": 200, "fields": {"jsonrpc": "2.0", "id": null, "error.code": -32600}}
+    },
+    {
+      "name": "a request that is a JSON string is an invalid request with a null id",
+      "request": "ping",
+      "expect": {"status": 200, "fields": {"jsonrpc": "2.0", "id": null, "error.code": -32600}}
+    },
+    {
+      "name": "an unknown method is method not found and echoes the id",
+      "request": {"jsonrpc": "2.0", "id": 7, "method": "no/such/method"},
+      "expect": {"status": 200, "fields": {"id": 7, "error.code": -32601}}
+    },
+    {
+      "name": "a notification gets 202 and no body",
+      "request": {"jsonrpc": "2.0", "method": "notifications/initialized"},
+      "expect": {"status": 202, "bodyBytes": ""}
+    },
+    {
+      "name": "a string id is echoed as written",
+      "request": {"jsonrpc": "2.0", "id": "a-1", "method": "ping"},
+      "expect": {"status": 200, "bodyBytes": "{\"jsonrpc\":\"2.0\",\"id\":\"a-1\",\"result\":{}}"}
+    },
+    {
+      "name": "a double id 0.1 echoes as %.17g",
+      "request": {"jsonrpc": "2.0", "id": 0.1, "method": "ping"},
+      "expect": {"status": 200, "bodyBytes": "{\"jsonrpc\":\"2.0\",\"id\":0.10000000000000001,\"result\":{}}"}
+    },
+    {
+      "name": "a double id written 1.0 echoes as 1",
+      "request": {"jsonrpc": "2.0", "id": 1.0, "method": "ping"},
+      "expect": {"status": 200, "bodyBytes": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}"}
+    },
+    {
+      "name": "a double id 1e-5 echoes as %.17g with a two-digit exponent",
+      "request": {"jsonrpc": "2.0", "id": 1e-5, "method": "ping"},
+      "expect": {"status": 200, "bodyBytes": "{\"jsonrpc\":\"2.0\",\"id\":1.0000000000000001e-05,\"result\":{}}"}
+    }
+  ]
+}

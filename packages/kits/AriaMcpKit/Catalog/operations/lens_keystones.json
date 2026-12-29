@@ -1,0 +1,103 @@
+{
+  "identity": "lens_keystones",
+  "name": "moot_lens_keystones",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Identify hub memories by graph centrality.",
+  "intents": [
+    "Identify hub memories by graph centrality."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "keystoneOnly": {
+        "type": "string"
+      },
+      "topK": {
+        "type": "string"
+      },
+      "wing": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "wing"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "keystones": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "bestSpan": {
+                  "type": "string"
+                },
+                "centrality": {
+                  "type": "number"
+                },
+                "eventTime": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "centrality"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "keystones"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_lens_keystones"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 14
+}

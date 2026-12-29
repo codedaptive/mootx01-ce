@@ -1,0 +1,149 @@
+{
+  "identity": "transcript_recall",
+  "name": "moot_memory_recall_transcript",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Find previous conversations containing the answer to a question, including earlier decisions and troubleshooting.",
+  "intents": [
+    "recall transcript",
+    "search conversation"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "query": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "matches": {
+            "items": {
+              "$fragment": "transcript_recall_match"
+            },
+            "type": "array"
+          },
+          "strict_rerank": {
+            "additionalProperties": false,
+            "properties": {
+              "classifier_model_revision": {
+                "type": "string"
+              },
+              "classifier_profile": {
+                "type": "string"
+              },
+              "encoder_model_id": {
+                "type": "string"
+              },
+              "encoder_model_version": {
+                "type": "string"
+              },
+              "fresh_head_candidates": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "freshness_verified": {
+                "type": "boolean"
+              },
+              "head": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "policy_version": {
+                "type": "string"
+              },
+              "pool": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "query_dimension": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "rrf_k": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "scored_head_candidates": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "serving_generation": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "spans": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "status": {
+                "enum": [
+                  "applied",
+                  "unavailable"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "policy_version",
+              "fresh_head_candidates",
+              "scored_head_candidates",
+              "freshness_verified"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "matches",
+          "strict_rerank"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_memory_recall_transcript"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

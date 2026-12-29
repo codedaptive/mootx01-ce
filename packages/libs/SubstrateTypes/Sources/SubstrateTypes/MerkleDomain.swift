@@ -3,9 +3,6 @@
 // Domain-separation byte constants from node-tree integrity. These are
 // the one-byte prefixes prepended before hashing to prevent
 // cross-domain collisions in the Merkle content-integrity tree.
-//
-// Values are frozen by the NT-P0 reconciled bakeoff and
-// conformance-pinned forever.
 
 import Foundation
 
@@ -15,8 +12,8 @@ import Foundation
 /// bytes when computing a hash, ensuring a leaf hash can never
 /// collide with or be substituted for an interior hash.
 ///
-/// These values are conformance-frozen — they MUST be identical
-/// across Swift and Rust, and MUST NOT change after NT-P0.
+/// These values are conformance-frozen: they MUST be identical
+/// across Swift and Rust, and MUST NOT change.
 public enum MerkleDomain {
     /// Leaf node: a single drawer's content + vectors.
     public static let leaf: UInt8 = 0x00

@@ -15,9 +15,6 @@
 // Tests:
 //   1. fullHydrationNearDuplicateOrderIsPinned — the matrixAware order
 //      matches the pinned order and is stable across two recalls.
-//   2. setOverloadMatchesStringOverloadOnFixtureBodies — for every fixture
-//      body pair, the set overload used by step 10 equals the string overload
-//      the loop called before.
 
 import Testing
 import Foundation
@@ -25,9 +22,9 @@ import LocusKit
 import CorpusKit
 import PersistenceKit
 import PersistenceKitInMemory
-import SubstrateML
-import SynapseKit
+@testable import SynapseKit
 @testable import GeniusLocusKit
+import GeniusLocusKitTestSupport
 
 @Suite("UnionBest MMR shingles each candidate once", .serialized)
 struct UnionBestMMRShingleOnceTests {
@@ -93,20 +90,18 @@ struct UnionBestMMRShingleOnceTests {
         ],
     ]
 
-    /// Open an in-memory estate with every fixture body captured, ingested
-    /// into a shared corpus, and registered in a shared vector store keyed by
+    /// Open an in-memory estate with every fixture body captured, indexed
+    /// in an attached corpus, and registered in a shared vector store keyed by
     /// drawer id, so the locus, BM25, and Hamming lanes all supply candidates.
     private func openFixtureEstate() async throws -> (kit: GeniusLocusKit, handle: EstateHandle) {
         let kit = GeniusLocusKit()
         let owner = OwnerCredentials(ownerIdentifier: "owner-mmr-shingle-once")
         let config = EstateConfiguration(estateID: UUID(), backend: .inMemory)
         let storage = InMemoryStorage(configuration: config)
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixedReferenceTime)
+        let handle = try await kit.open(storage: storage, owner: owner, now: fixedReferenceTime)
 
-        let corpusStorage = InMemoryStorage(
-            configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        let corpus = try await CorpusContentEngine(standaloneOn: corpusStorage)
+        let corpus = try await attachedCorpus(kit, handle)
         let vsStorage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
         try await vsStorage.migrate(to: VectorStore.schemaDeclaration)
@@ -114,7 +109,7 @@ struct UnionBestMMRShingleOnceTests {
         let modelID = await corpus.modelID
         let now = Date(timeIntervalSinceReferenceDate: 1_000_000)
 
-        for body in Self.bodies {
+        for (i, body) in Self.bodies.enumerated() {
             let frame = CaptureFrame(
                 content: body,
                 channel: .typed,
@@ -123,8 +118,12 @@ struct UnionBestMMRShingleOnceTests {
                 addedBy: "mmr-shingle-once",
                 embeddingModelID: "test-model-v1"
             )
-            let drawer = try await kit.capture(handle, frame)
-            try await corpus.ingest(body, contentID: drawer.id, now: now)
+            let drawer = try await kit.capture(handle, frame, now: now.addingTimeInterval(TimeInterval(i)))
+            // Clear the facts capture wrote: BM25 reads them, the two ports derive
+            // different facts, and the Rust twin shares this pinned order, so both
+            // ports index the body alone.
+            try await kit.setSSCFacts(in: handle, nil, for: drawer.id, now: now)
+            try await corpus.indexContent(id: drawer.id, now: now)
             let engram = try await corpus.embed(body)
             try await vectorStore.addVector(
                 itemID: drawer.id,
@@ -134,7 +133,7 @@ struct UnionBestMMRShingleOnceTests {
                 filedAt: now
             )
         }
-        await kit.registerCorpus(corpus, for: handle)
+        try await kit.registerCorpus(corpus, for: handle)
         await kit.registerVectorStore(vectorStore, for: handle)
         return (kit, handle)
     }
@@ -144,7 +143,7 @@ struct UnionBestMMRShingleOnceTests {
             frame: RecallFrame(
                 filterChain: [.unconfirmed],
                 hydrationLevel: .full,
-                ordering: .byCaptureTimeDesc),
+                ordering: .byEventTimeDesc),
             mode: .unionBest,
             scoring: scoring,
             limit: 2,
@@ -158,13 +157,13 @@ struct UnionBestMMRShingleOnceTests {
 
     @Test("full-hydration unionBest order over near-duplicates matches the pinned order")
     func fullHydrationNearDuplicateOrderIsPinned() async throws {
-        // open/capture/recall cross telemetry emit sites; hold the process-wide
-        // Intellectus mutex (see IntellectusTestLock.swift).
-        try await withIntellectusLock {
+        // Shared access excludes telemetry writers without serialising other
+        // emit-only tests (see IntellectusTestLock.swift).
+        try await withIntellectusLock(exclusive: false) {
             for (scoring, expected) in Self.pinnedOrder.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
                 let (kit, handle) = try await openFixtureEstate()
-                let first = try await kit.recall(handle, request(scoring: scoring))
-                let second = try await kit.recall(handle, request(scoring: scoring))
+                let first = try await kit.recall(handle, request(scoring: scoring), now: Date(timeIntervalSinceReferenceDate: 1_000_100))
+                let second = try await kit.recall(handle, request(scoring: scoring), now: Date(timeIntervalSinceReferenceDate: 1_000_100))
                 let observed = first.hits.map { $0.drawer?.content ?? "" }
                 #expect(!first.degradedStages.contains("pool.hydrateBodies.mmr"),
                         "\(scoring) step 9.5 hydration must succeed so step 10 runs on shingle sets")
@@ -185,24 +184,4 @@ struct UnionBestMMRShingleOnceTests {
         }
     }
 
-    // MARK: - 2. Set overload equals string overload
-
-    @Test("the set overload step 10 uses equals the string overload over every fixture body pair")
-    func setOverloadMatchesStringOverloadOnFixtureBodies() {
-        let sets = Self.bodies.map { ShingleSimilarity.shingles($0) }
-        for i in Self.bodies.indices {
-            for j in Self.bodies.indices {
-                let viaStrings = ShingleSimilarity.similarity(Self.bodies[i], Self.bodies[j])
-                let viaSets = ShingleSimilarity.similarity(sets[i], sets[j])
-                #expect(viaStrings == viaSets,
-                        "pair (\(i), \(j)): string overload \(viaStrings) != set overload \(viaSets)")
-            }
-        }
-        // The near-duplicate cluster must be far more similar than any
-        // cross-cluster pair, or the fixture could not move the MMR order.
-        let inCluster = ShingleSimilarity.similarity(sets[0], sets[1])
-        let crossCluster = (3..<Self.bodies.count).map { ShingleSimilarity.similarity(sets[0], sets[$0]) }.max() ?? 1
-        #expect(inCluster > 0.8 && crossCluster < 0.6,
-                "fixture cluster contrast lost: in \(inCluster) cross \(crossCluster)")
-    }
 }

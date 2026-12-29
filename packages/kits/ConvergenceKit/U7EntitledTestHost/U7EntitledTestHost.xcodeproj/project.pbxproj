@@ -111,7 +111,7 @@
 				B2000000000000000000002D /* SecretSyncShippingLinkageAuditTests.swift */,
 			);
 			name = "U7 Proof Sources";
-			path = ../Tests/ConvergenceKitSecretSyncConformanceTests;
+			path = ../Tests/Integration/ConvergenceKitSecretSyncConformanceTests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */

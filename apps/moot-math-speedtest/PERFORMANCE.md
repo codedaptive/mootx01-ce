@@ -1,9 +1,9 @@
-# Published performance evidence
+# Published performance evidence: dated 1.0.34 archive
 
-This is the evidence snapshot for the 1.0.34 release, measured on
+This is an archive of the evidence snapshot for the 1.0.34 release, measured on
 2026-07-22 local time (2026-07-23 UTC) at commit
 `b3fcd1dc59b3fc022a55eda8ece54d1ac9135c99`. It has not been re-run on the
-1.1 line; the numbers describe 1.0.34.
+1.1 line and is not updated for it; the numbers describe 1.0.34.
 
 The conditions and limitations of that run are required when citing a number
 from this page.
@@ -19,7 +19,7 @@ from this page.
 | Retrieval quality improved from the historical MOOT gauntlet | **Supported for named compositions, not uniformly** | f@1/MRR improved for `text`, `text+temporal`, and `text+assembly`; `text+assembly` f@10 moved 0.86→0.85 |
 | Hamming top-K K=10/N=1M is under 100 µs | **Not met** | Swift SIMD minimum 655.250 µs, 6.55× over budget |
 | One-predicate bitmap filter is under 10 µs and a full scan is about 1 ms | **Unverified** | no 1M-row product bit-slice workload exists in this bundle |
-| Capture P99 target is met on iPhone | **Unverified on iPhone** | this run is Apple M4/macOS, not an iPhone |
+| Capture P99 target is met on iPhone | **Unverified on iPhone** | this run is Apple M5 Max/macOS, not an iPhone |
 | Current classifier additions have measured cost | **Supported** | FDC v4 stages measured across five workload classes in both ports |
 
 ## Shipped product boundary
@@ -43,9 +43,10 @@ concurrent throughput.
 
 ## Historical retrieval gauntlet retest
 
-The adversarial retrieval gauntlet (`benchmarks/`) was rerun on the MOOT side
-against the same deterministic seed and workload: 200 queries, 1,040 records,
-five difficulty tiers, and four distractors per needle. The full report's
+The adversarial retrieval gauntlet of the separate MOOT benchmark program,
+maintained outside this repository, was rerun on the MOOT side against the
+same deterministic seed and workload: 200 queries, 1,040 records, five
+difficulty tiers, and four distractors per needle. The full report's
 DegeneracyGuard passed. See [`GAUNTLET.md`](GAUNTLET.md) for the tier definitions,
 historical comparison, and limitations.
 
@@ -63,9 +64,14 @@ latency claim: `precise:text+mmr` measured 1,634.1 ms mean / 3,787.9 ms P95.
 ## Exact-kernel results
 
 Best observed steady-state time is reported, matching the existing gate
-methodology. Swift exercised scalar, SIMD, NEON, and Metal registrations; Rust
-was scalar-only because the pinned nightly portable-SIMD toolchain was not
-installed on the host.
+methodology. In that run the Swift results (`results/2026-07-23-apple-m5-max-run-*`)
+contain scalar, SIMD, NEON, and Metal cells. The current default sweep is
+`scalar` and `simd` in Swift and in a Rust `simd-nightly` build, and `scalar`
+alone in a Rust build without it; NEON and Metal are measured only when named
+with `--kernel`. The Rust results in that run (`hamming-rust.json`,
+`hamming_topk-rust.json`, `or_reduce-rust.json`, `simhash-rust.json`) contain
+scalar and simd cells; the table below compares the Swift selected result with
+Rust scalar.
 
 | Workload | Swift selected result | Rust scalar |
 |---|---:|---:|
@@ -75,14 +81,13 @@ installed on the host.
 | Hamming top-K, K=10/N=1,048,576 | SIMD 655.250 µs | 1.089 ms |
 | Hamming top-K, K=100/N=1,048,576 | SIMD 714.333 µs | 1.116 ms |
 
-The current K=10 result is close to the cookbook's roughly 533 µs bandwidth
-floor but does not satisfy the 100 µs budget. The correct conclusion is that
-the existing full-fingerprint layout is fast but the budget requires fewer
-bytes read or a materially different layout.
+The K=10 result is close to the cookbook's roughly 533 µs bandwidth floor but
+does not satisfy the 100 µs budget. Meeting the budget needs fewer bytes read
+per candidate or a different layout; this run does not measure either.
 
 ## Broad cookbook and cold-path math
 
-Both ports first passed all 29 canonical primitive vectors. The catalog rows
+Both ports passed all 29 canonical primitive vectors. The catalog rows
 time validation of a pre-parsed full vector batch, so they include
 expected-output comparison and CRC overhead but not file I/O or JSON parsing.
 Representative minimum per-case values:

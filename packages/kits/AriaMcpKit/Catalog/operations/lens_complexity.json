@@ -1,0 +1,102 @@
+{
+  "identity": "lens_complexity",
+  "name": "moot_lens_complexity",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Measure entropy and optional mutual information over a field.",
+  "intents": [
+    "Measure entropy and optional mutual information over a field."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "dataset_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "fieldA": {
+        "type": "string"
+      },
+      "fieldB": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "fieldA"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "nonNullCount": {
+            "type": "integer"
+          },
+          "nullCount": {
+            "type": "integer"
+          },
+          "result": {
+            "additionalProperties": false,
+            "properties": {
+              "entropyA": {
+                "type": "number"
+              },
+              "entropyB": {
+                "type": "number"
+              },
+              "mutualInformation": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "entropyA"
+            ],
+            "type": "object"
+          },
+          "totalCount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_lens_complexity"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 33
+}

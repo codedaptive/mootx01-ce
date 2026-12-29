@@ -1,0 +1,16 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "jensenShannon": {
+      "type": "number"
+    },
+    "klDivergence": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "jensenShannon",
+    "klDivergence"
+  ],
+  "type": "object"
+}

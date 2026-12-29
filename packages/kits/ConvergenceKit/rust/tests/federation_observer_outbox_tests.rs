@@ -1,16 +1,14 @@
+// codechi:test rit
 // federation_observer_outbox_tests.rs
 //
-// Parity force-tests for the observer-driven outbox auto-population.
+// Force-tests for the observer-driven outbox auto-population.
 //
-// These mirror FederationObserverOutboxTests.swift for cases 1 and 3;
-// case 2 (explicit_enqueue_still_works) is a Rust-only regression test
-// with no Swift analogue (the Swift file documents this explicitly):
-//   1. write_auto_populates_outbox: an insert/update/delete to a
+//   1. write_auto_populates_outbox_for_insert (also _for_update, _for_delete):
+//      an insert/update/delete to a
 //      federation-enabled estate auto-populates the outbox WITHOUT any
 //      explicit `enqueue` call — push then delivers the record to the peer.
 //   2. explicit_enqueue_still_works: the explicit `enqueue` entry point
-//      remains a working path (regression — it was the only path before
-//      the observer wiring landed). Rust-only; no Swift mirror.
+//      remains a working path alongside the observer.
 //   3. disable_stops_auto_population: after `disable`, a later write does
 //      NOT auto-populate the outbox (lifecycle: workers stopped, no leak).
 //
@@ -101,12 +99,14 @@ fn delete_row(storage: &Arc<dyn Storage>, row_id: Uuid) {
     storage.row_store().delete("items", &pred).expect("delete row");
 }
 
+/// The row's `note`, or `None` when the row is absent. A read error fails the
+/// test rather than reading as absence.
 fn row_note(storage: &Arc<dyn Storage>, row_id: Uuid) -> Option<String> {
     let pred = StoragePredicate::Eq(Column::new("items", "id"), TypedValue::Uuid(row_id));
     let rows = storage
         .row_store()
         .query("items", Some(&pred), &[], None, None)
-        .ok()?;
+        .expect("query items");
     match rows.into_iter().next()?.get("note")? {
         TypedValue::Text(s) => Some(s.clone()),
         _ => None,
@@ -115,14 +115,15 @@ fn row_note(storage: &Arc<dyn Storage>, row_id: Uuid) -> Option<String> {
 
 fn row_exists(storage: &Arc<dyn Storage>, row_id: Uuid) -> bool {
     let pred = StoragePredicate::Eq(Column::new("items", "id"), TypedValue::Uuid(row_id));
-    storage.row_store().count("items", Some(&pred)).unwrap_or(0) > 0
+    storage.row_store().count("items", Some(&pred)).expect("count items") > 0
 }
 
-/// Push from `a` until it reports a non-zero pushed count, bounded by a short
-/// deadline — the observer worker populates the outbox on a background thread,
-/// so the first push can race ahead of the worker. Returns the pushed count.
+/// Push from `a`, sleeping 10 ms between tries, until it reports a non-zero
+/// pushed count: the observer worker populates the outbox on a background
+/// thread, so the first push can race ahead of the worker. The 30 s deadline
+/// only bounds a failure. Returns the pushed count.
 fn push_until_nonzero(a: &mut FederationSyncEngine) -> usize {
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         let pushed = a.push().unwrap().pushed;
         if pushed > 0 || Instant::now() >= deadline {
@@ -244,13 +245,15 @@ fn disable_stops_auto_population() {
     // should append to the outbox).
     let row_id = Uuid::new_v4();
     write_row(&storage_a, row_id, "after-disable");
-    // Give any (incorrectly) surviving worker a chance to run.
+    // A bounded wait, not a drain wait: after disable no observer worker
+    // exists to drain, and that absence is what this test proves. The wait
+    // gives a worker that wrongly survived time to append the write.
     std::thread::sleep(Duration::from_millis(200));
 
-    // Re-enable, re-pair, and push: the outbox must be empty (the pre-disable
-    // write was cleared, and the post-disable write was not captured because
-    // workers were stopped before the write). Re-pair so push actually checks
-    // the outbox rather than short-circuiting on the pairing gate.
+    // Re-enable, re-pair, and push: the outbox must be empty because the
+    // post-disable write was not captured (workers were stopped before the
+    // write). Re-pair so push checks the outbox instead of short-circuiting
+    // on the pairing gate.
     engine_a.enable(manifest(), storage_a.clone()).unwrap();
     let family = convergence_kit::HyperplaneFamilySpec::new(42);
     engine_a.pair(&engine_b, family).unwrap();

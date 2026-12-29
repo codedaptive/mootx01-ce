@@ -38,18 +38,18 @@ public struct LatentThemes: Sendable, Equatable, Codable {
 }
 
 extension NeuronKit {
+    /// Upper bound on distinct labels the dense n×n factorization will accept.
+    /// n=4096 ⇒ a 4096² × 8B ≈ 128 MB matrix worst case; beyond this the O(n²)
+    /// allocation becomes a local-DoS vector, so an over-cap input degrades to
+    /// an empty factorization.
+    public static let maxLatentThemeLabels = 4096
+
     /// Factor the symmetric co-occurrence over `labels` into `k` latent themes.
     /// `cooccurrence` is sparse — `(labelA, labelB, weight)` — and treated as
     /// symmetric; pairs whose endpoints are not in `labels` are ignored. `k` is
     /// clamped to the label count. Each label gets a soft loading vector and its
     /// dominant theme (argmax). Deterministic for a fixed `seed`. No labels or
     /// `k <= 0` ⇒ empty factorization (C-16).
-    /// Upper bound on distinct labels the dense n×n factorization will accept.
-    /// n=4096 ⇒ a 4096² × 8B ≈ 128 MB matrix worst case; beyond this the O(n²)
-    /// allocation becomes a local-DoS vector, so an over-cap input degrades to
-    /// an empty factorization. Mirrors the Rust `MAX_LATENT_THEME_LABELS`.
-    public static let maxLatentThemeLabels = 4096
-
     public static func latentThemes(labels: [String],
                                     cooccurrence: [(labelA: String, labelB: String, weight: Double)],
                                     k: Int, seed: UInt64) -> LatentThemes {

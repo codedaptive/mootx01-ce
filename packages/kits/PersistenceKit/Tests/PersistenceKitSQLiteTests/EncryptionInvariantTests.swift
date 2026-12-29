@@ -1,14 +1,12 @@
 // EncryptionInvariantTests.swift
 //
-// Mission FUP-D (E-1) — the structural content/keyID write-boundary guard.
+// The structural content/keyID write-boundary guard.
 //
-// AUDIT-01 Zone E flagged that the content/keyID invariant ("protected text on
-// an encrypting estate must be stored as ciphertext") was convention-only,
-// living in a comment on upsertRow. A raw write path that bypassed the
-// encryption seam could silently persist plaintext on an encrypting estate —
-// a leaky row.
+// The content/keyID invariant ("protected text on an encrypting estate must be
+// stored as ciphertext") is enforced structurally: a raw write path that bypassed
+// the encryption seam could otherwise persist plaintext on an encrypting estate.
 //
-// The seam now runs on every write verb (insertRow, upsertRow, updateRows), so
+// The seam runs on every write verb (insertRow, upsertRow, updateRows), so
 // the guard is the structural safety net beneath it rather than the only
 // safeguard. The guard tests the value's TYPE: ciphertext is a blob, so
 // non-empty text in a protected column means the seam did not run — whether or
@@ -20,30 +18,24 @@
 //   - Mode 1 (plaintext) is unaffected — byte-identical to today.
 //   - The insert and update paths on an encrypting estate are undisturbed.
 //
-// NOTE ON PLACEMENT: the mission text lists this file under PersistenceKitTests,
-// but that target depends only on [PersistenceKit, SubstrateLib] and cannot import
-// PersistenceKitSQLite, where the guard lives. Editing Package.swift is forbidden,
-// so the test lives here in PersistenceKitSQLiteTests alongside EncryptionWiringTests.
+// Lives here, not in PersistenceKitTests: the guard is in PersistenceKitSQLite,
+// which PersistenceKitTests does not depend on, so this file sits beside
+// EncryptionWiringTests.
 
 import Testing
 import Foundation
 import SubstrateTypes
 import PersistenceKit
 import PersistenceKitSQLite
+import PersistenceKitTestSupport
 // ─────────────────────────────────────────────────────────────────
 // DO NOT REIMPLEMENT SUBSTRATE MATH.
 //
-// The substrate publishes conformance-gated, byte-identical
-// Swift+Rust implementations of every primitive listed in
-// docs/engineering/HARNESS_REFERENCE.md. If you
-// need SimHash, Hamming, OR-reduce, Fingerprint256 ops, HammingNN
-// top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
-// NMF, FFT, eigenvalue centrality, or any other substrate primitive,
-// it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
-// Kernel,ML}/AGENTS.md.
+// Substrate primitives (SimHash, Hamming, HLC and the like) are published by
+// SubstrateTypes / SubstrateKernel / SubstrateML; do not reimplement them here.
 // ─────────────────────────────────────────────────────────────────
 
+@Suite(.persistenceScratchDirectory)
 struct EncryptionInvariantTests {
 
     /// A drawers-shaped schema with the nullable keyID column, reduced to the
@@ -75,10 +67,7 @@ struct EncryptionInvariantTests {
     }
 
     private func freshDBURL() -> URL {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("enc-invariant-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("test.sqlite")
+        PersistenceScratchDirectory.url("test.sqlite")
     }
 
     /// E-1 (upsert path): a content upsert on an encrypting estate is SEALED,
@@ -86,9 +75,8 @@ struct EncryptionInvariantTests {
     /// updateRows, so the plaintext becomes ciphertext and the row is stamped
     /// with the estate keyID before the guard runs.
     ///
-    /// This assertion inverted when the seam was wired into upsert. It
-    /// previously expected a throw, which was correct only while upsert was
-    /// the one write verb the seam did not cover. Sealing is the better of the
+    /// The seam runs before the guard on upsert, so the write is sealed. Sealing is
+    /// the better of the
     /// two outcomes the invariant permits — the write succeeds AND no
     /// plaintext reaches disk.
     @Test func contentUpsertOnEncryptingEstateIsSealed() async throws {
@@ -134,12 +122,10 @@ struct EncryptionInvariantTests {
     }
 
     /// E-1 (update path): a content update on an encrypting estate runs the
-    /// encryption seam (wired in the W1_DISTILL wave, when UPDATE became a
-    /// protected-text write path for the ssc_facts and subject columns),
-    /// so the write is sealed + keyID-stamped rather than refused. The
-    /// invariant's INTENT — plaintext protected text never persists on an
-    /// encrypting estate — is now satisfied by encryption, and the guard
-    /// remains the safety net for any write path that bypasses the seam.
+    /// encryption seam, so the write is sealed + keyID-stamped rather than refused.
+    /// The invariant is that plaintext protected text never persists on an
+    /// encrypting estate; encryption satisfies it here, and the guard remains the
+    /// safety net for any write path that bypasses the seam.
     @Test func contentUpdateOnEncryptingEstateEncrypts() async throws {
         let encryption = EstateEncryptionConfig(.rowEncryption)
         let storage = try makeStorage(encryption, at: freshDBURL())
@@ -187,7 +173,7 @@ struct EncryptionInvariantTests {
         await storage.close()
     }
 
-    // MARK: - MXE-PW: a non-empty keyID is not proof of encryption
+    // MARK: - A non-empty keyID is not proof of encryption
 
     /// Read the database file's raw bytes and report whether `marker` appears.
     /// The read path cannot be trusted for this question: `decryptedForRead`
@@ -203,18 +189,16 @@ struct EncryptionInvariantTests {
     /// non-empty keyID — the exact value pair `decryptedForRead` produces and
     /// snapshot replication forwards.
     ///
-    /// Before this fix the guard read the keyID, concluded the text must be
-    /// ciphertext, and returned OK; the row landed as plaintext on an
-    /// encrypting estate's disk. The seam now runs first, so the content is
-    /// sealed and the supplied keyID is replaced by the estate's own. Verified
-    /// against the raw file bytes, not the read path.
+    /// The seam runs first, so the content is sealed and the supplied keyID is
+    /// replaced by the estate's own. Verified against the raw file bytes, not the
+    /// read path.
     @Test func upsertWithPlaintextAndNonEmptyKeyIDNeverWritesPlaintext() async throws {
         let encryption = EstateEncryptionConfig(.rowEncryption)
         let url = freshDBURL()
         let storage = try makeStorage(encryption, at: url)
         try await storage.open(schema: makeSchema())
 
-        let marker = "MXE-PW-UPSERT-PLAINTEXT-MARKER"
+        let marker = "UPSERT-PLAINTEXT-MARKER"
         _ = try await storage.rowStore.upsert(
             table: "drawers",
             values: [
@@ -243,7 +227,7 @@ struct EncryptionInvariantTests {
             table: "drawers",
             values: ["id": .text("d1"), "content": .text("original")]
         )
-        let marker = "MXE-PW-UPDATE-PLAINTEXT-MARKER"
+        let marker = "UPDATE-PLAINTEXT-MARKER"
         let updated = try await storage.rowStore.update(
             table: "drawers",
             values: ["content": .text(marker), "keyID": .text(UUID().uuidString)],
@@ -256,10 +240,10 @@ struct EncryptionInvariantTests {
                 "plaintext content must never reach disk via update, even when the write carries a keyID")
     }
 
-    /// The guard itself, called directly, now rejects plaintext regardless of
+    /// The guard itself, called directly, rejects plaintext regardless of
     /// keyID. This is the unit-level statement of the same contract: the store
-    /// tests above prove the seam seals, this proves the net beneath it no
-    /// longer has the keyID-shaped hole.
+    /// tests above prove the seam seals, this proves the net beneath it has no
+    /// keyID-shaped hole.
     @Test func guardRejectsPlaintextEvenWithANonEmptyKeyID() throws {
         let config = EstateEncryptionConfig(.rowEncryption)
         let withForeignKeyID: [String: TypedValue] = [
@@ -276,7 +260,7 @@ struct EncryptionInvariantTests {
         #expect(throws: StorageError.self) {
             try assertContentKeyIDInvariant(withEmptyKeyID, table: "drawers", config: config)
         }
-        // Absent keyID — the original defect's only covered case.
+        // Absent keyID: the only covered case.
         var withNoKeyID = withForeignKeyID
         withNoKeyID["keyID"] = nil
         #expect(throws: StorageError.self) {

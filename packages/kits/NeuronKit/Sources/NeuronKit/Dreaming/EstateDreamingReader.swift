@@ -2,12 +2,12 @@ import Foundation
 import GeniusLocusKit
 
 /// Production adapter that binds `DreamingSubstrateReader` to a live
-/// GeniusLocusKit estate (NEURONKIT_SPEC § 3.1).
+/// GeniusLocusKit estate (NEURONKIT_SPEC § 5 B-1).
 ///
 /// `DreamingSubstrateReader` is the read seam the daemon uses during a
-/// cycle. This adapter satisfies it by delegating to the three substrate
+/// cycle. This adapter satisfies it by delegating to the four substrate
 /// reads GLK exposes through `recentRecallTraces(in:since:now:)`,
-/// `drainDreamingItems(for:)`, and `allTunnels(in:)` — all B-1-compliant
+/// `drainDreamingItems(for:)`, `allTunnels(in:)`, and `allActiveTunnels(in:)` — all B-1-compliant
 /// calls through the public GeniusLocusKit verb surface.
 ///
 /// ── Why this lives in NeuronKit, not GeniusLocusKit ──────────────────
@@ -18,8 +18,8 @@ import GeniusLocusKit
 /// that can see both the protocol and the GLK estate surface, making it
 /// the natural home for this adapter.
 ///
-/// ── Co-occurrence algorithm (v2, drain-fed) ──────────────────────────
-/// v2 derives co-recall pairs from the estate's dreaming queue rather
+/// ── Co-occurrence algorithm (drain-fed) ──────────────────────────
+/// Co-recall pairs are derived from the estate's dreaming queue rather
 /// than the drawer graph. Each drained window is the drawer-ID set from
 /// one recall event that co-recalled ≥ 2 drawers (a `DreamingItem`
 /// payload written by the recall verb when it enqueues the dreaming job).
@@ -30,8 +30,10 @@ import GeniusLocusKit
 /// replies Done to consumed jobs before returning.
 public struct EstateDreamingReader: DreamingSubstrateReader {
 
-    private let handle: EstateHandle
-    private let kit: GeniusLocusKit
+    private let readTraces: @Sendable (Date, Date) async throws -> [RecallTraceItem]
+    private let drainWindows: @Sendable () async throws -> [[String]]
+    private let readTunnels: @Sendable () async throws -> [Tunnel]
+    private let readActiveTunnels: @Sendable () async throws -> [Tunnel]
 
     /// Construct an adapter over the addressed estate.
     ///
@@ -39,8 +41,25 @@ public struct EstateDreamingReader: DreamingSubstrateReader {
     ///   - handle: the estate to read from.
     ///   - kit: the GeniusLocusKit actor that owns the estate registry.
     public init(handle: EstateHandle, kit: GeniusLocusKit) {
-        self.handle = handle
-        self.kit = kit
+        self.init(
+            recentRecallTraces: { try await kit.recentRecallTraces(in: handle, since: $0, now: $1) },
+            drainDreamingItems: { try await kit.drainDreamingItems(for: handle) },
+            allTunnels: { try await kit.allTunnels(in: handle) },
+            allActiveTunnels: { try await kit.allActiveTunnels(in: handle) }
+        )
+    }
+
+    /// Inject the GLK reads without moving dreamed-tunnel filtering out of the adapter.
+    internal init(
+        recentRecallTraces: @escaping @Sendable (Date, Date) async throws -> [RecallTraceItem],
+        drainDreamingItems: @escaping @Sendable () async throws -> [[String]],
+        allTunnels: @escaping @Sendable () async throws -> [Tunnel],
+        allActiveTunnels: @escaping @Sendable () async throws -> [Tunnel]
+    ) {
+        self.readTraces = recentRecallTraces
+        self.drainWindows = drainDreamingItems
+        self.readTunnels = allTunnels
+        self.readActiveTunnels = allActiveTunnels
     }
 
     // MARK: - DreamingSubstrateReader
@@ -48,7 +67,7 @@ public struct EstateDreamingReader: DreamingSubstrateReader {
     /// Recall-trace rows in the `[since, now]` reward window.
     /// Delegates to `GeniusLocusKit.recentRecallTraces(in:since:now:)`.
     public func recentRecallTraces(since: Date, now: Date) async throws -> [RecallTraceItem] {
-        try await kit.recentRecallTraces(in: handle, since: since, now: now)
+        try await readTraces(since, now)
     }
 
     /// Drained dreaming-queue windows for the estate.
@@ -59,13 +78,13 @@ public struct EstateDreamingReader: DreamingSubstrateReader {
     /// yet (no recall has fired since open). Delegates to
     /// `GeniusLocusKit.drainDreamingItems(for:)`.
     public func drainDreamingWindow() async throws -> [[String]] {
-        try await kit.drainDreamingItems(for: handle)
+        try await drainWindows()
     }
 
     /// Existing tunnels for duplicate suppression.
     /// Delegates to `GeniusLocusKit.allTunnels(in:)`.
     public func existingTunnels() async throws -> [Tunnel] {
-        try await kit.allTunnels(in: handle)
+        try await readTunnels()
     }
 
     /// All non-retired dreamed tunnels.
@@ -75,7 +94,7 @@ public struct EstateDreamingReader: DreamingSubstrateReader {
     /// returned so OMEGA can never retire them (§ 12.8 guard). Delegates to
     /// `GeniusLocusKit.allActiveTunnels(in:)`.
     public func dreamedActiveTunnels() async throws -> [Tunnel] {
-        let active = try await kit.allActiveTunnels(in: handle)
+        let active = try await readActiveTunnels()
         return active.filter { $0.isDreamed }
     }
 }

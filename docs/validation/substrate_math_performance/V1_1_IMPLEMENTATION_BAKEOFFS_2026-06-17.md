@@ -1,14 +1,14 @@
 ---
 status: measured_first_pass
 created: 2026-06-17
-last_updated: 2026-06-17
+last_updated: 2026-10-18
 phase: F
 relates_to:
   - substrate mathematics treatment (maintainer-internal)
   - docs/engineering/GENIUSLOCUS_ENGINEERING_COOKBOOK.md
   - docs/validation/substrate_math_performance/test-harness/primitive-catalog.md
   - docs/validation/substrate_math_performance/bakeoffs/run_v1_1_bakeoffs.py
-  - docs/validation/substrate_math_performance/V1_1_BAKEOFF_FINDINGS_2026-06-17.md
+  - B1-B10 findings report (maintainer-internal)
 ---
 
 # v1.1 Implementation Bakeoffs
@@ -45,14 +45,14 @@ The first executable pass is implemented in
 `bakeoffs/run_v1_1_bakeoffs.py`.
 
 ```sh
-python3 bakeoffs/run_v1_1_bakeoffs.py --scale quick
-python3 bakeoffs/run_v1_1_bakeoffs.py --scale standard
+python3 bakeoffs/run_v1_1_bakeoffs.py --scale quick --report-dir <dir>
+python3 bakeoffs/run_v1_1_bakeoffs.py --scale standard --report-dir <dir>
 ```
 
 The standard-scale run on `darwin-arm64` wrote:
 
 - `benchmarks/results/20260617-darwin-arm64/v1_1_bakeoffs_standard.json`
-- `V1_1_BAKEOFF_FINDINGS_2026-06-17.md`
+- the B1-B10 findings report, kept with the maintainer records
 
 This pass is deterministic and synthetic. It establishes the JSON
 contract and first implementation decisions for B1 through B10; Phase D
@@ -290,7 +290,7 @@ dirty-threshold settings in the v1.1 manifest.
 Each bakeoff writes:
 
 - `benchmarks/results/{date}-{hardware}/v1_1_bakeoffs_{scale}.json`
-- `V1_1_BAKEOFF_FINDINGS_YYYY-MM-DD.md`
+- a findings report, `V1_1_BAKEOFF_FINDINGS_<run date>.md`, in the folder `--report-dir` names
 
 The generated findings must include candidates, hardware tag, command
 shape, dataset hash, summary table, selected implementation, rejected

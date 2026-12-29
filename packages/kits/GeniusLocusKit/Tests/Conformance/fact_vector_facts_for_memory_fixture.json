@@ -1,0 +1,209 @@
+{
+  "model_id": "fact-fixture-w4",
+  "model_version": "v1",
+  "dim": 4,
+  "read": "facts_for_memory",
+  "description": "factsForMemory(d1): d1's spans, dequantised, against every active fact's halves. Scoring per GENIUSLOCUSKIT_SPEC fact reads: a stored row used as a probe is dequantised u_i = Float(q_i)*scale; score = sum_i (u_i*q_i)*scale in Float32 index order (Swift SpanRerankStage.dotQuery); a row whose dim differs from the probe is skipped; pairs are visited fact-half-major (fact vector_index asc, then drawer span / other-fact half index asc) and a pair replaces the best only when strictly greater; results sort by score desc then id asc in UTF-8 byte order, then the first `limit`. Drawer ids are minted at capture, so drawers are named by `key` and the harness maps keys to ids; no expected drawer score ties, so the order never depends on a minted id. Pins: fact-half-major pair order (fact-e: subject x span 0 = 1.0 kept over body x span 1 = 1.0), a body-half win (fact-b), the id tie-break (fact-a before fact-e), a retired fact with rows (fact-c) absent, and the source drawer reported (fact-a is drawn from d1).",
+  "facts": [
+    {
+      "id": "fact-a",
+      "subject": "subject of fact-a",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "",
+      "source_drawer": "d1",
+      "retired": false,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            0,
+            0,
+            64,
+            0
+          ],
+          "scale": 0.015625
+        },
+        {
+          "index": 1,
+          "int8": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    },
+    {
+      "id": "fact-b",
+      "subject": "subject of fact-b",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "",
+      "source_drawer": "",
+      "retired": false,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        },
+        {
+          "index": 1,
+          "int8": [
+            32,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    },
+    {
+      "id": "fact-c",
+      "subject": "subject of fact-c",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "",
+      "source_drawer": "",
+      "retired": true,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            64,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    },
+    {
+      "id": "fact-d",
+      "subject": "subject of fact-d",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "",
+      "source_drawer": "",
+      "retired": false,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            16,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    },
+    {
+      "id": "fact-e",
+      "subject": "subject of fact-e",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "",
+      "source_drawer": "",
+      "retired": false,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            64,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        },
+        {
+          "index": 1,
+          "int8": [
+            0,
+            0,
+            64,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    }
+  ],
+  "drawers": [
+    {
+      "key": "d1",
+      "content": "memory d1 body text",
+      "sensitivity": "normal",
+      "span_indexed": true,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            64,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        },
+        {
+          "index": 1,
+          "int8": [
+            0,
+            0,
+            64,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    }
+  ],
+  "probe": {
+    "kind": "drawer",
+    "drawer": "d1"
+  },
+  "limit": 10,
+  "expected": [
+    {
+      "id": "fact-a",
+      "score": 1.0,
+      "half": "subject",
+      "span_index": null,
+      "source_drawer": "d1"
+    },
+    {
+      "id": "fact-e",
+      "score": 1.0,
+      "half": "subject",
+      "span_index": null,
+      "source_drawer": ""
+    },
+    {
+      "id": "fact-b",
+      "score": 0.5,
+      "half": "body",
+      "span_index": null,
+      "source_drawer": ""
+    },
+    {
+      "id": "fact-d",
+      "score": 0.25,
+      "half": "subject",
+      "span_index": null,
+      "source_drawer": ""
+    }
+  ]
+}

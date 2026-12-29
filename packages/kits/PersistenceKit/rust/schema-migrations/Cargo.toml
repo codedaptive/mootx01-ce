@@ -1,0 +1,32 @@
+[package]
+name = "persistence-kit-schema-migrations"
+autotests = false
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+name = "persistence_kit_schema_migrations"
+path = "src/lib.rs"
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
+
+[dependencies]
+rusqlite = { workspace = true }
+persistence-kit = { path = ".." }
+postgres = "0.19"
+
+[dev-dependencies]
+substrate-types = { path = "../../../../libs/SubstrateTypes/rust" }
+persistence-kit = { path = "..", features = ["test-support"] }
+postgres = "0.19"
+uuid = { version = "1", features = ["v4"] }

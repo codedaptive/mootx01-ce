@@ -1,0 +1,32 @@
+[package]
+name = "locus-kit-schema-migrations"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "MIT OR Apache-2.0"
+publish = false
+autotests = false
+
+[lib]
+name = "locus_kit_schema_migrations"
+path = "src/lib.rs"
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
+
+[dependencies]
+locus-kit = { path = ".." }
+persistence-kit = { path = "../../../PersistenceKit/rust" }
+persistence-kit-schema-migrations = { path = "../../../PersistenceKit/rust/schema-migrations" }
+uuid = { version = "1", features = ["v4", "serde"] }
+
+[dev-dependencies]
+persistence-kit = { path = "../../../PersistenceKit/rust", features = ["test-support"] }
+rusqlite = { workspace = true }
+substrate-types = { path = "../../../../libs/SubstrateTypes/rust" }

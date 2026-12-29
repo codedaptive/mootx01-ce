@@ -1,0 +1,63 @@
+{
+  "model_id": "arctic-embed-s-w60",
+  "model_version": "e596f507467533e48a2e17c007f0e1dacc837b33",
+  "dim": 384,
+  "pooling": "cls",
+  "query_prefix": "Represent this sentence for searching relevant passages: ",
+  "doc_prefix": "",
+  "window_words": 60,
+  "overlap_divisor": 2,
+  "max_spans": 32,
+  "max_sequence": 512,
+  "tokenizer_hash": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
+  "files": [
+    {
+      "path": "vocab.txt",
+      "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+    },
+    {
+      "path": "ArcticEmbedS-embed.aimodel",
+      "sha256": "85553b9aefd99be043db336ba2941b389ee4a2387e6d7fbca2fa6033f42f099b",
+      "type": "aimodel_dir"
+    },
+    {
+      "path": "ArcticEmbedS-encode.aimodel",
+      "sha256": "238f5c54fcfa1c0b5102a19c4ab3e225669fb7f80969fb99a1fbf203b9158f39",
+      "type": "aimodel_dir"
+    }
+  ],
+  "ext": {
+    "hf_repo": "Snowflake/snowflake-arctic-embed-s",
+    "hf_revision": "e596f507467533e48a2e17c007f0e1dacc837b33",
+    "source": "pinned-coreai-artifact",
+    "directory_hash_algorithm": "mootx01-directory-sha256-v1",
+    "coreai_source": {
+      "embed": {
+        "form": "ane-forms/SW-VEA-two-asset-fp16-embed.json",
+        "asset": "SW-VEA-two-asset-fp16-embed/model.aimodel",
+        "lab_sha256": "fb9e338aa7b874c1fc3a314e2ae4ef44acb3c441187985d81fe4f5c6e41bbdc9"
+      },
+      "encode": {
+        "form": "ane-forms/SW-VEA-two-asset-fp16-encode.json",
+        "asset": "SW-VEA-two-asset-fp16-encode/model.aimodel",
+        "lab_sha256": "db11a4adf4ceffea47b3d57098d1f60dcadf25a51708dcce961929ba091e1da1"
+      }
+    },
+    "coreai_export": {
+      "dtype": "float16",
+      "shapes": [
+        "r1_l32",
+        "r1_l64",
+        "r16_l128",
+        "r64_l128",
+        "r16_l256",
+        "r1_l512"
+      ],
+      "output": "pooled",
+      "pooling": "cls",
+      "min_cosine": 0.9999487365001445,
+      "coreai_torch": "0.4.3",
+      "coreai_core": "1.0.0b3"
+    }
+  }
+}

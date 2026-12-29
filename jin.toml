@@ -1,0 +1,222 @@
+levels = ["zut", "zit", "rit"]
+
+[limits]
+test = "2m"
+build = "24m"
+
+[[runner]]
+name = "rs"
+kind = "cargo"
+roots = ["."]
+
+[[runner]]
+name = "sw"
+kind = "swift"
+roots = [
+    "apps/Mootx01-App",
+    "apps/Mootx01-Setup",
+    "apps/aria-mcp-server",
+    "apps/moot-bridge",
+    "apps/moot-math-speedtest/swift-bench",
+    "apps/moot-mgr",
+    "apps/mootx01",
+    "packages/apple/MootFoundationModelsKit",
+    "packages/apple/MootIntentKit",
+    "packages/kits/AriaMcpKit",
+    "packages/kits/CognitionKit",
+    "packages/kits/ConvergenceKit",
+    "packages/kits/CorpusKit",
+    "packages/kits/FactExtractionKit",
+    "packages/kits/GeniusLocusKit",
+    "packages/kits/LocusKit",
+    "packages/kits/ModelRuntimeKit",
+    "packages/kits/NeuronKit",
+    "packages/kits/PersistenceKit",
+    "packages/kits/QueueKit",
+    "packages/kits/SynapseKit",
+    "packages/kits/VaultKit",
+    "packages/libs/AriaLexiconLib",
+    "packages/libs/ContextDistillLib",
+    "packages/libs/EideticLib",
+    "packages/libs/EngramLib",
+    "packages/libs/EstateEncryption",
+    "packages/libs/IntellectusLib",
+    "packages/libs/LatticeLib",
+    "packages/libs/LatticeLib/swift/providers",
+    "packages/libs/LoopbackHTTP",
+    "packages/libs/MootProductIdentity",
+    "packages/libs/ObserverSink",
+    "packages/libs/SQLCipher",
+    "packages/libs/ServingLib",
+    "packages/libs/SubstrateKernel",
+    "packages/libs/SubstrateLib",
+    "packages/libs/SubstrateML",
+    "packages/libs/SubstrateTypes",
+    "tools/estate-surgery",
+    "tools/guardian",
+    "tools/moot-packager",
+    "tools/moot-pump",
+    "tools/seed-generator",
+]
+
+[[runner]]
+name = "py"
+kind = "pytest"
+roots = ["tools/encoder-models"]
+
+# Zones drafted by cjin init, one per build unit. Run cjin init again: it says which to merge and how.
+[[zone]]
+name = "aria-mcp-server"
+paths = ["apps/aria-mcp-server"]
+
+[[zone]]
+name = "moot-bridge"
+paths = ["apps/moot-bridge"]
+
+[[zone]]
+name = "moot-math-speedtest"
+paths = ["apps/moot-math-speedtest/swift-bench", "apps/moot-math-speedtest/rust-bench"]
+
+[[zone]]
+name = "moot-mgr"
+paths = ["apps/moot-mgr"]
+
+[[zone]]
+name = "mootx01-cli"
+paths = ["apps/mootx01"]
+
+[[zone]]
+name = "aria-mcp"
+paths = ["packages/kits/AriaMcpKit"]
+
+[[zone]]
+name = "cognition-kit"
+paths = ["packages/kits/CognitionKit"]
+
+[[zone]]
+name = "convergence-kit"
+paths = ["packages/kits/ConvergenceKit"]
+
+[[zone]]
+name = "corpus-kit"
+paths = ["packages/kits/CorpusKit"]
+
+[[zone]]
+name = "fact-extraction-kit"
+paths = ["packages/kits/FactExtractionKit"]
+
+[[zone]]
+name = "genius-locus-kit"
+paths = ["packages/kits/GeniusLocusKit"]
+
+[[zone]]
+name = "locus-kit"
+paths = ["packages/kits/LocusKit"]
+
+[[zone]]
+name = "model-runtime-kit"
+paths = ["packages/kits/ModelRuntimeKit"]
+
+[[zone]]
+name = "neuron-kit"
+paths = ["packages/kits/NeuronKit"]
+
+[[zone]]
+name = "persistence-kit"
+paths = ["packages/kits/PersistenceKit"]
+
+[[zone]]
+name = "queuekit"
+paths = ["packages/kits/QueueKit"]
+
+[[zone]]
+name = "synapsekit"
+paths = ["packages/kits/SynapseKit"]
+
+[[zone]]
+name = "vault-kit"
+paths = ["packages/kits/VaultKit"]
+
+[[zone]]
+name = "aria-lexicon-lib"
+paths = ["packages/libs/AriaLexiconLib"]
+
+[[zone]]
+name = "context-distill-lib"
+paths = ["packages/libs/ContextDistillLib"]
+
+[[zone]]
+name = "eidetic-lib"
+paths = ["packages/libs/EideticLib"]
+
+[[zone]]
+name = "engram-lib"
+paths = ["packages/libs/EngramLib"]
+
+[[zone]]
+name = "estate-encryption"
+paths = ["packages/libs/EstateEncryption"]
+
+[[zone]]
+name = "intellectus-lib"
+paths = ["packages/libs/IntellectusLib"]
+
+[[zone]]
+name = "lattice-lib"
+paths = ["packages/libs/LatticeLib"]
+
+[[zone]]
+name = "loopback-http"
+paths = ["packages/libs/LoopbackHTTP"]
+
+[[zone]]
+name = "moot-product-identity"
+paths = ["packages/libs/MootProductIdentity"]
+
+[[zone]]
+name = "observer-sink"
+paths = ["packages/libs/ObserverSink"]
+
+[[zone]]
+name = "onnx-runtime-lib"
+paths = ["packages/libs/OnnxRuntimeLib/rust"]
+
+[[zone]]
+name = "sqlcipher"
+paths = ["packages/libs/SQLCipher"]
+
+[[zone]]
+name = "serving-lib"
+paths = ["packages/libs/ServingLib"]
+
+[[zone]]
+name = "substrate-kernel"
+paths = ["packages/libs/SubstrateKernel"]
+
+[[zone]]
+name = "substrate-lib"
+paths = ["packages/libs/SubstrateLib"]
+
+[[zone]]
+name = "substrate-ml"
+paths = ["packages/libs/SubstrateML"]
+
+[[zone]]
+name = "substrate-types"
+paths = ["packages/libs/SubstrateTypes"]
+
+[[zone]]
+name = "mootx01-app"
+paths = ["apps/Mootx01-App"]
+
+[[zone]]
+name = "mootx01-setup"
+paths = ["apps/Mootx01-Setup"]
+
+[[zone]]
+name = "moot-foundation-models-kit"
+paths = ["packages/apple/MootFoundationModelsKit"]
+
+[[zone]]
+name = "moot-intent-kit"
+paths = ["packages/apple/MootIntentKit"]

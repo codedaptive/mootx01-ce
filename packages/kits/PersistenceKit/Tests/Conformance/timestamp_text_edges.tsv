@@ -1,0 +1,31 @@
+# timestamp_text_edges.tsv: shared fixture for the SQLite TEXT timestamp writer and reader.
+# Columns: epoch milliseconds, the exact text both ports write for it, a label.
+# A fourth column `read` marks a reader-only row: external text no writer produces, which both readers
+# (Swift ISO8601.date(from:), Rust parse_iso8601) read to that millisecond. Fraction digits past the
+# millisecond floor in both ports (PERSISTENCEKIT_SPEC I-3), so .4996 reads as .499 and .9995 stays in its
+# own second. Writer checks use only the rows without the fourth column.
+# The calendar is proleptic Gregorian for every year 0001-9999 (no Julian dates before 1582-10-15).
+# 9999-12-31T23:59:59.999Z is the write ceiling: the year-9999 clamp keeps the fraction.
+# Lines starting with # are comments. Values computed with Python datetime (proleptic Gregorian).
+-62135596800000	0001-01-01T00:00:00.000Z	year-1-start
+-62135596799999	0001-01-01T00:00:00.001Z	year-1-first-ms
+-62104060800001	0001-12-31T23:59:59.999Z	year-1-end
+-62035848000000	0004-02-29T12:00:00.000Z	year-4-leap-day
+-59006361600001	0100-02-28T23:59:59.999Z	year-100-feb-28
+-59006361600000	0100-03-01T00:00:00.000Z	year-100-mar-1
+-30610224000000	1000-01-01T00:00:00.000Z	year-1000
+-14817482999877	1500-06-15T08:30:00.123Z	year-1500-fraction
+-14826672000001	1500-02-28T23:59:59.999Z	year-1500-feb-28
+-14826672000000	1500-03-01T00:00:00.000Z	year-1500-mar-1
+-12220156800001	1582-10-04T23:59:59.999Z	1582-10-04
+-12220156800000	1582-10-05T00:00:00.000Z	1582-10-05
+-12219335999500	1582-10-14T12:00:00.500Z	1582-10-14
+-12219292800000	1582-10-15T00:00:00.000Z	1582-10-15
+-12212553600000	1583-01-01T00:00:00.000Z	1583-01-01
+-1	1969-12-31T23:59:59.999Z	pre-epoch-ms
+0	1970-01-01T00:00:00.000Z	epoch
+1791220920500	2026-10-05T17:22:00.500Z	half-second-fraction
+253402300799000	9999-12-31T23:59:59.000Z	year-9999-whole
+253402300799999	9999-12-31T23:59:59.999Z	year-9999-last-ms
+1791220920499	2026-10-05T17:22:00.4996Z	fraction-4996-floors-to-499	read
+1791220920999	2026-10-05T17:22:00.9995Z	fraction-9995-stays-in-its-second	read

@@ -1,11 +1,11 @@
-"""Tests for moot_hooks.py — is_daemon_reachable() coverage.
+"""Tests for moot_hooks.py — is_daemon_reachable(), the daemon-down behaviour of mode_stop(), and the tools STOP_REASON names.
 
 Run with:
     python3 -m unittest discover -s distribution/plugin/tests -p "test_*.py"
 or (no pytest needed):
     python3 -m unittest distribution.plugin.tests.test_moot_hooks
 
-All tests use unittest.mock. is_daemon_reachable() imports socket inside
+The daemon tests use unittest.mock. is_daemon_reachable() imports socket inside
 the function body, so we patch socket.create_connection at the stdlib
 socket module level.
 """
@@ -84,6 +84,18 @@ class TestModeStopUnreachable(unittest.TestCase):
             printed, [],
             "mode_stop must not print anything when daemon is unreachable"
         )
+
+
+class TestStopReasonNamesWritebackTools(unittest.TestCase):
+    """The stop reason names every tool whose call counts as a writeback."""
+
+    def test_stop_reason_names_each_writeback_tool(self):
+        # Six markers: moot_file_memory, moot_file_fact, moot_link_memories,
+        # moot_write_journal, moot_update_memory, moot_confirm_memory.
+        self.assertEqual(len(moot_hooks.WRITEBACK_MARKERS), 6)
+        for marker in moot_hooks.WRITEBACK_MARKERS:
+            with self.subTest(marker=marker):
+                self.assertIn(marker.lstrip("_"), moot_hooks.STOP_REASON)
 
 
 if __name__ == "__main__":

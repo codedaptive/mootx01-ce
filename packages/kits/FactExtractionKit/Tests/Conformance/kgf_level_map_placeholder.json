@@ -1,0 +1,474 @@
+{
+ "kinds": {
+  "age": {
+   "90": {
+    "bA": 0,
+    "strong": "factoid_gliclass_soft",
+    "tA": 83,
+    "tB": {
+     "factoid_arctic_plain": 66,
+     "factoid_arctic_soft": 86,
+     "factoid_gliclass_plain": 78
+    }
+   }
+  },
+  "assignment": {
+   "90": {
+    "bA": 0,
+    "strong": "fact_arctic_soft",
+    "tA": 117,
+    "tB": {
+     "fact_arctic_plain": 102,
+     "fact_gliclass_plain": 104,
+     "fact_gliclass_soft": 112
+    }
+   }
+  },
+  "assistant_info": {
+   "90": {
+    "bA": 0,
+    "strong": "fact_gliclass_plain",
+    "tA": 61,
+    "tB": {
+     "fact_arctic_plain": 43,
+     "fact_arctic_soft": 38,
+     "fact_gliclass_soft": 27
+    }
+   }
+  },
+  "attribute": {
+   "90": {
+    "bA": 0,
+    "strong": "factoid_gliclass_soft",
+    "tA": 73,
+    "tB": {
+     "factoid_arctic_plain": 76,
+     "factoid_arctic_soft": 77,
+     "factoid_gliclass_plain": 85
+    }
+   }
+  },
+  "birthday": {
+   "90": {
+    "bA": 0,
+    "strong": "factoid_gliclass_soft",
+    "tA": 255,
+    "tB": {
+     "factoid_arctic_plain": 110,
+     "factoid_arctic_soft": 135,
+     "factoid_gliclass_plain": 148
+    }
+   }
+  },
+  "characteristic": {
+   "90": {
+    "bA": 0,
+    "strong": "factoid_gliclass_soft",
+    "tA": 74,
+    "tB": {
+     "factoid_arctic_plain": 48,
+     "factoid_arctic_soft": 78,
+     "factoid_gliclass_plain": 64
+    }
+   }
+  },
+  "commitment": {
+   "90": {
+    "bA": 0,
+    "strong": "fact_gliclass_soft",
+    "tA": 95,
+    "tB": {
+     "fact_arctic_plain": 59,
+     "fact_arctic_soft": 77,
+     "fact_gliclass_plain": 78
+    }
+   }
+  },
+  "configuration": {
+   "90": {
+    "bA": 0,
+    "strong": "factoid_arctic_soft",
+    "tA": 69,
+    "tB": {
+     "factoid_arctic_plain": 57,
+     "factoid_gliclass_plain": 81,
+     "factoid_gliclass_soft": 88
+    }
+   }
+  },
+  "confirmation": {
+   "90": {
+    "bA": 0,
+    "strong": "fact_gliclass_plain",
+    "tA": 96,
+    "tB": {
+     "fact_arctic_plain": 55,
+     "fact_arctic_soft": 55,
+     "fact_gliclass_soft": 87
+    }
+   }
+  },
+  "contact": {
+   "90": {
+    "bA": 0,
+    "strong": "factoid_gliclass_plain",
+    "tA": 111,
+    "tB": {
+     "factoid_arctic_plain": 58,
+     "factoid_arctic_soft": 52,
+     "factoid_gliclass_soft": 101
+    }
+   }
+  },
+  "correction": {
+   "90": {
+    "bA": 0,
+    "strong": "fact_gliclass_soft",
+    "tA": 138,
+    "tB": {
+     "fact_arctic_plain": 80,
+     "fact_arctic_soft": 110,
+     "fact_gliclass_plain": 108
+    }
+   }
+  },
+  "decision": {
+   "90": {
+    "bA": 0,
+    "strong": "fact_gliclass_soft",
+    "tA": 80,
+    "tB": {
+     "fact_arctic_plain": 76,
+     "fact_arctic_soft": 83,
+     "fact_gliclass_plain": 77
+    }
+   }
+  },
+  "education": {
+   "90": {
+    "bA": 0,
+    "strong": "factoid_gliclass_soft",
+    "tA": 111,
+    "tB": {
+     "factoid_arctic_plain": 109,
+     "factoid_arctic_soft": 119,
+     "factoid_gliclass_plain": 83
+    }
+   }
+  },
+  "event": {
+   "90": {
+    "bA": 0,
+    "strong": "fact_arctic_plain",
+    "tA": 79,
+    "tB": {
+     "fact_arctic_soft": 81,
+     "fact_gliclass_plain": 78,
+     "fact_gliclass_soft": 83
+    }
+   }
+  },
+  "health": {
+   "90": {
+    "bA": 0,
+    "strong": "factoid_gliclass_soft",
+    "tA": 82,
+    "tB": {
+     "factoid_arctic_plain": 48,
+     "factoid_arctic_soft": 50,
+     "factoid_gliclass_plain": 75
+    }
+   }
+  },
+  "identifier": {
+   "90": {
+    "bA": 0,
+    "strong": "factoid_arctic_soft",
+    "tA": 78,
+    "tB": {
+     "factoid_arctic_plain": 61,
+     "factoid_gliclass_plain": 73,
+     "factoid_gliclass_soft": 80
+    }
+   }
+  },
+  "issue": {
+   "90": {
+    "bA": 0,
+    "strong": "fact_gliclass_soft",
+    "tA": 100,
+    "tB": {
+     "fact_arctic_plain": 79,
+     "fact_arctic_soft": 70,
+     "fact_gliclass_plain": 90
+    }
+   }
+  },
+  "item_state": {
+   "90": {
+    "bA": 0,
+    "strong": "fact_arctic_soft",
+    "tA": 101,
+    "tB": {
+     "fact_arctic_plain": 84,
+     "fact_gliclass_plain": 77,
+     "fact_gliclass_soft": 99
+    }
+   }
+  },
+  "marital_status": {
+   "90": {
+    "bA": 0,
+    "strong": "factoid_gliclass_soft",
+    "tA": 112,
+    "tB": {
+     "factoid_arctic_plain": 59,
+     "factoid_arctic_soft": 27,
+     "factoid_gliclass_plain": 109
+    }
+   }
+  },
+  "metric": {
+   "90": {
+    "bA": 0,
+    "strong": "factoid_arctic_plain",
+    "tA": 92,
+    "tB": {
+     "factoid_arctic_soft": 117,
+     "factoid_gliclass_plain": 87,
+     "factoid_gliclass_soft": 110
+    }
+   }
+  },
+  "name_link": {
+   "90": {
+    "bA": 0,
+    "strong": "factoid_gliclass_soft",
+    "tA": 48,
+    "tB": {
+     "factoid_arctic_plain": 78,
+     "factoid_arctic_soft": 59,
+     "factoid_gliclass_plain": 80
+    }
+   }
+  },
+  "occupation": {
+   "90": {
+    "bA": 0,
+    "strong": "factoid_arctic_soft",
+    "tA": 140,
+    "tB": {
+     "factoid_arctic_plain": 74,
+     "factoid_gliclass_plain": 78,
+     "factoid_gliclass_soft": 120
+    }
+   }
+  },
+  "origin": {
+   "90": {
+    "bA": 0,
+    "strong": "factoid_gliclass_soft",
+    "tA": 83,
+    "tB": {
+     "factoid_arctic_plain": 66,
+     "factoid_arctic_soft": 86,
+     "factoid_gliclass_plain": 78
+    }
+   }
+  },
+  "physical": {
+   "90": {
+    "bA": 0,
+    "strong": "factoid_gliclass_plain",
+    "tA": 114,
+    "tB": {
+     "factoid_arctic_plain": 91,
+     "factoid_arctic_soft": 88,
+     "factoid_gliclass_soft": 126
+    }
+   }
+  },
+  "possession": {
+   "90": {
+    "bA": 0,
+    "strong": "factoid_gliclass_plain",
+    "tA": 64,
+    "tB": {
+     "factoid_arctic_plain": 57,
+     "factoid_arctic_soft": 74,
+     "factoid_gliclass_soft": 51
+    }
+   }
+  },
+  "preference": {
+   "90": {
+    "bA": 0,
+    "strong": "factoid_arctic_soft",
+    "tA": 89,
+    "tB": {
+     "factoid_arctic_plain": 54,
+     "factoid_gliclass_plain": 72,
+     "factoid_gliclass_soft": 84
+    }
+   }
+  },
+  "procedure": {
+   "90": {
+    "bA": 0,
+    "strong": "fact_gliclass_soft",
+    "tA": 99,
+    "tB": {
+     "fact_arctic_plain": 80,
+     "fact_arctic_soft": 99,
+     "fact_gliclass_plain": 78
+    }
+   }
+  },
+  "project_status": {
+   "90": {
+    "bA": 0,
+    "strong": "fact_gliclass_soft",
+    "tA": 126,
+    "tB": {
+     "fact_arctic_plain": 87,
+     "fact_arctic_soft": 111,
+     "fact_gliclass_plain": 113
+    }
+   }
+  },
+  "purchase": {
+   "90": {
+    "bA": 0,
+    "strong": "fact_gliclass_soft",
+    "tA": 72,
+    "tB": {
+     "fact_arctic_plain": 50,
+     "fact_arctic_soft": 85,
+     "fact_gliclass_plain": 71
+    }
+   }
+  },
+  "rationale": {
+   "90": {
+    "bA": 0,
+    "strong": "fact_arctic_plain",
+    "tA": 81,
+    "tB": {
+     "fact_arctic_soft": 104,
+     "fact_gliclass_plain": 57,
+     "fact_gliclass_soft": 107
+    }
+   }
+  },
+  "relationship": {
+   "90": {
+    "bA": 0,
+    "strong": "factoid_gliclass_soft",
+    "tA": 55,
+    "tB": {
+     "factoid_arctic_plain": 56,
+     "factoid_arctic_soft": 100,
+     "factoid_gliclass_plain": 51
+    }
+   }
+  },
+  "residence": {
+   "90": {
+    "bA": 0,
+    "strong": "factoid_gliclass_soft",
+    "tA": 55,
+    "tB": {
+     "factoid_arctic_plain": 9,
+     "factoid_arctic_soft": 73,
+     "factoid_gliclass_plain": 20
+    }
+   }
+  },
+  "routine": {
+   "90": {
+    "bA": 0,
+    "strong": "fact_gliclass_soft",
+    "tA": 60,
+    "tB": {
+     "fact_arctic_plain": 57,
+     "fact_arctic_soft": 64,
+     "fact_gliclass_plain": 56
+    }
+   }
+  },
+  "rule_policy": {
+   "90": {
+    "bA": 0,
+    "strong": "fact_arctic_soft",
+    "tA": 80,
+    "tB": {
+     "fact_arctic_plain": 86,
+     "fact_gliclass_plain": 84,
+     "fact_gliclass_soft": 82
+    }
+   }
+  },
+  "schedule": {
+   "90": {
+    "bA": 0,
+    "strong": "fact_arctic_soft",
+    "tA": 119,
+    "tB": {
+     "fact_arctic_plain": 108,
+     "fact_gliclass_plain": 102,
+     "fact_gliclass_soft": 121
+    }
+   }
+  },
+  "terms": {
+   "90": {
+    "bA": 0,
+    "strong": "fact_gliclass_soft",
+    "tA": 86,
+    "tB": {
+     "fact_arctic_plain": 96,
+     "fact_arctic_soft": 91,
+     "fact_gliclass_plain": 86
+    }
+   }
+  },
+  "tool_behavior": {
+   "90": {
+    "bA": 0,
+    "strong": "fact_arctic_plain",
+    "tA": 89,
+    "tB": {
+     "fact_arctic_soft": 93,
+     "fact_gliclass_plain": 95,
+     "fact_gliclass_soft": 91
+    }
+   }
+  },
+  "work_event": {
+   "90": {
+    "bA": 0,
+    "strong": "fact_arctic_plain",
+    "tA": 85,
+    "tB": {
+     "fact_arctic_soft": 97,
+     "fact_gliclass_plain": 80,
+     "fact_gliclass_soft": 106
+    }
+   }
+  },
+  "work_location": {
+   "90": {
+    "bA": 0,
+    "strong": "factoid_gliclass_plain",
+    "tA": 139,
+    "tB": {
+     "factoid_arctic_plain": 112,
+     "factoid_arctic_soft": 120,
+     "factoid_gliclass_soft": 130
+    }
+   }
+  }
+ },
+ "provenance": "placeholder: at level 90 every kind is the router config's bins cut (kgf_router_config_v2.json); project 2 ships the real table",
+ "schema_version": 1
+}

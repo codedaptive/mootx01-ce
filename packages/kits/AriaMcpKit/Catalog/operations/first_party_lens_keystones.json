@@ -1,0 +1,69 @@
+{
+  "identity": "first_party_lens_keystones",
+  "name": "moot_lens_keystones",
+  "lanes": [
+    "first_party"
+  ],
+  "effect": "read",
+  "description": "Identify authorized memory hubs by graph centrality.",
+  "intents": [],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "keystoneOnly": {
+        "type": "boolean"
+      },
+      "topK": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "wing": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "wing"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "meta": {
+        "additionalProperties": true,
+        "properties": {
+          "effect": {
+            "const": "read"
+          }
+        },
+        "required": [
+          "effect"
+        ],
+        "type": "object"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_lens_keystones"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

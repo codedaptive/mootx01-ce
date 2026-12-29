@@ -1,21 +1,18 @@
+// codechi:test rit
 // lookup_conformance_test.rs — EideticLib Rust cross-language conformance gate.
 //
 // Reads Tests/SharedVectors/lookup_vectors.json (schema_version 2) and asserts
 // that Rust eidetic_lib::lookup produces the expected FDC code and Wikidata Q-ID
-// for every vector. The Swift half lives in
-// EideticLib/Tests/EideticLibTests/LookupConformanceTests.swift.
+// for every vector, as well as the FDC data-version stamp.
 //
-// Both legs must pass 100% against the same fixture file before merge.
+// Both ports must pass 100% against the same fixture file before merge.
 // Any divergence is a parity violation.
-//
-// schema_version history:
-//   v1 (PAR-3B-EL): expected_udc with UDC codes — wrong system, no test consumed it.
-//   v2 (w3-latticelib-fdc): expected_code with real FDC codes, verified Swift+Rust.
 
 use eidetic_lib::lookup;
+use lattice_lib::Fdc;
 use serde::Deserialize;
 
-// MARK: - Vector schema (mirrors LookupVector in Swift)
+// MARK: - Vector schema
 
 #[derive(Deserialize)]
 struct LookupVectorFile {
@@ -27,7 +24,8 @@ struct LookupVectorFile {
 struct LookupVector {
     id: String,
     input: String,
-    /// Expected FDC code. Empty string means UNRESOLVED.
+    /// Expected FDC code. Empty only for empty or whitespace-only input;
+    /// non-empty input with no specific match expects the root code "000".
     expected_code: String,
     /// Expected Wikidata Q-ID, or None.
     expected_qid: Option<String>,
@@ -49,9 +47,9 @@ fn load_vectors() -> LookupVectorFile {
 // MARK: - Conformance tests
 
 #[test]
-fn lookup_vectors_schema_version_is_2() {
+fn schema_version() {
     let file = load_vectors();
-    // schema_version 2 carries FDC codes in expected_code (v1 had wrong UDC codes).
+    // `expected_code` holds an FDC code; the file is schema 2.
     assert_eq!(
         file.schema_version, "2",
         "lookup_vectors.json must be schema_version 2"
@@ -62,10 +60,13 @@ fn lookup_vectors_schema_version_is_2() {
     );
 }
 
+// slow: end-to-end product validation (FDC build)
 #[test]
-fn all_lookup_vectors_match_expected_code() {
+fn all_vectors_match_code() {
     let file = load_vectors();
+    let _guard = crate::serial::global_lock();
     let mut failures: Vec<String> = Vec::new();
+    let mut version_failures: Vec<String> = Vec::new();
 
     for v in &file.vectors {
         let anchor = lookup(&v.input);
@@ -73,6 +74,12 @@ fn all_lookup_vectors_match_expected_code() {
             failures.push(format!(
                 "{}: input={:?} expected_code={:?} got={:?}",
                 v.id, v.input, v.expected_code, anchor.code
+            ));
+        }
+        if anchor.data_version != Fdc::data_version() {
+            version_failures.push(format!(
+                "{}: expected data_version={:?} got={:?}",
+                v.id, Fdc::data_version(), anchor.data_version
             ));
         }
     }
@@ -86,11 +93,18 @@ fn all_lookup_vectors_match_expected_code() {
             report
         );
     }
+    assert!(
+        version_failures.is_empty(),
+        "Lookup data-version conformance FAILED:\n{}",
+        version_failures.join("\n")
+    );
 }
 
+// slow: end-to-end product validation (FDC build)
 #[test]
-fn all_lookup_vectors_match_expected_qid() {
+fn all_vectors_match_qid() {
     let file = load_vectors();
+    let _guard = crate::serial::global_lock();
     let mut failures: Vec<String> = Vec::new();
 
     for v in &file.vectors {

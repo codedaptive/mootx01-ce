@@ -1,0 +1,80 @@
+{
+  "identity": "vault_status",
+  "name": "moot_vault_status",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Inspect local vault synchronization state.",
+  "intents": [
+    "Inspect local vault synchronization state."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "vaultPath": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "vaultPath"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "last_export": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "manifest_present": {
+            "type": "boolean"
+          },
+          "note_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "manifest_present",
+          "path"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_vault_status"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [
+    "vault"
+  ],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

@@ -1,31 +1,26 @@
 // BenchmarkScoring.swift
 //
 // The DETERMINISTIC SCORING CORE of the migration recall-fidelity
-// benchmark (NEURONKIT_SPEC § 4.7), factored out of `benchmark(...)` so
+// benchmark (NEURONKIT_SPEC B-7), factored out of `benchmark(...)` so
 // it is a pure function of its inputs — no branch handle, no estate, no
-// recall I/O, no clock. This is the Swift side of NeuronKit's Rust-parity
-// Bucket A: the Rust version at `NeuronKit/rust/src/benchmark_scoring.rs`
-// implements the same function and both gate on shared fixtures.
+// recall I/O, no clock. Conformance-gated against shared fixtures.
 //
 // What stays in `benchmark(...)`: the ONLY substrate touch — calling
-// `branch.recall(_:)` once per query to produce `foundPerQuery`. What
+// `branch.recall(_:now:)` once per query to produce `foundPerQuery`. What
 // moves here: every metric computation (recallOverlap, recallPrecision,
 // MRR, notFoundInBranch, newInBranch), which depends only on the expected
 // concept ids and the recalled id lists. Splitting the I/O from the math
-// is exactly what makes the math portable and conformance-gateable while
-// the live recall stays Swift-only (it needs the GLK branch).
+// keeps the math conformance-gateable; the live recall needs the GLK branch.
 
 import Foundation
 
-/// Pure recall-fidelity scoring shared by the Swift `benchmark(...)` and
-/// the Rust version. Identity-free: a function of the expected concept ids
-/// and the per-query recalled id lists.
+/// Pure recall-fidelity scoring used by `benchmark(...)`. Identity-free:
+/// a function of the expected concept ids and the per-query recalled id lists.
 public enum BenchmarkScoring {
 
     /// The scored metrics — the `BenchmarkReport` fields that are a pure
     /// function of the recall results (everything except `branchID` and
-    /// `evaluatedAt`, which the caller supplies). Mirrored field-for-field
-    /// by the Rust `BenchmarkScore`.
+    /// `evaluatedAt`, which the caller supplies).
     public struct Score: Sendable, Equatable {
         public let queryCount: Int
         public let recallOverlap: Float

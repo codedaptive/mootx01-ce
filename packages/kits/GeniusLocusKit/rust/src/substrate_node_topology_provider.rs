@@ -60,14 +60,11 @@ impl SubstrateNodeTopologyProvider {
         let mut queue = std::collections::VecDeque::new();
         queue.push_back(root);
         while let Some(current) = queue.pop_front() {
-            match self.node_store.child_nodes(current.id) {
-                Ok(children) => {
-                    for child in children {
-                        edges.push((current.id.to_string(), child.id.to_string()));
-                        queue.push_back(child);
-                    }
+            if let Ok(children) = self.node_store.child_nodes(current.id) {
+                for child in children {
+                    edges.push((current.id.to_string(), child.id.to_string()));
+                    queue.push_back(child);
                 }
-                Err(_) => {}
             }
         }
         edges

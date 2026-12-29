@@ -42,7 +42,7 @@ public enum ORReducePrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "or_reduce",
         cookbookSection: "§8.5",
-        referenceFile: "glref-swift-ORReduce.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-ORReduce.swift",
         generate: generate,
         validate: validate
     )
@@ -135,7 +135,7 @@ public enum ORReducePrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-ORReduce.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-ORReduce.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

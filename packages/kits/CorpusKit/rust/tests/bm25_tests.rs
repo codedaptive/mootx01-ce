@@ -1,3 +1,4 @@
+// codechi:test rit
 // Tests for BM25Index.
 
 use corpus_kit::{BM25Index, BM25Parameters};

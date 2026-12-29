@@ -7,14 +7,9 @@
 // CROSS-PLATFORM CONTRACT (load-bearing)
 // This is NOT a call to Swift's `precomposedStringWithCompatibilityMapping`.
 // Full NFKC requires canonical combining-class reordering and composition
-// tables that the Rust port cannot reproduce byte-for-byte without an
-// external Unicode crate (the zero-dep rule forbids one here). To keep the
-// two legs bit-identical, both Swift and Rust apply the SAME explicit,
-// table-driven compatibility map defined in `NFKCSubset` — the table is the
-// single source of truth and is mirrored verbatim in the Rust port
-// (rust/src/normalizer.rs). Same table + same algorithm ⇒ identical output
-// by construction. The shared fixture rust/tests/fixtures/normalize_conformance.json
-// gates the agreement.
+// tables that need an external Unicode crate, which the zero-dep rule forbids.
+// Output is identical across ports; the shared fixture
+// rust/tests/fixtures/normalize_conformance.json gates the agreement.
 //
 // COVERAGE (what the subset normalizes — see NFKCSubset for the rationale)
 //   * Full-width ASCII and full-width Latin forms      → ASCII
@@ -32,9 +27,6 @@
 //     would require the full combining-class/composition machinery. They
 //     pass through unchanged (then case-folded). This is intentional and
 //     called out so a future agent does not mistake it for a bug.
-//
-// Conformance-gated against the Rust port's `normalize` function via
-// rust/tests/fixtures/normalize_conformance.json.
 
 import Foundation
 
@@ -47,7 +39,7 @@ public enum Normalizer {
     /// key a plain ASCII `A` produces. Case folding alone would leave the
     /// full-width form distinct and split the canonicalization key.
     ///
-    /// Deterministic and byte-identical to the Rust port for every input
+    /// Deterministic; output is byte-identical across ports for every input
     /// in the shared conformance fixture.
     ///
     /// - Parameter token: a single token (callers tokenize first).

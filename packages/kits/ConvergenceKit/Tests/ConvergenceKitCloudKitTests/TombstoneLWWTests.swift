@@ -1,14 +1,12 @@
 // TombstoneLWWTests.swift
 //
 // Force-tests for tombstone (delete) LWW semantics in CloudKitStateActor.applyInbound.
-// Exercises the D1 + D2 + A6 fixes introduced in CVK-ICLOUD P1-M7:
 //
-//   D1: CKRecord.ID deletions carry no record type — fixed by pushing
-//       tombstone CKRecords with a typed recordType instead.
-//   D2: Inbound deletions bypassed the HLC gate — fixed by routing
-//       tombstone records through the standard LWW comparison.
-//   A6: Delete HLC must persist in _ck_sync_meta after hard-delete so
-//       stale-resurrect inserts are still gated.
+// Covered rules:
+//   - Tombstones are typed CKRecords with a record type, not CKRecord.ID deletions.
+//   - Inbound tombstones pass through the same HLC gate as other records.
+//   - The delete HLC persists in _ck_sync_meta after the hard delete (A6), so stale
+//     inserts are still gated.
 //
 // Five cases:
 //   1. stale-delete-loses: a tombstone with HLC < local HLC must not delete.
@@ -18,7 +16,7 @@
 //   4. delete-then-recreate: a newer insert after a delete is accepted (intentional
 //      re-creation must pass the LWW gate).
 //   5. cross-table-isolation: deleting a UUID in table A must not remove
-//      the same UUID from table B (D1 regression guard).
+//      the same UUID from table B (tombstones are table-scoped).
 //
 // Tests call CloudKitStateActor.applyInbound directly (@testable import)
 // so HLC values are fully controlled without a live CloudKit stack.
@@ -53,7 +51,7 @@ struct TombstoneLWWTests {
                     columns: [.uuid("id"), .text("note"), .bitmap("flags")],
                     primaryKey: ["id"]
                 ),
-                // Second table for cross-table isolation test (D1 regression guard).
+                // Second table, for the cross-table isolation test.
                 TableDeclaration(
                     name: "notes",
                     columns: [.uuid("id"), .text("body")],
@@ -63,8 +61,8 @@ struct TombstoneLWWTests {
             indices: [],
             migrations: []
         ))
-        // The production path (enable → ensureSyncMetaTable) creates this table.
-        // These tests call applyInbound directly, so create it explicitly here.
+        // Production creates this table through CKSideSchema.ensure during enable. These tests
+        // call applyInbound directly, so they create it here.
         try await CloudKitStateActor.ensureSyncMetaTable(storage: storage)
         return storage
     }
@@ -120,7 +118,7 @@ struct TombstoneLWWTests {
         let seed = makeUpsert(id: rowID, note: "keep-me", hlcTime: 1000)
         try await engine.applyInbound(seed, syncedTable: syncedTable, storage: storage)
 
-        // Stale delete at T=500 — older than local HLC; must be rejected (D2 fix).
+        // Stale delete at T=500 is older than the local HLC, so it must be rejected.
         let staleDelete = makeTombstone(id: rowID, hlcTime: 500)
         try await engine.applyInbound(staleDelete, syncedTable: syncedTable, storage: storage)
 
@@ -168,7 +166,7 @@ struct TombstoneLWWTests {
             makeTombstone(id: rowID, hlcTime: 1000),
             syncedTable: syncedTable, storage: storage)
 
-        // Verify _ck_sync_meta entry exists with is_deleted = 1 (A6 adjudication).
+        // _ck_sync_meta keeps an entry with is_deleted = 1 (A6).
         let metaRows = try await storage.rowStore.query(
             table: "_ck_sync_meta",
             where: .and([
@@ -179,8 +177,8 @@ struct TombstoneLWWTests {
         #expect(metaRows.count == 1, "tombstone HLC must persist in _ck_sync_meta after delete (A6)")
         #expect(metaRows[0]["is_deleted"] == .int(1),
                 "is_deleted must be 1 for tombstone entries so TombstoneGC can identify them")
-        // Gap 6 (D38.1): sync_hlc_wire is the authoritative full-width column;
-        // the legacy sync_hlc INT column is dead (retained, always 0).
+        // sync_hlc_wire is the full-width HLC column. The legacy sync_hlc INT column is dead and
+        // kept only because migrations are additive.
         guard case .blob(let wire) = metaRows[0]["sync_hlc_wire"] else {
             Issue.record("sync_hlc_wire not found in _ck_sync_meta tombstone row")
             return
@@ -280,7 +278,7 @@ struct TombstoneLWWTests {
         )
         #expect(itemRows.count == 0, "delete in items must remove only the items row")
 
-        // Verify the "notes" row is unaffected (D1 fix: tombstones are table-scoped).
+        // The notes row is unaffected: tombstones are table-scoped.
         let noteRows = try await storage.rowStore.query(
             table: "notes",
             where: .eq(Column(table: "notes", name: "id"), .uuid(rowID))

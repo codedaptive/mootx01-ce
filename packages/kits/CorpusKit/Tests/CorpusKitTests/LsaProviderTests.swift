@@ -55,6 +55,25 @@ struct LsaProviderTests {
         return p
     }
 
+    /// INTERFACE:1754, :1872-1875, :2168-2180; twins: lsa_seam_tests.rs lsa_counts_seam_round_trips and lsa_anchor_tracks_document_count.
+    @Test func countsTrackNonemptyChunksAndResumeAfterRestore() throws {
+        let provider = LsaProvider(rank: 3, svdSweeps: 30)
+        provider.addToCounts(text: "car engine")
+        #expect(provider.countsVocabularySize == 2)
+        provider.addToCounts(text: "")
+        #expect(provider.documentCount == 1)
+        provider.addToCounts(text: "engine road")
+        #expect(provider.countsVocabularySize == 3)
+        #expect(provider.documentCount == 2)
+        let restored = LsaProvider(rank: 3, svdSweeps: 30)
+        try restored.restoreCounts(from: provider.serializeCounts())
+        #expect(restored.countsVocabularySize == 3)
+        #expect(restored.documentCount == 2)
+        restored.addToCounts(text: "road harbour")
+        #expect(restored.countsVocabularySize == 4)
+        #expect(restored.documentCount == 3)
+    }
+
     // MARK: - Structural tests
 
     @Test("finalize produces SVD and reports vocabulary/doc count")
@@ -81,13 +100,16 @@ struct LsaProviderTests {
     @Test("bounded retraining observes task cancellation before training")
     func retrainingCancellation() async {
         let provider = LsaProvider(rank: 3, svdSweeps: 30)
+        let gate = AsyncStream<Void>.makeStream()
         let task = Task { () -> RetrainingOutcome in
-            while !Task.isCancelled { await Task.yield() }
+            for await _ in gate.stream { break }
             return provider.trainOnCorpus(
                 texts: lsaCanonicalCorpus,
                 budget: RetrainingBudget(maxDocuments: 10, maxSweeps: 30))
         }
         task.cancel()
+        gate.continuation.yield(())
+        gate.continuation.finish()
         #expect(await task.value == .skipped(.cancelled))
         #expect(!provider.isFinalized)
     }
@@ -103,7 +125,7 @@ struct LsaProviderTests {
 
     @Test("all-OOV text throws embedFloatVocabMiss (trained provider, zero vocab hits)")
     func allOovTextThrowsVocabMiss() async throws {
-        // Post Bug-A fix: trained distributional providers throw embedFloatVocabMiss
+        // Trained distributional providers throw embedFloatVocabMiss
         // for OOV queries instead of returning []. The corpus layer maps this to
         // FloatLaneOutcome.unavailableNoVocabHit so the dark reason is truthful.
         let p = trainedProvider()
@@ -242,8 +264,7 @@ struct LsaProviderTests {
     @Test("projection seed differs from RI seed")
     func projectionSeedIsolation() {
         // lsaProjectionSeed must differ from riProjectionSeed so LSA engrams
-        // key to a separate bucket. (PPMI was retired in the dense-lane-trim
-        // mission; only RI and LSA remain as default-ensemble signals.)
+        // key to a separate bucket. Only RI and LSA are default-ensemble signals.
         #expect(lsaProjectionSeed != riProjectionSeed,
                 "LSA and RI projection seeds must differ for bucket isolation")
     }

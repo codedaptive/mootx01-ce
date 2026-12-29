@@ -3,7 +3,7 @@
 // Package.swift — moot-mgr
 //
 // moot-mgr is the standalone observer/manager process for the MOOTx01
-// telemetry pipeline (Manager 1.0, Phase 1 — the manager spine).
+// telemetry pipeline (Manager 1.0).
 //
 // What it is:
 //   A PURE OBSERVER. It never hosts an estate DB. It owns the central
@@ -20,88 +20,29 @@
 //                            (monitoring on|off|status, retention run, status)
 //                            and drives MootManager.
 //
-// This is an APP (peer to the ARIA surfaces). Swift is the PROTOTYPE / macOS
-// build (this package). Post-prototype, BOTH a Swift (macOS) and a Rust
-// (PC/Linux) version are on the roadmap — per parity-is-absolute, Swift-only
-// is not the end state; the Rust/PC-Linux build serves the same web dashboard
-// (concepts §9) and is sequenced after the mac binary is posted. The macOS
-// menu-bar shell is a later phase (MANAGER_1.0_PLAN.md §5 Phase 5); Phase 1 is
+// This is an APP (peer to the ARIA surfaces). This Swift package is the macOS
+// build. The macOS menu-bar shell is not in this package, so the executable is
 // CLI only.
 //
-// Dependency hierarchy (no inversion — app depends on lib/kit, never reverse):
-//   IntellectusLib (floor) → PersistenceKit (kit) → ObserverSink (lib) → moot-mgr (app)
-//
-// Dependency additions per in-repository dependency direction:
-//   ObserverSink, IntellectusLib, PersistenceKit/PersistenceKitSQLite are
-//   recorded as required updates in the change-impact analysis, citing
-//   MANAGER_1.0_PLAN.md §1/§4. No external (third-party) Swift dependencies.
-//
-//   GeniusLocusKit + PersistenceKitInMemory added by cp-mootmgr-admin (P6 admin
-//   plane): the resident host converges with the serve core to HOST and PROVISION
-//   estates (MANAGER_1.0_PLAN.md §1, §4 P6). The admin plane invokes GLK's
-//   provision / quiesce / drain / destroy / mountState surface (EstateProvision.swift
-//   / EstateLifecycle.swift) to create and tear down real MOOTs through the
-//   substrate — never a side-door DB file (concepts §1.8). InMemory is added so
-//   the admin plane can provision volatile estates (GUI SPEC §4.2 flags InMemory
-//   loudly). Recorded in the change-impact analysis.
+//   GeniusLocusKit and PersistenceKitInMemory back the admin plane. The resident
+//   host hosts and provisions estates through GLK's provision / quiesce / drain /
+//   mountState surface (EstateProvision.swift / EstateLifecycle.swift), creating
+//   real MOOTs and running their lifecycle through the substrate, never a
+//   side-door DB file (MOOT_MGR SPEC §16). InMemory provisions volatile estates
+//   without touching the filesystem (MOOT_MGR SPEC §16, Backends).
 //   Layering: moot-mgr is a top-level APP depending on a KIT (downstream→upstream)
 //   — no inversion. No external (third-party) Swift dependencies are introduced.
 //
-// Platform floor: macOS 26 / iOS 26 (Tahoe) — matches the project-wide
-// AI-capable OS floor and the ObserverSink/IntellectusLib/PersistenceKit floors.
-// The package also builds on Linux Swift (no Apple-only API in the core).
+// Platform floor: macOS 27 / iOS 27, as declared in `platforms` below. It matches
+// the ObserverSink, IntellectusLib and PersistenceKit floors (all 27.0).
+// The package builds on Apple platforms only: the core uses OSLog, CryptoKit and CommonCrypto.
 
 import PackageDescription
+import Foundation
 
-let package = Package(
-    name: "moot-mgr",
-    platforms: [
-        .macOS("27.0"),
-        .iOS("27.0"),
-    ],
-    products: [
-        .library(name: "MootManager", targets: ["MootManager"]),
-        .executable(name: "moot-mgr", targets: ["moot-mgr"]),
-    ],
-    dependencies: [
-        .package(name: "MootProductIdentity", path: "../../packages/libs/MootProductIdentity"),
-        // ObserverSink: StatsStore (the central stats store), PersistenceStatsSink,
-        // MetricRow/EventRow. The shared observer-sink reused by the manager.
-        .package(name: "ObserverSink", path: "../../packages/libs/ObserverSink"),
-        // IntellectusLib: Intellectus.setEnabled / StatSample / EventKind — used
-        // by the integration-test consumer and the ARIA_MCP wiring.
-        .package(name: "IntellectusLib", path: "../../packages/libs/IntellectusLib"),
-        // PersistenceKit: Storage protocol, StorageIntrospection, StorageStats.
-        // PersistenceKitSQLite: the SQLite backend behind the store (SQLite default,
-        // MANAGER_1.0_PLAN.md §5 item 2). PersistenceKitInMemory: volatile backend
-        // for admin-plane InMemory estates (cp-mootmgr-admin).
-        .package(name: "PersistenceKit", path: "../../packages/kits/PersistenceKit"),
-        // GeniusLocusKit: the composition layer the admin plane drives to provision
-        // and tear down estates (provision/quiesce/drain/destroy/mountState).
-        // cp-mootmgr-admin, MANAGER_1.0_PLAN.md §4 P6.
-        .package(name: "GeniusLocusKit", path: "../../packages/kits/GeniusLocusKit"),
-        // LoopbackHTTP: the shared zero-dependency loopback HTTP/1.1 server
-        // (POSIXSocket + HTTPWire), extracted FROM this package in P1a so the
-        // resident mootx01 MCP daemon and moot-mgr share one audited
-        // loopback-bind implementation instead of two drifting copies. App→lib
-        // (downstream→upstream), no inversion; LoopbackHTTP has zero deps.
-        // Permitted per CLAUDE.md "Package.swift / Cargo.toml edits — controlled,
-        // not forbidden"; bounded loopback HTTP.
-        .package(name: "LoopbackHTTP", path: "../../packages/libs/LoopbackHTTP"),
-        // LatticeLib: FDC (Frame-Directed Classification) runtime — surfaces
-        // FDC.isAvailable, FDC.dataVersion, LatticeLib.version in the dashboard
-        // Capabilities panel. dashboard dependency direction.
-        .package(name: "LatticeLib", path: "../../packages/libs/LatticeLib"),
-        // AriaLexiconLib: the reified ARIA grammar (Noun, Verb, Adjective,
-        // Acceptance matrix) — used to serve the /api/lexicon endpoint as static
-        // JSON. Zero runtime cost; compile-time enum iteration. dashboard dependency direction.
-        .package(name: "AriaLexiconLib", path: "../../packages/libs/AriaLexiconLib"),
-        // CognitionKit: shippedNeuronKitCapabilities — surfaces the set of
-        // shipped NeuronKit capabilities in ServerPayload.capabilities, replacing
-        // the hardcoded "pending Phase-2" dashboard row. dashboard dependency direction.
-        .package(name: "CognitionKit", path: "../../packages/kits/CognitionKit"),
-    ],
-    targets: [
+let group = ProcessInfo.processInfo.environment["GROUP"]
+
+var targets: [Target] = [
         // GenStaticAssets build-tool plugin: auto-regenerates StaticAssets.swift
         // from DashboardAssets/ before every build so the binary always serves
         // the latest assets. Applied to the MootManager target below.
@@ -124,11 +65,14 @@ let package = Package(
                 .product(name: "LatticeLib", package: "LatticeLib"),
                 .product(name: "AriaLexiconLib", package: "AriaLexiconLib"),
                 .product(name: "CognitionKit", package: "CognitionKit"),
+                .product(name: "AriaMCPWire", package: "AriaMcpKit"),
+                .product(name: "ServingLib", package: "ServingLib"),
             ],
             path: "Sources/MootManager",
             // DashboardAssets/ holds the EDITABLE source of the read-plane web UI
-            // (index.html, app.css, app.js) plus the generator that embeds
-            // them into StaticAssets.swift.
+            // (index.html, app.css, app.js, modules/, and app.parts, the list of
+            // parts the served app.js joins) plus the generator that composes
+            // and embeds them into StaticAssets.swift.
             // DashboardAssets/ is excluded — those files are not Swift sources.
             // StaticAssets.swift is excluded from the source tree here because the
             // GenStaticAssets plugin (prebuildCommand) generates a fresh copy into
@@ -149,18 +93,116 @@ let package = Package(
             ],
             path: "Sources/moot-mgr"
         ),
+        // Test-support target: the helpers the test groups share (test hosts and
+        // admins over in-memory key custody, FakeFDCFacts, shared fixtures). A
+        // library under Tests/, not a product; its helpers stay internal and the
+        // test targets reach them through `@testable import MootManagerTestSupport`.
+        .target(
+            name: "MootManagerTestSupport",
+            dependencies: [
+                "MootManager",
+                .product(name: "PersistenceKit", package: "PersistenceKit"),
+                .product(name: "PersistenceKitSQLite", package: "PersistenceKit"),
+                // InMemoryDatabaseKeyStore for R-326 tests; DEBUG-only test support.
+                .product(name: "PersistenceKitSQLiteTestSupport", package: "PersistenceKit"),
+                .product(name: "GeniusLocusKit", package: "GeniusLocusKit"),
+            ],
+            path: "Tests/MootManagerTestSupport"
+        ),
         .testTarget(
             name: "MootManagerTests",
             dependencies: [
                 "MootManager",
+                "MootManagerTestSupport",
                 .product(name: "ObserverSink", package: "ObserverSink"),
-                .product(name: "IntellectusLib", package: "IntellectusLib"),
                 .product(name: "PersistenceKit", package: "PersistenceKit"),
-                .product(name: "PersistenceKitSQLite", package: "PersistenceKit"),
-                .product(name: "PersistenceKitInMemory", package: "PersistenceKit"),
+                // InMemoryDatabaseKeyStore for R-326 tests; DEBUG-only test support.
+                .product(name: "PersistenceKitSQLiteTestSupport", package: "PersistenceKit"),
                 .product(name: "GeniusLocusKit", package: "GeniusLocusKit"),
+                .product(name: "LatticeLib", package: "LatticeLib"),
             ],
             path: "Tests/MootManagerTests"
         ),
-    ]
+]
+// moot-test exports GROUP for group runs and unsets it for unit, so a unit run never declares or compiles this target.
+if group == "integration" {
+    // Tests that start a resident host or a manager store, provision estates
+    // through GLK, open a socket or spawn a process are integration by path
+    // (Tests/Integration/, S-456).
+    targets.append(.testTarget(
+        name: "MootManagerIntegrationTests",
+        dependencies: [
+            "MootManager",
+            "MootManagerTestSupport",
+            .product(name: "MootProductIdentity", package: "MootProductIdentity"),
+            .product(name: "ObserverSink", package: "ObserverSink"),
+            .product(name: "IntellectusLib", package: "IntellectusLib"),
+            .product(name: "PersistenceKit", package: "PersistenceKit"),
+            .product(name: "PersistenceKitSQLite", package: "PersistenceKit"),
+            .product(name: "PersistenceKitSQLiteTestSupport", package: "PersistenceKit"),
+            .product(name: "GeniusLocusKit", package: "GeniusLocusKit"),
+        ],
+        path: "Tests/Integration/MootManagerIntegrationTests"
+    ))
+}
+// Validation group: a measurement against a target (the R-190 total proxy deadline's
+// elapsed time, and SystemLaunchctl's timeout against its 10 s bound); moot-test exports
+// GROUP for group runs and unsets it for unit, so a unit run never declares or compiles
+// this target.
+if group == "validation" {
+    targets.append(.testTarget(
+        name: "MootManagerValidationTests",
+        dependencies: ["MootManager", "MootManagerTestSupport"],
+        path: "Tests/Validation/MootManagerValidationTests"
+    ))
+}
+
+let package = Package(
+    name: "moot-mgr",
+    platforms: [
+        .macOS("27.0"),
+        .iOS("27.0"),
+    ],
+    products: [
+        .library(name: "MootManager", targets: ["MootManager"]),
+        .executable(name: "moot-mgr", targets: ["moot-mgr"]),
+    ],
+    dependencies: [
+        .package(name: "MootProductIdentity", path: "../../packages/libs/MootProductIdentity"),
+        // ObserverSink: StatsStore (the central stats store), PersistenceStatsSink,
+        // MetricRow/EventRow. The shared observer-sink reused by the manager.
+        .package(name: "ObserverSink", path: "../../packages/libs/ObserverSink"),
+        // IntellectusLib: Intellectus.setEnabled / StatSample / EventKind — used
+        // by the integration-test consumer and the ARIA_MCP wiring.
+        .package(name: "IntellectusLib", path: "../../packages/libs/IntellectusLib"),
+        // PersistenceKit: Storage protocol, StorageIntrospection, StorageStats.
+        // PersistenceKitSQLite: the SQLite backend behind the store (SQLite default).
+        // PersistenceKitInMemory: volatile backend for admin-plane InMemory estates.
+        .package(name: "PersistenceKit", path: "../../packages/kits/PersistenceKit"),
+        // GeniusLocusKit: the composition layer the admin plane drives to provision
+        // estates and run their lifecycle (provision/quiesce/drain/mountState).
+        .package(name: "GeniusLocusKit", path: "../../packages/kits/GeniusLocusKit"),
+        // LoopbackHTTP: the shared zero-dependency loopback HTTP/1.1 server
+        // (POSIXSocket, HTTPRequest, HTTPResponse and SSEStream), extracted from this package so the
+        // resident mootx01 MCP daemon and moot-mgr share one audited
+        // loopback-bind implementation instead of two drifting copies. App→lib
+        // (downstream→upstream), no inversion; LoopbackHTTP has zero deps.
+        // Permitted per CLAUDE.md "Package.swift / Cargo.toml edits — controlled,
+        // not forbidden"; bounded loopback HTTP.
+        .package(name: "LoopbackHTTP", path: "../../packages/libs/LoopbackHTTP"),
+        // LatticeLib: FDC (Frame-Directed Classification) runtime — surfaces
+        // FDC.isAvailable, FDC.dataVersion, LatticeLib.version in the dashboard
+        // Capabilities panel. dashboard dependency direction.
+        .package(name: "LatticeLib", path: "../../packages/libs/LatticeLib"),
+        // AriaLexiconLib: the reified ARIA grammar (Noun, Verb, Adjective,
+        // Acceptance matrix) — serves the /api/lexicon endpoint as static
+        // JSON. Zero runtime cost; compile-time enum iteration. dashboard dependency direction.
+        .package(name: "AriaLexiconLib", path: "../../packages/libs/AriaLexiconLib"),
+        // CognitionKit: shippedNeuronKitCapabilities — lists the shipped
+        // NeuronKit capabilities that ServerPayload.capabilities reports. dashboard dependency direction.
+        .package(name: "CognitionKit", path: "../../packages/kits/CognitionKit"),
+        .package(name: "AriaMcpKit", path: "../../packages/kits/AriaMcpKit"),
+        .package(name: "ServingLib", path: "../../packages/libs/ServingLib"),
+    ],
+    targets: targets
 )

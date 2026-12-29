@@ -7,9 +7,6 @@ public extension GeniusLocusKit {
     /// backing `Storage`, keeping raw persistence access inside the
     /// coordinator's handle registry.
     func captureInventorySnapshot(for handle: EstateHandle) async throws -> InventorySnapshot {
-        guard let storage = storages[handle] else {
-            throw GeniusLocusKitError.estateNotOpen(estateUUID: handle.estateUUID)
-        }
-        return try await storage.captureInventorySnapshot(limits: .production)
+        return try await openStorage(handle).captureInventorySnapshot(limits: .production)
     }
 }

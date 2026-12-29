@@ -14795,11 +14795,11 @@
   ],
   "cookbook_section": "§6.1",
   "format_version": "1",
-  "generated_at": "2026-05-28T21:01:01Z",
+  "generated_at": "2026-10-18T11:19:34Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "glref-swift-MatrixF.swift"
+    "reference_file": "GeniusLocusReference/glref-swift-MatrixF.swift"
   },
   "output_crc32": "0x2a051f09",
   "primitive": "field_presence_matrix_f",

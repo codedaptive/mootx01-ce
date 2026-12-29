@@ -1,14 +1,13 @@
 //! IntellectusLib — substrate self-report telemetry faculty.
 //!
-//! Zero-dependency leaf library. Depends on `std` only. The lowest
-//! substrate crates (substrate-types, substrate-kernel, substrate-lib,
-//! substrate-ml) declare `intellectus-lib` dependencies, making this
-//! crate the floor of the dependency tree with no layering cycle.
+//! Zero-dependency leaf library. Depends on `std` only. Consumers are
+//! listed in AGENTS.md. It is the floor of the dependency tree, so it
+//! creates no layering cycle.
 //!
 //! ## Public surface
 //!
-//! - [`StatSample`] — the telemetry datum (metric or topology event)
-//! - [`EventKind`] — the verb class for topology events
+//! - [`StatSample`] — the telemetry datum: a `Metric`, or an estate `Event`
+//! - [`EventKind`] — the verb class carried by an `Event` sample
 //! - [`StatsSink`] — trait for receiving `StatSample` values
 //! - [`NoOpSink`] — the default discard implementation
 //! - [`RecentWindowSink`] — bounded ring-buffer sink exposing a recent window
@@ -26,11 +25,10 @@
 //! ```rust
 //! use intellectus_lib::{Intellectus, StatSample, report};
 //!
-//! // Install a real sink and enable monitoring.
-//! // (skipped in this doctest — using the default no-op.)
+//! // Monitoring stays off here, so the default NoOpSink is in place.
 //! Intellectus::set_enabled(false);
 //!
-//! // The closure argument is NEVER evaluated when disabled.
+//! // The argument expression is NEVER evaluated when disabled.
 //! report!(StatSample::metric(
 //!     "locus.capture.latency_ms".into(),
 //!     42.5,
@@ -67,7 +65,8 @@ pub use global::Intellectus;
 
 /// Short-circuit emission macro.
 ///
-/// Equivalent to `Intellectus::report(|| { $sample })`. The argument
+/// Expands to an `Intellectus::is_enabled()` check followed by
+/// `Intellectus::report_sample` on the argument. The argument
 /// expression is evaluated **only** when `Intellectus::is_enabled()`
 /// returns `true`. When disabled, the macro expands to a single
 /// `AtomicBool::load + branch` with no allocation.

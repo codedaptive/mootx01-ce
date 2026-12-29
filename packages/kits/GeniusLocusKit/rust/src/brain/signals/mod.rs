@@ -1,25 +1,24 @@
-// brain/signals/mod.rs — Rust mirror of the standing signals.
+// brain/signals/mod.rs — the standing signals.
 //
-// Mission GLK-05 (six v1 signals)
-// + brain-layer governor ownership (TemporalCausalitySignal signal 7, TrainingSignal signal 9)
-// + contradiction-scout (signal 10) + consolidation-sweep (signal 11)
-// + P3a anomaly-flag sweep (signal 12, AnomalySweepSignal)
-// + ENCODER_RERANK_CONTRACT §10 span-encode drain (signal 13, SpanEncodeSignal)
-// + distilled fact extraction (signal 14, FactExtractionSignal)
-// + preference-gated contradiction sweep (ContradictionSweepSignal).
+// Signal set: six always-on signals; the brain-layer governor drives the temporal
+// causality fold (signal 7) and training (signal 9); contradiction scout
+// (signal 10); consolidation sweep (signal 11); anomaly-flag sweep (signal 12,
+// AnomalySweepSignal); span-encode drain (signal 13, SpanEncodeSignal,
+// ENCODER_RERANK_CONTRACT §10); distilled fact extraction (signal 14,
+// FactExtractionSignal); preference-gated contradiction sweep
+// (ContradictionSweepSignal); the background recall-trace writer
+// (RecallTraceWriteSignal, registered by the host, not in the default set).
 //
-// Each signal is a thin factory that produces a `SignalSpec` carrying the
-// same name, cadence, and emit semantics as its Swift counterpart. The
-// conformance gate in `tests/standing_signals_parity.rs` feeds shared
-// vectors through both ports and asserts the emission classes match.
+// Each signal is a thin factory that produces a `SignalSpec` carrying its
+// name, cadence, and emit semantics. The conformance gate in
+// `tests/standing_signals_parity.rs` checks the emission classes against
+// shared vectors.
 //
-// What the Rust port does NOT do: open a real QueueKit substrate or
-// LocusKit recall surface. The Rust mirror's signal bodies emit the
-// same demonstrative proposals/associations/diagnostics the Swift port
-// emits, so the conformance gate checks the surface vocabulary and drain
-// ordering. The `dreaming` signal is wired with a real daemon_cycle
-// closure; other signals still emit demonstrative shapes for the
-// conformance gate.
+// The signal bodies do not open a real QueueKit substrate or LocusKit recall
+// surface. They emit demonstrative proposals, associations, and diagnostics,
+// so the conformance gate checks the surface vocabulary and drain ordering.
+// The `dreaming` signal is wired with a real daemon_cycle closure; other
+// signals still emit demonstrative shapes for the conformance gate.
 
 pub mod anomaly_sweep;
 pub mod by_reference_validity;
@@ -31,6 +30,7 @@ pub mod default_set;
 pub mod dreaming;
 pub mod end_of_day_tournament;
 pub mod maintenance;
+pub mod recall_trace_write;
 pub mod span_encode;
 pub mod fact_extraction;
 pub mod temporal_causality;
@@ -50,6 +50,7 @@ pub use default_set::{
 pub use dreaming::DreamingSignal;
 pub use end_of_day_tournament::EndOfDayTournamentSignal;
 pub use maintenance::MaintenanceSignal;
+pub use recall_trace_write::RecallTraceWriteSignal;
 pub use span_encode::SpanEncodeSignal;
 pub use fact_extraction::FactExtractionSignal;
 pub use temporal_causality::TemporalCausalitySignal;

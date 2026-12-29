@@ -1,0 +1,440 @@
+{
+ "description": "Exclusion-reason grammar. Each case: the reason, and its parse (null = refused). Run by Rust exclusion_reason::tests::exclusion_reason_fixture and Swift ExclusionReasonCrossPortTests.",
+ "cases": [
+  {
+   "name": "v2 whole clause",
+   "reason": "qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111=birthday,work",
+   "expected": {
+    "exclusions": [
+     {
+      "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+      "ranges": null,
+      "shapes": [
+       "birthday",
+       "work"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "v2 scoped clause",
+   "reason": "qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111@0:12=birthday,work",
+   "expected": {
+    "exclusions": [
+     {
+      "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+      "ranges": [
+       [
+        0,
+        12
+       ]
+      ],
+      "shapes": [
+       "birthday",
+       "work"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "v2 scoped clause, two ranges",
+   "reason": "qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111@0:12,20:30=location",
+   "expected": {
+    "exclusions": [
+     {
+      "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+      "ranges": [
+       [
+        0,
+        12
+       ],
+       [
+        20,
+        30
+       ]
+      ],
+      "shapes": [
+       "location"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "v2 whole and scoped clauses",
+   "reason": "qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111=work;2222222222222222222222222222222222222222222222222222222222222222@5:9=birthday",
+   "expected": {
+    "exclusions": [
+     {
+      "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+      "ranges": null,
+      "shapes": [
+       "work"
+      ]
+     },
+     {
+      "digest": "2222222222222222222222222222222222222222222222222222222222222222",
+      "ranges": [
+       [
+        5,
+        9
+       ]
+      ],
+      "shapes": [
+       "birthday"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "v2 largest range end",
+   "reason": "qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111@0:9223372036854775807=work",
+   "expected": {
+    "exclusions": [
+     {
+      "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+      "ranges": [
+       [
+        0,
+        9223372036854775807
+       ]
+      ],
+      "shapes": [
+       "work"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "v2 shape with underscore",
+   "reason": "qualified-exclusions-v2:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789=assistant_info",
+   "expected": {
+    "exclusions": [
+     {
+      "digest": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+      "ranges": null,
+      "shapes": [
+       "assistant_info"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "v1 whole clause reads as the v2 whole clause",
+   "reason": "qualified-exclusions-v1:1111111111111111111111111111111111111111111111111111111111111111=birthday,work",
+   "expected": {
+    "exclusions": [
+     {
+      "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+      "ranges": null,
+      "shapes": [
+       "birthday",
+       "work"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "v1 two clauses",
+   "reason": "qualified-exclusions-v1:1111111111111111111111111111111111111111111111111111111111111111=work;2222222222222222222222222222222222222222222222222222222222222222=birthday",
+   "expected": {
+    "exclusions": [
+     {
+      "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+      "ranges": null,
+      "shapes": [
+       "work"
+      ]
+     },
+     {
+      "digest": "2222222222222222222222222222222222222222222222222222222222222222",
+      "ranges": null,
+      "shapes": [
+       "birthday"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "v1 refuses a scope",
+   "reason": "qualified-exclusions-v1:1111111111111111111111111111111111111111111111111111111111111111@0:12=work",
+   "expected": null
+  },
+  {
+   "name": "unknown exclusions version",
+   "reason": "qualified-exclusions-v3:1111111111111111111111111111111111111111111111111111111111111111=work",
+   "expected": null
+  },
+  {
+   "name": "unknown routing version",
+   "reason": "qualified-routing-v2:[null,{\"abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789\":{\"requestedShapeIds\":[\"birthday\"],\"coveredRangesByShape\":{\"birthday\":[{\"start\":0,\"end\":12}]},\"omittedRanges\":[{\"start\":12,\"end\":40}],\"complete\":true,\"reason\":\"template-selection-v1:[\\\"meeting-catalog-v1\\\",[\\\"meeting-v1\\\"],{\\\"start\\\":0,\\\"end\\\":12}]\"}}]",
+   "expected": null
+  },
+  {
+   "name": "another reason kind",
+   "reason": "template-selection-v1:[\"meeting-catalog-v1\",[\"meeting-v1\"],{\"start\":0,\"end\":12}]",
+   "expected": null
+  },
+  {
+   "name": "empty v2 body",
+   "reason": "qualified-exclusions-v2:",
+   "expected": null
+  },
+  {
+   "name": "trailing empty clause",
+   "reason": "qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111=work;",
+   "expected": null
+  },
+  {
+   "name": "trailing empty shape",
+   "reason": "qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111=work,",
+   "expected": null
+  },
+  {
+   "name": "no shapes",
+   "reason": "qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111=",
+   "expected": null
+  },
+  {
+   "name": "no equals",
+   "reason": "qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111",
+   "expected": null
+  },
+  {
+   "name": "short digest",
+   "reason": "qualified-exclusions-v2:111111111111111111111111111111111111111111111111111111111111111=work",
+   "expected": null
+  },
+  {
+   "name": "uppercase digest",
+   "reason": "qualified-exclusions-v2:ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789=work",
+   "expected": null
+  },
+  {
+   "name": "U+037E joins two clauses",
+   "reason": "qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111=work;2222222222222222222222222222222222222222222222222222222222222222=birthday",
+   "expected": null
+  },
+  {
+   "name": "U+037E joins two v1 clauses",
+   "reason": "qualified-exclusions-v1:1111111111111111111111111111111111111111111111111111111111111111=work;2222222222222222222222222222222222222222222222222222222222222222=birthday",
+   "expected": null
+  },
+  {
+   "name": "U+037E inside a shape",
+   "reason": "qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111=bi;rthday",
+   "expected": null
+  },
+  {
+   "name": "empty range",
+   "reason": "qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111@5:5=work",
+   "expected": null
+  },
+  {
+   "name": "reversed range",
+   "reason": "qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111@9:5=work",
+   "expected": null
+  },
+  {
+   "name": "leading zero",
+   "reason": "qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111@05:9=work",
+   "expected": null
+  },
+  {
+   "name": "signed number",
+   "reason": "qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111@+5:9=work",
+   "expected": null
+  },
+  {
+   "name": "range end overflows",
+   "reason": "qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111@0:9223372036854775808=work",
+   "expected": null
+  },
+  {
+   "name": "empty range list",
+   "reason": "qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111@=work",
+   "expected": null
+  },
+  {
+   "name": "range without colon",
+   "reason": "qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111@5=work",
+   "expected": null
+  },
+  {
+   "name": "trailing empty range",
+   "reason": "qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111@0:5,=work",
+   "expected": null
+  },
+  {
+   "name": "uppercase shape",
+   "reason": "qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111=Work",
+   "expected": null
+  },
+  {
+   "name": "routing with exclusions",
+   "reason": "qualified-routing-v3:[\"qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111@0:12=work\",{\"abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789\":{\"requestedShapeIds\":[\"birthday\"],\"coveredRangesByShape\":{\"birthday\":[{\"start\":0,\"end\":12}]},\"omittedRanges\":[{\"start\":12,\"end\":40}],\"complete\":true,\"reason\":\"template-selection-v1:[\\\"meeting-catalog-v1\\\",[\\\"meeting-v1\\\"],{\\\"start\\\":0,\\\"end\\\":12}]\"}}]",
+   "expected": {
+    "routing": {
+     "exclusions": [
+      {
+       "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+       "ranges": [
+        [
+         0,
+         12
+        ]
+       ],
+       "shapes": [
+        "work"
+       ]
+      }
+     ],
+     "selections": {
+      "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789": {
+       "requestedShapeIds": [
+        "birthday"
+       ],
+       "coveredRangesByShape": {
+        "birthday": [
+         {
+          "start": 0,
+          "end": 12
+         }
+        ]
+       },
+       "omittedRanges": [
+        {
+         "start": 12,
+         "end": 40
+        }
+       ],
+       "complete": true,
+       "reason": "template-selection-v1:[\"meeting-catalog-v1\",[\"meeting-v1\"],{\"start\":0,\"end\":12}]"
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "routing without exclusions",
+   "reason": "qualified-routing-v3:[null,{\"abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789\":{\"requestedShapeIds\":[\"birthday\"],\"coveredRangesByShape\":{\"birthday\":[{\"start\":0,\"end\":12}]},\"omittedRanges\":[{\"start\":12,\"end\":40}],\"complete\":true,\"reason\":\"template-selection-v1:[\\\"meeting-catalog-v1\\\",[\\\"meeting-v1\\\"],{\\\"start\\\":0,\\\"end\\\":12}]\"}}]",
+   "expected": {
+    "routing": {
+     "exclusions": null,
+     "selections": {
+      "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789": {
+       "requestedShapeIds": [
+        "birthday"
+       ],
+       "coveredRangesByShape": {
+        "birthday": [
+         {
+          "start": 0,
+          "end": 12
+         }
+        ]
+       },
+       "omittedRanges": [
+        {
+         "start": 12,
+         "end": 40
+        }
+       ],
+       "complete": true,
+       "reason": "template-selection-v1:[\"meeting-catalog-v1\",[\"meeting-v1\"],{\"start\":0,\"end\":12}]"
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "routing with no selections",
+   "reason": "qualified-routing-v3:[\"qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111=work\",{}]",
+   "expected": null
+  },
+  {
+   "name": "routing with a v1 inner reason",
+   "reason": "qualified-routing-v3:[\"qualified-exclusions-v1:1111111111111111111111111111111111111111111111111111111111111111=work\",{\"abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789\":{\"requestedShapeIds\":[\"birthday\"],\"coveredRangesByShape\":{\"birthday\":[{\"start\":0,\"end\":12}]},\"omittedRanges\":[{\"start\":12,\"end\":40}],\"complete\":true,\"reason\":\"template-selection-v1:[\\\"meeting-catalog-v1\\\",[\\\"meeting-v1\\\"],{\\\"start\\\":0,\\\"end\\\":12}]\"}}]",
+   "expected": null
+  },
+  {
+   "name": "routing inside routing",
+   "reason": "qualified-routing-v3:[\"qualified-routing-v3:[null,{\\\"abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789\\\":{\\\"requestedShapeIds\\\":[\\\"birthday\\\"],\\\"coveredRangesByShape\\\":{\\\"birthday\\\":[{\\\"start\\\":0,\\\"end\\\":12}]},\\\"omittedRanges\\\":[{\\\"start\\\":12,\\\"end\\\":40}],\\\"complete\\\":true,\\\"reason\\\":\\\"template-selection-v1:[\\\\\\\"meeting-catalog-v1\\\\\\\",[\\\\\\\"meeting-v1\\\\\\\"],{\\\\\\\"start\\\\\\\":0,\\\\\\\"end\\\\\\\":12}]\\\"}}]\",{\"abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789\":{\"requestedShapeIds\":[\"birthday\"],\"coveredRangesByShape\":{\"birthday\":[{\"start\":0,\"end\":12}]},\"omittedRanges\":[{\"start\":12,\"end\":40}],\"complete\":true,\"reason\":\"template-selection-v1:[\\\"meeting-catalog-v1\\\",[\\\"meeting-v1\\\"],{\\\"start\\\":0,\\\"end\\\":12}]\"}}]",
+   "expected": null
+  },
+  {
+   "name": "routing with a malformed inner reason",
+   "reason": "qualified-routing-v3:[\"qualified-exclusions-v2:1111111111111111111111111111111111111111111111111111111111111111=work;\",{\"abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789\":{\"requestedShapeIds\":[\"birthday\"],\"coveredRangesByShape\":{\"birthday\":[{\"start\":0,\"end\":12}]},\"omittedRanges\":[{\"start\":12,\"end\":40}],\"complete\":true,\"reason\":\"template-selection-v1:[\\\"meeting-catalog-v1\\\",[\\\"meeting-v1\\\"],{\\\"start\\\":0,\\\"end\\\":12}]\"}}]",
+   "expected": null
+  },
+  {
+   "name": "routing selection key not a digest",
+   "reason": "qualified-routing-v3:[null,{\"selection\":{\"requestedShapeIds\":[\"birthday\"],\"coveredRangesByShape\":{\"birthday\":[{\"start\":0,\"end\":12}]},\"omittedRanges\":[{\"start\":12,\"end\":40}],\"complete\":true,\"reason\":\"template-selection-v1:[\\\"meeting-catalog-v1\\\",[\\\"meeting-v1\\\"],{\\\"start\\\":0,\\\"end\\\":12}]\"}}]",
+   "expected": null
+  },
+  {
+   "name": "routing body not JSON",
+   "reason": "qualified-routing-v3:[null,",
+   "expected": null
+  },
+  {
+   "name": "routing body with trailing bytes",
+   "reason": "qualified-routing-v3:[null,{\"abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789\":{\"requestedShapeIds\":[\"birthday\"],\"coveredRangesByShape\":{\"birthday\":[{\"start\":0,\"end\":12}]},\"omittedRanges\":[{\"start\":12,\"end\":40}],\"complete\":true,\"reason\":\"template-selection-v1:[\\\"meeting-catalog-v1\\\",[\\\"meeting-v1\\\"],{\\\"start\\\":0,\\\"end\\\":12}]\"}}]x",
+   "expected": null
+  },
+  {
+   "name": "routing body with three elements",
+   "reason": "qualified-routing-v3:[null,{\"abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789\":{\"requestedShapeIds\":[\"birthday\"],\"coveredRangesByShape\":{\"birthday\":[{\"start\":0,\"end\":12}]},\"omittedRanges\":[{\"start\":12,\"end\":40}],\"complete\":true,\"reason\":\"template-selection-v1:[\\\"meeting-catalog-v1\\\",[\\\"meeting-v1\\\"],{\\\"start\\\":0,\\\"end\\\":12}]\"}},null]",
+   "expected": null
+  },
+  {
+   "name": "routing element 0 a number",
+   "reason": "qualified-routing-v3:[5,{\"abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789\":{\"requestedShapeIds\":[\"birthday\"],\"coveredRangesByShape\":{\"birthday\":[{\"start\":0,\"end\":12}]},\"omittedRanges\":[{\"start\":12,\"end\":40}],\"complete\":true,\"reason\":\"template-selection-v1:[\\\"meeting-catalog-v1\\\",[\\\"meeting-v1\\\"],{\\\"start\\\":0,\\\"end\\\":12}]\"}}]",
+   "expected": null
+  },
+  {
+   "name": "routing selection key repeated",
+   "reason": "qualified-routing-v3:[null,{\"abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789\":{\"requestedShapeIds\":[\"birthday\"],\"coveredRangesByShape\":{\"birthday\":[{\"start\":0,\"end\":12}]},\"omittedRanges\":[{\"start\":12,\"end\":40}],\"complete\":true,\"reason\":\"template-selection-v1:[\\\"meeting-catalog-v1\\\",[\\\"meeting-v1\\\"],{\\\"start\\\":0,\\\"end\\\":12}]\"},\"abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789\":{\"requestedShapeIds\":[\"birthday\"],\"coveredRangesByShape\":{\"birthday\":[{\"start\":0,\"end\":12}]},\"omittedRanges\":[{\"start\":12,\"end\":40}],\"complete\":true,\"reason\":\"template-selection-v1:[\\\"meeting-catalog-v1\\\",[\\\"meeting-v1\\\"],{\\\"start\\\":0,\\\"end\\\":12}]\"}}]",
+   "expected": null
+  },
+  {
+   "name": "routing selection coverage with an unknown key (ignored by both decoders)",
+   "reason": "qualified-routing-v3:[null,{\"abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789\":{\"requestedShapeIds\":[\"birthday\"],\"coveredRangesByShape\":{\"birthday\":[{\"start\":0,\"end\":12}]},\"omittedRanges\":[{\"start\":12,\"end\":40}],\"complete\":true,\"reason\":\"template-selection-v1:[\\\"meeting-catalog-v1\\\",[\\\"meeting-v1\\\"],{\\\"start\\\":0,\\\"end\\\":12}]\",\"extra\":\"ignored\"}}]",
+   "expected": {
+    "routing": {
+     "exclusions": null,
+     "selections": {
+      "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789": {
+       "requestedShapeIds": [
+        "birthday"
+       ],
+       "coveredRangesByShape": {
+        "birthday": [
+         {
+          "start": 0,
+          "end": 12
+         }
+        ]
+       },
+       "omittedRanges": [
+        {
+         "start": 12,
+         "end": 40
+        }
+       ],
+       "complete": true,
+       "reason": "template-selection-v1:[\"meeting-catalog-v1\",[\"meeting-v1\"],{\"start\":0,\"end\":12}]"
+      }
+     }
+    }
+   }
+  }
+ ]
+}

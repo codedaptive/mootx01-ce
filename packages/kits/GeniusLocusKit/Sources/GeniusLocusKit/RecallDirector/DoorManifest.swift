@@ -27,10 +27,7 @@ import Foundation
 /// no explicit `door` or `scoring` argument is supplied (the A1 per-corpus
 /// static config tier of the front-door family).
 ///
-/// An estate with no `"door_config"` key behaves exactly as before
-/// (defaults to `matrixAware`). The optimizer emits this value after a
-/// full-coverage arm comparison; without a config the estate runs on the
-/// spec-constant default.
+/// An estate with no `"door_config"` key defaults to `.matrixAware`.
 ///
 /// JSON wire keys are snake_case so the manifest is readable without a code
 /// reference. Any key absent from the stored JSON is filled with the spec
@@ -43,18 +40,15 @@ public struct DoorManifest: Sendable, Equatable, Codable {
     /// is supplied by the caller. Defaults to `.matrixAware` (the current
     /// spec constant) when absent from the stored JSON.
     ///
-    /// The optimizer selects the value that won in the registered arm comparison
-    /// for this corpus (e.g. `.rrf` on every full-coverage lane measured in
-    /// P1a/P2e). The product only reads this value — the benchmarker/optimizer
+    /// The optimizer selects the value that won in the arm comparison for this
+    /// corpus. The product only reads this value — the benchmarker/optimizer
     /// split means the product never computes or overrides the selection.
     public let scoring: GLKRecallScoring
 
     // MARK: - Default
 
-    /// Spec-default config singleton. Scoring = `.matrixAware`, matching
-    /// today's hardcoded default. An estate with no `"door_config"` manifest
-    /// key resolves to this value — byte-identical to the pre-front-door
-    /// behaviour.
+    /// Spec-default config singleton. Scoring = `.matrixAware`.
+    /// An estate with no `"door_config"` manifest key resolves to this value.
     public static let `default` = DoorManifest(scoring: .matrixAware)
 
     // MARK: - Init
@@ -80,9 +74,8 @@ public struct DoorManifest: Sendable, Equatable, Codable {
 
     /// Decode from JSON, filling any absent key with its spec default.
     /// An unknown `scoring` string (e.g. from a future kit version) falls
-    /// back to `.matrixAware` — a bad provision must degrade to today's
-    /// nominal default rather than breaking recall. Mirrors the fail-quiet
-    /// contract on `RecallTuningManifest` and `lane_weights`.
+    /// back to `.matrixAware` — a bad provision must degrade to the spec
+    /// default rather than breaking recall.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         if let rawScoring = try c.decodeIfPresent(String.self, forKey: .scoring),

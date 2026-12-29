@@ -1,12 +1,13 @@
+// Kept over 150 lines: one fake of TransferPort implementing the whole protocol, with the synthetic transfer data the folder's tests share.
 import Foundation
 import MootCommunityUI
 
-// MARK: - FakeTransferPort  (APP-06 boundary tests)
+// MARK: - FakeTransferPort
 //
 // Contract-compatible fake daemon conformer for TransferPort.
 // Lives in the test tree; production code never imports or instantiates this.
 //
-// The real gateway adapter (INTEGRATION-02) substitutes at the same
+// The real gateway adapter substitutes at the same
 // TransferPort abstraction in production.
 //
 // Design: actor so Swift 6 strict concurrency is satisfied without

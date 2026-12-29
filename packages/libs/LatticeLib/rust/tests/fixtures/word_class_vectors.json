@@ -1,0 +1,15 @@
+{
+  "schema_version": "1",
+  "description": "Word-class vectors for LatticeLib.wordClass(_:) / word_class (FDC encoder Step 1), read by WordClassContractTests.swift (wordClassVectorsMatch) and rust/tests/word_class_contract_test.rs (word_class_vectors_match). 'path' is documentation only: 'table' = resolved by the static word-class table (verb set checked before noun set, input lowercased first); 'tagger' = absent from the table, classified by the deterministic HMM; 'empty' = the empty-token short-circuit.",
+  "vectors": [
+    { "id": "noun-dinner",        "input": "dinner",    "expected": "noun",  "path": "table" },
+    { "id": "noun-wife",          "input": "wife",      "expected": "noun",  "path": "table" },
+    { "id": "noun-carburetor",    "input": "carburetor","expected": "noun",  "path": "table" },
+    { "id": "verb-compile",       "input": "compile",   "expected": "verb",  "path": "table" },
+    { "id": "verb-encode",        "input": "encode",    "expected": "verb",  "path": "table" },
+    { "id": "verb-run-precedence","input": "run",       "expected": "verb",  "path": "table" },
+    { "id": "noun-uppercased",    "input": "Dinner",    "expected": "noun",  "path": "table" },
+    { "id": "other-digit-token",  "input": "z0rp",      "expected": "other", "path": "tagger" },
+    { "id": "other-empty",        "input": "",          "expected": "other", "path": "empty" }
+  ]
+}

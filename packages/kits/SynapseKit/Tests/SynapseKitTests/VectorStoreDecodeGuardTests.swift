@@ -1,14 +1,9 @@
 // VectorStoreDecodeGuardTests.swift
 //
-// Guard tests for the integer-narrowing safety checks added to
-// VectorStore.decodePayload and VectorStore.storedVector.
-//
-// SECURITY FIX (planned hardening 2026-06-28): SQLite columns are Int64,
-// so a malformed or hand-crafted row can carry any Int64 value in `kind`,
-// `dim`, or `vector_index`. The old code used UInt8(kindRaw), UInt32(dim),
-// and UInt32(vectorIndex) without range guards — these trap in Swift when
-// the value is out of the target type's range. The fix rejects malformed
-// rows (returns nil) rather than crashing.
+// Guard tests for the integer-narrowing safety checks in VectorStore.decodePayload
+// and VectorStore.storedVector. SQLite columns are Int64, so a malformed row can
+// carry any Int64 value in `kind`, `dim`, or `vector_index`. Narrowing such a value
+// without a range check traps, so malformed rows are rejected (nil) instead.
 
 import Testing
 import Foundation
@@ -24,7 +19,7 @@ struct VectorStoreDecodeGuardTests {
     /// not trap.
     @Test func decodePayload_negativeKind_returnsNil() {
         let row = StorageRow(values: [
-            "kind":    .int(-1),  // negative: was UInt8(-1) → trap
+            "kind":    .int(-1),  // negative: UInt8(-1) would trap
             "dim":     .int(32),
             "payload": .blob(Data(repeating: 0, count: 32)),
         ])
@@ -63,7 +58,7 @@ struct VectorStoreDecodeGuardTests {
     @Test func decodePayload_negativeDim_returnsNil() {
         let row = StorageRow(values: [
             "kind":    .int(Int64(VectorKind.binary.rawValue)),
-            "dim":     .int(-1),   // negative: was UInt32(-1) → trap
+            "dim":     .int(-1),   // negative: UInt32(-1) would trap
             "payload": .blob(Data(repeating: 0, count: 32)),
         ])
         let result = VectorStore.decodePayload(from: row)
@@ -71,25 +66,21 @@ struct VectorStoreDecodeGuardTests {
                 "decodePayload must return nil for dim=-1, not trap on UInt32(-1)")
     }
 
-    // MARK: - storedVector: vectorIndex out-of-range
-
-    /// A negative vector_index cannot be narrowed to UInt32 — must return nil.
-    @Test func storedVector_negativeVectorIndex_returnsNil() {
+    @Test(arguments: [Int64(-1), 4_294_967_296])
+    func storedVector_vectorIndexOutsideUInt32_returnsNil(vectorIndex: Int64) {
         let row = StorageRow(values: [
             "id":            .uuid(UUID()),
             "item_id":       .text("drawer-A"),
-            "vector_index":  .int(-1),   // negative: was UInt32(-1) → trap
+            "vector_index":  .int(vectorIndex),
             "model_id":      .text("minilm-v6"),
             "model_version": .text("1.0.0"),
             "filed_at":      .timestamp(Date()),
-            // decodePayload also needs kind/dim/payload:
             "kind":          .int(Int64(VectorKind.binary.rawValue)),
             "dim":           .int(256),
             "payload":       .blob(Data(repeating: 0, count: 32)),
         ])
         let result = VectorStore.storedVector(from: row)
-        #expect(result == nil,
-                "storedVector must return nil for vector_index=-1, not trap on UInt32(-1)")
+        #expect(result == nil)
     }
 
     // MARK: - Non-regression: valid rows still decode

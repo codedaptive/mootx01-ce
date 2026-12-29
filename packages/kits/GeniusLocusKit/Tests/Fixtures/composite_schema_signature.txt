@@ -57,6 +57,13 @@ table=corpus_provider_basis
   col=ext type=json null=1 default=- role=-
   pk=model_id,model_version,part_index
   appendOnly=0 hashable=0
+table=corpus_provider_basis_meta
+  col=model_id type=text null=0 default=- role=-
+  col=model_version type=text null=0 default=- role=-
+  col=trained_at type=timestamp null=0 default=- role=-
+  col=trained_chunk_count type=int null=0 default=- role=-
+  pk=model_id,model_version
+  appendOnly=0 hashable=0
 table=corpus_provider_configuration
   col=singleton_id type=int null=0 default=- role=-
   col=generation_token type=text null=0 default=- role=-
@@ -110,6 +117,57 @@ table=corpus_provider_vocab
   col=ext type=json null=1 default=- role=-
   pk=model_id,model_version,term
   appendOnly=0 hashable=0
+table=corpus_wing_lexicon_payload
+  col=model_id type=text null=0 default=- role=-
+  col=generation type=text null=0 default=- role=-
+  col=term type=text null=0 default=- role=-
+  col=payload type=blob null=0 default=- role=-
+  pk=model_id,generation,term
+  appendOnly=0 hashable=0
+table=derivation_acceptance
+  col=id type=text null=0 default=- role=-
+  col=work_key_digest type=text null=0 default=- role=-
+  col=result_id type=text null=0 default=- role=-
+  col=result_digest type=text null=0 default=- role=-
+  col=source_revision_digest type=text null=0 default=- role=-
+  col=quality_rank type=int null=0 default=- role=-
+  col=outcome type=text null=0 default=- role=-
+  pk=id
+  unique=work_key_digest
+  appendOnly=0 hashable=0
+table=derivation_result_parts
+  col=id type=text null=0 default=- role=-
+  col=result_id type=text null=0 default=- role=-
+  col=artifact_id type=text null=0 default=- role=-
+  col=part_index type=int null=0 default=- role=-
+  col=digest type=text null=0 default=- role=-
+  col=payload type=blob null=0 default=- role=-
+  pk=id
+  unique=result_id,artifact_id,part_index
+  appendOnly=0 hashable=0
+table=derivation_results
+  col=id type=text null=0 default=- role=-
+  col=result_digest type=text null=0 default=- role=-
+  col=work_key_digest type=text null=0 default=- role=-
+  col=source_id type=text null=0 default=- role=-
+  col=task_id type=text null=0 default=- role=-
+  col=quality_profile_id type=text null=0 default=- role=-
+  col=outcome type=text null=0 default=- role=-
+  col=created_at type=int null=0 default=- role=-
+  col=envelope type=blob null=0 default=- role=-
+  col=quality_rank type=int null=1 default=- role=-
+  pk=id
+  appendOnly=0 hashable=0
+table=derivation_work_claims
+  col=id type=text null=0 default=- role=-
+  col=work_key_digest type=text null=0 default=- role=-
+  col=source_id type=text null=0 default=- role=-
+  col=device_id type=text null=0 default=- role=-
+  col=expires_at type=int null=0 default=- role=-
+  col=payload type=blob null=0 default=- role=-
+  col=record_revision type=blob null=0 default=- role=-
+  pk=id
+  appendOnly=0 hashable=0
 table=diary
   col=id type=text null=0 default=- role=-
   col=agentName type=text null=0 default=- role=-
@@ -135,7 +193,7 @@ table=drawers
   col=chunkIndex type=int null=1 default=- role=-
   col=addedBy type=text null=0 default=- role=-
   col=filedAt type=timestamp null=0 default=- role=-
-  col=eventTime type=timestamp null=1 default=- role=-
+  col=eventTime type=timestamp null=0 default=- role=-
   col=embeddingModelID type=text null=0 default=- role=-
   col=tombstonedAt type=timestamp null=1 default=- role=-
   col=removedByBatch type=text null=1 default=- role=-
@@ -182,6 +240,14 @@ table=erasure_ledger
   col=erased_hlc type=hlc null=0 default=- role=-
   pk=drawer_id
   appendOnly=1 hashable=0
+table=fact_derivation_bindings
+  col=id type=text null=0 default=- role=-
+  col=result_id type=text null=0 default=- role=-
+  col=source_revision_digest type=text null=0 default=- role=-
+  col=work_key_digest type=text null=0 default=- role=-
+  col=content_kind type=int null=0 default=- role=-
+  pk=id
+  appendOnly=0 hashable=0
 table=fact_extractor_models
   col=recipe_id type=text null=0 default=- role=-
   col=provider_id type=text null=0 default=- role=-
@@ -248,7 +314,19 @@ table=keys
   col=ext type=json null=1 default=- role=-
   pk=key_id
   appendOnly=0 hashable=0
+table=kg_fact_canonical_values
+  col=fact_id type=text null=0 default=- role=-
+  col=catalog_id type=text null=0 default=- role=-
+  col=shape_id type=text null=0 default=- role=-
+  col=value_type type=text null=0 default=- role=-
+  col=normalized_value type=text null=0 default=- role=-
+  col=temporal_precision type=text null=1 default=- role=-
+  col=payload_version type=int null=0 default=- role=-
+  col=canonical_payload type=json null=0 default=- role=-
+  pk=fact_id
+  appendOnly=0 hashable=0
 table=kg_facts
+  col=derivation_result_id type=text null=1 default=- role=-
   col=id type=text null=0 default=- role=-
   col=subject type=text null=0 default=- role=-
   col=predicate type=text null=0 default=- role=-
@@ -272,6 +350,7 @@ table=kg_facts
   col=adjectiveBitmap type=bitmap null=0 default=bitmap role=-
   col=operationalBitmap type=bitmap null=0 default=bitmap role=-
   col=provenanceBitmap type=bitmap null=0 default=bitmap role=-
+  col=template_bitmap type=bitmap null=0 default=bitmap role=-
   col=filedAt type=timestamp null=0 default=- role=-
   col=ext type=json null=1 default=- role=-
   gen=g_state_cluster type=int
@@ -353,6 +432,15 @@ table=matrix_state
   col=ext type=json null=1 default=- role=-
   pk=estate_id
   appendOnly=0 hashable=0
+table=model_provider_registrations
+  col=id type=text null=0 default=- role=-
+  col=device_id type=text null=0 default=- role=-
+  col=task_id type=text null=0 default=- role=-
+  col=expires_at type=int null=0 default=- role=-
+  col=payload type=blob null=0 default=- role=-
+  col=record_revision type=blob null=0 default=- role=-
+  pk=id
+  appendOnly=0 hashable=0
 table=node_bundles
   col=wing type=text null=0 default=- role=-
   col=room type=text null=0 default=- role=-
@@ -418,6 +506,9 @@ table=snapshot_attestations
 table=snapshot_registry
   col=snapshot_id type=text null=0 default=- role=-
   col=hlc type=hlc null=0 default=- role=-
+  col=physical_time type=int null=0 default=int role=-
+  col=logical_count type=int null=0 default=int role=-
+  col=node_id type=int null=0 default=int role=-
   col=label type=text null=1 default=- role=-
   col=created_at type=timestamp null=0 default=- role=-
   pk=snapshot_id
@@ -490,9 +581,15 @@ table=vectors
 index=idx_associations_source table=associations cols=sourceWing,sourceRoom unique=0
 index=idx_associations_target table=associations cols=targetWing,targetRoom unique=0
 index=idx_associations_udcCode table=associations cols=udcCode unique=0
+index=idx_corpus_index_state_shared_rows_retained table=corpus_index_state cols=content_id unique=0 where=("operational_bitmap" & 65537) = 65537
+index=idx_derivation_parts_result table=derivation_result_parts cols=result_id,artifact_id unique=0
+index=idx_derivation_results_source table=derivation_results cols=source_id,task_id unique=0
+index=idx_derivation_results_work table=derivation_results cols=work_key_digest unique=0
 index=idx_diary_agent table=diary cols=agentName unique=0
 index=idx_diary_filedAt table=diary cols=filedAt unique=0
 index=idx_diary_wing table=diary cols=wing unique=0
+index=idx_drawers_active_id_bytes table=drawers cols=id unique=0 collation=byteOrder where="tombstonedAt" IS NULL
+index=idx_drawers_eventTime table=drawers cols=eventTime unique=0
 index=idx_drawers_filedAt table=drawers cols=filedAt unique=0
 index=idx_drawers_lineageID table=drawers cols=lineageID unique=0
 index=idx_drawers_operational_channel table=drawers cols=g_operational_channel unique=0
@@ -500,13 +597,20 @@ index=idx_drawers_parent_node_id table=drawers cols=parent_node_id unique=0
 index=idx_drawers_provenance_confirmation table=drawers cols=g_provenance_confirmation unique=0
 index=idx_drawers_provenance_source table=drawers cols=g_provenance_source unique=0
 index=idx_drawers_sourceFile table=drawers cols=sourceFile unique=0
+index=idx_drawers_span_debt_bytes table=drawers cols=tombstonedAt,id unique=0 collation=byteOrder where=("tombstonedAt" IS NULL AND "content" != '' AND ("operationalBitmap" & 134217728) = 0)
+index=idx_drawers_span_debt_count table=drawers cols=tombstonedAt,operationalBitmap unique=0 where=("tombstonedAt" IS NULL AND "content" != '' AND ("operationalBitmap" & 134217728) = 0)
 index=idx_drawers_state_cluster table=drawers cols=g_state_cluster unique=0
 index=idx_drawers_tombstoned table=drawers cols=tombstonedAt unique=0
 index=idx_drawers_udcCode table=drawers cols=udcCode unique=0
+index=idx_fact_derivation_result table=fact_derivation_bindings cols=result_id unique=0
 index=idx_iix_tf_item table=iix_termfreqs cols=item_id unique=0
+index=idx_kg_fact_canonical_catalog_shape table=kg_fact_canonical_values cols=catalog_id,shape_id unique=0
 index=idx_kg_facts_sourceDrawer table=kg_facts cols=sourceDrawerID unique=0
 index=idx_kg_facts_state_cluster table=kg_facts cols=g_state_cluster unique=0
 index=idx_kg_facts_subject table=kg_facts cols=subject unique=0
+index=idx_kg_facts_vector_debt_bytes table=kg_facts cols=id unique=0 collation=byteOrder where=("g_state_cluster" < 16 AND ("operationalBitmap" & 16384) = 0)
+index=idx_kg_facts_vector_debt_count table=kg_facts cols=g_state_cluster,operationalBitmap unique=0 where=("g_state_cluster" < 16 AND ("operationalBitmap" & 16384) = 0)
+index=idx_kg_facts_vector_holders_bytes table=kg_facts cols=g_state_cluster,id unique=0 collation=byteOrder where=("g_state_cluster" >= 16 AND ("operationalBitmap" & 16384) = 16384)
 index=idx_learned_references_handle table=learned_references cols=handle unique=0
 index=idx_learned_references_source table=learned_references cols=sourceCatalogID unique=0
 index=idx_learned_references_udcCode table=learned_references cols=udcCode unique=0
@@ -526,5 +630,6 @@ index=idx_tunnels_target table=tunnels cols=targetWing,targetRoom unique=0
 index=idx_vector_rep_claims_consumer table=vector_rep_claims cols=consumer unique=0
 index=idx_vectors_filed_at_item table=vectors cols=filed_at,item_id unique=0
 index=idx_vectors_item table=vectors cols=item_id unique=0
+index=idx_vectors_item_model_kind_generation table=vectors cols=item_id,model_id,kind,generation unique=0
 index=idx_vectors_model_generation table=vectors cols=model_id,generation unique=0
 index=idx_vectors_model_item table=vectors cols=model_id,item_id unique=0

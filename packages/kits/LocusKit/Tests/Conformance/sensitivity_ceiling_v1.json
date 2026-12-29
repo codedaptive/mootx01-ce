@@ -1,0 +1,677 @@
+{
+  "format": "sensitivity-ceiling-v1",
+  "about": "The inbound sensitivity ceiling's shared case list (LOCUSKIT_SPEC § FACT_SOURCE_REGRADE, Receiver, The ceiling, both ports; ruling R-122 for a sensitivity off the four tiers). Each case is sent on every table below, through insertSync, upsertSync and an insertSync inside a transaction, to a ceiling built over the inbound seam. The ceiling refuses, in this order: an adjectiveBitmap key under another ASCII letter case (letterCase), an adjectiveBitmap that is not an int or bitmap (type), a sensitivity field above the ceiling (ceiling; a sensitivity off the four tiers reads as secret, so it is above every ceiling below secret), and a sensitivity off the four tiers, a trust above 6 or secret with public, I-22 (unfileable, naming field). A refused row writes nothing. value is the bitmap; type text sends it as its decimal text and real as a real number. ceiling is the sensitivity raw of the ceiling. Tombstones: a row stored with stored is deleted by deleteSync unless it is above the ceiling locally, a held sensitivity off the four tiers reading as secret. A case with extraKey also sends that key with a bitmap of extraValue. A tombstone with twin stores the row under its UUID in lower case and a second row under the same UUID in upper case with bitmap twin, then sends the engine's tombstone predicate (the UUID, its lower-case and its upper-case text): the tombstone deletes nothing when any row it matches is above the ceiling. Outbound: each outbound case runs on every table above, as one change delivered to an observe subscription on a storage filtered at ceiling (a sensitivity raw). event is the change's kind. valuesless false: the change carries values, whose adjectiveBitmap is sent (null: the values carry no adjectiveBitmap). valuesless true: the change carries no values, and held is the adjectiveBitmap of the row stored under its key (\"none\": no row is stored; null: a row with no adjectiveBitmap value). expect pass: the change reaches the subscriber unchanged; suppress: nothing reaches it; tombstone: exactly one synthetic delete for the same table and row key, with no values, no HLC, no changed columns and local origin, reaches it instead. RetractionIDs: a row held at restricted with the case's id (idType text or empty: that text; uuid: a typed UUID value; absent: no id column value), retracted by lowering the ceiling from secret to elevated, yields one tombstone whose row key is expect (a lower-case UUID: the UUID for UUID text in either letter case, the derived key for other text, the value itself for a typed UUID), or the retraction is refused as missingRowIdentifier.",
+  "tables": [
+    "drawers",
+    "tunnels",
+    "kg_facts",
+    "proposals",
+    "associations",
+    "learned_references"
+  ],
+  "cases": [
+    {
+      "name": "normal bitmap",
+      "ceiling": 16,
+      "key": "adjectiveBitmap",
+      "type": "bitmap",
+      "value": 0,
+      "expect": "admit"
+    },
+    {
+      "name": "elevated at the ceiling, ambient trust",
+      "ceiling": 16,
+      "key": "adjectiveBitmap",
+      "type": "bitmap",
+      "value": 1573888,
+      "expect": "admit"
+    },
+    {
+      "name": "elevated sent as an int",
+      "ceiling": 16,
+      "key": "adjectiveBitmap",
+      "type": "int",
+      "value": 1024,
+      "expect": "admit"
+    },
+    {
+      "name": "elevated and public",
+      "ceiling": 16,
+      "key": "adjectiveBitmap",
+      "type": "bitmap",
+      "value": 132096,
+      "expect": "admit"
+    },
+    {
+      "name": "secret under a secret ceiling",
+      "ceiling": 48,
+      "key": "adjectiveBitmap",
+      "type": "bitmap",
+      "value": 3072,
+      "expect": "admit"
+    },
+    {
+      "name": "no adjectiveBitmap sent",
+      "ceiling": 16,
+      "key": "adjectiveBitmap",
+      "type": "absent",
+      "value": 0,
+      "expect": "admit"
+    },
+    {
+      "name": "capitalised key",
+      "ceiling": 16,
+      "key": "AdjectiveBitmap",
+      "type": "bitmap",
+      "value": 0,
+      "expect": "letterCase"
+    },
+    {
+      "name": "upper-case key, secret",
+      "ceiling": 16,
+      "key": "ADJECTIVEBITMAP",
+      "type": "bitmap",
+      "value": 3072,
+      "expect": "letterCase"
+    },
+    {
+      "name": "lower-case key sent as text: letter case first",
+      "ceiling": 16,
+      "key": "adjectivebitmap",
+      "type": "text",
+      "value": 3072,
+      "expect": "letterCase"
+    },
+    {
+      "name": "the exact key normal beside a capitalised key secret",
+      "ceiling": 16,
+      "key": "adjectiveBitmap",
+      "type": "bitmap",
+      "value": 0,
+      "extraKey": "AdjectiveBitmap",
+      "extraValue": 3072,
+      "expect": "letterCase"
+    },
+    {
+      "name": "secret sent as text",
+      "ceiling": 16,
+      "key": "adjectiveBitmap",
+      "type": "text",
+      "value": 3072,
+      "expect": "type"
+    },
+    {
+      "name": "secret sent as a real number",
+      "ceiling": 16,
+      "key": "adjectiveBitmap",
+      "type": "real",
+      "value": 3072,
+      "expect": "type"
+    },
+    {
+      "name": "normal sent as text: type before the ceiling",
+      "ceiling": 48,
+      "key": "adjectiveBitmap",
+      "type": "text",
+      "value": 0,
+      "expect": "type"
+    },
+    {
+      "name": "restricted above an elevated ceiling",
+      "ceiling": 16,
+      "key": "adjectiveBitmap",
+      "type": "bitmap",
+      "value": 2048,
+      "expect": "ceiling"
+    },
+    {
+      "name": "secret above an elevated ceiling",
+      "ceiling": 16,
+      "key": "adjectiveBitmap",
+      "type": "int",
+      "value": 3072,
+      "expect": "ceiling"
+    },
+    {
+      "name": "raw 50 above the ceiling: the ceiling first",
+      "ceiling": 16,
+      "key": "adjectiveBitmap",
+      "type": "bitmap",
+      "value": 3200,
+      "expect": "ceiling"
+    },
+    {
+      "name": "secret and public above an elevated ceiling: the ceiling first",
+      "ceiling": 16,
+      "key": "adjectiveBitmap",
+      "type": "bitmap",
+      "value": 134144,
+      "expect": "ceiling"
+    },
+    {
+      "name": "elevated above a normal ceiling",
+      "ceiling": 0,
+      "key": "adjectiveBitmap",
+      "type": "bitmap",
+      "value": 1024,
+      "expect": "ceiling"
+    },
+    {
+      "name": "a negative bitmap, sensitivity raw 63, reads as secret: under a secret ceiling it is unfileable",
+      "ceiling": 48,
+      "key": "adjectiveBitmap",
+      "type": "bitmap",
+      "value": -1,
+      "expect": "unfileable",
+      "field": "sensitivity"
+    },
+    {
+      "name": "raw 8, between the tiers, reads as secret: above an elevated ceiling",
+      "ceiling": 16,
+      "key": "adjectiveBitmap",
+      "type": "bitmap",
+      "value": 512,
+      "expect": "ceiling"
+    },
+    {
+      "name": "raw 5, between the tiers, reads as secret: above an elevated ceiling",
+      "ceiling": 16,
+      "key": "adjectiveBitmap",
+      "type": "int",
+      "value": 320,
+      "expect": "ceiling"
+    },
+    {
+      "name": "raw 8 under a secret ceiling",
+      "ceiling": 48,
+      "key": "adjectiveBitmap",
+      "type": "bitmap",
+      "value": 512,
+      "expect": "unfileable",
+      "field": "sensitivity"
+    },
+    {
+      "name": "raw 17 under a secret ceiling",
+      "ceiling": 48,
+      "key": "adjectiveBitmap",
+      "type": "bitmap",
+      "value": 1088,
+      "expect": "unfileable",
+      "field": "sensitivity"
+    },
+    {
+      "name": "raw 50 under a secret ceiling",
+      "ceiling": 48,
+      "key": "adjectiveBitmap",
+      "type": "bitmap",
+      "value": 3200,
+      "expect": "unfileable",
+      "field": "sensitivity"
+    },
+    {
+      "name": "trust 7",
+      "ceiling": 16,
+      "key": "adjectiveBitmap",
+      "type": "bitmap",
+      "value": 1835008,
+      "expect": "unfileable",
+      "field": "trust"
+    },
+    {
+      "name": "trust 63, elevated",
+      "ceiling": 16,
+      "key": "adjectiveBitmap",
+      "type": "int",
+      "value": 16516096,
+      "expect": "unfileable",
+      "field": "trust"
+    },
+    {
+      "name": "secret and public under a secret ceiling",
+      "ceiling": 48,
+      "key": "adjectiveBitmap",
+      "type": "bitmap",
+      "value": 134144,
+      "expect": "unfileable",
+      "field": "I-22"
+    }
+  ],
+  "tombstones": [
+    {
+      "name": "a restricted row under an elevated ceiling is kept",
+      "ceiling": 16,
+      "stored": 2048,
+      "expect": "kept"
+    },
+    {
+      "name": "a secret row under an elevated ceiling is kept",
+      "ceiling": 16,
+      "stored": 3072,
+      "expect": "kept"
+    },
+    {
+      "name": "an elevated row at the ceiling is deleted",
+      "ceiling": 16,
+      "stored": 1024,
+      "expect": "deleted"
+    },
+    {
+      "name": "a secret row under a secret ceiling is deleted",
+      "ceiling": 48,
+      "stored": 3072,
+      "expect": "deleted"
+    },
+    {
+      "name": "a held raw 50 under an elevated ceiling reads as secret and is kept",
+      "ceiling": 16,
+      "stored": 3200,
+      "expect": "kept"
+    },
+    {
+      "name": "a held raw 8 under an elevated ceiling reads as secret and is kept",
+      "ceiling": 16,
+      "stored": 512,
+      "expect": "kept"
+    },
+    {
+      "name": "case twins: a secret lower-case row and a normal upper-case twin are both kept",
+      "ceiling": 16,
+      "stored": 3072,
+      "twin": 0,
+      "expect": "kept"
+    },
+    {
+      "name": "case twins: a normal lower-case row and a secret upper-case twin are both kept",
+      "ceiling": 16,
+      "stored": 0,
+      "twin": 3072,
+      "expect": "kept"
+    },
+    {
+      "name": "case twins at or below the ceiling are both deleted",
+      "ceiling": 16,
+      "stored": 1024,
+      "twin": 0,
+      "expect": "deleted"
+    },
+    {
+      "name": "a held raw 50 under a secret ceiling is deleted",
+      "ceiling": 48,
+      "stored": 3200,
+      "expect": "deleted"
+    }
+  ],
+  "outbound": [
+    {
+      "name": "normal insert under elevated",
+      "ceiling": 16,
+      "event": "insert",
+      "valuesless": false,
+      "sent": 0,
+      "held": "none",
+      "expect": "pass"
+    },
+    {
+      "name": "normal update under elevated",
+      "ceiling": 16,
+      "event": "update",
+      "valuesless": false,
+      "sent": 0,
+      "held": "none",
+      "expect": "pass"
+    },
+    {
+      "name": "normal delete under elevated",
+      "ceiling": 16,
+      "event": "delete",
+      "valuesless": false,
+      "sent": 0,
+      "held": "none",
+      "expect": "pass"
+    },
+    {
+      "name": "elevated insert under elevated",
+      "ceiling": 16,
+      "event": "insert",
+      "valuesless": false,
+      "sent": 1024,
+      "held": "none",
+      "expect": "pass"
+    },
+    {
+      "name": "elevated update under elevated",
+      "ceiling": 16,
+      "event": "update",
+      "valuesless": false,
+      "sent": 1024,
+      "held": "none",
+      "expect": "pass"
+    },
+    {
+      "name": "elevated delete under elevated",
+      "ceiling": 16,
+      "event": "delete",
+      "valuesless": false,
+      "sent": 1024,
+      "held": "none",
+      "expect": "pass"
+    },
+    {
+      "name": "restricted insert under elevated",
+      "ceiling": 16,
+      "event": "insert",
+      "valuesless": false,
+      "sent": 2048,
+      "held": "none",
+      "expect": "suppress"
+    },
+    {
+      "name": "restricted update under elevated",
+      "ceiling": 16,
+      "event": "update",
+      "valuesless": false,
+      "sent": 2048,
+      "held": "none",
+      "expect": "tombstone"
+    },
+    {
+      "name": "restricted delete under elevated",
+      "ceiling": 16,
+      "event": "delete",
+      "valuesless": false,
+      "sent": 2048,
+      "held": "none",
+      "expect": "suppress"
+    },
+    {
+      "name": "secret insert under elevated",
+      "ceiling": 16,
+      "event": "insert",
+      "valuesless": false,
+      "sent": 3072,
+      "held": "none",
+      "expect": "suppress"
+    },
+    {
+      "name": "secret update under elevated",
+      "ceiling": 16,
+      "event": "update",
+      "valuesless": false,
+      "sent": 3072,
+      "held": "none",
+      "expect": "tombstone"
+    },
+    {
+      "name": "secret delete under elevated",
+      "ceiling": 16,
+      "event": "delete",
+      "valuesless": false,
+      "sent": 3072,
+      "held": "none",
+      "expect": "suppress"
+    },
+    {
+      "name": "restricted update at a restricted ceiling",
+      "ceiling": 32,
+      "event": "update",
+      "valuesless": false,
+      "sent": 2048,
+      "held": "none",
+      "expect": "pass"
+    },
+    {
+      "name": "restricted insert at a restricted ceiling",
+      "ceiling": 32,
+      "event": "insert",
+      "valuesless": false,
+      "sent": 2048,
+      "held": "none",
+      "expect": "pass"
+    },
+    {
+      "name": "secret insert under restricted",
+      "ceiling": 32,
+      "event": "insert",
+      "valuesless": false,
+      "sent": 3072,
+      "held": "none",
+      "expect": "suppress"
+    },
+    {
+      "name": "secret update under restricted",
+      "ceiling": 32,
+      "event": "update",
+      "valuesless": false,
+      "sent": 3072,
+      "held": "none",
+      "expect": "tombstone"
+    },
+    {
+      "name": "secret delete under restricted",
+      "ceiling": 32,
+      "event": "delete",
+      "valuesless": false,
+      "sent": 3072,
+      "held": "none",
+      "expect": "suppress"
+    },
+    {
+      "name": "secret insert under secret",
+      "ceiling": 48,
+      "event": "insert",
+      "valuesless": false,
+      "sent": 3072,
+      "held": "none",
+      "expect": "pass"
+    },
+    {
+      "name": "secret update under secret",
+      "ceiling": 48,
+      "event": "update",
+      "valuesless": false,
+      "sent": 3072,
+      "held": "none",
+      "expect": "pass"
+    },
+    {
+      "name": "secret delete under secret",
+      "ceiling": 48,
+      "event": "delete",
+      "valuesless": false,
+      "sent": 3072,
+      "held": "none",
+      "expect": "pass"
+    },
+    {
+      "name": "undeclared raw 50 update under elevated",
+      "ceiling": 16,
+      "event": "update",
+      "valuesless": false,
+      "sent": 3200,
+      "held": "none",
+      "expect": "tombstone"
+    },
+    {
+      "name": "undeclared raw 50 insert under elevated",
+      "ceiling": 16,
+      "event": "insert",
+      "valuesless": false,
+      "sent": 3200,
+      "held": "none",
+      "expect": "suppress"
+    },
+    {
+      "name": "undeclared raw 50 delete under elevated",
+      "ceiling": 16,
+      "event": "delete",
+      "valuesless": false,
+      "sent": 3200,
+      "held": "none",
+      "expect": "suppress"
+    },
+    {
+      "name": "undeclared raw 50 update under secret",
+      "ceiling": 48,
+      "event": "update",
+      "valuesless": false,
+      "sent": 3200,
+      "held": "none",
+      "expect": "pass"
+    },
+    {
+      "name": "undeclared raw 50 insert under secret",
+      "ceiling": 48,
+      "event": "insert",
+      "valuesless": false,
+      "sent": 3200,
+      "held": "none",
+      "expect": "pass"
+    },
+    {
+      "name": "no adjectiveBitmap insert under elevated",
+      "ceiling": 16,
+      "event": "insert",
+      "valuesless": false,
+      "sent": null,
+      "held": "none",
+      "expect": "pass"
+    },
+    {
+      "name": "no adjectiveBitmap update under elevated",
+      "ceiling": 16,
+      "event": "update",
+      "valuesless": false,
+      "sent": null,
+      "held": "none",
+      "expect": "pass"
+    },
+    {
+      "name": "no adjectiveBitmap delete under elevated",
+      "ceiling": 16,
+      "event": "delete",
+      "valuesless": false,
+      "sent": null,
+      "held": "none",
+      "expect": "pass"
+    },
+    {
+      "name": "values-less update, held restricted under elevated",
+      "ceiling": 16,
+      "event": "update",
+      "valuesless": true,
+      "sent": null,
+      "held": 2048,
+      "expect": "tombstone"
+    },
+    {
+      "name": "values-less update, held elevated under elevated",
+      "ceiling": 16,
+      "event": "update",
+      "valuesless": true,
+      "sent": null,
+      "held": 1024,
+      "expect": "pass"
+    },
+    {
+      "name": "values-less update, no row held",
+      "ceiling": 16,
+      "event": "update",
+      "valuesless": true,
+      "sent": null,
+      "held": "none",
+      "expect": "pass"
+    },
+    {
+      "name": "values-less update, held row with no adjectiveBitmap",
+      "ceiling": 16,
+      "event": "update",
+      "valuesless": true,
+      "sent": null,
+      "held": null,
+      "expect": "pass"
+    },
+    {
+      "name": "values-less update, held undeclared raw 50 under elevated",
+      "ceiling": 16,
+      "event": "update",
+      "valuesless": true,
+      "sent": null,
+      "held": 3200,
+      "expect": "tombstone"
+    },
+    {
+      "name": "values-less update, held secret under restricted",
+      "ceiling": 32,
+      "event": "update",
+      "valuesless": true,
+      "sent": null,
+      "held": 3072,
+      "expect": "tombstone"
+    },
+    {
+      "name": "values-less update, held secret under secret",
+      "ceiling": 48,
+      "event": "update",
+      "valuesless": true,
+      "sent": null,
+      "held": 3072,
+      "expect": "pass"
+    },
+    {
+      "name": "values-less insert, held restricted under elevated",
+      "ceiling": 16,
+      "event": "insert",
+      "valuesless": true,
+      "sent": null,
+      "held": 2048,
+      "expect": "pass"
+    },
+    {
+      "name": "values-less delete, held restricted under elevated",
+      "ceiling": 16,
+      "event": "delete",
+      "valuesless": true,
+      "sent": null,
+      "held": 2048,
+      "expect": "pass"
+    }
+  ],
+  "retractionIDs": [
+    {
+      "name": "upper-case UUID text",
+      "idType": "text",
+      "id": "0A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D",
+      "expect": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+    },
+    {
+      "name": "lower-case UUID text names the same key",
+      "idType": "text",
+      "id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "expect": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+    },
+    {
+      "name": "non-UUID text derives its key",
+      "idType": "text",
+      "id": "widget-alpha",
+      "expect": "5653f1d5-d5de-5b4f-a820-e6ba150a14e2"
+    },
+    {
+      "name": "a typed uuid is its own key",
+      "idType": "uuid",
+      "id": "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f",
+      "expect": "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f"
+    },
+    {
+      "name": "empty text",
+      "idType": "empty",
+      "id": "",
+      "expect": "missingRowIdentifier"
+    },
+    {
+      "name": "no id",
+      "idType": "absent",
+      "id": null,
+      "expect": "missingRowIdentifier"
+    }
+  ]
+}

@@ -3,16 +3,10 @@
 // RecentWindowSink — a StatsSink that keeps a BOUNDED recent window of the
 // samples it receives, and optionally forwards each to a wrapped inner sink.
 //
-// Parity with Swift's `RecentWindowSink`:
-//   RecentWindowSink(capacity:forward:)  ↔  RecentWindowSink::new(capacity, forward)
-//   .snapshot()                          ↔  .snapshot()
-//   .count                               ↔  .count()
-//   .totalReceived                       ↔  .total_received()
-//
-// This is the in-process "recent window" the observer program exposes: a
+// This is the in-process "recent window" a host exposes: a
 // fixed-capacity ring buffer of the most recent StatSamples. It is the live
 // proof that emitted samples are not dead letters — a caller can read the
-// window back and see the last N samples that crossed the gate.
+// window back and see the last N samples the sink received.
 //
 // Design notes:
 //   - Bounded by construction: `capacity` is fixed and enforced on every
@@ -20,8 +14,8 @@
 //     O(capacity) regardless of emission volume. The bound is contractual
 //     (SPEC I-8).
 //   - Decorator: an optional `forward` sink receives every sample AFTER it is
-//     recorded, letting the observer program keep a recent window AND persist
-//     to a durable sink from a single installed sink.
+//     recorded, letting one installed sink keep a recent window AND feed a
+//     downstream sink that persists.
 //   - Thread-safe: `receive` is called from any thread. A Mutex guards the ring;
 //     the forward sink runs OUTSIDE the lock (SPEC I-7 discipline — no lock
 //     inversion against a forward sink that locks).
@@ -46,8 +40,6 @@ struct WindowState {
 
 /// A `StatsSink` that retains a bounded ring buffer of the most recent samples
 /// and optionally forwards each sample to a wrapped sink.
-///
-/// Mirrors Swift's `RecentWindowSink`.
 ///
 /// ## Bound
 ///
@@ -134,7 +126,7 @@ impl StatsSink for RecentWindowSink {
         {
             let mut guard = self.state.lock().expect("RecentWindowSink state lock poisoned");
             if guard.ring.len() == self.capacity {
-                // Window full — evict the oldest (FIFO) to make room.
+                // Evict before pushing so the ring never exceeds capacity.
                 guard.ring.pop_front();
             }
             guard.ring.push_back(sample.clone());

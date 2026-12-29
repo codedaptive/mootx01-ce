@@ -1,12 +1,10 @@
 // Noun.swift
 //
-// The noun is the data. In the language there is one noun, the Drawer,
-// the atomic unit of memory. The substrate stores other shapes, and
-// the architecture spec's storage taxonomy (section 4.1) has loosely
-// called all of them nouns; they are not nouns in the language. They
-// are facets of the drawer or the residue of verbs acting on it. This
-// type names every storage shape but marks the Drawer as primary and
-// records each shape's role relative to it.
+// The language has one noun, the Drawer, the atomic unit of memory. The
+// architecture spec's storage taxonomy (section 4.1) calls every storage
+// shape a noun. Here only the drawer is one. The other shapes are facets
+// of the drawer or the residue of verbs acting on it. This file names
+// every shape and records each shape's role relative to the drawer.
 
 /// A storage shape the substrate persists. The Drawer is the noun of
 /// the language; the rest are its rungs, structure about it, or the
@@ -21,12 +19,10 @@ public enum Noun: String, CaseIterable, Sendable, Codable {
     case association
     case learnedReference
 
-    /// The one noun of the language. Consumers think in drawers; the
-    /// other shapes are how the substrate represents a drawer's content
-    /// or records what verbs did.
+    /// The one noun of the language. Consumers think in drawers.
     public static let primary: Noun = .drawer
 
-    /// How this shape relates to the drawer in the language.
+    /// Maps this shape to its role; the partition is 1 primary, 2 rung, 3 structure, 2 product.
     public var role: NounRole {
         switch self {
         case .drawer:

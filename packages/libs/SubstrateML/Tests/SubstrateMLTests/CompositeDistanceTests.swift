@@ -1,9 +1,7 @@
 // CompositeDistanceTests.swift
 //
-// Composite distance per cookbook § 8.4. swift-testing peer suite
-// for Sources/SubstrateML/CompositeDistance.swift, mirroring
-// rust/src/composite_distance.rs (5 #[test]) case-for-case, with
-// the Rust 1e-12 tolerance.
+// Composite distance per cookbook § 8.4. Test suite for
+// Sources/SubstrateML/CompositeDistance.swift.
 
 import Testing
 @testable import SubstrateML

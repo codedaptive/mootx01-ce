@@ -6,13 +6,16 @@ import Foundation
 /// same closure-shaped seam without leaking process types into the contract.
 public struct ClosureFactExtractor: FactExtractor {
     public let spec: FactExtractorModelSpec
+    public let executionIdentity: String?
     private let inference: @Sendable (FactExtractionRequest) async throws -> FactExtractionResponse
 
     public init(
         spec: FactExtractorModelSpec,
+        executionIdentity: String? = nil,
         inference: @escaping @Sendable (FactExtractionRequest) async throws -> FactExtractionResponse
     ) {
         self.spec = spec
+        self.executionIdentity = executionIdentity
         self.inference = inference
     }
 

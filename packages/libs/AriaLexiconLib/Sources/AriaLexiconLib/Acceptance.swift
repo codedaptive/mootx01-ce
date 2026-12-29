@@ -1,16 +1,15 @@
 // Acceptance.swift
 //
-// Which verbs each storage shape accepts (architecture spec section
-// 7.2). In the language this reads as which actions apply to the
-// drawer and its facets, not as a grammar of competing nouns. The
-// matrix is data so a conformance harness can check the Swift and Rust
-// ports agree on it.
+// Which verbs each storage shape accepts (architecture spec section 7.2).
+// Each shape is a facet of the drawer or a product of a verb, not a
+// competing noun.
 
 /// The verb-noun acceptance matrix.
 public enum Acceptance {
 
-    /// The verbs a shape accepts. The Vector is substrate-managed and
-    /// not directly verb-addressable, so it accepts none.
+    /// The verbs a shape accepts. A vector accepts none: the substrate
+    /// manages it, and no verb addresses it directly. Returns a `Set`
+    /// because membership is the contract; no order is implied.
     public static func verbs(for noun: Noun) -> Set<Verb> {
         switch noun {
         case .drawer:

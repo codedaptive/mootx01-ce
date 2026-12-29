@@ -1,48 +1,19 @@
 // IntellectusLibTests.swift
 //
-// swift-testing suite for IntellectusLib. Covers:
-//   §1 Gating: disabled → payload never evaluated
-//   §2 Gating: enabled → sink receives exact sample
-//   §3 NoOpSink: default no-op discard is safe
-//   §4 Install/enable are thread-safe (concurrent stress)
+// swift-testing suite for IntellectusLib. This file covers:
 //   §5 StatSample constructors and ts accessor
 //   §6 EventKind exhaustiveness (all cases)
-//   §7 Performance gate: off-path (disabled) overhead is minimal
-//   §8 RecentWindowSink: bounded recent window, eviction, concurrent access
-//
-// These tests mirror the core sections of the Rust conformance tests in
-// rust/tests/intellectus_lib_tests.rs (section/behavior parity;
-// exact test names may differ between ports).
+//   §9 StatSample equality: value equality for both variants
+// and declares the serialized parent suite. The shared `CountingSink` fake is in TestSupport.swift.
+// The other sections live beside it:
+//   IntellectusTests.swift: §1 Gating: disabled → payload never evaluated
+//   _IntellectusHolderTests.swift: §2 enabled gating, §3 fresh holder,
+//     §4 thread safety, §7 performance gate
+//   RecentWindowSinkTests.swift: §8 RecentWindowSink
 
 import Foundation
 import Testing
 @testable import IntellectusLib
-
-// MARK: - Helper: counting sink
-
-/// A sink that records every sample received.
-/// Used to verify that the sink IS called when enabled and is NOT
-/// called when disabled.
-final class CountingSink: StatsSink, @unchecked Sendable {
-    private let lock = NSLock()
-    private var _received: [StatSample] = []
-
-    func receive(_ sample: StatSample) {
-        lock.lock()
-        _received.append(sample)
-        lock.unlock()
-    }
-
-    var count: Int {
-        lock.lock(); defer { lock.unlock() }
-        return _received.count
-    }
-
-    var all: [StatSample] {
-        lock.lock(); defer { lock.unlock() }
-        return _received
-    }
-}
 
 // MARK: - Process-global Intellectus suites
 
@@ -54,361 +25,16 @@ final class CountingSink: StatsSink, @unchecked Sendable {
 ///
 /// `.serialized` on each suite individually is NOT sufficient — that orders
 /// tests within a suite, not between sibling suites. One serialized parent
-/// containing both is what serialises them against each other, which is why
-/// §8 lives here rather than at the end of the file.
+/// containing both is what serialises them against each other.
 ///
-/// §2, §4 and §7 are deliberately NOT nested here: they drive a local
-/// `_IntellectusHolder()` and touch no global state, so they stay parallel.
+/// The parent is declared here; §1 and §8 join it through extensions in
+/// IntellectusTests.swift and RecentWindowSinkTests.swift.
+///
+/// §2, §4 and §7 (in _IntellectusHolderTests.swift) are deliberately NOT
+/// nested here: they drive a local `_IntellectusHolder()` and touch no
+/// global state, so they stay parallel.
 @Suite("Process-global Intellectus", .serialized)
 struct ProcessGlobalIntellectusTests {
-
-// MARK: - §1 Gating: disabled → closure never evaluated
-
-@Suite("§1 Gating — disabled path")
-struct DisabledGatingTests {
-
-    @Test("closure is not evaluated when monitoring is disabled")
-    func closureNotEvaluatedWhenDisabled() {
-        let holder = _IntellectusHolder()
-        // Start disabled (the default).
-        #expect(holder.isEnabled == false)
-
-        var closureCallCount = 0
-        holder.report({
-            closureCallCount += 1
-            return StatSample.metric(
-                name: "test.counter",
-                value: 1.0,
-                tags: [:],
-                ts: 0.0
-            )
-        }())
-        #expect(closureCallCount == 0,
-            "payload closure must NOT be evaluated when disabled")
-    }
-
-    @Test("side-effect counter stays zero after many disabled reports")
-    func sideEffectCounterStaysZeroAfterManyDisabledReports() {
-        let holder = _IntellectusHolder()
-        var callCount = 0
-
-        for _ in 0..<1000 {
-            holder.report({
-                callCount += 1
-                return StatSample.metric(
-                    name: "test.bulk",
-                    value: Double(callCount),
-                    tags: [:],
-                    ts: 0.0
-                )
-            }())
-        }
-        #expect(callCount == 0,
-            "1000 disabled reports must never invoke the closure")
-    }
-
-    @Test("public Intellectus.report does not evaluate closure when disabled")
-    func publicAPIDoesNotEvaluateClosureWhenDisabled() {
-        // Ensure disabled before test; install a counting sink to detect
-        // any accidental call-through.
-        let sink = CountingSink()
-        Intellectus.install(sink: sink)
-        Intellectus.setEnabled(false)
-
-        var closureHits = 0
-        Intellectus.report({
-            closureHits += 1
-            return StatSample.metric(
-                name: "test.public.disabled",
-                value: 1.0,
-                tags: [:],
-                ts: 0.0
-            )
-        }())
-
-        #expect(closureHits == 0)
-        #expect(sink.count == 0)
-
-        // Restore defaults so later tests are not polluted.
-        Intellectus.install(sink: NoOpSink.shared)
-        Intellectus.setEnabled(false)
-    }
-}
-
-// MARK: - §8 RecentWindowSink — bounded recent window
-
-@Suite("§8 RecentWindowSink")
-struct RecentWindowSinkTests {
-
-    @Test("window records received samples, snapshot returns them oldest-first")
-    func recordsAndSnapshots() {
-        let window = RecentWindowSink(capacity: 4)
-        window.receive(.metric(name: "a", value: 1.0, tags: [:], ts: 1.0))
-        window.receive(.metric(name: "b", value: 2.0, tags: [:], ts: 2.0))
-        #expect(window.count == 2)
-        #expect(window.totalReceived == 2)
-        let snap = window.snapshot()
-        #expect(snap.count == 2)
-        #expect(snap[0].ts == 1.0)
-        #expect(snap[1].ts == 2.0)
-    }
-
-    @Test("bounded window evicts oldest on overflow; bound holds")
-    func boundedOverflowEvictsOldest() {
-        let window = RecentWindowSink(capacity: 3)
-        // Push 5 samples into a 3-slot window. The first two must be evicted.
-        for i in 0..<5 {
-            window.receive(.metric(name: "m", value: Double(i), tags: [:], ts: Double(i)))
-        }
-        // Bound holds: never more than capacity retained.
-        #expect(window.count == 3)
-        // Total received counts every sample, ignoring eviction.
-        #expect(window.totalReceived == 5)
-        let snap = window.snapshot()
-        #expect(snap.count == 3)
-        // Oldest retained is sample 2 (0 and 1 evicted); newest is 4.
-        #expect(snap.first?.ts == 2.0)
-        #expect(snap.last?.ts == 4.0)
-    }
-
-    @Test("capacity clamps to a minimum of 1")
-    func capacityClampsToOne() {
-        let window = RecentWindowSink(capacity: 0)
-        #expect(window.capacity == 1)
-        window.receive(.metric(name: "x", value: 1.0, tags: [:], ts: 1.0))
-        window.receive(.metric(name: "y", value: 2.0, tags: [:], ts: 2.0))
-        #expect(window.count == 1)
-        #expect(window.snapshot().first?.ts == 2.0)
-    }
-
-    @Test("forward sink receives every sample after the window records it")
-    func forwardSinkReceivesAll() {
-        let downstream = CountingSink()
-        let window = RecentWindowSink(capacity: 2, forward: downstream)
-        // Overflow the window — the forward sink must still see ALL samples,
-        // not just the retained two (forwarding is independent of eviction).
-        for i in 0..<5 {
-            window.receive(.metric(name: "f", value: Double(i), tags: [:], ts: Double(i)))
-        }
-        #expect(window.count == 2)        // bounded
-        #expect(downstream.count == 5)    // all forwarded
-    }
-
-    @Test("empty window snapshot is empty and totalReceived is zero")
-    func emptyWindow() {
-        let window = RecentWindowSink(capacity: 8)
-        #expect(window.count == 0)
-        #expect(window.totalReceived == 0)
-        #expect(window.snapshot().isEmpty)
-    }
-
-    @Test("window installed as Intellectus sink: enabled records, disabled does not")
-    func windowViaGate() {
-        let window = RecentWindowSink(capacity: 16)
-        Intellectus.install(sink: window)
-
-        // FORCE: observer disabled → no sample recorded + explicit off state.
-        Intellectus.setEnabled(false)
-        #expect(Intellectus.isEnabled == false)
-        Intellectus.report(.metric(name: "off", value: 1.0, tags: [:], ts: 0.0))
-        #expect(window.count == 0)
-
-        // FORCE: observer enabled → sample recorded in window.
-        Intellectus.setEnabled(true)
-        #expect(Intellectus.isEnabled == true)
-        Intellectus.report(.metric(name: "on", value: 1.0, tags: [:], ts: 1.0))
-        #expect(window.count == 1)
-        #expect(window.snapshot().first?.ts == 1.0)
-
-        // Restore defaults so later tests are not polluted.
-        Intellectus.install(sink: NoOpSink.shared)
-        Intellectus.setEnabled(false)
-    }
-
-    @Test("concurrent receive does not crash and bound holds")
-    func concurrentReceiveBounded() async {
-        let window = RecentWindowSink(capacity: 32)
-        await withTaskGroup(of: Void.self) { group in
-            for t in 0..<8 {
-                group.addTask {
-                    for i in 0..<100 {
-                        window.receive(.metric(
-                            name: "c", value: Double(t * 100 + i), tags: [:], ts: 0.0))
-                    }
-                }
-            }
-        }
-        // Bound holds under concurrency; total counts every receive.
-        #expect(window.count == 32)
-        #expect(window.totalReceived == 800)
-    }
-}
-}
-
-// MARK: - §2 Gating: enabled → sink receives exact sample
-
-@Suite("§2 Gating — enabled path")
-struct EnabledGatingTests {
-
-    @Test("sink receives exact metric when enabled")
-    func sinkReceivesExactMetricWhenEnabled() {
-        let holder = _IntellectusHolder()
-        let sink = CountingSink()
-        holder.install(sink: sink)
-        holder.setEnabled(true)
-
-        holder.report(StatSample.metric(
-            name: "locus.capture.latency_ms",
-            value: 42.5,
-            tags: ["kit": "LocusKit"],
-            ts: 1_000_000.0
-        ))
-
-        #expect(sink.count == 1)
-        if case let .metric(name, value, tags, ts) = sink.all.first {
-            #expect(name == "locus.capture.latency_ms")
-            #expect(value == 42.5)
-            #expect(tags["kit"] == "LocusKit")
-            #expect(ts == 1_000_000.0)
-        } else {
-            Issue.record("expected a .metric sample")
-        }
-    }
-
-    @Test("sink receives exact event when enabled")
-    func sinkReceivesExactEventWhenEnabled() {
-        let holder = _IntellectusHolder()
-        let sink = CountingSink()
-        holder.install(sink: sink)
-        holder.setEnabled(true)
-
-        holder.report(StatSample.event(
-            kind: .capture,
-            nounType: 7,
-            rowID: "ABCD-1234",
-            estate: "test-estate",
-            ts: 2_000_000.0
-        ))
-
-        #expect(sink.count == 1)
-        if case let .event(kind, nounType, rowID, estate, ts) = sink.all.first {
-            #expect(kind == .capture)
-            #expect(nounType == 7)
-            #expect(rowID == "ABCD-1234")
-            #expect(estate == "test-estate")
-            #expect(ts == 2_000_000.0)
-        } else {
-            Issue.record("expected an .event sample")
-        }
-    }
-
-    @Test("closure IS evaluated when enabled")
-    func closureIsEvaluatedWhenEnabled() {
-        let holder = _IntellectusHolder()
-        let sink = CountingSink()
-        holder.install(sink: sink)
-        holder.setEnabled(true)
-
-        var closureCallCount = 0
-        holder.report({
-            closureCallCount += 1
-            return StatSample.metric(
-                name: "test.closure.eval",
-                value: 1.0,
-                tags: [:],
-                ts: 0.0
-            )
-        }())
-
-        #expect(closureCallCount == 1,
-            "payload closure MUST be evaluated exactly once when enabled")
-        #expect(sink.count == 1)
-    }
-
-    @Test("toggle disabled after enabled stops emission")
-    func toggleDisabledAfterEnabledStopsEmission() {
-        let holder = _IntellectusHolder()
-        let sink = CountingSink()
-        holder.install(sink: sink)
-        holder.setEnabled(true)
-
-        holder.report(StatSample.metric(
-            name: "before.disable", value: 1.0, tags: [:], ts: 0.0))
-        #expect(sink.count == 1)
-
-        holder.setEnabled(false)
-        var closureHits = 0
-        holder.report({
-            closureHits += 1
-            return StatSample.metric(
-                name: "after.disable", value: 2.0, tags: [:], ts: 0.0)
-        }())
-
-        #expect(closureHits == 0, "closure must not run after disable")
-        #expect(sink.count == 1, "sink count must not increment after disable")
-    }
-}
-
-// MARK: - §3 Default no-op discard is safe
-
-@Suite("§3 NoOpSink")
-struct NoOpSinkTests {
-
-    @Test("NoOpSink.shared.receive does not crash or retain the sample")
-    func noOpSinkIsCallable() {
-        let sample = StatSample.metric(
-            name: "noop.test", value: 0.0, tags: [:], ts: 0.0)
-        // Must not crash or throw.
-        NoOpSink.shared.receive(sample)
-    }
-
-    @Test("NoOpSink is the default installed sink")
-    func defaultInstalledSinkIsNoOp() {
-        // Fresh holder — default must be NoOp.
-        let holder = _IntellectusHolder()
-        holder.setEnabled(true)
-        // If the default were not NoOp, we'd need to inspect it.
-        // The safe observable test: enable + report must not crash.
-        holder.report(StatSample.metric(
-            name: "default.noop", value: 1.0, tags: [:], ts: 0.0))
-        // Reaching here without crash is the assertion.
-    }
-}
-
-// MARK: - §4 Thread-safety stress test
-
-@Suite("§4 Thread safety")
-struct ThreadSafetyTests {
-
-    @Test("concurrent install and setEnabled do not crash or race")
-    func concurrentInstallAndSetEnabled() async {
-        let holder = _IntellectusHolder()
-        let sink = CountingSink()
-
-        // Spin up 16 concurrent tasks — alternating install/enable/report.
-        await withTaskGroup(of: Void.self) { group in
-            for i in 0..<16 {
-                group.addTask {
-                    for _ in 0..<100 {
-                        if i % 2 == 0 {
-                            holder.install(sink: sink)
-                        } else {
-                            holder.setEnabled(i % 4 == 1)
-                        }
-                        holder.report(StatSample.metric(
-                            name: "stress.metric",
-                            value: Double(i),
-                            tags: [:],
-                            ts: 0.0
-                        ))
-                    }
-                }
-            }
-        }
-        // No assertion on count — the test is "did not crash or deadlock."
-        // The count is nondeterministic but must be non-negative.
-        #expect(sink.count >= 0)
-    }
 }
 
 // MARK: - §5 StatSample accessors
@@ -466,8 +92,7 @@ struct EventKindTests {
 
     @Test("EventKind has exactly two cases: capture and think")
     func eventKindCaseCount() {
-        // CaseIterable guarantees compile-time exhaustiveness; the count
-        // assertion pins the surface so accidental additions are caught.
+        // allCases lists every case; the count assertion fails if a case is added.
         #expect(EventKind.allCases.count == 2)
     }
 
@@ -476,32 +101,144 @@ struct EventKindTests {
         #expect(EventKind.capture.rawValue == "capture")
         #expect(EventKind.think.rawValue == "think")
     }
+
+    @Test("EventKind cases compare equal to themselves and unequal to each other")
+    func eventKindEquality() {
+        #expect(EventKind.capture == EventKind.capture)
+        #expect(EventKind.think == EventKind.think)
+        #expect(EventKind.capture != EventKind.think)
+    }
 }
 
-// MARK: - §7 Performance smoke (off-path is fast)
+// MARK: - §9 StatSample equality
 
-@Suite("§7 Performance gate — off-path cost")
-struct PerformanceGateTests {
+/// Value-equality vectors for `StatSample` (SPEC § 7, StatSample value-equality rows).
+///
+/// Both variants must compare by content: two samples of the same case with
+/// identical payloads are equal, and a sample that differs in any single field
+/// is not. Every vector below varies exactly one field against a baseline, so
+/// a failure names the field whose comparison was ignored. No vector uses NaN,
+/// because NaN is unequal to itself under IEEE 754 and would make a `==`
+/// assertion on the `value` field meaningless.
+@Suite("StatSample equality")
+struct StatSampleEqualityTests {
 
-    @Test("10 000 disabled reports complete in under 10 ms")
-    func disabledReportThroughput() {
-        let holder = _IntellectusHolder()
-        // Monitoring disabled — the default.
+    // MARK: Metric variant
 
-        let start = Date().timeIntervalSince1970
-        for i in 0..<10_000 {
-            holder.report(StatSample.metric(
-                name: "perf.gate",
-                value: Double(i),
-                tags: [:],
-                ts: 0.0
-            ))
-        }
-        let elapsed = Date().timeIntervalSince1970 - start
+    @Test("metric: identical fields compare equal")
+    func metricIdenticalIsEqual() {
+        let a = StatSample.metric(name: "a.b", value: 1.5, tags: ["k": "v"], ts: 10)
+        let b = StatSample.metric(name: "a.b", value: 1.5, tags: ["k": "v"], ts: 10)
+        #expect(a == b)
+    }
 
-        // 10 ms is a generous budget for 10 000 disabled reports.
-        // Each should be sub-microsecond; this gate catches gross regressions.
-        #expect(elapsed < 0.010,
-            "10 000 disabled reports took \(elapsed * 1000) ms — expected < 10 ms")
+    @Test("metric: differing only in value compares unequal")
+    func metricDifferentValueIsNotEqual() {
+        let a = StatSample.metric(name: "a.b", value: 1.5, tags: ["k": "v"], ts: 10)
+        let b = StatSample.metric(name: "a.b", value: 2.5, tags: ["k": "v"], ts: 10)
+        #expect(a != b)
+    }
+
+    @Test("metric: differing only in tag value compares unequal")
+    func metricDifferentTagValueIsNotEqual() {
+        let a = StatSample.metric(name: "a.b", value: 1.5, tags: ["k": "v"], ts: 10)
+        let b = StatSample.metric(name: "a.b", value: 1.5, tags: ["k": "w"], ts: 10)
+        #expect(a != b)
+    }
+
+    @Test("metric: same tag pairs inserted in a different order compare equal")
+    func metricTagInsertionOrderIsIrrelevant() {
+        // Build the same two pairs through two insertion orders, so the
+        // dictionaries are constructed differently but hold identical content.
+        var tagsAB: [String: String] = [:]
+        tagsAB["a"] = "1"
+        tagsAB["b"] = "2"
+        var tagsBA: [String: String] = [:]
+        tagsBA["b"] = "2"
+        tagsBA["a"] = "1"
+        let a = StatSample.metric(name: "a.b", value: 1.5, tags: tagsAB, ts: 10)
+        let b = StatSample.metric(name: "a.b", value: 1.5, tags: tagsBA, ts: 10)
+        #expect(a == b)
+    }
+
+    @Test("metric: differing only in name compares unequal")
+    func metricDifferentNameIsNotEqual() {
+        let a = StatSample.metric(name: "a.b", value: 1.5, tags: ["k": "v"], ts: 10)
+        let b = StatSample.metric(name: "a.c", value: 1.5, tags: ["k": "v"], ts: 10)
+        #expect(a != b)
+    }
+
+    @Test("metric: differing only in ts compares unequal")
+    func metricDifferentTsIsNotEqual() {
+        let a = StatSample.metric(name: "a.b", value: 1.5, tags: ["k": "v"], ts: 10)
+        let b = StatSample.metric(name: "a.b", value: 1.5, tags: ["k": "v"], ts: 11)
+        #expect(a != b)
+    }
+
+    // MARK: Event variant
+
+    @Test("event: identical fields compare equal")
+    func eventIdenticalIsEqual() {
+        let a = StatSample.event(
+            kind: .capture, nounType: 3, rowID: "row-1", estate: "est", ts: 10)
+        let b = StatSample.event(
+            kind: .capture, nounType: 3, rowID: "row-1", estate: "est", ts: 10)
+        #expect(a == b)
+    }
+
+    @Test("event: differing only in kind compares unequal")
+    func eventDifferentKindIsNotEqual() {
+        let a = StatSample.event(
+            kind: .capture, nounType: 3, rowID: "row-1", estate: "est", ts: 10)
+        let b = StatSample.event(
+            kind: .think, nounType: 3, rowID: "row-1", estate: "est", ts: 10)
+        #expect(a != b)
+    }
+
+    @Test("event: differing only in nounType compares unequal")
+    func eventDifferentNounTypeIsNotEqual() {
+        let a = StatSample.event(
+            kind: .capture, nounType: 3, rowID: "row-1", estate: "est", ts: 10)
+        let b = StatSample.event(
+            kind: .capture, nounType: 4, rowID: "row-1", estate: "est", ts: 10)
+        #expect(a != b)
+    }
+
+    @Test("event: differing only in rowID compares unequal")
+    func eventDifferentRowIDIsNotEqual() {
+        let a = StatSample.event(
+            kind: .capture, nounType: 3, rowID: "row-1", estate: "est", ts: 10)
+        let b = StatSample.event(
+            kind: .capture, nounType: 3, rowID: "row-2", estate: "est", ts: 10)
+        #expect(a != b)
+    }
+
+    @Test("event: differing only in estate compares unequal")
+    func eventDifferentEstateIsNotEqual() {
+        let a = StatSample.event(
+            kind: .capture, nounType: 3, rowID: "row-1", estate: "est", ts: 10)
+        let b = StatSample.event(
+            kind: .capture, nounType: 3, rowID: "row-1", estate: "est-2", ts: 10)
+        #expect(a != b)
+    }
+
+    @Test("event: differing only in ts compares unequal")
+    func eventDifferentTsIsNotEqual() {
+        let a = StatSample.event(
+            kind: .capture, nounType: 3, rowID: "row-1", estate: "est", ts: 10)
+        let b = StatSample.event(
+            kind: .capture, nounType: 3, rowID: "row-1", estate: "est", ts: 11)
+        #expect(a != b)
+    }
+
+    // MARK: Cross-variant
+
+    @Test("metric and event with the same ts compare unequal")
+    func metricAndEventAreNotEqual() {
+        // Same ts on both sides, so only the case tag separates them.
+        let m = StatSample.metric(name: "a.b", value: 1.5, tags: ["k": "v"], ts: 10)
+        let e = StatSample.event(
+            kind: .capture, nounType: 3, rowID: "row-1", estate: "est", ts: 10)
+        #expect(m != e)
     }
 }

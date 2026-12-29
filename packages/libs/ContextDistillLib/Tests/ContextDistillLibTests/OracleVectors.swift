@@ -1,19 +1,21 @@
 // OracleVectors.swift
 // JSONL loader for versioned intent-span oracle vectors.
 //
-// The four v22 beds plus the v23.2 attributed LoCoMo bed live in Vectors/
-// inside the test target. Package.swift declares them as .copy("Vectors") so
+// Vectors/ inside the test target holds the four v22 beds (blind200, debug7,
+// locomo, sample30) and the three v23.2 attributed beds (debug7, locomo, sample30).
+// Package.swift declares them as .copy("Vectors") so
 // they are accessible via Bundle.module at runtime.
 //
-// Row layout (every field that matters for Part 1):
+// Row layout:
 //   "original"   — raw source text; input to ContextShape.classify(_:)
 //   "shape"      — expected ShapeDecision serialised as a JSON object
 //   "drawer_id"  — opaque record identifier (used in failure messages only)
 //   "candidate"  — always "intent-span" for these beds (not used by the classifier)
 //   "event_time" — ISO timestamp of the record (not used by the classifier)
 //
-// Every other field is an expected output of a later part and is preserved in
-// `rawJSON` for forward-compatibility but is NOT inspected by Part-1 tests.
+// Other fields (compact_core, selected_source_spans, selection_details, and so on)
+// are read by the full-row comparison in TestSupport+Conformance.swift. They stay in
+// `rawJSON`.
 
 import Foundation
 
@@ -37,11 +39,13 @@ public struct OracleRow: @unchecked Sendable {
 
     /// The raw grammar-v1 enrichment trailer from the stored p2.3 rendering.
     /// May be an empty string when no trailer is present.
-    /// Used by Part 5 to construct the ``DistillationInput`` for ``ContextDistiller``.
+    /// Used by the full-row comparison (`assertFullRowMatch` in TestSupport+Conformance.swift)
+    /// to construct the ``DistillationInput`` passed to ``ContextDistiller``.
     public let enrichmentTrailer: String
 
-    /// Full raw JSON object for this row, kept as [String: Any] for forward
-    /// compatibility with later parts that inspect additional fields.
+    /// Full raw JSON object for this row, kept as [String: Any] so that tests can
+    /// read fields beyond those above (for example the full-row comparison in
+    /// TestSupport+Conformance.swift).
     public let rawJSON: [String: Any]
 }
 
@@ -115,22 +119,4 @@ public func loadOracleRows(
     }
 }
 
-// MARK: - Canonical JSON helper
-
-/// Encodes `obj` as canonical JSON: sorted keys, no extra whitespace.
-///
-/// Used by conformance tests to compare ``ShapeDecision.asDict()`` against the
-/// expected shape from an oracle row, ignoring insertion-order differences in
-/// Foundation dictionaries.
-///
-/// - Throws: When `obj` is not representable as JSON (should never happen for
-///   values constructed from Int, String, and Array/Dictionary of those).
-public func canonicalJSON(_ obj: [String: Any]) throws -> String {
-    let data = try JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys])
-    guard let str = String(data: data, encoding: .utf8) else {
-        throw JSONError.encoding
-    }
-    return str
-}
-
-private enum JSONError: Error { case encoding }
+enum JSONError: Error { case encoding }

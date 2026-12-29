@@ -1,23 +1,19 @@
 // tokenizer.rs — UAX #29 word-boundary tokenization
 //
-// Port of Tokenizer.swift, which uses Foundation's `String.enumerateSubstrings
-// (in:options:.byWords)` → ICU UAX #29.
+// Word boundaries are UAX #29, via the `unicode-segmentation` crate
+// (`unicode_words`).
 //
-// This Rust port uses the `unicode-segmentation` crate (unicode_word_indices),
-// which also implements UAX #29. Both implementations produce byte-identical
-// output for the ASCII/Latin inputs in the bundled artifacts and the
-// conformance corpus. Foundation's `.byWords` additionally treats ASCII
-// colon as a separator where `unicode-segmentation` retains it as UAX #29
-// MidLetter punctuation, so the Rust seam applies that compatibility split.
+// UAX #29 keeps an ASCII colon inside a word (MidLetter punctuation), so the
+// tokenizer splits on ':' after segmentation.
 //
 // The tokenizer returns only non-empty word tokens, dropping whitespace,
-// punctuation, and word separators — matching the Swift contract.
+// punctuation, and word separators.
 
 use unicode_segmentation::UnicodeSegmentation;
 
 /// Tokenize a string into Unicode words (UAX #29).
 /// Whitespace, punctuation, and separators are dropped; tokens returned in
-/// input order. Mirrors `Tokenizer.tokenize` in Swift.
+/// input order.
 pub fn tokenize(text: &str) -> Vec<String> {
     text.unicode_words()
         .flat_map(|word| word.split(':'))
@@ -63,5 +59,20 @@ mod tests {
             tokenize("TASK:VERIFY|FILES:hydration.rs"),
             vec!["TASK", "VERIFY", "FILES", "hydration.rs"]
         );
+    }
+
+    // Swift twin: "multiple scripts are tokenized" in TextPrimitivesTests.swift.
+    #[test]
+    fn multi_script_handled() {
+        assert_eq!(tokenize("Hello, мир!"), vec!["Hello", "мир"]);
+    }
+
+    // Swift twin: tokenizeIsDeterministic in TextPrimitivesTests.swift.
+    #[test]
+    fn tokenize_is_deterministic() {
+        let first = tokenize("the quick brown fox");
+        let second = tokenize("the quick brown fox");
+        assert_eq!(first, second);
+        assert_eq!(first, vec!["the", "quick", "brown", "fox"]);
     }
 }

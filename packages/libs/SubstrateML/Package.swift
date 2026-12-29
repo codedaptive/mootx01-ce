@@ -19,8 +19,9 @@
 //   TierAscendingQuery, TypedDecayWeighting, VizGraphSignals
 //
 // What does NOT live here:
-//   Pure types (SubstrateTypes)
-//   Hot-path bit ops, AuditGate, HLCGenerator, SHA-256 (SubstrateKernel)
+//   Pure types, HLCGenerator, SimHash and Hamming types (SubstrateTypes)
+//   AuditGate (SubstrateLib)
+//   Hot-path bit ops, SimHash block kernels, SHA-256, HKDF (SubstrateKernel)
 //
 // Consumers that depend on this package:
 //   LocusKit (audit log fold for recall, anomaly), CognitionKit
@@ -46,10 +47,10 @@ let package = Package(
         .package(path: "../SubstrateTypes"),
         .package(path: "../SubstrateKernel"),
         .package(path: "../ContextDistillLib"),
-        // IntellectusLib is the zero-dep telemetry leaf. Adding it here
-        // lets the five VizGraph algorithms emit community.assignment,
-        // centrality.score, nmf.factor, anomaly.flag, and edge.decayed_weight
-        // signals when monitoring is enabled.
+        // IntellectusLib is the zero-dep telemetry leaf. The five VizGraph
+        // algorithms emit community.assignment, centrality.score, nmf.factor,
+        // anomaly.flag, and edge.decayed_weight signals through it when
+        // monitoring is enabled.
         // Authority: in-repository dependency direction.
         // Layering: IntellectusLib has zero repo deps (std only);
         // SubstrateML is downstream — no cycle introduced.
@@ -63,8 +64,14 @@ let package = Package(
         ),
         .testTarget(
             name: "SubstrateMLTests",
-            dependencies: ["SubstrateML", "SubstrateTypes", "SubstrateKernel", "IntellectusLib"],
+            dependencies: ["SubstrateML", "SubstrateTypes", "SubstrateKernel", "IntellectusLib", "ContextDistillLib"],
             path: "Tests/SubstrateMLTests"
+        ),
+        // Integration group: the runner groups a test target by its path under Tests/Integration/.
+        .testTarget(
+            name: "SubstrateMLIntegrationTests",
+            dependencies: ["SubstrateML"],
+            path: "Tests/Integration/SubstrateMLIntegrationTests"
         ),
     ]
 )

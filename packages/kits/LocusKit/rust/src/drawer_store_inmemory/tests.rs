@@ -1,0 +1,47 @@
+//! Tests of the in-memory drawer store, one symbol or behaviour per file under `tests/`.
+use super::*;
+use crate::adjectives::{AdjectiveExportability, AdjectiveSensitivity, State, Trust};
+use crate::estate::Estate;
+use crate::estate_types::OwnerCredentials;
+
+mod support;
+use support::*;
+
+mod manifest_tests;
+mod estate_uuid_tests;
+mod room_and_corpus_read_tests;
+mod add_drawer_tests;
+mod insert_capture_batch_tests;
+mod drawer_reads_tests;
+mod drawer_from_row_tests;
+mod preferred_drawers_tests;
+mod undecodable_verdict_tests;
+mod supersession_cascade_tests;
+mod mutate_adjective_tests;
+mod mutate_provenance_operational_tests;
+mod mutate_state_tests;
+mod add_tunnel_tests;
+mod atomic_conflict_proposal_tests;
+mod recall_trace_tests;
+mod kg_fact_and_diary_tests;
+mod prune_recall_traces_tests;
+mod mark_recall_traces_used_tests;
+mod tunnel_retirement_tests;
+mod all_tunnels_tests;
+mod all_active_tunnels_tests;
+mod tunnel_dreamed_tests;
+mod list_wings_tests;
+mod expunge_tests;
+mod fact_span_index_column_tests;
+mod ever_accepted_tests;
+mod all_kg_facts_including_retired_tests;
+mod atomic_write_tests;
+mod hlc_tests;
+mod set_subject_audit_rollback_tests;
+mod subject_debt_paying_rows;
+mod subject_debt_paying_storage;
+mod paging_storage_forwarding_tests;
+mod subject_debt_batch_paid_between_rounds_tests;
+mod encode_marker_tests;
+mod dream_cycle_marker_tests;
+mod reindex_marker_tests;

@@ -5,6 +5,9 @@ import Testing
 
 @Suite("FDCMatcher (cookbook §5–§6)")
 struct FDCMatcherTests {
+    init() throws {
+        try LatticeTestEnvironment.prepare()
+    }
 
     private func matcher() -> FDCMatcher {
         let lexicon = CanonicalizationLexicon(
@@ -43,7 +46,7 @@ struct FDCMatcherTests {
         // overlapping -> descends to "100.1". With IDF mode: 1-code Q-IDs score higher —
         // Q146 is in 2 codes so IDF = ln(3/2) ≈ 0.41; tie-count guard: both "100" and
         // "100.1" score equally → 2 tied codes (≤4 limit) → guard clears → "100" wins
-        // argmax → descent to "100.1" as before.
+        // argmax → descent to "100.1".
         #expect(matcher().encode("cat cat") == "100.1")
     }
 
@@ -59,14 +62,6 @@ struct FDCMatcherTests {
         #expect(matcher().encode("dog dog") == "100")
     }
 
-    @Test("a code accumulates each ancestor's own terms once")
-    func ancestorTermsAccumulate() {
-        // "cat" matches both "100" and "100.1"; descent reaches "100.1".
-        let m = matcher()
-        let code = m.encode("cat cat")
-        #expect(code == "100.1", "descent must reach most specific matching code")
-    }
-
     @Test("source weights are applied per bag (label 3, title 2, article 1)")
     func sourceWeights() {
         // Repeated "cat" in the bag; repetition increases the score numerator.
@@ -74,12 +69,6 @@ struct FDCMatcherTests {
         // is that the result is stable regardless of repetition count.
         let m = matcher()
         #expect(m.encode("cat cat cat") == "100.1")
-    }
-
-    @Test("decimal extension capped at maxExtensionDigits")
-    func decimalExtensionCapped() {
-        // "100.1" is the deepest code in the test frame; verify encode returns it.
-        #expect(matcher().encode("cat cat") == "100.1")
     }
 
     @Test("deterministic")

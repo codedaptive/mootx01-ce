@@ -2,8 +2,8 @@
 title: Kit Interface Design
 status: canon
 authors: MOOTx01 maintainers
-date: 2026-07-20
-version: 1.1.0
+date: 2026-12-14
+version: 1.1.8
 description: The cross-kit rollup of how each kit's public interface composes into the MOOTx01 substrate, grounding, composition, reasoning, and access layers.
 ---
 
@@ -20,16 +20,16 @@ masters.
 - Understand which Kit owns which concern
 
 **Source of truth hierarchy:**
-1. Source and conformance tests — shipped implementation
-2. `docs/reference/` — current package specifications and interfaces
-3. `docs/engineering/` — cross-cutting invariants and ownership
-4. `docs/concepts/TOPOLOGY.md` and `docs/concepts/MOOTX01_AND_ARIA_CANON.md` — explanatory role and composition
+1. Source and conformance tests: shipped implementation
+2. `docs/reference/`: current package specifications and interfaces
+3. `docs/engineering/`: cross-cutting invariants and ownership
+4. `docs/concepts/TOPOLOGY.md` and `docs/concepts/MOOTX01_AND_ARIA_CANON.md`: explanatory role and composition
 
 ---
 
 ## Foundation Layer
 
-### AriaLexiconLib (Zero Dependencies)
+### AriaLexiconLib
 
 **Canonical Role:** Reified ARIA grammar as a zero-dependency module. The single source of truth for the grammar contract: every call is one verb applied to a noun, optionally constrained by adjectives.
 
@@ -49,23 +49,54 @@ masters.
 
 ---
 
-### SubstrateLib (Zero Dependencies)
+### The substrate: four packages
 
-**Canonical Role:** Math primitives, kernel dispatch, audit CRDT.
+The substrate ships as four packages (I-30): SubstrateTypes holds the
+values, SubstrateKernel the hot-path bit operations, SubstrateML the
+cold-path algorithms, and SubstrateLib the orchestration over the other
+three. A kit depends on the packages it uses. Every substrate atomic
+(bitfield extract/write, mask, shift, AND / OR / XOR, popcount, Hamming
+distance, fold / reduce, the SHA-256 content hash, and the Hybrid
+Logical Clock) lives in SubstrateTypes or SubstrateKernel and is
+consumed by name; no kit reimplements the math.
 
-**Atomic-centralization rule (the substrate engineering cookbook):** Every substrate atomic
-— bitfield extract/write, mask, shift, AND / OR / XOR, popcount,
-Hamming distance, fold / reduce, the SHA-256 content hash, and the
-Hybrid Logical Clock — lives here and is consumed by name. No kit
-reimplements the math, not one line. SubstrateLib *executes* the math,
-it does not merely specify it. It is
-also the basis of the portability contract — SubstrateLib is the one
-hard port, and once its conformance corpus passes on a new platform
-every kit works there without per-kit re-verification. Reference
-primitives: `BitField`, `SHA256`, `HLC`, plus the distance and
-aggregation families listed below.
+### SubstrateTypes
 
-**Spec:** docs/reference/GENIUSLOCUS_ARCHITECTURE_SPEC.md + engineering cookbook
+**Canonical Role:** The data foundation. Every value that crosses a
+substrate boundary (between kits, between Swift and Rust, between peers
+in a federated estate, between memory and the audit log on disk) is a
+SubstrateTypes type. Pure values and functions: no managed state, no I/O.
+
+**Spec:** docs/reference/SUBSTRATETYPES_SPEC.md + SUBSTRATETYPES_INTERFACE.md
+
+**Invariant (I-25):** each algebra primitive (Hamming, SimHash,
+OR-reduce, FNV, Jaccard) has one canonical implementation. Multiple
+hardware-dispatched bodies are admitted (SubstrateKernel); multiple
+algebraic definitions are not.
+
+**Core Types:**
+- `Fingerprint256`: 256-bit typed vector (four 64-bit blocks)
+- `HLC`, `HLCGenerator`: Hybrid Logical Clock; one generator per HLC-ordered sequence (I-28)
+- `AuditEvent`; `GSetAuditLog`, `AuditEntry`: the append-only audit CRDT
+- `Row`, `RowId`, `RowBitmaps`; `RowState`, `RowVerb`: the row and its lifecycle vocabulary
+- `NounType`, `LatticeAnchor`, `CountVector256`, `TimeRange`, `MatrixF` / `MatrixC` / `MatrixO` / `MatrixT`
+- `ContentHash`, `MerkleRoot`, `SnapshotId`, `AsOfCoordinate`
+
+**Algebra primitives (scalar reference):** `Hamming`, `SimHash`, `ORReduce`, `BitwiseArithmetic`, `FNV`, `Jaccard`
+
+**Dependencies:** None
+
+---
+
+### SubstrateKernel
+
+**Canonical Role:** The hot-path layer. Every operation in the
+cookbook's §17.6 measured fast path (SimHash signing, Hamming distance
+over large vectors, OR-reduce, the audit-log per-event hash, the
+bit-field write into a packed bitmap) has its scalar reference, its
+kernel-dispatched implementations and its conformance vectors here.
+
+**Spec:** docs/reference/SUBSTRATEKERNEL_SPEC.md + SUBSTRATEKERNEL_INTERFACE.md
 
 **Architectural decisions:**
 - the measured Hamming selection
@@ -73,38 +104,75 @@ aggregation families listed below.
 - the measured SimHash selection
 - the measured OR-reduce selection
 
-**Core Types:**
-- `Fingerprint256` — 256-bit typed vector (four 64-bit blocks)
-- `HLC` — Hybrid Logical Clock
-- `GSetAuditLog` — Append-only CRDT
-- `MomentSummary` — Temporal statistics
-- `BitmapEvaluator` — Sparse bitmap operations
-
-**Public Functions (distance family):**
-- `hammingDistance256(Fingerprint256, Fingerprint256) -> Int`
-- `hammingDistanceBatch(probe: Fingerprint256, candidates: [Fingerprint256]) -> [Int]`
-- `hammingTopK(probe: Fingerprint256, candidates: [Fingerprint256], k: Int) -> [TopKResult]`
-
-**Public Functions (aggregation):**
-- `orReduce256([Fingerprint256]) -> Fingerprint256`
-- `bitwiseOR(Fingerprint256, Fingerprint256) -> Fingerprint256`
-
 **Kernel Protocol:**
-- `SubstrateKernel` — Interface for backend kernels
-- `PortableKernel` — Dispatcher (SIMD, Metal, NEON, BNNS)
+- `SubstrateKernel`: the dispatch protocol each backend implements
+- `PortableKernel`: the runtime dispatcher
+- Backends: `ScalarKernel` (reference), `SimdKernel`, `NeonKernel`, `MetalKernel`, and `Avx512HammingKernel` (Rust only); each is conformance-gated against `ScalarKernel`
 
-**Dependencies:** None
+**Public Functions (through the kernel):**
+- `hammingDistance256(_ a: Fingerprint256, _ b: Fingerprint256) -> Int`
+- `hammingDistanceBatch(probe: Fingerprint256, candidates: [Fingerprint256]) -> [Int]`
+- `hammingTopK(probe: Fingerprint256, candidates: [Fingerprint256], k: Int) -> [(index: Int, distance: Int)]`
+- `orReduce256(_ fingerprints: [Fingerprint256]) -> Fingerprint256`
+
+**Row and hash primitives:** `BitField` (packed-row field operations), `SHA256` (audit content address), `HammingNN`, `GrantHKDF`, `FloatVecOps`, `Int8Vec`
+
+**Dependencies:** SubstrateTypes, IntellectusLib
 
 ---
 
-### PersistenceKit (SubstrateLib)
+### SubstrateML
+
+**Canonical Role:** The cold-path and federation-driven algorithm
+layer: algorithms run during the dreaming pass, maintenance daemons and
+federation handshakes, and the ones that compute the artifacts federated
+peers share. Pure values and functions: no managed state, no I/O.
+
+**Spec:** docs/reference/SUBSTRATEML_SPEC.md + SUBSTRATEML_INTERFACE.md
+
+**Algorithm families (SUBSTRATEML_INTERFACE lists every type):**
+- Audit fold and decay: `AuditLogFold`, `ProjectedRowState`; `MatrixDecay`, `DecayingMatrix`
+- Learning and graph: `BradleyTerryEstimator`, NMF, `FFT`, `EigenvalueCentrality`, `RandomWalks`, `JacobiSVD`, PPMI
+- Distance: `FloatSimHash`, `LatticeDistance`, `UDCTreeDistance`, `CompositeDistance`
+- Temporal and summary: `MomentSummary`, `TemporalCompression`, `AnomalyDetection`, `CommunityDetection`
+- Federation: `PairingHandshake`, `TierContributionFingerprint`, `TierAscendingQuery`, `DPORReduction`
+- Mining and distillation: association and Apriori rule mining, formal concept analysis, distillation and conflict cues
+- Ambient signals: the five extractors (CoreLocation, EventKit, HealthKit, ScreenTime, SystemTelemetry)
+
+**Dependencies:** SubstrateTypes, SubstrateKernel, ContextDistillLib, IntellectusLib
+
+---
+
+### SubstrateLib
+
+**Canonical Role:** The orchestration control surface. Not data
+(SubstrateTypes), not hot-path bit operations (SubstrateKernel), not
+cold-path algorithms (SubstrateML): the composition that takes the value
+types, calls the kernel primitives, runs the algorithms, and assembles
+them into the nine substrate verbs and the AuditGate write path. No
+actors, no I/O.
+
+**Spec:** docs/reference/SUBSTRATELIB_SPEC.md + SUBSTRATELIB_INTERFACE.md
+
+**Core Types:**
+- `Substrate`: the in-memory estate and its nine verbs (`capture`, `reanchor`, `mutate`, `withdraw`, `expunge`, `recall`, `propose`, `associate`, `learn`); `SubstrateError`
+- `RowStateAutomaton`: the lifecycle transition table and the verb transition table
+- `AuditGate`: the write gate; every row mutation goes through `AuditGate.admit` (O-1)
+- `MerkleHash`: the content-integrity hash pipeline
+- `KeyedCommitment`, `CommitmentAuditLog`: keyed commitments and expunge provenance
+
+**Dependencies:** SubstrateTypes, SubstrateKernel, SubstrateML, IntellectusLib
+
+---
+
+### PersistenceKit
 
 **Canonical Role:** Storage abstraction layer. Backend-agnostic interface for row stores, blob stores, vector indices, audit logs, and observers.
 
 **Spec:** docs/engineering/SYSTEM_ENGINEERING_REFERENCE.md#41-persistencekit-contract
 
 **Core Protocol:**
-- `Storage` — Backend-agnostic interface
+- `Storage`: Backend-agnostic interface
   - `open(schema: SchemaDeclaration) async throws`
   - `close() async`
   - `transaction<T>(isolation: IsolationLevel, _ block: @Sendable (...) -> T) async throws -> T`
@@ -112,11 +180,11 @@ aggregation families listed below.
   - `migrate(to: SchemaDeclaration) async throws`
 
 **Sub-stores:**
-- `RowStore` — Row operations
-- `BlobStore` — Opaque byte blobs
-- `VectorIndex` — Vector operations and ANN
-- `AuditLog` — Append-only fact log
-- `StorageObserver` — Change notifications
+- `RowStore`: Row operations
+- `BlobStore`: Opaque byte blobs
+- `VectorIndex`: Vector operations and ANN
+- `AuditLog`: Append-only fact log
+- `StorageObserver`: Change notifications
 
 **Supporting Types:**
 - `EstateConfiguration`
@@ -130,23 +198,23 @@ aggregation families listed below.
 - `PersistenceKitPostgreSQL`
 - `PersistenceKitInMemory` (tests)
 
-**Dependencies:** SubstrateLib
+**Dependencies:** SubstrateTypes, EstateEncryption, IntellectusLib, MootProductIdentity (Swift), SQLCipher
 
 ---
 
-### QueueKit (SubstrateLib)
+### QueueKit
 
 **Canonical Role:** Fill-and-drain job queue with serial dispatch, maildir-style file structure, and database persistence.
 
 **Spec:** QUEUEKIT_SPEC § 3 (four permanent method names), § 5 (maildir), § 6 (claim semantics)
 
 **Core Types:**
-- `Job` — Task record with ID, status, artifacts, claim metadata
-- `JobID` — Unique identifier
-- `SessionID` — Claim grouping for serial dispatch
+- `Job`: Task record with ID, status, artifacts, claim metadata
+- `JobID`: Unique identifier
+- `SessionID`: Claim grouping for serial dispatch
 - `ObservationStatus` enum
-- `ArtifactRef` — Result reference
-- `QueueError` — Failure enumeration
+- `ArtifactRef`: Result reference
+- `QueueError`: Failure enumeration
 
 **Four Public Methods (spec § 3):**
 - `send(_ job: Job) async throws`
@@ -159,8 +227,8 @@ aggregation families listed below.
 - `completed(streamID:) async throws -> [Job]`
 
 **Constructors:**
-- `init(root: URL, hlcGenerator: HLCGenerator) throws` — Filesystem backend
-- `init(backend: any QueueBackend, root: URL?)` — Explicit backend
+- `init(root: URL, hlcGenerator: HLCGenerator) throws`: Filesystem backend
+- `init(backend: any QueueBackend, root: URL?)`: Explicit backend
 
 **Maildir Mechanics (spec § 5):**
 - `ensureMaildir(root: URL) throws`
@@ -168,21 +236,21 @@ aggregation families listed below.
 - `staleTmpThreshold: TimeInterval` (5 minutes)
 
 **Backend Protocol:**
-- `QueueBackend` — Abstract interface
-- `FilesystemBackend`, `PersistenceKitBackend` — Concrete
+- `QueueBackend`: Abstract interface
+- `FilesystemBackend`, `PersistenceKitBackend`: Concrete
 
-**Dependencies:** SubstrateLib
+**Dependencies:** SubstrateTypes, PersistenceKit, IntellectusLib
 
 ---
 
-### ConvergenceKit (SubstrateLib, PersistenceKit)
+### ConvergenceKit
 
 **Canonical Role:** Sync abstraction layer. Backend-agnostic interface for pushing, pulling, and subscribing to changes.
 
 **Spec:** docs/engineering/SYSTEM_ENGINEERING_REFERENCE.md#43-convergencekit-contract
 
 **Core Protocol:**
-- `SyncEngine` — Backend-agnostic sync
+- `SyncEngine`: Backend-agnostic sync
   - `enable(manifest: SyncManifest, storage: Storage) async throws`
   - `disable() async throws`
   - `push() async throws -> SyncReceipt`
@@ -191,29 +259,29 @@ aggregation families listed below.
   - `state: SyncState { get async }`
 
 **Supporting Types:**
-- `SyncManifest` — Metadata for sync boundary
-- `SyncRecord` — Change record
-- `SyncReceipt` — Summary of push/pull
-- `SyncEvent` — Live activity
-- `SyncState` — Current state enum
+- `SyncManifest`: Metadata for sync boundary
+- `SyncRecord`: Change record
+- `SyncReceipt`: Summary of push/pull
+- `SyncEvent`: Live activity
+- `SyncState`: Current state enum
 
 **Concrete Backends:**
 - `ConvergenceKitCloudKit`
 - `ConvergenceKitFederation`
 - `ConvergenceKitNone` (offline-only)
 
-**Dependencies:** SubstrateLib, PersistenceKit
+**Dependencies:** SubstrateTypes, PersistenceKit, MootProductIdentity (Swift)
 
 ---
 
-### EngramLib (SubstrateLib)
+### EngramLib
 
 **Canonical Role:** Typed 256-bit Engram API for similarity, nearest-neighbor retrieval, and aggregation.
 
 **Spec:** Substrate architecture spec
 
 **Core Type:**
-- `Engram` — Typealias for `Fingerprint256`
+- `Engram`: Typealias for `Fingerprint256`
   - `init(blocks b0: UInt64, _ b1: UInt64, _ b2: UInt64, _ b3: UInt64)`
 
 **Public Functions (distance):**
@@ -236,24 +304,24 @@ aggregation families listed below.
   - Same methods as static API
 
 **Supporting Type:**
-- `Match` — Index + distance pair
+- `Match`: Index + distance pair
 
-**Dependencies:** SubstrateLib
+**Dependencies:** SubstrateTypes, SubstrateKernel
 
 ---
 
 ## Grounding Layer (Standalone, Parallel to Substrate)
 
-### LatticeLib (Zero Dependencies)
+### LatticeLib
 
-**Canonical Role:** Free Decimal Correspondence (FDC) engine — the encoder, the FDC frame (code tree), and the FDC signatures it scores against.
+**Canonical Role:** Free Decimal Correspondence (FDC) engine: the encoder, the FDC frame (code tree), and the FDC signatures it scores against.
 
 **Spec:** TOPOLOGY.md § FDC, the classification spine; FDC_ENCODER_CANONICAL.md
 
 **Core Types:**
-- `FDCFrame` / `FDCEntry` — The FDC code tree
-- `FDCMatcher` — Concept-bag → FDC code matcher
-- `Code` — FDC code grammar (`isWellFormed`)
+- `FDCFrame` / `FDCEntry`: The FDC code tree
+- `FDCMatcher`: Concept-bag → FDC code matcher
+- `Code`: FDC code grammar (`isWellFormed`)
 
 **Public Functions:**
 - `FDC.encode(_ text: String) -> String?`
@@ -261,18 +329,18 @@ aggregation families listed below.
 - `FDC.isAvailable: Bool` / `FDC.dataVersion: String`
 - `Code.isWellFormed(_ code: String) -> Bool`
 
-**Dependencies:** None
+**Dependencies:** SubstrateKernel, SubstrateML (Swift), MootProductIdentity
 
 ---
 
-### EideticLib (LatticeLib)
+### EideticLib
 
 **Canonical Role:** Deterministic text-to-anchor lookup, FDC-backed. `lookup` delegates to LatticeLib's `FDC.encodeAnchor` (canonicalize term to a concept bag → match against pinned FDC signatures → FDC code + dominant Wikidata Q-ID).
 
 **Spec:** TOPOLOGY.md § Grounding, EIDETICLIB_SPEC.md
 
 **Core Type:**
-- `Anchor` — Result of lookup
+- `Anchor`: Result of lookup
   - `code: String`
   - `wikidataQID: String?`
   - `confidence: UInt8`
@@ -284,8 +352,8 @@ aggregation families listed below.
 - `EideticLib.sentences(_:)` / `EideticLib.sentencesByDelimiter(_:)`
 
 **Code States:**
-- `LatticeCodeState` enum — .malformed, .known, .pending
-- `LatticeCodeGrammar` — dependency-free FDC code validator
+- `LatticeCodeState` enum.malformed.known.pending
+- `LatticeCodeGrammar`: dependency-free FDC code validator
 
 **Public Constants:**
 - `version: String`
@@ -299,7 +367,7 @@ aggregation families listed below.
 
 ## Main Substrate Layer
 
-### LocusKit (SubstrateLib, PersistenceKit, ConvergenceKit, QueueKit)
+### LocusKit
 
 **Canonical Role:** Spatial memory system with knowledge graph. One estate per instance. Owns canonical GLK Drawer content and identity when composed by GeniusLocusKit.
 
@@ -310,18 +378,18 @@ aggregation families listed below.
 - the provisional-drawer proposal
 
 **Core Types (spatial primitives):**
-- `Drawer` — Verbatim content + metadata
-- `DrawerID` — Unique identifier
-- `Wing` — Taxonomy parent
-- `Room` — Taxonomy child
-- `Tunnel` — Typed cross-reference
-- `TunnelType` — Link semantics
-- `KGFact` — Knowledge graph triple
-- `DiaryEntry` — Temporal log entry
-- `Filter` — Content predicate
+- `Drawer`: Verbatim content + metadata
+- `DrawerID`: Unique identifier
+- `Wing`: Taxonomy parent
+- `Room`: Taxonomy child
+- `Tunnel`: Typed cross-reference
+- `TunnelType`: Link semantics
+- `KGFact`: Knowledge graph triple
+- `DiaryEntry`: Temporal log entry
+- `Filter`: Content predicate
 
 **Estate Actor:**
-- `Estate` — Main orchestrator (actor for serialization)
+- `Estate`: Main orchestrator (actor for serialization)
   - Injected storage: `any Storage`
   - Manifest: `Manifest`
   - Schema: `LocusKitSchema`
@@ -336,36 +404,36 @@ aggregation families listed below.
 - ... (nine verbs total, ARIA-compliant)
 
 **Query Types:**
-- `RecallFrame` — Spatial query boundary
-- `RecallStream` — Result iterator
-- `RecallTraceItem` — Audit entry
+- `RecallFrame`: Spatial query boundary
+- `RecallStream`: Result iterator
+- `RecallTraceItem`: Audit entry
 
 **Audit:**
-- `EstateAudit` — Audit trail interface
+- `EstateAudit`: Audit trail interface
 - `auditTrail(since: Date?, until: Date?) async throws -> [AuditEntry]`
 
 **Error Type:**
-- `LocusKitError` — Enumeration
+- `LocusKitError`: Enumeration
 
-**Dependencies:** SubstrateLib, PersistenceKit, ConvergenceKit, QueueKit, EideticLib
+**Dependencies:** SubstrateTypes, SubstrateKernel, SubstrateML, SubstrateLib, PersistenceKit, EngramLib, LatticeLib, IntellectusLib, MootProductIdentity (Swift), SQLCipher (Rust, tests)
 
 ---
 
-### SynapseKit (SubstrateLib, EngramLib, PersistenceKit)
+### SynapseKit
 
 **Canonical Role:** On-device embeddings and nearest-neighbor search. Model-tagged vectors.
 
 **Spec:** Substrate architecture spec
 
 **Core Protocols:**
-- `EmbeddingProvider` — Embedding model abstraction
+- `EmbeddingProvider`: Embedding model abstraction
   - `embed(_ text: String) -> Vector?`
 
 **Core Types:**
-- `EmbeddingModel` — Model metadata
-- `Vector` — Typed vector with model tag
-- `EmbeddingResult` — Embedding result
-- `VectorIndex` — Queryable ANN (HNSW-style)
+- `EmbeddingModel`: Model metadata
+- `Vector`: Typed vector with model tag
+- `EmbeddingResult`: Embedding result
+- `VectorIndex`: Queryable ANN (HNSW-style)
 
 **Public Functions:**
 - `SynapseKit.embed(_ text: String, using: EmbeddingProvider) -> EmbeddingResult?`
@@ -381,40 +449,40 @@ aggregation families listed below.
 - Every vector tagged with model ID and version
 - Cross-model comparisons forbidden
 
-**Dependencies:** SubstrateLib, EngramLib, PersistenceKit
+**Dependencies:** SubstrateTypes (Rust, tests), SubstrateKernel, SubstrateML, PersistenceKit, EngramLib, IntellectusLib, MootProductIdentity (Swift)
 
 ---
 
-### CorpusKit (SynapseKit, PersistenceKit, ConvergenceKit, EngramLib)
+### CorpusKit
 
 **Canonical Role:** Standalone-capable RAG database with hybrid BM25 + vector retrieval over an interchangeable content source.
 
 **Spec:** TOPOLOGY.md § Standalone substrate
 
 **Core Types:**
-- `CorpusContentSource` — Read/change contract consumed by the indexing engine
-- `CorpusContentStore` — Standalone document-owning implementation
-- `CorpusContentID` — Canonical result identity supplied by the content source
-- `CorpusHit` — Ranked content identity plus lane scores and optional evidence range
-- `BM25Index` — Inverted text index
-- `IndexUnitPolicy` — Whole-content default or optional standalone token-budgeted passages
-- `SyncManifest` — Replication metadata
+- `CorpusContentSource`: Read/change contract consumed by the indexing engine
+- `CorpusContentStore`: Standalone document-owning implementation
+- `CorpusContentID`: Canonical result identity supplied by the content source
+- `CorpusContentHit`: Ranked content identity plus lane scores and optional evidence range
+- `BM25Index`: Inverted text index
+- `IndexUnitPolicy`: Whole-content default or optional standalone token-budgeted passages
+- `SyncManifest`: Replication metadata
 
 **Operating modes:**
-- Standalone — CorpusKit owns canonical documents and may enable passage indexing.
-- Composed — GLK injects a LocusKit-backed content source; CorpusKit stores only derived indexes and returns GLK Drawer IDs.
+- Standalone: CorpusKit owns canonical documents and may enable passage indexing.
+- Composed: GLK injects a LocusKit-backed content source; CorpusKit stores only derived indexes and returns GLK Drawer IDs.
 
 **Chunker:**
-- `Chunker` — Optional standalone passage-index policy, internal to CorpusKit
+- `Chunker`: Optional standalone passage-index policy, internal to CorpusKit
 - Passage rows are revision-bound offsets, never copied passage text
 - Passage sizing follows provider token budgets, not a global character threshold
 
 **Tokenization:**
-- `TokenizerProtocol` — Text tokenization (lives here, not SynapseKit)
+- `TokenizerProtocol`: Text tokenization (lives here, not SynapseKit)
 
 **Targets:**
-- `CorpusKit` — Core: content-source contract, tokenizer, BM25, indexing, storage adapters, sync
-- `CorpusKitProviders` — Providers with CoreML models (MiniLM, mpnet, Gemma)
+- `CorpusKit`: Core: content-source contract, tokenizer, BM25, indexing, storage adapters, sync
+- `CorpusKitProviders`: Providers with CoreML models (MiniLM, mpnet, Gemma)
 
 **Key Design:**
 - Tokenization in CorpusKit, not SynapseKit
@@ -423,11 +491,11 @@ aggregation families listed below.
 - One engine and conformance suite run against both standalone and GLK adapters
 - Result identity is always the content source's canonical identity
 
-**Dependencies:** SynapseKit, PersistenceKit, ConvergenceKit, EngramLib
+**Dependencies:** SubstrateTypes, SubstrateKernel, SubstrateML, SubstrateLib, PersistenceKit, QueueKit, ConvergenceKit, EngramLib, EideticLib, SynapseKit, IntellectusLib, ModelRuntimeKit, MootProductIdentity, OnnxRuntimeLib (Rust), SQLCipher (Rust, tests)
 
 ---
 
-### GeniusLocusKit (LocusKit, CorpusKit, SynapseKit, PersistenceKit, ConvergenceKit, QueueKit)
+### GeniusLocusKit
 
 **Canonical Role:** Composition layer. Unifies LocusKit and CorpusKit over the same canonical GLK Drawer dataset, runs the Brain layer, and coordinates persistence.
 
@@ -441,7 +509,7 @@ aggregation families listed below.
 **Spec:** TOPOLOGY.md § Composition, MOOTX01_AND_ARIA_CANON.md § Instance mode
 
 **Main Actor:**
-- `GeniusLocusKit` — Serialized coordinator (actor model)
+- `GeniusLocusKit`: Serialized coordinator (actor model)
 
 **Lifecycle:**
 - `open(storage: Storage, owner: String) -> EstateHandle`
@@ -467,15 +535,15 @@ aggregation families listed below.
 - `registerStandingSignal(...) async`
 - `triggerSignal(for: EstateHandle) async`
 
-**Dependencies:** LocusKit, CorpusKit, SynapseKit, PersistenceKit, ConvergenceKit, QueueKit, EideticLib
+**Dependencies:** AriaLexiconLib (Swift), SubstrateTypes, SubstrateKernel, SubstrateML, SubstrateLib (Rust), PersistenceKit, QueueKit, ConvergenceKit, EngramLib (Rust), LatticeLib, EideticLib, LocusKit, SynapseKit, CorpusKit, ContextDistillLib, EstateEncryption (Swift), FactExtractionKit, IntellectusLib, ModelRuntimeKit, MootProductIdentity, SQLCipher (tests in Swift)
 
 ---
 
 ## Reasoning & Behaviour Layer
 
-### NeuronKit (EideticLib, SubstrateLib, EngramLib)
+### NeuronKit
 
-**Canonical Role:** AI algorithms — reasoning functions and autonomic daemons.
+**Canonical Role:** AI algorithms, reasoning functions and autonomic daemons.
 
 **Spec:** TOPOLOGY.md § Behaviour, MOOTX01_AND_ARIA_CANON.md
 
@@ -491,9 +559,9 @@ aggregation families listed below.
 - `DreamingDaemon.triggerDreamingCycle(now:) async`
 
 **Daemon Seams (NeuronKit spec):**
-- `DreamingSubstrateReader` — Read seam
-- `DreamingProposalSink` — Write seam
-- `DreamingPolicyStore` — Policy persistence
+- `DreamingSubstrateReader`: Read seam
+- `DreamingProposalSink`: Write seam
+- `DreamingPolicyStore`: Policy persistence
 - `RewardSource` protocol
 - `DreamingTriggerMode`
 
@@ -514,13 +582,13 @@ aggregation families listed below.
 **Public Constants:**
 - `version: String` ("0.1.0")
 
-**Dependencies:** EideticLib, SubstrateLib, EngramLib, GeniusLocusKit
+**Dependencies:** SubstrateTypes, SubstrateML, PersistenceKit (tests), QueueKit (tests), EngramLib, LatticeLib, EideticLib, LocusKit, CorpusKit (Rust, tests), GeniusLocusKit, ContextDistillLib, IntellectusLib
 
 **Maturity:** Implemented (Swift + Rust, conformance-gated). Reasoning, dreaming, branch ops, and migration surfaces built.
 
 ---
 
-### CognitionKit (NeuronKit, GeniusLocusKit)
+### CognitionKit
 
 **Canonical Role:** Behaviour layer. Named, composable workflows and recipes.
 
@@ -533,7 +601,7 @@ aggregation families listed below.
 - `ScenarioSkill` (workflow)
 - `WorkflowScheduler`
 
-**Dependencies:** NeuronKit, GeniusLocusKit
+**Dependencies:** SubstrateTypes, SubstrateML, SubstrateLib (Rust, tests), PersistenceKit (tests), QueueKit (Swift, tests), EngramLib (Rust, tests), LocusKit, SynapseKit (Rust, tests), CorpusKit (tests), GeniusLocusKit, NeuronKit, ContextDistillLib, IntellectusLib, ModelRuntimeKit (tests)
 
 **Maturity:** Implemented (Swift + Rust, conformance-gated). Open source (Apache-2.0) Brain layer in CE.
 
@@ -541,7 +609,19 @@ aggregation families listed below.
 
 ## Access Layer
 
-### aria-mcp (GeniusLocusKit + NeuronKit)
+### ServingLib
+
+**Canonical Role:** The serving layer under every loopback MCP or JSON-RPC server: JSON-RPC and MCP framing, Host and Origin guards, the shedding gate and its liveness monitor, the stdio-to-HTTP bridge core, the signed first-party lane protocol under a host profile, and a conformance harness. It holds no estate, tool or product; a host passes its own names in as a `ServingProfile`.
+
+**Spec:** SERVINGLIB_SPEC.md, SERVINGLIB_INTERFACE.md
+
+**Dependencies:** SubstrateKernel, LoopbackHTTP
+
+**Maturity:** Implemented (Swift + Rust). AriaMcpKit, aria-mcp, the mootx01 CLI and its proxy, moot-mgr, Mootx01-App, MootFoundationModelsKit and MootIntentKit serve through it or use its types.
+
+---
+
+### aria-mcp
 
 **Canonical Role:** MCP server exposing any MOOTx01 estate to Claude, Claude Code, and other MCP clients.
 
@@ -561,21 +641,25 @@ aggregation families listed below.
 **Subscriptions (live notifications):**
 - Estate changes as real-time events
 
+**Dependencies:** PersistenceKit, LocusKit, SynapseKit, CorpusKit, GeniusLocusKit, AriaMcpKit, ServingLib
+
 **Maturity:** Implemented (Swift + Rust, conformance-gated).
 
 ---
 
-### AriaMcpKit (GeniusLocusKit + NeuronKit)
+### AriaMcpKit
 
-**Canonical Role:** The library form of the ARIA MCP surface — the reusable Swift/Rust target that `aria-mcp` is built from, embeddable by host apps.
+**Canonical Role:** The library form of the ARIA MCP surface, the reusable Swift/Rust target that `aria-mcp` is built from, embeddable by host apps.
 
 **Spec:** MOOTX01_AND_ARIA_CANON.md § Consumption surfaces
 
+**Dependencies:** SubstrateTypes, SubstrateML, PersistenceKit, QueueKit (tests in Swift), ConvergenceKit (tests), LatticeLib, EideticLib, LocusKit, SynapseKit, CorpusKit (tests in Swift), GeniusLocusKit, NeuronKit, CognitionKit, ContextDistillLib, FactExtractionKit, IntellectusLib, LoopbackHTTP (Swift), ModelRuntimeKit (Rust), MootProductIdentity, ObserverSink, OnnxRuntimeLib (Rust), ServingLib, SQLCipher (Rust, tests), VaultKit
+
 **Maturity:** Implemented (Swift + Rust, conformance-gated).
 
 ---
 
-### Mootx01-App (GeniusLocusKit)
+### Mootx01-App
 
 **Canonical Role:** The MOOTx01 host application (macOS and iOS/iPadOS), demonstrating the sidecar pattern and exercising the SDK and the ARIA verb surface natively.
 
@@ -583,15 +667,19 @@ aggregation families listed below.
 
 **Purpose:** Worked example for developers; teaches sidecar integration and basic SDK usage.
 
+**Dependencies:** PersistenceKit, ConvergenceKit, LocusKit, GeniusLocusKit, AriaMcpKit, LoopbackHTTP, MootFoundationModelsKit, MootIntentKit, MootProductIdentity, ServingLib, mootx01
+
 **Maturity:** Planned after aria-mcp.
 
 ---
 
-### aria-mcp Rust port (GeniusLocusKit Rust version)
+### aria-mcp Rust port
 
 **Canonical Role:** Rust port of the ARIA MCP surface. **Required** for conformance parity between the Swift and Rust ports.
 
 **Spec:** MOOTX01_AND_ARIA_CANON.md § Demonstration apps (required, not optional)
+
+**Dependencies:** GeniusLocusKit, AriaMcpKit
 
 **Maturity:** Implemented (conformance-gated against the Swift port).
 
@@ -603,6 +691,8 @@ aggregation families listed below.
 
 **Role:** First-run setup, system integration, and app updates via the mootx01 command-line tool.
 
+**Dependencies:** SubstrateTypes, SubstrateKernel, PersistenceKit, QueueKit, ConvergenceKit (Swift), LatticeLib (Swift), LocusKit, SynapseKit, CorpusKit, GeniusLocusKit, NeuronKit (Swift), AriaMcpKit, ContextDistillLib (tests in Rust), EstateEncryption (Swift), FactExtractionKit, LoopbackHTTP (Swift), ModelRuntimeKit, MootFoundationModelsKit (Swift), MootProductIdentity, ServingLib, SQLCipher, VaultKit
+
 **Maturity:** Planned.
 
 ---
@@ -612,37 +702,45 @@ aggregation families listed below.
 | Role | Kits |
 |------|------|
 | **Grammar** | AriaLexiconLib |
-| **Foundation** | SubstrateLib, PersistenceKit, ConvergenceKit, QueueKit, EngramLib |
+| **Foundation** | SubstrateTypes, SubstrateKernel, SubstrateML, SubstrateLib, PersistenceKit, ConvergenceKit, QueueKit, EngramLib |
 | **Grounding** | LatticeLib, EideticLib |
 | **Substrate** | LocusKit, SynapseKit, CorpusKit |
 | **Composition** | GeniusLocusKit |
 | **Reasoning** | NeuronKit (implemented, Swift + Rust) |
 | **Behaviour** | CognitionKit (implemented, Swift + Rust) |
-| **Access** | aria-mcp (implemented), AriaMcpKit (implemented), Mootx01-App (planned), aria-mcp Rust port (implemented) |
+| **Access** | ServingLib (implemented, Swift + Rust), aria-mcp (implemented), AriaMcpKit (implemented), Mootx01-App (planned), aria-mcp Rust port (implemented) |
 
 ---
 
 ## Cross-Kit Dependency Graph
 
-```
-AriaLexiconLib          (zero deps)
-SubstrateLib         (zero deps)
-  ├── PersistenceKit     (SubstrateLib)
-  ├── ConvergenceKit        (SubstrateLib, PersistenceKit)
-  ├── QueueKit       (SubstrateLib)
-  └── EngramLib      (SubstrateLib)
-LatticeLib              (zero deps)
-  └── EideticLib      (LatticeLib)
-LocusKit             (SubstrateLib, PersistenceKit, ConvergenceKit, QueueKit, EideticLib)
-SynapseKit            (SubstrateLib, EngramLib, PersistenceKit)
-  └── CorpusKit         (SynapseKit, PersistenceKit, ConvergenceKit, EngramLib)
-GeniusLocusKit       (LocusKit, CorpusKit, SynapseKit, PersistenceKit, ConvergenceKit, QueueKit, EideticLib)
-NeuronKit            (EideticLib, SubstrateLib, EngramLib, GeniusLocusKit)
-CognitionKit         (NeuronKit, GeniusLocusKit)
-aria-mcp / AriaMcpKit (GeniusLocusKit, NeuronKit)
-Mootx01-App          (GeniusLocusKit)
-aria-mcp Rust port   (GeniusLocusKit Rust version)
-```
+Every in-repo package a package's manifests declare (`Package.swift`, `Cargo.toml`). (Swift) or (Rust): declared by that port only. (tests): used only by tests in every port that declares it. (Swift, tests) or (Rust, tests): declared by that port only, and used only by its tests. (tests in Swift) or (tests in Rust): declared by both ports, and used only by tests in the port named. IntellectusLib is the telemetry floor.
+
+| Package | Depends on |
+|---|---|
+| AriaLexiconLib | None |
+| SubstrateTypes | None |
+| SubstrateKernel | SubstrateTypes, IntellectusLib |
+| SubstrateML | SubstrateTypes, SubstrateKernel, ContextDistillLib, IntellectusLib |
+| SubstrateLib | SubstrateTypes, SubstrateKernel, SubstrateML, IntellectusLib |
+| PersistenceKit | SubstrateTypes, EstateEncryption, IntellectusLib, MootProductIdentity (Swift), SQLCipher |
+| QueueKit | SubstrateTypes, PersistenceKit, IntellectusLib |
+| ConvergenceKit | SubstrateTypes, PersistenceKit, MootProductIdentity (Swift) |
+| EngramLib | SubstrateTypes, SubstrateKernel |
+| LatticeLib | SubstrateKernel, SubstrateML (Swift), MootProductIdentity |
+| EideticLib | LatticeLib |
+| LocusKit | SubstrateTypes, SubstrateKernel, SubstrateML, SubstrateLib, PersistenceKit, EngramLib, LatticeLib, IntellectusLib, MootProductIdentity (Swift), SQLCipher (Rust, tests) |
+| SynapseKit | SubstrateTypes (Rust, tests), SubstrateKernel, SubstrateML, PersistenceKit, EngramLib, IntellectusLib, MootProductIdentity (Swift) |
+| CorpusKit | SubstrateTypes, SubstrateKernel, SubstrateML, SubstrateLib, PersistenceKit, QueueKit, ConvergenceKit, EngramLib, EideticLib, SynapseKit, IntellectusLib, ModelRuntimeKit, MootProductIdentity, OnnxRuntimeLib (Rust), SQLCipher (Rust, tests) |
+| GeniusLocusKit | AriaLexiconLib (Swift), SubstrateTypes, SubstrateKernel, SubstrateML, SubstrateLib (Rust), PersistenceKit, QueueKit, ConvergenceKit, EngramLib (Rust), LatticeLib, EideticLib, LocusKit, SynapseKit, CorpusKit, ContextDistillLib, EstateEncryption (Swift), FactExtractionKit, IntellectusLib, ModelRuntimeKit, MootProductIdentity, SQLCipher (tests in Swift) |
+| NeuronKit | SubstrateTypes, SubstrateML, PersistenceKit (tests), QueueKit (tests), EngramLib, LatticeLib, EideticLib, LocusKit, CorpusKit (Rust, tests), GeniusLocusKit, ContextDistillLib, IntellectusLib |
+| CognitionKit | SubstrateTypes, SubstrateML, SubstrateLib (Rust, tests), PersistenceKit (tests), QueueKit (Swift, tests), EngramLib (Rust, tests), LocusKit, SynapseKit (Rust, tests), CorpusKit (tests), GeniusLocusKit, NeuronKit, ContextDistillLib, IntellectusLib, ModelRuntimeKit (tests) |
+| ServingLib | SubstrateKernel, LoopbackHTTP |
+| AriaMcpKit | SubstrateTypes, SubstrateML, PersistenceKit, QueueKit (tests in Swift), ConvergenceKit (tests), LatticeLib, EideticLib, LocusKit, SynapseKit, CorpusKit (tests in Swift), GeniusLocusKit, NeuronKit, CognitionKit, ContextDistillLib, FactExtractionKit, IntellectusLib, LoopbackHTTP (Swift), ModelRuntimeKit (Rust), MootProductIdentity, ObserverSink, OnnxRuntimeLib (Rust), ServingLib, SQLCipher (Rust, tests), VaultKit |
+| aria-mcp | PersistenceKit, LocusKit, SynapseKit, CorpusKit, GeniusLocusKit, AriaMcpKit, ServingLib |
+| aria-mcp Rust port | GeniusLocusKit, AriaMcpKit |
+| Mootx01-App | PersistenceKit, ConvergenceKit, LocusKit, GeniusLocusKit, AriaMcpKit, LoopbackHTTP, MootFoundationModelsKit, MootIntentKit, MootProductIdentity, ServingLib, mootx01 |
+| mootx01 CLI | SubstrateTypes, SubstrateKernel, PersistenceKit, QueueKit, ConvergenceKit (Swift), LatticeLib (Swift), LocusKit, SynapseKit, CorpusKit, GeniusLocusKit, NeuronKit (Swift), AriaMcpKit, ContextDistillLib (tests in Rust), EstateEncryption (Swift), FactExtractionKit, LoopbackHTTP (Swift), ModelRuntimeKit, MootFoundationModelsKit (Swift), MootProductIdentity, ServingLib, SQLCipher, VaultKit |
 
 ---
 
@@ -665,10 +763,24 @@ When reviewing for placement and shape correctness:
 - [ ] Zero dependencies
 - [ ] Acceptance matrix correct
 
-**SubstrateLib:**
-- [ ] All public items are math primitives or kernel dispatch
-- [ ] No storage, persistence, or application semantics
+**SubstrateTypes:**
+- [ ] All public items are value types or scalar algebra primitives
+- [ ] Zero dependencies; no managed state, no I/O
+- [ ] One canonical implementation per algebra primitive (I-25)
+
+**SubstrateKernel:**
+- [ ] All public items are hot-path bit operations or kernel dispatch
+- [ ] Every backend conformance-gated against `ScalarKernel`
 - [ ] Kernel protocol correct
+
+**SubstrateML:**
+- [ ] All public items are cold-path or federation algorithms
+- [ ] No managed state, no I/O
+
+**SubstrateLib:**
+- [ ] All public items are orchestration: the nine verbs, the row-state automaton, the gate, the integrity pipelines
+- [ ] Every row mutation goes through `AuditGate.admit` (O-1)
+- [ ] No storage, persistence, or application semantics
 
 **PersistenceKit:**
 - [ ] All public items are storage protocol, schema, or transactions
@@ -739,7 +851,9 @@ When reviewing for placement and shape correctness:
 
 ---
 
-**Last Updated:** 2026-06-14  
+**Last Updated:** 2026-10-28  
 **Canonical Source:** docs/concepts/TOPOLOGY.md, docs/concepts/MOOTX01_AND_ARIA_CANON.md  
 **Engineering Source:** docs/engineering/README.md
 **Code Source:** Actual public interfaces
+
+---

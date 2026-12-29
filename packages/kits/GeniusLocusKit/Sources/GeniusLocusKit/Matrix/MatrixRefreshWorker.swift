@@ -2,46 +2,29 @@ import Foundation
 import PersistenceKit
 import SubstrateTypes
 
-public enum MatrixRefreshPhase: String, Sendable, Codable {
-    case idle, queued, running, deferred, failed
-}
-
-public struct MatrixRefreshStatus: Sendable, Equatable {
-    public var phase: MatrixRefreshPhase = .idle
-    public var generation: String?
-    public var watermark: HLC = .zero
-    public var reason: String?
-    public var migrationPhase: String = "complete"
-    public var reclaimedBytes: Int64 = 0
-    public init() {}
-}
-
-public enum MatrixRefreshDisposition: String, Sendable { case queued, coalesced }
-
-/// Explicit admission limits, not environment variables. A refused refresh
-/// retains the last serving generation and surfaces a deferred reason.
-public struct MatrixRefreshLimits: Sendable, Equatable {
-    public var auditEvents: Int
-    public var cells: Int
-    public var sourceRows: Int
-    public init(auditEvents: Int = 1_000_000, cells: Int = 1_000_000, sourceRows: Int = 1_000_000) {
-        self.auditEvents = max(1, auditEvents); self.cells = max(1, cells); self.sourceRows = max(1, sourceRows)
-    }
-}
-
-/// Separate from GLK's request actor. One task owns a refresh until completion;
-/// merely wrapping the old actor-isolated rebuild in Task would not isolate it.
+/// Separate from GLK's request actor. One detached task owns each refresh
+/// until completion. Wrapping an actor-isolated rebuild in a plain Task would
+/// not isolate its work.
 package actor MatrixRefreshWorker {
     let storage: any Storage
     let estateID: UUID
     let store: MatrixRecordStore
-    private var task: Task<MatrixTier?, Error>?
-    private var lastResult: Result<MatrixTier?, Error>?
+    var task: Task<MatrixTier?, Error>?
+    var lastResult: Result<MatrixTier?, Error>?
     private var runningFrozen = false
     private var runningTraining = false
-    private var statusValue = MatrixRefreshStatus()
-    private var closed = false
-    private var serial: UInt64 = 0
+    var statusValue = MatrixRefreshStatus()
+    var closed = false
+    var serial: UInt64 = 0
+    /// Package-internal observation seam for the explicit rebuild's tests. Called with
+    /// the `now` of each request that joins the running pass instead of starting one.
+    /// Nil in production, so the coalescing path does no extra work.
+    package var coalesceObserver: (@Sendable (Date) -> Void)?
+
+    /// Installs the test observer through actor isolation.
+    package func setCoalesceObserver(_ observer: (@Sendable (Date) -> Void)?) {
+        coalesceObserver = observer
+    }
 
     package init(storage: any Storage, estateID: UUID) {
         self.storage = storage; self.estateID = estateID
@@ -59,6 +42,7 @@ package actor MatrixRefreshWorker {
         guard !closed else { throw CancellationError() }
         if task != nil {
             guard frozen == runningFrozen, trainingOnly || !runningTraining else { throw MatrixRecordError.publicationConflict }
+            coalesceObserver?(now)
             return .coalesced
         }
         runningFrozen = frozen
@@ -69,7 +53,7 @@ package actor MatrixRefreshWorker {
         let storage = self.storage, store = self.store, estateID = self.estateID
         statusValue.phase = .running; statusValue.reason = nil
         let work = Task.detached(priority: .utility) { () async throws -> MatrixTier? in
-            if !frozen { try await store.prepare() }
+            if !frozen { try await store.attach() }
             let recordsPresent = try await storage.currentSchemaVersion(for: MatrixRecordStore.schemaDeclaration.kitID) > 0
             let expected = recordsPresent ? try await store.activeGeneration(estateID: estateID) : nil
             var tier: MatrixTier?
@@ -78,8 +62,8 @@ package actor MatrixRefreshWorker {
             if let tier { await publish(tier) }
             let sourceCount = try await storage.auditLog.count()
 
-            // Existing pure algorithms are unchanged. Admission bounds transient
-            // replay state and refuses rather than exhausting the daemon's memory.
+            // Admission bounds transient replay state. The refresh refuses
+            // rather than exhausting the daemon's memory.
             var log = UnifiedAuditLog(), after: HLC?, auditCount = 0
             while true {
                 try Task.checkCancellation()
@@ -110,7 +94,7 @@ package actor MatrixRefreshWorker {
                     if case let .timestamp(value)? = row["eventTime"] { date = value }
                     else if case let .timestamp(value)? = row["filedAt"] { date = value }
                     else { date = nil }
-                    if let date { times[uuid] = Int64(date.timeIntervalSince1970 * 1000) }
+                    if let date { times[uuid] = EpochMillis.from(date) }
                 }
                 guard times.count <= limits.sourceRows else { throw MatrixRecordError.workingSetLimit("matrix event-time budget exceeded") }
                 guard case let .text(id)? = page.last?["id"] else { throw MatrixRecordError.corrupt("drawer metadata has no cursor") }
@@ -123,7 +107,7 @@ package actor MatrixRefreshWorker {
             try Task.checkCancellation()
             if tier != nil { tier!.incrementalUpdate(from: log, eventTimes: times) }
             else { tier = MatrixTier.fullRebuild(from: log, eventTimes: times) }
-            let nowMs = Int64(now.timeIntervalSince1970 * 1000)
+            let nowMs = EpochMillis.from(now)
             tier!.coOccurrenceDecayed = MatrixTier.decayedCoOccurrence(from: log, nowMs: nowMs)
             try Task.checkCancellation()
             tier!.temporalCausalityDecayed = MatrixTier.rebuildTemporal(from: log, eventTimes: times, decayNowMs: nowMs).temporalCausalityDecayed
@@ -150,89 +134,5 @@ package actor MatrixRefreshWorker {
             await finish(result, pass: pass, publish: publish)
         }
         return .queued
-    }
-
-    package func wait() async throws -> MatrixTier {
-        guard let task else {
-            if let lastResult, let tier = try lastResult.get() { return tier }
-            throw MatrixRecordError.corrupt(statusValue.reason ?? "matrix refresh has no result")
-        }
-        let pass = serial
-        let result = await task.result
-        guard !closed, pass == serial else { throw CancellationError() }
-        // An explicit waiter retires the completed slot before its next request.
-        // Its GLK caller installs the returned tier; background completion uses
-        // the original publication closure.
-        await finish(result, pass: pass, publish: { _ in })
-        guard let tier = try result.get() else { throw MatrixRecordError.corrupt("training gate dormant; no refresh performed") }
-        return tier
-    }
-
-    private func finish(_ result: Result<MatrixTier?, Error>, pass: UInt64,
-                        publish: @Sendable (MatrixTier) async -> Void) async {
-        guard pass == serial, !closed, task != nil else { return }
-        lastResult = result
-        task = nil
-        switch result {
-        case .success(let tier):
-            statusValue.phase = .idle
-            if let tier { statusValue.watermark = tier.lastHLC; await publish(tier) }
-            else { statusValue.reason = "training gate dormant; no refresh performed" }
-        case .failure(let error):
-            switch error {
-            case MatrixRecordError.workingSetLimit, MatrixRecordError.sourceChanged, MatrixRecordError.publicationConflict:
-                statusValue.phase = .deferred
-            default: statusValue.phase = .failed
-            }
-            statusValue.reason = String(describing: error)
-        }
-    }
-
-    package func close() async {
-        closed = true; serial &+= 1
-        let running = task; task = nil
-        running?.cancel()
-        _ = await running?.result
-    }
-}
-
-public extension GeniusLocusKit {
-    @discardableResult
-    func requestMatrixRefresh(_ handle: EstateHandle, now: Date,
-                              frozen: Bool = false, limits: MatrixRefreshLimits = .init()) async throws -> MatrixRefreshDisposition {
-        let worker = try matrixWorker(for: handle)
-        return try await worker.request(now: now, frozen: frozen || matrixFrozenHandles.contains(handle), limits: limits) { [weak self, weak worker] tier in
-            guard let self, let worker else { return }
-            await self.acceptMatrixRefresh(tier, worker: worker, handle: handle)
-        }
-    }
-
-    func matrixRefreshStatus(_ handle: EstateHandle) async throws -> MatrixRefreshStatus {
-        try await matrixWorker(for: handle).status()
-    }
-}
-
-extension GeniusLocusKit {
-    func matrixWorker(for handle: EstateHandle) throws -> MatrixRefreshWorker {
-        guard registry[handle] != nil, mountStates[handle] != .draining, let storage = storages[handle] else {
-            throw GeniusLocusKitError.estateNotOpen(estateUUID: handle.estateUUID)
-        }
-        if let worker = matrixRefreshWorkers[handle] { return worker }
-        let worker = MatrixRefreshWorker(storage: storage, estateID: handle.estateUUID)
-        matrixRefreshWorkers[handle] = worker
-        return worker
-    }
-
-    func acceptMatrixRefresh(_ tier: MatrixTier, worker: MatrixRefreshWorker, handle: EstateHandle) {
-        guard registry[handle] != nil, mountStates[handle] != .draining, matrixRefreshWorkers[handle] === worker else { return }
-        matrixTiers[handle] = tier
-    }
-
-    func requestMatrixTraining(_ handle: EstateHandle, now: Date) async throws -> MatrixRefreshDisposition {
-        let worker = try matrixWorker(for: handle)
-        return try await worker.request(now: now, frozen: matrixFrozenHandles.contains(handle), limits: .init(), trainingOnly: true) { [weak self, weak worker] tier in
-            guard let self, let worker else { return }
-            await self.acceptMatrixRefresh(tier, worker: worker, handle: handle)
-        }
     }
 }

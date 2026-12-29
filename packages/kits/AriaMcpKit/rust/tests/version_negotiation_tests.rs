@@ -1,6 +1,7 @@
-//! Protocol-version negotiation tests — Rust vertical.
+// codechi:test rit
+//! Protocol-version negotiation tests.
 //!
-//! Mirrors the Swift `ServerTests` negotiation cases:
+//! Cases:
 //! - A supported version is echoed exactly.
 //! - An unsupported version yields the server's latest supported version
 //!   (per MCP spec §3) at the JSON-RPC level (no error response).
@@ -10,11 +11,8 @@
 //! These tests drive the `Dispatcher` directly so they are independent of
 //! the stdio framing layer.
 
-use aria_mcp::{
-    dispatcher::{Dispatcher, SUPPORTED_PROTOCOL_VERSIONS},
-    estate_registry::EstateRegistry,
-    jsonrpc::JSONRPCRequest,
-};
+use aria_mcp::{dispatcher::Dispatcher, estate_registry::EstateRegistry};
+use serving_lib::{JSONRPCRequest, SUPPORTED_PROTOCOL_VERSIONS};
 
 fn make_dispatcher() -> Dispatcher {
     Dispatcher::new(EstateRegistry::new_inmemory(), "ARIA_MCP_Rust", "test", "test-serial", None)
@@ -31,9 +29,9 @@ fn initialize_with_version(dispatcher: &Dispatcher, version: Option<&str>) -> se
         "method": "initialize",
         "params": params
     });
-    let request = JSONRPCRequest::decode(&raw).expect("request must decode");
+    let request = JSONRPCRequest::decode(&serving_lib::JsonValue::try_from(raw.clone()).unwrap()).expect("request must decode");
     let response = dispatcher.handle(&request);
-    serde_json::to_value(&response).expect("response must serialize")
+    serde_json::from_slice::<serde_json::Value>(&response.encoded()).expect("response must serialize")
 }
 
 fn protocol_version_in(response: &serde_json::Value) -> Option<&str> {
@@ -124,24 +122,4 @@ fn malformed_version_string_yields_latest_supported_version() {
         "malformed version must yield latest supported ({latest}); got: {resp}"
     );
     assert!(resp.get("error").is_none(), "must not have an error field");
-}
-
-// --- Supported-versions list invariants ------------------------------------
-
-#[test]
-fn supported_versions_list_contains_expected_entries() {
-    assert!(
-        SUPPORTED_PROTOCOL_VERSIONS.contains(&"2024-11-05"),
-        "2024-11-05 must be in the supported list"
-    );
-    assert!(
-        SUPPORTED_PROTOCOL_VERSIONS.contains(&"2025-03-26"),
-        "2025-03-26 must be in the supported list"
-    );
-    assert!(
-        SUPPORTED_PROTOCOL_VERSIONS.contains(&"2025-11-25"),
-        "2025-11-25 (Claude Desktop version) must be in the supported list"
-    );
-    // Most-recent version is first (the one returned for unsupported clients).
-    assert_eq!(SUPPORTED_PROTOCOL_VERSIONS[0], "2025-11-25");
 }

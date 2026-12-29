@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Cross-port pin for the RecallExplainer lines.
 //!
 //! Reads Tests/Conformance/recall_explainer_fixture.json (also asserted by
@@ -81,6 +82,8 @@ fn fixture_cases_render_verbatim() {
             redundancy_penalty: 0.0,
             final_score: f(s, "final"),
             dense: f(s, "dense"),
+            span: f32::NAN,
+            cross: f32::NAN,
         };
         // Present only for a hit the span rerank stage scored. bm25_rank is
         // not carried in the explainer fixture (the explainer reads index and
@@ -93,6 +96,7 @@ fn fixture_cases_render_verbatim() {
                 best_span_end: sh["bestSpanEnd"].as_u64().expect("bestSpanEnd") as usize,
                 cosine: f(sh, "cosine"),
                 bm25_rank: 1,
+                content_version: String::new(),
             }
         });
         let hit = RecallHit {

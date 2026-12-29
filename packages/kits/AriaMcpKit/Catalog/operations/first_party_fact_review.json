@@ -1,0 +1,74 @@
+{
+  "identity": "first_party_fact_review",
+  "name": "moot_review_fact",
+  "lanes": [
+    "first_party"
+  ],
+  "effect": "write",
+  "description": "Accept or decline one provisional extracted fact.",
+  "intents": [],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "decision": {
+        "enum": [
+          "accept",
+          "decline"
+        ],
+        "type": "string"
+      },
+      "fact_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "note": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "fact_id",
+      "decision"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "meta": {
+        "additionalProperties": true,
+        "properties": {
+          "effect": {
+            "const": "write"
+          }
+        },
+        "required": [
+          "effect"
+        ],
+        "type": "object"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_review_fact"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

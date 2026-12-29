@@ -1,13 +1,14 @@
+// Whole by design: the single pinned BIP-39 English word table (2048 words in one string literal) is data, not code.
 import Foundation
 
 /// Pinned BIP-39 English corpus used only for the ENT256 recovery phrase.
 ///
 /// Source: bitcoin/bips commit ce1862ac6bcffa1dd20aad858380e51e66e949ea,
-/// path bip-0039/english.txt, introduced 2014-02-07. The words were checked
-/// unchanged at b31410ca587cec1cfd880b6617cc6b7cb036e6d7. BIP-39 names
-/// Marek Palatinus, Pavol Rusnak, Aaron Voisine and Sean Bowe as authors and
-/// records the proposal under the MIT license. This attribution describes the
-/// pinned source; the later verification commit does not replace it.
+/// path bip-0039/english.txt. The words were checked unchanged at
+/// b31410ca587cec1cfd880b6617cc6b7cb036e6d7. BIP-39 names Marek Palatinus,
+/// Pavol Rusnak, Aaron Voisine and Sean Bowe as authors and records the
+/// proposal under the MIT license. This attribution describes the pinned
+/// source.
 enum SecretSyncRecoveryWordListV1 {
   static let sourceRepository = "bitcoin/bips"
   static let sourceCommit = "ce1862ac6bcffa1dd20aad858380e51e66e949ea"

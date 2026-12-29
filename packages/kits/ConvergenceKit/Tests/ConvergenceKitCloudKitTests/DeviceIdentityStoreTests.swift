@@ -15,7 +15,7 @@
 //   - explicit save then load returns the saved identity
 //   - save overwrites the existing row (upsert behaviour)
 //   - claimedAt round-trips without precision loss
-//   - _ck_device_identity exists after CKSideSchema.ensure alone (CVK-WB12 A11)
+//   - _ck_device_identity exists after CKSideSchema.ensure alone
 
 import Testing
 import Foundation
@@ -42,14 +42,6 @@ private func fixedClock(_ date: Date) -> @Sendable () -> Date { { date } }
 
 @Suite("DeviceIdentityStore: schema creation")
 struct DeviceIdentityStoreSchemaTests {
-
-    @Test("ensureSchema creates _ck_device_identity table without error")
-    func ensureSchemaSucceeds() async throws {
-        let storage = makeStorage()
-        try await DeviceIdentityStore.ensureSchema(storage: storage)
-        // Idempotent — calling twice must not throw
-        try await DeviceIdentityStore.ensureSchema(storage: storage)
-    }
 
     @Test("ensureSchema is additive: a second schema migration on the same storage succeeds")
     func schemaAdditivity() async throws {
@@ -234,20 +226,18 @@ struct DeviceIdentityStorePreferStoredTests {
     }
 }
 
-// MARK: - CKSideSchema v9 consolidation (CVK-WB12 A11)
+// MARK: - CKSideSchema v9 consolidation
 
 @Suite("CKSideSchema v9: _ck_device_identity consolidated")
 struct CKSideSchemaDeviceIdentityConsolidationTests {
 
-    /// Verifies that _ck_device_identity is queryable after CKSideSchema.ensure
-    /// alone — i.e. DeviceIdentityStore.ensureSchema is no longer required as a
-    /// separate call for the table to exist (CVK-WB12, A11 final consolidation).
+    /// Verifies that _ck_device_identity is queryable after CKSideSchema.ensure alone,
+    /// without a separate DeviceIdentityStore.ensureSchema call.
     @Test("_ck_device_identity table exists after CKSideSchema.ensure alone")
     func deviceIdentityTableExistsAfterSideSchemaEnsure() async throws {
         let storage = makeStorage()
-        // Call CKSideSchema.ensure directly — NOT DeviceIdentityStore.ensureSchema.
-        // After CVK-WB12 the table declaration lives in CKSideSchema v9, so
-        // ensure(storage:) alone must make the table queryable.
+        // Call CKSideSchema.ensure directly, not DeviceIdentityStore.ensureSchema. The table
+        // is declared in CKSideSchema v9, so ensure(storage:) alone must make it queryable.
         try await CKSideSchema.ensure(storage: storage)
 
         // Confirm the table is accessible: a query on the empty table must

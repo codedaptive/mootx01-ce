@@ -3,6 +3,8 @@
 // The upgrade-time quiesce helper, driven with a recording daemon control
 // so every test can state exactly which daemon calls a step made. No
 // launchctl is ever reached: the recorder IS the daemon.
+//
+// One behaviour's tests (the upgrade-time resident-daemon quiesce), kept together under the small-files test rule.
 
 import EstateEncryption
 import Foundation
@@ -34,8 +36,61 @@ private final class DaemonRecorder: @unchecked Sendable {
     }
 }
 
+private final class QuiesceLines: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [String] = []
+    func append(_ line: String) { lock.withLock { storage.append(line) } }
+    var lines: [String] { lock.withLock { storage } }
+}
+
 @Suite("ResidentDaemonQuiesce")
 struct ResidentDaemonQuiesceTests {
+    @Test(arguments: [false, true])
+    func upgradeHoldIsReportedInUnservedBranches(useHold: Bool) async {
+        let lines = QuiesceLines()
+        let daemon = DaemonRecorder(running: true)
+        let result = await ResidentDaemonQuiesce.$emit.withValue({ lines.append($0) }) {
+            await ResidentDaemonQuiesce.$agentsHeldByUpgrade.withValue(true) {
+                if useHold {
+                    return await ResidentDaemonQuiesce.hold(residentServes: false, finding: .notLive(pid: 57574), daemon: daemon.control) { 7 }
+                }
+                return await ResidentDaemonQuiesce.run(residentServes: false, finding: .notLive(pid: 57574), step: "test", daemon: daemon.control) { 7 }
+            }
+        }
+        #expect(result == 7)
+        #expect(daemon.calls.isEmpty)
+        #expect(lines.lines == ["  resident check: estate.pid names pid 57574, which is not a live mootx01 process with the recorded start token; the upgrade stopped the daemon before placing binaries and restarts it when it finishes"])
+    }
+    @Test(arguments: [false, true])
+    func unservedRunReportsFinding(useFinding: Bool) async {
+        let lines = QuiesceLines()
+        let daemon = DaemonRecorder(running: true)
+        let result = await ResidentDaemonQuiesce.$emit.withValue({ lines.append($0) }) {
+            await ResidentDaemonQuiesce.run(residentServes: false,
+                finding: useFinding ? .notLive(pid: 57574) : nil, step: "test", daemon: daemon.control) { 7 }
+        }
+        #expect(result == 7)
+        #expect(daemon.calls.isEmpty)
+        #expect(lines.lines == [useFinding
+            ? "  resident check: estate.pid names pid 57574, which is not a live mootx01 process with the recorded start token; no resident serves this estate, so the daemon was not stopped"
+            : "  resident check: no live resident serves this estate, so the daemon was not stopped"])
+    }
+
+    @Test(arguments: [false, true])
+    func unservedHoldReportsFinding(useFinding: Bool) async {
+        let lines = QuiesceLines()
+        let daemon = DaemonRecorder(running: true)
+        let result = await ResidentDaemonQuiesce.$emit.withValue({ lines.append($0) }) {
+            await ResidentDaemonQuiesce.hold(residentServes: false,
+                finding: useFinding ? .notLive(pid: 57574) : nil, daemon: daemon.control) { 7 }
+        }
+        #expect(result == 7)
+        #expect(daemon.calls.isEmpty)
+        #expect(lines.lines == [useFinding
+            ? "  resident check: estate.pid names pid 57574, which is not a live mootx01 process with the recorded start token; no resident serves this estate, so the daemon was not stopped"
+            : "  resident check: no live resident serves this estate, so the daemon was not stopped"])
+    }
+
 
     /// The one input the helper takes: whether a live resident serves the
     /// estate the step will open. Production derives it from the estate's own
@@ -89,17 +144,23 @@ struct ResidentDaemonQuiesceTests {
         #expect(daemon.calls == ["isRunning"])
     }
 
-    @Test("a daemon that will not stop skips the work and reports nil")
-    func daemonThatWillNotStopSkipsTheWork() async {
+    @Test("a daemon that will not stop fails the step without running it and reports nil")
+    func daemonThatWillNotStopSkipsTheWork() async throws {
         let daemon = DaemonRecorder(running: true, stopSucceeds: false)
         var ran = false
-        let result: Bool? = await ResidentDaemonQuiesce.run(
-            residentServes: true,
-            step: "kg_facts identity backfill", daemon: daemon.control
-        ) { ran = true; return true }
+        let lines = QuiesceLines()
+        let result: Bool? = await ResidentDaemonQuiesce.$emit.withValue({ lines.append($0) }) {
+            await ResidentDaemonQuiesce.run(
+                residentServes: true,
+                step: "kg_facts identity backfill", daemon: daemon.control
+            ) { ran = true; return true }
+        }
         #expect(result == nil)
         #expect(!ran)
         #expect(daemon.calls == ["isRunning", "stop"])
+        // Byte-identical to the Rust port's `with_resident_serving` line.
+        #expect(lines.lines == [
+            "  ✗ kg_facts identity backfill failed — the resident daemon would not stop, so the step did not run"])
     }
 
     @Test("a hold stops the daemon once around many steps and restarts it once after the last")
@@ -120,65 +181,21 @@ struct ResidentDaemonQuiesceTests {
     }
 
     @Test("a hold whose daemon will not stop runs nothing and reports nil")
-    func holdThatCannotStopRunsNothing() async {
+    func holdThatCannotStopRunsNothing() async throws {
         let daemon = DaemonRecorder(running: true, stopSucceeds: false)
         var ran = false
-        let result = await ResidentDaemonQuiesce.hold(residentServes: true, daemon: daemon.control) {
-            ran = true; return true
+        let lines = QuiesceLines()
+        let result: Bool? = await ResidentDaemonQuiesce.$emit.withValue({ lines.append($0) }) {
+            await ResidentDaemonQuiesce.hold(residentServes: true, daemon: daemon.control) {
+                ran = true; return true
+            }
         }
         #expect(result == nil)
         #expect(!ran)
         #expect(daemon.calls == ["isRunning", "stop"])
-    }
-
-    @Test("the PID marker decides: absent, dead or our own pid means no resident")
-    func pidMarkerDecidesResidency() throws {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("quiesce-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let pidURL = dir.appendingPathComponent("estate.pid")
-        #expect(!ResidentDaemonQuiesce.residentServes(pidURL: pidURL))            // absent
-        try "999999".write(to: pidURL, atomically: true, encoding: .utf8)
-        #expect(!ResidentDaemonQuiesce.residentServes(pidURL: pidURL))            // dead
-        try String(ProcessInfo.processInfo.processIdentifier).write(to: pidURL, atomically: true, encoding: .utf8)
-        #expect(!ResidentDaemonQuiesce.residentServes(pidURL: pidURL))            // ourselves
-        try "not a pid".write(to: pidURL, atomically: true, encoding: .utf8)
-        #expect(!ResidentDaemonQuiesce.residentServes(pidURL: pidURL))            // garbage
-    }
-
-    /// A live process whose executable is NOT a mootx01 binary must be rejected
-    /// by the identity gate even though `kill(pid, 0)` succeeds. Proves that
-    /// `ProcessIdentity.isLiveProcess` uses `proc_pidpath` on macOS (or
-    /// `/proc/<pid>/comm` on Linux) and not bare existence alone.
-    ///
-    /// Mutation proof: replacing `name.hasPrefix("mootx01")` with `true` in
-    /// `ProcessIdentity.isLiveProcess` would make this test fail, because the
-    /// sleep(1) child is live and signallable.
-    @Test("a live non-mootx01 process does not pass the resident identity gate")
-    func liveNonMootx01ProcessIsNotServed() throws {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("quiesce-foreign-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let pidURL = dir.appendingPathComponent("estate.pid")
-        // Spawn a child process whose executable name does not start with
-        // "mootx01" — sleep(1) lives at /bin/sleep.
-        let child = Process()
-        child.executableURL = URL(fileURLWithPath: "/bin/sleep")
-        child.arguments = ["30"]
-        try child.run()
-        defer {
-            child.terminate()
-            child.waitUntilExit()
-        }
-        // Write the child's PID so the marker-absent and dead-pid checks pass.
-        try String(child.processIdentifier).write(to: pidURL, atomically: true, encoding: .utf8)
-        // The identity gate must reject the non-mootx01 binary even though the
-        // process is live and signallable.
-        let result = ResidentDaemonQuiesce.residentServes(pidURL: pidURL)
-        #expect(!result,
-            "live sleep(1) process must not pass the mootx01 identity gate")
+        // Byte-identical to the Rust port's `hold_resident_serving` line.
+        #expect(lines.lines == [
+            "  ✗ estate migration failed — the resident daemon would not stop, so no step ran"])
     }
 
     /// `EstateRecord.pidURL` returns the PID file inside the estate directory

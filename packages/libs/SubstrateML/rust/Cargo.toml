@@ -1,5 +1,7 @@
 [package]
 name = "substrate-ml"
+# autotests is off so no file becomes its own program: tests/main.rs includes them all.
+autotests = false
 version = "1.0.0-skeleton"
 edition = "2021"
 rust-version = "1.75"
@@ -10,6 +12,10 @@ publish = false
 [lib]
 name = "substrate_ml"
 path = "src/lib.rs"
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
 
 [dependencies]
 substrate-types  = { path = "../../SubstrateTypes/rust" }

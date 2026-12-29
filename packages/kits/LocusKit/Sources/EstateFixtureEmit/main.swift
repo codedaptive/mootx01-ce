@@ -1,16 +1,15 @@
-// EstateFixtureEmit — regenerate the checked-in twenty-row estate artifact.
+// EstateFixtureEmit regenerates the checked-in twenty-row estate artifact.
 //
-// WHY THIS TOOL EXISTS
-// The Rust tests open a CHECKED-IN copy of the twenty-row estate rather than
-// generating their own (see the Part 3 justification in the CE-1.0.35-04
-// completion report: the Swift generator's output cannot be reproduced
-// byte-for-byte by a second implementation, because capture stamps wall-clock
-// time, mints an estate UUID, and folds a Merkle rollup — so "the same fixture"
-// can only mean "the same bytes").
+// The Rust tests read the checked-in copy rather than generating their own,
+// because a second implementation cannot reproduce the generator's bytes.
+// Drawer/fact/tunnel `filedAt` and capture-created wing/room `createdAt` use
+// `fixedFactInstant`, and so do the generator's opens (manifest stamps and clock
+// seed), but generated estate identities, and with them the HLC node ids, vary.
+// "The same fixture" therefore means "the same bytes".
 //
-// A checked-in binary with no way to rebuild it is how fixtures rot. This tool
-// is that way. It is an executableTarget with no library product, so it ships in
-// nothing; it exists to be run by hand when the estate schema changes:
+// This tool is the rebuild path for that artifact. It is an executableTarget
+// with no library product, so it ships in nothing. Run it by hand when the
+// estate schema changes:
 //
 //   swift run EstateFixtureEmit <output-directory>
 //
@@ -29,7 +28,7 @@ import LocusKitEstateFixture
 // reordering on every run.
 func encodeManifest(_ manifest: TwentyRowEstateFixture.Manifest) throws -> Data {
     // Hand-built rather than Codable: the tier map is keyed by an enum, and the
-    // Rust side wants plain lowercase tier names as JSON keys.
+    // JSON keys must be the plain lowercase tier names the Rust test reads.
     var tierObject: [String: String] = [:]
     for (tier, id) in manifest.drawerIDsByProvenanceTier {
         tierObject["\(tier)"] = id
@@ -67,10 +66,9 @@ let estateURL = outputDirectory.appendingPathComponent("estate.sqlite")
 let manifestURL = outputDirectory.appendingPathComponent("manifest.json")
 
 do {
-    // Refuse the real data directory BEFORE any filesystem side effect —
-    // directory creation and cleanup included. generate(at:) runs the same
-    // guard, but by then cleanup would already have deleted files; the tool
-    // must fail before it touches anything.
+    // Refuse the real data directory before any filesystem side effect, including
+    // directory creation and cleanup. generate(at:) runs the same guard, but only
+    // after cleanup would already have deleted files.
     try TwentyRowEstateFixture.assertNotProductionPath(estateURL)
 
     try FileManager.default.createDirectory(

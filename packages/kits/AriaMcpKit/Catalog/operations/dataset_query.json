@@ -1,0 +1,1072 @@
+{
+  "identity": "dataset_query",
+  "name": "moot_dataset_query",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Query a dataset with a strict typed predicate.",
+  "intents": [
+    "Query a dataset with a strict typed predicate."
+  ],
+  "example": null,
+  "input_schema": {
+    "$defs": {
+      "datasetPredicate": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "eq",
+                  "neq",
+                  "lt",
+                  "lte",
+                  "gt",
+                  "gte"
+                ],
+                "type": "string"
+              },
+              "val": {
+                "type": [
+                  "string",
+                  "integer",
+                  "number"
+                ]
+              }
+            },
+            "required": [
+              "col",
+              "op",
+              "val"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "eq",
+                  "neq"
+                ],
+                "type": "string"
+              },
+              "val": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "col",
+              "op",
+              "val"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "is_null",
+                  "is_not_null"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "col",
+              "op"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "and": {
+                "items": {
+                  "$ref": "#/$defs/datasetPredicate2"
+                },
+                "maxItems": 128,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "and"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "or": {
+                "items": {
+                  "$ref": "#/$defs/datasetPredicate2"
+                },
+                "maxItems": 128,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "or"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "datasetPredicate2": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "eq",
+                  "neq",
+                  "lt",
+                  "lte",
+                  "gt",
+                  "gte"
+                ],
+                "type": "string"
+              },
+              "val": {
+                "type": [
+                  "string",
+                  "integer",
+                  "number"
+                ]
+              }
+            },
+            "required": [
+              "col",
+              "op",
+              "val"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "eq",
+                  "neq"
+                ],
+                "type": "string"
+              },
+              "val": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "col",
+              "op",
+              "val"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "is_null",
+                  "is_not_null"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "col",
+              "op"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "and": {
+                "items": {
+                  "$ref": "#/$defs/datasetPredicate3"
+                },
+                "maxItems": 128,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "and"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "or": {
+                "items": {
+                  "$ref": "#/$defs/datasetPredicate3"
+                },
+                "maxItems": 128,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "or"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "datasetPredicate3": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "eq",
+                  "neq",
+                  "lt",
+                  "lte",
+                  "gt",
+                  "gte"
+                ],
+                "type": "string"
+              },
+              "val": {
+                "type": [
+                  "string",
+                  "integer",
+                  "number"
+                ]
+              }
+            },
+            "required": [
+              "col",
+              "op",
+              "val"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "eq",
+                  "neq"
+                ],
+                "type": "string"
+              },
+              "val": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "col",
+              "op",
+              "val"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "is_null",
+                  "is_not_null"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "col",
+              "op"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "and": {
+                "items": {
+                  "$ref": "#/$defs/datasetPredicate4"
+                },
+                "maxItems": 128,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "and"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "or": {
+                "items": {
+                  "$ref": "#/$defs/datasetPredicate4"
+                },
+                "maxItems": 128,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "or"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "datasetPredicate4": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "eq",
+                  "neq",
+                  "lt",
+                  "lte",
+                  "gt",
+                  "gte"
+                ],
+                "type": "string"
+              },
+              "val": {
+                "type": [
+                  "string",
+                  "integer",
+                  "number"
+                ]
+              }
+            },
+            "required": [
+              "col",
+              "op",
+              "val"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "eq",
+                  "neq"
+                ],
+                "type": "string"
+              },
+              "val": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "col",
+              "op",
+              "val"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "is_null",
+                  "is_not_null"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "col",
+              "op"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "and": {
+                "items": {
+                  "$ref": "#/$defs/datasetPredicate5"
+                },
+                "maxItems": 128,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "and"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "or": {
+                "items": {
+                  "$ref": "#/$defs/datasetPredicate5"
+                },
+                "maxItems": 128,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "or"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "datasetPredicate5": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "eq",
+                  "neq",
+                  "lt",
+                  "lte",
+                  "gt",
+                  "gte"
+                ],
+                "type": "string"
+              },
+              "val": {
+                "type": [
+                  "string",
+                  "integer",
+                  "number"
+                ]
+              }
+            },
+            "required": [
+              "col",
+              "op",
+              "val"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "eq",
+                  "neq"
+                ],
+                "type": "string"
+              },
+              "val": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "col",
+              "op",
+              "val"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "is_null",
+                  "is_not_null"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "col",
+              "op"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "and": {
+                "items": {
+                  "$ref": "#/$defs/datasetPredicate6"
+                },
+                "maxItems": 128,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "and"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "or": {
+                "items": {
+                  "$ref": "#/$defs/datasetPredicate6"
+                },
+                "maxItems": 128,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "or"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "datasetPredicate6": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "eq",
+                  "neq",
+                  "lt",
+                  "lte",
+                  "gt",
+                  "gte"
+                ],
+                "type": "string"
+              },
+              "val": {
+                "type": [
+                  "string",
+                  "integer",
+                  "number"
+                ]
+              }
+            },
+            "required": [
+              "col",
+              "op",
+              "val"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "eq",
+                  "neq"
+                ],
+                "type": "string"
+              },
+              "val": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "col",
+              "op",
+              "val"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "is_null",
+                  "is_not_null"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "col",
+              "op"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "and": {
+                "items": {
+                  "$ref": "#/$defs/datasetPredicate7"
+                },
+                "maxItems": 128,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "and"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "or": {
+                "items": {
+                  "$ref": "#/$defs/datasetPredicate7"
+                },
+                "maxItems": 128,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "or"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "datasetPredicate7": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "eq",
+                  "neq",
+                  "lt",
+                  "lte",
+                  "gt",
+                  "gte"
+                ],
+                "type": "string"
+              },
+              "val": {
+                "type": [
+                  "string",
+                  "integer",
+                  "number"
+                ]
+              }
+            },
+            "required": [
+              "col",
+              "op",
+              "val"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "eq",
+                  "neq"
+                ],
+                "type": "string"
+              },
+              "val": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "col",
+              "op",
+              "val"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "is_null",
+                  "is_not_null"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "col",
+              "op"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "and": {
+                "items": {
+                  "$ref": "#/$defs/datasetPredicate8"
+                },
+                "maxItems": 128,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "and"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "or": {
+                "items": {
+                  "$ref": "#/$defs/datasetPredicate8"
+                },
+                "maxItems": 128,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "or"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "datasetPredicate8": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "eq",
+                  "neq",
+                  "lt",
+                  "lte",
+                  "gt",
+                  "gte"
+                ],
+                "type": "string"
+              },
+              "val": {
+                "type": [
+                  "string",
+                  "integer",
+                  "number"
+                ]
+              }
+            },
+            "required": [
+              "col",
+              "op",
+              "val"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "eq",
+                  "neq"
+                ],
+                "type": "string"
+              },
+              "val": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "col",
+              "op",
+              "val"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "is_null",
+                  "is_not_null"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "col",
+              "op"
+            ],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "columns": {
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "dataset_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "limit": {
+        "maximum": 1000,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "order_by": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "col": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "dir": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "col"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "where": {
+        "$ref": "#/$defs/datasetPredicate"
+      }
+    },
+    "required": [
+      "dataset_id"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dataset_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "handle_memory_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "handle_row_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "limit": {
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "integer",
+                  "number",
+                  "boolean",
+                  "null"
+                ]
+              },
+              "properties": {},
+              "required": [],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "rows_returned": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sensitivity": {
+            "enum": [
+              "normal",
+              "elevated",
+              "restricted",
+              "secret"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "handle_memory_id",
+          "state",
+          "sensitivity",
+          "rows_returned",
+          "limit",
+          "rows"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_dataset_query"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

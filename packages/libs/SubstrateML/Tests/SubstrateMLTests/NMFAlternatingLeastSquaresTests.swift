@@ -1,20 +1,19 @@
 // NMFAlternatingLeastSquaresTests.swift
 //
 // Non-negative matrix factorization via Lee-Seung multiplicative
-// updates per cookbook § 6.9 / § 8.9. swift-testing peer suite for
+// updates per cookbook § 6.9 / § 8.9. Test suite for
 // Sources/SubstrateML/NMFAlternatingLeastSquares.swift.
 //
-// rust/src/nmf.rs carries NO #[test], so this suite asserts the
-// documented behavior set: dimensional correctness, non-negativity
+// This suite asserts the documented behavior set: dimensional correctness, non-negativity
 // (the defining constraint), SplitMix64-seed determinism, the
 // reconstruction-error contract (RMS, zero on an exact factoring),
 // and convergence on a clean low-rank input. The default seed
-// 0xDEADBEEFCAFEBABE matches the Rust mirror.
+// 0xDEADBEEFCAFEBABE is the default seed.
 //
 // Isolation strategy:
 //   NMFAlternatingLeastSquares.factorize() calls Intellectus.report().
-//   Tests that call factorize() wrap their body in GlobalTestLock.shared.withLock { }
-//   to prevent concurrent VizGraphSignalTests from capturing stray samples.
+//   Tests that call factorize() use GlobalTestLock.shared.withSharedLock { }.
+//   They wait while VizGraphSignalTests holds it exclusive to enable monitoring and count a sink.
 //   reconstructionErrorExact does not call factorize() and is exempt.
 
 import Testing
@@ -25,8 +24,8 @@ struct NMFAlternatingLeastSquaresTests {
 
     @Test("the factors have the expected dimensions")
     func factorDimensions() async {
-        // factorize() calls Intellectus.report() — hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // factorize() calls Intellectus.report() — hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             let V: [[Float32]] = [[1, 1], [2, 2], [3, 3]] // 3×2
             let f = NMFAlternatingLeastSquares.factorize(V: V, rank: 2)
             #expect(f.W.count == 3)            // m rows
@@ -40,8 +39,8 @@ struct NMFAlternatingLeastSquaresTests {
 
     @Test("all factor entries are non-negative (the defining constraint)")
     func factorsAreNonNegative() async {
-        // factorize() calls Intellectus.report() — hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // factorize() calls Intellectus.report() — hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             let V: [[Float32]] = [[4, 1, 0], [1, 5, 2], [0, 2, 6]]
             let f = NMFAlternatingLeastSquares.factorize(V: V, rank: 2)
             for row in f.W { for v in row { #expect(v >= 0) } }
@@ -51,8 +50,8 @@ struct NMFAlternatingLeastSquaresTests {
 
     @Test("the same seed produces an identical factorization")
     func seedDeterminism() async {
-        // factorize() calls Intellectus.report() (two calls) — hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // factorize() calls Intellectus.report() (two calls) — hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             let V: [[Float32]] = [[4, 1, 0], [1, 5, 2], [0, 2, 6]]
             let a = NMFAlternatingLeastSquares.factorize(V: V, rank: 2, seed: 0xCAFE_F00D)
             let b = NMFAlternatingLeastSquares.factorize(V: V, rank: 2, seed: 0xCAFE_F00D)
@@ -73,8 +72,8 @@ struct NMFAlternatingLeastSquaresTests {
 
     @Test("finalError equals the reconstruction error of the returned factors")
     func finalErrorMatchesReconstruction() async {
-        // factorize() calls Intellectus.report() — hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // factorize() calls Intellectus.report() — hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             let V: [[Float32]] = [[4, 1, 0], [1, 5, 2], [0, 2, 6]]
             let f = NMFAlternatingLeastSquares.factorize(V: V, rank: 2)
             let recomputed = NMFAlternatingLeastSquares.reconstructionError(V: V, W: f.W, H: f.H)
@@ -84,8 +83,8 @@ struct NMFAlternatingLeastSquaresTests {
 
     @Test("a clean rank-1 input factorizes to low error")
     func convergesOnRankOne() async {
-        // factorize() calls Intellectus.report() — hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // factorize() calls Intellectus.report() — hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             // Exactly rank-1: outer product of [1,2,3] and [1,1].
             let V: [[Float32]] = [[1, 1], [2, 2], [3, 3]]
             let f = NMFAlternatingLeastSquares.factorize(V: V, rank: 1, maxIterations: 200)

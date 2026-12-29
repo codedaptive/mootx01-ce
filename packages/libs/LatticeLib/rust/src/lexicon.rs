@@ -1,7 +1,7 @@
 // lexicon.rs — Canonicalization lexicon
 //
-// Port of Lexicon.swift's CanonicalizationLexicon struct (runtime-only;
-// LexiconBuilder is build-time and not ported).
+// CanonicalizationLexicon is runtime-only; this crate has no build-time
+// lexicon builder.
 //
 // The lexicon is a flat map: stem(normalize(token)) -> conceptID.
 // Used by Step 2 of the encoder: a surface token is normalized and
@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use serde::Deserialize;
 
 /// A pinned, versioned canonicalization lexicon.
-/// Matches the JSON schema of CanonicalizationLexicon.swift.
+/// Matches the shared Lexicon.json schema.
 #[derive(Debug, Clone, Deserialize)]
 pub struct CanonicalizationLexicon {
     /// Pinned lexicon version. Part of the FDC agreement protocol.

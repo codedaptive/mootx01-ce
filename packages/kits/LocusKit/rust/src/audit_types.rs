@@ -1,4 +1,4 @@
-//! Audit subsystem types. Ports `AuditTypes.swift`.
+//! Audit subsystem types.
 //!
 //! `BitmapState` is the read-side projection returned by
 //! `Estate::bitmap_state(row_id, as_of)`. It is reconstructed from the

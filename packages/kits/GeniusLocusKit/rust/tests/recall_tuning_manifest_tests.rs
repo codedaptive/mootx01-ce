@@ -1,3 +1,4 @@
+// codechi:test rit
 // recall_tuning_manifest_tests.rs
 //
 // Rust conformance tests for the optimizer-owned "recall_tuning" manifest key
@@ -67,8 +68,8 @@ fn two_defaults_are_equal() {
 
 #[test]
 fn serde_round_trip() {
-    // Struct-update syntax spreads spec defaults for the seven packager threshold
-    // fields added by the PACKAGER mission. The four recall fields are tested here.
+    // Struct-update syntax spreads spec defaults for the seven results-packager
+    // threshold fields. The four recall fields are tested here.
     let original = RecallTuningManifest {
         rrf_k: 80,
         mmr_lambda: 0.6,

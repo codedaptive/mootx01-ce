@@ -1,6 +1,7 @@
 // SlotRecordMapping.swift
 //
 // Mapping between the 15 well-known CloudKit slot records and DeviceSlot values.
+// Over 150 lines: one public enum for the 15 fixed slot records, with its encoder and decoder kept together.
 //
 // SLOT REGISTRY SCHEMA:
 // Each of the 15 assignable HLC node-ID slots (1–15) maps to one CKRecord in
@@ -9,19 +10,18 @@
 // record names to begin with an ASCII letter. Fields:
 //
 //   device_uuid   String  — the claiming device's stable UUID (UUID.uuidString)
-//   epoch         Int64   — bumped by evictors; enables fenced re-enrollment (N2)
+//   epoch         Int64   — bumped by evictors; enables fenced re-enrollment
 //   last_active_hlc Int64 — packed HLC (UInt64 reinterpreted as Int64) from the
 //                           most recent heartbeat; HLC.zero packed (== 0) means
 //                           the slot was claimed but never heartbeated (ghost)
 //   claimed_at    String  — ISO8601 wall-clock when this slot was claimed in its
-//                           current epoch; stored as TEXT per schema-invariants.md
+//                           current epoch; stored as TEXT, never a Unix timestamp
 //
 // Zone: the manifest's own private zone. The slot records share the zone with
 // application data records to avoid creating a second zone and adding a second
 // quota bucket per user.
 //
 // Maps durable device-slot claims to their CloudKit representation.
-// Adjudications: A4 (ghost fast-path), A5 (CAS retry)
 
 import Foundation
 import CloudKit
@@ -33,8 +33,8 @@ import SubstrateTypes
 /// Factory and decoder for the 15 well-known CloudKit slot records.
 ///
 /// All methods are static; this is a pure mapping layer with no state.
-/// The CloudKit zone is always the manifest's own sync zone (one zone, one
-/// registry — N2).
+/// The CloudKit zone is always the manifest's own sync zone, so there is one
+/// zone and one registry.
 public enum SlotRecordMapping {
 
     // MARK: - Constants
@@ -46,11 +46,9 @@ public enum SlotRecordMapping {
     /// metadata from application record types.
     public static let recordType = "ck_device_slot"
 
-    // ISO 8601 formatter shared across encode/decode. Formatter is configured
-    // once (thread-safe after configuration) and never mutated after init.
-    // nonisolated(unsafe) satisfies Swift 6 strict concurrency without hiding
-    // the true thread-safety contract: formatters are safe to read concurrently
-    // once initialised.
+    // ISO 8601 formatter shared across encode and decode. It is configured once
+    // and never mutated after init, so concurrent reads are safe. nonisolated(unsafe)
+    // is needed because Swift 6 strict concurrency cannot see that contract.
     nonisolated(unsafe) static let iso8601: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime]
@@ -106,7 +104,7 @@ public enum SlotRecordMapping {
         // last_active_hlc: packed HLC as Int64 (bitPattern preserves all bits of UInt64).
         // HLC.zero.packed == 0 → ghost slot sentinel (never heartbeated).
         record["last_active_hlc"] = Int64(bitPattern: deviceSlot.lastActiveHLC.packed) as CKRecordValue
-        // DATE STORAGE: ISO8601 text — never REAL/unix timestamp (schema-invariants.md).
+        // Dates are ISO8601 text, never REAL or a Unix timestamp.
         record["claimed_at"]      = iso8601.string(from: deviceSlot.claimedAt) as CKRecordValue
     }
 

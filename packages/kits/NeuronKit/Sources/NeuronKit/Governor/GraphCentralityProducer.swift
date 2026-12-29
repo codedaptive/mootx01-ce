@@ -48,19 +48,15 @@ public final class GraphCentralityCache: GraphCache, Sendable {
 
 /// Builds the estate's structure-graph adjacency in the exact shape the
 /// `NeuronKit.keystones` oracle consumes, from the same substrate reads the
-/// topology lens uses (drawers + tunnels + kg_facts). The Rust producer
-/// (`graph_centrality_adjacency` in neuron-kit/autonomic_governor.rs) builds the
-/// IDENTICAL (nodeIDs, edges) so both ports feed keystones the same graph
-/// and obtain bit-identical centralities.
+/// topology lens uses (drawers + tunnels + kg_facts). Node and edge order is
+/// deterministic, so the oracle receives the same graph for the same estate.
 public enum GraphCentralityAdjacency {
 
     /// Maximum number of drawers per KGFact subject group included in the
-    /// centrality graph edge set. Planned hardening: prevents O(n²) edge
+    /// centrality graph edge set. Prevents O(n²) edge
     /// explosion on generic subjects shared by many drawers. Drawers beyond
     /// the cap are excluded from this subject's bonds but still appear as
-    /// isolated or tunnel-bonded nodes (score 0.0 per spec C-16). Parity:
-    /// matches `KGFACT_CLIQUE_CAP` in topology_analysis.rs and
-    /// `NeuronKit.kgFactCliqueCap` in TopologyAnalysis.swift.
+    /// isolated or tunnel-bonded nodes (score 0.0 per spec C-16).
     public static let kgFactGroupCap = 50
 
     /// The (nodeIDs, edges) pair for `keystones`.
@@ -70,8 +66,7 @@ public enum GraphCentralityAdjacency {
         public let nodeIDs: [String]
         /// Undirected, unit-weight drawer-id edge pairs. keystones drops
         /// self-loops and absent-endpoint edges; we pre-filter to live nodes
-        /// so the diagnostic counts are honest and the cross-port edge
-        /// multiset is identical.
+        /// so the diagnostic counts are honest and the edge multiset is stable.
         public let edges: [(String, String)]
     }
 
@@ -81,7 +76,7 @@ public enum GraphCentralityAdjacency {
     ///
     /// Edges (unit weight, the keystones model — NOT the topology lens's
     /// weighted 1.0/0.3/0.2 split; this producer feeds the unit-weight
-    /// `keystones` oracle the mission specifies):
+    /// `keystones` oracle):
     ///   1. Tunnel edges — each non-tombstoned tunnel with both endpoints
     ///      present and both in the live node set contributes one pair.
     ///   2. KGFact edges — drawers sharing a KGFact `subject` are bonded.
@@ -93,8 +88,7 @@ public enum GraphCentralityAdjacency {
     /// Determinism: tunnels are iterated in input order (already a stable
     /// `filedAt`-ordered estate read), subject groups and their members are
     /// sorted, so the same estate state always yields the same edge
-    /// sequence — required for cross-port byte-identity of the diagnostic
-    /// and for the keystones input to match Swift↔Rust.
+    /// sequence, which keeps the keystones input stable across runs.
     public static func build(
         drawers: [Drawer],
         tunnels: [Tunnel],
@@ -120,12 +114,12 @@ public enum GraphCentralityAdjacency {
 
         // 2. KGFact edges — drawers sharing a subject. Group, sort, pair.
         //
-        // Planned hardening: cap each subject group at kgFactGroupCap drawers
+        // Cap each subject group at kgFactGroupCap drawers
         // to prevent O(n²) edge explosion on generic subjects shared by many
         // drawers. Drawers beyond the cap are excluded from the centrality
         // graph for that subject — they still appear as isolated or
         // tunnel-bonded nodes and receive graph score 0.0 (C-16). Cap
-        // value matches NeuronKit.kgFactCliqueCap in TopologyAnalysis.swift
+        // value matches NeuronKit.kgFactCliqueCap in NeuronKit+TopologyConstants.swift
         // for consistency across the two functions that build KGFact edges.
         var bySubject: [String: Set<String>] = [:]
         for fact in facts where live.contains(fact.sourceDrawerID) {

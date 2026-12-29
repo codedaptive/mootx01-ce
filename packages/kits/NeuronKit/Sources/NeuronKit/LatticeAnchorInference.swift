@@ -1,15 +1,11 @@
 // LatticeAnchorInference.swift
 //
-// The output of the deterministic linguistic pipeline (per
-// MISSION_AE_01_LINGUISTIC_PIPELINE.md). Pure data; identical
-// shape to the Rust version's `LatticeAnchorInference` struct so
-// callers can serialize and conformance-test cross-language.
+// The output of the deterministic linguistic pipeline. Pure data;
+// callers serialize it and conformance-test it.
 //
 // Consumed by `NeuronKit.inferLatticeAnchor(_:)` as the return type.
-// The GLK capture verb path and the standing-signal enrichment scheduler
-// (GLK-04) have not yet wired in this type directly. When GLK-04
-// wires it in, the enrichment status bits are designed to be OR'd
-// into the provenance column's bits 36-41 per cookbook section 2.5.
+// The enrichment status bits are OR'd into the provenance column's
+// bits 36-41 per cookbook section 2.5.
 
 import Foundation
 
@@ -44,8 +40,7 @@ public struct LatticeAnchorInference: Equatable, Sendable, Codable {
 
     /// The pipeline mode that produced this inference. Recorded
     /// so audit and recall can distinguish deterministic-reference
-    /// anchors from Apple-NL-accelerated anchors per
-    /// MISSION_AE_02 and MISSION_AE_03.
+    /// anchors from Apple-NL-accelerated anchors.
     public let pipelineMode: LinguisticPipelineMode
 
     public init(

@@ -1,14 +1,11 @@
 // EchoSuppressionTests.swift
 //
-// Verifies the echo-suppression contract (I-10, CVK-ICLOUD P1-M1).
+// Verifies the echo-suppression contract (I-10).
 //
-// The bug: applyInbound writes through rowStore → StorageObserver fires
-// → recordOutbound appends to pendingOutbound → pushed back to sending peer.
-// Two live machines ping-pong forever, never converging.
-//
-// The fix: applyInbound uses the sync-tagged write paths (upsertSync /
-// insertSync / deleteSync) which stamp the resulting TableChange with
-// origin: .syncApply. recordOutbound discards .syncApply changes.
+// applyInbound writes through the sync-tagged paths (upsertSync / insertSync /
+// deleteSync), which stamp the TableChange with origin: .syncApply.
+// recordOutbound discards .syncApply changes, so a write applied from a peer is
+// never pushed back to that peer. Without this, two peers would ping-pong forever.
 //
 // These tests assert the complete contract:
 //   1. applyInbound writes do NOT appear in the outbox
@@ -19,6 +16,7 @@ import Testing
 import Foundation
 @testable import ConvergenceKitFederation
 import ConvergenceKit
+import ConvergenceKitFederationTestSupport
 import SubstrateTypes
 import PersistenceKit
 import PersistenceKitInMemory
@@ -72,24 +70,12 @@ struct EchoSuppressionTests {
         return (engineA, engineB)
     }
 
-    /// Push and return the pushed record count. Does NOT retry — caller
-    /// drives timing. Observer tasks populate the outbox asynchronously;
-    /// use a brief sleep before calling this when testing "no entries after
-    /// applyInbound" to let the observer Task run.
+    /// Push once without retrying. For an empty-outbox assertion, first await
+    /// FederationObserverDrain so every earlier returned write is processed.
     func pushOnce(_ engine: FederationSyncEngine) async throws -> Int {
         try await engine.push().pushed
     }
 
-    /// Push until a non-zero pushed count is seen or the deadline passes.
-    /// Used to confirm a local write DID make it into the outbox.
-    func pushUntilNonzero(_ engine: FederationSyncEngine, deadline: TimeInterval = 2.0) async throws -> Int {
-        let cutoff = Date().addingTimeInterval(deadline)
-        while true {
-            let pushed = try await engine.push().pushed
-            if pushed > 0 || Date() >= cutoff { return pushed }
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
-    }
 
     // MARK: - 1. applyInbound writes must NOT enter the outbox
 
@@ -114,11 +100,11 @@ struct EchoSuppressionTests {
         let pullReceipt = try await engineB.pull()
         #expect(pullReceipt.pulled >= 1, "B must pull A's record")
 
-        // Immediately after pull, give the observer Task a moment to run.
-        // If echo suppression is broken, the applyInbound write would have
-        // fired the observer, which would have appended to B's outbox.
-        // Yield for 150ms to let any rogue observer Task complete.
-        try await Task.sleep(nanoseconds: 150_000_000)
+        try await FederationObserverDrain.wait(storage: storageB, manifest: makeManifest(), markers: [
+            FederationDrainMarker(table: "notes", row: [
+                "id": .uuid(UUID()), "body": .text("drain-marker"), "flags": .bitmap(0)
+            ])
+        ])
 
         // B's outbox must be empty. A local write from B would populate it;
         // the applyInbound write must NOT have done so.
@@ -147,7 +133,6 @@ struct EchoSuppressionTests {
 
         // B pulls A's record.
         _ = try await engineB.pull()
-        try await Task.sleep(nanoseconds: 100_000_000) // let observer settle
 
         // B now writes a LOCAL row. This must populate B's outbox.
         let rowFromB = UUID()
@@ -193,8 +178,9 @@ struct EchoSuppressionTests {
 
         // Push-accumulate until all 3 records have left A's outbox.
         var totalPushedByA = 0
-        let cutoff = Date().addingTimeInterval(3.0)
-        while totalPushedByA < 3, Date() < cutoff {
+        // The deadline only bounds failure; stop once all three records ship.
+        let cutoff = ContinuousClock.now.advanced(by: .seconds(30))
+        while totalPushedByA < 3, ContinuousClock.now < cutoff {
             let pushed = try await engineA.push().pushed
             totalPushedByA += pushed
             if totalPushedByA < 3 {
@@ -207,8 +193,11 @@ struct EchoSuppressionTests {
         let pullReceipt = try await engineB.pull()
         #expect(pullReceipt.pulled >= 3, "B must pull all 3 rows from A (got \(pullReceipt.pulled))")
 
-        // Yield to let any rogue observer Tasks from applyInbound writes settle.
-        try await Task.sleep(nanoseconds: 200_000_000)
+        try await FederationObserverDrain.wait(storage: storageB, manifest: makeManifest(), markers: [
+            FederationDrainMarker(table: "notes", row: [
+                "id": .uuid(UUID()), "body": .text("drain-marker"), "flags": .bitmap(0)
+            ])
+        ])
 
         // B's outbox must be empty — none of the applyInbound writes should
         // have re-entered the outbox.

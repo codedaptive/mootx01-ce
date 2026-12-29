@@ -3,25 +3,28 @@
 // Unit tests for NeuronKit.hmmFeatureExtractor — the production HMM-tagger-backed
 // DistillationPipeline.FeatureExtractor.
 //
-// Shared fixture with the Rust conformance leg (hmm_feature_extractor.rs #[cfg(test)]).
-// Both ports must produce the same extracted features for the same input string.
-//
 // Test vectors are deterministic: the HMM tagger uses the frozen HMMTaggerModel.json
-// artifact and the same UAX #29 tokeniser on both sides, so the feature sets are
-// bit-identical across ports (LatticeLib contract, cookbook §2.2).
+// artifact and the same UAX #29 tokeniser on every run, so the feature sets are
+// bit-identical (LatticeLib contract, cookbook §2.2).
 
 import Testing
 import Foundation
 import LatticeLib
 @testable import NeuronKit
 import SubstrateML
+import struct ContextDistillLib.ReferenceExpansionLimits
+
+// Explicit render bounds for the lens call in the integration test below.
+// ReferenceExpansionLimits has no default value; this pair is MootProductIdentity's
+// product default (reference_expansion_max_bytes 8_388_608, reference_expansion_max_ratio 64).
+private let explicitRenderLimits = ReferenceExpansionLimits(maxBytes: 8_388_608, maxRatio: 64)
 
 // MARK: - HMMFeatureExtractor Tests
 
 @Suite("HMMFeatureExtractor")
 struct HMMFeatureExtractorTests {
 
-    // Canonical fixture shared with the Rust port:
+    // Canonical fixture:
     // "Project Apollo adopted PostgreSQL in 2021"
     //   ENT: apollo, postgresql surfaces (nouns via HMM; "project" may also be
     //        included). value = Snowball stem, display = surface form.
@@ -96,7 +99,7 @@ struct HMMFeatureExtractorTests {
 
     @Test("Stopword set has the conformance-pinned element count")
     func stopwordCountMatchesRust() {
-        // 152 words, byte-for-byte identical to the Rust DISTILLATION_STOPWORDS.
+        // The stopword list is pinned at 152 words.
         #expect(NeuronKit.distillationStopwords.count == 152)
     }
 
@@ -120,7 +123,7 @@ struct HMMFeatureExtractorTests {
     // Note: ISO date strings (e.g. "2021-03-15") are split by the UAX #29
     // tokenizer into ["2021", "03", "15"]. The year component "2021" is
     // classified as TMP via the 4-digit check; sub-components are 2-digit and
-    // are not classified as TMP. This is correct and conformant behaviour.
+    // are not classified as TMP. This is the intended behaviour.
 
     @Test("TMP: all extracted features have type .temporal")
     func temporalFeaturesHaveCorrectType() {
@@ -202,53 +205,18 @@ struct HMMFeatureExtractorTests {
     // Note: ISO dates like "2024-12-31" are split by the UAX #29 tokenizer into
     // ["2024", "12", "31"]. "2024" is extracted as TMP (4-digit year).
     // "2021/03/15" is also split: "2021" is TMP; "03", "15" are not.
-    // These behaviours are tested implicitly via the 4-digit year tests above
-    // and verified via the shared conformance fixture.
+    // These behaviours are covered implicitly by the 4-digit year tests above.
 
     // MARK: - Pool isolation: extractor must not feed novel tokens into the pool
     //
     // The distillation extractor processes private memory-drawer content. It uses
     // `wordClass(_:tagger:recordNovel: false)` so novel tokens are NOT accumulated
-    // in the pool pipeline, matching Rust's non-recording hmm_tag behaviour.
+    // in the pool pipeline.
     //
     // The sharedNovelCache accumulation invariant is tested at the LatticeLib level
     // (WordClassRecordNovelTests.swift, which has @testable import LatticeLib access
-    // to the internal sharedNovelCache property). From NeuronKit's perspective we
-    // verify that the extracted FEATURE RESULTS are unchanged by the fix.
-
-    /// Feature-identity verification: `hmmFeatureExtractor` output must be identical
-    /// after switching from the recording path to `recordNovel: false`. The fix
-    /// suppresses only the pool side effect — the tag computation is unchanged.
-    ///
-    /// Verified against the canonical "Project Apollo" fixture shared with the Rust port.
-    @Test("hmmFeatureExtractor features unchanged by recordNovel:false fix (canonical fixture)")
-    func extractorFeaturesUnchangedByRecordNovelFix() {
-        // Canonical test sentence — same fixture as the Rust port.
-        let content = "Project Apollo adopted PostgreSQL in 2021"
-
-        // Run the extractor (which uses recordNovel: false internally).
-        let entFeatures = NeuronKit.hmmFeatureExtractor(content, .entity)
-        let relFeatures = NeuronKit.hmmFeatureExtractor(content, .relation)
-
-        // Verify the canonical noun/verb features are still extracted correctly.
-        // The recordNovel flag changes only whether tokens enter the pool pipeline —
-        // not whether they get a .noun or .verb tag from the HMM.
-        let entDisplays = entFeatures.map(\.display)
-        let relDisplays = relFeatures.map(\.display)
-
-        #expect(entDisplays.contains("apollo"),
-                "ENT must still contain 'apollo' after recordNovel:false fix; got \(entDisplays)")
-        #expect(entDisplays.contains("postgresql"),
-                "ENT must still contain 'postgresql' after recordNovel:false fix; got \(entDisplays)")
-        #expect(relDisplays.contains("adopted"),
-                "REL must still contain 'adopted' after recordNovel:false fix; got \(relDisplays)")
-
-        // All features must have docFrequency == 0 (pipeline sets the real value).
-        for f in entFeatures + relFeatures {
-            #expect(f.docFrequency == 0,
-                    "docFrequency must be 0 from extractor; got \(f.docFrequency) for '\(f.value)'")
-        }
-    }
+    // to the internal sharedNovelCache property). From NeuronKit's perspective these
+    // tests check only the extracted feature results.
 
     /// Novel-token sentence: the extractor must still produce features for content
     /// that includes tokens not in the static word-class table (novel tokens). The
@@ -257,12 +225,11 @@ struct HMMFeatureExtractorTests {
     @Test("hmmFeatureExtractor produces ENT features for content containing novel tokens")
     func extractorProducesFeaturesForNovelTokenContent() {
         // "xylophonation" is a novel token (absent from the static table). The HMM
-        // will tag it; with recordNovel:false the tag result is unchanged vs recording.
-        // "apollo" and "postgresql" are known entities — they anchor the assertion.
+        // tags it; recordNovel:false affects only pool accumulation, not the tag.
         let content = "Apollo xylophonation the database migration team"
 
         let entFeatures = NeuronKit.hmmFeatureExtractor(content, .entity)
-        // "apollo" must still be found — the novel token must not suppress results.
+        // The novel token must not suppress ENT extraction.
         let displays = entFeatures.map(\.display)
         #expect(!displays.isEmpty,
                 "extractor must produce ENT features for novel-token content; got none")
@@ -276,9 +243,6 @@ struct HMMFeatureExtractorTests {
         // HMM extractor — that failure is the no-op-extractor failure, not an HMM failure.
         // The pipeline may still fail the SNR gate (a cluster-quality property), but the
         // HMM extractor must produce ENT/REL features from noun/verb-rich content.
-        //
-        // Mirrors Rust `pipeline_produces_features_with_hmm_extractor` in
-        // tests/hmm_extractor_conformance.rs.
         let input = DistillationInput(
             memoryContents: [
                 "apollo launched the mission",
@@ -290,7 +254,7 @@ struct HMMFeatureExtractorTests {
             clusterID: "hmm-extractor-tight-cluster",
             sourceIDs: ["s1", "s2", "s3", "s4", "s5"]
         )
-        let result = NeuronKit.distillCluster(input: input)
+        let result = NeuronKit.distillCluster(input: input, renderLimits: explicitRenderLimits)
         // HMM extractor must produce features — "No features extracted" is the no-op failure.
         let failureReason = result.failureReason ?? ""
         #expect(

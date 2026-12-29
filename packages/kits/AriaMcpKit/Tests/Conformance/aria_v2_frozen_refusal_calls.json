@@ -1,0 +1,588 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "memory_id": "00000000-0000-4000-8000-000000000001"
+      },
+      "tool": "moot_confirm_memory"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_dream"
+    },
+    {
+      "arguments": {
+        "confirmation": true,
+        "memory_id": "00000000-0000-4000-8000-000000000001",
+        "reason": "catalog exercise"
+      },
+      "tool": "moot_erase_memory"
+    },
+    {
+      "arguments": {
+        "kind": "age",
+        "level": "80"
+      },
+      "tool": "moot_fact_quality_level_set"
+    },
+    {
+      "arguments": {
+        "columns": [
+          {
+            "name": "name",
+            "type": "text"
+          },
+          {
+            "name": "sequence",
+            "type": "int"
+          }
+        ],
+        "location": "qualification/datasets",
+        "name": "Catalog exercise dataset",
+        "rows": [
+          {
+            "name": "a",
+            "sequence": 1
+          },
+          {
+            "name": "b",
+            "sequence": 2
+          }
+        ]
+      },
+      "tool": "moot_file_dataset"
+    },
+    {
+      "arguments": {
+        "object": "the proof estate",
+        "predicate": "ran on",
+        "subject": "catalog exercise"
+      },
+      "tool": "moot_file_fact"
+    },
+    {
+      "arguments": {
+        "content": "Catalog exercise memory: the blue ledger is signed on Fridays.",
+        "location": "qualification/catalog",
+        "subject": "catalog exercise memory"
+      },
+      "tool": "moot_file_memory"
+    },
+    {
+      "arguments": {
+        "limit": 5
+      },
+      "tool": "moot_hunt_contradictions"
+    },
+    {
+      "arguments": {
+        "judge": "off"
+      },
+      "tool": "moot_jev_judge_set"
+    },
+    {
+      "arguments": {
+        "path": "/nonexistent/aria-frozen-fixture/import.json"
+      },
+      "tool": "moot_json_import"
+    },
+    {
+      "arguments": {
+        "from_id": "00000000-0000-4000-8000-000000000001",
+        "relationship": "references",
+        "to_id": "00000000-0000-4000-8000-000000000002"
+      },
+      "tool": "moot_link_memories"
+    },
+    {
+      "arguments": {
+        "winner_branch_id": "00000000-0000-0000-0000-000000000000"
+      },
+      "tool": "moot_migration_confirm"
+    },
+    {
+      "arguments": {
+        "corpusName": "catalog-exercise",
+        "entries": [],
+        "plans": []
+      },
+      "tool": "moot_migration_run"
+    },
+    {
+      "arguments": {
+        "enabled": true
+      },
+      "tool": "moot_monitoring_set"
+    },
+    {
+      "arguments": {
+        "memory_id": "00000000-0000-4000-8000-000000000001",
+        "room": "room",
+        "wing": "frozen-fixture"
+      },
+      "tool": "moot_move_memory"
+    },
+    {
+      "arguments": {
+        "palace_path": "/nonexistent/aria-frozen-fixture/palace"
+      },
+      "tool": "moot_palace_import"
+    },
+    {
+      "arguments": {
+        "analysis_ref": "analysis_opaque",
+        "candidate_ids": [
+          "candidate_opaque"
+        ]
+      },
+      "tool": "moot_propose_contradictions"
+    },
+    {
+      "arguments": {
+        "candidate_pick": "score"
+      },
+      "tool": "moot_recall_candidate_pick_set"
+    },
+    {
+      "arguments": {
+        "effort": "high"
+      },
+      "tool": "moot_recall_effort_set"
+    },
+    {
+      "arguments": {
+        "apply": false,
+        "limit": 5
+      },
+      "tool": "moot_reclassify_fdc"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_reindex"
+    },
+    {
+      "arguments": {
+        "fact_id": "00000000-0000-4000-8000-000000000001",
+        "reason": "catalog exercise"
+      },
+      "tool": "moot_retire_fact"
+    },
+    {
+      "arguments": {
+        "decision": "accept",
+        "fact_id": "00000000-0000-4000-8000-000000000001"
+      },
+      "tool": "moot_review_fact"
+    },
+    {
+      "arguments": {
+        "decision": "endorse",
+        "tunnel_id": "00000000-0000-4000-8000-000000000001"
+      },
+      "tool": "moot_review_tunnel"
+    },
+    {
+      "arguments": {
+        "memory_id": "00000000-0000-4000-8000-000000000001",
+        "mutation": "set_subject",
+        "subject": "catalog exercise memory, renamed"
+      },
+      "tool": "moot_update_memory"
+    },
+    {
+      "arguments": {
+        "vaultPath": "/nonexistent/aria-frozen-fixture/vault"
+      },
+      "tool": "moot_vault_export"
+    },
+    {
+      "arguments": {
+        "vaultPath": "/nonexistent/aria-frozen-fixture/vault"
+      },
+      "tool": "moot_vault_import"
+    },
+    {
+      "arguments": {
+        "vaultPath": "/nonexistent/aria-frozen-fixture/vault"
+      },
+      "tool": "moot_vault_reconcile"
+    },
+    {
+      "arguments": {
+        "memory_id": "00000000-0000-4000-8000-000000000001",
+        "reason": "catalog exercise"
+      },
+      "tool": "moot_withdraw_memory"
+    },
+    {
+      "arguments": {
+        "content": "catalog exercise journal entry"
+      },
+      "tool": "moot_write_journal"
+    }
+  ],
+  "description": "One decodable call per tool in the mutation inventory refused set (\"calls\": additive writes, mutations, erasure) and per tool in the frozen read set (\"read_calls\"). A frozen dispatcher must answer every \"calls\" entry with structuredContent.error.code estate_frozen before the runner, and every \"read_calls\" entry without a JSON-RPC error and without estate_frozen. The two tool sets must equal the inventory refused set and the frozen read set. Read by Swift FrozenPostureTests and Rust frozen_posture_tests.",
+  "read_calls": [
+    {
+      "arguments": {
+        "memory_id": "00000000-0000-4000-8000-000000000002"
+      },
+      "tool": "moot_connection_map"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_connection_proposals"
+    },
+    {
+      "arguments": {
+        "memory_id": "00000000-0000-4000-8000-000000000002"
+      },
+      "tool": "moot_connection_search"
+    },
+    {
+      "arguments": {
+        "dataset_id": "00000000-0000-4000-8000-000000000001",
+        "limit": 5
+      },
+      "tool": "moot_dataset_query"
+    },
+    {
+      "arguments": {
+        "dataset_id": "00000000-0000-4000-8000-000000000001"
+      },
+      "tool": "moot_dataset_stats"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_drain_status"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_estate_map"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_estate_ping"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_estate_status"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_fact_quality_level_status"
+    },
+    {
+      "arguments": {
+        "query": "Caroline"
+      },
+      "tool": "moot_fact_search"
+    },
+    {
+      "arguments": {
+        "subject": "Caroline"
+      },
+      "tool": "moot_fact_timeline"
+    },
+    {
+      "arguments": {
+        "filter": "Caroline",
+        "limit": 5
+      },
+      "tool": "moot_federated_recall"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_help"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_jev_judge_status"
+    },
+    {
+      "arguments": {
+        "targetKind": "prose"
+      },
+      "tool": "moot_lens_anticipate"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_lens_apriori"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_lens_associations"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_lens_bias"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_lens_cohesion"
+    },
+    {
+      "arguments": {
+        "fieldA": "room"
+      },
+      "tool": "moot_lens_complexity"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_lens_concepts"
+    },
+    {
+      "arguments": {
+        "wing": "frozen-fixture"
+      },
+      "tool": "moot_lens_constellation"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_lens_contradiction"
+    },
+    {
+      "arguments": {
+        "comparison_estate_id": "00000000-0000-4000-8000-000000000001"
+      },
+      "tool": "moot_lens_divergence"
+    },
+    {
+      "arguments": {
+        "splitAt": "2023-06-01T00:00:00Z"
+      },
+      "tool": "moot_lens_drift"
+    },
+    {
+      "arguments": {
+        "seed_memory_id": "00000000-0000-4000-8000-000000000002",
+        "wing": "frozen-fixture"
+      },
+      "tool": "moot_lens_free_association"
+    },
+    {
+      "arguments": {
+        "wing": "frozen-fixture"
+      },
+      "tool": "moot_lens_keystones"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_lens_latent_themes"
+    },
+    {
+      "arguments": {
+        "windowEnd": "2023-06-01T00:00:00Z",
+        "windowStart": "2023-05-01T00:00:00Z"
+      },
+      "tool": "moot_lens_moment"
+    },
+    {
+      "arguments": {
+        "memory_id": "00000000-0000-4000-8000-000000000002"
+      },
+      "tool": "moot_lens_node_motion"
+    },
+    {
+      "arguments": {
+        "comparison_estate_id": "00000000-0000-4000-8000-000000000001"
+      },
+      "tool": "moot_lens_overlap"
+    },
+    {
+      "arguments": {
+        "anchor_memory_id": "00000000-0000-4000-8000-000000000002"
+      },
+      "tool": "moot_lens_partial_cue"
+    },
+    {
+      "arguments": {
+        "targetField": "room",
+        "targetValue": "hobbies",
+        "windowEnd": "2023-06-01T00:00:00Z",
+        "windowStart": "2023-05-01T00:00:00Z"
+      },
+      "tool": "moot_lens_precedence"
+    },
+    {
+      "arguments": {
+        "bit": "0",
+        "bucketCount": "7",
+        "bucketSeconds": "86400",
+        "endingAt": "2023-06-01T00:00:00Z"
+      },
+      "tool": "moot_lens_rhythm"
+    },
+    {
+      "arguments": {
+        "anchor_memory_id": "00000000-0000-4000-8000-000000000002",
+        "wing": "frozen-fixture"
+      },
+      "tool": "moot_lens_successors"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_lens_theme_weather"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_lens_trust_synthesis"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_list_lenses"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_list_recipes"
+    },
+    {
+      "arguments": {
+        "memory_id": "00000000-0000-4000-8000-000000000002"
+      },
+      "tool": "moot_memory_get"
+    },
+    {
+      "arguments": {
+        "limit": 5,
+        "wing": "frozen-fixture"
+      },
+      "tool": "moot_memory_list"
+    },
+    {
+      "arguments": {
+        "query": "support group"
+      },
+      "tool": "moot_memory_recall_transcript"
+    },
+    {
+      "arguments": {
+        "query": "Caroline Melanie"
+      },
+      "tool": "moot_memory_search"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_monitoring_status"
+    },
+    {
+      "arguments": {
+        "limit": 5
+      },
+      "tool": "moot_read_journal"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_rebuild_status"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_recall_candidate_pick_status"
+    },
+    {
+      "arguments": {
+        "gather": [
+          {
+            "search": {
+              "door": "recall_shaped",
+              "limit": 5
+            }
+          }
+        ],
+        "query": "trail running",
+        "select": {
+          "pick": "trace"
+        },
+        "sequence": {
+          "key": "event_time"
+        }
+      },
+      "tool": "moot_recall_composed"
+    },
+    {
+      "arguments": {
+        "query": "Caroline"
+      },
+      "tool": "moot_recall_connected"
+    },
+    {
+      "arguments": {
+        "query": "What did Caroline do yesterday?"
+      },
+      "tool": "moot_recall_distilled"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_recall_effort_status"
+    },
+    {
+      "arguments": {
+        "query": "Caroline"
+      },
+      "tool": "moot_recall_precise"
+    },
+    {
+      "arguments": {
+        "cue": "frozen fixture",
+        "query": "frozen fixture"
+      },
+      "tool": "moot_recall_scoped"
+    },
+    {
+      "arguments": {
+        "limit": 10,
+        "preset": "balanced",
+        "query": "Caroline"
+      },
+      "tool": "moot_recall_shaped"
+    },
+    {
+      "arguments": {
+        "query": "Caroline Melanie conversation"
+      },
+      "tool": "moot_recall_similar"
+    },
+    {
+      "arguments": {
+        "from": "2023-01-01T00:00:00Z",
+        "query": "Caroline",
+        "to": "2024-01-01T00:00:00Z"
+      },
+      "tool": "moot_recall_temporal"
+    },
+    {
+      "arguments": {
+        "query": "friends talking about their week"
+      },
+      "tool": "moot_recall_vague"
+    },
+    {
+      "arguments": {
+        "query": "Caroline"
+      },
+      "tool": "moot_recall_walk"
+    },
+    {
+      "arguments": {
+        "query": "Caroline and Melanie"
+      },
+      "tool": "moot_synthesize"
+    },
+    {
+      "arguments": {},
+      "tool": "moot_timing_report"
+    },
+    {
+      "arguments": {
+        "job_id": "00000000-0000-4000-8000-000000000001"
+      },
+      "tool": "moot_vault_job"
+    },
+    {
+      "arguments": {
+        "vaultPath": "/nonexistent/aria-frozen-fixture/vault"
+      },
+      "tool": "moot_vault_status"
+    }
+  ]
+}

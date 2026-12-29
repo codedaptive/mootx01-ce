@@ -1,16 +1,57 @@
 // RandomWalksTests.swift
 //
-// Random walks with restart per cookbook § 7.4. swift-testing peer
-// suite for Sources/SubstrateML/RandomWalks.swift, mirroring
-// rust/src/random_walks.rs (5 #[test]) case-for-case, using the same
-// deterministic SplitMix64 seeds so the walks are reproducible and
-// comparable across legs (Known Ambiguity 2).
+// Random walks with restart per cookbook § 7.4. Test suite for
+// Sources/SubstrateML/RandomWalks.swift, using fixed SplitMix64 seeds so the
+// walks are reproducible.
 
+import Foundation
 import Testing
 @testable import SubstrateML
 
 @Suite("RandomWalks")
 struct RandomWalksTests {
+
+    private func rowId(_ n: UInt8) -> UUID {
+        UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, n))
+    }
+
+    @Test func walkWithRestartSeedVisitsAndStepCount() {
+        let seed = rowId(1), a = rowId(2), b = rowId(3)
+        let visits = RandomWalks.walkWithRestart(seed: seed, steps: 100, restartProbability: 0.15,
+                                                  rngSeed: 0xCAFE_BABE_DEAD_BEEF, adjacency: [seed: [a], a: [b], b: [seed]])
+        #expect(visits.values.reduce(0, +) == 100)
+        #expect(visits[seed] != nil)
+    }
+
+    @Test func walkWithRestartIsDeterministic() {
+        let seed = rowId(10), a = rowId(20)
+        let adj = [seed: [a], a: [seed]]
+        let first = RandomWalks.walkWithRestart(seed: seed, steps: 500, restartProbability: 0.15, rngSeed: 0xDEAD_BEEF, adjacency: adj)
+        let second = RandomWalks.walkWithRestart(seed: seed, steps: 500, restartProbability: 0.15, rngSeed: 0xDEAD_BEEF, adjacency: adj)
+        #expect(first == second)
+    }
+
+    @Test func walkWithRestartHighProbabilityStaysNearSeed() {
+        let seed = rowId(1), a = rowId(2)
+        let visits = RandomWalks.walkWithRestart(seed: seed, steps: 1000, restartProbability: 0.99, rngSeed: 42,
+                                                  adjacency: [seed: [a], a: [rowId(3)]])
+        #expect((visits[seed] ?? 0) > 900)
+    }
+
+    @Test func walkWithRestartDeadEndRestartsToSeed() {
+        let seed = rowId(1), isolated = rowId(99)
+        let visits = RandomWalks.walkWithRestart(seed: seed, steps: 100, restartProbability: 0, rngSeed: 7,
+                                                  adjacency: [seed: [isolated], isolated: []])
+        for node in visits.keys { #expect(node == seed || node == isolated) }
+    }
+
+    @Test func walkWithRestartCanonicalFixture() {
+        let seed = rowId(1), b = rowId(2), c = rowId(3)
+        let visits = RandomWalks.walkWithRestart(seed: seed, steps: 1000, restartProbability: 0.15,
+                                                  rngSeed: 0xCAFE_BABE_DEAD_BEEF, adjacency: [seed: [b], b: [c], c: [seed]])
+        // Exact counts for rngSeed 0xCAFE_BABE_DEAD_BEEF, a three-node cycle, restart 0.15, and 1000 steps.
+        #expect(visits == [seed: 386, b: 333, c: 281])
+    }
 
     private func symmetricEdges(_ n: Int, _ edges: [(Int, Int, Double)]) -> RandomWalks.Adjacency {
         var adj: RandomWalks.Adjacency = Array(repeating: [], count: n)

@@ -5,16 +5,11 @@
 //   MAGIC (4 ASCII bytes naming the provider) | FORMAT_VERSION (1 byte) | payload
 //
 // The codec that writes and reads these blobs lives in CorpusKitProviders
-// (BasisCodec.swift / basis_codec.rs); CorpusKit core never interprets the
-// payload. Core reads ONLY this five-byte frame, and only to compare a
+// (BasisWriter.swift and BasisReader.swift / basis_codec/ in Rust). Runtime restore in CorpusKit core reads
+// ONLY this five-byte frame; the explicit retired-counts upgrade separately
+// validates its frozen historical ownership predicate. This frame compares a
 // PERSISTED blob against the frame the CURRENT provider writes for the same
-// magic. That comparison is how an estate written by an earlier codec is
-// recognised at open: the persisted basis is not decoded as if it were the
-// current one (the codec would refuse it), and it is not silently served —
-// the slot opens untrained and the ordinary reconcile / upgrade retrain
-// publishes a current basis over it.
-//
-// Rust twin: packages/kits/CorpusKit/rust/src/basis_blob_frame.rs
+// magic.
 
 import Foundation
 

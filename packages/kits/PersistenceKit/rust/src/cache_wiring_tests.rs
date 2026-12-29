@@ -1,17 +1,15 @@
+// codechi:test zit
 //! Wiring tests: each Rust backend conditionally wraps `row_store()` with
 //! `CachingRowStore` when `EstateConfiguration.cache_config.enabled` is true
 //! and returns the plain backing store when false (the default).
 //!
-//! Mirrors the intent of PK-CACHE-C1 (Swift backends). Cross-port parity
-//! means both the enabled and disabled paths behave identically to the Swift
-//! versions from the caller's perspective.
+//! The enabled and disabled paths behave identically from the caller's perspective.
 //!
-//! Behavioral proof: a CachingRowStore is in use when a second `row_store()`
-//! handle deletes a row from the shared backing state, yet an earlier handle
-//! still returns a stale cache hit. Without the cache the deletion is
-//! immediately visible to all handles because they read straight through to
-//! the shared state.
+//! Enabled storages return the same cache from every `row_store()` call.
+//! A delete through either handle synchronously evicts the shared entry, so
+//! another handle must immediately see the deletion.
 
+use crate::test_scratch::{ScratchDir, Scratched};
 use crate::cache_config::EstateCacheConfig;
 use crate::encryption::EstateEncryptionConfig;
 use crate::inmemory::InMemoryStorage;
@@ -74,8 +72,10 @@ fn make_inmemory(cache_enabled: bool) -> InMemoryStorage {
         novel_token_tagger: crate::storage::NovelTokenTaggerChoice::Hmm,
         // Cache-wiring tests don't exercise residency; use the estate default.
         residency_hint: crate::storage::ResidencyHint::default(),
-        // Cache-wiring tests don't exercise the admission cap; use the default.
-        resident_index_budget: crate::storage::ResidentIndexBudget::default(),
+        install_key_backup: None,
+        sqlite_cache_size: None,
+        sqlite_temp_store: crate::storage::SqliteTempStore::SqliteDefault,
+        sqlite_synchronous: crate::storage::SqliteSynchronous::Normal,
     };
     let storage = InMemoryStorage::new(config);
     storage.open(&wiring_schema()).expect("inmemory schema open");
@@ -111,35 +111,28 @@ fn inmemory_disabled_no_caching() {
     assert_eq!(after_delete.len(), 0, "disabled: deletion must be immediately visible");
 }
 
-/// Enabled: deletion via a second handle does NOT invalidate the first handle's
-/// cache — a stale hit proves CachingRowStore is wired.
+/// Enabled: both handles share one cache and a delete evicts its warm entry.
 #[test]
 fn inmemory_enabled_caches_rows() {
     let storage = make_inmemory(true);
-    let store_a = storage.row_store(); // CachingRowStore #1, empty cache
-    let store_b = storage.row_store(); // CachingRowStore #2, separate empty cache
+    let store_a = storage.row_store();
+    let store_b = storage.row_store();
+    assert!(std::sync::Arc::ptr_eq(&store_a, &store_b), "one cache per storage");
 
     let id = Uuid::new_v4();
     store_a.insert("items", item_row(id, "beta")).unwrap();
 
-    // First query via store_a: cache miss → backing store → admits to cache #1.
     let found = store_a
         .query("items", Some(&id_predicate(id)), &[], None, None)
         .unwrap();
     assert_eq!(found.len(), 1);
 
-    // Delete via store_b: goes to backing (shared state). Cache #1 is NOT
-    // invalidated because store_b has no knowledge of store_a's cache.
-    store_b
-        .delete("items", &id_predicate(id))
-        .unwrap();
+    store_b.delete("items", &id_predicate(id)).unwrap();
 
-    // Second query via store_a: cache #1 still holds the row → stale hit.
-    // This proves CachingRowStore is wired: a plain RowStore would return 0.
-    let stale = store_a
+    let after_delete = store_a
         .query("items", Some(&id_predicate(id)), &[], None, None)
         .unwrap();
-    assert_eq!(stale.len(), 1, "enabled: stale cache hit proves CachingRowStore is wired");
+    assert!(after_delete.is_empty(), "enabled: delete evicts the shared cache immediately");
 }
 
 /// Both modes produce identical results for a simple insert + query sequence.
@@ -184,9 +177,9 @@ fn inmemory_count_consistent_across_modes() {
 // SqliteStorage wiring tests
 // ─────────────────────────────────────────────────────────────────
 
-fn make_sqlite(cache_enabled: bool) -> SqliteStorage {
-    let path = std::env::temp_dir()
-        .join(format!("pk_wire_{}.sqlite", Uuid::new_v4()));
+fn make_sqlite(cache_enabled: bool) -> Scratched<SqliteStorage> {
+    let scratch = ScratchDir::new("pk_wire");
+    let path = scratch.path().join("estate.sqlite");
     let config = EstateConfiguration {
         estate_id: Uuid::new_v4(),
         backend: BackendConfiguration::Sqlite {
@@ -204,12 +197,14 @@ fn make_sqlite(cache_enabled: bool) -> SqliteStorage {
         novel_token_tagger: crate::storage::NovelTokenTaggerChoice::Hmm,
         // Cache-wiring tests don't exercise residency; use the estate default.
         residency_hint: crate::storage::ResidencyHint::default(),
-        // Cache-wiring tests don't exercise the admission cap; use the default.
-        resident_index_budget: crate::storage::ResidentIndexBudget::default(),
+        install_key_backup: None,
+        sqlite_cache_size: None,
+        sqlite_temp_store: crate::storage::SqliteTempStore::SqliteDefault,
+        sqlite_synchronous: crate::storage::SqliteSynchronous::Normal,
     };
     let storage = SqliteStorage::new(config).expect("sqlite open");
     storage.open(&wiring_schema()).expect("sqlite schema open");
-    storage
+    Scratched::new(storage, scratch)
 }
 
 /// Disabled: deletion is immediately visible (no cache layer).
@@ -233,28 +228,28 @@ fn sqlite_disabled_no_caching() {
     assert_eq!(after.len(), 0, "sqlite disabled: deletion must be immediately visible");
 }
 
-/// Enabled: stale cache hit proves CachingRowStore is wired.
+/// Enabled: both handles share one cache and a delete evicts its warm entry.
 #[test]
 fn sqlite_enabled_caches_rows() {
     let storage = make_sqlite(true);
-    let store_a = storage.row_store(); // CachingRowStore #1
-    let store_b = storage.row_store(); // CachingRowStore #2, separate cache
+    let store_a = storage.row_store();
+    let store_b = storage.row_store();
+    assert!(std::sync::Arc::ptr_eq(&store_a, &store_b), "one cache per storage");
 
     let id = Uuid::new_v4();
     store_a.insert("items", item_row(id, "beta")).unwrap();
 
-    // Cache miss → populates cache #1.
-    store_a
+    let found = store_a
         .query("items", Some(&id_predicate(id)), &[], None, None)
         .unwrap();
+    assert_eq!(found.len(), 1);
 
-    // Delete via store_b → backing state updated; cache #1 unaware.
     store_b.delete("items", &id_predicate(id)).unwrap();
 
-    let stale = store_a
+    let after_delete = store_a
         .query("items", Some(&id_predicate(id)), &[], None, None)
         .unwrap();
-    assert_eq!(stale.len(), 1, "sqlite enabled: stale cache hit proves CachingRowStore is wired");
+    assert!(after_delete.is_empty(), "sqlite enabled: delete evicts the shared cache immediately");
 }
 
 /// Insert + query results are identical in both modes.
@@ -278,7 +273,7 @@ fn sqlite_both_modes_produce_identical_query_results() {
     }
 }
 
-/// Count is consistent whether cache is on or off (mirrors InMemory parity test).
+/// Count is consistent whether cache is on or off.
 #[test]
 fn sqlite_count_consistent_across_modes() {
     for enabled in [false, true] {

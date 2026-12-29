@@ -1,7 +1,7 @@
 // EigenvalueCentralityDirectedTests.swift
 //
 // Directed-graph tests for EigenvalueCentrality, pinning the
-// authority-centrality convention locked on 2026-06-04.
+// authority-centrality convention.
 //
 // Authority semantics: a node scores highly when many high-scoring
 // nodes POINT TO it (A^T @ x), not when it points to many others
@@ -12,8 +12,8 @@
 //
 // Isolation strategy:
 //   EigenvalueCentrality.compute() calls Intellectus.report(). Every test
-//   here wraps its body in GlobalTestLock.shared.withLock { } to prevent
-//   concurrent VizGraphSignalTests from capturing stray samples.
+//   here uses GlobalTestLock.shared.withSharedLock { }, waiting while
+//   VizGraphSignalTests holds it exclusive to enable monitoring and count a sink.
 
 import Testing
 @testable import SubstrateML
@@ -32,8 +32,8 @@ struct EigenvalueCentralityDirectedTests {
     /// are mirror images on a directed chain.
     @Test("directed chain: authority accumulates at tail node")
     func directedChainAuthorityAtTail() async {
-        // compute() calls Intellectus.report() — hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // compute() calls Intellectus.report() — hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             // 0 → 1 → 2 → 3 (unit weights)
             var adj = EigenvalueCentrality.Adjacency(repeating: [], count: 4)
             adj[0] = [(neighbor: 1, weight: 1.0)]
@@ -68,8 +68,8 @@ struct EigenvalueCentralityDirectedTests {
     /// from the highest-scoring sources after convergence).
     @Test("asymmetric graph: authority winner is high-in-degree node, not high-out-degree hub")
     func asymmetricHubVsAuthority() async {
-        // compute() calls Intellectus.report() — hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // compute() calls Intellectus.report() — hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             var adj = EigenvalueCentrality.Adjacency(repeating: [], count: 4)
             // Node 0 is the hub (3 out-edges, 0 in-edges)
             adj[0] = [(neighbor: 1, weight: 1.0), (neighbor: 2, weight: 1.0), (neighbor: 3, weight: 1.0)]
@@ -94,16 +94,15 @@ struct EigenvalueCentralityDirectedTests {
     // MARK: - Conformance vector anchor
 
     /// The directed conformance vector (eigenvalue_centrality_directed.json)
-    /// records the asymmetric 4-node fixture's score ordering so the
-    /// Swift and Rust ports agree. This test verifies the Swift port
-    /// produces an ordering consistent with the vector.
+    /// records the asymmetric 4-node fixture's score ordering. This test
+    /// verifies the implementation produces an ordering consistent with the vector.
     ///
     /// Vector pin: scores[2] > scores[0] (authority beats hub).
-    /// Swift and Rust must agree on this ordering to within 1e-6.
+    /// The ordering must hold to within 1e-6.
     @Test("conformance vector ordering: authority node outranks hub node")
     func conformanceVectorOrdering() async {
-        // compute() calls Intellectus.report() — hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // compute() calls Intellectus.report() — hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             var adj = EigenvalueCentrality.Adjacency(repeating: [], count: 4)
             adj[0] = [(neighbor: 1, weight: 1.0), (neighbor: 2, weight: 1.0), (neighbor: 3, weight: 1.0)]
             adj[1] = [(neighbor: 2, weight: 1.0)]

@@ -1,8 +1,9 @@
-// Tests for corpus-kit core types (Chunk, ScoredChunk, CorpusKitError).
+// codechi:test rit
+// Tests for corpus-kit core types (Chunk, ScoredChunk).
 // Uses substrate's HLC directly -- the Chunk struct embeds the
 // substrate value, no flat-field decomposition.
 
-use corpus_kit::{Chunk, CorpusKitError, ScoredChunk};
+use corpus_kit::{Chunk, ScoredChunk};
 use std::collections::BTreeMap;
 // ─────────────────────────────────────────────────────────────────
 // DO NOT REIMPLEMENT SUBSTRATE MATH.
@@ -15,7 +16,6 @@ use std::collections::BTreeMap;
 // log fold, Bradley-Terry update, NMF, FFT, eigenvalue centrality,
 // or any other substrate primitive, it's already in substrate-types,
 // substrate-kernel, or substrate-ml. CI catches drift four ways.
-// See packages/libs/Substrate{Types,Kernel,ML}/AGENTS.md.
 // ─────────────────────────────────────────────────────────────────
 use substrate_types::hlc::HLC;
 use uuid::Uuid;
@@ -57,14 +57,6 @@ fn scored_chunk_with_subscores() {
     assert_eq!(scored.score, 0.5);
     assert_eq!(scored.vector_score, Some(0.3));
     assert_eq!(scored.keyword_score, Some(0.2));
-}
-
-#[test]
-fn error_display_carries_message() {
-    let e = CorpusKitError::EncodingFailure("oops".into());
-    assert_eq!(format!("{}", e), "encoding failure: oops");
-    let e2 = CorpusKitError::StoreUnavailable("db down".into());
-    assert_eq!(format!("{}", e2), "store unavailable: db down");
 }
 
 #[test]

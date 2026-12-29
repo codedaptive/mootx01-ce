@@ -1,14 +1,12 @@
 // AuditChainReport.swift
 //
-// Result of a unified-audit-log integrity check (mission GLK-03).
+// Result of a unified-audit-log integrity check.
 //
-// Shape is fixed by NEURONKIT_SPEC_v0.1.md §3.5 and invariant C-12:
-// the audit-chain monitor — callable as the `verifyAuditChain`
-// reasoning function — returns exactly these five fields. The type
-// lives in GeniusLocusKit (not NeuronKit) because the verifier that
-// produces it (`AuditChainVerifier`) operates on the unified log this
-// kit owns; NeuronKit's §3.5 monitor wraps this verb in a later
-// mission and re-exports the same shape.
+// Shape is fixed by NEURONKIT_SPEC § 9 C-4 and invariant C-12: the
+// audit-chain monitor — callable as the `verifyAuditChain` reasoning
+// function — returns exactly these five fields. The type lives in
+// GeniusLocusKit because `AuditChainVerifier`, which produces it,
+// operates on this kit's unified log.
 //
 // C-12: on a chain gap (a stored id that does not match the content
 // hash recomputed from the entry's fields, or an HLC reversal), the
@@ -19,7 +17,7 @@
 import Foundation
 import SubstrateTypes
 
-/// Integrity report for a unified audit log. Per NEURONKIT_SPEC §3.5.
+/// Integrity report for a unified audit log. Per NEURONKIT_SPEC § 9 C-4.
 public struct AuditChainReport: Sendable, Equatable {
 
     /// True when every entry's stored id matches its recomputed content

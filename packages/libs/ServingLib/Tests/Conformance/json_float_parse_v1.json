@@ -1,0 +1,136 @@
+{
+  "format": "json-float-parse-v1",
+  "description": "JSON number literals and the binary64 bits a correct parse gives (round to nearest, ties to even), as hex. Both ports read each literal to exactly these bits: Swift through JSONDecoder (the canonical payload parser) and through AriaMCPWire JSONValue.parse (the MCP request parser), Rust through serde_json built with float_roundtrip (every Rust workspace member inherits that feature from the root Cargo.toml), directly and through JSONRPCRequest::decode. Literals are strings so reading this file cannot round them. serdeDefaultOff marks the literals serde_json's default parse (no float_roundtrip) reads to a neighbouring double: 0.48256706998837917 is the value mission 2S9 found; the rest are 17-digit shortest representations drawn with seed 0xCAFEBABEDEADBEEF, kept whether or not the default parse misses them. The flag is absent on rows of more than 19 significant digits, where that emulation (significand as a u64) does not apply. Values in [0, 1] are also read as a canonical payload confidence. Rows past 17 digits pin the long-token path: the 54-digit midpoint 1 + 2^-53 and its neighbours one unit in the last digit either side (Rust and JSONDecoder read all three exactly), and 18-38 digit tokens that Foundation's JSONSerialization returns as NSDecimalNumber, whose doubleValue misreads them (AriaMCPWire JSONValue reads them through Double(String) instead). swiftRequestParseTruncated marks a row the Swift MCP request parser (JSONSerialization) cannot read exactly, because Foundation truncates the decimal at 38 significant digits before AriaMCPWire sees it.",
+  "rows": [
+    {
+      "literal": "0.48256706998837917",
+      "bits": "3fdee260fdee8122",
+      "serdeDefaultOff": true
+    },
+    {
+      "literal": "0.11231444561640225",
+      "bits": "3fbcc0a3b6ca7310",
+      "serdeDefaultOff": true
+    },
+    {
+      "literal": "0.10038991221549355",
+      "bits": "3fb9b3273dd058d9",
+      "serdeDefaultOff": true
+    },
+    {
+      "literal": "0.16366273344409465",
+      "bits": "3fc4f2e683dbb16c",
+      "serdeDefaultOff": true
+    },
+    {
+      "literal": "0.22073292627303448",
+      "bits": "3fcc40f9fdbf1caa",
+      "serdeDefaultOff": false
+    },
+    {
+      "literal": "0.33709688687427675",
+      "bits": "3fd592fed22d56ec",
+      "serdeDefaultOff": false
+    },
+    {
+      "literal": "0.45122984150804174",
+      "bits": "3fdce0f321106743",
+      "serdeDefaultOff": false
+    },
+    {
+      "literal": "0.11858677755596515",
+      "bits": "3fbe5bb3fb574509",
+      "serdeDefaultOff": false
+    },
+    {
+      "literal": "0.12493285701300623",
+      "bits": "3fbffb99871113a5",
+      "serdeDefaultOff": true
+    },
+    {
+      "literal": "0.21577328534667334",
+      "bits": "3fcb9e7581f50c4e",
+      "serdeDefaultOff": true
+    },
+    {
+      "literal": "0.45857853605620397",
+      "bits": "3fdd5959c9c092af",
+      "serdeDefaultOff": true
+    },
+    {
+      "literal": "0.18628256581262415",
+      "bits": "3fc7d81b6bfd76d0",
+      "serdeDefaultOff": true
+    },
+    {
+      "literal": "0.11005530253976765",
+      "bits": "3fbc2c959528e14d",
+      "serdeDefaultOff": true
+    },
+    {
+      "literal": "0.12136641059356067",
+      "bits": "3fbf11de7c550e67",
+      "serdeDefaultOff": true
+    },
+    {
+      "literal": "0.24856080499022407",
+      "bits": "3fcfd0d728400e9d",
+      "serdeDefaultOff": true
+    },
+    {
+      "literal": "0.13456850401676707",
+      "bits": "3fc1398a6de96daa",
+      "serdeDefaultOff": true
+    },
+    {
+      "literal": "0.10387439870438599",
+      "bits": "3fba97833953b671",
+      "serdeDefaultOff": true
+    },
+    {
+      "literal": "0.11750144996662487",
+      "bits": "3fbe149334d6d80c",
+      "serdeDefaultOff": true
+    },
+    {
+      "literal": "4.8256706998837917e-1",
+      "bits": "3fdee260fdee8122",
+      "serdeDefaultOff": true
+    },
+    {
+      "literal": "-0.48256706998837917",
+      "bits": "bfdee260fdee8122",
+      "serdeDefaultOff": true
+    },
+    {
+      "literal": "48256706998837917e-17",
+      "bits": "3fdee260fdee8122",
+      "serdeDefaultOff": true
+    },
+    {
+      "literal": "1.00000000000000011102230246251565404236316680908203125",
+      "bits": "3ff0000000000000"
+    },
+    {
+      "literal": "1.00000000000000011102230246251565404236316680908203124",
+      "bits": "3ff0000000000000"
+    },
+    {
+      "literal": "1.00000000000000011102230246251565404236316680908203126",
+      "bits": "3ff0000000000001",
+      "swiftRequestParseTruncated": true
+    },
+    {
+      "literal": "0.40230796437582687917652390972264263277",
+      "bits": "3fd9bf69e77a8753"
+    },
+    {
+      "literal": "0.9174692041912673596230219525878499",
+      "bits": "3fed5be86062d622"
+    },
+    {
+      "literal": "0.402316809000969395607",
+      "bits": "3fd9bf8f00529353"
+    }
+  ]
+}

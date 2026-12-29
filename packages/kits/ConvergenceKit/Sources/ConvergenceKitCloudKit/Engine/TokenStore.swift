@@ -1,13 +1,12 @@
 // TokenStore.swift
 //
 // Persists CKServerChangeToken per CloudKit zone in the _ck_change_token
-// side table. Implements R5 from
-// Tokens persist across process restarts and reset on server expiry.
+// side table. Tokens survive a process restart and reset when the server
+// expires them.
 //
-// Problem being fixed: `serverChangeToken` was an actor variable; every
-// process launch re-pulled the full zone even if nothing had changed.
-// TokenStore solves this by writing the post-pull token to storage so
-// the next launch resumes from where the previous one left off.
+// The token is written to storage after each pull, not kept in an actor
+// variable, so a relaunch resumes where the last pull left off instead of
+// re-pulling the whole zone.
 //
 // --- Archiver choice ---
 // CKServerChangeToken conforms to NSSecureCoding, not Codable. Round-trip
@@ -19,14 +18,10 @@
 // requiringSecureCoding is sufficient; it guards against accidental
 // corruption, not a hostile attacker with direct DB access.
 //
-// --- Schema note ---
-// The _ck_change_token table declaration has been consolidated into
-// CKSideSchema.swift (v3, CVK-ICLOUD P1-M6 adjudication A11). TokenStore's
-// read/write helpers (load, save, clear, archive, unarchive, saveBlob,
-// loadBlob) remain here; only the SchemaDeclaration has moved. The
-// ensure(storage:) function now delegates to CKSideSchema.ensure so existing
-// callers continue to work, and CloudKitStateActor.enable() no longer needs
-// to call it separately (CKSideSchema.ensure already covers _ck_change_token).
+// --- Schema ---
+// The _ck_change_token table is declared in CKSideSchema (CKSideSchema.swift). This file
+// keeps the read and write helpers (load, save, clear, archive, unarchive,
+// saveBlob, loadBlob). ensure(storage:) delegates to CKSideSchema.ensure.
 //
 // --- Per-zone keying ---
 // zone_name is the sole primary key. Tokens for different zones are
@@ -38,18 +33,6 @@ import Foundation
 import CloudKit
 import PersistenceKit
 import ConvergenceKit
-
-/// Closed SecretSync change-token vocabulary.
-///
-/// These cursors can resume transport after restart. Their presence, absence,
-/// reset, and account membership carry no authorization or freshness meaning.
-public enum SecretSyncCloudKitTransportTokens {
-    public static let zoneNames = [
-        SecretSyncCloudKitZones.controlZoneName,
-        SecretSyncCloudKitZones.payloadZoneName,
-    ]
-    public static let presenceGrantsFreshness = false
-}
 
 // MARK: - TokenStore
 
@@ -63,11 +46,8 @@ enum TokenStore {
 
     /// Ensure the _ck_change_token side table exists in storage.
     ///
-    /// Delegates to CKSideSchema.ensure(storage:), which owns the
-    /// consolidated SchemaDeclaration for all ConvergenceKit side tables.
-    /// Kept as a function so existing callers compile without modification;
-    /// CloudKitStateActor.enable() no longer calls this separately because
-    /// CKSideSchema.ensure is already called earlier in the enable path.
+    /// Delegates to CKSideSchema.ensure(storage:), which declares every
+    /// ConvergenceKit side table.
     static func ensure(storage: any Storage) async throws {
         try await CKSideSchema.ensure(storage: storage)
     }
@@ -105,16 +85,10 @@ enum TokenStore {
 
     // MARK: - Internal archiver helpers
     //
-    // These are `internal` (not `private`) so @testable import lets unit
-    // tests exercise the archiver contract with a stand-in NSSecureCoding
-    // type. CKServerChangeToken has no public initializer; instances are
-    // only returned by CloudKit operations, making direct construction in
-    // tests impossible without a live CloudKit container. The helper-level
-    // tests verify the NSKeyedArchiver round-trip contract with NSString
-    // (which also conforms to NSSecureCoding) and note the substitution.
-    //
-    // saveBlob / loadBlob are also exposed at this level so the per-zone
-    // keying test can write and read raw bytes without needing a real token.
+    // Internal, not private, so @testable import lets tests exercise the archiver
+    // contract. CKServerChangeToken has no public initializer, so the tests use
+    // NSString (also NSSecureCoding) as a stand-in. saveBlob and loadBlob are
+    // exposed too, so the per-zone keying test can write raw bytes.
 
     /// Archive any NSObject that conforms to NSSecureCoding.
     /// Uses requiringSecureCoding: true for class-whitelisting on
@@ -160,14 +134,4 @@ enum TokenStore {
               case .blob(let data) = row["token"] else { return nil }
         return data
     }
-}
-
-// MARK: - TokenStoreError
-
-/// Errors specific to TokenStore operations.
-enum TokenStoreError: Error, Equatable {
-    /// NSKeyedUnarchiver returned nil for the expected type.
-    /// Indicates the stored blob is corrupt or was produced by a
-    /// different archiver/class combination.
-    case unarchiveFailed
 }

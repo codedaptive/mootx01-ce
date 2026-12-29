@@ -624,11 +624,11 @@
   ],
   "cookbook_section": "§12.3",
   "format_version": "1",
-  "generated_at": "2026-05-17T15:21:56Z",
+  "generated_at": "2026-10-18T11:24:37Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "glref-swift-TierContributionFingerprint.swift"
+    "reference_file": "GeniusLocusReference/glref-swift-TierContributionFingerprint.swift"
   },
   "output_crc32": "0x4b67bcb5",
   "primitive": "tier_contribution",

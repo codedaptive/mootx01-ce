@@ -23,6 +23,7 @@ import CorpusKit
 import SynapseKit
 import PersistenceKit
 import PersistenceKitInMemory
+import GeniusLocusKitTestSupport
 @testable import LocusKit     // Estate.expungeReturningUnsealedEvent (crash-window seed)
 @testable import GeniusLocusKit
 
@@ -47,11 +48,13 @@ struct ExpungeEncoderLaneTests {
             zoomWindowLow: 1,
             zoomWindowHigh: 10,
             frameworkProfile: "KnowledgeWork",
-            syncMode: .none
+            syncMode: .none,
+            lifetime: .ephemeral
         )
         let handle = try await kit.provision(
+            newDatabase: try await newEstateDatabase(storage),
             storage: storage, owner: owner, params: params,
-            embeddingModels: [.deterministic])
+            embeddingModels: [.deterministic], now: Self.now)
         return (kit, handle)
     }
 
@@ -121,9 +124,9 @@ struct ExpungeEncoderLaneTests {
         kit: GeniusLocusKit, handle: EstateHandle, vectorStore: VectorStore
     ) async throws -> (erase: String, keep: String) {
         let erase = try await kit.capture(
-            handle, captureFrame(content: "erase me: span rows must not outlive the erase"))
+            handle, captureFrame(content: "erase me: span rows must not outlive the erase"), now: Self.now)
         let keep = try await kit.capture(
-            handle, captureFrame(content: "keep me: span rows must survive a sibling erase"))
+            handle, captureFrame(content: "keep me: span rows must survive a sibling erase"), now: Self.now.addingTimeInterval(1))
         for id in [erase.id, keep.id] {
             try await vectorStore.writeSpanVectors(
                 itemID: id, modelID: Self.encoderModelID, modelVersion: "v1",
@@ -152,7 +155,7 @@ struct ExpungeEncoderLaneTests {
         let ids = try await seedTwoDrawersWithSpanRows(kit: kit, handle: handle, vectorStore: vectorStore)
 
         let outcome = try await kit.expunge(handle, ExpungeFrame(
-            rowID: ids.erase, reason: "encoder lane test", confirmation: true))
+            rowID: ids.erase, reason: "encoder lane test", confirmation: true), now: Self.now)
         #expect(outcome.refusedSiblingIDs.isEmpty)
 
         #expect(try await spanCount(vectorStore, ids.erase) == 0,
@@ -180,7 +183,7 @@ struct ExpungeEncoderLaneTests {
         let ids = try await seedTwoDrawersWithSpanRows(kit: kit, handle: handle, vectorStore: vectorStore)
 
         _ = try await kit.expunge(handle, ExpungeFrame(
-            rowID: ids.erase, reason: "encoder lane test", confirmation: true))
+            rowID: ids.erase, reason: "encoder lane test", confirmation: true), now: Self.now)
 
         #expect(try await spanCount(vectorStore, ids.erase) == 0,
                 "expunge must delete the span rows under the registered encoder's model id")

@@ -1,7 +1,10 @@
+// Kept over 150 lines: every method but the one-line selectAction writes the model's `private(set)`
+// state or calls its private port, and an extension in another file can reach neither.
+
 import Foundation
 import Observation
 
-// MARK: - ReviewCenterModel  (APP-04 — Complete Review Center)
+// MARK: - ReviewCenterModel  (Complete Review Center)
 //
 // Observable presentation model for the Review Center feature.
 // Backed by an injected ReviewCenterPort conformer (no singleton, no global
@@ -63,7 +66,7 @@ public final class ReviewCenterModel {
     /// is completed (or until a reconnect finds a previously completed session).
     public private(set) var completionReceipt: ReviewCompletionReceipt?
 
-    /// FIX 2: Daemon-supplied reason when the most recent `completeSession()` call
+    /// Daemon-supplied reason when the most recent `completeSession()` call
     /// failed. Distinct from `sessionBlockReason` (which covers session-load failures)
     /// so the view can show completion failures inside sessionContent while the
     /// session is still non-nil.
@@ -76,7 +79,7 @@ public final class ReviewCenterModel {
 
     // MARK: - Port
 
-    /// Injected port. Production: INTEGRATION-02 adapter.
+    /// Injected port. Production: DaemonReviewCenterPort.
     /// Tests: FakeReviewPort (defined in CommunityBoundaryTests/Review/).
     private let port: any ReviewCenterPort
 
@@ -175,7 +178,7 @@ public final class ReviewCenterModel {
         // Clear the pending action only on definitive success outcomes —
         // never on conflict, stale, refused, or failed (user may retry).
         switch outcome {
-        case .applied, .alreadyApplied:
+        case .applied, .alreadyApplied, .partiallyApplied:
             pendingAction = nil
         case .conflict, .staleSession, .refused, .failed:
             // Keep pendingAction so the user can correct and resubmit.
@@ -206,10 +209,14 @@ public final class ReviewCenterModel {
         guard let session = activeSession else { return }
         let outcome = await port.resolveGroup(groupID, choiceID: choiceID, in: session.id)
         lastActionOutcome = outcome
-        // Clear pending group only on definitive success.
-        if case .applied = outcome {
+        // Clear pending group only when the daemon resolved it: applied, or
+        // applied in part (some records kept that the estate would not erase).
+        switch outcome {
+        case .applied, .partiallyApplied:
             pendingGroupID = nil
             pendingChoiceID = nil
+        case .alreadyApplied, .conflict, .staleSession, .refused, .failed:
+            break
         }
     }
 
@@ -221,7 +228,7 @@ public final class ReviewCenterModel {
     /// `lastCompletionFailureReason` is cleared.
     /// On failure, `lastCompletionFailureReason` is set to the daemon's explanation
     /// so the view can surface it inside sessionContent while `activeSession` remains
-    /// non-nil. `sessionBlockReason` is also set for backwards compatibility.
+    /// non-nil. `sessionBlockReason` is also set to the same reason.
     ///
     /// The model never synthesises a receipt; it only displays what the daemon supplies.
     public func completeSession() async {
@@ -229,11 +236,10 @@ public final class ReviewCenterModel {
         switch await port.completeSession(session.id) {
         case .completed(let receipt):
             completionReceipt = receipt
-            // FIX 2: clear any prior completion failure now that success arrived.
             lastCompletionFailureReason = nil
         case .failed(let reason):
             // Fail-closed: no receipt is shown without daemon confirmation.
-            // FIX 2: store failure in the dedicated field so the view can reach it
+            // Store failure in the dedicated field so the view can reach it
             // inside sessionContent (activeSession is still non-nil at this point,
             // so the outer if/else chain's sessionBlockReason branch is unreachable).
             lastCompletionFailureReason = reason

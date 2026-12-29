@@ -14,26 +14,22 @@
 //      highest HLC per column so that no column update is silently
 //      discarded when a hot row is written faster than the push cycle.
 //
-// WHY `entries` key (not a flat dictionary at the top level):
-// Matches the SyncValueMap convention. Both Swift JSONEncoder and
-// Rust serde_json encode struct fields by name, so the outer struct
-// ensures the JSON shape is {entries: {...}} in both legs — a flat
-// dictionary would encode identically today but using a named wrapper
-// makes the wire format explicit and extensible (future: version field).
+// WHY an `entries` key (not a flat dictionary at the top level):
+// The named wrapper makes the JSON shape {"entries": {...}} explicit and leaves
+// room for a future version field. A flat dictionary would encode the same
+// bytes today, but the wire shape would then be implicit.
 //
 // WHY array/blob columns are atomic:
 // fieldLevelLWW applies "column iff incoming HLC >= local HLC" per
 // column. For scalar (text, int, float, uuid, timestamp) columns this
-// is straightforward field-level granularity. For array and blob
-// columns the entire value is treated as a single atomic unit — the
-// whole column wins or loses as one, because there is no sub-field
-// addressing protocol. This is correct: array/blob columns are
-// already stored as opaque blobs in PersistenceKit rows.
+// is field-level granularity. Array and blob columns are one atomic
+// unit: the whole column wins or loses, because there is no sub-field
+// addressing protocol. They are already stored as opaque blobs in
+// PersistenceKit rows.
 //
 // WHY PackedHLC (not a bare Int64):
-// PackedHLC is the existing stable Codable wire type for HLC values.
-// Using it here ensures the JSON encoding is identical to HLC fields
-// elsewhere on the wire (cross-port parity, C-8).
+// PackedHLC is the Codable wire type for HLC values. Using it keeps the JSON
+// encoding identical to the other HLC fields on the wire (C-8).
 
 import Foundation
 import SubstrateTypes
@@ -43,9 +39,9 @@ import SubstrateTypes
 /// Compact column→HLC map for the `fieldLevelLWW` conflict policy.
 ///
 /// Each entry maps a column name to the packed HLC at which that column
-/// was last written. A nil entry means the receiver has not yet seen
-/// any write for that column under fieldLevelLWW (treat as "negative
-/// infinity" — any incoming HLC wins).
+/// was last written. A missing entry means the receiver has not seen any
+/// write for that column under fieldLevelLWW. Treat it as "negative
+/// infinity": any incoming HLC wins.
 ///
 /// `Codable` with an `entries` key so the JSON wire shape is:
 /// ```json
@@ -78,9 +74,9 @@ public struct ColumnHLCMap: Sendable, Codable, Equatable {
     /// silently discarded.
     ///
     /// Commutativity: `a.merge(with: b)` and `b.merge(with: a)` produce
-    /// the same result because we pick the maximum HLC per column using
-    /// lexicographic comparison (PackedHLC implements Comparable via
-    /// physicalTime > logicalCount > nodeID).
+    /// the same result because the maximum HLC per column is picked with
+    /// the lexicographic PackedHLC ordering (physicalTime, then logicalCount,
+    /// then nodeID).
     ///
     /// - Parameter other: The other map to merge with.
     /// - Returns: A new map containing all columns from both maps, with
@@ -89,8 +85,7 @@ public struct ColumnHLCMap: Sendable, Codable, Equatable {
         var result = entries
         for (column, otherHLC) in other.entries {
             if let existing = result[column] {
-                // Keep the higher HLC. PackedHLC.Comparable uses
-                // (physicalTime, logicalCount, nodeID) lexicographic order.
+                // Keep the higher HLC (PackedHLC ordering, see PackedHLC+Comparable.swift).
                 if otherHLC > existing {
                     result[column] = otherHLC
                 }
@@ -105,12 +100,10 @@ public struct ColumnHLCMap: Sendable, Codable, Equatable {
 
     /// Return a new ColumnHLCMap stamping all given column keys with `hlc`.
     ///
-    /// Used by the outbox observer when capturing a local write:
-    /// because `TableChange` does not carry per-column identity (only the
-    /// full row snapshot is available), ALL value columns present in the
-    /// change are stamped with the capture HLC. This is correct but coarse
-    /// — a future refinement could stamp only the actually-changed columns
-    /// when `TableChange` gains `changedColumns` support in PersistenceKit.
+    /// Used when a local write is captured. The capture path passes only the
+    /// changed columns when `TableChange.changedColumns` is present, and every
+    /// projected column when it is absent. Each key in `keys` gets the same
+    /// capture HLC.
     ///
     /// - Parameters:
     ///   - keys: Column names to stamp.
@@ -127,22 +120,4 @@ public struct ColumnHLCMap: Sendable, Codable, Equatable {
     // MARK: - Convenience
 
     public var isEmpty: Bool { entries.isEmpty }
-}
-
-// MARK: - PackedHLC Comparable
-
-/// Lexicographic ordering for PackedHLC: physicalTime first, then
-/// logicalCount, then nodeID. Used by ColumnHLCMap.merge to pick the
-/// highest HLC per column.
-///
-/// Cross-port parity: Rust's `PartialOrd` on `PackedHLC` (derives via
-/// struct field order: physical_time, logical_count, node_id) produces
-/// the same ordering because the struct fields are declared in the same
-/// order in both legs.
-extension PackedHLC: Comparable {
-    public static func < (lhs: PackedHLC, rhs: PackedHLC) -> Bool {
-        if lhs.physicalTime != rhs.physicalTime { return lhs.physicalTime < rhs.physicalTime }
-        if lhs.logicalCount != rhs.logicalCount { return lhs.logicalCount < rhs.logicalCount }
-        return lhs.nodeID < rhs.nodeID
-    }
 }

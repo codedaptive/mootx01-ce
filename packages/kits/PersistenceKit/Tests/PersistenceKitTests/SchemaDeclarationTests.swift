@@ -60,6 +60,13 @@ struct SchemaDeclarationTests {
         #expect(idx.columns == ["adjective"])
     }
 
+    @Test func indexCollationDefaultsToNil() {
+        let defaultIndex = IndexDeclaration(name: "idx", table: "items", columns: ["label"])
+        let collatedIndex = IndexDeclaration(name: "idx", table: "items", columns: ["label"], collation: .byteOrder)
+        #expect(defaultIndex.collation == nil)
+        #expect(collatedIndex.collation == .byteOrder)
+    }
+
     @Test func schemaDeclarationDefaultsEmptyIndicesAndMigrations() {
         let schema = SchemaDeclaration(
             kitID: "K",
@@ -93,5 +100,24 @@ struct SchemaDeclarationTests {
         let id = UUID()
         let cfg = EstateConfiguration(estateID: id, backend: .inMemory)
         #expect(cfg.estateID == id)
+    }
+
+    // MARK: - Ladder end (PERSISTENCEKIT_SPEC I-7)
+
+    /// A ladder that stops below its declared version would be stamped past
+    /// operations that never ran; one that overshoots names a version the
+    /// declaration does not hold. Only a ladder whose highest `toVersion` is
+    /// the declared version passes; an empty ladder passes.
+    /// `ladder_hole_tests::a_ladder_ends_at_its_declared_version`.
+    @Test func aLadderEndsAtItsDeclaredVersion() {
+        func kit(_ version: Int, _ hops: [(Int, Int)]) -> SchemaDeclaration {
+            SchemaDeclaration(kitID: "LadderEndKit", version: version, tables: [],
+                              migrations: hops.map { Migration(fromVersion: $0.0, toVersion: $0.1, operations: []) })
+        }
+        #expect(kit(4, []).ladderEndsAtDeclaredVersion, "no ladder")
+        #expect(kit(4, [(1, 2), (2, 4)]).ladderEndsAtDeclaredVersion, "a jump that lands on the version")
+        #expect(kit(4, [(2, 4), (1, 2)]).ladderEndsAtDeclaredVersion, "hop order does not matter")
+        #expect(!kit(4, [(1, 2), (2, 3)]).ladderEndsAtDeclaredVersion, "stops below")
+        #expect(!kit(4, [(1, 2), (2, 5)]).ladderEndsAtDeclaredVersion, "overshoots")
     }
 }

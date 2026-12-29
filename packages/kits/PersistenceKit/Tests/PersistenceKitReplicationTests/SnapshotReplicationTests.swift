@@ -1,7 +1,6 @@
 // SnapshotReplicationTests.swift
 //
 // Snapshot replication atomicity conformance test.
-// Part 6 of mission NT-P3.
 //
 // Verifies that snapshot registry + attestations replicate atomically:
 // no partial snapshot where the registry row is present but
@@ -14,6 +13,7 @@ import PersistenceKit
 import PersistenceKitInMemory
 import PersistenceKitSQLite
 @testable import PersistenceKitReplication
+import PersistenceKitTestSupport
 
 // MARK: - Schema
 
@@ -37,40 +37,19 @@ private func makeInMemory() async throws -> InMemoryStorage {
     return storage
 }
 
-private func makeSQLite() async throws -> (SQLiteStorage, URL) {
-    let dir = FileManager.default.temporaryDirectory
-    let url = dir.appendingPathComponent("snap-repl-\(UUID().uuidString).sqlite")
+private func makeSQLite() async throws -> SQLiteStorage {
+    let url = PersistenceScratchDirectory.url("snap-repl.sqlite")
     let storage = try SQLiteStorage(configuration: EstateConfiguration(
         estateID: UUID(),
         backend: .sqlite(url: url)
     ))
     try await storage.open(schema: snapshotReplicationSchema)
-    return (storage, url)
-}
-
-private func removeSQLite(at url: URL) {
-    try? FileManager.default.removeItem(at: url)
-    try? FileManager.default.removeItem(at: URL(fileURLWithPath: url.path + "-wal"))
-    try? FileManager.default.removeItem(at: URL(fileURLWithPath: url.path + "-shm"))
+    return storage
 }
 
 // MARK: - Tests
 
-/// Poll `condition` up to ~5 s (50 × 100 ms) rather than waiting one fixed
-/// interval for the observer AsyncStream to drain into the dirty-set.
-/// `observe()` registers synchronously, but delivery runs on a detached task,
-/// and under the parallel full-lane's load that task can land past any single
-/// fixed sleep — the flake class fixed in 9629d17a (ObserverSink) and 14d4dc4a
-/// (PK-TEST-01). Returns as soon as the condition holds; the trailing
-/// assertion then confirms it (and reports the real value if it never did).
-private func pollObserver(_ condition: () async -> Bool) async throws {
-    for _ in 0..<50 where !(await condition()) {
-        try await Task.sleep(nanoseconds: 100_000_000) // 100 ms
-    }
-}
-
-
-@Suite("SnapshotReplicationTests")
+@Suite("SnapshotReplicationTests", .persistenceScratchDirectory)
 struct SnapshotReplicationTests {
 
     /// Helper: create a snapshot with attestations on source, replicate to
@@ -87,9 +66,6 @@ struct SnapshotReplicationTests {
             source: source,
             schema: snapshotReplicationSchema
         )
-
-        // Small delay to let observer subscriptions activate.
-        try await Task.sleep(nanoseconds: 50_000_000)
 
         // Create snapshot with two attestations on source.
         let snap = try await SnapshotRegistryOps.createSnapshot(
@@ -115,8 +91,8 @@ struct SnapshotReplicationTests {
             ]
         )
 
-        // Small delay for observer to accumulate dirty set.
-        try await pollObserver { await session.dirtySet.count() >= 3 }
+        // One registry row and two attestations emit three row changes.
+        #expect(await session.waitForConsumedChanges(rows: 3), "the snapshot changes must be consumed")
 
         // Replicate.
         let cursor = ReplicationCursor(hlcWatermark: nil, rowsWritten: 0, auditEventsWritten: 0)
@@ -160,19 +136,14 @@ struct SnapshotReplicationTests {
     }
 
     @Test func sqliteToSQLite() async throws {
-        let (source, srcUrl) = try await makeSQLite()
-        let (destination, dstUrl) = try await makeSQLite()
-        defer {
-            removeSQLite(at: srcUrl)
-            removeSQLite(at: dstUrl)
-        }
+        let source = try await makeSQLite()
+        let destination = try await makeSQLite()
         try await verifyAtomicReplication(source: source, destination: destination)
     }
 
     @Test func inMemoryToSQLite() async throws {
         let source = try await makeInMemory()
-        let (destination, dstUrl) = try await makeSQLite()
-        defer { removeSQLite(at: dstUrl) }
+        let destination = try await makeSQLite()
         try await verifyAtomicReplication(source: source, destination: destination)
     }
 }

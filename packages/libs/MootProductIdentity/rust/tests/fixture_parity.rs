@@ -1,17 +1,19 @@
-// fixture_parity.rs — every constant equals its leaf in the shared fixture.
+// codechi:test zut
+// fixture_parity.rs — fixture parity and the Keychain literal pin.
 //
-// `Fixtures/product_identity.json` is the one pin both ports read. The Swift
-// library's tests cover the fixture leaf by leaf; this test does the same for
-// the Rust constants listed in `constants()`, in both directions: a fixture
-// leaf with no listed constant fails, and a listed constant with no leaf
-// fails. The list is hand-maintained, so a constant added to lib.rs must be
-// added here too; `every_pub_const_is_listed` reads lib.rs and refuses one
-// that is not.
+// `Fixtures/product_identity.json` is the shared fixture both ports read. The
+// hand-maintained list of constants is `listed()` in `fixture_parity_table.rs`.
+// `tests/integration/fixture_parity_list.rs` checks the list's completeness
+// against the crate's declared `pub const`s, in both directions.
 
 use moot_product_identity::*;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+use crate::fixture_parity_table::listed;
+
+/// The shared fixture at `Fixtures/product_identity.json` in the package root,
+/// one directory above this crate.
 fn fixture() -> Value {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../Fixtures/product_identity.json");
     let text = std::fs::read_to_string(path).expect("shared fixture beside the Swift library");
@@ -34,80 +36,6 @@ fn leaves(value: &Value, prefix: &str, out: &mut BTreeMap<String, String>) {
     }
 }
 
-/// One listed constant: the fixture path, the Rust path as written (so the
-/// name guard can key on the constant's NAME, not its value), and the value.
-struct Listed {
-    rust_path: &'static str,
-    value: &'static str,
-}
-
-macro_rules! c {
-    ($path:expr, $konst:path) => {
-        ($path, Listed { rust_path: stringify!($konst), value: $konst })
-    };
-}
-
-fn listed() -> BTreeMap<&'static str, Listed> {
-    use apple::bundle_identifiers as b;
-    BTreeMap::from([
-        c!("productRoot", PRODUCT_ROOT),
-        c!("vendorRoot", VENDOR_ROOT),
-        c!("storage.applicationSupportFolder", storage::APPLICATION_SUPPORT_FOLDER),
-        c!("storage.unixDataFolder", storage::UNIX_DATA_FOLDER),
-        c!("storage.latticeFolder", storage::LATTICE_FOLDER),
-        c!("storage.catalogFile", storage::CATALOG_FILE),
-        c!("storage.databasesFolder", storage::DATABASES_FOLDER),
-        c!("storage.defaultEstateName", storage::DEFAULT_ESTATE_NAME),
-        c!("storage.estateDatabaseFile", storage::ESTATE_DATABASE_FILE),
-        c!("storage.communityDaemonFolder", storage::COMMUNITY_DAEMON_FOLDER),
-        c!("logging.subsystem", logging::SUBSYSTEM),
-        c!("services.daemonLabel", services::DAEMON_LABEL),
-        c!("services.managerLabel", services::MANAGER_LABEL),
-        c!("services.contractHostOwner", services::CONTRACT_HOST_OWNER),
-        c!("services.daemonProviderLaunchAgentLabel", services::DAEMON_PROVIDER_LAUNCH_AGENT_LABEL),
-        c!("services.bonjourServiceType", services::BONJOUR_SERVICE_TYPE),
-        c!("services.federationBonjourServiceType", services::FEDERATION_BONJOUR_SERVICE_TYPE),
-        c!("services.urlScheme", services::URL_SCHEME),
-        c!("keychain.estateKeyService", keychain::ESTATE_KEY_SERVICE),
-        c!("keychain.sharedAccessGroup", keychain::SHARED_ACCESS_GROUP),
-        c!("keychain.estateIdentityService", keychain::ESTATE_IDENTITY_SERVICE),
-        c!("keychain.lanCredentialService", keychain::LAN_CREDENTIAL_SERVICE),
-        c!("keychain.daemonAuthService", keychain::DAEMON_AUTH_SERVICE),
-        c!("keychain.daemonProofService", keychain::DAEMON_PROOF_SERVICE),
-        c!("keychain.crossInstallCustodyProofService", keychain::CROSS_INSTALL_CUSTODY_PROOF_SERVICE),
-        c!("keychain.secretSyncSigningHandleService", keychain::SECRET_SYNC_SIGNING_HANDLE_SERVICE),
-        c!("keychain.secretSyncAgreementHandleService", keychain::SECRET_SYNC_AGREEMENT_HANDLE_SERVICE),
-        c!("keychain.secretSyncProtectedHeadService", keychain::SECRET_SYNC_PROTECTED_HEAD_SERVICE),
-        c!("keychain.syncTierServicePrefix", keychain::SYNC_TIER_SERVICE_PREFIX),
-        c!("keychain.syncTierAccessGroup", keychain::SYNC_TIER_ACCESS_GROUP),
-        c!("keychain.estateSurgeryCloneRecipientService", keychain::ESTATE_SURGERY_CLONE_RECIPIENT_SERVICE),
-        c!("apple.appGroup", apple::APP_GROUP),
-        c!("apple.spotlightDomain", apple::SPOTLIGHT_DOMAIN),
-        c!("apple.miningRefreshTaskIdentifier", apple::MINING_REFRESH_TASK_IDENTIFIER),
-        c!("apple.shareErrorDomain", apple::SHARE_ERROR_DOMAIN),
-        c!("apple.bundleIdentifiers.macOSApp", b::MACOS_APP),
-        c!("apple.bundleIdentifiers.iOSApp", b::IOS_APP),
-        c!("apple.bundleIdentifiers.communityMacOSApp", b::COMMUNITY_MACOS_APP),
-        c!("apple.bundleIdentifiers.daemonProvider", b::DAEMON_PROVIDER),
-        c!("apple.bundleIdentifiers.daemonHelper", b::DAEMON_HELPER),
-        c!("apple.bundleIdentifiers.daemonProofHost", b::DAEMON_PROOF_HOST),
-        c!("apple.bundleIdentifiers.custodyProofSandboxHelper", b::CUSTODY_PROOF_SANDBOX_HELPER),
-        c!("apple.bundleIdentifiers.custodyProofDeveloperIDDaemon", b::CUSTODY_PROOF_DEVELOPER_ID_DAEMON),
-        c!("preferences.residency", preferences::RESIDENCY),
-        c!("preferences.gatewayHasCompletedOnboarding", preferences::GATEWAY_HAS_COMPLETED_ONBOARDING),
-        c!("preferences.gatewayIsAdvancedMode", preferences::GATEWAY_IS_ADVANCED_MODE),
-        c!("preferences.gatewayShowQuickCapture", preferences::GATEWAY_SHOW_QUICK_CAPTURE),
-        c!("preferences.portableOnPowerOnly", preferences::PORTABLE_ON_POWER_ONLY),
-        c!("preferences.portableServiceName", preferences::PORTABLE_SERVICE_NAME),
-        c!("queues.ariaHTTPAccept", queues::ARIA_HTTP_ACCEPT),
-        c!("queues.ariaHTTPRawRead", queues::ARIA_HTTP_RAW_READ),
-        c!("queues.managerControlChannelAccept", queues::MANAGER_CONTROL_CHANNEL_ACCEPT),
-        c!("queues.managerHTTPReadAPIAccept", queues::MANAGER_HTTP_READ_API_ACCEPT),
-        c!("queues.lanDiscovery", queues::LAN_DISCOVERY),
-        c!("queues.lanBrowser", queues::LAN_BROWSER),
-    ])
-}
-
 /// Fixture path -> value, the view the leaf-by-leaf comparison uses.
 fn constants() -> BTreeMap<&'static str, &'static str> {
     listed().into_iter().map(|(path, entry)| (path, entry.value)).collect()
@@ -128,51 +56,125 @@ fn every_constant_matches_its_fixture_leaf_and_every_leaf_is_mirrored() {
     assert_eq!(expected.len(), actual.len());
 }
 
-/// The guard above is only as complete as `listed()`. This reads lib.rs and
-/// refuses any `pub const NAME` whose NAME is not the last segment of a listed
-/// constant's Rust path, so a constant added to the crate cannot escape the
-/// fixture pin (`storage::UNIX_DATA_FOLDER` once did). Keyed on the name, not
-/// the value: `services::URL_SCHEME` and `storage::UNIX_DATA_FOLDER` both
-/// carry "mootx01", so a value-keyed guard would let an unlisted constant
-/// with a duplicate value through. The Swift twin
-/// (`everySourceConstantIsAFixtureLeaf`) reads the Swift source the same way.
-#[test]
-fn every_pub_const_is_listed() {
-    let source = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/lib.rs")).expect("lib.rs");
-    let listed_names: std::collections::BTreeSet<&str> = listed()
-        .values()
-        .map(|entry| entry.rust_path.rsplit("::").next().unwrap())
-        .collect();
-    let mut seen = 0;
-    for line in source.lines() {
-        let Some(rest) = line.trim_start().strip_prefix("pub const ") else { continue };
-        let name: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
-        assert!(listed_names.contains(name.as_str()),
-                "lib.rs `pub const {name}` is not listed in fixture_parity.rs, so the fixture does not pin it");
-        seen += 1;
+/// Where the product repository publishes release assets.
+const RELEASES_PREFIX: &str = "https://github.com/codedaptive/mootx01-ce/releases/download/";
+
+/// Returns the I-2 rule names broken by a dotted fixture path and value, in twin order.
+fn normalisation_violations(path: &str, value: &str) -> Vec<&'static str> {
+    let mut violations = Vec::new();
+    let rooted = |candidate: &str| {
+        [PRODUCT_ROOT, VENDOR_ROOT]
+            .into_iter()
+            .any(|root| candidate == root || candidate.starts_with(&format!("{root}.")))
+    };
+    let word = PRODUCT_ROOT.rsplit('.').next().expect("product root last label");
+
+    if !path.starts_with("preferences.") && value != value.to_lowercase() {
+        violations.push("lowercase");
     }
-    assert_eq!(seen, listed_names.len(), "every listed name is a `pub const` in lib.rs and vice versa");
+    match path {
+        path if path.starts_with("settings.") => {
+            if !value.starts_with(RELEASES_PREFIX) {
+                violations.push("releaseURL");
+            }
+        }
+        "storage.applicationSupportFolder" | "storage.latticeFolder" => {
+            if !rooted(value) {
+                violations.push("rootNamedFolder");
+            }
+        }
+        path if path.starts_with("storage.") => {
+            if value.contains('/') {
+                violations.push("storageName");
+            }
+        }
+        "services.bonjourServiceType" | "services.federationBonjourServiceType" => {
+            let is_service_type = value == format!("_{word}._tcp")
+                || value
+                    .strip_prefix(&format!("_{word}-"))
+                    .and_then(|suffix| suffix.strip_suffix("._tcp"))
+                    .is_some_and(|suffix| {
+                        !suffix.is_empty()
+                            && suffix.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+                    });
+            if !is_service_type {
+                violations.push("bonjourType");
+            }
+        }
+        "services.urlScheme" => {
+            if value != word {
+                violations.push("urlScheme");
+            }
+        }
+        _ => {
+            if !rooted(value.strip_prefix("group.").unwrap_or(value)) {
+                violations.push("rootContinuation");
+            }
+        }
+    }
+    violations
 }
 
 #[test]
-fn every_identifier_hangs_off_one_of_the_two_roots() {
-    // Identifiers (labels, services, groups, keys) all start with a root;
-    // on-disk names, the URL scheme and the Bonjour types are plain words.
-    for (path, value) in constants() {
-        if path.starts_with("storage.") || path == "services.urlScheme" || path.ends_with("ServiceType") {
+fn every_value_is_normalised_under_a_root() {
+    let violations: Vec<_> = constants()
+        .into_iter()
+        .filter_map(|(path, value)| {
+            let rules = normalisation_violations(path, value);
+            (!rules.is_empty()).then(|| format!("{path} = {value}: {}", rules.join(", ")))
+        })
+        .collect();
+    assert!(violations.is_empty(), "normalisation violations:\n{}", violations.join("\n"));
+}
+
+#[test]
+fn normalisation_rule_rejects_each_broken_form() {
+    let cases: &[(&str, &str, &[&str])] = &[
+        ("queues.lanDiscovery", "com.mootx01.LanDiscovery", &["lowercase"]),
+        ("services.daemonLabel", "com.mootx01x.daemon", &["rootContinuation"]),
+        ("storage.latticeFolder", "mootx01-lattice", &["rootNamedFolder"]),
+        ("services.bonjourServiceType", "mootx01", &["bonjourType"]),
+        ("services.urlScheme", "_mootx01._tcp", &["urlScheme"]),
+        ("storage.catalogFile", "a/b", &["storageName"]),
+        ("settings.defaultModelsReleaseCatalogURL", "https://example.com/catalog.json", &["releaseURL"]),
+        ("preferences.gatewayIsAdvancedMode", "com.mootx01.gateway.isAdvancedMode", &[]),
+        ("apple.appGroup", "group.com.codedaptive.mootx01", &[]),
+        ("services.federationBonjourServiceType", "_mootx01-fed._tcp", &[]),
+        ("services.urlScheme", "mootx01", &[]),
+    ];
+    for &(path, value, expected) in cases {
+        assert_eq!(normalisation_violations(path, value).as_slice(), expected, "{path} = {value}");
+    }
+}
+
+#[test]
+fn every_reverse_domain_fixture_value_is_hyphen_free() {
+    let fixture = fixture();
+    let product_root = fixture["productRoot"].as_str().expect("product root");
+    let vendor_root = fixture["vendorRoot"].as_str().expect("vendor root");
+    let rooted = |value: &str, root: &str| value == root || value.starts_with(&format!("{root}."));
+    let mut values = BTreeMap::new();
+    leaves(&fixture, "", &mut values);
+    let mut violations = Vec::new();
+    for (path, value) in values {
+        // Only stored vendor Keychain identifiers retain their historical spelling.
+        if path.starts_with("keychain.") && rooted(&value, vendor_root) {
             continue;
         }
-        let bare = value.strip_prefix("group.").unwrap_or(value);
-        assert!(
-            bare.starts_with(PRODUCT_ROOT) || bare.starts_with(VENDOR_ROOT),
-            "{path} = {value} hangs off neither root"
-        );
+        let bare = value.strip_prefix("group.").unwrap_or(&value);
+        if (rooted(bare, product_root) || rooted(bare, vendor_root)) && value.contains('-') {
+            violations.push(path);
+        }
     }
+    violations.sort();
+    assert!(violations.is_empty(), "hyphenated reverse-domain fixture paths: {violations:#?}");
 }
 
 #[test]
 fn logging_category_is_module_or_module_dot_topic() {
     assert_eq!(logging::category("GeniusLocusKit", None), "GeniusLocusKit");
+    assert_eq!(logging::category("LocusKit", None), "LocusKit");
+    assert_eq!(logging::category("LocusKit", Some("")), "LocusKit");
     assert_eq!(logging::category("ConvergenceKit", Some("Sync")), "ConvergenceKit.Sync");
     assert_eq!(keychain::sync_tier_service("2"), "com.codedaptive.mootx01.sync-tier.2");
 }
@@ -199,4 +201,13 @@ fn configuration_directory_follows_the_platform_rule() {
     }
     assert_eq!(storage::configuration_directory().file_name().unwrap().to_str().unwrap(),
                if cfg!(windows) { "com.mootx01.ce" } else { "mootx01" });
+}
+
+/// SPEC I-5 holds these vendor-root Keychain values stable because existing items
+/// are keyed by them. Fixture parity alone would pass if both values and fixture
+/// changed together, so pin the literals themselves.
+#[test]
+fn keychain_strings_are_pinned_to_their_literals() {
+    assert_eq!(keychain::ESTATE_KEY_SERVICE, "com.codedaptive.mootx01");
+    assert_eq!(keychain::SHARED_ACCESS_GROUP, "com.codedaptive.mootx01.shared");
 }

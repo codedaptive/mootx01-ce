@@ -39,123 +39,6 @@
 import Foundation
 import SubstrateTypes
 
-// MARK: - Anchor type (mirrors Verbs.swift; redeclared for
-// standalone readability)
-
-public struct LatticeAnchorStr: Hashable, Sendable {
-    /// UDC code as a string of digits and dots, e.g., "004.42".
-    public let udc: String
-    /// Wikidata Q-ID as a positive integer, or 0 for null.
-    public let qid: UInt64
-
-    public init(udc: String, qid: UInt64 = 0) {
-        self.udc = udc
-        self.qid = qid
-    }
-}
-
-// MARK: - UDC tree distance
-
-public enum UDCTreeDistance {
-
-    /// Returns the longest common prefix length (in characters).
-    @inlinable
-    public static func longestCommonPrefixLength(_ a: String, _ b: String) -> Int {
-        let aChars = Array(a)
-        let bChars = Array(b)
-        let n = min(aChars.count, bChars.count)
-        var i = 0
-        while i < n && aChars[i] == bChars[i] { i += 1 }
-        return i
-    }
-
-    /// UDC tree distance per glref oracle (cookbook § 8.3).
-    ///
-    /// Formula: raw = (lenA - lcp) + (lenB - lcp), divisor = max(lenA, lenB).
-    /// Guard: both-empty strings are equal (caught by the identity check);
-    /// when maxLen = 0, return 0.0.
-    ///
-    /// The raw metric's codomain is [0, 2] (e.g. two non-empty strings with
-    /// no common prefix and equal length yield raw = 2 * len / len = 2.0).
-    /// CompositeDistance requires a normalized [0, 1] component and asserts
-    /// this invariant via precondition. Clamp before returning to satisfy
-    /// that invariant at the source.
-    public static func distance(_ a: String, _ b: String) -> Double {
-        if a == b { return 0.0 }
-        let lenA = a.count
-        let lenB = b.count
-        let maxLen = max(lenA, lenB)
-        // Guard: both-empty are equal and caught above; a non-empty vs
-        // empty pair yields maxLen > 0. Explicit guard to match glref.
-        if maxLen == 0 { return 0.0 }
-        let lcp = longestCommonPrefixLength(a, b)
-        let raw = Double((lenA - lcp) + (lenB - lcp))
-        // Clamp to [0, 1] — the raw metric's codomain is [0, 2] but
-        // CompositeDistance.distance(latticeDistance:...) requires [0, 1].
-        return min(1.0, max(0.0, raw / Double(maxLen)))
-    }
-}
-
-// MARK: - Wikidata graph distance
-
-/// Adjacency over the subclass-of / instance-of / part-of edge
-/// set. Production implementations consult Wikidata SPARQL or a
-/// local dump; the reference accepts a callback.
-public protocol WikidataAdjacencyProvider {
-    /// Returns the set of Q-IDs reachable from `qid` by exactly
-    /// one of the {subclass_of, instance_of, part_of} edges.
-    func neighbors(of qid: UInt64) -> Set<UInt64>
-}
-
-public enum WikidataGraphDistance {
-
-    public static let maxDepth: Int = 4
-    public static let normalizationScale: Double = 3.0
-
-    /// BFS over the adjacency provider up to `maxDepth`. Returns
-    /// the shortest path length, or nil if not reachable within
-    /// the depth budget.
-    public static func shortestPathLength(
-        from a: UInt64, to b: UInt64,
-        provider: WikidataAdjacencyProvider,
-        maxDepth: Int = maxDepth
-    ) -> Int? {
-        if a == b { return 0 }
-        var visited: Set<UInt64> = [a]
-        var frontier: Set<UInt64> = [a]
-        for depth in 1...maxDepth {
-            var next: Set<UInt64> = []
-            for node in frontier {
-                for neighbor in provider.neighbors(of: node) {
-                    if neighbor == b { return depth }
-                    if !visited.contains(neighbor) {
-                        visited.insert(neighbor)
-                        next.insert(neighbor)
-                    }
-                }
-            }
-            if next.isEmpty { return nil }
-            frontier = next
-        }
-        return nil
-    }
-
-    /// Normalized Wikidata graph distance, [0, 1].
-    public static func distance(
-        from a: UInt64, to b: UInt64,
-        provider: WikidataAdjacencyProvider,
-        maxDepth: Int = maxDepth
-    ) -> Double {
-        if a == 0 || b == 0 { return 1.0 }  // null Q-ID
-        if a == b { return 0.0 }
-        guard let pathLength = shortestPathLength(
-            from: a, to: b, provider: provider, maxDepth: maxDepth) else {
-            return 1.0
-        }
-        return 1.0 - exp(-Double(pathLength) / normalizationScale)
-    }
-}
-
 // MARK: - Combined lattice distance
 
 public enum LatticeDistance {
@@ -164,7 +47,7 @@ public enum LatticeDistance {
     public static let defaultAlphaQID: Double = 0.5
 
     /// Approximate distance over the integer-hashed `LatticeAnchor`
-    /// form used by Block 2a/2b code. Returns 0.0 for identical
+    /// form. Returns 0.0 for identical
     /// anchors and 1.0 otherwise. Production code uses the
     /// `LatticeAnchorStr` overload below for true tree distance;
     /// the hashed form loses prefix structure so binary equality

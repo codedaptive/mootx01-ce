@@ -1,0 +1,68 @@
+{
+  "schema_version": 2,
+  "template": "work_event",
+  "parent": "Work and Projects",
+  "shape": "fact",
+  "fields": [
+    "actor",
+    "action",
+    "object",
+    "when",
+    "where",
+    "outcome"
+  ],
+  "field_types": {
+    "actor": "string",
+    "action": "string",
+    "object": "string",
+    "when": "string",
+    "where": "string",
+    "outcome": "string"
+  },
+  "required_fields": [
+    "action"
+  ],
+  "variants": {},
+  "model_list_alias": "Actions people or agents took on the work",
+  "model_field_aliases": {
+    "actor": "Person, agent or team that acted",
+    "action": "What they did, as written",
+    "object": "The work item, file, branch or system acted on",
+    "when": "When, as written",
+    "where": "Where",
+    "outcome": "What resulted, as written"
+  },
+  "bit": 36,
+  "slot_map": {
+    "actor": [
+      "actor"
+    ],
+    "action": [
+      "action"
+    ],
+    "object": [
+      "item"
+    ],
+    "when": [
+      "date_as_written"
+    ],
+    "outcome": [
+      "outcome"
+    ]
+  },
+  "fixed": {},
+  "extras": [],
+  "projection": {
+    "subject": [
+      "actor",
+      "object",
+      "action"
+    ],
+    "predicates": [
+      {
+        "predicate": "other_fact",
+        "object": "action"
+      }
+    ]
+  }
+}

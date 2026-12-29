@@ -1,0 +1,100 @@
+{
+  "identity": "lens_successors",
+  "name": "moot_lens_successors",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Suggest probable successor memories by graph traversal.",
+  "intents": [
+    "Suggest probable successor memories by graph traversal."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "anchor_memory_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "wing": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "wing",
+      "anchor_memory_id"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "successors": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "eventTime": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "weight": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "id",
+                "weight"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "successors"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_lens_successors"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 27
+}

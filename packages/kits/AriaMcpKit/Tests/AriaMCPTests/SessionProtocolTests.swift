@@ -1,11 +1,8 @@
 // SessionProtocolTests.swift
 //
-// Tests for the MCP-INT-03 session orientation protocol:
-//   - estate_status always includes the static protocol block
-//   - estate_status teachme:true returns the full nine-tier orientation guide
-//   - moot_list_lenses returns the full cognition menu (27 tools)
-//   - moot_list_lenses teachme:true returns the teachme guide, not the menu
-//   - protocol block is identical across consecutive calls (static invariant)
+// Fixture parity checks for the session orientation texts:
+// `AriaV2HelpService.globalModifiersHelpText` and `ToolDispatcher.modesStatusSection`
+// must each be byte-identical to a Conformance fixture that both ports read.
 
 import Testing
 import Foundation
@@ -14,6 +11,8 @@ import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import AriaMCP
+import AriaMCPTestSupport
+import ServingLib
 
 /// `.serialized`: every test opens a live in-memory estate and issues
 /// real dispatch calls. Preserve sequential execution for isolation.
@@ -28,8 +27,10 @@ struct SessionProtocolTests {
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)
         )
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
+        let handle = try await kit.open(
+            storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: pinnedCaptureInstant)
         return ToolDispatcher(kit: kit, handle: handle)
     }
 
@@ -41,49 +42,6 @@ struct SessionProtocolTests {
     private func isErrorResult(_ result: JSONValue) -> Bool {
         result.objectValue?["isError"]?.boolValue ?? false
     }
-
-    // MARK: - Test 1: protocol block present in estate_status
-
-    /// `moot_estate_status` always appends the static protocol block.
-    /// The block must contain the literal "protocol:" section header and
-    /// reference `moot_file_memory` as one of the surface's entry tools.
-
-    // MARK: - Test 2: protocol block on empty estate
-
-    /// A zero-memory estate still returns the protocol block. The block is
-    /// unconditional — estate contents do not gate its appearance.
-
-    // MARK: - Test 3: teachme expands to full tier-based guide
-
-    /// `moot_estate_status teachme:true` returns the ten-tier orientation guide.
-    /// The guide must name every tier from Tier 1 through Tier 10, and its
-    /// stated total tool count must match ToolProjection.tools() (vault-on).
-
-    // MARK: - Test 3b: guide count matches live registry
-
-    /// The tool count in the estate-status teachme guide matches ToolProjection's
-    /// live vault-on count. This test enforces that the guide can never silently
-    /// drift from the real tool surface.
-
-    // MARK: - Test 4: list_lenses returns all 27 cognition tools
-
-    /// `moot_list_lenses` returns the full cognition menu with at least the
-    /// 27 Tier 6 tools: `moot_synthesize`, `moot_lens_keystones`, and
-    /// `moot_lens_concepts` must all appear in the response text.
-    /// 27 = 26 baseline + moot_lens_node_motion.
-
-    // MARK: - Test 5: list_lenses teachme returns guide not menu
-
-    /// `moot_list_lenses teachme:true` returns the static teachme guide for
-    /// `moot_list_lenses`, not the runtime cognition menu. The two are
-    /// distinguishable: the guide mentions "Common mistakes" or the tool name
-    /// at the top; the runtime menu mentions "27 cognition tools".
-
-    // MARK: - Test 6: protocol block is static
-
-    /// Two consecutive `moot_estate_status` calls must return identical protocol
-    /// text. The block is a static constant; it must not vary by call or by
-    /// estate state changes between calls.
 
     // MARK: - Byte-identity: globalModifiersHelpText (shared fixture with Rust)
 

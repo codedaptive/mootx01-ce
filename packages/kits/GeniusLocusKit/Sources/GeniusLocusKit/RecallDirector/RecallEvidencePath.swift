@@ -11,13 +11,14 @@ public enum RecallEvidencePath: String, Sendable, Codable, CaseIterable {
     /// Dense float-embedding cosine match (Lane D) — the TRUE float vector
     /// lane, distinct from the 256-bit SimHash-Hamming `vectorHamming` lane.
     case vectorDense
-    /// Matrix field-presence signal. The F-based correlation score for the query
-    /// candidate's bitmap fields against the estate's field-frequency table.
-    /// Populated by RecallDirector step 5.6 when scoring is `.matrixAware` and
-    /// a MatrixTier is registered. Contributes to the `fieldFit` buffer column.
+    /// Matrix field-fit signal: the correlation mass (C = F / liveRowCount per
+    /// cell) of the bitmap field values a candidate shares with the query
+    /// anchor. Populated by RecallDirector step 5.6 when scoring is
+    /// `.matrixAware` and a MatrixTier is registered. Contributes to the
+    /// `fieldFit` buffer column.
     case matrixFieldPresence
-    /// Matrix correlation signal (field-presence correlation, C = F / liveRowCount).
-    /// Used as the F-normalised field-fit score in the matrixAware weighted pipeline.
+    /// Matrix correlation signal (C = F / liveRowCount), the per-cell weight
+    /// the field-fit score sums in the matrixAware weighted pipeline.
     case matrixCorrelation
     /// Matrix co-occurrence count. The O[query, candidate] score summed over all
     /// (queryCoord, candidateCoord) pairs and normalised by liveRowCount.

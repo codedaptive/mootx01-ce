@@ -16,11 +16,11 @@ Synchronous (`Result<T, StorageError>`). The Swift side uses `async` because Swi
 - `EstateConfiguration`, `BackendConfiguration` (InMemory, Sqlite, Postgresql variants reserved)
 - `Storage`, `RowStore`, `BlobStore`, `VectorIndex`, `AuditLog`, `StorageObserver` traits
 - `StorageError` (11 variants)
-- `InMemoryStorage` backend — full conforming backend for tests and ephemeral estates
-- `SqliteStorage` backend — file-backed, full predicate compiler, BlobStore, VectorIndex (sqlite-vec), AuditLog, StorageObserver, StorageTransaction, StorageIntrospection
-- `PostgresStorage` backend — full predicate compiler, BlobStore, VectorIndex (pgvector-compatible), AuditLog, StorageObserver, StorageTransaction, StorageIntrospection; lazy-connect (no network I/O on `new()`)
+- `InMemoryStorage` backend: full conforming backend for tests and ephemeral estates
+- `SqliteStorage` backend: file-backed, full predicate compiler, BlobStore, VectorIndex (sqlite-vec), AuditLog, StorageObserver, StorageTransaction, StorageIntrospection
+- `PostgresStorage` backend: full predicate compiler, BlobStore, VectorIndex (pgvector-compatible), AuditLog, StorageObserver, StorageTransaction, StorageIntrospection; lazy-connect (no network I/O on `new()`)
 - `NoOpObserver` for backends without change notification
-- `CachingRowStore` — LRU row cache wrapper over any `RowStore`
+- `CachingRowStore`: LRU row cache wrapper over any `RowStore`
 - 17 InMemory integration tests covering insert / query / order / paginate / upsert / update / delete / bitmask predicates / blobs / vector kNN / audit log idempotence / audit ordering / observer fire / observer filter / schema version / LIKE patterns / predicate short-circuit
 - SQLite conformance suite (10 tests): full `run_all` fixture battery + 9 `StorageIntrospection` tests
 - PostgreSQL conformance suite: same fixture battery, gated on `PERSISTENCEKIT_PG_URL` environment variable

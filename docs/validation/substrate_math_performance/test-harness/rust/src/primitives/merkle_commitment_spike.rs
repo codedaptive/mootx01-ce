@@ -15,10 +15,16 @@
 // Rust: the bakeoff contract belongs to the bakeoff tooling, not to the
 // substrate.
 //
-// The byte contract is identical to production merkle_hash (leaf layout,
-// domain tags, interior sort, empty root) — the bakeoff is where that
-// contract was ratified — so the checked-in vectors/merkle_commitment.json
-// remain valid unchanged.
+// The leaf, interior, tombstone and empty-root bytes match production
+// merkle_hash (leaf layout, domain tags, interior sort, empty root); the
+// bakeoff is where that contract was ratified. The keyed commitment does
+// not match production keyed_commitment::commit: this spike prepends the
+// COMMITMENT tag to the whole LEAF-tagged payload (0x03 || 0x00 || drawer
+// || ...), where production puts COMMITMENT in place of the LEAF tag
+// (0x03 || drawer || ...), and this spike carries key_version as u32 where
+// production carries i64. The checked-in vectors/merkle_commitment.json is
+// pinned to this spike, so its keyed-commitment cases are not reproducible
+// through the production commit.
 //
 // Hashing uses the in-repo substrate_kernel::sha256; keyed commitments
 // reuse substrate_kernel::hkdf::hmac so there is only one HMAC-SHA256

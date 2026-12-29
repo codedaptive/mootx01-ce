@@ -1,127 +1,49 @@
 //! Closed-enum predicate algebra.
 //!
-//! Mirror of Swift's `StoragePredicate`. Three operator families:
+//! The `StoragePredicate` algebra. Three operator families:
 //! logical, comparison, bitmap. Backends compile to native
 //! query languages; the kit treats the predicate as opaque
 //! except for compilation.
 
-use crate::types::{Column, TypedValue};
+mod escape_like_literal;
+mod like;
+mod order_clause;
+mod order_direction;
+mod storage_predicate;
 
-#[derive(Debug, Clone)]
-pub enum StoragePredicate {
-    // Logical
-    And(Vec<StoragePredicate>),
-    Or(Vec<StoragePredicate>),
-    Not(Box<StoragePredicate>),
-    IsTrue,
-    IsFalse,
+pub use escape_like_literal::escape_like_literal;
+pub(crate) use like::{like_fold, like_matches, like_tokens, LikeToken};
+pub use order_clause::OrderClause;
+pub use order_direction::OrderDirection;
+pub use storage_predicate::StoragePredicate;
 
-    // Comparison
-    Eq(Column, TypedValue),
-    Neq(Column, TypedValue),
-    Lt(Column, TypedValue),
-    Lte(Column, TypedValue),
-    Gt(Column, TypedValue),
-    Gte(Column, TypedValue),
-    IsNull(Column),
-    IsNotNull(Column),
-    In(Column, Vec<TypedValue>),
-    Like(Column, String),
+#[cfg(test)]
+mod like_tests {
+    use super::*;
 
-    // Bitmap (Int64 / Bitmap columns only)
-    BitmaskAll {
-        column: Column,
-        mask: i64,
-    },
-    BitmaskAny {
-        column: Column,
-        mask: i64,
-    },
-    BitmaskNone {
-        column: Column,
-        mask: i64,
-    },
-    BitwiseEq {
-        column: Column,
-        expected: i64,
-        mask: i64,
-    },
-}
-
-impl StoragePredicate {
-    /// Combine predicates with AND, short-circuiting trivial
-    /// cases. Mirror of Swift's `StoragePredicate.all`.
-    pub fn all(predicates: Vec<StoragePredicate>) -> StoragePredicate {
-        let mut filtered: Vec<StoragePredicate> = predicates
-            .into_iter()
-            .filter(|p| !matches!(p, StoragePredicate::IsTrue))
-            .collect();
-        if filtered.is_empty() {
-            return StoragePredicate::IsTrue;
-        }
-        if filtered
-            .iter()
-            .any(|p| matches!(p, StoragePredicate::IsFalse))
-        {
-            return StoragePredicate::IsFalse;
-        }
-        if filtered.len() == 1 {
-            return filtered.remove(0);
-        }
-        StoragePredicate::And(filtered)
+    #[test]
+    fn escape_like_literal_escapes_both_wildcards_and_the_escape() {
+        assert_eq!(escape_like_literal("50%_off\\", '\\'), "50\\%\\_off\\\\");
+        assert_eq!(escape_like_literal("a!b", '!'), "a!!b");
+        assert_eq!(escape_like_literal("plain", '!'), "plain");
     }
 
-    /// Combine predicates with OR. Mirror of Swift's
-    /// `StoragePredicate.any`.
-    pub fn any(predicates: Vec<StoragePredicate>) -> StoragePredicate {
-        let mut filtered: Vec<StoragePredicate> = predicates
-            .into_iter()
-            .filter(|p| !matches!(p, StoragePredicate::IsFalse))
-            .collect();
-        if filtered.is_empty() {
-            return StoragePredicate::IsFalse;
-        }
-        if filtered
-            .iter()
-            .any(|p| matches!(p, StoragePredicate::IsTrue))
-        {
-            return StoragePredicate::IsTrue;
-        }
-        if filtered.len() == 1 {
-            return filtered.remove(0);
-        }
-        StoragePredicate::Or(filtered)
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OrderDirection {
-    Ascending,
-    Descending,
-}
-
-#[derive(Debug, Clone)]
-pub struct OrderClause {
-    pub column: Column,
-    pub direction: OrderDirection,
-}
-
-impl OrderClause {
-    pub fn new(column: Column, direction: OrderDirection) -> Self {
-        OrderClause { column, direction }
-    }
-
-    pub fn ascending(column: Column) -> Self {
-        OrderClause {
-            column,
-            direction: OrderDirection::Ascending,
-        }
-    }
-
-    pub fn descending(column: Column) -> Self {
-        OrderClause {
-            column,
-            direction: OrderDirection::Descending,
-        }
+    #[test]
+    fn like_matches_follows_the_sqlite_rule() {
+        assert!(like_matches("abc", "a_c", None));
+        assert!(!like_matches("ac", "a_c", None));
+        assert!(like_matches("a\nc", "a_c", None));
+        assert!(like_matches("aéc", "a_c", None));
+        assert!(like_matches("a\nbc", "a%c", None));
+        assert!(like_matches("ABC", "abc", None));
+        assert!(!like_matches("éa", "Éa", None));
+        assert!(like_matches("a%c", "a!%c", Some('!')));
+        assert!(!like_matches("abc", "a!%c", Some('!')));
+        assert!(!like_matches("abc!", "abc!", Some('!')));
+        assert!(like_matches("ac", "a_c", Some('_')));
+        assert!(like_matches("xaabaab", "%aab", None));
+        assert!(like_matches("", "%", None));
+        assert!(!like_matches("", "_", None));
+        assert!(!like_matches("abcd", "abc", None));
     }
 }

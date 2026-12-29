@@ -20,11 +20,8 @@ struct FederationStubTests {
 
     // MARK: - Push includes update and delete SyncRecords
 
-    /// Regression test: FederationSyncEngine.push() must emit SyncRecords for
-    /// insert, update, AND delete — not just insert. Before the SQLite observer
-    /// rowKey fix, update and delete changes were silently dropped by the
-    /// `guard let rowKey = change.rowKey else { continue }` guard. This test
-    /// confirms all three event types produce outbound SyncRecords.
+    /// push() must emit a SyncRecord for each of insert, update and delete, not only
+    /// insert. This test confirms all three event types produce outbound SyncRecords.
     @Test("push emits SyncRecords for insert, update, and delete")
     func pushEmitsSyncRecordsForAllEventTypes() async throws {
         let storageA = InMemoryStorage(configuration: EstateConfiguration(
@@ -70,9 +67,8 @@ struct FederationStubTests {
             table: "items",
             values: ["id": .uuid(rowID), "note": .text("first"), "flags": .bitmap(0)]
         )
-        try await Task.sleep(nanoseconds: 100_000_000)
-        let insertReceipt = try await engineA.push()
-        #expect(insertReceipt.pushed > 0, "insert should produce at least one SyncRecord")
+        let insertPushed = try await pushUntilNonzero(engineA)
+        #expect(insertPushed > 0, "insert should produce at least one SyncRecord")
         _ = try await engineB.pull()
 
         // Verify B received the insert.
@@ -88,9 +84,8 @@ struct FederationStubTests {
             values: ["note": .text("updated")],
             where: .eq(Column(table: "items", name: "id"), .uuid(rowID))
         )
-        try await Task.sleep(nanoseconds: 100_000_000)
-        let updateReceipt = try await engineA.push()
-        #expect(updateReceipt.pushed > 0, "update must produce at least one SyncRecord")
+        let updatePushed = try await pushUntilNonzero(engineA)
+        #expect(updatePushed > 0, "update must produce at least one SyncRecord")
         _ = try await engineB.pull()
 
         // Verify B received the update.
@@ -106,9 +101,8 @@ struct FederationStubTests {
             table: "items",
             where: .eq(Column(table: "items", name: "id"), .uuid(rowID))
         )
-        try await Task.sleep(nanoseconds: 100_000_000)
-        let deleteReceipt = try await engineA.push()
-        #expect(deleteReceipt.pushed > 0, "delete must produce at least one SyncRecord")
+        let deletePushed = try await pushUntilNonzero(engineA)
+        #expect(deletePushed > 0, "delete must produce at least one SyncRecord")
         _ = try await engineB.pull()
 
         // Verify B received the delete.

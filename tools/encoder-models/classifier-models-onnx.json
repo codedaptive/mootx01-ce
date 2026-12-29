@@ -1,0 +1,60 @@
+{
+  "kind": "classifier",
+  "model_id": "gliclass-instruct-edge-v1",
+  "model_version": "727be8a417f6a7718e591b025e07054c146d8139",
+  "architecture": "fdc-lattice-gliclass-onnx",
+  "provider_recipe": "gliclass-instruct-edge-fdc-filing-v1",
+  "label_capacity": 14,
+  "max_sequence": 1024,
+  "files": [
+    {
+      "path": "model.onnx",
+      "sha256": "2f579e236dd713c703539801ff63619142d99cf1828d23b7572c70bcb7adc87f"
+    },
+    {
+      "path": "FGZ-instruct-edge-onnx-fp16-digits-c14-l1024-omega-0b4efe01-r5.weights",
+      "sha256": "29894b4ea6091b22c72a09499309eb12196a716aeee62128d8fca79b40e4e0d2"
+    },
+    {
+      "path": "tokenizer.json",
+      "sha256": "879c2bc610c79b03a3fb72e1e80b6d966615b957bdaedf137f1e87270c90935b"
+    }
+  ],
+  "ext": {
+    "hf_repo": "knowledgator/gliclass-instruct-edge-v1.0",
+    "hf_revision": "727be8a417f6a7718e591b025e07054c146d8139",
+    "source": "huggingface-pinned-revision",
+    "source_files": {
+      "model.safetensors": "3ea2c091f32877c9db46d2defe4ef23148d3ad21350bfd765a443e026588eeae",
+      "tokenizer.json": "879c2bc610c79b03a3fb72e1e80b6d966615b957bdaedf137f1e87270c90935b"
+    },
+    "gliclass_library_revision": "40baa67cdea577449bc3f6a251646377b2cb0a6c",
+    "lab_package": "FGZ-instruct-edge-fp16-onnx",
+    "lab_form_record": {
+      "path": "onnx-forms/FGZ-instruct-edge-onnx-fp16-digits-c14-l1024-omega-0b4efe01-r5.json",
+      "sha256": "4de141d80e057d8d4dc14a6802d50f546b8b73df477b5a7de491f1771672da6c"
+    },
+    "onnx_export": {
+      "dtype": "float16",
+      "shapes": [
+        "r1_l1024"
+      ],
+      "inputs": {
+        "input_high": "float16",
+        "input_mid": "float16",
+        "input_low": "float16",
+        "attention_mask": "float16",
+        "label_pool": "float16"
+      },
+      "output": "logits",
+      "weights_file": "FGZ-instruct-edge-onnx-fp16-digits-c14-l1024-omega-0b4efe01-r5.weights",
+      "weights_bytes": 77299712,
+      "opset": 18,
+      "exporter": "torch.onnx.export",
+      "torch": "2.9.0",
+      "transformers": "5.12.1",
+      "onnx": "1.23.1",
+      "onnxruntime": "1.28.0"
+    }
+  }
+}

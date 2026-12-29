@@ -1,0 +1,258 @@
+{
+  "origin": "Captured Microsoft LLMLingua PromptCompressor with BertTokenizerFast and native CoreAI probabilities; mbert-paired-upstream.json",
+  "source": "The patient should not take more than 25 mg before breakfast. Alice may prefer tea.\nWill the dose stay below 30 mg?",
+  "rate": 0.5,
+  "expected": "should not more than 25 before breakfast may prefer \n 30 mg?",
+  "words": [
+    {
+      "text": "The",
+      "score": 0.0001997520012082532,
+      "budget": 1,
+      "chunk": 0,
+      "start": 0,
+      "end": 3,
+      "startByte": 0,
+      "endByte": 3
+    },
+    {
+      "text": "patient",
+      "score": 0.9852327704429626,
+      "budget": 1,
+      "chunk": 0,
+      "start": 4,
+      "end": 11,
+      "startByte": 4,
+      "endByte": 11
+    },
+    {
+      "text": "should",
+      "score": 1.0,
+      "budget": 1,
+      "chunk": 0,
+      "start": 12,
+      "end": 18,
+      "startByte": 12,
+      "endByte": 18
+    },
+    {
+      "text": "not",
+      "score": 1.0,
+      "budget": 1,
+      "chunk": 0,
+      "start": 19,
+      "end": 22,
+      "startByte": 19,
+      "endByte": 22
+    },
+    {
+      "text": "take",
+      "score": 0.9005980491638184,
+      "budget": 1,
+      "chunk": 0,
+      "start": 23,
+      "end": 27,
+      "startByte": 23,
+      "endByte": 27
+    },
+    {
+      "text": "more than",
+      "score": 1.0,
+      "budget": 2,
+      "chunk": 0,
+      "start": 28,
+      "end": 37,
+      "startByte": 28,
+      "endByte": 37
+    },
+    {
+      "text": "25",
+      "score": 1.0,
+      "budget": 1,
+      "chunk": 0,
+      "start": 38,
+      "end": 40,
+      "startByte": 38,
+      "endByte": 40
+    },
+    {
+      "text": "mg",
+      "score": 0.9962527751922607,
+      "budget": 1,
+      "chunk": 0,
+      "start": 41,
+      "end": 43,
+      "startByte": 41,
+      "endByte": 43
+    },
+    {
+      "text": "before",
+      "score": 1.0,
+      "budget": 1,
+      "chunk": 0,
+      "start": 44,
+      "end": 50,
+      "startByte": 44,
+      "endByte": 50
+    },
+    {
+      "text": "breakfast",
+      "score": 0.9986158013343811,
+      "budget": 2,
+      "chunk": 0,
+      "start": 51,
+      "end": 60,
+      "startByte": 51,
+      "endByte": 60
+    },
+    {
+      "text": ".",
+      "score": 0.00743807153776288,
+      "budget": 1,
+      "chunk": 0,
+      "start": 60,
+      "end": 61,
+      "startByte": 60,
+      "endByte": 61
+    },
+    {
+      "text": "Alice",
+      "score": 0.9790671467781067,
+      "budget": 1,
+      "chunk": 0,
+      "start": 62,
+      "end": 67,
+      "startByte": 62,
+      "endByte": 67
+    },
+    {
+      "text": "may",
+      "score": 1.0,
+      "budget": 1,
+      "chunk": 0,
+      "start": 68,
+      "end": 71,
+      "startByte": 68,
+      "endByte": 71
+    },
+    {
+      "text": "prefer",
+      "score": 1.0,
+      "budget": 1,
+      "chunk": 0,
+      "start": 72,
+      "end": 78,
+      "startByte": 72,
+      "endByte": 78
+    },
+    {
+      "text": "tea",
+      "score": 0.9461511373519897,
+      "budget": 1,
+      "chunk": 0,
+      "start": 79,
+      "end": 82,
+      "startByte": 79,
+      "endByte": 82
+    },
+    {
+      "text": ".",
+      "score": 0.047789961099624634,
+      "budget": 1,
+      "chunk": 0,
+      "start": 82,
+      "end": 83,
+      "startByte": 82,
+      "endByte": 83
+    },
+    {
+      "text": "\n",
+      "score": 1.0,
+      "budget": 1,
+      "chunk": 0,
+      "start": 83,
+      "end": 84,
+      "startByte": 83,
+      "endByte": 84
+    },
+    {
+      "text": "Will",
+      "score": 0.054374147206544876,
+      "budget": 1,
+      "chunk": 0,
+      "start": 84,
+      "end": 88,
+      "startByte": 84,
+      "endByte": 88
+    },
+    {
+      "text": "the",
+      "score": 0.00026336684823036194,
+      "budget": 1,
+      "chunk": 0,
+      "start": 89,
+      "end": 92,
+      "startByte": 89,
+      "endByte": 92
+    },
+    {
+      "text": "dose",
+      "score": 0.9973596930503845,
+      "budget": 2,
+      "chunk": 0,
+      "start": 93,
+      "end": 97,
+      "startByte": 93,
+      "endByte": 97
+    },
+    {
+      "text": "stay",
+      "score": 0.9347062110900879,
+      "budget": 1,
+      "chunk": 0,
+      "start": 98,
+      "end": 102,
+      "startByte": 98,
+      "endByte": 102
+    },
+    {
+      "text": "below",
+      "score": 0.9791855216026306,
+      "budget": 1,
+      "chunk": 0,
+      "start": 103,
+      "end": 108,
+      "startByte": 103,
+      "endByte": 108
+    },
+    {
+      "text": "30",
+      "score": 1.0,
+      "budget": 1,
+      "chunk": 0,
+      "start": 109,
+      "end": 111,
+      "startByte": 109,
+      "endByte": 111
+    },
+    {
+      "text": "mg",
+      "score": 0.9976921081542969,
+      "budget": 1,
+      "chunk": 0,
+      "start": 112,
+      "end": 114,
+      "startByte": 112,
+      "endByte": 114
+    },
+    {
+      "text": "?",
+      "score": 1.0,
+      "budget": 1,
+      "chunk": 0,
+      "start": 114,
+      "end": 115,
+      "startByte": 114,
+      "endByte": 115
+    }
+  ]
+}

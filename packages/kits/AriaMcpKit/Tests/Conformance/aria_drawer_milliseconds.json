@@ -1,0 +1,17 @@
+{
+  "description": "Selected-dispatch Drawer instants retain their stored millisecond units through memory reads and hydrated anchored fact sources.",
+  "vectors": [
+    {
+      "name": "positive_near_epoch",
+      "event_time": "1970-01-01T00:00:01Z",
+      "stored_event_time_millis": 1000,
+      "expected_event_time": "1970-01-01T00:00:01Z"
+    },
+    {
+      "name": "negative_near_epoch",
+      "event_time": "1969-12-31T23:59:59Z",
+      "stored_event_time_millis": -1000,
+      "expected_event_time": "1969-12-31T23:59:59Z"
+    }
+  ]
+}

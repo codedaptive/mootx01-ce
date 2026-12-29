@@ -1,0 +1,137 @@
+{
+  "description": "Grant signing-token vectors (R-22). The signing token carries issuedAt, until and the decay start as Apple reference-date seconds (2001-01-01 UTC) in both ports. Instants are ISO-8601 text read through each port's store codec. swift_signature was made by Swift CryptoKit and rust_signature by Rust convergence_kit::LocalIdentity (deterministic Ed25519), both over payload with the key derived from seed.",
+  "id": "5D4C3B2A-1F0E-4D9C-8B7A-6F5E4D3C2B1A",
+  "grantee_estate_id": "0A1B2C3D-4E5F-4A6B-9C8D-7E6F5A4B3C2D",
+  "seed_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+  "public_key_hex": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+  "cases": [
+    {
+      "name": "whole_estate_permanent_mediated",
+      "scope": {
+        "kind": "wholeEstate"
+      },
+      "content_level": 3,
+      "lifetime": {
+        "kind": "permanent"
+      },
+      "custody": {
+        "kind": "mediated"
+      },
+      "re_share": "none",
+      "budget": 1,
+      "issued_at": "2026-10-15T07:42:00.000Z",
+      "payload": "grant-v1|5D4C3B2A-1F0E-4D9C-8B7A-6F5E4D3C2B1A|0A1B2C3D-4E5F-4A6B-9C8D-7E6F5A4B3C2D|estate|3|permanent|mediated|none|1.0|813742920.0",
+      "swift_signature_hex": "5aef3ef7e78d0d9326dc3ac2a3e5dac0cfe641c7426dd92f3e08ee4cf45c3d727f2a12d8604ebdbe470cab8030a9987aadc13dece65ab81ccf6e4e9acaf5c806",
+      "rust_signature_hex": "db1709ebe9f403ed91fc174c4af8cbb1a8e3c3e4c6f7055bede380f3db8e9679c13bd5c5328084b1ffc88c211582d939ed479dc4d405a40e09b82f2829b1640c"
+    },
+    {
+      "name": "wing_until_handed_over_with_audit",
+      "scope": {
+        "kind": "wing",
+        "value": "Agentic Memory"
+      },
+      "content_level": 2,
+      "lifetime": {
+        "at": "2027-01-01T00:00:00.000Z",
+        "kind": "until"
+      },
+      "custody": {
+        "kind": "handedOver"
+      },
+      "re_share": "withAudit",
+      "budget": 0.75,
+      "issued_at": "2026-03-04T05:06:07.123Z",
+      "payload": "grant-v1|5D4C3B2A-1F0E-4D9C-8B7A-6F5E4D3C2B1A|0A1B2C3D-4E5F-4A6B-9C8D-7E6F5A4B3C2D|wing:Agentic Memory|2|until:820454400.0|handedOver|withAudit|0.75|794293567.123",
+      "swift_signature_hex": "3f4eb6d9666be84366fc6229cb0d7e15eff3283db9c3097e603ed5fbd0455bb3213e9d6fcbcc5c0cbeae94131928f60f64f9c7a1f2bc1779b1e3b6a7e21ed304",
+      "rust_signature_hex": "33ee022b03ff0b7a538fde04b8f0c33433dc9d9d780319a99afbc4a2c96d729dfc2edee860383f26fd506480b54a1c7a0e9b6a9d6111be254568a9be9fc65308"
+    },
+    {
+      "name": "room_decay_window_decay_derived_free_pre2001",
+      "scope": {
+        "kind": "room",
+        "value": "inbox"
+      },
+      "content_level": 1,
+      "lifetime": {
+        "kind": "decayWindow",
+        "seconds": 86400
+      },
+      "custody": {
+        "kind": "decayDerived"
+      },
+      "re_share": "free",
+      "budget": 0.5,
+      "issued_at": "1999-12-31T23:59:59.999Z",
+      "payload": "grant-v1|5D4C3B2A-1F0E-4D9C-8B7A-6F5E4D3C2B1A|0A1B2C3D-4E5F-4A6B-9C8D-7E6F5A4B3C2D|room:inbox|1|decay:86400|decayDerived|free|0.5|-31622400.001",
+      "swift_signature_hex": "d45cf311fef659bc799e34364c1eae5048662dd911bb901d07e91ef2ff87d7c1bd0989f6ec550b43b0074d3023811df4985a12e630f6b4a9469b4b357f7b9d09",
+      "rust_signature_hex": "626abb8cf7a35d4b541df04620b795791844937cde0eafb173ed9829c30b00c6d1b29dba10af01e052fc1332d0a5072957158d01004f172fef1672b571dacf04"
+    },
+    {
+      "name": "lattice_permanent_time_aging",
+      "scope": {
+        "kind": "lattice",
+        "value": "004.8"
+      },
+      "content_level": 4,
+      "lifetime": {
+        "kind": "permanent"
+      },
+      "custody": {
+        "floor": 1,
+        "half_life_seconds": 2592000,
+        "kind": "timeAging",
+        "started_at": "2026-10-15T07:42:00.250Z"
+      },
+      "re_share": "none",
+      "budget": 1,
+      "issued_at": "2026-10-15T07:42:00.250Z",
+      "payload": "grant-v1|5D4C3B2A-1F0E-4D9C-8B7A-6F5E4D3C2B1A|0A1B2C3D-4E5F-4A6B-9C8D-7E6F5A4B3C2D|lattice:004.8|4|permanent|timeAging|halfLife:2592000|start:813742920.25|floor:1|none|1.0|813742920.25",
+      "swift_signature_hex": "f263a9dd9041d3e9fc6c0ee2abe998a99ea8ca6413b90e61b4b4b8d78d8bafc1deb916316bbe980898965850ec4f718881a81da7a8bc7d66ff4a5e37197db70f",
+      "rust_signature_hex": "cfcdbc96c53f2dbe2c3f78d29c25c1cca7fb7510f7bc9572c3a697a2668313074b961e1097d4ac6ce1eb4e01ebb0f0ac1cde15e599756f8d4325590fc7d8fe03"
+    },
+    {
+      "name": "row_until_time_aging_with_audit",
+      "scope": {
+        "kind": "row",
+        "value": "9F8E7D6C-5B4A-4392-8170-6E5D4C3B2A19"
+      },
+      "content_level": 0,
+      "lifetime": {
+        "at": "2026-12-31T23:59:59.999Z",
+        "kind": "until"
+      },
+      "custody": {
+        "floor": 0,
+        "half_life_seconds": 3600,
+        "kind": "timeAging",
+        "started_at": "2000-06-15T12:00:00.001Z"
+      },
+      "re_share": "withAudit",
+      "budget": 0.99,
+      "issued_at": "2026-01-01T00:00:00.001Z",
+      "payload": "grant-v1|5D4C3B2A-1F0E-4D9C-8B7A-6F5E4D3C2B1A|0A1B2C3D-4E5F-4A6B-9C8D-7E6F5A4B3C2D|row:9F8E7D6C-5B4A-4392-8170-6E5D4C3B2A19|0|until:820454399.999|timeAging|halfLife:3600|start:-17236799.999|floor:0|withAudit|0.99|788918400.001",
+      "swift_signature_hex": "bf142178a1584b46720d264e8898a755a7506edca1b6f1621da77d05bc77873e59465e5e1adb5e905d8696ee55fcb3ee6a0830f91a503818ff0514466bf6a80a",
+      "rust_signature_hex": "4a41493bf9c0aab3fb49d802f5ae2e77d9a9faf6f3ea9785690fe0aca1dbac06c359e1910ce7bc28c4911534c97b75ab139c1df96e7d5d133f0e6134f5a56809"
+    },
+    {
+      "name": "reference_date_zero",
+      "scope": {
+        "kind": "wholeEstate"
+      },
+      "content_level": 5,
+      "lifetime": {
+        "at": "2001-01-01T00:00:00.000Z",
+        "kind": "until"
+      },
+      "custody": {
+        "kind": "mediated"
+      },
+      "re_share": "free",
+      "budget": 0,
+      "issued_at": "2001-01-01T00:00:00.000Z",
+      "payload": "grant-v1|5D4C3B2A-1F0E-4D9C-8B7A-6F5E4D3C2B1A|0A1B2C3D-4E5F-4A6B-9C8D-7E6F5A4B3C2D|estate|5|until:0.0|mediated|free|0.0|0.0",
+      "swift_signature_hex": "499e7c2fbf1e6af0905afee7f13d334907ea4ba97af2ea46bddce2c13d2ff340aa01ead829141f0a88b9de71182fd508e5ae5a548facc18c49791245ec7afc0f",
+      "rust_signature_hex": "a6ba8aae96f6d76113588885f788635f9946a433df51b2043ee6b5bf84610166f56e8369c1fc418f7a8e28ed8914026966a479bdc07fbd1ae67d2e8188a6830b"
+    }
+  ]
+}

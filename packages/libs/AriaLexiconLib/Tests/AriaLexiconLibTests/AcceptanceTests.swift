@@ -1,12 +1,11 @@
 // AcceptanceTests.swift
 //
 // Per-type peer suite for `Acceptance` — the verb-noun acceptance matrix
-// (architecture spec section 7.2). Mirrors the Rust `acceptance_matrix`,
-// `accepts_agrees`, and `verb_applicability` #[test] functions, and adds an
+// (architecture spec section 7.2): the full matrix, the empty vector row, an
 // exhaustive cross-check that `accepts(_:_:)` agrees with `verbs(for:)` over
-// every noun x verb pair. `verbs(for:)` returns `Set<Verb>`, so equality is
-// asserted on sets — no ordering is assumed (the Rust port returns an ordered
-// Vec; the matrix content, not its order, is the contract here).
+// every noun x verb pair, and verb applicability. `verbs(for:)` returns
+// `Set<Verb>`, so equality is asserted on sets: membership is the contract and
+// no ordering is assumed.
 
 import Testing
 @testable import AriaLexiconLib
@@ -68,9 +67,17 @@ struct AcceptanceTests {
 
     @Test("Every accepted verb is one of the nine; recall is the most widely accepted")
     func acceptedVerbsAreInVocabulary() {
+        // The nine names are written out as literals, independent of `Verb`.
+        // A check against `Verb.allCases` would be vacuous, since every `Verb`
+        // value is in `allCases`; a tenth case that the matrix accepts must
+        // fail here until the vocabulary is deliberately updated (I-1).
+        let vocabulary: Set<String> = [
+            "capture", "reanchor", "mutate", "withdraw", "expunge",
+            "recall", "propose", "associate", "learn",
+        ]
         for noun in Noun.allCases {
             for verb in Acceptance.verbs(for: noun) {
-                #expect(Verb.allCases.contains(verb))
+                #expect(vocabulary.contains(verb.rawValue))
             }
         }
         // recall applies to every shape except the substrate-managed vector.

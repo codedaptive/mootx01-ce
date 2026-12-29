@@ -11,7 +11,7 @@ import EngramLib
 /// closer) with `itemID` ascending as the tiebreak.
 ///
 /// All constructions pass `generation: 0` explicitly — `VectorMatch.init`
-/// has no default for `generation` (F-5: unexplained defaults removed).
+/// has no default for `generation`.
 @Suite("VectorMatch")
 struct VectorMatchTests {
 
@@ -57,8 +57,8 @@ struct VectorMatchTests {
         #expect(sorted.map(\.itemID) == ["a", "b", "c", "d"])
     }
 
-    /// Equal distances: tiebreak is by `itemID` ascending (universal
-    /// tie-break rule, retrieval algorithms reference §0.3). "x" < "y"
+    /// Equal distances: `VectorMatch`'s own `<` breaks the tie by `itemID`
+    /// ascending. "x" < "y"
     /// lexicographically, so the match with itemID "x" sorts first.
     @Test func testEqualDistancesAreTiebrokenByItemIDAscending() {
         let lhs = VectorMatch(itemID: "x", distance: 5, modelID: "m", generation: 0)

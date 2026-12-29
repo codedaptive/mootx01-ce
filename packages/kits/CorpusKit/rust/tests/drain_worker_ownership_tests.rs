@@ -1,11 +1,14 @@
+// codechi:test rit
 //! drain_worker_ownership_tests.rs — the drain worker never owns its engine.
 //!
 //! Releasing the last host `Arc` of a mounted `CorpusContentEngine` (or a
-//! legacy `Corpus`) runs `Drop`, which stops and joins the worker: no thread
-//! outlives the engine, so nothing is indexed under an engine no host can
-//! reach any more. A host that skips `drop_ingest_queue` gets the same
-//! teardown the explicit path gives. Mirrors Swift
-//! `DrainWorkerOwnershipTests`.
+//! legacy `Corpus`) runs `Drop`, which stops the worker, so nothing is indexed
+//! under an engine no host can reach any more. It does not guarantee the
+//! worker has exited: a release that lands mid-pass, on the worker itself,
+//! cannot wait for it, so that pass finishes first and the worker releases the
+//! queue when the pass ends. Only `drop_ingest_queue` guarantees the worker's
+//! exit: it awaits it before returning. A host that needs the estate file
+//! closed calls it.
 
 use corpus_kit::{
     Corpus, CorpusContentConfiguration, CorpusContentEngine, CorpusContentSource,
@@ -55,9 +58,7 @@ fn scratch_sqlite() -> (Arc<dyn Storage>, TempDir) {
 }
 
 fn engine_over(storage: Arc<dyn Storage>) -> Arc<CorpusContentEngine> {
-    storage
-        .migrate(&corpus_kit::standalone_declaration(false))
-        .expect("content schema");
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let source = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
     Arc::new(
         CorpusContentEngine::open(

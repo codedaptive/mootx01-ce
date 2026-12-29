@@ -5,8 +5,6 @@
 // reward marks are written on the read path, and every mutating tool is
 // refused. The posture lives on the serve process and its dispatcher only;
 // nothing about it is persisted in the estate.
-//
-// Rust twin: packages/kits/AriaMcpKit/rust/src/estate_posture.rs.
 
 import Foundation
 

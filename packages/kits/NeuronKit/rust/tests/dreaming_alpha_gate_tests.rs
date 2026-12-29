@@ -1,3 +1,4 @@
+// codechi:test rit
 //! REM-ALPHA pending-count gate tests.
 //!
 //! The §12.2 gate skips the dreaming cycle when the dreaming queue is empty
@@ -15,8 +16,8 @@
 //!   §3  CADENCE:   dreaming queue has pending items BUT timer interval not
 //!                  elapsed → governor tick does NOT fire (dreaming_fired=false).
 //!
-//! Infrastructure mirrors `dreaming_queue_drain_tests.rs`: live InMemoryDrawerStore
-//! + EstateCoordinator, AutonomicGovernor::new_for_testing_with_pool (no pool
+//! Infrastructure uses a live InMemoryDrawerStore and EstateCoordinator, plus
+//! AutonomicGovernor::new_for_testing_with_pool (no pool
 //! I/O, deterministic cadences).
 
 use std::sync::{Arc, Mutex};
@@ -39,16 +40,15 @@ use neuron_kit::autonomic_governor::AutonomicGovernor;
 // ── Infrastructure ─────────────────────────────────────────────────────────────
 
 /// Shared estate setup: one in-memory DrawerStore, opened into coordinator.
-/// Returns the coordinator Arc (shared with governor), the handle, and the raw
-/// Arc<dyn DrawerStore> the governor needs for sink construction.
-fn make_estate() -> (Arc<Mutex<EstateCoordinator>>, EstateHandle, Arc<dyn LocusDrawerStore>) {
+/// Returns the coordinator Arc (shared with governor) and the handle.
+fn make_estate() -> (Arc<Mutex<EstateCoordinator>>, EstateHandle) {
     let store: Arc<dyn LocusDrawerStore> =
         Arc::new(InMemoryDrawerStore::new(0, None).expect("InMemoryDrawerStore::new"));
     let mut coord = EstateCoordinator::new();
     let handle = coord
         .open(Arc::clone(&store), OwnerCredentials::new("alpha-gate-test"), 0, 100)
         .expect("coord.open");
-    (Arc::new(Mutex::new(coord)), handle, store)
+    (Arc::new(Mutex::new(coord)), handle)
 }
 
 /// Capture a drawer into the estate via the coordinator.
@@ -96,7 +96,6 @@ fn fire_external_recall(
 fn make_governor(
     coord: Arc<Mutex<EstateCoordinator>>,
     handle: EstateHandle,
-    store: Arc<dyn LocusDrawerStore>,
 ) -> AutonomicGovernor {
     // Disable pool reduce and topology duties so the tick is purely dreaming +
     // maintenance. Use paths that will never exist so a pool-reduce miss is a
@@ -106,7 +105,6 @@ fn make_governor(
     AutonomicGovernor::new_for_testing_with_pool(
         coord,
         handle,
-        store,
         u64::MAX, // topology cadence: never
         None,     // no topology sink
         u64::MAX, // pool-reduce cadence: never
@@ -125,13 +123,14 @@ fn epoch_plus_secs(secs: u64) -> std::time::SystemTime {
 
 /// Verify that the governor fires the dreaming cycle when:
 ///   (a) the dreaming queue has at least one pending item (≥1 external-origin recall fired),
-///   (b) the timer interval (default 30 s) has elapsed.
+///   (b) the timer is due (no fire is recorded yet).
 ///
 /// This is the base case: recalls were made, the queue is loaded, the timer
 /// is due — the cycle MUST run to drain the queue and process the co-recall set.
 #[test]
 fn t9_alpha_gate_positive_pending_and_timer_due_fires() {
-    let (coord, handle, store) = make_estate();
+    let _guard = crate::serial::shared();
+    let (coord, handle) = make_estate();
 
     // Capture two drawers so they co-surface on external-origin recall.
     let t0: i64 = 1_000_000;
@@ -151,10 +150,10 @@ fn t9_alpha_gate_positive_pending_and_timer_due_fires() {
         assert_eq!(pending, Some(1), "setup: expected 1 pending dreaming item");
     }
 
-    let mut gov = make_governor(Arc::clone(&coord), handle.clone(), Arc::clone(&store));
+    let mut gov = make_governor(Arc::clone(&coord), handle.clone());
 
-    // Tick at t=31 s — past the 30 s default dreaming interval.
-    // Timer gate: due. Pending gate: Some(1) > 0. Both pass → cycle fires.
+    // Tick at t=31 s — the first tick, so the timer gate is due.
+    // Pending gate: Some(1) > 0. Both pass → cycle fires.
     let report = gov.tick(epoch_plus_secs(31));
 
     assert!(
@@ -177,7 +176,8 @@ fn t9_alpha_gate_positive_pending_and_timer_due_fires() {
 /// treated identically to Some(0) — skip).
 #[test]
 fn t9_alpha_gate_negative_empty_queue_timer_due_no_fire() {
-    let (coord, handle, store) = make_estate();
+    let _guard = crate::serial::shared();
+    let (coord, handle) = make_estate();
 
     // Capture drawers but do NOT fire any external-origin recall.
     // The dreaming queue is never mounted → pending = None.
@@ -192,7 +192,7 @@ fn t9_alpha_gate_negative_empty_queue_timer_due_no_fire() {
         assert_eq!(pending, None, "setup: expected queue not mounted (None)");
     }
 
-    let mut gov = make_governor(Arc::clone(&coord), handle.clone(), Arc::clone(&store));
+    let mut gov = make_governor(Arc::clone(&coord), handle.clone());
 
     // Tick at t=31 s — timer gate is DUE. But pending gate is None → skip.
     let report = gov.tick(epoch_plus_secs(31));
@@ -204,53 +204,59 @@ fn t9_alpha_gate_negative_empty_queue_timer_due_no_fire() {
     );
 }
 
-// ── §2b NEGATIVE: queue mounted but zero remaining → dreaming_fired = false ─
-
-/// Verify the no-fire case when the queue WAS populated but was already fully
-/// drained in a prior cycle. The governor sees Some(0) — also a skip.
-///
-/// After the first tick drains the queue, the second tick (timer due again)
-/// must NOT re-fire the dreaming cycle (the drain-once semantics guarantee the
-/// queue is empty).
 #[test]
-fn t9_alpha_gate_negative_drained_queue_second_tick_no_fire() {
-    let (coord, handle, store) = make_estate();
+fn t9_alpha_gate_timer_boundary_and_drained_queue() {
+    use neuron_kit::DreamingTriggerMode;
 
-    let t0: i64 = 1_000_000;
-    capture_drawer(&coord, &handle, "drain-once content A", t0);
-    capture_drawer(&coord, &handle, "drain-once content B", t0);
+    let _guard = crate::serial::shared();
+    let base_ms = 1_800_000_000_000;
+    let before_window = 1_799_999_699_000;
+    let now = 1_800_000_000_000;
+    for (row, offset_ms, recall, expected) in [
+        ("pending before boundary", 299_000, true, false),
+        ("pending half a second before boundary", 299_500, true, false),
+        ("pending at boundary", 300_000, true, true),
+        ("drained at boundary", 300_000, false, false),
+    ] {
+        let (coord, handle) = make_estate();
+        capture_drawer(&coord, &handle, "drain-once content A", before_window);
+        capture_drawer(&coord, &handle, "drain-once content B", before_window);
+        fire_external_recall(&coord, &handle, before_window);
+        let mut gov = make_governor(Arc::clone(&coord), handle.clone());
 
-    // One external-origin recall → one DreamingItem.
-    fire_external_recall(&coord, &handle, t0);
-
-    let mut gov = make_governor(Arc::clone(&coord), handle.clone(), Arc::clone(&store));
-
-    // First tick at t=31 s: timer due + queue non-empty → dreaming fires + drains.
-    let first = gov.tick(epoch_plus_secs(31));
-    assert!(
-        first.dreaming_fired,
-        "§2b setup: first tick (pending=1, timer due) must fire"
-    );
-
-    // After drain, the queue is empty. Second tick at t=62 s: timer due again,
-    // but queue is empty (Some(0)) → pending gate blocks the cycle.
-    let second = gov.tick(epoch_plus_secs(62));
-    assert!(
-        !second.dreaming_fired,
-        "§2b NEGATIVE: drained queue + timer due on second tick → dreaming_fired must be false"
-    );
+        assert!(gov.tick(UNIX_EPOCH + Duration::from_millis(base_ms)).dreaming_fired, "{row}: first tick");
+        assert_eq!(gov.dreaming_trigger_mode(), DreamingTriggerMode::Timer, "{row}: trigger mode");
+        assert_eq!(
+            coord.lock().unwrap().dreaming_queue_pending_count_for_gate(&handle),
+            Some(0),
+            "{row}: drained after first tick"
+        );
+        if recall {
+            fire_external_recall(&coord, &handle, now);
+        }
+        assert_eq!(
+            coord.lock().unwrap().dreaming_queue_pending_count_for_gate(&handle),
+            Some(if recall { 1 } else { 0 }),
+            "{row}: pending before second tick"
+        );
+        assert_eq!(
+            gov.tick(UNIX_EPOCH + Duration::from_millis(base_ms + offset_ms)).dreaming_fired,
+            expected,
+            "{row}: second tick"
+        );
+    }
 }
 
-// ── §3 CADENCE: timer-mode cadence gate + NK-2 event-mode pump_on_event wiring ──
+// ── §3 CADENCE: timer-mode cadence gate + event-mode pump_on_event wiring ──
 
-/// Verify the cadence gate and NK-2 event-mode wiring together.
+/// Verify the cadence gate and event-mode wiring together.
 ///
 /// After the first dreaming cycle fires at t=0, the SolverBandit updates the
 /// trigger mode based on the cycle's reward. If the bandit selects Timer mode,
-/// the timer gate holds at t=10 s (10 s < 30 s interval, timer not due →
+/// the timer gate holds at t=10 s (10 s < 300 s interval, timer not due →
 /// dreaming_fired = false). If the bandit selects Event or Hybrid mode, the
-/// NK-2 pump_on_event path fires at t=10 s (pending > 0, threshold = 1 →
-/// dreaming_fired = true) — this is CORRECT NK-2 behavior: event-mode estates
+/// pump_on_event path fires at t=10 s (pending > 0, threshold = 1 →
+/// dreaming_fired = true) — this is CORRECT behavior: event-mode estates
 /// receive near-realtime cycles as observations accumulate, independent of the
 /// timer cadence.
 ///
@@ -258,9 +264,10 @@ fn t9_alpha_gate_negative_drained_queue_second_tick_no_fire() {
 /// which assertion applies. Both paths are validated.
 #[test]
 fn t9_alpha_gate_cadence_timer_not_due_no_fire_despite_pending() {
+    let _guard = crate::serial::shared();
     use neuron_kit::DreamingTriggerMode;
 
-    let (coord, handle, store) = make_estate();
+    let (coord, handle) = make_estate();
 
     let t0: i64 = 1_000_000;
     capture_drawer(&coord, &handle, "cadence content A", t0);
@@ -271,13 +278,12 @@ fn t9_alpha_gate_cadence_timer_not_due_no_fire_despite_pending() {
     // the dreaming queue is drained (empty) and the timer baseline is set at t=0.
     fire_external_recall(&coord, &handle, t0);
 
-    let mut gov = make_governor(Arc::clone(&coord), handle.clone(), Arc::clone(&store));
+    let mut gov = make_governor(Arc::clone(&coord), handle.clone());
     let first = gov.tick(epoch_plus_secs(0));
     // The first tick fires dreaming (first-tick-fires behaviour) and drains the queue.
     // The bandit may update trigger_mode after the cycle.
     let _ = first.dreaming_fired;
 
-    // Read the bandit-selected trigger mode AFTER the first cycle.
     let mode_after_first_cycle = gov.dreaming_trigger_mode();
 
     // Now enqueue a SECOND item while the timer is NOT due yet.
@@ -293,12 +299,12 @@ fn t9_alpha_gate_cadence_timer_not_due_no_fire_despite_pending() {
         );
     }
 
-    // Tick at t=10 s — BEFORE the 30 s interval.
+    // Tick at t=10 s — BEFORE the 300 s interval.
     let report = gov.tick(epoch_plus_secs(10));
 
     match mode_after_first_cycle {
         DreamingTriggerMode::Timer => {
-            // Timer mode: timer NOT due (10 s < 30 s), pump_on_event returns None →
+            // Timer mode: timer NOT due (10 s < 300 s), pump_on_event returns None →
             // dreaming_fired must be false. This is the classic cadence gate.
             assert!(
                 !report.dreaming_fired,
@@ -308,7 +314,7 @@ fn t9_alpha_gate_cadence_timer_not_due_no_fire_despite_pending() {
         DreamingTriggerMode::Event | DreamingTriggerMode::Hybrid => {
             // Event / hybrid mode: pump_on_event fires when pending ≥ threshold (1).
             // Timer NOT due only blocks the timer path, not the event path.
-            // This is correct NK-2 behavior: near-realtime dreaming for event estates.
+            // This is correct behavior: near-realtime dreaming for event estates.
             assert!(
                 report.dreaming_fired,
                 "§3 NK-2 (event/hybrid mode): pending > 0 → pump_on_event must fire → dreaming_fired = true"

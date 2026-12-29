@@ -1,3 +1,4 @@
+// codechi:test rit
 // Integration tests for convergence-kit's None backend.
 
 use std::sync::Arc;

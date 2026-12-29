@@ -1,9 +1,9 @@
 ---
 title: ARIA Interface Lane Decisions
-version: 1.0.0
+version: 1.0.1
 status: accepted, implementation pending
 author: "MOOTx01 maintainers"
-date: 2026-09-11
+date: 2026-11-14
 description: Architecture decision record for the ARIA interface lanes after the v2 adoption. Ten rulings by the owner on 2026-09-11 covering the error contract, egress presentation, advisory lines, compact text, multi-estate lenses, sensitivity on create, identifier and path conventions, and the status of converted tests. Each decision names the code it governs and whether that code has shipped.
 relates_to:
   - docs/reference/ARIA_MCP_INTERFACE.md
@@ -88,7 +88,7 @@ error types; HammerGuard (D2) enforces the anti-hammer half.
 `data.path` follows D7. The MCP spec requires servers to rate limit tool
 invocations, which this satisfies.
 
-**Status.** Pending. Partial groundwork shipped in `1fcb3ac2d` (a distinct
+**Status.** Pending. Partial groundwork has shipped (a distinct
 `invalid_argument` class and inline allowed lists).
 
 ## D2. HammerGuard is the exit gate
@@ -171,7 +171,7 @@ default **Medium**, at the MCP adapter's egress. Token saver becomes a
 settings-module key; it did not previously exist as a product setting.
 
 **Status.** Pending, same egress stage as D3. The Medium behaviour shipped
-ungated in `0a0831ddd` and is what the switch will select by default.
+ungated and is what the switch will select by default.
 
 ## D6. Compact text names the estate only when it could be ambiguous
 
@@ -258,9 +258,3 @@ compact text carry only what the AI can act on.
 **Status.** In force.
 
 ---
-
-## Changelog
-
-- 1.0.0 (2026-09-11): initial record of the eleven decisions made while
-  closing the ARIA v2 adoption. Source rulings filed in the estate under
-  `mootx01/aria-v2/rulings-2026-09-11`.

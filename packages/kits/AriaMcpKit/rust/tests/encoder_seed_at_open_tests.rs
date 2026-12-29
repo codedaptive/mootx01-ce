@@ -1,9 +1,10 @@
+// codechi:test rit
 //! Verifies that a freshly wired in-memory estate carries an active
-//! `encoder_models` row seeded at open, following Bob's ruling 2026-09-04:
-//! upgrade never creates content; seeding belongs to provision and serve.
+//! `encoder_models` row seeded at open: upgrade never creates content;
+//! seeding belongs to provision and serve.
 //! `EstateRegistry::new_inmemory` wires the estate through
-//! `wire_glk_substores`, which calls `activate_span_encoder`, which now seeds
-//! the row before reading the registry.
+//! `wire_glk_substores`, which calls `activate_span_encoder` with
+//! `seed_if_absent` true, which seeds the row before reading the registry.
 
 use aria_mcp::estate_registry::EstateRegistry;
 use corpus_kit_providers::EncoderModelSeed;
@@ -35,7 +36,7 @@ fn inmemory_estate_has_active_encoder_row_at_open() {
         EncoderModelSeed::MODEL_ID,
         "seeded row must carry the bundled model ID"
     );
-    assert!(row.is_active, "seeded row must be active");
+    assert!(row.is_active(), "seeded row must be active");
 
     // No model directory in the test environment: the rerank stage is not
     // registered even though the row exists.

@@ -12,6 +12,7 @@
 import Testing
 import Foundation
 @testable import QueueKit
+import QueueKitSharedTestSupport
 
 @Suite("DrainLease — recall-driven dreaming")
 struct DrainLeaseTests {
@@ -20,11 +21,39 @@ struct DrainLeaseTests {
 
     /// A temporary directory for one test, cleaned up on scope exit.
     private func withTempDir(_ body: (URL) throws -> Void) throws {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("DrainLeaseTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = try makeQueueRoot()
         defer { try? FileManager.default.removeItem(at: dir) }
         try body(dir)
+    }
+
+    // MARK: - Stale temps are swept on acquire
+
+    @Test("acquire sweeps the temps of dead writers and Foundation temps, keeps a live writer's")
+    func acquireSweepsStaleTemps() throws {
+        try withTempDir { dir in
+            // A child that has already exited: its pid is gone.
+            let child = Process()
+            child.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+            try child.run()
+            child.waitUntilExit()
+            let deadPid = child.processIdentifier
+            let livePid = ProcessInfo.processInfo.processIdentifier
+            let dead = dir.appendingPathComponent(".encode.drain.lease.tmp.pid-\(deadPid)-0x1")
+            let legacy = dir.appendingPathComponent("encode.drain.lease.sb-483da476-xrUrn6")
+            let live = dir.appendingPathComponent(".encode.drain.lease.tmp.pid-\(livePid)-other")
+            let otherStream = dir.appendingPathComponent(".dreaming.drain.lease.tmp.pid-\(deadPid)-0x1")
+            for u in [dead, legacy, live, otherStream] { try "x\n1".write(to: u, atomically: false, encoding: .utf8) }
+            let lease = DrainLease(directory: dir, stream: "encode", instanceToken: "mine")
+            #expect(lease.tryAcquire(now: Date()) == true)
+            let fm = FileManager.default
+            #expect(!fm.fileExists(atPath: dead.path), "dead writer's temp swept")
+            #expect(!fm.fileExists(atPath: legacy.path), "Foundation temp swept")
+            #expect(fm.fileExists(atPath: live.path), "live writer's temp kept")
+            #expect(fm.fileExists(atPath: otherStream.path), "another stream's temp is not this lease's to sweep")
+            lease.release()
+            #expect(!fm.fileExists(atPath: lease.tmpURL.path), "release leaves no temp of its own")
+            #expect(!fm.fileExists(atPath: lease.leaseURL.path))
+        }
     }
 
     // MARK: - Acquire on free lease succeeds

@@ -1,7 +1,7 @@
 // ServePortHunt.swift
 //
 // Port availability probing and port hunt for the resident HTTP daemon.
-// Extracted from ServeCommand so the loopback-bind probe and the hunt
+// Lives outside ServeCommand so the loopback-bind probe and the hunt
 // loop can be exercised in unit tests without importing the executable
 // target. ServeCommand calls these helpers; it owns the logging and the
 // ExitCode.failure throw on exhaustion.
@@ -13,7 +13,7 @@ import Darwin
 /// Port probing helpers for `mootx01 serve --http auto`.
 ///
 /// Public so `ServeCommand` (in the `mootx01` executable target) can call
-/// these without a bridge. Tests use `@testable import MootInstallerCore`.
+/// these directly. Tests use `@testable import MootInstallerCore`.
 public enum ServePortHunt {
 
     /// How many ports above the base to probe before declaring exhaustion.
@@ -22,9 +22,8 @@ public enum ServePortHunt {
 
     /// True when nothing is currently bound on `port` on 127.0.0.1.
     ///
-    /// Uses a blocking `bind(2)` without `SO_REUSEADDR`, matching Rust
-    /// `serve.rs::port_free` (`TcpListener::bind("127.0.0.1:port")`). This
-    /// is the correct probe for a daemon that binds loopback: a wildcard
+    /// Uses a blocking `bind(2)` without `SO_REUSEADDR`. This is the
+    /// correct probe for a daemon that binds loopback: a wildcard
     /// bind with `SO_REUSEADDR` would report an existing loopback-only
     /// listener as free, and `--http auto` would hand back a port the
     /// runtime cannot actually bind.

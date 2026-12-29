@@ -10,7 +10,7 @@ configuration surfaces below as of 2026-06-12.
 - `.claude/skills/*/SKILL.md` skills.
 - `.claude/commands/*.md` slash command prompts.
 - `.claude/settings.json` lifecycle hooks (`SessionStart`, `UserPromptSubmit`,
-  `PreCompact`, `Stop`).
+  `PreToolUse`, `PostToolUse`, `PreCompact`, `Stop`).
 
 References:
 
@@ -73,6 +73,11 @@ Reference: https://docs.devin.ai/desktop/cascade/memories
 - `.continue/rules/*.md` local workspace rules with YAML frontmatter.
 
 Reference: https://docs.continue.dev/customize/deep-dives/rules
+
+## GitHub Copilot
+
+- `.github/copilot-instructions.md` repository instructions, always on.
+- `.github/skills/*/SKILL.md` skills, loaded when a task matches.
 
 ## Generic / OpenAI Agents
 

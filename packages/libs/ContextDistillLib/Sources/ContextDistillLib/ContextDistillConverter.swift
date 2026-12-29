@@ -1,9 +1,7 @@
-/// Canonical identifier for the intent-span converter.
+/// Converter variants and their identity strings.
 ///
-/// Mirrors the Python constants in distill_plus_converter.py:
-///   CONVERTER_VERSION = "distill-plus-v1"
-///   INTENT_SPAN_VERSION = "intent-span-v22-authority-closure"
-///   schema_version: 1
+/// Mirrors CONVERTER_VERSION and schema_version in distill_plus_converter.py.
+/// Each variant's ruleset is carried in ``id``.
 public enum ContextDistillConverter: String, Sendable, Equatable, CaseIterable {
 
     /// Complete-content format compaction. No passage selection or ordering.
@@ -11,14 +9,13 @@ public enum ContextDistillConverter: String, Sendable, Equatable, CaseIterable {
 
     /// The intent-span@v23.2 attributed peer-dialogue converter.
     ///
-    /// Preserves v22 selection for every existing mode, adds strict named-peer
-    /// transcript detection, and renders selected peer turns as attributed
-    /// prose. Selection details carry a `rendering` key with value
+    /// Keeps the v22 authority-closure selection and adds strict named-peer
+    /// transcript detection. Selected peer turns render as attributed prose.
+    /// Selection details carry a `rendering` key with value
     /// `"inline-attributed-prose"` when peer mode fires, `"source-exact"` otherwise.
     case intentSpanV23Attributed
 
-    /// Stable identifier that appears in converter_id fields of output rows.
-    /// Mirrors ``f"{candidate}@{INTENT_SPAN_VERSION}"`` from the converter.
+    /// Stable identifier, ``<candidate>@<ruleset>``, written to converter_id in output rows.
     public var id: String {
         switch self {
         case .completeFormV6:
@@ -28,11 +25,9 @@ public enum ContextDistillConverter: String, Sendable, Equatable, CaseIterable {
         }
     }
 
-    /// Version string for the converter ruleset.
-    /// Mirrors ``CONVERTER_VERSION = "distill-plus-v1"`` in distill_plus_converter.py.
+    /// Version string for the converter ruleset. Mirrors CONVERTER_VERSION in distill_plus_converter.py.
     public var converterVersion: String { "distill-plus-v1" }
 
-    /// Schema version integer for the output overlay format.
-    /// Mirrors the ``schema_version: 1`` field written to each output row.
+    /// Schema version written to each output row as schema_version.
     public var schemaVersion: Int { 1 }
 }

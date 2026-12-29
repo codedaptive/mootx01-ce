@@ -1,0 +1,291 @@
+{
+  "version": 1,
+  "description": "Grant wire form (R-42): the type-tagged JSON both ports write to and read from the grants table's scope_json and lifetime_json columns from estate format 1.17. Read by Swift GrantWireFormVectorTests and GrantWireFormMigrationTests, Rust grant_wire_form_vectors and grant_wire_form_migration_tests. scopes / lifetimes: each port writes exactly `json` for the value and reads `json` back to the value; an until deadline is ISO-8601 UTC text at the millisecond (deadline_epoch_ms), and signing_token is the lifetime's token (R-22), which the wire form never changes. legacy: pre-1.17 forms (Swift's synthesized Codable with reference-date seconds; Rust's form with Unix-seconds deadlines); on an estate stamped below 1.17 (or unstamped) each port's read refuses them with the fix_it; on an estate stamped 1.17 or later, where the hop has already run, the store's read refuses them with unconverted_fix_it, which names the grant (its id in lowercase hyphenated form) and tells the owner to re-issue it; and the 1.16 -> 1.17 grant wire-form hop rewrites them to exactly `converted`, whose decoded signing_token equals the legacy grant's. refused: texts that are no grant form at all; each port's read refuses them as corrupt, not as legacy, and the hop leaves them untouched. A pre-1.17 Rust deadline outside the codec's round-trip range converts to the clamped instant (9999-12-31T23:59:59.999Z or 0001-01-01T00:00:00.000Z) in both ports.",
+  "format_version": "1.17",
+  "fix_it": {
+    "scope_json": "grants.scope_json holds a grant written before estate format 1.17; run `mootx01 upgrade` to convert it",
+    "lifetime_json": "grants.lifetime_json holds a grant written before estate format 1.17; run `mootx01 upgrade` to convert it"
+  },
+  "unconverted_fix_it": {
+    "id": "3f2b8c1e-7a4d-4e5f-9b6a-0c1d2e3f4a5b",
+    "scope_json": "grant 3f2b8c1e-7a4d-4e5f-9b6a-0c1d2e3f4a5b: grants.scope_json holds a wire form from before estate format 1.17 that `mootx01 upgrade` cannot convert, because this estate is already at format 1.17; the estate owner must re-issue it: revoke grant 3f2b8c1e-7a4d-4e5f-9b6a-0c1d2e3f4a5b and issue a new grant in its place",
+    "lifetime_json": "grant 3f2b8c1e-7a4d-4e5f-9b6a-0c1d2e3f4a5b: grants.lifetime_json holds a wire form from before estate format 1.17 that `mootx01 upgrade` cannot convert, because this estate is already at format 1.17; the estate owner must re-issue it: revoke grant 3f2b8c1e-7a4d-4e5f-9b6a-0c1d2e3f4a5b and issue a new grant in its place"
+  },
+  "scopes": [
+    {
+      "case": "wholeEstate",
+      "json": "{\"type\":\"wholeEstate\"}"
+    },
+    {
+      "case": "wing",
+      "value": "study",
+      "json": "{\"type\":\"wing\",\"name\":\"study\"}"
+    },
+    {
+      "case": "room",
+      "value": "study/notes",
+      "json": "{\"type\":\"room\",\"name\":\"study/notes\"}"
+    },
+    {
+      "case": "latticeSubtree",
+      "value": "004.1",
+      "json": "{\"type\":\"latticeSubtree\",\"udc_code\":\"004.1\"}"
+    },
+    {
+      "case": "singleRow",
+      "value": "6f1c0f4e-5a3b-4c2d-9e8f-0a1b2c3d4e5f",
+      "json": "{\"type\":\"singleRow\",\"id\":\"6f1c0f4e-5a3b-4c2d-9e8f-0a1b2c3d4e5f\"}"
+    },
+    {
+      "case": "wing",
+      "value": "q\"uote\\back/slash\n\t\r\b\fcafé\u0001\u001f→",
+      "json": "{\"type\":\"wing\",\"name\":\"q\\\"uote\\\\back/slash\\n\\t\\r\\b\\fcafé\\u0001\\u001f→\"}"
+    },
+    {
+      "case": "room",
+      "value": "",
+      "json": "{\"type\":\"room\",\"name\":\"\"}"
+    }
+  ],
+  "lifetimes": [
+    {
+      "case": "permanent",
+      "json": "{\"type\":\"permanent\"}",
+      "signing_token": "permanent"
+    },
+    {
+      "case": "until",
+      "deadline_epoch_ms": 1780272100123,
+      "json": "{\"type\":\"until\",\"deadline\":\"2026-06-01T00:01:40.123Z\"}",
+      "signing_token": "until:801964900.123"
+    },
+    {
+      "case": "until",
+      "deadline_epoch_ms": 1780272100000,
+      "json": "{\"type\":\"until\",\"deadline\":\"2026-06-01T00:01:40.000Z\"}",
+      "signing_token": "until:801964900.0"
+    },
+    {
+      "case": "until",
+      "deadline_epoch_ms": 1700000000500,
+      "json": "{\"type\":\"until\",\"deadline\":\"2023-11-14T22:13:20.500Z\"}",
+      "signing_token": "until:721692800.5"
+    },
+    {
+      "case": "decayWindow",
+      "seconds": 3600,
+      "json": "{\"type\":\"decayWindow\",\"seconds\":3600}",
+      "signing_token": "decay:3600"
+    },
+    {
+      "case": "decayWindow",
+      "seconds": 0,
+      "json": "{\"type\":\"decayWindow\",\"seconds\":0}",
+      "signing_token": "decay:0"
+    }
+  ],
+  "legacy": [
+    {
+      "column": "scope_json",
+      "form": "swift",
+      "json": "{\"wholeEstate\":{}}",
+      "converted": "{\"type\":\"wholeEstate\"}"
+    },
+    {
+      "column": "scope_json",
+      "form": "swift",
+      "json": "{\"wing\":{\"_0\":\"study\"}}",
+      "converted": "{\"type\":\"wing\",\"name\":\"study\"}"
+    },
+    {
+      "column": "scope_json",
+      "form": "swift",
+      "json": "{\"room\":{\"_0\":\"study\\/notes\"}}",
+      "converted": "{\"type\":\"room\",\"name\":\"study/notes\"}"
+    },
+    {
+      "column": "scope_json",
+      "form": "swift",
+      "json": "{\"latticeSubtree\":{\"udcCode\":\"004.1\"}}",
+      "converted": "{\"type\":\"latticeSubtree\",\"udc_code\":\"004.1\"}"
+    },
+    {
+      "column": "scope_json",
+      "form": "swift",
+      "json": "{\"singleRow\":{\"_0\":\"6F1C0F4E-5A3B-4C2D-9E8F-0A1B2C3D4E5F\"}}",
+      "converted": "{\"type\":\"singleRow\",\"id\":\"6f1c0f4e-5a3b-4c2d-9e8f-0a1b2c3d4e5f\"}"
+    },
+    {
+      "column": "lifetime_json",
+      "form": "swift",
+      "json": "{\"permanent\":{}}",
+      "converted": "{\"type\":\"permanent\"}",
+      "signing_token": "permanent"
+    },
+    {
+      "column": "lifetime_json",
+      "form": "swift",
+      "json": "{\"until\":{\"_0\":801964900.123}}",
+      "converted": "{\"type\":\"until\",\"deadline\":\"2026-06-01T00:01:40.123Z\"}",
+      "signing_token": "until:801964900.123"
+    },
+    {
+      "column": "lifetime_json",
+      "form": "swift",
+      "json": "{\"until\":{\"_0\":801964900}}",
+      "converted": "{\"type\":\"until\",\"deadline\":\"2026-06-01T00:01:40.000Z\"}",
+      "signing_token": "until:801964900.0"
+    },
+    {
+      "column": "lifetime_json",
+      "form": "swift",
+      "json": "{\"until\":{\"_0\":721692800.5}}",
+      "converted": "{\"type\":\"until\",\"deadline\":\"2023-11-14T22:13:20.500Z\"}",
+      "signing_token": "until:721692800.5"
+    },
+    {
+      "column": "lifetime_json",
+      "form": "swift",
+      "json": "{\"decayWindow\":{\"seconds\":3600}}",
+      "converted": "{\"type\":\"decayWindow\",\"seconds\":3600}",
+      "signing_token": "decay:3600"
+    },
+    {
+      "column": "lifetime_json",
+      "form": "rust",
+      "json": "{\"type\":\"until\",\"deadline\":1780272100.123}",
+      "converted": "{\"type\":\"until\",\"deadline\":\"2026-06-01T00:01:40.123Z\"}",
+      "signing_token": "until:801964900.123"
+    },
+    {
+      "column": "lifetime_json",
+      "form": "rust",
+      "json": "{\"type\":\"until\",\"deadline\":1780272100.0}",
+      "converted": "{\"type\":\"until\",\"deadline\":\"2026-06-01T00:01:40.000Z\"}",
+      "signing_token": "until:801964900.0"
+    },
+    {
+      "column": "lifetime_json",
+      "form": "rust",
+      "json": "{\"type\":\"until\",\"deadline\":1700000000.5}",
+      "converted": "{\"type\":\"until\",\"deadline\":\"2023-11-14T22:13:20.500Z\"}",
+      "signing_token": "until:721692800.5"
+    },
+    {
+      "column": "lifetime_json",
+      "form": "rust",
+      "json": "{\"type\":\"until\",\"deadline\":1e13}",
+      "converted": "{\"type\":\"until\",\"deadline\":\"9999-12-31T23:59:59.999Z\"}"
+    },
+    {
+      "column": "lifetime_json",
+      "form": "rust",
+      "json": "{\"type\":\"until\",\"deadline\":1e306}",
+      "converted": "{\"type\":\"until\",\"deadline\":\"9999-12-31T23:59:59.999Z\"}"
+    },
+    {
+      "column": "lifetime_json",
+      "form": "rust",
+      "json": "{\"type\":\"until\",\"deadline\":-1e306}",
+      "converted": "{\"type\":\"until\",\"deadline\":\"0001-01-01T00:00:00.000Z\"}"
+    }
+  ],
+  "refused": [
+    {
+      "column": "scope_json",
+      "json": "not json"
+    },
+    {
+      "column": "scope_json",
+      "json": "[]"
+    },
+    {
+      "column": "scope_json",
+      "json": "{}"
+    },
+    {
+      "column": "scope_json",
+      "json": "{\"type\":\"wing\"}"
+    },
+    {
+      "column": "scope_json",
+      "json": "{\"type\":\"wing\",\"name\":7}"
+    },
+    {
+      "column": "scope_json",
+      "json": "{\"type\":\"wing\",\"name\":\"a\",\"extra\":1}"
+    },
+    {
+      "column": "scope_json",
+      "json": "{\"type\":\"wholeEstate\",\"name\":\"a\"}"
+    },
+    {
+      "column": "scope_json",
+      "json": "{\"type\":\"nebula\"}"
+    },
+    {
+      "column": "scope_json",
+      "json": "{\"type\":\"singleRow\",\"id\":\"6F1C0F4E-5A3B-4C2D-9E8F-0A1B2C3D4E5F\"}"
+    },
+    {
+      "column": "scope_json",
+      "json": "{\"type\":\"singleRow\",\"id\":\"6f1c0f4e5a3b4c2d9e8f0a1b2c3d4e5f\"}"
+    },
+    {
+      "column": "scope_json",
+      "json": "{\"type\":\"singleRow\",\"id\":\"not-a-uuid\"}"
+    },
+    {
+      "column": "scope_json",
+      "json": "{\"wing\":{\"_0\":\"a\"},\"room\":{\"_0\":\"b\"}}"
+    },
+    {
+      "column": "lifetime_json",
+      "json": "not json"
+    },
+    {
+      "column": "lifetime_json",
+      "json": "{\"type\":\"until\"}"
+    },
+    {
+      "column": "lifetime_json",
+      "json": "{\"type\":\"until\",\"deadline\":\"2026-06-01T00:01:40Z\"}"
+    },
+    {
+      "column": "lifetime_json",
+      "json": "{\"type\":\"until\",\"deadline\":\"2026-06-01T02:01:40.123+02:00\"}"
+    },
+    {
+      "column": "lifetime_json",
+      "json": "{\"type\":\"until\",\"deadline\":\"2026-06-01T00:01:40.1234Z\"}"
+    },
+    {
+      "column": "lifetime_json",
+      "json": "{\"type\":\"until\",\"deadline\":\"tomorrow\"}"
+    },
+    {
+      "column": "lifetime_json",
+      "json": "{\"type\":\"decayWindow\",\"seconds\":\"3600\"}"
+    },
+    {
+      "column": "lifetime_json",
+      "json": "{\"type\":\"decayWindow\",\"seconds\":1.5}"
+    },
+    {
+      "column": "lifetime_json",
+      "json": "{\"type\":\"decayWindow\"}"
+    },
+    {
+      "column": "lifetime_json",
+      "json": "{\"type\":\"permanent\",\"seconds\":1}"
+    },
+    {
+      "column": "lifetime_json",
+      "json": "{\"type\":\"forever\"}"
+    },
+    {
+      "column": "lifetime_json",
+      "json": "{\"type\":\"decayWindow\",\"seconds\":5.0}"
+    }
+  ]
+}

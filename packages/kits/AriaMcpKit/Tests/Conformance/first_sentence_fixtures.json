@@ -1,0 +1,96 @@
+{
+  "version": "1.0",
+  "description": "Shared first-sentence vectors for the best-span column with no span hit (ARIA_MCP_INTERFACE §11.1 rule 3), byte-exact in both ports. The value is normalized (rule 1), kept through the first '.', '!' or '?' that is followed by a space or ends the value (the whole value when there is none), then capped at 120 grapheme clusters with no ellipsis. An empty expected value means the column renders '-' and structuredContent has no bestSpan.",
+  "cases": [
+    {
+      "name": "terminator_then_space",
+      "input": "First sentence. Second sentence.",
+      "expected": "First sentence."
+    },
+    {
+      "name": "terminator_at_end",
+      "input": "Only one sentence!",
+      "expected": "Only one sentence!"
+    },
+    {
+      "name": "no_terminator",
+      "input": "no terminator here at all",
+      "expected": "no terminator here at all"
+    },
+    {
+      "name": "abbreviation_like",
+      "input": "e.g. x",
+      "expected": "e.g."
+    },
+    {
+      "name": "terminator_without_whitespace",
+      "input": "v1.2 shipped?Yes and more",
+      "expected": "v1.2 shipped?Yes and more"
+    },
+    {
+      "name": "question_then_newline",
+      "input": "Why?\nBecause.",
+      "expected": "Why?"
+    },
+    {
+      "name": "crlf_after_terminator",
+      "input": "One.\r\nTwo.",
+      "expected": "One."
+    },
+    {
+      "name": "sentence_longer_than_120",
+      "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA. Tail.",
+      "expected": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    },
+    {
+      "name": "sentence_ends_at_120",
+      "input": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB. more",
+      "expected": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB."
+    },
+    {
+      "name": "ellipsis",
+      "input": "Wait... then more",
+      "expected": "Wait..."
+    },
+    {
+      "name": "leading_whitespace",
+      "input": "   \n  Lead. Rest",
+      "expected": "Lead."
+    },
+    {
+      "name": "combining_mark_after_terminator",
+      "input": "Cafe.́ next. end",
+      "expected": "Cafe.́ next."
+    },
+    {
+      "name": "emoji_at_cap",
+      "input": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC👨‍👩‍👧. tail",
+      "expected": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC👨‍👩‍👧"
+    },
+    {
+      "name": "middle_dot_normalized",
+      "input": "a·b. c",
+      "expected": "a-b."
+    },
+    {
+      "name": "nbsp_after_terminator",
+      "input": "Hi? there",
+      "expected": "Hi?"
+    },
+    {
+      "name": "bang_inside_word",
+      "input": "Stop!Go now. Later",
+      "expected": "Stop!Go now."
+    },
+    {
+      "name": "space_at_cap",
+      "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA BBBBBBBBBB",
+      "expected": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    },
+    {
+      "name": "whitespace_only",
+      "input": "   \n ",
+      "expected": ""
+    }
+  ]
+}

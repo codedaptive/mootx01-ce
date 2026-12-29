@@ -10,7 +10,7 @@ relates_to:
 supersedes: none
 context:
   - moot_reclassify_fdc compact text led with estate identity and three data-version hashes, exceeding the 512-scalar cap so the dry-run notice, rerun hint and change list never shipped, both ports
-  - The v2 discrimination warning was gated behind explain on a false premise (it emits only for weak rankings); the restoration ungated it (0a0831ddd)
+  - The v2 discrimination warning was gated behind explain on a false premise (it emits only for weak rankings); the restoration ungated it
   - Estate UUID printed uppercase in content[0].text and lowercase in structuredContent
   - MCP 2025-06-18 offers audience annotations of user or assistant only; there is no programmer audience in the protocol
 ---

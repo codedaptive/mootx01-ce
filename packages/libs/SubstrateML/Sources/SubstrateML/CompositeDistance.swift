@@ -43,8 +43,8 @@ public enum CompositeDistance {
     ///
     /// Both component distances must be in [0, 1]; callers that pass
     /// out-of-range values will trap. `latticeDistance` must satisfy
-    /// 0 ≤ d ≤ 1 (guaranteed by `UDCTreeDistance` and `WikidataGraphDistance`
-    /// after the LatticeDistance normalization fix). `fingerprintHammingDistance`
+    /// 0 ≤ d ≤ 1 (the lattice distances in `UDCTreeDistance` and
+    /// `WikidataGraphDistance` guarantee this). `fingerprintHammingDistance`
     /// must not exceed `fingerprintTotalBits` (256); callers that derive it
     /// from `SimHash.hammingDistance` satisfy this by construction.
     public static func distance(

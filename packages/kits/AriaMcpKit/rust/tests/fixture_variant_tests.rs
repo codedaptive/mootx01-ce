@@ -1,43 +1,24 @@
-use std::{ffi::OsString, path::Path, sync::Mutex};
+// codechi:test rit
+mod environment_restore;
+
+use std::path::Path;
 
 use aria_mcp::{
     dispatcher::Dispatcher,
     estate_registry::EstateRegistry,
-    jsonrpc::JSONRPCRequest,
 };
+use serving_lib::JSONRPCRequest;
 
-static ENVIRONMENT_LOCK: Mutex<()> = Mutex::new(());
-
-struct EnvironmentRestore {
-    vault: Option<OsString>,
-    memory: Option<OsString>,
-}
-
-impl EnvironmentRestore {
-    fn capture() -> Self {
-        Self {
-            vault: std::env::var_os("MOOTX01_VAULT"),
-            memory: std::env::var_os("MOOTX01_MEMORY_TOOL"),
-        }
-    }
-}
-
-impl Drop for EnvironmentRestore {
-    fn drop(&mut self) {
-        match &self.vault {
-            Some(value) => std::env::set_var("MOOTX01_VAULT", value),
-            None => std::env::remove_var("MOOTX01_VAULT"),
-        }
-        match &self.memory {
-            Some(value) => std::env::set_var("MOOTX01_MEMORY_TOOL", value),
-            None => std::env::remove_var("MOOTX01_MEMORY_TOOL"),
-        }
-    }
-}
+use environment_restore::EnvironmentRestore;
 
 #[test]
 fn fixture_variants_match_live_catalogs() {
-    let _serialized = ENVIRONMENT_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+    // MOOTX01_VAULT and MOOTX01_MEMORY_TOOL are read by every Dispatcher::new and inherited by children.
+    if crate::reexec::run_in_child() {
+        return;
+    }
+
+    // Only this test runs in the child; unrelated catalog readers stay in the parent.
     let _restore = EnvironmentRestore::capture();
 
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
@@ -56,6 +37,8 @@ fn fixture_variants_match_live_catalogs() {
         .expect("catalog_variants must be an array");
     assert_eq!(variants.len(), 4, "fixture must contain the four gated variants");
 
+    // Only dispatcher construction samples the gates; the estate is unchanged by tools/list.
+    let registry = EstateRegistry::new_inmemory();
     for variant in variants {
         let id = variant["id"].as_str().expect("variant id must be a string");
         let (vault, memory) = match id {
@@ -69,19 +52,19 @@ fn fixture_variants_match_live_catalogs() {
         std::env::set_var("MOOTX01_MEMORY_TOOL", memory);
 
         let dispatcher = Dispatcher::new(
-            EstateRegistry::new_inmemory(),
+            registry.clone(),
             "ARIA_MCP_Rust",
             "test",
             "fixture-variants",
             None,
         );
-        let request = JSONRPCRequest::decode(&serde_json::json!({
+        let request = JSONRPCRequest::decode(&serving_lib::JsonValue::try_from(serde_json::json!({
             "jsonrpc": "2.0",
             "id": 1,
             "method": "tools/list"
-        }))
+        })).unwrap())
         .expect("tools/list request must decode");
-        let response = serde_json::to_value(dispatcher.handle(&request))
+        let response = serde_json::from_slice::<serde_json::Value>(&dispatcher.handle(&request).encoded())
             .expect("tools/list response must serialize");
         let live_names: Vec<String> = response["result"]["tools"]
             .as_array()

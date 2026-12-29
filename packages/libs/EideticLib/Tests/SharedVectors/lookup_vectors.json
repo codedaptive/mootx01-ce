@@ -123,7 +123,7 @@
     },
     {
       "expected_code" : "000",
-      "id" : "punctuation_only_drops_to_empty",
+      "id" : "punctuation_only_unclassified",
       "input" : "!!!???"
     },
     {

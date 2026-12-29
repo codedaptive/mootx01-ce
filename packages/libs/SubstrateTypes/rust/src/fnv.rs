@@ -1,11 +1,9 @@
-// fnv.rs
-//
 // Fowler–Noll–Vo 1a string hash, in the two widths the substrate
 // uses and the 16-bit fold the cookbook calls out. Substrate-
 // canonical: every kit that needs a deterministic string hash
 // (drawer fingerprints, manifest-derived node ids, deterministic
-// tokenization) consumes this by name (I-25). Behavior is byte-
-// identical to FNV.swift on the same input.
+// tokenization) consumes this by name (I-25). Output must stay
+// identical across ports.
 //
 // The 64-bit and 32-bit variants are independent FNV-1a hashes
 // with different offset bases and primes; they are not derivable
@@ -16,9 +14,15 @@
 /// `0x100000001B3`. Hashes UTF-8 bytes of the input string.
 #[inline]
 pub fn hash64(s: &str) -> u64 {
+    hash64_bytes(s.as_bytes())
+}
+
+/// FNV-1a 64-bit over raw bytes, shared by string and canonical-wire hashes.
+#[inline]
+pub(crate) fn hash64_bytes(bytes: &[u8]) -> u64 {
     let mut h: u64 = 0xCBF29CE484222325;
-    for b in s.bytes() {
-        h ^= b as u64;
+    for &byte in bytes {
+        h ^= u64::from(byte);
         h = h.wrapping_mul(0x100000001B3);
     }
     h
@@ -51,19 +55,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn hash64_empty_string_is_offset_basis() {
-        assert_eq!(hash64(""), 0xCBF29CE484222325);
+    fn contract_vectors() {
+        let cases: [(&str, u64, u32, u16); 4] = [
+            ("", 0xcbf29ce484222325, 0x811c9dc5, 0x2325),
+            ("a", 0xaf63dc4c8601ec8c, 0xe40c292c, 0xec8c),
+            ("613.71", 0xed1ac2c5b693fcfd, 0x495699dd, 0xfcfd),
+            ("foobar", 0x85944171f73967e8, 0xbf9cf968, 0x67e8),
+        ];
+        for (input, expected64, expected32, expected16) in cases {
+            assert_eq!(hash64(input), expected64, "hash64({input:?})");
+            assert_eq!(hash32(input), expected32, "hash32({input:?})");
+            assert_eq!(hash16(input), expected16, "hash16({input:?})");
+            assert_eq!(crate::lattice_anchor::LatticeAnchor::fnv1a64(input), expected64,
+                       "fnv1a64({input:?})");
+        }
     }
 
     #[test]
     fn hash64_is_deterministic() {
         assert_eq!(hash64("hello"), hash64("hello"));
         assert_ne!(hash64("hello"), hash64("world"));
-    }
-
-    #[test]
-    fn hash32_empty_string_is_offset_basis() {
-        assert_eq!(hash32(""), 0x811C9DC5);
     }
 
     #[test]

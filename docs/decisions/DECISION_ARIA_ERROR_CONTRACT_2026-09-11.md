@@ -11,7 +11,7 @@ supersedes: none
 context:
   - v2 flattened every failure into operation_failed with a hard-coded retryable:false (ToolDispatch.swift:828-838)
   - v1 was inconsistent by surface: a bad preset returned an isError envelope, a bad hydration level threw
-  - Restoration unit U6 (1fcb3ac2d) added a distinct invalid_argument class and inline allowed lists; the class set and channel split were still open
+  - Restoration unit U6 added a distinct invalid_argument class and inline allowed lists; the class set and channel split were still open
 ---
 
 # ARIA error contract: two errors, the channel chooses

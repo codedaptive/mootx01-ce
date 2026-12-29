@@ -1,10 +1,9 @@
 // DeterministicTokenizer.swift
 //
-// Deterministic, model-agnostic tokenizer used as a test fixture
-// and as the v1.0 stand-in until model-specific tokenizers
-// (BERT WordPiece, SentencePiece) land. Maps each whitespace-and-
-// punctuation token to a stable hash-folded id in [2, vocabSize)
-// (IDs 0 and 1 are reserved for PAD/UNK; empty input returns padTokenID).
+// Deterministic, model-agnostic tokenizer for tests and the default
+// MiniLM provider. Maps each whitespace-and-punctuation token to a
+// stable hash-folded id in [2, vocabSize) (IDs 0 and 1 are reserved
+// for PAD/UNK; empty input returns padTokenID).
 //
 // The MiniLM provider initializer defaults to DeterministicTokenizer.
 

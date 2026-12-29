@@ -3,29 +3,30 @@
 // A StatsSink that keeps a BOUNDED recent window of the samples it receives,
 // and optionally forwards each sample to a wrapped inner sink.
 //
-// This is the in-process "recent window" the observer program exposes: a
-// fixed-capacity ring buffer of the most recent StatSamples. It is the live
-// proof that emitted samples are not dead letters — a caller can read the
-// window back and see the last N samples that crossed the gate.
+// This is the in-process "recent window" a host reads back: a fixed-capacity
+// ring buffer of the most recent StatSamples. It is the live proof that
+// emitted samples are not dead letters — a caller can read the window back
+// and see the last N samples the sink received.
 //
 // Design notes:
 //   - Bounded by construction: `capacity` is fixed at init and enforced on
 //     every receive. When the window is full, the OLDEST sample is evicted to
 //     make room (FIFO ring). The window never grows past `capacity`, so memory
 //     is O(capacity) regardless of how many samples are emitted. This bound is
-//     contractual (SPEC I-8): an observer program must not accumulate unbounded
+//     contractual (SPEC I-8): an installed sink must not accumulate unbounded
 //     in-process state.
 //   - Decorator, not a replacement: an optional `forward` sink receives every
-//     sample AFTER it is recorded in the window. This lets the observer program
-//     keep a recent window AND persist to a durable sink (PersistenceStatsSink)
-//     from a single installed sink. When `forward` is nil, the window is the
-//     only consumer.
+//     sample AFTER it is recorded in the window. This lets one installed sink
+//     keep a recent window AND hand every sample to a downstream sink that
+//     persists, so a single install covers both. When `forward` is nil, the
+//     window is the only consumer.
 //   - Thread-safe: `receive(_:)` is called from any thread (the gate is global).
 //     An NSLock guards the ring buffer. The lock is held only for the O(1)
 //     buffer mutation; the forward sink's `receive` runs OUTSIDE the lock so a
 //     forward sink that itself locks cannot invert against this lock (mirrors
 //     the Intellectus holder's sink-outside-the-lock discipline, SPEC I-7).
 //   - Zero dependencies: this is the floor library. Foundation (NSLock) only.
+//   - Over the 150-line small-files limit on purpose: one public class whose private ring state an extension in another file could not reach without widening access.
 
 import Foundation
 
@@ -76,14 +77,14 @@ public final class RecentWindowSink: StatsSink, @unchecked Sendable {
     /// forward sink runs outside it.
     private let lock = NSLock()
 
-    /// Backing storage for the ring. Sized to `capacity`; `count` tracks how
+    /// Backing storage for the ring. Sized to `capacity`; `filled` tracks how
     /// many slots are populated and `head` the insertion point.
     private var ring: [StatSample?]
     private var head: Int = 0
     private var filled: Int = 0
     /// Monotonic count of every sample received since construction, regardless
     /// of eviction. Lets a caller distinguish "window empty" from "nothing ever
-    /// arrived" — the observer program's explicit liveness signal.
+    /// arrived" — an explicit liveness signal.
     private var _totalReceived: Int = 0
 
     // MARK: - Initialisation
@@ -91,9 +92,9 @@ public final class RecentWindowSink: StatsSink, @unchecked Sendable {
     /// Create a bounded recent-window sink.
     ///
     /// - Parameters:
-    ///   - capacity: Maximum samples retained. Clamped to a minimum of 1 — a
-    ///               zero or negative capacity would make the window useless and
-    ///               is treated as a programming error corrected to 1.
+    ///   - capacity: Maximum samples retained. Clamped to a minimum of 1. A zero
+    ///               or negative capacity would make the window useless, so `init`
+    ///               clamps it to 1 without reporting an error.
     ///   - forward:  Optional downstream sink. Receives every sample after it is
     ///               recorded in the window. Default nil (window-only).
     public init(capacity: Int, forward: (any StatsSink)? = nil) {
@@ -126,7 +127,7 @@ public final class RecentWindowSink: StatsSink, @unchecked Sendable {
         forward?.receive(sample)
     }
 
-    // MARK: - Read API (observer program inspection)
+    // MARK: - Read API (inspection)
 
     /// A point-in-time copy of the window contents, oldest sample first.
     ///
@@ -154,9 +155,8 @@ public final class RecentWindowSink: StatsSink, @unchecked Sendable {
     }
 
     /// The total number of samples received since construction, ignoring
-    /// eviction. Greater than or equal to `count`. A value of 0 means no sample
-    /// has ever crossed the gate into this sink — the explicit "nothing observed
-    /// yet" signal the observer program reports when off.
+    /// eviction. Greater than or equal to `count`. A value of 0 means this sink
+    /// has never received a sample — the explicit "nothing observed yet" signal.
     public var totalReceived: Int {
         lock.lock(); defer { lock.unlock() }
         return _totalReceived

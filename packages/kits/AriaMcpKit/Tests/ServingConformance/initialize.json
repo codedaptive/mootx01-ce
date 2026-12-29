@@ -1,0 +1,20 @@
+{
+  "format": "serving-conformance-v1",
+  "cases": [
+    {
+      "name": "a supported version 2024-11-05 is echoed",
+      "request": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}},
+      "expect": {"status": 200, "fields": {"id": 1, "result.protocolVersion": "2024-11-05"}}
+    },
+    {
+      "name": "a supported version 2025-03-26 is echoed",
+      "request": {"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}},
+      "expect": {"status": 200, "fields": {"id": 2, "result.protocolVersion": "2025-03-26"}}
+    },
+    {
+      "name": "an unsupported version gets the latest, 2025-11-25",
+      "request": {"jsonrpc": "2.0", "id": 3, "method": "initialize", "params": {"protocolVersion": "1999-01-01"}},
+      "expect": {"status": 200, "fields": {"id": 3, "result.protocolVersion": "2025-11-25"}}
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+# unfiltered pick=legacy effort=low
+lexical 47 tag38zz:1 tag19zz:2 tag39zz:3 tag40zz:4 tag20zz:5 tag0zz:6 tag41zz:7 tag21zz:8 tag42zz:9 tag43zz:10 tag22zz:11 tag1zz:12 tag44zz:13 tag23zz:14 tag45zz:15 tag46zz:16 tag24zz:17 tag2zz:18 tag25zz:19 tag26zz:20 tag3zz:21 tag27zz:22 tag28zz:23 tag4zz:24 tag29zz:25 tag30zz:26 tag5zz:27 tag31zz:28 tag32zz:29 tag6zz:30 tag33zz:31 tag34zz:32 tag7zz:33 tag35zz:34 tag36zz:35 tag8zz:36 tag37zz:37 tag9zz:38 tag10zz:39 tag11zz:40 tag12zz:41 tag13zz:42 tag14zz:43 tag15zz:44 tag16zz:45 tag17zz:46 tag18zz:47
+cut 47 tag38zz tag19zz tag39zz tag40zz tag20zz tag0zz tag41zz tag21zz tag42zz tag43zz tag22zz tag1zz tag44zz tag23zz tag45zz tag46zz tag24zz tag2zz tag25zz tag26zz tag3zz tag27zz tag28zz tag4zz tag29zz tag30zz tag5zz tag31zz tag32zz tag6zz tag33zz tag34zz tag7zz tag35zz tag36zz tag8zz tag37zz tag9zz tag10zz tag11zz tag12zz tag13zz tag14zz tag15zz tag16zz tag17zz tag18zz
+scored 30 tag0zz tag19zz tag1zz tag20zz tag21zz tag22zz tag23zz tag24zz tag25zz tag26zz tag27zz tag28zz tag29zz tag2zz tag30zz tag31zz tag32zz tag38zz tag39zz tag3zz tag40zz tag41zz tag42zz tag43zz tag44zz tag45zz tag46zz tag4zz tag5zz tag6zz
+hit tag41zz final=44831c00 cross=42438000 bm25=3f2d1899 lanes=bm25=7
+hit tag21zz final=4483038d cross=424071aa bm25=3f2140af lanes=bm25=8
+hit tag26zz final=4482bfbe cross=4237f7ce bm25=3ea3fc5b lanes=bm25=20
+hit tag1zz final=4482b981 cross=42373020 bm25=3f041982 lanes=bm25=12
+hit tag43zz final=44823d9a cross=4227b334 bm25=3f0b634d lanes=bm25=10
+hit tag25zz final=4481c991 cross=4219322e bm25=3eb9d9bd lanes=bm25=19
+hit tag38zz final=4481c92f cross=421925e4 bm25=3f800000 lanes=bm25=1
+hit tag27zz final=448174a4 cross=420e947a bm25=3e939652 lanes=bm25=22
+hit tag28zz final=447f4f9e cross=41a9f3b8 bm25=3e8502bc lanes=bm25=23
+hit tag3zz final=447e325e cross=41864bc8 bm25=3ea05776 lanes=bm25=21
+hit tag31zz final=447dbfdf cross=416ff7d0 bm25=3e44c86d lanes=bm25=28
+hit tag0zz final=447d7f3b cross=415fced8 bm25=3f354b9e lanes=bm25=6
+hit tag46zz final=447cc47b cross=41311eb8 bm25=3ed35c04 lanes=bm25=16
+hit tag32zz final=447ba75c cross=40d3ae18 bm25=3e328ff1 lanes=bm25=29
+hit tag4zz final=4479a45a cross=bfb74bc0 bm25=3e815dd6 lanes=bm25=24
+hit tag30zz final=4478419a cross=c0df3330 bm25=3e5700e9 lanes=bm25=26
+hit tag20zz final=44782d71 cross=c0e947b0 bm25=3f3f5115 lanes=bm25=5
+hit tag39zz final=4477dd71 cross=c108a3d8 bm25=3f5d617b lanes=bm25=3
+hit tag23zz final=44771fcf cross=c1380c48 bm25=3eeeb0bd lanes=bm25=14
+hit tag19zz final=447671aa cross=c1639580 bm25=3f693965 lanes=bm25=2
+degraded 
+report status=applied pool=47 head=30 scored=30
+# unfiltered pick=legacy effort=high
+lexical 47 tag38zz:1 tag19zz:2 tag39zz:3 tag40zz:4 tag20zz:5 tag0zz:6 tag41zz:7 tag21zz:8 tag42zz:9 tag43zz:10 tag22zz:11 tag1zz:12 tag44zz:13 tag23zz:14 tag45zz:15 tag46zz:16 tag24zz:17 tag2zz:18 tag25zz:19 tag26zz:20 tag3zz:21 tag27zz:22 tag28zz:23 tag4zz:24 tag29zz:25 tag30zz:26 tag5zz:27 tag31zz:28 tag32zz:29 tag6zz:30 tag33zz:31 tag34zz:32 tag7zz:33 tag35zz:34 tag36zz:35 tag8zz:36 tag37zz:37 tag9zz:38 tag10zz:39 tag11zz:40 tag12zz:41 tag13zz:42 tag14zz:43 tag15zz:44 tag16zz:45 tag17zz:46 tag18zz:47
+cut 47 tag38zz tag19zz tag39zz tag40zz tag20zz tag0zz tag41zz tag21zz tag42zz tag43zz tag22zz tag1zz tag44zz tag23zz tag45zz tag46zz tag24zz tag2zz tag25zz tag26zz tag3zz tag27zz tag28zz tag4zz tag29zz tag30zz tag5zz tag31zz tag32zz tag6zz tag33zz tag34zz tag7zz tag35zz tag36zz tag8zz tag37zz tag9zz tag10zz tag11zz tag12zz tag13zz tag14zz tag15zz tag16zz tag17zz tag18zz
+scored 47 tag0zz tag10zz tag11zz tag12zz tag13zz tag14zz tag15zz tag16zz tag17zz tag18zz tag19zz tag1zz tag20zz tag21zz tag22zz tag23zz tag24zz tag25zz tag26zz tag27zz tag28zz tag29zz tag2zz tag30zz tag31zz tag32zz tag33zz tag34zz tag35zz tag36zz tag37zz tag38zz tag39zz tag3zz tag40zz tag41zz tag42zz tag43zz tag44zz tag45zz tag46zz tag4zz tag5zz tag6zz tag7zz tag8zz tag9zz
+hit tag41zz final=44831c00 cross=42438000 bm25=3f2d1899 lanes=bm25=7
+hit tag21zz final=4483038d cross=424071aa bm25=3f2140af lanes=bm25=8
+hit tag8zz final=4482d6fa cross=423adf3c bm25=3df08330 lanes=bm25=36
+hit tag26zz final=4482bfbe cross=4237f7ce bm25=3ea3fc5b lanes=bm25=20
+hit tag1zz final=4482b981 cross=42373020 bm25=3f041982 lanes=bm25=12
+hit tag43zz final=44823d9a cross=4227b334 bm25=3f0b634d lanes=bm25=10
+hit tag9zz final=44822dfc cross=4225bf7c bm25=3dc4c86d lanes=bm25=38
+hit tag37zz final=4481f127 cross=421e24de bm25=3de1ef9a lanes=bm25=37
+hit tag25zz final=4481c991 cross=4219322e bm25=3eb9d9bd lanes=bm25=19
+hit tag38zz final=4481c92f cross=421925e4 bm25=3f800000 lanes=bm25=1
+hit tag7zz final=44818516 cross=4210a2d0 bm25=3e0e1efa lanes=bm25=33
+hit tag27zz final=448174a4 cross=420e947a bm25=3e939652 lanes=bm25=22
+hit tag11zz final=44812a8f cross=420551ec bm25=3d833049 lanes=bm25=40
+hit tag35zz final=4480e906 cross=41fa4188 bm25=3e06d52e lanes=bm25=34
+hit tag15zz final=44806614 cross=41d98520 bm25=3caeeb0c lanes=bm25=44
+hit tag28zz final=447f4f9e cross=41a9f3b8 bm25=3e8502bc lanes=bm25=23
+hit tag18zz final=447f07be cross=41a0f7d0 bm25=0 lanes=bm25=47
+hit tag3zz final=447e325e cross=41864bc8 bm25=3ea05776 lanes=bm25=21
+hit tag31zz final=447dbfdf cross=416ff7d0 bm25=3e44c86d lanes=bm25=28
+hit tag12zz final=447db010 cross=416c0418 bm25=3d4c1238 lanes=bm25=41
+degraded 
+report status=applied pool=47 head=47 scored=47
+# unfiltered pick=score effort=low
+lexical 47 tag38zz:1 tag19zz:2 tag39zz:3 tag40zz:4 tag20zz:5 tag0zz:6 tag41zz:7 tag21zz:8 tag42zz:9 tag43zz:10 tag22zz:11 tag1zz:12 tag44zz:13 tag23zz:14 tag45zz:15 tag46zz:16 tag24zz:17 tag2zz:18 tag25zz:19 tag26zz:20 tag3zz:21 tag27zz:22 tag28zz:23 tag4zz:24 tag29zz:25 tag30zz:26 tag5zz:27 tag31zz:28 tag32zz:29 tag6zz:30 tag33zz:31 tag34zz:32 tag7zz:33 tag35zz:34 tag36zz:35 tag8zz:36 tag37zz:37 tag9zz:38 tag10zz:39 tag11zz:40 tag12zz:41 tag13zz:42 tag14zz:43 tag15zz:44 tag16zz:45 tag17zz:46 tag18zz:47
+cut 47 tag38zz tag19zz tag39zz tag40zz tag20zz tag0zz tag41zz tag21zz tag42zz tag43zz tag22zz tag1zz tag44zz tag23zz tag45zz tag46zz tag24zz tag2zz tag25zz tag26zz tag3zz tag27zz tag28zz tag4zz tag29zz tag30zz tag5zz tag31zz tag32zz tag6zz tag33zz tag34zz tag7zz tag35zz tag36zz tag8zz tag37zz tag9zz tag10zz tag11zz tag12zz tag13zz tag14zz tag15zz tag16zz tag17zz tag18zz
+scored 30 tag0zz tag19zz tag1zz tag20zz tag21zz tag22zz tag23zz tag24zz tag25zz tag26zz tag27zz tag28zz tag29zz tag2zz tag30zz tag31zz tag32zz tag38zz tag39zz tag3zz tag40zz tag41zz tag42zz tag43zz tag44zz tag45zz tag46zz tag4zz tag5zz tag6zz
+hit tag41zz final=44831c00 cross=42438000 bm25=3f2d1899 lanes=bm25=7
+hit tag21zz final=4483038d cross=424071aa bm25=3f2140af lanes=bm25=8
+hit tag26zz final=4482bfbe cross=4237f7ce bm25=3ea3fc5b lanes=bm25=20
+hit tag1zz final=4482b981 cross=42373020 bm25=3f041982 lanes=bm25=12
+hit tag43zz final=44823d9a cross=4227b334 bm25=3f0b634d lanes=bm25=10
+hit tag25zz final=4481c991 cross=4219322e bm25=3eb9d9bd lanes=bm25=19
+hit tag38zz final=4481c92f cross=421925e4 bm25=3f800000 lanes=bm25=1
+hit tag27zz final=448174a4 cross=420e947a bm25=3e939652 lanes=bm25=22
+hit tag28zz final=447f4f9e cross=41a9f3b8 bm25=3e8502bc lanes=bm25=23
+hit tag3zz final=447e325e cross=41864bc8 bm25=3ea05776 lanes=bm25=21
+hit tag31zz final=447dbfdf cross=416ff7d0 bm25=3e44c86d lanes=bm25=28
+hit tag0zz final=447d7f3b cross=415fced8 bm25=3f354b9e lanes=bm25=6
+hit tag46zz final=447cc47b cross=41311eb8 bm25=3ed35c04 lanes=bm25=16
+hit tag32zz final=447ba75c cross=40d3ae18 bm25=3e328ff1 lanes=bm25=29
+hit tag4zz final=4479a45a cross=bfb74bc0 bm25=3e815dd6 lanes=bm25=24
+hit tag30zz final=4478419a cross=c0df3330 bm25=3e5700e9 lanes=bm25=26
+hit tag20zz final=44782d71 cross=c0e947b0 bm25=3f3f5115 lanes=bm25=5
+hit tag39zz final=4477dd71 cross=c108a3d8 bm25=3f5d617b lanes=bm25=3
+hit tag23zz final=44771fcf cross=c1380c48 bm25=3eeeb0bd lanes=bm25=14
+hit tag19zz final=447671aa cross=c1639580 bm25=3f693965 lanes=bm25=2
+degraded 
+report status=applied pool=47 head=30 scored=30
+# unfiltered pick=score effort=high
+lexical 47 tag38zz:1 tag19zz:2 tag39zz:3 tag40zz:4 tag20zz:5 tag0zz:6 tag41zz:7 tag21zz:8 tag42zz:9 tag43zz:10 tag22zz:11 tag1zz:12 tag44zz:13 tag23zz:14 tag45zz:15 tag46zz:16 tag24zz:17 tag2zz:18 tag25zz:19 tag26zz:20 tag3zz:21 tag27zz:22 tag28zz:23 tag4zz:24 tag29zz:25 tag30zz:26 tag5zz:27 tag31zz:28 tag32zz:29 tag6zz:30 tag33zz:31 tag34zz:32 tag7zz:33 tag35zz:34 tag36zz:35 tag8zz:36 tag37zz:37 tag9zz:38 tag10zz:39 tag11zz:40 tag12zz:41 tag13zz:42 tag14zz:43 tag15zz:44 tag16zz:45 tag17zz:46 tag18zz:47
+cut 47 tag38zz tag19zz tag39zz tag40zz tag20zz tag0zz tag41zz tag21zz tag42zz tag43zz tag22zz tag1zz tag44zz tag23zz tag45zz tag46zz tag24zz tag2zz tag25zz tag26zz tag3zz tag27zz tag28zz tag4zz tag29zz tag30zz tag5zz tag31zz tag32zz tag6zz tag33zz tag34zz tag7zz tag35zz tag36zz tag8zz tag37zz tag9zz tag10zz tag11zz tag12zz tag13zz tag14zz tag15zz tag16zz tag17zz tag18zz
+scored 47 tag0zz tag10zz tag11zz tag12zz tag13zz tag14zz tag15zz tag16zz tag17zz tag18zz tag19zz tag1zz tag20zz tag21zz tag22zz tag23zz tag24zz tag25zz tag26zz tag27zz tag28zz tag29zz tag2zz tag30zz tag31zz tag32zz tag33zz tag34zz tag35zz tag36zz tag37zz tag38zz tag39zz tag3zz tag40zz tag41zz tag42zz tag43zz tag44zz tag45zz tag46zz tag4zz tag5zz tag6zz tag7zz tag8zz tag9zz
+hit tag41zz final=44831c00 cross=42438000 bm25=3f2d1899 lanes=bm25=7
+hit tag21zz final=4483038d cross=424071aa bm25=3f2140af lanes=bm25=8
+hit tag8zz final=4482d6fa cross=423adf3c bm25=3df08330 lanes=bm25=36
+hit tag26zz final=4482bfbe cross=4237f7ce bm25=3ea3fc5b lanes=bm25=20
+hit tag1zz final=4482b981 cross=42373020 bm25=3f041982 lanes=bm25=12
+hit tag43zz final=44823d9a cross=4227b334 bm25=3f0b634d lanes=bm25=10
+hit tag9zz final=44822dfc cross=4225bf7c bm25=3dc4c86d lanes=bm25=38
+hit tag37zz final=4481f127 cross=421e24de bm25=3de1ef9a lanes=bm25=37
+hit tag25zz final=4481c991 cross=4219322e bm25=3eb9d9bd lanes=bm25=19
+hit tag38zz final=4481c92f cross=421925e4 bm25=3f800000 lanes=bm25=1
+hit tag7zz final=44818516 cross=4210a2d0 bm25=3e0e1efa lanes=bm25=33
+hit tag27zz final=448174a4 cross=420e947a bm25=3e939652 lanes=bm25=22
+hit tag11zz final=44812a8f cross=420551ec bm25=3d833049 lanes=bm25=40
+hit tag35zz final=4480e906 cross=41fa4188 bm25=3e06d52e lanes=bm25=34
+hit tag15zz final=44806614 cross=41d98520 bm25=3caeeb0c lanes=bm25=44
+hit tag28zz final=447f4f9e cross=41a9f3b8 bm25=3e8502bc lanes=bm25=23
+hit tag18zz final=447f07be cross=41a0f7d0 bm25=0 lanes=bm25=47
+hit tag3zz final=447e325e cross=41864bc8 bm25=3ea05776 lanes=bm25=21
+hit tag31zz final=447dbfdf cross=416ff7d0 bm25=3e44c86d lanes=bm25=28
+hit tag12zz final=447db010 cross=416c0418 bm25=3d4c1238 lanes=bm25=41
+degraded 
+report status=applied pool=47 head=47 scored=47

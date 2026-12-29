@@ -14,7 +14,7 @@ public enum MerkleCommitmentPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "merkle_commitment",
         cookbookSection: "NT-P0",
-        referenceFile: "SubstrateKernel/MerkleCommitment.swift",
+        referenceFile: "GeniusLocusTestHarness/Sources/Harness/Primitives/MerkleCommitmentSpike.swift",
         generate: generate,
         validate: validate
     )
@@ -31,7 +31,7 @@ public enum MerkleCommitmentPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "SubstrateKernel/MerkleCommitment.swift"),
+                referenceFile: "GeniusLocusTestHarness/Sources/Harness/Primitives/MerkleCommitmentSpike.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

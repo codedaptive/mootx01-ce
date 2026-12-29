@@ -1,17 +1,15 @@
 // MatrixDecayTests.swift
 //
 // Lazy multiplicative half-life decay per cookbook § 6.8.
-// swift-testing peer suite for Sources/SubstrateML/MatrixDecay.swift,
-// mirroring rust/src/decay.rs (7 #[test]) case-for-case, with the
-// Rust 1e-12 tolerance. Rust's m.set/m.get map to the Swift
-// `m[row, col]` subscript.
+// Test suite for Sources/SubstrateML/MatrixDecay.swift. Matrix cells are
+// addressed with the `m[row, col]` subscript.
 //
 // Isolation strategy:
 //   MatrixDecay.apply() calls Intellectus.report() on BOTH the dt>0 path
 //   (normal decay) and the dt<=0 path (no-op, emits factor 1.0). Tests
-//   that call apply() or decayAndAdd() (which calls apply internally) wrap
-//   their body in GlobalTestLock.shared.withLock { } to prevent concurrent
-//   VizGraphSignalTests from capturing stray samples.
+//   calling apply() or decayAndAdd() (which calls apply internally) use
+//   GlobalTestLock.shared.withSharedLock { }, waiting while VizGraphSignalTests
+//   holds it exclusive to enable monitoring and count a sink.
 //   decayFactor() is a pure math function and is exempt.
 
 import Testing
@@ -24,8 +22,8 @@ struct MatrixDecayTests {
 
     @Test("a value halves after exactly one half-life")
     func decayHalvesAtOneHalfLife() async {
-        // apply() calls Intellectus.report() — hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // apply() calls Intellectus.report() — hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             var m = DecayingMatrix(rows: 1, cols: 1, halfLifeSeconds: 100.0, lastDecayTimeSeconds: 0)
             m[0, 0] = 1.0
             MatrixDecay.apply(to: &m, nowSeconds: 100)
@@ -36,8 +34,8 @@ struct MatrixDecayTests {
     @Test("decay is a no-op when no time has elapsed")
     func decayIsNoopWhenNoTimeElapsed() async {
         // apply() calls Intellectus.report() even on the no-op path (emits factor 1.0) —
-        // hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             var m = DecayingMatrix(rows: 1, cols: 1, halfLifeSeconds: 100.0, lastDecayTimeSeconds: 50)
             m[0, 0] = 0.7
             MatrixDecay.apply(to: &m, nowSeconds: 50)
@@ -48,8 +46,8 @@ struct MatrixDecayTests {
     @Test("decay never runs backward in time")
     func decayDoesNotGoBackward() async {
         // apply() calls Intellectus.report() even for backward-time (dt<0 → no-op path) —
-        // hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             var m = DecayingMatrix(rows: 1, cols: 1, halfLifeSeconds: 100.0, lastDecayTimeSeconds: 100)
             m[0, 0] = 0.7
             MatrixDecay.apply(to: &m, nowSeconds: 50) // earlier than last decay time
@@ -60,8 +58,8 @@ struct MatrixDecayTests {
 
     @Test("a value quarters after two half-lives")
     func decayQuartersAtTwoHalfLives() async {
-        // apply() calls Intellectus.report() — hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // apply() calls Intellectus.report() — hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             var m = DecayingMatrix(rows: 1, cols: 1, halfLifeSeconds: 100.0, lastDecayTimeSeconds: 0)
             m[0, 0] = 1.0
             MatrixDecay.apply(to: &m, nowSeconds: 200)
@@ -71,8 +69,8 @@ struct MatrixDecayTests {
 
     @Test("decay-then-add composes atomically")
     func decayAndAddRoundTrip() async {
-        // decayAndAdd() calls apply() which calls Intellectus.report() — hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // decayAndAdd() calls apply() which calls Intellectus.report() — hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             var m = DecayingMatrix(rows: 1, cols: 1, halfLifeSeconds: 100.0, lastDecayTimeSeconds: 0)
             m[0, 0] = 1.0
             MatrixDecay.decayAndAdd(to: &m, nowSeconds: 100, row: 0, col: 0, increment: 0.5)

@@ -14,7 +14,7 @@ import PersistenceKitInMemory
 ///
 /// Cross-port golden pin: the live-spec test asserts `Ok(1)` from the closure
 /// surfaces `"updated 1 drawer(s)"` in the diagnostic detail — the same
-/// invariant asserted in `standing_signals_parity.rs`.
+/// invariant asserted in `standing_signals_parity/anomaly_sweep.rs`.
 @Suite("AnomalySweepSignal — signal 12 cycle-level firing tests (P3a)")
 struct AnomalySweepSignalTests {
 
@@ -25,8 +25,8 @@ struct AnomalySweepSignalTests {
         let owner = OwnerCredentials(ownerIdentifier: "owner-anomaly-signal-tests")
         let storage = InMemoryStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: t0)
+        let handle = try await kit.open(storage: storage, owner: owner, now: t0)
         return (kit, handle)
     }
 
@@ -61,11 +61,11 @@ struct AnomalySweepSignalTests {
         #expect(spec.name == "anomaly-flag-sweep")
     }
 
-    @Test("cadence is 3 600 seconds per architecture spec §11.18")
-    func defaultSpecCadenceIsThreeSixHundredSeconds() throws {
+    @Test("cadence is 86 400 seconds")
+    func defaultSpecCadenceIsOneDay() throws {
         #expect(
-            AnomalySweepSignal.defaultCadenceSeconds == 3_600,
-            "anomaly-flag-sweep runs hourly per architecture spec §11.18"
+            AnomalySweepSignal.defaultCadenceSeconds == 86_400,
+            "anomaly-flag-sweep runs daily"
         )
         let spec = AnomalySweepSignal.defaultSpec()
         guard case .interval(let seconds) = spec.trigger else {
@@ -73,7 +73,7 @@ struct AnomalySweepSignalTests {
             return
         }
         #expect(
-            seconds == 3_600.0,
+            seconds == 86_400.0,
             "defaultSpec trigger cadence must match defaultCadenceSeconds"
         )
     }
@@ -108,7 +108,7 @@ struct AnomalySweepSignalTests {
     @Test("live spec with closure returning 1 emits 'anomaly-flag-sweep.complete' with count")
     func specWithClosureReturningOneEmitsCompleteWithDrawerCount() async throws {
         // Cross-port golden pin: Ok(1) → detail contains "updated 1 drawer(s)".
-        // The Rust twin asserts the identical string in standing_signals_parity.rs.
+        // The Rust twin asserts the identical string in standing_signals_parity/anomaly_sweep.rs.
         let (kit, handle) = try await openOneEstate()
         let spec = AnomalySweepSignal.spec { _ in 1 }
         let id = try await registerAndFire(

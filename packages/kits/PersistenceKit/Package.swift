@@ -25,6 +25,7 @@
 //            MANAGER_1.0_PLAN §4 (P2 self-report coverage for PersistenceKit).
 
 import PackageDescription
+import Foundation
 
 let package = Package(
     name: "PersistenceKit",
@@ -34,30 +35,43 @@ let package = Package(
     ],
     products: [
         .library(name: "PersistenceKit", targets: ["PersistenceKit"]),
+        .library(name: "PersistenceKitSchemaMigrations", targets: ["PersistenceKitSchemaMigrations"]),
         .library(name: "PersistenceKitInMemory", targets: ["PersistenceKitInMemory"]),
         .library(name: "PersistenceKitSQLite", targets: ["PersistenceKitSQLite"]),
-        // Vendored SQLCipher (Community Edition amalgamation, CommonCrypto
-        // backend). Exported so downstream kits that previously used the system
-        // SQLite3 module link the SAME encrypted engine — avoiding two sqlite
-        // libraries (duplicate sqlite3_* symbols) in one binary.
-        .library(name: "SQLCipher", targets: ["SQLCipher"]),
         .library(name: "PersistenceKitPostgreSQL", targets: ["PersistenceKitPostgreSQL"]),
         // Replication primitive (§5 full-snapshot flush/hydrate).
         // Depends only on the core PersistenceKit protocol surface — no backend
-        // target gains a dependency on this library. Recorded in the Blast Radius
-        // Report for this mission (pk-replication, NET-NEW module addition).
+        // target gains a dependency on this library.
         .library(name: "PersistenceKitReplication", targets: ["PersistenceKitReplication"]),
         // Test-support: faulting Storage/RowStore decorator for fail-closed
-        // pre-read tests. Not imported by production targets; exported so
-        // GeniusLocusKit's test target can inject query faults without
-        // modifying the Storage implementations.
+        // pre-read tests and per-test scratch directories. Exported for test
+        // targets in this package and downstream packages; not imported by
+        // production targets.
         .library(name: "PersistenceKitTestSupport", targets: ["PersistenceKitTestSupport"]),
+        // Test-support: SQLite initialisation-seam forwarding and InMemoryDatabaseKeyStore.
+        // Test targets opt into the SQLite/EstateEncryption dependencies separately
+        // from PersistenceKitTestSupport. Content is DEBUG-only; Release is empty.
+        .library(name: "PersistenceKitSQLiteTestSupport", targets: ["PersistenceKitSQLiteTestSupport"]),
+        // Test-support for live PostgreSQL tests (ruling R-26): one throwaway
+        // database per test, created and dropped over an admin connection.
+        // Test targets only. Separate from PersistenceKitTestSupport so its
+        // consumers do not take on PostgreSQL, and so a package's PostgreSQL
+        // tests need not declare the driver themselves.
+        .library(name: "PersistenceKitPostgreSQLTestSupport", targets: ["PersistenceKitPostgreSQLTestSupport"]),
     ],
     dependencies: [
         .package(name: "MootProductIdentity", path: "../../libs/MootProductIdentity"),
+        // The vendored SQLCipher engine, a library of its own below PersistenceKit
+        // and EstateEncryption (ruling R-43).
+        .package(name: "SQLCipher", path: "../../libs/SQLCipher"),
+        // EstateEncryption: the estate file classification the SQLite open
+        // decides from (rulings R-32, R-38, R-43 item 3). It depends only on
+        // SQLCipher, so PersistenceKit sits above it with no cycle, as the
+        // Rust port has it.
+        .package(name: "EstateEncryption", path: "../../libs/EstateEncryption"),
         .package(path: "../../libs/SubstrateTypes"),
         .package(url: "https://github.com/vapor/postgres-nio.git", from: "1.21.0"),
-        // swift-nio-ssl: provides NIOSSLContext for PostgreSQL TLS (SECFIX-WS2-PK F3).
+        // swift-nio-ssl: provides NIOSSLContext for PostgreSQL TLS.
         // Already a transitive dep (postgres-nio requires it); made explicit here
         // so SPM 6 strict mode allows the PersistenceKitPostgreSQL target to import NIOSSL.
         // No new external package is added to the resolved graph.
@@ -70,15 +84,12 @@ let package = Package(
         .package(name: "IntellectusLib", path: "../../libs/IntellectusLib"),
     ],
     targets: [
-        // Core protocols and types.
         .target(
             name: "PersistenceKit",
             dependencies: [
+                .product(name: "EstateEncryption", package: "EstateEncryption"),
                 .product(name: "MootProductIdentity", package: "MootProductIdentity"),
                 "SubstrateTypes",
-                // IntellectusLib: PersistenceKitTelemetry.swift emits storage-health
-                // metrics via Intellectus.report(_:). Zero cost when monitoring is
-                // disabled (the default). Authority: in-repository dependency direction.
                 "IntellectusLib",
             ],
             path: "Sources/PersistenceKit"
@@ -90,73 +101,23 @@ let package = Package(
             dependencies: ["PersistenceKit", "SubstrateTypes"],
             path: "Sources/PersistenceKitInMemory"
         ),
-        // Vendored SQLCipher amalgamation (Community Edition, CommonCrypto). The
-        // SQLite backend links this instead of the system SQLite3 module so
-        // estates can be whole-file encrypted (SQLITE_HAS_CODEC + sqlite3_key).
-        // SQLCIPHER_CRYPTO_CC selects Apple CommonCrypto (→ CoreCrypto), so there
-        // is no OpenSSL on Apple. Plain BSD-licensed source (see LICENSE.md);
-        // attribution is reproduced in the app's about/licensing surface.
+        // sqlite3_db_config is variadic and cannot be called from Swift. The C
+        // wrapper uses the same vendored SQLCipher headers and engine as SQLite.
         .target(
-            name: "SQLCipher",
-            path: "Sources/SQLCipher",
-            exclude: ["LICENSE.md"],
-            // Privacy manifest (M-MXA-5): declares the amalgamation's
-            // required-reason API usage (stat family → FileTimestamp C617.1,
-            // statfs/fstatvfs → DiskSpace E174.1) so Xcode's aggregated
-            // privacy report picks it up from the resource bundle.
-            resources: [.copy("PrivacyInfo.xcprivacy")],
-            publicHeadersPath: "include",
-            cSettings: [
-                .define("SQLITE_HAS_CODEC"),
-                .define("SQLCIPHER_CRYPTO_CC"),
-                .define("SQLITE_TEMP_STORE", to: "2"),
-                // Raise the hard blob/text ceiling from SQLite's 1e9 default to
-                // the engine maximum (2^31-3). This is COMPILE-TIME and load
-                // bearing: sqlite3_limit() can only LOWER a limit below the
-                // compile-time max, never raise it — so the defensive
-                // sqlite3_limit(SQLITE_LIMIT_LENGTH, INT_MAX) call in
-                // SQLiteConnection is a silent no-op without this define
-                // (ee#49 follow-up: a 1 GB+ bind still failed on a real estate
-                // after chunked basis persistence shipped, because OTHER
-                // unbounded blobs — matrix snapshots, migration progress
-                // records — share the same ceiling).
-                .define("SQLITE_MAX_LENGTH", to: "2147483645"),
-                // Mandatory for SQLCipher: wires the codec init/shutdown hooks.
-                .define("SQLITE_EXTRA_INIT", to: "sqlcipher_extra_init"),
-                .define("SQLITE_EXTRA_SHUTDOWN", to: "sqlcipher_extra_shutdown"),
-                // Production SQLite build: asserts off. A SwiftPM debug build does
-                // not define NDEBUG, which would leave C asserts active while
-                // SQLITE_DEBUG is off — a mismatch that references debug-only
-                // internals (sqlite3BtreeHoldsAllMutexes, EdupBuf.zEnd, …). Every
-                // shipped SQLite builds with NDEBUG; the codec correctness does
-                // not depend on SQLite's internal asserts.
-                .define("NDEBUG"),
-                // Vendored amalgamation, not first-party code: the SQLite/SQLCipher
-                // sources trip Apple clang's -Wshorten-64-to-32 (implicit 64→32
-                // truncations) and -Wambiguous-macro (MIN/MAX clashing with framework
-                // macros) under the macOS 27 SDK — ~125 diagnostics, all inside
-                // sqlite3.c. Scoped silence on THIS target only: hand-editing the
-                // amalgamation is worse than suppressing warnings we do not own, and
-                // there is no behavior change. Owned here (not in each consumer) so
-                // path-dep consumers such as Forge inherit a clean build instead of
-                // carrying their own local strip. Product and Swift code are
-                // unaffected — they still surface all warnings.
-                .unsafeFlags([
-                    "-Wno-shorten-64-to-32",
-                    "-Wno-ambiguous-macro",
-                ]),
-            ],
-            linkerSettings: [
-                .linkedFramework("Security"),
-            ]
+            name: "PersistenceKitSQLiteConfig",
+            dependencies: [.product(name: "SQLCipher", package: "SQLCipher")],
+            path: "Sources/PersistenceKitSQLiteConfig",
+            publicHeadersPath: "include"
         ),
         .target(
             name: "PersistenceKitSQLite",
             dependencies: [
+                "PersistenceKitSQLiteConfig",
                 .product(name: "MootProductIdentity", package: "MootProductIdentity"),
                 "PersistenceKit",
                 "SubstrateTypes",
-                "SQLCipher",
+                .product(name: "SQLCipher", package: "SQLCipher"),
+                .product(name: "EstateEncryption", package: "EstateEncryption"),
             ],
             path: "Sources/PersistenceKitSQLite"
         ),
@@ -165,13 +126,15 @@ let package = Package(
             dependencies: [
                 "PersistenceKit",
                 "SubstrateTypes",
+                // The product's OSLog subsystem for the lenient-scan skip log,
+                // as the SQLite target uses it (already in this package graph).
+                .product(name: "MootProductIdentity", package: "MootProductIdentity"),
                 .product(name: "PostgresNIO", package: "postgres-nio"),
                 // NIOSSL: explicit dep to enable TLS context construction in
                 // PostgreSQLPool.makeTLSContext(). swift-nio-ssl is already a
                 // transitive dependency (PostgresNIO depends on it), so this adds
                 // no new external package to the resolved graph — it only makes
                 // the existing dep explicit as required by SPM 6 strict mode.
-                // (SECFIX-WS2-PK F3 — PostgreSQL TLS planned hardening).
                 .product(name: "NIOSSL", package: "swift-nio-ssl"),
             ],
             path: "Sources/PersistenceKitPostgreSQL"
@@ -191,7 +154,37 @@ let package = Package(
             path: "Sources/PersistenceKitReplication"
         ),
 
-        // Tests.
+        .target(
+            name: "PersistenceKitSchemaMigrations",
+            dependencies: [
+                "PersistenceKitInMemory",
+                "PersistenceKit", "PersistenceKitSQLite", "PersistenceKitPostgreSQL",
+                .product(name: "PostgresNIO", package: "postgres-nio"),
+            ],
+            path: "Sources/PersistenceKitSchemaMigrations"
+        ),
+        .target(
+            name: "PersistenceKitSchemaMigrationsTestSupport",
+            dependencies: [
+                "PersistenceKitSchemaMigrations", "PersistenceKit", "PersistenceKitSQLite",
+                "PersistenceKitTestSupport", "PersistenceKitSQLiteConfig", "SubstrateTypes",
+                .product(name: "SQLCipher", package: "SQLCipher"),
+            ],
+            path: "Tests/PersistenceKitSchemaMigrationsTestSupport",
+            resources: [.copy("../Conformance")]
+        ),
+        .testTarget(
+            name: "PersistenceKitSchemaMigrationsTests",
+            dependencies: [
+                "PersistenceKitInMemory",
+                "PersistenceKitSchemaMigrationsTestSupport",
+                "PersistenceKitSchemaMigrations", "PersistenceKit", "PersistenceKitPostgreSQL",
+                "PersistenceKitSQLite", "PersistenceKitSQLiteTestSupport", "PersistenceKitTestSupport",
+                "PersistenceKitSQLiteConfig", .product(name: "SQLCipher", package: "SQLCipher"),
+                "PersistenceKitPostgreSQLTestSupport", "PersistenceKitConformance", "SubstrateTypes",
+            ],
+            path: "Tests/PersistenceKitSchemaMigrationsTests"
+        ),
         .testTarget(
             name: "PersistenceKitTests",
             dependencies: ["PersistenceKit", "SubstrateTypes"],
@@ -202,14 +195,34 @@ let package = Package(
             dependencies: ["PersistenceKit", "SubstrateTypes"],
             path: "Tests/PersistenceKitConformance"
         ),
-        // Test-support target: faulting Storage/RowStore decorator.
-        // Placed beside PersistenceKitConformance (also a non-test target
-        // under Tests/) so GeniusLocusKit can import it as a library product
-        // without it being compiled into the production binary.
+        // Test-support target: faulting Storage/RowStore decorator and scratch directories.
+        // A library under Tests/ lets this package's and downstream packages'
+        // test targets share helpers without a production-target dependency.
         .target(
             name: "PersistenceKitTestSupport",
             dependencies: ["PersistenceKit"],
             path: "Tests/PersistenceKitTestSupport"
+        ),
+        // DEBUG-only initialisation-seam forwarding and InMemoryDatabaseKeyStore.
+        // Uses SQLite's package item-backend seam to run its real key-store logic.
+        .target(
+            name: "PersistenceKitSQLiteTestSupport",
+            dependencies: [
+                .product(name: "SQLCipher", package: "SQLCipher"),
+                "PersistenceKit",
+                "PersistenceKitSQLite",
+                .product(name: "EstateEncryption", package: "EstateEncryption"),
+            ],
+            path: "Tests/PersistenceKitSQLiteTestSupport"
+        ),
+        .target(
+            name: "PersistenceKitPostgreSQLTestSupport",
+            dependencies: [
+                "PersistenceKit", "SubstrateTypes",
+                "PersistenceKitPostgreSQL",
+                .product(name: "PostgresNIO", package: "postgres-nio"),
+            ],
+            path: "Tests/PersistenceKitPostgreSQLTestSupport"
         ),
         .testTarget(
             name: "PersistenceKitConformanceTests",
@@ -233,6 +246,7 @@ let package = Package(
             dependencies: [
                 "PersistenceKit",
                 "PersistenceKitSQLite",
+                "PersistenceKitSQLiteConfig",
                 // PersistenceKitInMemory: TransactionBoundaryTests contrasts the SQLite
                 // transaction seam against the in-memory backend's no-op path, using
                 // InMemoryStorage as a comparison backend. Pre-existing implicit dep —
@@ -243,15 +257,24 @@ let package = Package(
                 "SubstrateTypes",
                 // SQLCipher: CorruptReadBackTests opens the raw DB file via the
                 // C API, so it links the same vendored engine (not system SQLite3).
-                "SQLCipher",
+                .product(name: "SQLCipher", package: "SQLCipher"),
                 // IntellectusLib for telemetry isolation tests (GlobalTestLock + CapturingSink).
                 "IntellectusLib",
+                // The per-test scratch directory trait.
+                "PersistenceKitTestSupport",
+                "PersistenceKitSQLiteTestSupport",
+                // EstateEncryption: PreEncryptionOrphanGuardTests calls the published
+                // guard, EstateEncryptionMigrator.checkPreEncryptionOrphan(at:), directly.
+                .product(name: "EstateEncryption", package: "EstateEncryption"),
             ],
             path: "Tests/PersistenceKitSQLiteTests"
         ),
         .testTarget(
             name: "PersistenceKitPostgreSQLTests",
-            dependencies: ["PersistenceKit", "PersistenceKitPostgreSQL", "PersistenceKitConformance", "SubstrateTypes"],
+            dependencies: [
+                "PersistenceKit", "PersistenceKitPostgreSQL", "PersistenceKitPostgreSQLTestSupport",
+                "PersistenceKitConformance", "SubstrateTypes",
+            ],
             path: "Tests/PersistenceKitPostgreSQLTests"
         ),
         // §9 conformance suite for the replication primitive.
@@ -266,7 +289,9 @@ let package = Package(
                 "SubstrateTypes",
                 // SQLCipher: IncrementalReplicationTests opens the raw DB via the
                 // C API, so it links the same vendored engine (not system SQLite3).
-                "SQLCipher",
+                .product(name: "SQLCipher", package: "SQLCipher"),
+                // The per-test scratch directory trait.
+                "PersistenceKitTestSupport",
             ],
             path: "Tests/PersistenceKitReplicationTests"
         ),
@@ -282,9 +307,27 @@ let package = Package(
                 "PersistenceKitSQLite",
                 "SubstrateTypes",
                 // SQLCipher: SQLiteStorage requires it (SQLiteBackend uses the vendored engine).
-                "SQLCipher",
+                .product(name: "SQLCipher", package: "SQLCipher"),
+                // The per-test scratch directory trait.
+                "PersistenceKitTestSupport",
             ],
             path: "Tests/PersistenceKitDatasetTests"
         ),
     ]
 )
+
+// Keep integration-only PostgreSQL fixtures out of unit builds as well as runs.
+if ProcessInfo.processInfo.environment["GROUP"] == "integration" {
+    package.targets.append(.testTarget(
+        name: "PersistenceKitIntegrationTests",
+        dependencies: [
+            "PersistenceKitSchemaMigrationsTestSupport", "PersistenceKitSQLiteConfig", "SubstrateTypes",
+            "PersistenceKit", "PersistenceKitSQLite", "PersistenceKitTestSupport",
+            "PersistenceKitSQLiteTestSupport",
+            "PersistenceKitPostgreSQL", "PersistenceKitPostgreSQLTestSupport",
+            "PersistenceKitConformance", "PersistenceKitSchemaMigrations",
+            .product(name: "SQLCipher", package: "SQLCipher"),
+        ],
+        path: "Tests/Integration/PersistenceKitIntegrationTests"
+    ))
+}

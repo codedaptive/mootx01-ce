@@ -1,0 +1,92 @@
+{
+  "identity": "list_lenses",
+  "name": "moot_list_lenses",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "List callable cognition lenses and recipes.",
+  "intents": [
+    "list callable cognition lenses and recipes"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "verbose": {
+        "type": "boolean"
+      }
+    },
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "tools": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "input_schema": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "output_schema": {
+                  "additionalProperties": true,
+                  "type": "object"
+                }
+              },
+              "required": [
+                "description",
+                "name"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "tools"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_list_lenses"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 0
+}

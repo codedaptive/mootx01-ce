@@ -1,7 +1,7 @@
 // src/primitives/hamming_nn.rs
 //
-// Mirror of Swift HammingNNPrimitive. Calls real reference at
-// glref-rust-hamming_nn.rs via the geniuslocus-reference crate.
+// Mirror of Swift HammingNNPrimitive. Calls the production reference
+// at substrate_kernel::hamming_nn (the substrate-kernel crate).
 
 use std::collections::BTreeMap;
 
@@ -26,7 +26,7 @@ impl HammingNNPrimitive {
         PrimitiveDescriptor {
             name: "hamming_nn",
             cookbook_section: "§8.2",
-            reference_file: "glref-rust-hamming_nn.rs",
+            reference_file: "SubstrateKernel/rust/src/hamming_nn.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -125,7 +125,7 @@ impl HammingNNPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-hamming_nn.rs".to_string(),
+                reference_file: "SubstrateKernel/rust/src/hamming_nn.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

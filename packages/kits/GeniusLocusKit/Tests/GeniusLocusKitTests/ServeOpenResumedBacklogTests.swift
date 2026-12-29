@@ -32,11 +32,14 @@ import LocusKit
 import QueueKit
 import PersistenceKit
 import PersistenceKitSQLite
+import GeniusLocusKitTestSupport
 @testable import SubstrateML
 @testable import GeniusLocusKit
 
 @Suite("serve open — resumed encode backlog rides the drain-stage rider")
 struct ServeOpenResumedBacklogTests {
+
+    private static let writeInstant = Date(timeIntervalSince1970: 1_800_000_000)
 
     private let owner = OwnerCredentials(ownerIdentifier: "serve-resume-tests")
 
@@ -87,6 +90,7 @@ struct ServeOpenResumedBacklogTests {
         var capturedIDs: [String] = []
         do {
             let kit = GeniusLocusKit()
+            let newDatabase = try newEstateDatabase(at: url)
             let storage = try SQLiteStorage(configuration: EstateConfiguration(
                 estateID: UUID(), backend: .sqlite(url: url)))
             // lifetime .ephemeral keeps the identity key out of the real
@@ -101,11 +105,11 @@ struct ServeOpenResumedBacklogTests {
                 lifetime: .ephemeral
             )
             let handle = try await kit.provision(
-                storage: storage, owner: owner, params: params,
-                embeddingModels: [.deterministic])
+                newDatabase: newDatabase, storage: storage, owner: owner, params: params,
+                embeddingModels: [.deterministic], now: fixedReferenceTime)
 
             for body in bodies {
-                let drawer = try await kit.capture(handle, captureFrame(body), mode: .regular)
+                let drawer = try await kit.capture(handle, captureFrame(body), mode: .regular, now: Self.writeInstant)
                 capturedIDs.append(drawer.id)
             }
 
@@ -139,10 +143,10 @@ struct ServeOpenResumedBacklogTests {
             estateID: UUID(), backend: .sqlite(url: url)))
         let handle2 = try await kit2.open(
             storage: storage2, owner: owner,
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: Self.writeInstant)
         try await kit2.wireGLKSubstores(
             for: handle2, backingStorage: storage2,
-            embeddingModels: [.deterministic])
+            embeddingModels: [.deterministic], now: Self.writeInstant)
 
         // Drain barrier: covers encode AND the onEncoded rider (the rider
         // fires before the terminal queue reply — CorpusKit ordering).

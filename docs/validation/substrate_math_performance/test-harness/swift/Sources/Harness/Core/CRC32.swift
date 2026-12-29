@@ -6,7 +6,7 @@
 // `zlib.crc32`, Rust `crc32fast`. Used by the test harness as
 // the conformance gate over canonical binary serializations of
 // reference-implementation outputs (per
-// `docs/test-vector-format.md`).
+// `test-vector-format.md` at the harness root).
 //
 // Parameters:
 //   polynomial    0xEDB88320 (reversed 0x04C11DB7)

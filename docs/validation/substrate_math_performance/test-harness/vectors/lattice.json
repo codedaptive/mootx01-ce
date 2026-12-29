@@ -356,11 +356,11 @@
   ],
   "cookbook_section": "§8.3",
   "format_version": "1",
-  "generated_at": "2026-05-17T13:38:53Z",
+  "generated_at": "2026-10-18T11:20:58Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "glref-swift-LatticeDistance.swift"
+    "reference_file": "GeniusLocusReference/glref-swift-LatticeDistance.swift"
   },
   "output_crc32": "0x6c4e453f",
   "primitive": "lattice",

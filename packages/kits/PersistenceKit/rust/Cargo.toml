@@ -1,5 +1,7 @@
 [package]
 name = "persistence-kit"
+# Unit suites are modules of tests/main.rs; the integration group is in tests/integration/main.rs.
+autotests = false
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.75"
@@ -11,25 +13,42 @@ publish = false
 name = "persistence_kit"
 path = "src/lib.rs"
 
+[[bin]]
+name = "persistencekit"
+path = "src/bin/persistencekit/main.rs"
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# Integration group: make test-one DIR=packages/kits/PersistenceKit/rust GROUP=integration.
+# test = false keeps plain cargo test from running it.
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
+
 [features]
-# Enables the `test_support` module (FaultCell, FaultingRowStore, FaultingStorage).
-# Gated so the types are absent from production builds. Consumers add this to
-# their dev-dependencies: persistence-kit = { features = ["test-support"] }.
-test-support = []
+# Enables `pg_test_support`, the shared live-PG required/skip rule and the
+# fresh-database guard (`TestDatabase`). No forwards.
+# Consumers enable it only from [dev-dependencies]; debug assertions are required
+# by the module's compile_error! guard (S-84). Separate from `test-support` so a
+# PG-only consumer does not take its forwarded estate-encryption/test-init-seam.
+pg-test-support = []
+test-support = ["pg-test-support", "estate-encryption/test-init-seam", "rusqlite/trace"]
+
+# Integration tests link the library without cfg(test); moot-test enables its
+# test seams explicitly. test-one-no-features keeps the other integration tests.
+[package.metadata.moot-test]
+test-features = ["test-support"]
 
 [dependencies]
 substrate-types = { path = "../../../libs/SubstrateTypes/rust" }
 uuid = { version = "1", features = ["v4"] }
-# SQLite backend: SQLCipher compiled from source (bundled, no system dep),
-# with vendored OpenSSL libcrypto for the page cipher. Provides whole-database
-# at-rest encryption (Mode 3 / FullDatabase): the estate key is supplied via
-# PRAGMA key at open, so page 1 (the schema) and all content are ciphertext on
-# disk. Matches the prior zero-system-dependency posture of the plain bundled
-# build.
-# "limits" feature enables rusqlite's Connection::set_limit / limit API, used
-# in SqliteStorage::new to raise SQLITE_LIMIT_LENGTH above the default 1 GB cap
-# (MXE-BB / ee#49 defense-in-depth).
-rusqlite = { version = "0.31", features = ["bundled-sqlcipher-vendored-openssl", "limits"] }
+rusqlite = { workspace = true }
+# Compiles packages/libs/SQLCipher's amalgamation unedited and links the archive whole;
+# keeps the link search path for libsqlite3-sys's -lsqlcipher.
+sqlcipher = { path = "../../../libs/SQLCipher/rust" }
 # estate-encryption: the plaintext-to-encrypted conversion, shared with the
 # benchmark harness. estate_migration.rs re-exports it so callers are unchanged.
 estate-encryption = { path = "../../../libs/EstateEncryption/rust" }
@@ -54,7 +73,7 @@ postgres = { version = "0.19", features = ["with-uuid-1", "with-chrono-0_4"] }
 # aes-gcm could change AEAD behaviour and silently break cross-port
 # byte-identity of the ciphertext layout. Exact pinning prevents silent upgrades.
 aes-gcm = { version = "=0.10.3", features = ["aes"] }
-# PostgreSQL TLS transport (CAND-029 — SECFIX-WS2-PK F3). C-1 per-crate
+# PostgreSQL TLS transport. C-1 per-crate
 # exception recorded in the Rust PostgreSQL TLS seam.
 # Wraps the platform TLS stack (Security.framework on macOS, SChannel on
 # Windows, OpenSSL on Linux) via the `native-tls` crate — zero bundled
@@ -63,18 +82,16 @@ aes-gcm = { version = "=0.10.3", features = ["aes"] }
 postgres-native-tls = "0.5"
 # native-tls: direct dep required because postgres-native-tls does not
 # re-export `native_tls`; we construct TlsConnector::builder() directly
-# in build_tls_connector() in postgres.rs. Version constraint matches what
+# in build_tls_connector() in postgres/pool_connect.rs. Version constraint matches what
 # postgres-native-tls 0.5 pulls in (0.2.x).
 native-tls = "0.2"
-# Disk-capacity preflight for the maintenance VACUUM (statvfs on the estate
-# directory; shared-content 1.1 P5). Unix-only; non-unix builds skip the
-# preflight (best-effort contract, mirrors Swift's optional volume probe).
+serde_json = { workspace = true }
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [dev-dependencies]
-# rusqlite is the approved production crate (see [dependencies] above).
-# Made available here so keyless_conformance.rs can open rusqlite::Connection
-# directly to test attach_with_install_key's no-key-file branch.
-# Version and features must match the production entry exactly.
-rusqlite = { version = "0.31", features = ["bundled-sqlcipher-vendored-openssl", "limits"] }
+# Keeps the PG switch on for our integration tests and the path-included lib unit
+# test under zone-test-no-features (NO_TEST_FEATURES=1), where the init seam is off.
+persistence-kit = { path = ".", features = ["pg-test-support"] }
+rusqlite = { workspace = true }
+sqlcipher = { path = "../../../libs/SQLCipher/rust", features = ["test-support"] }

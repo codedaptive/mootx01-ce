@@ -1,21 +1,20 @@
 // BradleyTerryTests.swift
 //
 // Conformance, determinism, and convergence tests for the
-// Bradley-Terry batch MLE ranker (mission NK-BT-01).
-// Covers (peer-file mirror): Tournament/BradleyTerry.swift,
+// Bradley-Terry batch MLE ranker.
+// Covers: Tournament/BradleyTerry.swift,
 // Tournament/BradleyTerryScore.swift, Tournament/PairwiseOutcome.swift
 // — the score and outcome value types are exercised through the fitter
 // they exist for.
 //
 // ISOLATION NOTE
-// Every test is declared `async` and acquires the process-wide
-// intellectusTestMutex via withIntellectusLock (IntellectusTestLock.swift)
-// because bradleyTerry() emits to the global Intellectus singleton.
-// A concurrent telemetry test that has enabled monitoring and installed a
-// capturing sink would see extra emissions from this suite, corrupting
-// its exact-count assertions. The async mutex serialises all
-// singleton-touching tests across suite boundaries without blocking any
-// thread (uses cooperative suspension via CheckedContinuation).
+// Every test is declared `async` and holds the shared Intellectus lock
+// (IntellectusTestLock.swift), because bradleyTerry() emits to the global
+// Intellectus singleton. A concurrent telemetry test that has enabled
+// monitoring and installed a capturing sink would see extra emissions from
+// this suite, corrupting its exact-count assertions. Shared emitters run
+// together but exclude telemetry captures across suite boundaries without
+// blocking any thread (cooperative suspension via CheckedContinuation).
 
 import Testing
 import Foundation
@@ -51,9 +50,9 @@ struct BradleyTerryTests {
 
     @Test("same inputs produce bit-for-bit identical scores")
     func sameInputsProduceBitForBitIdenticalScores() async throws {
-        try await withIntellectusLock {
-            let first = try bradleyTerry(outcomes: dominanceLadder)
-            let second = try bradleyTerry(outcomes: dominanceLadder)
+        try await withSharedIntellectusLock {
+            let first = try bradleyTerry(outcomes: dominanceLadder, now: Date(timeIntervalSince1970: 1_000_000))
+            let second = try bradleyTerry(outcomes: dominanceLadder, now: Date(timeIntervalSince1970: 1_000_000))
             #expect(first == second)
             // Equatable on Double is bit-exact; assert CI bounds explicitly
             // too so a regression in the SE path cannot hide behind ==.
@@ -67,14 +66,14 @@ struct BradleyTerryTests {
 
     @Test("ranking is invariant to input order")
     func rankingIsInvariantToInputOrder() async throws {
-        try await withIntellectusLock {
-            let forward = try bradleyTerry(outcomes: dominanceLadder)
-            let reversed = try bradleyTerry(outcomes: dominanceLadder.reversed())
+        try await withSharedIntellectusLock {
+            let forward = try bradleyTerry(outcomes: dominanceLadder, now: Date(timeIntervalSince1970: 1_000_000))
+            let reversed = try bradleyTerry(outcomes: dominanceLadder.reversed(), now: Date(timeIntervalSince1970: 1_000_000))
             // Shuffled into a third arbitrary permutation.
             let shuffled = try bradleyTerry(outcomes: [
                 dominanceLadder[2], dominanceLadder[0],
                 dominanceLadder[3], dominanceLadder[1],
-            ])
+            ], now: Date(timeIntervalSince1970: 1_000_000))
             #expect(forward == reversed)
             #expect(forward == shuffled)
         }
@@ -84,8 +83,8 @@ struct BradleyTerryTests {
 
     @Test("transitive dominance ranks A over B over C")
     func transitiveDominanceRanksAOverBOverC() async throws {
-        try await withIntellectusLock {
-            let scores = try bradleyTerry(outcomes: dominanceLadder)
+        try await withSharedIntellectusLock {
+            let scores = try bradleyTerry(outcomes: dominanceLadder, now: Date(timeIntervalSince1970: 1_000_000))
             #expect(scores.map(\.competitorID) == ["A", "B", "C"])
             #expect(scores[0].strength > scores[1].strength)
             #expect(scores[1].strength > scores[2].strength)
@@ -97,8 +96,8 @@ struct BradleyTerryTests {
 
     @Test("every score has a finite confidence interval bracketing strength")
     func everyScoreHasFiniteConfidenceIntervalBracketingStrength() async throws {
-        try await withIntellectusLock {
-            let scores = try bradleyTerry(outcomes: dominanceLadder)
+        try await withSharedIntellectusLock {
+            let scores = try bradleyTerry(outcomes: dominanceLadder, now: Date(timeIntervalSince1970: 1_000_000))
             for score in scores {
                 #expect(score.strength.isFinite)
                 #expect(score.confidenceLow.isFinite)
@@ -113,7 +112,7 @@ struct BradleyTerryTests {
 
     @Test("symmetric outcomes produce equal strengths and overlapping CIs")
     func symmetricOutcomesProduceEqualStrengthsAndOverlappingCIs() async throws {
-        try await withIntellectusLock {
+        try await withSharedIntellectusLock {
             // Every pair splits 1-1: a fully symmetric round-robin. All
             // strengths must be equal (0 on the sum-to-zero log scale) and
             // the CIs identical, hence overlapping.
@@ -125,7 +124,7 @@ struct BradleyTerryTests {
                 PairwiseOutcome(winner: "A", loser: "C"),
                 PairwiseOutcome(winner: "C", loser: "A"),
             ]
-            let scores = try bradleyTerry(outcomes: symmetric)
+            let scores = try bradleyTerry(outcomes: symmetric, now: Date(timeIntervalSince1970: 1_000_000))
             #expect(scores.count == 3)
             for score in scores {
                 #expect(abs(score.strength - 0.0) <= 1e-9)
@@ -145,7 +144,7 @@ struct BradleyTerryTests {
 
     @Test("count aggregation equals repeated single outcomes")
     func countAggregationEqualsRepeatedSingleOutcomes() async throws {
-        try await withIntellectusLock {
+        try await withSharedIntellectusLock {
             let aggregated = [
                 PairwiseOutcome(winner: "A", loser: "B", count: 5),
                 PairwiseOutcome(winner: "B", loser: "A", count: 2),
@@ -154,22 +153,22 @@ struct BradleyTerryTests {
             for _ in 0..<5 { expanded.append(PairwiseOutcome(winner: "A", loser: "B")) }
             for _ in 0..<2 { expanded.append(PairwiseOutcome(winner: "B", loser: "A")) }
             // Separate the two try-calls to avoid try-inside-#expect.
-            let scoresAggregated = try bradleyTerry(outcomes: aggregated)
-            let scoresExpanded = try bradleyTerry(outcomes: expanded)
+            let scoresAggregated = try bradleyTerry(outcomes: aggregated, now: Date(timeIntervalSince1970: 1_000_000))
+            let scoresExpanded = try bradleyTerry(outcomes: expanded, now: Date(timeIntervalSince1970: 1_000_000))
             #expect(scoresAggregated == scoresExpanded)
         }
     }
 
     @Test("non-positive count contributes nothing")
     func nonPositiveCountContributesNothing() async throws {
-        try await withIntellectusLock {
+        try await withSharedIntellectusLock {
             let withZero = dominanceLadder + [
                 PairwiseOutcome(winner: "A", loser: "B", count: 0),
                 PairwiseOutcome(winner: "C", loser: "B", count: -4),
             ]
             // Separate try-calls to avoid try-inside-#expect.
-            let baselineScores = try bradleyTerry(outcomes: dominanceLadder)
-            let withZeroScores = try bradleyTerry(outcomes: withZero)
+            let baselineScores = try bradleyTerry(outcomes: dominanceLadder, now: Date(timeIntervalSince1970: 1_000_000))
+            let withZeroScores = try bradleyTerry(outcomes: withZero, now: Date(timeIntervalSince1970: 1_000_000))
             #expect(baselineScores == withZeroScores)
         }
     }
@@ -178,19 +177,19 @@ struct BradleyTerryTests {
 
     @Test("self-pairing throws")
     func selfPairingThrows() async throws {
-        try await withIntellectusLock {
+        try await withSharedIntellectusLock {
             let bad = [PairwiseOutcome(winner: "A", loser: "A")]
             #expect(throws: MOOTx01Error.selfPairing(competitor: "A")) {
-                try bradleyTerry(outcomes: bad)
+                try bradleyTerry(outcomes: bad, now: Date(timeIntervalSince1970: 1_000_000))
             }
         }
     }
 
     @Test("empty input returns empty")
     func emptyInputReturnsEmpty() async throws {
-        try await withIntellectusLock {
+        try await withSharedIntellectusLock {
             // Use a let binding to avoid try-inside-#expect.
-            let result = try bradleyTerry(outcomes: [])
+            let result = try bradleyTerry(outcomes: [], now: Date(timeIntervalSince1970: 1_000_000))
             #expect(result == [])
         }
     }
@@ -199,7 +198,7 @@ struct BradleyTerryTests {
 
     @Test("converges to a stationary point satisfying the MM condition")
     func convergesToStationaryPointSatisfyingMMCondition() async throws {
-        try await withIntellectusLock {
+        try await withSharedIntellectusLock {
             // A larger, irregular but strongly-connected tournament that
             // requires several MM sweeps. After fitting, the returned
             // strengths must satisfy the BT stationarity condition: for
@@ -216,7 +215,7 @@ struct BradleyTerryTests {
                 PairwiseOutcome(winner: "alpha", loser: "charlie", count: 3),
                 PairwiseOutcome(winner: "charlie", loser: "alpha", count: 1),
             ]
-            let scores = try bradleyTerry(outcomes: outcomes)
+            let scores = try bradleyTerry(outcomes: outcomes, now: Date(timeIntervalSince1970: 1_000_000))
             #expect(scores.count == 4)
 
             // Reconstruct tallies to verify stationarity independently.
@@ -251,10 +250,9 @@ struct BradleyTerryTests {
 
     @Test("disconnected components throw")
     func disconnectedComponentsThrow() async throws {
-        try await withIntellectusLock {
+        try await withSharedIntellectusLock {
             // Two strongly-connected islands that never play each other:
-            // {A,B} and {C,D}. The mission's named "a group never compared
-            // against the rest" case.
+            // {A,B} and {C,D}: no comparison links the two groups.
             let islands = [
                 PairwiseOutcome(winner: "A", loser: "B"),
                 PairwiseOutcome(winner: "B", loser: "A"),
@@ -262,14 +260,14 @@ struct BradleyTerryTests {
                 PairwiseOutcome(winner: "D", loser: "C"),
             ]
             #expect(throws: MOOTx01Error.disconnectedComparisonGraph) {
-                try bradleyTerry(outcomes: islands)
+                try bradleyTerry(outcomes: islands, now: Date(timeIntervalSince1970: 1_000_000))
             }
         }
     }
 
     @Test("pure transitive ranking is not finite")
     func pureTransitiveIsNotFinite() async throws {
-        try await withIntellectusLock {
+        try await withSharedIntellectusLock {
             // A>B, B>C, A>C with no reverse result: C never wins, A never
             // loses. The win graph is connected but NOT strongly connected,
             // so the MLE is not finite and the fitter throws.
@@ -279,7 +277,7 @@ struct BradleyTerryTests {
                 PairwiseOutcome(winner: "A", loser: "C"),
             ]
             #expect(throws: MOOTx01Error.disconnectedComparisonGraph) {
-                try bradleyTerry(outcomes: pureTransitive)
+                try bradleyTerry(outcomes: pureTransitive, now: Date(timeIntervalSince1970: 1_000_000))
             }
         }
     }

@@ -1,12 +1,13 @@
 // HMMTagger.swift
+// Over 150 lines: `tag` reads the private model tables; the header is the cross-port contract.
 //
-// The deterministic non-Apple novel-token tagger: a small Hidden Markov
+// The deterministic novel-token tagger: a small Hidden Markov
 // Model decoded with integer Viterbi over a morphological observation
-// alphabet. This is the non-Apple branch of `WordClassTagger`
-// (`hmmViterbiTag`); the Apple branch uses NLTagger instead.
+// alphabet. `LatticeLib.wordClass` reaches it (`hmmViterbiTag`) on every platform,
+// Apple included; NLTagger is used only when the estate selects `.nlTagger`.
 //
 // CONTRACT (load-bearing — read before changing anything)
-//   * DETERMINISTIC and IDENTICAL Swift ↔ Rust. The model tables are loaded
+//   * DETERMINISTIC and IDENTICAL across ports. The model tables are loaded
 //     from the frozen checked-in artifact `Resources/HMMTaggerModel.json`,
 //     which is byte-identical on both ports. Scoring is INTEGER (fixed-point
 //     log-weights, scale 1000) so there is no floating rounding to diverge
@@ -14,11 +15,10 @@
 //     gates byte-identity.
 //   * It does NOT, and is NOT required to, match Apple's NLTagger output.
 //     Apple and this HMM are different engines. The guarantee is
-//     cross-platform SELF-CONSISTENCY of the non-Apple path, exactly as the
+//     cross-platform SELF-CONSISTENCY of this tagger, exactly as the
 //     fast-path table is the cross-platform-guaranteed surface for table
-//     tokens (cookbook §2.2). On Apple, novel tokens still go to NLTagger;
-//     this tagger is the deterministic fallback everywhere NLTagger is
-//     absent.
+//     tokens (cookbook §2.2). This HMM is the default novel-token tagger on
+//     every platform; NLTagger runs only when the estate selects `.nlTagger`.
 //
 // WHY AN HMM (not a flat lookup)
 // A single token carries only morphology, so the emission distribution is
@@ -26,8 +26,7 @@
 // The Viterbi machinery is written for a general state sequence; for a
 // one-token input it reduces to argmax over (initial + emission), but the
 // structure is the real thing and extends to multi-token tagging without a
-// rewrite. Keeping it a true Viterbi (rather than inlining the argmax)
-// documents intent and keeps the Swift/Rust ports structurally identical.
+// rewrite. A true Viterbi (rather than an inlined argmax) documents intent.
 //
 // TRAINED WEIGHTS — MASC 3.0.0 Penn Treebank constituency (ANC)
 // The model tables (initial_weights + emission_weights) are TRAINED on the
@@ -52,21 +51,19 @@
 //   emission: p(o|state) = (count[state][o]+1) / (count[state]+12)
 //   weight:   w = int(floor(ln(p)*1000 + 0.5))
 //
-// The Rust port (`rust/src/word_class.rs`) reads the SAME JSON artifact via
-// `include_bytes!`, so the two ports cannot diverge as long as the artifact
-// is the single source of truth. See the artifact's `hmm_viterbi_version`
-// field; bump it (and `currentTaggerVersion` in WordClassTagger.swift) when
-// the artifact is regenerated.
+// The artifact is the single source of truth for these tables. Bump its
+// `hmm_viterbi_version` field (and `currentTaggerVersion` in
+// LatticeLib+NovelCache.swift) when the artifact is regenerated.
 //
-// The weights are log-likelihoods scaled by `LOG_SCALE` and rounded to
+// The weights are log-likelihoods scaled by `logScale` and rounded to
 // integers at ETL time; runtime arithmetic is pure integer add + max,
 // so the two ports cannot diverge.
 
 import Foundation
 
 /// A 3-state HMM (Noun/Verb/Other) with integer Viterbi decode, used as the
-/// deterministic non-Apple novel-token tagger. Pure, total, and
-/// byte-identical to the Rust port. Weights loaded from the frozen checked-in
+/// deterministic novel-token tagger on every platform. Pure, total, and
+/// byte-identical across ports. Weights loaded from the frozen checked-in
 /// artifact `Resources/HMMTaggerModel.json` (MASC 3.0.0, CC BY 3.0 US).
 enum HMMTagger {
 
@@ -75,28 +72,10 @@ enum HMMTagger {
     /// the scale only needs to be consistent between the two ports.
     static let logScale = 1000
 
-    /// The hidden states, in a fixed index order shared with Rust:
+    /// The hidden states, in a fixed index order shared across ports:
     /// 0 = noun, 1 = verb, 2 = other. The order is part of the contract
     /// because the Viterbi tie-break favours the lowest state index.
     private static let states: [WordClass] = [.noun, .verb, .other]
-
-    /// The morphological observation alphabet. Each token maps to exactly
-    /// one observation via `observe`. The alphabet is small and closed so
-    /// the emission table is a fixed matrix.
-    enum Obs: Int, CaseIterable {
-        case nonAlpha      = 0  // contains a non-letter (digit, symbol)
-        case suffixIng     = 1  // ...ing
-        case suffixEd      = 2  // ...ed
-        case suffixIzeIse  = 3  // ...ize / ...ise
-        case suffixAte     = 4  // ...ate
-        case suffixTion    = 5  // ...tion / ...sion
-        case suffixNess    = 6  // ...ness
-        case suffixMent    = 7  // ...ment
-        case suffixItyTy   = 8  // ...ity / ...ty
-        case suffixErOrAr  = 9  // ...er / ...or / ...ar
-        case suffixLy      = 10 // ...ly  (adverb-ish → other)
-        case plain         = 11 // none of the above
-    }
 
     // MARK: - Frozen artifact loading (once per process)
 
@@ -111,8 +90,8 @@ enum HMMTagger {
     }
 
     /// The loaded model artifact, parsed once per process from
-    /// `Bundle.module`'s `HMMTaggerModel.json`. Mirrors the `QIDClosure`
-    /// and `FDCRuntime` resource-load pattern.
+    /// `Bundle.module`'s `HMMTaggerModel.json`. Follows the `QIDClosure`
+    /// and the `FDC` resource-load pattern (FDC+Bundle.swift).
     ///
     /// Written once at first access under `static let`, never mutated.
     /// Thread-safe after initialization because `static let` uses Swift's
@@ -170,7 +149,7 @@ enum HMMTagger {
     /// `argmax_state (initial[state] + emission[state][obs])`. Ties resolve
     /// to the lowest state index (noun < verb < other), which the loop
     /// enforces by using strict `>` on the running best. Deterministic and
-    /// byte-identical to the Rust port.
+    /// byte-identical across ports.
     static func tag(_ lowered: String) -> WordClass {
         let obs = observe(lowered)
         var bestState = 0
@@ -183,36 +162,5 @@ enum HMMTagger {
             }
         }
         return states[bestState]
-    }
-
-    /// Maps a token to its single morphological observation. Checked in a
-    /// fixed priority order: a non-alphabetic shape first (it dominates),
-    /// then the longest/most-specific suffixes before shorter ones so that,
-    /// e.g., "-tion" wins over "-on" and "-ization" routes via "-tion".
-    ///
-    /// The order here is part of the cross-port contract: Rust applies the
-    /// identical sequence of checks. The ETL script also replicates this
-    /// order exactly when computing emission counts from the training corpus.
-    static func observe(_ token: String) -> Obs {
-        // Non-alphabetic shape: any scalar that is not an ASCII/Unicode
-        // letter routes to `nonAlpha`. Checked first because a digit or
-        // symbol overrides any coincidental suffix match.
-        if token.isEmpty || token.contains(where: { !$0.isLetter }) {
-            return .nonAlpha
-        }
-        // Suffix checks, most specific first (matching ETL script and Rust).
-        if token.hasSuffix("ing") { return .suffixIng }
-        if token.hasSuffix("tion") || token.hasSuffix("sion") { return .suffixTion }
-        if token.hasSuffix("ness") { return .suffixNess }
-        if token.hasSuffix("ment") { return .suffixMent }
-        if token.hasSuffix("ize") || token.hasSuffix("ise") { return .suffixIzeIse }
-        if token.hasSuffix("ate") { return .suffixAte }
-        if token.hasSuffix("ity") || token.hasSuffix("ty") { return .suffixItyTy }
-        if token.hasSuffix("ed") { return .suffixEd }
-        if token.hasSuffix("ly") { return .suffixLy }
-        if token.hasSuffix("er") || token.hasSuffix("or") || token.hasSuffix("ar") {
-            return .suffixErOrAr
-        }
-        return .plain
     }
 }

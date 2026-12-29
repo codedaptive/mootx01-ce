@@ -1,0 +1,14 @@
+{
+  "case_id": "p13-unicode-attributed-negation",
+  "source_id": "p13-source-jacke-history",
+  "source_revision": "p13-revision-1",
+  "text": "Zoë told me: “Jacke’s birthday is June 20; it is not July 4.”   \n",
+  "attribution": "Zoë told me",
+  "protected_text": [
+    "Zoë told me",
+    "Zoë",
+    "Jacke",
+    "June 20",
+    "not July 4"
+  ]
+}

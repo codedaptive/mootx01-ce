@@ -8,14 +8,11 @@
 // never for write paths).
 //
 // ISOLATION NOTE
-// Tests that call HybridRecallEngine.rerank() acquire the process-wide
-// intellectusTestMutex (IntellectusTestLock.swift) because rerank()
-// emits to the global Intellectus singleton. All affected test functions
-// are declared `async` to use withIntellectusLock uniformly. The
-// shingle/similarity tests do not emit and do not need the lock. Paging
-// tests (RecallStream) do not call rerank() directly and do not need
-// the lock; the one paging test that does call rerank()
-// (mmrRerankObservedOnEveryPage) holds the lock for its rerank() call.
+// Rerank tests hold the shared Intellectus lock (IntellectusTestLock.swift)
+// and may run together while telemetry captures hold exclusive. The reranker
+// itself is pure; the estate-reading hybridRecall function reports at its
+// operation boundary. Shingle/similarity and paging-only tests run lock-free;
+// mmrRerankObservedOnEveryPage holds shared for its standalone rerank call.
 
 import Testing
 import Foundation
@@ -35,9 +32,8 @@ struct HybridRecallEngineTests {
 
     // MARK: - shingles
     // These tests do not call any emitting function; no lock needed.
-    // HybridRecallEngine.shingles was retired (I-25); the substrate-owned
-    // ShingleSimilarity.shingles is the delegation target. These tests now
-    // exercise the provider directly — proving behavior is preserved.
+    // The shingle function lives in the substrate (I-25); these tests exercise
+    // ShingleSimilarity.shingles directly.
 
     @Test("shingles is empty for empty input")
     func shinglesIsEmptyForEmptyInput() {
@@ -81,9 +77,7 @@ struct HybridRecallEngineTests {
         #expect(abs(ab - ba) <= 1e-6)
     }
 
-    // The PUBLIC surface (the Rust version's pub shingle_similarity has
-    // always been public; the contradiction recipe is the named Swift
-    // consumer). It is the engine's value, surfaced.
+    // Public surface: the engine's value, exposed for the contradiction recipe.
     @Test("public shingleSimilarity matches the engine")
     func publicShingleSimilarityMatchesEngine() {
         let a = "the organic chemistry of carbon"
@@ -114,20 +108,20 @@ struct HybridRecallEngineTests {
     }
 
     // MARK: - rerank
-    // These tests call HybridRecallEngine.rerank() which emits to the
-    // Intellectus singleton. Each is declared `async` and acquires the
-    // process-wide lock via withIntellectusLock.
+    // These pure rerank tests use the shared Intellectus lock and are
+    // declared `async` so they participate in the same cooperative admission
+    // as the estate-reading hybridRecall telemetry tests.
 
     @Test("rerank of empty input returns empty")
     func rerankEmptyInputReturnsEmpty() async throws {
-        try await withIntellectusLock {
+        try await withSharedIntellectusLock {
             #expect(HybridRecallEngine.rerank(drawers: [], tuning: .default).isEmpty)
         }
     }
 
     @Test("rerank of a single drawer is the identity")
     func rerankSingleDrawerIsIdentity() async throws {
-        try await withIntellectusLock {
+        try await withSharedIntellectusLock {
             let d = makeDrawer(id: "1", content: "chemistry")
             let out = HybridRecallEngine.rerank(drawers: [d], tuning: .default)
             #expect(out.map(\.id) == ["1"])
@@ -136,7 +130,7 @@ struct HybridRecallEngineTests {
 
     @Test("rerank preserves all input drawers")
     func rerankPreservesAllInputDrawers() async throws {
-        try await withIntellectusLock {
+        try await withSharedIntellectusLock {
             // C-8: MMR runs over the input set; every drawer must remain
             // present in the output (MMR reorders, it does not filter).
             let drawers = (1...5).map { i in
@@ -150,7 +144,7 @@ struct HybridRecallEngineTests {
 
     @Test("rerank is deterministic across invocations")
     func rerankDeterministicAcrossInvocations() async throws {
-        try await withIntellectusLock {
+        try await withSharedIntellectusLock {
             let drawers = (0..<7).map { i in
                 makeDrawer(id: "row-\(i)", content: "alpha beta gamma item \(i)")
             }
@@ -162,9 +156,9 @@ struct HybridRecallEngineTests {
 
     @Test("rerank with lambda one is relevance-only ordering")
     func rerankWithLambdaOneIsRelevanceOnlyOrdering() async throws {
-        try await withIntellectusLock {
+        try await withSharedIntellectusLock {
             // λ = 1.0 disables the diversity term entirely. With L₁ == L₂
-            // (today's verb shape) the relevance term ties for every
+            // in the current verb shape the relevance term ties for every
             // drawer; ties break in stable input order. So the output
             // equals the input order.
             let drawers = (0..<4).map { i in
@@ -178,7 +172,7 @@ struct HybridRecallEngineTests {
 
     @Test("rerank with lambda zero favours diversity")
     func rerankWithLambdaZeroFavoursDiversity() async throws {
-        try await withIntellectusLock {
+        try await withSharedIntellectusLock {
             // λ = 0.0 picks the maximally diverse remaining drawer at
             // each step. Two near-duplicate drawers and one disjoint
             // drawer — the disjoint drawer should be selected second
@@ -198,7 +192,7 @@ struct HybridRecallEngineTests {
 
     @Test("empty cueTerms produces bit-identical output to no-cueTerms path")
     func emptyCueTermsBitIdentical() async throws {
-        try await withIntellectusLock {
+        try await withSharedIntellectusLock {
             // Hard requirement: empty cueTerms MUST produce the same rank order
             // as calling rerank with no cueTerms argument.
             let drawers = (0..<6).map { i in
@@ -213,7 +207,7 @@ struct HybridRecallEngineTests {
 
     @Test("older drawer matching more distinct cue terms outranks newer drawer with fewer")
     func olderDrawerWithMoreCueTermsOutranks() async throws {
-        try await withIntellectusLock {
+        try await withSharedIntellectusLock {
             // Oldest drawer (input index 0) matches three distinct cue terms;
             // newest (index 1) matches only one. The lexical lane should rank
             // the older drawer first, overriding recency.
@@ -232,7 +226,7 @@ struct HybridRecallEngineTests {
 
     @Test("occurrence count does NOT beat distinct count — five repeats of one term loses to two distinct terms")
     func occurrenceCountDoesNotBeatDistinctCount() async throws {
-        try await withIntellectusLock {
+        try await withSharedIntellectusLock {
             // drawer-A repeats "vintage" five times but matches only 1 distinct
             // cue term. drawer-B contains each of "daguerreotype" and "cameras"
             // once — 2 distinct matches. B must outrank A.
@@ -258,7 +252,7 @@ struct HybridRecallEngineTests {
 
     @Test("cue-term tie-break is deterministic and follows input order")
     func cueTermTieBreakIsInputOrder() async throws {
-        try await withIntellectusLock {
+        try await withSharedIntellectusLock {
             // Three drawers each matching exactly one distinct cue term.
             // Tie-break must be stable input order (d0, d1, d2).
             let drawers = [
@@ -281,15 +275,14 @@ struct HybridRecallEngineTests {
         }
     }
 
-    // MARK: - gs5 adversarial pin (A3 adjudication, 2026-08-06)
+    // MARK: - gs5 adversarial pin
 
     /// Adversarial pin: zero-term-match row at maximal recency (input position 0)
     /// must not outrank a term-matched row under lexical-dominant tuning.
     ///
     /// Setup: "zero-match" arrives FIRST (semantic rank 0, maximum recency
     /// advantage) with zero cue-term matches. "term-match" arrives SECOND
-    /// (semantic rank 1) with three cue-term matches. This is the adversarial
-    /// case Codex finding 4 / commit 40c855b6 questioned.
+    /// (semantic rank 1) with three cue-term matches.
     ///
     /// With DEFAULT weights (bm25=0.3, vector=0.7) the 70% semantic (recency)
     /// lane dominates adjacent rows:
@@ -306,11 +299,9 @@ struct HybridRecallEngineTests {
     ///   RRF("zero-match") = 1.0/62 ≈ 0.01613
     /// Lexical-dominant weights select term-match first. This test pins that
     /// correct ordering at the reranker level with the guard-enforced tuning.
-    ///
-    /// Twin of Rust `gs5_adversarial_zero_match_loses_under_lexical_dominant_tuning`.
     @Test("gs5 adversarial: zero-term-match row at maximal recency loses under lexical-dominant tuning")
     func gs5AdversarialZeroMatchLosesUnderLexicalDominantTuning() async throws {
-        try await withIntellectusLock {
+        try await withSharedIntellectusLock {
             let zeroMatch = makeDrawer(
                 id: "zero-match",
                 content: "unrelated topic about weather forecasting")
@@ -385,7 +376,7 @@ struct RecallStreamTests {
         #expect(pageCount == 3)
     }
 
-    // MARK: - Paging test that calls rerank() — lock required.
+    // MARK: - Paging test that calls rerank() — shared lock required.
 
     @Test("MMR rerank is observed on every page")
     func mmrRerankObservedOnEveryPage() async throws {
@@ -396,8 +387,8 @@ struct RecallStreamTests {
         let drawers = (0..<12).map { i in
             makeDrawer(id: "d-\(i)", content: "shared prefix \(i)")
         }
-        // rerank() emits to Intellectus — hold the lock for this call.
-        let reranked = try await withIntellectusLock {
+        // Hold shared for the standalone rerank, as the rerank suite does.
+        let reranked = try await withSharedIntellectusLock {
             HybridRecallEngine.rerank(drawers: drawers, tuning: .default)
         }
         let stream = NKRecallStream(rows: reranked, pageSize: 5)

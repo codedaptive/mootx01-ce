@@ -1,3 +1,5 @@
+// Over 150 lines: one suite's tests; the small-files rule starts a new test file past 300 lines.
+
 import Testing
 import Foundation
 import GeniusLocusKit
@@ -7,25 +9,19 @@ import PersistenceKit
 import PersistenceKitInMemory
 import PersistenceKitSQLite
 @testable import CognitionKit
+import CognitionKitTestSupport
+
+/// Fixed capture instant keeps fixture filing times deterministic.
+private let contradictionCaptureNow = Date(timeIntervalSince1970: 1_800_000_000)
 
 /// Contradiction — surprise lens (category 5, SPEC § 4.2), the
 /// odd-one-out. Recall a set, score each drawer's content cohesion with
 /// its peers (mean shingle similarity), and flag the ones whose
 /// cohesion is anomalously LOW (a negative-z outlier) — the memory in
-/// tension with the rest. Read-only, end-to-end over a real estate.
+/// tension with the rest. Read-only; the SQLite test exercises a live estate.
 /// Swift peer of run_contradiction.
 @Suite("ContradictionTests")
 struct ContradictionTests {
-
-    private func openEstate() async throws -> (GeniusLocusKit, EstateHandle) {
-        let kit = GeniusLocusKit()
-        let storage = InMemoryStorage(
-            configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        let handle = try await kit.open(
-            storage: storage,
-            owner: OwnerCredentials(ownerIdentifier: "contradiction-test"))
-        return (kit, handle)
-    }
 
     private func capture(
         _ kit: GeniusLocusKit, _ handle: EstateHandle, content: String
@@ -37,7 +33,7 @@ struct ContradictionTests {
             latticeAnchor: .udc("0"),
             addedBy: "alice",
             embeddingModelID: "test-v1")
-        return try await kit.capture(handle, frame).id
+        return try await kit.capture(handle, frame, now: contradictionCaptureNow).id
     }
 
     private var unconfirmed: LocusKit.RecallFrame {
@@ -49,17 +45,26 @@ struct ContradictionTests {
     // odd-one-out (its cohesion is the low outlier).
     @Test("the unrelated memory is flagged as the odd-one-out")
     func unrelatedMemoryIsFlagged() async throws {
-        let (kit, handle) = try await openEstate()
-        _ = try await capture(kit, handle, content: "the quick brown fox jumps over the lazy dog")
-        _ = try await capture(kit, handle, content: "the quick brown fox runs past the lazy dog")
-        _ = try await capture(kit, handle, content: "a quick brown fox and a lazy dog")
-        let odd = try await capture(kit, handle, content: "zzz qqq vvv mmm kkk www")
+        let handle = makeTestHandle()
+        let odd = "odd"
+        let drawers = [
+            makeTestDrawer(content: "the quick brown fox jumps over the lazy dog"),
+            makeTestDrawer(content: "the quick brown fox runs past the lazy dog"),
+            makeTestDrawer(content: "a quick brown fox and a lazy dog"),
+            makeTestDrawer(id: odd, content: "zzz qqq vvv mmm kkk www"),
+        ]
+        let fake = RecipeEstateReadsFake(recallFrame: { _, frame in
+            if case .full = frame.hydrationLevel { return drawers }
+            return []
+        })
 
         // threshold 1.5 sits in the gap: with n = 4 the stark low
         // outlier reaches z ≈ −1.73, while a coherent set's small
         // spread cannot exceed it.
         let out = try await Contradiction.run(
-            kit: kit, handle: handle, frame: unconfirmed, threshold: 1.5)
+            reads: fake, handle: handle, frame: unconfirmed, threshold: 1.5, now: contradictionCaptureNow)
+        #expect((await fake.calls).filter { $0.hasPrefix("recall(frame)") && $0.hasSuffix(" now: 1800000000.0") }.count == 1,
+                "every recall runs at the caller's instant")
 
         #expect(out.considered == 4)
         #expect(out.outliers.contains(odd), "the unrelated memory is the odd-one-out")
@@ -70,13 +75,15 @@ struct ContradictionTests {
     // zero-spread guard.
     @Test("a coherent set has no odd-one-out")
     func coherentSetNoOutliers() async throws {
-        let (kit, handle) = try await openEstate()
-        for _ in 0..<3 {
-            _ = try await capture(kit, handle, content: "the quick brown fox jumps")
-        }
+        let handle = makeTestHandle()
+        let drawers = (0..<3).map { _ in makeTestDrawer(content: "the quick brown fox jumps") }
+        let fake = RecipeEstateReadsFake(recallFrame: { _, frame in
+            if case .full = frame.hydrationLevel { return drawers }
+            return []
+        })
 
         let out = try await Contradiction.run(
-            kit: kit, handle: handle, frame: unconfirmed, threshold: 1.5)
+            reads: fake, handle: handle, frame: unconfirmed, threshold: 1.5, now: contradictionCaptureNow)
 
         #expect(out.outliers.isEmpty, "a coherent set has no odd-one-out")
     }
@@ -85,12 +92,15 @@ struct ContradictionTests {
     // outliers.
     @Test("fewer than three drawers is guarded")
     func fewerThanThreeIsGuarded() async throws {
-        let (kit, handle) = try await openEstate()
-        _ = try await capture(kit, handle, content: "alpha")
-        _ = try await capture(kit, handle, content: "omega")
+        let handle = makeTestHandle()
+        let drawers = [makeTestDrawer(content: "alpha"), makeTestDrawer(content: "omega")]
+        let fake = RecipeEstateReadsFake(recallFrame: { _, frame in
+            if case .full = frame.hydrationLevel { return drawers }
+            return []
+        })
 
         let out = try await Contradiction.run(
-            kit: kit, handle: handle, frame: unconfirmed, threshold: 1.5)
+            reads: fake, handle: handle, frame: unconfirmed, threshold: 1.5, now: contradictionCaptureNow)
 
         #expect(out.considered == 2)
         #expect(out.outliers.isEmpty)
@@ -99,8 +109,8 @@ struct ContradictionTests {
     // CK-CN-4: SQLite-backed estate — proves the .full hydration override
     // is exercised against the real blob-gated storage path.
     //
-    // InMemory returns content regardless of hydrationLevel, masking the bug
-    // described in inspection finding C4-Swift. SQLite enforces spec § 7.3
+    // InMemory returns content regardless of hydrationLevel, which masks the
+    // hydration bug this test guards against. SQLite enforces LOCUSKIT_SPEC § 5 B-12
     // strictly: .structured recall returns content = "" for every drawer.
     // Without the .full override in Contradiction.run, all pairwise
     // shingleSimilarity scores are 0/0 (uniform-zero cohesion vector) and
@@ -116,6 +126,7 @@ struct ContradictionTests {
     //   b. at least one outlier detected — only possible when content
     //      bodies are non-empty (proves .full hydration ran against SQLite)
     //   c. the outlier is the anomalous drawer, not one of the fox/dog set
+    // slow: end-to-end product validation (live estate, FDC build)
     @Test("SQLite backend: outlier is detected with non-zero cohesion values")
     func sqliteBackendOutlierDetected() async throws {
         // Create a fresh SQLite-backed estate in the process temp directory.
@@ -138,7 +149,8 @@ struct ContradictionTests {
         let kit = GeniusLocusKit()
         let handle = try await kit.open(
             storage: storage,
-            owner: OwnerCredentials(ownerIdentifier: "contradiction-sqlite-test"))
+            owner: OwnerCredentials(ownerIdentifier: "contradiction-sqlite-test"),
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: contradictionCaptureNow)
 
         // Three similar drawers (fox/dog content — high shingle overlap
         // with each other, so each has moderate cohesion with the set).
@@ -154,7 +166,7 @@ struct ContradictionTests {
             content: "zzz qqq vvv mmm kkk www")
 
         let out = try await Contradiction.run(
-            kit: kit, handle: handle, frame: unconfirmed, threshold: 1.5)
+            kit: kit, handle: handle, frame: unconfirmed, threshold: 1.5, now: contradictionCaptureNow)
 
         // a. All four drawers were considered.
         #expect(out.considered == 4,

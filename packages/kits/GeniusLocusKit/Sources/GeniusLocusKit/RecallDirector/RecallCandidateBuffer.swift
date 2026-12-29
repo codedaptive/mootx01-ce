@@ -1,3 +1,5 @@
+// Over 150 lines: the stored column layout and its init cannot be separated.
+
 import LocusKit
 
 /// Packed parallel-array union buffer for multi-lane recall candidates.
@@ -18,8 +20,10 @@ import LocusKit
 /// `merge` provides O(1) deduplication via `idToIndex`: if the ID is
 /// already in the buffer, the source bit is unioned and per-column scores
 /// are replaced by the maximum of the existing and incoming value. If the
-/// ID is new, it is appended to the next free slot. Merges beyond capacity
-/// are silently dropped — callers must size the buffer with adequate slack.
+/// ID is new, it is appended to the next free slot. Callers size the buffer
+/// to the exact number of distinct ids they will merge (the unionBest fetch
+/// sizes it from `RecallPoolAdmission.admittedCount`), so a merge never meets
+/// a full buffer; the capacity check in `merge` is a bound, not a filter.
 ///
 /// `normalizeFinals` min-max scales each score column to [0, 1] across
 /// all populated slots before the MMR pass. Columns where all values are
@@ -35,7 +39,8 @@ struct RecallCandidateBuffer {
     var bm25: [Float]
     /// Vector similarity score for each slot.
     var vector: [Float]
-    /// Matrix field-presence score for each slot. Populated by RecallDirector
+    /// Matrix field-fit score for each slot: the correlation mass of the field
+    /// values the slot shares with the query anchor. Populated by RecallDirector
     /// step 5.6 when scoring is `.matrixAware` and a MatrixTier is registered.
     /// 0.0 when scoring is `.raw` / `.rrf`, or no MatrixTier is registered.
     var fieldFit: [Float]
@@ -60,6 +65,36 @@ struct RecallCandidateBuffer {
     var dense: [Float]
     /// Combined final score, used as the MMR relevance signal after normalizeFinals.
     var final: [Float]
+    /// Arctic span cosine for each slot: the best `Σ u_i × q_i × scale` over
+    /// the slot's stored int8 span rows against the query vector (the span
+    /// encoder's own similarity, contract sheet §4). RAW, never min-max
+    /// normalised here: a formula transforms it as it sees fit
+    /// (`RecallRanker.normalised` for a [0, 1] view). `.nan` = not scored (no
+    /// encoder registered, no query text, or the slot has no span rows under
+    /// the active model); the log writes `null` for it, never 0.
+    var span: [Float]
+    /// MiniLM cross-encoder logit for each slot: the best pair-classifier
+    /// logit over the slot's spans against the query. RAW; `.nan` = not
+    /// scored (the stage did not run, or the slot lay beyond the manifest
+    /// pool bound). See `span` for the log convention.
+    var cross: [Float]
+    /// Each lane's 1-based rank for each slot, keyed by `laneRankKeys`; 0 when
+    /// the lane did not list the slot. Filled by the director after the lane
+    /// lists are sorted and capped, before the merge, from the same positions
+    /// `GLKRecallResult.laneRanks` reports. The `rrf`, `rankConsensus` and
+    /// rank-utility formulas (`logAgreement`, `softOr`, `softAnd`, `evidence`)
+    /// read these; the log carries them.
+    var laneRank: [String: [Int]]
+    #if MOOTX01_DEVELOPER
+    /// Developer mode: every column step 6 min-max scales, as it stood
+    /// before `normalizeFinals` ran, keyed by the signal log's column names
+    /// (`magnitudeKeys`), for the log's `magnitudes` object. Empty until
+    /// step 6 runs (the hybrid and corpus-only rows never do).
+    var magnitudes: [String: [Float]] = [:]
+    /// The `magnitudes` keys in the order the log prints them.
+    static let magnitudeKeys: [String] = ["locus", "bm25", "vector", "dense", "fieldFit", "coOccurrence",
+                                          "temporal", "graph", "preference", "final"]
+    #endif
     /// Raw integer Hamming distance (0…256) for each slot that came from the
     /// vector lane, or `RecallScoreVector.noHammingDistance` (-1) for slots
     /// that did not. Carried verbatim from `VectorMatch.distance` so the dense
@@ -71,8 +106,9 @@ struct RecallCandidateBuffer {
     /// Number of slots populated so far. Always ≤ capacity.
     var count: Int
 
-    /// Fixed capacity chosen at init. Merges beyond this limit are dropped.
-    private let capacity: Int
+    /// Fixed capacity chosen at init: the number of distinct ids the caller
+    /// will merge.
+    let capacity: Int
 
     /// Source bit ordinals, matching RecallEvidencePath case declaration order.
     static let bitLocusBitmap: UInt16   = 1 << 0
@@ -80,6 +116,12 @@ struct RecallCandidateBuffer {
     static let bitCorpusBM25: UInt16    = 1 << 2
     static let bitVectorHamming: UInt16 = 1 << 3
     static let bitVectorDense: UInt16   = 1 << 4
+    /// The lane keys `laneRank` may carry, in the fixed order every formula
+    /// and the log walk them.
+    /// `span` and `cross` are the encoder lanes' positions over the buffer
+    /// (cosine descending / logit descending); the five others are the
+    /// candidate-supply lanes' positions in their capped lists.
+    static let laneRankKeys: [String] = ["locus", "graph", "bm25", "hamming", "dense", "span", "cross"]
 
     /// Initialise a buffer with fixed `capacity`. No reallocation occurs after this call.
     ///
@@ -99,133 +141,15 @@ struct RecallCandidateBuffer {
         self.preference   = Array(repeating: 0, count: capacity)
         self.dense        = Array(repeating: 0, count: capacity)
         self.final        = Array(repeating: 0, count: capacity)
+        // The encoder columns start "not scored"; the director's span and
+        // cross stages fill them per slot after the merge.
+        self.span         = Array(repeating: Float.nan, count: capacity)
+        self.cross        = Array(repeating: Float.nan, count: capacity)
+        self.laneRank     = [:]
         // Initialise to the sentinel: a slot only acquires a real distance when a
         // vector-lane hit merges into it. Non-vector slots keep the sentinel.
         self.hammingDistance = Array(repeating: RecallScoreVector.noHammingDistance, count: capacity)
         self.idToIndex    = [:]
         idToIndex.reserveCapacity(capacity)
-    }
-
-    /// Merge a `RecallHit` into the buffer, attributed to a single source lane bit.
-    ///
-    /// If the ID is already present, the `sourceMask` is unioned with `sourceBit`
-    /// and each score column is updated to the maximum of its current and incoming
-    /// value. If the ID is new and the buffer has remaining capacity, it is appended;
-    /// if capacity is exhausted the merge is silently dropped.
-    ///
-    /// - Parameters:
-    ///   - hit:       The recall hit to absorb. `hit.id` is the deduplication key.
-    ///   - sourceBit: A single-bit mask identifying the contributing lane.
-    mutating func merge(hit: RecallHit, sourceBit: UInt16) {
-        if let idx = idToIndex[hit.id] {
-            // Existing candidate: union source bits, keep max per column.
-            sourceMask[idx]   |= sourceBit
-            locus[idx]         = max(locus[idx],        hit.score.locus)
-            bm25[idx]          = max(bm25[idx],         hit.score.bm25)
-            vector[idx]        = max(vector[idx],        hit.score.vector)
-            fieldFit[idx]      = max(fieldFit[idx],      hit.score.fieldFit)
-            coOccurrence[idx]  = max(coOccurrence[idx],  hit.score.coOccurrence)
-            temporal[idx]      = max(temporal[idx],      hit.score.temporal)
-            graph[idx]         = max(graph[idx],         hit.score.graph)
-            preference[idx]    = max(preference[idx],    hit.score.preference)
-            dense[idx]         = max(dense[idx],         hit.score.dense)
-            final[idx]         = max(final[idx],         hit.score.final)
-            // Hamming distance is not a score column, so it is not max'd: the
-            // vector lane is the only producer of a real distance for a given id,
-            // and a drawer has one stored engram, so the distance is the same
-            // whichever lane re-merges it. Keep the first real (non-sentinel)
-            // value; never let a sentinel from a non-vector lane overwrite it.
-            if hit.score.hammingDistance != RecallScoreVector.noHammingDistance {
-                hammingDistance[idx] = hit.score.hammingDistance
-            }
-        } else {
-            // New candidate: append if capacity allows.
-            guard count < capacity else { return }
-            let idx = count
-            idToIndex[hit.id] = idx
-            ids[idx]          = hit.id
-            sourceMask[idx]   = sourceBit
-            locus[idx]        = hit.score.locus
-            bm25[idx]         = hit.score.bm25
-            vector[idx]       = hit.score.vector
-            fieldFit[idx]     = hit.score.fieldFit
-            coOccurrence[idx] = hit.score.coOccurrence
-            temporal[idx]     = hit.score.temporal
-            graph[idx]        = hit.score.graph
-            preference[idx]   = hit.score.preference
-            dense[idx]        = hit.score.dense
-            final[idx]        = hit.score.final
-            hammingDistance[idx] = hit.score.hammingDistance
-            count += 1
-        }
-    }
-
-    /// Min-max normalise every score column to [0, 1] across the `count` populated slots.
-    ///
-    /// For each column, finds the minimum and maximum across slots 0..<count, then
-    /// scales each slot value to (value - min) / (max - min).
-    ///
-    /// When all values are identical (range == 0), the treatment depends on the value:
-    ///   - All-zero column (lo == 0): no cache was registered; no measurement was taken.
-    ///     Slots remain 0.0 — absent evidence contributes nothing to scoring.
-    ///   - Non-zero uniform column (lo > 0): real measurements exist but produce no
-    ///     relative ordering. Slots are set to 0.5 — "measured but informationally flat."
-    ///
-    /// NaN values are treated as 0 before normalisation so a pathological embed
-    /// failure does not poison the MMR pass.
-    ///
-    /// Each column is normalised by an extracted copy to avoid Swift's exclusivity
-    /// checker rejecting inout on stored properties accessed via `self`.
-    mutating func normalizeFinals() {
-        guard count > 0 else { return }
-        locus        = normalizedCopy(of: locus)
-        bm25         = normalizedCopy(of: bm25)
-        vector       = normalizedCopy(of: vector)
-        fieldFit     = normalizedCopy(of: fieldFit)
-        coOccurrence = normalizedCopy(of: coOccurrence)
-        temporal     = normalizedCopy(of: temporal)
-        graph        = normalizedCopy(of: graph)
-        preference   = normalizedCopy(of: preference)
-        dense        = normalizedCopy(of: dense)
-        final        = normalizedCopy(of: final)
-    }
-
-    /// Return a min-max scaled copy of `col` over the first `count` elements.
-    ///
-    /// - Replaces NaN with 0 before computing min/max.
-    /// - All-zero column (absent signal): slots remain 0.0. No cache was registered;
-    ///   contributing 0.0 is the correct neutral value for scoring.
-    /// - Non-zero uniform column (measured-uniform signal): slots are set to 0.5,
-    ///   conveying "measured but no relative ordering information."
-    /// - Varying column: standard min-max scale to [0, 1].
-    /// - Elements beyond `count` are copied unchanged (they are unpopulated slots).
-    private func normalizedCopy(of col: [Float]) -> [Float] {
-        // Replace NaN, then scan populated slots for min/max.
-        var copy = col
-        for i in 0..<count {
-            if copy[i].isNaN { copy[i] = 0 }
-        }
-        var lo = copy[0]
-        var hi = copy[0]
-        for i in 1..<count {
-            if copy[i] < lo { lo = copy[i] }
-            if copy[i] > hi { hi = copy[i] }
-        }
-        let range = hi - lo
-        if range == 0 {
-            if lo == 0 {
-                // All-zero column: no cache was registered; no measurement was taken.
-                // Leave at 0.0 — absent evidence contributes nothing to scoring.
-            } else {
-                // Measured-uniform column: real measurements, no relative ordering.
-                // Use 0.5 to convey "measured but informationally flat."
-                for i in 0..<count { copy[i] = 0.5 }
-            }
-        } else {
-            for i in 0..<count {
-                copy[i] = (copy[i] - lo) / range
-            }
-        }
-        return copy
     }
 }

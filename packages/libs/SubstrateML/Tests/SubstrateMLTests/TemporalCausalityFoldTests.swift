@@ -60,8 +60,8 @@ struct TemporalCausalityFoldTests {
         // (index 513) must pair against only the maxWindowOccupancy (512)
         // most-recent in-window sources — indices 1...512 — because the cap
         // drops the oldest as the buffer fills. Source 0 is dropped; sources 1
-        // and 512 survive. This bounds the fold to O(entries × cap) on a
-        // degenerate window and must be byte-identical to the Rust port.
+        // and 512 survive. The watermark makes only the last entry new, so
+        // the test proves the cap with one pairing pass.
         let n = TemporalCausalityFold.maxWindowOccupancy + 2 // 514
         let entries = (0..<n).map { i in
             entry(Int64(i) * 1_000, [coord("s", "\(i)")])
@@ -69,7 +69,7 @@ struct TemporalCausalityFoldTests {
         let result = TemporalCausalityFold.fold(
             entries: entries,
             windowMinutes: 256,
-            startWatermark: .zero)
+            startWatermark: hlc(Int64(n - 2) * 1_000))
 
         let lastTarget = "\(n - 1)"
         let sourcesForLast = Set(
@@ -288,7 +288,7 @@ struct TemporalCausalityFoldTests {
         #expect(TemporalCausalityFold.lagBucket(forMinutes: 129) == 128) // clamp
     }
 
-    // MARK: - Decayed projection (§8.13, W2.5 S4-C)
+    // MARK: - Decayed projection (§8.13)
 
     @Test("weighted deltas: exact exp weight from the newer entry's age")
     func weightedDeltaExactValue() {

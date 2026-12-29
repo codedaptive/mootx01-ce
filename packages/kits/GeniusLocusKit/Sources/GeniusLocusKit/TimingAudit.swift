@@ -1,6 +1,6 @@
 // TimingAudit.swift
 //
-// C3/A6 (benchmark reset 2026-08-13): the composition-layer seam that lets
+// The composition-layer seam that lets
 // the ARIA surface page an estate's audit log for the timing derivation
 // (`moot_timing_report`). GLK adds handle validation only — the scan itself
 // is LocusKit's `Estate.auditEvents(after:limit:)` pass-through to

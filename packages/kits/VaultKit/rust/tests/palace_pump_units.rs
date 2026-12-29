@@ -1,8 +1,8 @@
-//! Unit tests for the outbound MemPalace pump's pure cores — Rust leg.
-//! Conformance-gated against the Swift `Palace*Tests` (same vectors, same
-//! assertions). No live server required here; the live Rust pump path is
-//! covered by `palace_pump_live.rs` in this directory (guarded integration
-//! test).
+// codechi:test zit
+//! Unit tests for the outbound MemPalace pump's pure cores.
+//! No live server required here; the live pump path is
+//! covered by `integration/palace_pump_live.rs` (an ignored test in the
+//! integration program).
 
 use std::collections::{BTreeMap, HashMap};
 use vault_kit::note_ir::{Block, FactIR, NoteIR, OccurredAt, SourceRef, WikiLink};
@@ -231,7 +231,7 @@ fn drift_detector_passes_on_the_verified_live_surface() {
 #[test]
 fn drift_detector_flags_a_renamed_tool() {
     let live = vec![PalaceLiveTool {
-        name: "mempalace_create_drawer".to_owned(), // renamed from add_drawer
+        name: "mempalace_create_drawer".to_owned(), // the live name; the pump's `add_drawer` is absent, so drift must be flagged
         required_args: ["wing", "room", "content"].iter().map(|s| s.to_string()).collect(),
     }];
     let findings = palace_drift_detector::diff(&live, &palace_drift_detector::expected_manifest());

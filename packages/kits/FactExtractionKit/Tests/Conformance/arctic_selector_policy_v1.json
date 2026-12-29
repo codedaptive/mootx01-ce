@@ -1,0 +1,236 @@
+{
+  "schema": "arctic_selector_policy_v1",
+  "rule": "The standalone Arctic selector package (arctic-cls-multihead-v1) lists a span under its manifest policy: templates whose category probability is at least `threshold` are ranked by probability descending, ties by template name ascending; the first `top_k` are kept (all when null). A kept template without a variant head is one entry; a kept template with one yields an entry per variant at or above `threshold`, and none when no variant reaches it. Every entry's confidence is its template's category probability; the list is ordered by confidence descending, then template name, then variant name (none first). A top_k below 1 is an invalid request.",
+  "cases": [
+    {
+      "name": "threshold_half_no_cap",
+      "categories": {
+        "age": 0.9,
+        "occupation": 0.5,
+        "preference": 0.49,
+        "residence": 0.1
+      },
+      "variants": {},
+      "threshold": 0.5,
+      "top_k": null,
+      "expected": [
+        {
+          "template": "age",
+          "variant": null,
+          "confidence": 0.9
+        },
+        {
+          "template": "occupation",
+          "variant": null,
+          "confidence": 0.5
+        }
+      ]
+    },
+    {
+      "name": "top3_of_four",
+      "categories": {
+        "age": 0.9,
+        "occupation": 0.8,
+        "preference": 0.7,
+        "residence": 0.6
+      },
+      "variants": {},
+      "threshold": 0.308,
+      "top_k": 3,
+      "expected": [
+        {
+          "template": "age",
+          "variant": null,
+          "confidence": 0.9
+        },
+        {
+          "template": "occupation",
+          "variant": null,
+          "confidence": 0.8
+        },
+        {
+          "template": "preference",
+          "variant": null,
+          "confidence": 0.7
+        }
+      ]
+    },
+    {
+      "name": "tie_broken_by_name",
+      "categories": {
+        "age": 0.7,
+        "occupation": 0.9,
+        "preference": 0.7,
+        "residence": 0.7
+      },
+      "variants": {},
+      "threshold": 0.308,
+      "top_k": 2,
+      "expected": [
+        {
+          "template": "occupation",
+          "variant": null,
+          "confidence": 0.9
+        },
+        {
+          "template": "age",
+          "variant": null,
+          "confidence": 0.7
+        }
+      ]
+    },
+    {
+      "name": "fewer_pass_than_cap",
+      "categories": {
+        "age": 0.2,
+        "occupation": 0.9,
+        "preference": 0.1,
+        "residence": 0.4
+      },
+      "variants": {},
+      "threshold": 0.308,
+      "top_k": 3,
+      "expected": [
+        {
+          "template": "occupation",
+          "variant": null,
+          "confidence": 0.9
+        },
+        {
+          "template": "residence",
+          "variant": null,
+          "confidence": 0.4
+        }
+      ]
+    },
+    {
+      "name": "none_pass",
+      "categories": {
+        "age": 0.2,
+        "occupation": 0.3,
+        "preference": 0.1,
+        "residence": 0.307
+      },
+      "variants": {},
+      "threshold": 0.308,
+      "top_k": 3,
+      "expected": []
+    },
+    {
+      "name": "exact_threshold_tie_top1",
+      "categories": {
+        "age": 0.308,
+        "occupation": 0.308,
+        "preference": 0.1,
+        "residence": 0.308
+      },
+      "variants": {},
+      "threshold": 0.308,
+      "top_k": 1,
+      "expected": [
+        {
+          "template": "age",
+          "variant": null,
+          "confidence": 0.308
+        }
+      ]
+    },
+    {
+      "name": "output_in_list_order_not_template_name_order",
+      "categories": {
+        "age": 0.4,
+        "occupation": 0.95,
+        "preference": 0.5,
+        "residence": 0.99
+      },
+      "variants": {},
+      "threshold": 0.308,
+      "top_k": 3,
+      "expected": [
+        {
+          "template": "residence",
+          "variant": null,
+          "confidence": 0.99
+        },
+        {
+          "template": "occupation",
+          "variant": null,
+          "confidence": 0.95
+        },
+        {
+          "template": "preference",
+          "variant": null,
+          "confidence": 0.5
+        }
+      ]
+    },
+    {
+      "name": "top_k_zero_is_invalid",
+      "categories": {
+        "age": 0.9,
+        "occupation": 0.8,
+        "preference": 0.7,
+        "residence": 0.6
+      },
+      "variants": {},
+      "threshold": 0.308,
+      "top_k": 0,
+      "error": true
+    },
+    {
+      "name": "variant_template_uses_a_slot",
+      "categories": {
+        "birthday": 0.95,
+        "occupation": 0.9,
+        "residence": 0.8
+      },
+      "variants": {
+        "birthday": {
+          "full_date": 0.6,
+          "month_day": 0.4,
+          "month_only": 0.1,
+          "relative": 0.2
+        }
+      },
+      "threshold": 0.5,
+      "top_k": 2,
+      "expected": [
+        {
+          "template": "birthday",
+          "variant": "full_date",
+          "confidence": 0.95
+        },
+        {
+          "template": "occupation",
+          "variant": null,
+          "confidence": 0.9
+        }
+      ]
+    },
+    {
+      "name": "variant_below_threshold_still_uses_its_slot",
+      "categories": {
+        "birthday": 0.95,
+        "occupation": 0.9,
+        "residence": 0.8
+      },
+      "variants": {
+        "birthday": {
+          "full_date": 0.3,
+          "month_day": 0.4,
+          "month_only": 0.1,
+          "relative": 0.2
+        }
+      },
+      "threshold": 0.5,
+      "top_k": 2,
+      "expected": [
+        {
+          "template": "occupation",
+          "variant": null,
+          "confidence": 0.9
+        }
+      ]
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+// One vector table: the literal v1 vectors and the builders that read them stay together in one file.
 import ConvergenceKit
 import CryptoKit
 import Foundation

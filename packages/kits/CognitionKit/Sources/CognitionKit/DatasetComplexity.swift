@@ -1,41 +1,36 @@
 import Foundation
 import NeuronKit
 
-/// Dataset column entropy entry point — reuses the existing field-entropy path
-/// (NeuronKit.complexity) over user-supplied column value arrays.
+/// Dataset column entropy entry point. Reuses NeuronKit.complexity over
+/// user-supplied column value arrays.
 ///
-/// This entry point is the dataset-targeted twin of the `Complexity` lens:
-/// instead of deriving count distributions from recalled Drawer fields, it
-/// accepts raw column value arrays supplied by the tool layer (which fetches
-/// them from DatasetStore). The underlying math — NeuronKit.complexity,
-/// Float32 counts, Shannon entropy, optional mutual information — is unchanged.
+/// This is the dataset counterpart of the `Complexity` lens. Instead of
+/// deriving count distributions from recalled Drawer fields, it takes raw
+/// column values from the tool layer, which fetches them from DatasetStore.
+/// Counts are Float32. The entropy is Shannon entropy, with optional mutual
+/// information.
 ///
-/// Null handling: nil values in `columnA`/`columnB` are EXCLUDED from the
-/// entropy computation and counted separately in `nullCount`. For the
-/// two-column (mutual information) case, rows where EITHER column is nil are
-/// excluded from both distributions (only jointly non-null pairs contribute).
+/// Null handling: nil values in `columnA`/`columnB` are excluded from the
+/// entropy computation and counted in `nullCount`. In the two-column (mutual
+/// information) case, a row where EITHER column is nil is excluded from both
+/// distributions. Only jointly non-null pairs contribute.
 ///
-/// Tie-breaking / determinism: distinct values with equal count are sorted
-/// alphabetically before building the count array, matching the discipline in
-/// `Complexity.distribution`. Entropy is a function of the probability
-/// distribution, not the labeling, so alphabetical bin order does not affect
-/// the entropy value — but it does make the joint matrix deterministic, which
-/// is required for reproducible mutual-information computation.
-///
-/// Rust peer: `run_dataset_column_entropy` in `dataset_complexity.rs`.
+/// Determinism: distinct values are sorted alphabetically before counts are
+/// built. Entropy does not depend on bin order, but a fixed order makes the
+/// joint matrix reproducible for mutual information.
 public enum DatasetComplexity {
 
     /// Output of a single- or two-column entropy computation.
     public struct ColumnEntropyOutput: Sendable, Equatable {
         /// Entropy (and optional mutual information) from NeuronKit.complexity.
         /// entropyA is the entropy of columnA. entropyB and mutualInformation
-        /// are non-nil only when columnB was supplied.
+        /// are non-nil only when columnB is supplied.
         public let result: ComplexityResult
         /// Number of non-null values included in the entropy computation.
         /// For the two-column case this is the count of rows where BOTH
         /// columns are non-null.
         public let nonNullCount: Int
-        /// Number of values (rows) excluded because at least one column was nil.
+        /// Number of values (rows) excluded because at least one column is nil.
         public let nullCount: Int
 
         public init(result: ComplexityResult, nonNullCount: Int, nullCount: Int) {
@@ -95,25 +90,22 @@ public enum DatasetComplexity {
         return ColumnEntropyOutput(result: result, nonNullCount: pairsA.count, nullCount: nullCount)
     }
 
-    /// Build a sorted frequency count array from a string value array.
-    ///
-    /// Returns (counts, keys) where keys is sorted alphabetically so bin order
-    /// is deterministic — matching the sorted-vocabulary discipline in Complexity.
+    /// Build the frequency counts for `values`. Returns (counts, keys), with keys
+    /// sorted alphabetically so bin order is deterministic.
     private static func frequencyCounts(from values: [String]) -> ([Float32], [String]) {
         var freq: [String: Int] = [:]
         for v in values {
             freq[v, default: 0] += 1
         }
-        // Sort keys alphabetically for deterministic bin ordering.
         let keys = freq.keys.sorted()
         return (keys.map { Float32(freq[$0]!) }, keys)
     }
 
-    /// Build a joint count matrix for mutual information.
+    /// Build the joint count matrix for mutual information.
     ///
     /// joint[i][j] = count of rows where columnA=keysA[i] AND columnB=keysB[j].
-    /// Keys are the alphabetically sorted distinct values of each column,
-    /// matching frequencyCounts ordering.
+    /// Keys are the sorted distinct values of each column, in the same order as
+    /// frequencyCounts.
     private static func buildJointMatrix(
         pairsA: [String],
         pairsB: [String],

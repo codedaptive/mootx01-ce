@@ -3,48 +3,39 @@
 // Top-K Hamming nearest-neighbor search per cookbook § 8.2.
 //
 // Brute-force exact NN over fingerprints. For 1M-row estates at
-// 32 bytes/fingerprint, the working set is 32 MB; at typical
-// LPDDR5 bandwidth (~60 GB/s on Apple Silicon M-series) a full
-// scan takes ~500 µs. K=10 top-K maintenance adds negligible
-// overhead via a small bounded max-heap (cookbook § 17.1 budget).
+// 32 bytes/fingerprint the working set is 32 MB; at roughly 60 GB/s
+// (approximate LPDDR5 bandwidth on Apple Silicon M-series) one full
+// scan is on the order of 500 µs. Top-K is held in a bounded max-heap
+// of K entries. A candidate that does not beat the current worst costs one
+// comparison; each replacement costs O(log K) heap work.
 //
 // The structure here is deliberate:
 //
-//   1. A candidate iterator (filtered by predicate; usually a
-//      bitmap-tier filter has already pruned).
-//   2. For each candidate, compute Hamming distance via the
-//      kernel layer (here scalar; production routes to SIMD).
+//   1. A candidate sequence supplied by the caller. This function does
+//      not index or prune it; any bitmap-tier filter runs upstream.
+//   2. For each candidate, Hamming distance over the selected blocks
+//      via `Hamming.distance` (SubstrateTypes).
 //   3. Maintain a fixed-size max-heap of the K smallest distances.
 //   4. Return them sorted ascending by (distance, rowID.uuidString).
 //
-// Tie-break convention: equal-distance hits are ordered by
-// rowID.uuidString ascending. This gives deterministic, reproducible
-// results across runs and Swift/Rust ports — a substrate-wide
-// requirement for conformance vectors. Mirrors the index-ascending
-// convention in SubstrateLib's kernel-path tie-break tests.
+// Tie-break: equal-distance hits are ordered by rowID.uuidString
+// ascending, so results are reproducible across runs and across the
+// Swift and Rust ports (SUBSTRATEKERNEL_SPEC §5.7). PortableKernel's
+// hammingTopK breaks ties by index ascending instead; the two
+// conventions differ.
 //
-// This is the substrate's foundational retrieval primitive; every
-// `recall_similar_*` CognitionKit primitive composes from it.
+// No product path calls HammingNN (SUBSTRATEKERNEL_SPEC § 9 item 5).
+// Cookbook §11.2 (recall_similar_moments) describes the recall contract
+// this search is intended to serve.
 
 import Foundation
 import SubstrateTypes
 
-public struct HammingNNHit: Hashable, Sendable {
-    public let rowID: UUID
-    public let distance: Int
-
-    public init(rowID: UUID, distance: Int) {
-        self.rowID = rowID
-        self.distance = distance
-    }
-}
-
 /// Reference top-K Hamming-NN over a candidate row list.
 ///
-/// `candidates` is an iterator over `(rowID, fingerprint)` pairs.
-/// In production the iterator is backed by the bit-slice tensor
-/// (cookbook § 4.1) scanned through the kernel layer; here a
-/// simple array iterator suffices.
+/// `candidates` is any sequence of `(rowID, fingerprint)` pairs. The
+/// caller chooses the source and any pruning; this function scans the
+/// sequence once.
 ///
 /// `blocks` defaults to all four; supply a subset for per-block
 /// similarity (e.g. `[1]` for topic-only).
@@ -58,11 +49,11 @@ public enum HammingNN {
     ) -> [HammingNNHit] where S.Element == (UUID, Fingerprint256) {
         precondition(k > 0, "k must be positive")
 
-        // Bounded max-heap by distance: keep the smallest K
-        // distances seen so far. The heap is small (K typically
-        // 10–100), so a flat array with manual reheap is fine.
+        // Keep the best k hits in a bounded max-heap.
+        // Reserve using the sequence's lower-bound count so a huge k
+        // does not reserve k slots for fewer candidates.
         var heap = [HammingNNHit]()
-        heap.reserveCapacity(k)
+        heap.reserveCapacity(initialHeapCapacity(k: k, candidateLowerBound: candidates.underestimatedCount))
 
         for (rowID, fingerprint) in candidates {
             let d = Hamming.distance(anchor, fingerprint, blocks: blocks)
@@ -77,11 +68,11 @@ public enum HammingNN {
             }
         }
 
-        // Sort ascending by (distance, rowID.uuidString) for determinism.
-        return heap.sorted {
+        // Sort in place by (distance, rowID.uuidString) so the result keeps the reserved buffer.
+        heap.sort {
             if $0.distance != $1.distance { return $0.distance < $1.distance }
             return $0.rowID.uuidString < $1.rowID.uuidString
-        }
+        }; return heap
     }
 
     // MARK: - Heap ordering — max-heap where root is the worst retained hit
@@ -131,23 +122,14 @@ public enum HammingNN {
     }
 }
 
-// MARK: - Batched / vectorized hot-path
+// MARK: - Batched / vectorized paths
 //
-// The reference implementation above is correct and clear. The
-// production hot-path in NeuronKit is structured differently:
-//
-//   1. Bit-slice the candidate fingerprints by block (256 separate
-//      arrays of length N).
-//   2. For each block, XOR with the corresponding anchor block
-//      replicated across N lanes.
-//   3. Per-row popcount via VPOPCNTQ (AVX-512), AMX matrix-mode,
-//      or vcnt (NEON).
-//   4. Sum the four block popcounts per row.
-//   5. Top-K via a SIMD-aware tournament reduction.
-//
-// All four backends must produce results bit-identical to the
-// scalar reference here. The cookbook § 18.2 conformance suite
-// validates this with CRC checks.
+// The bulk backends live in PortableKernel: ScalarKernel is the
+// reference, with SimdKernel, NeonKernel, and MetalKernel as the
+// alternatives. Each must match the scalar reference bit for bit
+// (SUBSTRATEKERNEL_SPEC I-7). The conformance gate is
+// `validate-vectors` against the canonical vectors in
+// docs/validation/substrate_math_performance/.
 
 // MARK: - GPU implementation
 //

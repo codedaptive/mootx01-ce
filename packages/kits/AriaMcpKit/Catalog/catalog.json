@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "mcp": {},
+  "http": {},
+  "first_party": {
+    "provider_name": "FirstPartyProvider",
+    "contract_version": "1.3.0",
+    "aria_supported_version": "v2",
+    "capabilities": [
+      "memory.capture",
+      "memory.read",
+      "memory.mutate",
+      "memory.connect",
+      "connection.read",
+      "fact.capture",
+      "fact.read",
+      "fact.review",
+      "fact.retire",
+      "journal.read",
+      "recall.precise",
+      "cognition.review",
+      "estate.inspect"
+    ],
+    "admitted_older": [
+      {
+        "contract_version": "1.2.0",
+        "capability_digest": "7c463881e3522eb5c6a5f9265b94508def5585c5b3060a092e95bc083ef06e06"
+      },
+      {
+        "contract_version": "1.1.0",
+        "capability_digest": "3cb6f168d86fc2c1dc0f5384f1ac5972c8c16d49ff08b32a862abaaab2d3a77e"
+      },
+      {
+        "contract_version": "1.0.0",
+        "capability_digest": "88d682d7dd74754040b9a6ae5c81c9ddabcb830ee1fc0d0891e573edbebbfde7"
+      }
+    ]
+  }
+}

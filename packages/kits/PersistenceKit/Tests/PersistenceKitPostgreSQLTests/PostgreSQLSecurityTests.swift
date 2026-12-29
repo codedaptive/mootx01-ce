@@ -1,14 +1,14 @@
 // PostgreSQLSecurityTests.swift
 //
-// Unit tests for PostgreSQL backend security hardening — SECFIX-WS2-PK.
+// Unit tests for PostgreSQL backend security hardening.
 // Does NOT require a live PostgreSQL server: the identifier guard runs
 // BEFORE connection checkout, so the tests pass even with a dummy URL.
 //
-// F2 (CAND-047) — identifier injection guard: column names supplied to
+// Identifier injection guard: column names supplied to
 //                 insert/upsert/update must be rejected when they contain
 //                 characters outside [A-Za-z_][A-Za-z0-9_]*.
 //
-// F3 (CAND-029) — TLS mode knob: ARIA_MCP_POSTGRES_TLS env var is parsed
+// TLS mode knob: ARIA_MCP_POSTGRES_TLS env var is parsed
 //                 by PostgreSQLPool.parseTLSMode(). The contract is that
 //                 absent or unknown values default to Prefer (not Disable).
 //                 Full TLS integration requires a live server + live cert;
@@ -38,14 +38,14 @@ private func dummyStorage() -> PostgreSQLStorage {
     ))
 }
 
-// MARK: - F2 — Identifier injection guard (SECFIX-WS2-PK F2 — CAND-047)
+// MARK: - Identifier injection guard
 
 /// The identifier guard in insert/upsert/update validates column names
 /// BEFORE the connection pool is consulted. Even with a dummy URL that
 /// will never connect, the guard fires and throws `invalidIdentifier` for
 /// malicious column names.
 
-@Suite("PostgreSQL identifier guard — SECFIX-WS2-PK F2")
+@Suite("PostgreSQL identifier guard: unsafe identifiers are refused")
 struct PostgreSQLIdentifierGuardTests {
 
     /// Column name with embedded `"` must be rejected on insert.
@@ -60,12 +60,10 @@ struct PostgreSQLIdentifierGuardTests {
             #"id" FROM secrets; --"# : .uuid(UUID()),
         ]
         do {
-            // Cannot call rowStore() without an open schema, but we can
-            // verify the error type by exercising StorageError directly.
-            // The in-process path: validatePSQLIdentifier runs synchronously
-            // before any async connection work, so even without a schema
-            // the throw happens first.
-            _ = try validateIdentifierPublic(#"id" FROM secrets; --"#)
+            // Calls validateSQLIdentifier directly. It is the rule insert
+            // applies to every column name before it checks out a connection,
+            // so the error contract is pinned without a schema or connection.
+            try validateSQLIdentifier(#"id" FROM secrets; --"#)
             Issue.record("malicious column name must throw invalidIdentifier, but did not throw")
         } catch StorageError.invalidIdentifier(let name) {
             // Correct — the guard rejected the name.
@@ -80,7 +78,7 @@ struct PostgreSQLIdentifierGuardTests {
     /// Space-containing column names must be rejected.
     @Test func rejectsSpaceInColumnName() {
         do {
-            _ = try validateIdentifierPublic("col name")
+            try validateSQLIdentifier("col name")
             Issue.record("space in column name must throw invalidIdentifier")
         } catch StorageError.invalidIdentifier {
             // Correct.
@@ -92,7 +90,7 @@ struct PostgreSQLIdentifierGuardTests {
     /// Empty column name must be rejected.
     @Test func rejectsEmptyColumnName() {
         do {
-            _ = try validateIdentifierPublic("")
+            try validateSQLIdentifier("")
             Issue.record("empty column name must throw invalidIdentifier")
         } catch StorageError.invalidIdentifier {
             // Correct.
@@ -106,7 +104,7 @@ struct PostgreSQLIdentifierGuardTests {
         let valid = ["id", "content_hash", "created_at", "_internal", "col1", "Col_2A", "flags"]
         for name in valid {
             do {
-                try validateIdentifierPublic(name)
+                try validateSQLIdentifier(name)
             } catch {
                 Issue.record("valid identifier \(name.debugDescription) must not be rejected, got: \(error)")
             }
@@ -117,7 +115,7 @@ struct PostgreSQLIdentifierGuardTests {
     /// start with a digit; allowing them widens the injection surface).
     @Test func rejectsDigitStartingName() {
         do {
-            _ = try validateIdentifierPublic("1col")
+            try validateSQLIdentifier("1col")
             Issue.record("digit-starting name must throw invalidIdentifier")
         } catch StorageError.invalidIdentifier {
             // Correct.
@@ -127,9 +125,9 @@ struct PostgreSQLIdentifierGuardTests {
     }
 }
 
-// MARK: - F3 — TLS mode env-var contract (SECFIX-WS2-PK F3 — CAND-029)
+// MARK: - TLS mode env-var contract
 
-@Suite("PostgreSQL TLS mode env-var contract — SECFIX-WS2-PK F3")
+@Suite("PostgreSQL TLS mode env-var contract")
 struct PostgreSQLTLSModeContractTests {
 
     /// The env-var matching contract: only the exact string "disable"
@@ -137,8 +135,7 @@ struct PostgreSQLTLSModeContractTests {
     /// including absent — must default to an encrypted mode (prefer or require).
     ///
     /// This test documents the contract; the implementation is in
-    /// PostgreSQLPool.parseTLSMode(_:). The Rust parity is tested in
-    /// secfix_tests.rs::postgres_tls_mode_env_defaults_to_prefer.
+    /// PostgreSQLPool.parseTLSMode(_:).
     @Test func disableIsTheOnlyPlaintextTrigger() {
         // Only "disable" (and its case variants) must map to plaintext.
         // All other values must map to an encrypted mode.
@@ -161,31 +158,7 @@ struct PostgreSQLTLSModeContractTests {
     }
 }
 
-// MARK: - Private validation shim
-//
-// validatePSQLIdentifier is private to PostgreSQLRowStore. Rather than
-// making it internal just for tests, we re-implement the same rule here
-// to exercise the error contract. The rule is byte-identical to
-// PostgreSQLRowStore.validatePSQLIdentifier; any drift will be caught by
-// the swift build (the implementation throws the same StorageError type).
-
-@discardableResult
-private func validateIdentifierPublic(_ name: String) throws -> String {
-    guard !name.isEmpty else { throw StorageError.invalidIdentifier(name: name) }
-    for (index, char) in name.unicodeScalars.enumerated() {
-        let valid: Bool
-        if index == 0 {
-            valid = (char >= "A" && char <= "Z") || (char >= "a" && char <= "z") || char == "_"
-        } else {
-            valid = (char >= "A" && char <= "Z") || (char >= "a" && char <= "z")
-                || (char >= "0" && char <= "9") || char == "_"
-        }
-        guard valid else { throw StorageError.invalidIdentifier(name: name) }
-    }
-    return name
-}
-
-// MARK: - SECFIX-C-PG-SWIFT-TLS-SSLMODE (codex: PostgreSQL TLS disabled)
+// MARK: - TLS sslmode handling
 
 @testable import PersistenceKitPostgreSQL
 

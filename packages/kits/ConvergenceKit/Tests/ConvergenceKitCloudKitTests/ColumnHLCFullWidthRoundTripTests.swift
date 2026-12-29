@@ -1,21 +1,11 @@
 // ColumnHLCFullWidthRoundTripTests.swift
 //
-// Gap 6 regression tests, group (b): a column HLC with `physicalTime`
-// above the old 40-bit `HLC.packed` truncation ceiling must survive
-// persist→read through `ColumnHLCStore` byte-exact.
+// Column HLCs with real wall-clock magnitudes must survive a persist→read round-trip
+// through ColumnHLCStore byte-exact. The column HLC is stored as the full 16-byte
+// HLC.wireBytes, so no physicalTime bits are dropped.
 //
-// THE DEFECT (gap 6): pre-fix, `ColumnHLCStore.writeAll`/`readAll` round-
-// tripped column HLCs through `HLC.packed`/`HLC(packed:)`
-// (`phys = UInt64(physicalTime) & 0xFF_FFFF_FFFF`, HLC.swift:99-104), which
-// silently truncates any `physicalTime` above ~1.0995e12 ms — a ceiling
-// real wall-clock time has exceeded since ~2004. This test proves the
-// post-fix `col_hlc_wire` BLOB (`HLC.wireBytes`) preserves
-// the full value with no truncation, using physicalTime magnitudes
-// representative of real 2026 wall-clock time.
-//
-// This is the PERSIST half of gap 6's regression coverage; the WIRE half
-// (JSON round-trip through the actual `moot_sync_column_hlcs` CKRecord field) is
-// covered by `CKRecordMappingTests.columnHLCsRealMagnitudeWireRoundTrip`.
+// The WIRE half (JSON round-trip through the moot_sync_column_hlcs CKRecord field) is
+// covered by CKRecordMappingTests.columnHLCsRealMagnitudeWireRoundTrip.
 
 import Testing
 import Foundation
@@ -27,8 +17,8 @@ import SubstrateTypes
 @Suite("Gap 6 — ColumnHLCStore full-width persist round-trip (no truncation above 2^40)")
 struct ColumnHLCFullWidthRoundTripTests {
 
-    /// The old `HLC.packed` truncation ceiling: `physicalTime` values above
-    /// this were silently wrapped down to a much smaller number pre-fix.
+    /// Values above 2^40 - 1 do not fit in the 40 bits that HLC.packed keeps. The test
+    /// magnitudes sit above this bound.
     static let truncationCeiling: Int64 = 0xFF_FFFF_FFFF // 2^40 - 1, ~1.0995e12
 
     func makeStorage() async throws -> any Storage {
@@ -99,10 +89,8 @@ struct ColumnHLCFullWidthRoundTripTests {
         let storage = try await makeStorage()
         let rowKeyHigh = UUID()
         let rowKeyLow = UUID()
-        // `high` is the real value; `low` is what the OLD `HLC.packed` masking
-        // would have collapsed it to (`high.physicalTime & 0xFF_FFFF_FFFF`).
-        // Pre-fix, writing `high` and reading it back would have returned
-        // `low`'s magnitude — this test proves that no longer happens.
+        // `wrappedAlias` is what a 40-bit mask would return for `high`. The read-back must
+        // return the real value, not that alias.
         let high = HLC(physicalTime: 1_784_477_500_577, logicalCount: 1, nodeID: 1)
         let wrappedAlias = high.physicalTime & Self.truncationCeiling
         #expect(wrappedAlias != high.physicalTime, "test precondition: wrapping must actually change the value")

@@ -1,39 +1,21 @@
 # Editions
 
-*Open Community product, personal Pro product, organizational Enterprise product. Same substrate; different operational surfaces.*
+*One engine. A free Community product, a personal Pro product, and an Enterprise product for organizations.*
 
 ---
 
-MOOTx01 ships as an open source substrate under the Apache License,
-Version 2.0, with a commercial lane for the organizations and use cases
-that need Codedaptive standing behind a deployment. The substrate is the
-product. The commercial lane is the promise.
+The engine under MOOTx01 is open source under the Apache License, Version 2.0. Anyone can use it, change it, embed it, or sell something built on it. We make our living on the products built on top of that engine and on standing behind deployments for organizations that need a contract.
 
-The source ships through two repository editions. The native application ships
-at three product levels. Those are different axes and their names must not be
-used interchangeably.
+Two sets of names come up on this page, and they mean different things:
 
-- **Community Edition (CE repository)** publishes the open substrate and the
-  open **MOOTx01 Community** desktop application.
-- **Enterprise Edition (EE repository)** is the private canonical workshop and
-  carries **MOOTx01 Pro** and **MOOTx01 Enterprise**, plus the Community source
-  used to prove curated CE publications.
+- **Repositories.** The Community Edition repository (`mootx01-ce`) is public. It holds the open engine and the open **MOOTx01 Community** desktop app. The Enterprise Edition repository is our private workshop. It holds **MOOTx01 Pro** and **MOOTx01 Enterprise**, plus the Community source.
+- **Products.** The native app comes in three levels: Community, Pro, and Enterprise.
 
-The open core is the substrate itself, available to anyone, runnable on any
-hardware, under the user's control. The commercial products make that substrate
-convenient on personal Apple devices or operational in environments that need a
-contract behind it.
+Both repositories carry the same engine code. Community makes the engine yours to run anywhere. Pro makes it easy across one person's Apple devices. Enterprise makes it deployable in places where unsupported software is not allowed.
 
-Both repository editions share the same substrate code. The open core makes the
-substrate exist. Pro makes it convenient across one person's Apple devices;
-Enterprise makes it operational where unsupported software alone cannot go.
+## What each product includes
 
-## Native application product levels
-
-The product boundary is capability-based and monotonic: Pro contains every
-Community capability; Enterprise contains every Pro capability. An interface
-preference may simplify navigation within a product, but it never unlocks a
-higher product level.
+Each level contains everything in the level below it. Pro has every Community feature. Enterprise has every Pro feature. A settings choice can simplify the interface, but it never unlocks a higher level.
 
 | Capability family | Community | Pro | Enterprise |
 |---|:---:|:---:|:---:|
@@ -41,171 +23,79 @@ higher product level.
 | ARIA/MCP, Product Dock, portable LAN, import/export | ✓ | ✓ | ✓ |
 | Transparent engine, tool, and edge diagnostics | ✓ | ✓ | ✓ |
 | macOS desktop application | ✓ | ✓ | ✓ |
-| Windows desktop application | Planned | — | Deployment-dependent |
-| iPhone and iPad applications | — | ✓ | ✓ |
-| On-device Intelligence and Apple system surfaces | — | ✓ | ✓ |
-| Personal iCloud sync, federation, miners, and work packets | — | ✓ | ✓ |
-| Organization identity, policy, federation, and remote administration | — | — | ✓ |
-| Managed deployment, audit/compliance assurance, certified integrations | — | — | ✓ |
+| Windows desktop application | Planned | Not included | Depends on deployment |
+| iPhone and iPad applications | Not included | ✓ | ✓ |
+| On-device Intelligence and Apple system surfaces | Not included | ✓ | ✓ |
+| Personal iCloud sync, federation, miners, and work packets | Not included | ✓ | ✓ |
+| Organization identity, policy, federation, and remote administration | Not included | Not included | ✓ |
+| Managed deployment, audit/compliance assurance, certified integrations | Not included | Not included | ✓ |
 
-Trust, individual import/export, and the ability to leave the product remain in
-Community. Enterprise capabilities add organizational control above the
-single-owner model; they do not take ownership of a person's estate away from
-that person.
-
-The application stays beside the substrate in each repository. It is not a
-third repository. EE is the development and security-validation workshop. A
-curated app publication moves from an EE worktree into CE only after review;
-the CE backporter never merges the noisy EE development history and never
-copies the private app directory wholesale.
+Some things always stay in Community: the trust features, importing and exporting your own memory, and the ability to leave. Enterprise adds controls for organizations on top of that. It never takes a person's estate away from that person.
 
 ---
 
-## The open substrate
+## The open engine
 
-Everything in the Community Edition repository (`mootx01-ce`) is
-Apache-2.0: the twenty-four foundation
-libraries and kits, the composition layer (GeniusLocusKit — estates,
-grants, federation composition, composed recall), the Brain layers
-(NeuronKit and CognitionKit) — all three of which also publish as the
-`moot-cognition` venue — VaultKit, the ARIA interface surfaces, the
-conformance harness, the architecture specification, and the MOOTx01
-Community application.
+Everything in the Community Edition repository is Apache-2.0. That includes the twenty-four foundation libraries and kits; the composition layer, GeniusLocusKit, which handles estates, grants, federation, and combined recall; the Brain layers, NeuronKit and CognitionKit, which also publish together as the `moot-cognition` repository; VaultKit; the ARIA interfaces; the conformance harness; the architecture specification; and the MOOTx01 Community app.
 
-It runs where the user puts it. Laptop, phone, home server, machine in a
-closet, a tenant the user runs themselves. There is no cloud requirement,
-no vendor account, no licensing meter, and no use restriction of any
-kind. Commercial embedding, hosted services, and managed offerings are
-all permitted by the license.
+It runs wherever you put it: a laptop, a phone, a home server, a machine in a closet, or a cloud tenant you run yourself. There is no cloud requirement, no vendor account, no license meter, and no restriction on use. Commercial embedding, hosted services, and managed offerings are all allowed.
 
-The four foundation venue repositories (`moot-core`, `moot-semantics`,
-`moot-system`, `moot-memory`) remain live as Apache-2.0 publication
-venues. With the product core now under the same license, the venue and
-the main repository grant identical rights; the venues persist as stable,
-narrow dependency surfaces for downstream builders.
+The four foundation SDK repositories (`moot-core`, `moot-semantics`, `moot-system`, and `moot-memory`) are still published under Apache-2.0. Now that the whole engine is under the same license, they grant the same rights as the main repository. We keep them because they give downstream builders small, stable dependencies.
 
-The open substrate has no service level agreement, no supported builds,
-no indemnification, and no compliance documentation. The user is
-responsible for their own deployment. That is appropriate for most users.
-It is not appropriate for everyone.
+The open engine comes with no service agreement, no supported builds, no indemnification, and no compliance paperwork. You are responsible for your own deployment. That is the right deal for most people. It is not the right deal for everyone, which is why the commercial products exist.
 
 ## The applications
 
-One application family, three products, one capability hierarchy:
+One app family, three products, each containing the one before it:
 
 ```text
 Community ⊂ Pro ⊂ Enterprise
 ```
 
-**MOOTx01 Community** lives in the Community Edition repository and is
-Apache-2.0. It is
-the complete single-owner desktop loop: local encrypted estate, Capture,
-Recall, Review, Quick Capture, ARIA/MCP, Product Dock, portable LAN
-serving, individual import and export, and transparent engine, tool, and
-edge diagnostics. macOS today; a Windows implementation is planned.
+**MOOTx01 Community** is Apache-2.0 and lives in the Community Edition repository. It is the complete desktop loop for one owner: a local encrypted estate, Capture, Recall, Review, Quick Capture, ARIA/MCP, the Product Dock, portable LAN serving, import and export, and diagnostics that show the engine, tools, and connections. It runs on macOS today. A Windows version is planned.
 
 ## Commercial products
 
-**MOOTx01 Pro** is the commercial personal application for macOS, iPhone,
-and iPad. It adds the personal Apple layer: on-device Intelligence, Apple
-system surfaces (Siri, Shortcuts, App Intents, Share Sheet, widgets,
-Spotlight), iCloud sync, personal federation, attended miners, and work
-packets. Pro is distributed through the App Store; its source is not
-published.
+**MOOTx01 Pro** is the paid personal app for macOS, iPhone, and iPad. It adds the Apple layer: on-device Intelligence, Siri, Shortcuts, App Intents, the Share Sheet, widgets, Spotlight, iCloud sync, personal federation, attended miners, and work packets. Pro is sold through the App Store. Its source is not published.
 
-**MOOTx01 Enterprise** is the commercial organizational application. It
-adds organizational identity, managed policy and federation, remote
-administration, managed deployment, audit and compliance assurance, and
-certified integrations. A named Enterprise capability is not a claim that
-its surface has shipped; absent surfaces remain absent until their
-implementation passes its own release gates.
+**MOOTx01 Enterprise** is the paid app for organizations. It adds organizational identity, managed policy and federation, remote administration, managed deployment, audit and compliance assurance, and certified integrations. When we name an Enterprise capability here, we are not claiming it has shipped. A feature counts as shipped only after it passes its own release checks.
 
-Pro does not add organizational ownership or administration to a person's
-estate. Every capability in Community stays in Community. The commercial
-products add layers; they never take the open application hostage.
+Pro does not give anyone else ownership or control of a person's estate. Every Community feature stays in Community. The paid products add layers on top. They never hold the open app hostage.
 
-## Enterprise Edition: the assurance lane
+## Enterprise: standing behind a deployment
 
-Enterprise is not a different substrate. It is the Community and Pro capability
-set plus the organizational identity, policy, federation, deployment, and
-assurance layer that enterprise environments require.
+Enterprise runs the same engine. What it adds is the organizational layer and the commitments that come with a contract.
 
-Some organizations cannot deploy unsupported open source software.
-Regulated industries, large enterprises, organizations whose legal or
-compliance posture demands a contract behind the software they run.
-These are not failures of the model. They are operational realities.
+Some organizations are not allowed to run unsupported open source software. Regulated industries, large companies, and anyone whose legal or compliance rules require a contract behind their software fall into this group. We do not see that as a problem with open source. It is simply how those environments work.
 
-Enterprise Edition is the same substrate with the operational layer those
-environments require:
+For them, Enterprise provides:
 
-- **Supported builds** — hardened, tested, packaged for production, with
-  response and maintenance commitments.
-- **Compliance material** — the evidence packages FedRAMP- and
-  CMMC-aligned deployments require, stated per agreement rather than
-  implied by an edition name.
-- **FIPS Sponsorship Program** — the substrate is built FIPS-ready: the
-  cryptography is our own conformance-gated code and already-validated
-  cryptographic modules. Full CMVP validation is a lab-and-fee process
-  measured in months; we undertake it with a sponsoring organization,
-  which funds the validation and receives a multi-year support and
-  maintenance agreement in return.
+- **Supported builds.** Hardened, tested, and packaged for production, with response and maintenance commitments.
+- **Compliance material.** The evidence packages that FedRAMP-aligned and CMMC-aligned deployments require, spelled out in each agreement rather than implied by the product name.
+- **FIPS Sponsorship Program.** The engine is built to be FIPS-ready. Its cryptography is our own conformance-tested code plus modules that are already validated. Full CMVP validation is a lab process that takes months and costs real money. We do it together with a sponsoring organization, which funds the validation and receives a multi-year support and maintenance agreement in return.
 - **Certified integrations and indemnification.**
-- **Language editions** — the Go implementation for financial-sector use
-  and the planned maximum-portability C edition ship in Enterprise
-  Edition. Swift (Apple Silicon) and Rust (PC/Linux) are the open
-  reference implementations; the standalone Python build arrives in the
-  open substrate at v1.0 and remains single-machine by design, for the
-  supply-chain reasons documented in the engineering references.
+- **Language editions.** The Go implementation, for financial-sector use, and the planned C edition, built to run almost anywhere, ship only in Enterprise. Swift (Apple silicon) and Rust (PC and Linux) are the open reference implementations. The standalone Python build arrives in the open engine at its v1.0 and runs on a single machine by design, for supply-chain reasons we document in the engineering references.
 
-Two further artifacts are available to enterprise clients under NDA: the
-mathematical treatment of the substrate's algorithms, and the
-knowledge-sharing RFC ahead of its public release. The NDA period on the
-RFC is a review window before an open release, not a wall around a
-proprietary standard.
+Enterprise clients can also see two things under NDA: the full mathematical treatment of the engine's algorithms, and the knowledge-sharing RFC before its public release. The NDA on the RFC is a review period before we publish it openly. It is not a wall around a private standard.
 
-## Why this structure
+## Why we chose this structure
 
-We relicensed the product core from FSL-1.1-ALv2 to Apache-2.0,
-retroactively, in August 2026 ([`RELICENSE.md`](./RELICENSE.md)). We are
-plain about the reasoning.
+In August 2026 we changed the engine's license from FSL-1.1-ALv2 to Apache-2.0, and we made the change apply to past releases too ([`RELICENSE.md`](./RELICENSE.md)). Here is why.
 
-Pro makes the substrate convenient for an individual across Apple devices.
-Enterprise makes the substrate deployable at organizational scale. The
-organizations that need a contract are the organizations that move serious
-workloads.
+We started with the FSL to stop a competitor from reselling our code. Over time we learned that is not the competition that exists. In this field, a working memory engine can be rebuilt from scratch in a few months. A use restriction taxes every person who adopts the code in good faith and slows down no rival at all.
 
-All three products reinforce each other. Community adoption creates ecosystem
-gravity, Pro funds a polished personal product, and Enterprise funds the
-operational work required by organizations. None undermines the others.
+What cannot be rebuilt in a few months is different: the estate a person builds up over time, the assurance a vendor stands behind, the products on top, and the trademark. So the code is free, and the business is everything a license cannot copy.
 
-The FSL protected against a competitor reselling our code. That is not
-the competition that exists. In a field where working memory substrates
-are rebuilt from scratch in months, a use restriction taxes every
-good-faith adopter while restraining no rival. The value that cannot be
-regenerated is not the source: it is the estate a user accrues, the
-assurance a vendor stands behind, the products on top, and the trademark.
-So the code is free, and the business is everything a license cannot copy.
+The three products support each other. Community adoption brings people and builders in. Pro pays for a polished personal product. Enterprise pays for the operational work organizations need. None of them undercuts the others.
 
-The durable rule is: **The code is free. Assurance is Enterprise.** A
-MOOT is always free — at home, at work, embedded, hosted, at any scale.
-Commercial agreements exist where organizations want commitments:
-supported builds, compliance evidence, certified integrations, the
-commercial applications, and sponsored validation programs.
+The rule we hold to is short: **the code is free, and assurance is Enterprise.** A MOOT is always free, at home, at work, embedded, hosted, and at any scale. Commercial agreements are for organizations that want commitments: supported builds, compliance evidence, certified integrations, the commercial apps, and sponsored validation.
 
-This is the posture Red Hat proved: not the only way to use the
-substrate, but the credible way to deploy it where deployment is
-hardest. RHEL never won by restricting Linux. It won on operational
-credibility and a trademark a rebuild could not use. Our protection now
-rests where theirs did — and the ARIA portability commitment stands
-unchanged and non-negotiable: the interface specification, the grammar,
-and the conformance vectors are free for everyone, so anyone can
-implement MOOTx01, conform to it, and reach their own estate. The user's
-memory belongs to the user.
+Red Hat proved this model. RHEL did not win by restricting Linux. It won on being the credible way to run Linux where running it is hardest, plus a trademark a rebuild could not use. Our protection rests in the same place.
 
-Trademark rights in MOOTx01, MOOT, and ARIA remain separate from the
-source grant ([`TRADEMARKS.md`](./TRADEMARKS.md)).
+One commitment does not change: ARIA stays open. The interface specification, the grammar, and the conformance vectors are free for everyone, so anyone can implement MOOTx01, test against it, and reach their own estate. Your memory belongs to you.
+
+Trademark rights in MOOTx01, MOOT, and ARIA are separate from the source license ([`TRADEMARKS.md`](./TRADEMARKS.md)).
 
 ---
 
-*The binding grant is the repository [`LICENSE`](./LICENSE).
-[`LICENSING.md`](./LICENSING.md) gives the plain-language model.*
+*The binding license is the repository [`LICENSE`](./LICENSE). [`LICENSING.md`](./LICENSING.md) explains the model in plain language.*

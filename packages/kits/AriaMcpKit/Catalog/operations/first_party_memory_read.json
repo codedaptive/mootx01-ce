@@ -1,0 +1,63 @@
+{
+  "identity": "first_party_memory_read",
+  "name": "moot_memory_get",
+  "lanes": [
+    "first_party"
+  ],
+  "effect": "read",
+  "description": "Read one authorized memory from the authenticated caller's selected estate.",
+  "intents": [],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "memory_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "required": [
+      "memory_id"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "meta": {
+        "additionalProperties": true,
+        "properties": {
+          "effect": {
+            "const": "read"
+          }
+        },
+        "required": [
+          "effect"
+        ],
+        "type": "object"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_memory_get"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

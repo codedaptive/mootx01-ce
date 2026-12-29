@@ -4,14 +4,12 @@
 //
 // Computes HMAC-SHA256 over the canonical leaf payload bytes (the same
 // encoding MerkleHash.leaf uses), keyed by an estate-held secret.
-// Domain-separated from the plain leaf hash by the COMMITMENT tag 0x03
-// (vs LEAF 0x00). The commitment proves a payload existed without
-// retaining a reversible fingerprint of destroyed personal data.
+// Domain-separated from the plain leaf hash by the MerkleDomain.commitment tag 0x03
+// (vs MerkleDomain.leaf 0x00). The commitment supports checking a candidate
+// payload with the key without retaining the payload itself.
 //
 // Reuses GrantHKDF.hmac (the existing HMAC-SHA256 from SubstrateKernel)
 // — no new HMAC implementation.
-//
-// Mirror: rust/src/keyed_commitment.rs — conformance-gated byte-identical.
 
 import Foundation
 import SubstrateTypes
@@ -45,16 +43,16 @@ public struct KeyedCommitmentValue: Hashable, Sendable, Codable {
 /// Public keyed-commitment API for expunge provenance.
 ///
 /// Uses GrantHKDF.hmac (the in-repo HMAC-SHA256) over the canonical
-/// leaf payload bytes with the COMMITMENT domain tag (0x03).
+/// leaf payload bytes with the MerkleDomain.commitment domain tag (0x03).
 public enum KeyedCommitment {
 
     /// Compute a keyed commitment over a drawer's content and vectors.
     ///
     /// The HMAC input is the canonical leaf payload bytes (the same
-    /// encoding MerkleHash.leaf uses) but with the COMMITMENT domain
-    /// tag 0x03 instead of the LEAF tag 0x00. This domain separation
-    /// ensures a commitment and a content hash from the same payload
-    /// are always different.
+    /// encoding MerkleHash.leaf uses) but with the MerkleDomain.commitment domain
+    /// tag 0x03 instead of the MerkleDomain.leaf tag 0x00. This domain separation
+    /// separates the commitment input from the content-hash input; it does
+    /// not guarantee that their outputs cannot collide.
     ///
     /// - Parameters:
     ///   - key: The estate HMAC key bytes.
@@ -70,7 +68,7 @@ public enum KeyedCommitment {
         content: [UInt8],
         vectors: [MerkleVectorInput]
     ) -> KeyedCommitmentValue {
-        // Build canonical leaf bytes with COMMITMENT domain tag (0x03).
+        // Build canonical leaf bytes with MerkleDomain.commitment domain tag (0x03).
         let payload = MerkleHash.canonicalLeafBytes(
             drawerId: drawerId,
             content: content,

@@ -1,10 +1,8 @@
 // WithdrawRecallDropDispatchTests.swift
 //
-// ARIA dispatch-level force-test A (Swift), the parity peer of the Rust
-// packages/kits/AriaMcpKit/rust/tests/dispatch_tests.rs::withdraw_memory_removes_from_-
-// unconfirmed_set: an IMPATIENT (inline-ingest) file_memory followed by
-// withdraw_memory, then a default moot_memory_search returns the content NO
-// LONGER (found 0 / absent).
+// ARIA dispatch-level force-test A: an IMPATIENT (inline-ingest) file_memory
+// followed by withdraw_memory, then a default moot_memory_search returns the
+// content NO LONGER (found 0 / absent).
 //
 // This is the end-to-end proof of the frame-faithful recall drop at the ARIA
 // surface: the withdrawn drawer's corpus chunk persists (withdraw does not
@@ -12,8 +10,7 @@
 // the default recall frame (`.currentlyBelieve` implied) excludes the
 // `.withdrawn` (Cluster B) drawer via the frame-aware drawerIndex, so it is
 // DROPPED, not surfaced as a nil-drawer phantom. Impatient ingest makes the
-// corpus populated at search time deterministically (defeats the prior
-// timing-mask where the encode worker had not yet ingested).
+// corpus populated at search time deterministically.
 //
 // The dispatch tool's `filter` arg has no state-axis override (decodeFilter
 // accepts only unconfirmed/userConfirmed/exportable/contained), so the
@@ -22,13 +19,20 @@
 import Testing
 import Foundation
 import GeniusLocusKit
-import GeniusLocusKitMigrations
+import GeniusLocusKitSchemaMigrations
 import LocusKit
 import CorpusKit
 import SynapseKit
 import PersistenceKit
 import PersistenceKitInMemory
+import ServingLib
 @testable import AriaMCP
+
+/// A fresh storage did not classify as new, so there is no token to create its
+/// estate's current layout with.
+private struct NotANewEstateDatabase: Error {
+    let state: EstateDatabaseState
+}
 
 @Suite("Withdraw → recall drop at the ARIA dispatch surface", .serialized)
 struct WithdrawRecallDropDispatchTests {
@@ -47,18 +51,23 @@ struct WithdrawRecallDropDispatchTests {
     private func openWired() async throws -> ToolDispatcher {
         let kit = GeniusLocusKit()
         let owner = OwnerCredentials(ownerIdentifier: "aria-withdraw-drop-owner")
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
-        // Stamp the GLK 1.1 estate format, mirroring ServeCommand's GLKMigrationCatalog.prepare
-        // call between kit.open and kit.wireGLKSubstores in production. Fresh-estate fast path.
-        _ = try await GLKMigrationCatalog.prepare(kit: kit, handle: handle)
-        // Shared-content 1.1: the canonical wiring seam constructs the
+        let state = try await EstateDatabaseClassifier.classify(storage: storage)
+        guard case .new(let newDatabase) = state else { throw NotANewEstateDatabase(state: state) }
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: now)
+        let handle = try await kit.open(
+            storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(), now: now)
+        // Create the new estate's current GLK layout and stamp it, with the token
+        // minted before Estate.create: wireGLKSubstores needs a current stamp.
+        _ = try await GLKMigrationCatalog.createCurrentLayout(
+            kit: kit, handle: handle, newDatabase: newDatabase, now: now)
+        // The canonical wiring seam constructs the
         // ATTACHED-mode CorpusContentEngine over the LocusKit-backed adapter
         // and registers engine + shared VectorStore (same path AriaMCPMain
         // and provision use).
-        try await kit.wireGLKSubstores(for: handle, backingStorage: storage)
+        try await kit.wireGLKSubstores(for: handle, backingStorage: storage, now: now)
         return ToolDispatcher(kit: kit, handle: handle)
     }
 

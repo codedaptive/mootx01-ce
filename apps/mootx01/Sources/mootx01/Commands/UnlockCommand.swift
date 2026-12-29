@@ -1,4 +1,5 @@
-// UnlockCommand.swift — `mootx01 unlock private|secret` and `mootx01 lock`
+// UnlockCommand.swift — `mootx01 unlock private|secret`; `mootx01 lock` is in
+// LockCommand.swift.
 //
 // the out-of-band approval mechanism for sensitivity tiers.
 //
@@ -30,6 +31,7 @@ import Foundation
 import GeniusLocusKit
 import MootInstallerCore
 import AriaMCP   // SensitivityTier
+import SubstrateTypes
 
 // MARK: - mootx01 unlock <tier>
 
@@ -73,7 +75,8 @@ struct UnlockCommand: AsyncParsableCommand {
             sensitivityTier = .secret
             tierLabel = "secret"
         default:
-            fputs("mootx01 unlock: unknown tier '\(tier)'. Use 'private' or 'secret'.\n", stderr)
+            let text = "mootx01 unlock: unknown tier '\(tier)'. Use 'private' or 'secret'.\n"
+            Mootx01Output.standardError(text) { fputs(text, stderr); return true }
             throw ExitCode(64) // EX_USAGE
         }
 
@@ -84,12 +87,14 @@ struct UnlockCommand: AsyncParsableCommand {
         do {
             approved = try await authority.requestApproval(tier: sensitivityTier, reason: reason)
         } catch let err as UnlockAuthorityError {
-            fputs("mootx01 unlock: \(err.localizedDescription)\n", stderr)
+            let text = "mootx01 unlock: \(err.localizedDescription)\n"
+            Mootx01Output.standardError(text) { fputs(text, stderr); return true }
             throw ExitCode.failure
         }
 
         guard approved else {
-            fputs("mootx01 unlock: authentication cancelled.\n", stderr)
+            let text = "mootx01 unlock: authentication cancelled.\n"
+            Mootx01Output.standardError(text) { fputs(text, stderr); return true }
             throw ExitCode.failure
         }
 
@@ -100,7 +105,7 @@ struct UnlockCommand: AsyncParsableCommand {
         // in-RAM grant — no MCP tool is involved.
         let resolvedPort = MootPaths.resolvedResidentPort(dataDir: EstateCatalog.configurationDirectory)
         let tierValue = sensitivityTier == .restricted ? "restricted" : "secret"
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let nowMs = EpochMillis.from(Date())
         let bodyDict: [String: Any] = [
             "tier": tierValue,
             "proof": ["ts": nowMs]
@@ -108,7 +113,8 @@ struct UnlockCommand: AsyncParsableCommand {
 
         guard let url = URL(string: "http://127.0.0.1:\(resolvedPort)/api/control/unlock"),
               let bodyData = try? JSONSerialization.data(withJSONObject: bodyDict) else {
-            fputs("mootx01 unlock: cannot construct unlock request.\n", stderr)
+            let text = "mootx01 unlock: cannot construct unlock request.\n"
+            Mootx01Output.standardError(text) { fputs(text, stderr); return true }
             throw ExitCode.failure
         }
 
@@ -120,12 +126,14 @@ struct UnlockCommand: AsyncParsableCommand {
 
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else {
-            fputs("mootx01 unlock: unexpected response type from daemon.\n", stderr)
+            let text = "mootx01 unlock: unexpected response type from daemon.\n"
+            Mootx01Output.standardError(text) { fputs(text, stderr); return true }
             throw ExitCode.failure
         }
         guard http.statusCode == 200 else {
             let body = String(decoding: data, as: UTF8.self)
-            fputs("mootx01 unlock: daemon returned HTTP \(http.statusCode): \(body)\n", stderr)
+            let text = "mootx01 unlock: daemon returned HTTP \(http.statusCode): \(body)\n"
+            Mootx01Output.standardError(text) { fputs(text, stderr); return true }
             throw ExitCode.failure
         }
 
@@ -136,46 +144,6 @@ struct UnlockCommand: AsyncParsableCommand {
         } else {
             print("mootx01 unlock: \(tierLabel) tier granted.")
         }
-    }
-}
-
-// MARK: - mootx01 lock
-
-/// Revoke all active sensitivity grants immediately.
-///
-/// No authentication is required — locking reduces the user's own access and
-/// is always permitted. Calls the daemon's `/api/control/lock`
-/// endpoint.
-struct LockCommand: AsyncParsableCommand {
-
-    static let configuration = CommandConfiguration(
-        commandName: "lock",
-        abstract: "Revoke all sensitivity grants immediately (no authentication required)."
-    )
-
-    func run() async throws {
-        let resolvedPort = MootPaths.resolvedResidentPort(dataDir: EstateCatalog.configurationDirectory)
-
-        guard let url = URL(string: "http://127.0.0.1:\(resolvedPort)/api/control/lock"),
-              let bodyData = "{}".data(using: .utf8) else {
-            fputs("mootx01 lock: cannot construct lock request.\n", stderr)
-            throw ExitCode.failure
-        }
-
-        var request = URLRequest(url: url, timeoutInterval: 10)
-        request.httpMethod = "POST"
-        request.httpBody = bodyData
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("close", forHTTPHeaderField: "Connection")
-
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-            let body = String(decoding: data, as: UTF8.self)
-            fputs("mootx01 lock: daemon returned error: \(body)\n", stderr)
-            throw ExitCode.failure
-        }
-
-        print("mootx01 lock: all sensitivity grants revoked.")
     }
 }
 

@@ -1134,11 +1134,11 @@
   ],
   "cookbook_section": "§6.8",
   "format_version": "1",
-  "generated_at": "2026-05-28T20:22:43Z",
+  "generated_at": "2026-10-18T11:21:23Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "glref-swift-MatrixDecay.swift"
+    "reference_file": "GeniusLocusReference/glref-swift-MatrixDecay.swift"
   },
   "output_crc32": "0x7b12f93d",
   "primitive": "matrix_decay",

@@ -66,7 +66,7 @@ struct FederationInboundEventTests {
         return (engineA, engineB, storageA, storageB)
     }
 
-    /// Inserts a row into storageA, waits for the observer, and completes one push/pull cycle.
+    /// Inserts a row into storageA, requires its observed push, and completes the pull.
     func seedRow(
         id: UUID,
         note: String,
@@ -78,14 +78,14 @@ struct FederationInboundEventTests {
             table: "items",
             values: ["id": .uuid(id), "note": .text(note), "flags": .bitmap(0)]
         )
-        try await Task.sleep(nanoseconds: 100_000_000)
-        let pushReceipt = try await engineA.push()
-        #expect(pushReceipt.pushed > 0, "seed push should have at least one record")
+        let pushed = try await pushUntilNonzero(engineA)
+        #expect(pushed > 0, "seed push should have at least one record")
+        try #require(pushed >= 1, "the seed must ship before testing the remote policy")
         let pullReceipt = try await engineB.pull()
         #expect(pullReceipt.pulled > 0, "seed pull should have at least one record")
     }
 
-    // MARK: - Existing paths still work
+    // MARK: - Insert and update replication
 
     @Test("remote insert still replicates to B")
     func remoteInsertReplicates() async throws {
@@ -117,8 +117,7 @@ struct FederationInboundEventTests {
             values: ["note": .text("updated")],
             where: .eq(Column(table: "items", name: "id"), .uuid(rowID))
         )
-        try await Task.sleep(nanoseconds: 100_000_000)
-        _ = try await engineA.push()
+        _ = try await pushUntilNonzero(engineA)
         _ = try await engineB.pull()
 
         let rows = try await storageB.rowStore.query(
@@ -151,9 +150,8 @@ struct FederationInboundEventTests {
             table: "items",
             where: .eq(Column(table: "items", name: "id"), .uuid(rowID))
         )
-        try await Task.sleep(nanoseconds: 100_000_000)
-        let pushReceipt = try await engineA.push()
-        #expect(pushReceipt.pushed > 0, "delete should have been pushed")
+        let pushed = try await pushUntilNonzero(engineA)
+        #expect(pushed > 0, "delete should have been pushed")
         _ = try await engineB.pull()
 
         let after = try await storageB.rowStore.query(
@@ -176,9 +174,8 @@ struct FederationInboundEventTests {
             table: "items",
             where: .eq(Column(table: "items", name: "id"), .uuid(rowID))
         )
-        try await Task.sleep(nanoseconds: 100_000_000)
-        let pushReceipt = try await engineA.push()
-        #expect(pushReceipt.pushed > 0, "delete should have been pushed")
+        let pushed = try await pushUntilNonzero(engineA)
+        #expect(pushed > 0, "delete should have been pushed")
         _ = try await engineB.pull()
 
         let after = try await storageB.rowStore.query(
@@ -201,8 +198,8 @@ struct FederationInboundEventTests {
             table: "items",
             where: .eq(Column(table: "items", name: "id"), .uuid(rowID))
         )
-        try await Task.sleep(nanoseconds: 100_000_000)
-        _ = try await engineA.push()
+        let pushed = try await pushUntilNonzero(engineA)
+        #expect(pushed > 0, "The delete must ship to B for the preserved-row check to prove rejection")
         _ = try await engineB.pull()
 
         let after = try await storageB.rowStore.query(
@@ -233,8 +230,8 @@ struct FederationInboundEventTests {
             table: "items",
             where: .eq(Column(table: "items", name: "id"), .uuid(rowID))
         )
-        try await Task.sleep(nanoseconds: 100_000_000)
-        _ = try await engineA.push()
+        let pushed = try await pushUntilNonzero(engineA)
+        #expect(pushed > 0, "The delete must ship to B for the preserved-row check to prove rejection")
         _ = try await engineB.pull()
 
         let after = try await storageB.rowStore.query(

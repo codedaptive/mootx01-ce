@@ -5,6 +5,12 @@ The runner starts the requested binary as a resident HTTP daemon against a
 temporary, isolated estate. It never reads or writes the user's real estate.
 """
 
+# This script stays one file past 150 lines. It is run by path, and
+# tests/support.py loads it with spec_from_file_location and patches
+# subprocess, call, wait_for_port and require_free_port on its module namespace.
+# Split into modules, main() would look those names up in other modules, out of
+# reach of those patches.
+
 from __future__ import annotations
 
 import argparse
@@ -25,6 +31,8 @@ from pathlib import Path
 
 def percentile(values: list[int], p: float) -> int:
     ordered = sorted(values)
+    # Adding just under 1 approximates rounding a fractional rank up while
+    # leaving integer ranks unchanged; subtracting 1 makes the index zero-based.
     return ordered[max(0, min(len(ordered) - 1, int((p * len(ordered) + 0.999999999)) - 1))]
 
 
@@ -107,11 +115,16 @@ def main() -> int:
     read_count = 20 if args.quick else 80
     started = datetime.now(timezone.utc)
     with tempfile.TemporaryDirectory(prefix="mootx01-product-bench-") as data_dir:
-        # A transient estate at <tmp>/benchmark: `--db <dir>/<name>` attaches it
-        # for one invocation, so the machine's estate catalog is never touched.
+        # db create opens a disposable catalog under the process home. Redirect both
+        # ports' platform-home lookups so no product child opens the user's catalog.
         estate = f"{data_dir}/benchmark"
         env = os.environ.copy()
-        subprocess.run([str(binary), "db", "create", estate], env=env, check=True, capture_output=True, text=True)
+        env.update({
+            "HOME": data_dir,
+            "CFFIXED_USER_HOME": data_dir,
+            "XDG_DATA_HOME": data_dir,
+        })
+        subprocess.run([str(binary), "db", "create", estate, "--no-encrypt"], env=env, check=True, capture_output=True, text=True)
         daemon_start = time.perf_counter_ns()
         daemon = subprocess.Popen(
             [str(binary), "serve", "--db", estate, "--http", str(args.port)],
@@ -150,7 +163,7 @@ def main() -> int:
                 daemon.kill()
                 daemon.wait(timeout=5)
 
-    version = subprocess.run([str(binary), "--version"], capture_output=True, text=True, check=True).stdout.strip()
+        version = subprocess.run([str(binary), "--version"], env=env, capture_output=True, text=True, check=True).stdout.strip()
     git_sha = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
     report = {
         "schema_version": "product-1",

@@ -4,9 +4,9 @@ created: 2026-06-14
 last_updated: 2026-06-14
 ---
 
-# SubstrateValidator — field validators of the substrate libs
+# SubstrateValidator: field validators of the substrate libs
 
-Two standalone compiled applications — one **Swift** (primary), one **Rust** —
+Two standalone compiled applications, one **Swift** (primary), one **Rust**,
 that link the real shipping libraries (`packages/libs/*`) and validate them
 against the committed conformance vectors. Unlike the test-harness (a dev tool
 that generates/validates vectors), these are shippable artifacts that answer, on
@@ -69,7 +69,7 @@ disagreement, or drift. `--audit` is advisory and always exits 0.
 
 The apps depend on the test-harness library crate/package, which carries the
 canonical `CanonicalBinaryEncoder` + CRC-32/ISO-HDLC and the per-primitive
-descriptors — so the byte mechanism is identical to the harness and the apps
+descriptors: so the byte mechanism is identical to the harness and the apps
 reproduce the committed CRCs by construction. Each primitive's lib-side validator
 decodes the committed vector inputs, calls the **shipping** lib, canonical-encodes
 the output, and compares the CRC to the committed `output_crc32`.
@@ -83,7 +83,7 @@ the output, and compares the CRC to the committed `output_crc32`.
   Swift and Rust audits use different strictness; DRIFT/SKIP rows are usually
   token artifacts, not real divergence.
 - **Float / higher-math primitives** (fft, nmf, eigenvalue_centrality, …) are
-  byte-exact only on the **generation platform** — the committed vectors store
+  byte-exact only on the **generation platform**: the committed vectors store
   IEEE-754 bit patterns and the transcendental-isolation contract forbids cross-platform float bit-identity.
   Integer federation-core primitives are portable.
 - **Swift drift uses an explicit `--stamp`** rather than a build-time stamp:
@@ -94,16 +94,16 @@ the output, and compares the CRC to the committed `output_crc32`.
 ## Encoding-path mismatch surfaced by the (B)+2 dual check
 
 The dual check surfaced a mismatch in how an *arbitrary 216-bit presence grid* is
-encoded — not a data-loss bug in shipping rows. `BitVector216`'s row-derived
+encoded: not a data-loss bug in shipping rows. `BitVector216`'s row-derived
 initializer, `init(rowBitmaps:)`, builds the dense view from the live `RowBitmaps`
 `Int64` columns; row fields 10, 11, 22, 23, 34, 35 map to bit positions 60–71 of
 their column, which the cookbook reserves (§2.3 bits 28–63, §2.4 bits 26–63, §2.5
 bits 42–63). For any conforming row those bits are always zero, so `init(rowBitmaps:)`
-returns the correct value — but a harness feeding an *arbitrary* uniform 36×6
+returns the correct value: but a harness feeding an *arbitrary* uniform 36×6
 presence grid through that path could not round-trip those six positions.
 
 Resolved: `SubstrateTypes` provides a second initializer,
-`BitVector216(presenceBytes:)`, for arbitrary 27-byte presence patterns — it
+`BitVector216(presenceBytes:)`, for arbitrary 27-byte presence patterns, it
 round-trips all 36 fields, including 10/11/22/23/34/35 (covered by
 `RowBitmapsTests.presenceBytesRoundTrip`). A validator encoding an arbitrary
 presence grid uses `init(presenceBytes:)` rather than the row-derived path. No real

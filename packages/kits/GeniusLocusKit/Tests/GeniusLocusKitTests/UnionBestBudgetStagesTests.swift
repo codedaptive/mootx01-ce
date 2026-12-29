@@ -1,19 +1,15 @@
 // UnionBestBudgetStagesTests.swift
 //
-// The two unionBest work bounds from the 2026-09-07 security scan, the Swift
-// twin of rust/tests/union_best_budget_stages.rs:
+// The unionBest step 9.5 shingle view budget from the 2026-09-07 security
+// scan, the Swift twin of rust/tests/union_best_budget_stages.rs: every body
+// is shingled over the same prefix, `unionBestMMRBodyCapScalars` or the even
+// share of `unionBestMMRShingleBudgetScalars`, whichever is shorter. A
+// `moot_memory_search` at its 500 hard ceiling over a wide fused pool stays
+// inside both. The step 5.8 sub-span window budget (the Rust twin's test 3)
+// is tested in Tests/Integration/GeniusLocusKitIntegrationTests/
+// UnionBestBudgetStagesTests.swift.
 //
-//   1. Step 9.5 shingle view budget (finding aaae7a3c2): every body is
-//      shingled over the same prefix, `unionBestMMRBodyCapScalars` or the
-//      even share of `unionBestMMRShingleBudgetScalars`, whichever is
-//      shorter. A `moot_memory_search` at its 500 hard ceiling over a wide
-//      fused pool stays inside both.
-//   2. Step 5.8 sub-span window budget (finding 49b0b7cd7): a pool whose
-//      windows exceed the CorpusKit `SubSpanBudget` records the stage
-//      `subSpan.budget` and the hits the budget left unscored carry the
-//      explainer token `subSpan:budget`.
-//
-// Tests:
+// Tests (numbered as in the Rust twin; its test 3 is not in this file):
 //   1. shingleViewStaysInsideTheBudgetAtThePublicLimitCeiling — 600 entropy
 //      bodies of 5,000 scalars (a limit-500 pool): every body has a set, no set
 //      exceeds the even share of the budget, and the view reports that the
@@ -23,10 +19,6 @@
 //   2b. capAloneIsNotATruncation — 200 bodies over the cap fit the budget at
 //      the full cap: sets of cap - 2 shingles, no truncation; 300 such bodies
 //      share the budget below the cap: truncation reported.
-//   3. recallRecordsTheSubSpanBudgetStage — 20 ingested records of 16,000
-//      scalars (about 1,700 sub-span windows), full hydration, limit 20: the
-//      stage `subSpan.budget` is recorded and the unscored hits carry
-//      `subSpan:budget`.
 //   4. widePoolRecordsTheMMRBudgetStage — 300 captured drawers over the body
 //      cap with tiny shingle sets (the locus lane supplies 256 of them, its
 //      frontier ceiling, at limit 300), full hydration: 256 × cap exceeds
@@ -39,32 +31,10 @@ import CorpusKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import GeniusLocusKit
+import GeniusLocusKitTestSupport
 
 @Suite("UnionBest budget stages", .serialized)
 struct UnionBestBudgetStagesTests {
-
-    static let query = "quarterly budget review meeting notes finance team"
-
-    /// A body of about `scalars` scalars that opens with the query terms and
-    /// continues with filler drawn from a sixteen-word vocabulary. The window
-    /// count grows with the token count, so the sub-span budget sees a long
-    /// record, while the BM25 posting lists stay small: the in-memory row
-    /// store's upsert is a linear scan, and a body of thousands of distinct
-    /// tokens made one ingest cost seconds in a debug build.
-    static func longBody(_ index: Int, scalars: Int) -> String {
-        var body = "\(query) item \(index)"
-        var word = 0
-        while body.unicodeScalars.count < scalars {
-            body += " " + Self.filler[word % Self.filler.count]
-            word += 1
-        }
-        return body
-    }
-
-    static let filler = [
-        "alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel",
-        "india", "juliet", "kilo", "lima", "mike", "november", "oscar", "papa",
-    ]
 
     /// A body of `scalars` scalars drawn from a 62-symbol alphabet by a linear
     /// congruential generator seeded by `index`: nearly every 3-gram is
@@ -141,23 +111,21 @@ struct UnionBestBudgetStagesTests {
     }
 
     /// An estate for the end-to-end stage tests: `count` drawers whose bodies
-    /// `body(i)` gives, the first `ingested` of them also in a standalone
-    /// corpus registered on the estate.
+    /// `body(i)` gives, with an attached corpus that indexes none of them
+    /// registered on the estate.
     private func openEstate(
-        count: Int, ingested: Int, body: (Int) -> String
+        count: Int, body: (Int) -> String
     ) async throws -> (kit: GeniusLocusKit, handle: EstateHandle) {
         let kit = GeniusLocusKit()
         let owner = OwnerCredentials(ownerIdentifier: "owner-budget-stages")
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner)
-        let corpusStorage = InMemoryStorage(
-            configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixedReferenceTime)
+        let handle = try await kit.open(storage: storage, owner: owner, now: fixedReferenceTime)
         // The deterministic model (the Rust twin's `Deterministic`): a hashed
-        // float lane, so the 1,024 sub-span embeddings the budget allows cost
-        // nothing and the test measures the bound, not the provider.
-        let corpus = try await CorpusContentEngine(standaloneOn: corpusStorage, models: [.deterministic])
+        // float lane, so the corpus needs no real provider and the test
+        // measures the bound, not the provider.
+        let corpus = try await attachedCorpus(kit, handle, models: [.deterministic])
         let now = Date(timeIntervalSinceReferenceDate: 1_000_000)
         for i in 0..<count {
             let text = body(i)
@@ -165,51 +133,26 @@ struct UnionBestBudgetStagesTests {
                 content: text, channel: .typed, room: "budget-stages",
                 latticeAnchor: .udc("000"), addedBy: "budget-stages",
                 embeddingModelID: "test-model-v1")
-            let drawer = try await kit.capture(handle, frame)
-            if i < ingested {
-                try await corpus.ingest(text, contentID: drawer.id, now: now)
-            }
+            _ = try await kit.capture(handle, frame, now: now.addingTimeInterval(TimeInterval(i)))
         }
-        await kit.registerCorpus(corpus, for: handle)
+        try await kit.registerCorpus(corpus, for: handle)
         return (kit, handle)
     }
 
-    private func fullRequest(limit: Int) -> GLKRecallRequest {
+    private func fullRequest(limit: Int, query: String?) -> GLKRecallRequest {
         GLKRecallRequest(
             frame: RecallFrame(
-                filterChain: [.unconfirmed], hydrationLevel: .full, ordering: .byCaptureTimeDesc),
+                filterChain: [.unconfirmed], hydrationLevel: .full, ordering: .byEventTimeDesc),
             mode: .unionBest, scoring: .matrixAware, limit: limit,
-            fallback: .failClosed, queryText: Self.query, origin: .internal,
+            fallback: .failClosed, queryText: query, origin: .internal,
             // The budget stage only exists with the step 5.8 switch on.
             subSpanScoring: .on)
     }
 
-    @Test("a recall over long ingested records records the sub-span budget stage and marks the unscored hits")
-    func recallRecordsTheSubSpanBudgetStage() async throws {
-        try await withIntellectusLock {
-            // 20 records of 16,000 scalars (about 2,000 tokens, about 85
-            // sub-span windows each under the 16 KiB record cap): their
-            // 1,700-odd windows exceed the 1,024-window budget. Every drawer
-            // is returned at limit 20, so the unscored ones are in the hits.
-            let count = 20
-            let (kit, handle) = try await openEstate(count: count, ingested: count) {
-                Self.longBody($0, scalars: 16_000)
-            }
-            let result = try await kit.recall(handle, fullRequest(limit: count))
-            #expect(!result.hits.isEmpty, "the bounded recall still answers")
-            #expect(result.degradedStages.contains("subSpan.budget"),
-                    "the sub-span window budget truncated on about 1,700 windows; stages: \(result.degradedStages)")
-            let flagged = result.hits.filter { hit in
-                hit.explanation.contains { $0.hasPrefix("score:") && $0.contains(" subSpan:budget") }
-            }.count
-            #expect(flagged > 0, "every candidate is returned at limit \(count), so the unscored ones carry the explainer token")
-            #expect(flagged < result.hits.count, "the budget scored the first candidates")
-        }
-    }
-
+    // slow: 256 over-cap hydrated bodies must exceed the 1,000,000-scalar aggregate shingle budget.
     @Test("a wide full-hydration pool records the MMR shingle budget stage")
     func widePoolRecordsTheMMRBudgetStage() async throws {
-        try await withIntellectusLock {
+        try await withIntellectusLock(exclusive: false) {
             // 300 bodies over the body cap: the locus lane supplies 256 of
             // them, its frontier ceiling, at limit 300, and 256 × 4,096
             // exceeds the 1,000,000 aggregate budget, so the share drops
@@ -217,17 +160,35 @@ struct UnionBestBudgetStagesTests {
             // shingle sets are tiny and the step 10 intersections cost
             // nothing: the stage depends on the scalars shingled, not on the
             // sets' sizes. No corpus content, so no BM25 supply and no
-            // sub-span windows.
+            // sub-span windows. No question either: a browse is the one call
+            // the locus lane supplies (ruling 2026-09-28), by event time.
             let count = 300
-            let (kit, handle) = try await openEstate(count: count, ingested: 0) { i in
+            let (kit, handle) = try await openEstate(count: count) { i in
                 String(repeating: "ab ", count: 1_400) + "item \(i)"
             }
-            let result = try await kit.recall(handle, fullRequest(limit: count))
+            let result = try await kit.recall(handle, fullRequest(limit: count, query: nil), now: fixedReferenceTime)
             #expect(!result.hits.isEmpty, "the bounded recall still answers")
             #expect(result.degradedStages.contains("unionBest.mmrBudget"),
                     "the shingle budget shortened the prefix on 256 over-cap bodies; stages: \(result.degradedStages)")
             #expect(!result.degradedStages.contains("subSpan.budget"),
                     "no corpus record was long enough to spend the window budget; stages: \(result.degradedStages)")
+        }
+    }
+
+    @Test("a question draws no candidates from the locus lane; a browse still does")
+    func aQuestionDrawsNoCandidatesFromTheLocusLane() async throws {
+        try await withIntellectusLock(exclusive: false) {
+            // Time is data on the row, never a weight or a supply (ruling
+            // 2026-09-28): with a corpus registered and a question in hand,
+            // the newest rows are not candidates. Nothing is ingested, so no
+            // lane can judge the question and the correct answer is empty.
+            let (kit, handle) = try await openEstate(count: 20) { i in "item \(i) about nothing" }
+            let asked = try await kit.recall(handle, fullRequest(limit: 10, query: "zzqx nothing matches this"), now: fixedReferenceTime)
+            #expect(asked.hits.isEmpty, "a question never returns the newest rows as its answer")
+            #expect(asked.hits.allSatisfy { !$0.sources.contains(.locusBitmap) })
+            let browsed = try await kit.recall(handle, fullRequest(limit: 10, query: nil), now: fixedReferenceTime)
+            #expect(browsed.hits.count == 10, "a browse is the locus lane's job")
+            #expect(browsed.hits.allSatisfy { $0.sources.contains(.locusBitmap) })
         }
     }
 }

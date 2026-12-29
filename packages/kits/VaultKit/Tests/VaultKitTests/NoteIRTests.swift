@@ -39,7 +39,7 @@ struct NoteIRTests {
     func occurredAtFormat() {
         let date = Date(timeIntervalSince1970: 1_700_000_000)
         let occ = OccurredAt(date: date)
-        // Fractional seconds + internet date-time, matching LKISO8601.
+        // Fractional seconds + internet date-time, the substrate's timestamp text shape.
         #expect(occ.iso8601.contains("T"))
         #expect(occ.iso8601.contains("."))
         // Re-parse is within a millisecond of the original instant.

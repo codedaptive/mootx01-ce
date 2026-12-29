@@ -6,8 +6,7 @@
 // primitive-catalog.md.
 //
 // Mirror of Swift's FieldPresenceMatrixFPrimitive.swift. Calls
-// the real reference at glref-rust-matrix_f.rs via the
-// substrate-kit crate.
+// the production MatrixF in substrate_types::matrix_f.
 //
 // Input schema:
 //   initial_cells : array of i64 (length 216) — initial F state
@@ -47,7 +46,7 @@ impl FieldPresenceMatrixFPrimitive {
         PrimitiveDescriptor {
             name: "field_presence_matrix_f",
             cookbook_section: "§6.1",
-            reference_file: "glref-rust-matrix_f.rs",
+            reference_file: "SubstrateTypes/rust/src/matrix_f.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -100,7 +99,7 @@ impl FieldPresenceMatrixFPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-matrix_f.rs".to_string(),
+                reference_file: "SubstrateTypes/rust/src/matrix_f.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

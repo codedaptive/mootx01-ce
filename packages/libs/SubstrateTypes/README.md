@@ -1,60 +1,49 @@
 # SubstrateTypes
 
-Layer 1 — pure data types of the four-package SubstrateLib split.
+Layer 1 of the four-package substrate (I-30): the value types every kit uses
+to describe the substrate, plus the scalar reference algebra over them
+(Hamming, Jaccard, SimHash signing, OR-reduce, bitwise algebra, FNV-1a,
+HLC generation). No I/O, no transcendentals, no SIMD or Metal.
 
-**Status:** built; four-package split mid-migration (per
-`docs/engineering/HARNESS_REFERENCE.md#6-the-four-package-substrate-split`
-Phase 6 and the 2026-05-29 addendum). Symbols here hold real code;
-remaining symbols are still resident in `SubstrateLib`, which is
-RETAINED as the orchestration package (the four-package end-state),
-not deleted. A temporary `@_exported` re-export keeps downstream kits
-compiling until consumers re-point precisely.
-
-## What lives here
-
-Pure shape: structs, enums, layout constants. Zero compute, zero transcendentals, zero I/O. Any kit that just needs to talk substrate-shape (e.g. ConvergenceKit) depends only on this.
-
-See `docs/engineering/HARNESS_REFERENCE.md` §6 for
-the canonical breakdown of where each substrate primitive lives,
-and cookbook v1.0 §20 for the rationale.
+The four-package split is complete. Consumers depend on this package
+directly. SubstrateLib is the orchestration layer. Its Swift target does not
+re-export this package; its Rust crate re-exports a few types
+(`pub use substrate_types::...`).
 
 ## Dependency graph
 
 ```
-SubstrateTypes        (no deps)
-       │
-       ▼
-SubstrateKernel       (depends on SubstrateTypes)
-       │
-       ▼
-SubstrateML           (depends on SubstrateTypes + SubstrateKernel)
+              SubstrateLib            (orchestration: verbs, automaton, AuditGate)
+                ↑    ↑    ↑
+       SubstrateML  ↑   SubstrateKernel
+                ↘  ↑  ↙
+              SubstrateTypes          (no in-repo dependencies)
 ```
 
-Swift (SPM):       `.package(path: "../SubstrateTypes")`
-Rust  (Cargo):     `{ path = "../../SubstrateTypes/rust" }`
+SubstrateML also depends on SubstrateKernel; the arrows above show only the
+dependency on SubstrateTypes.
+
+Swift (SPM):   `.package(path: "../../libs/SubstrateTypes")`
+Rust (Cargo):  `substrate-types = { path = "../../../libs/SubstrateTypes/rust" }`
 
 ## Layout
 
 ```
 SubstrateTypes/
-├── Package.swift                          (Swift SPM)
-├── Sources/SubstrateTypes/                          (Swift sources)
-├── Tests/SubstrateTypesTests/                     (Swift tests)
+├── Package.swift
+├── Sources/SubstrateTypes/        Swift sources
+├── Tests/SubstrateTypesTests/     Swift tests (Swift Testing)
 └── rust/
-    ├── Cargo.toml                         (Rust crate)
-    └── src/lib.rs
+    ├── Cargo.toml                 crate substrate-types
+    └── src/                       one module per concept; unit tests under src/
 ```
 
-## Build status during refactor
+## Documents
 
-`SubstrateLib` is RETAINED as the orchestration package of the
-four-package end-state (it holds the verb mechanics and the row-state
-automaton, which fit none of Types/Kernel/ML; see the 2026-05-29
-addendum). The migration re-points the downstream consumers to the
-appropriate one(s) of SubstrateTypes's siblings and removes the
-temporary `@_exported` re-export shim — it does NOT delete
-`SubstrateLib`.
+- `AGENTS.md`: working guide covering the surface, invariants, port mapping, validation and doc drift.
+- `docs/reference/SUBSTRATETYPES_SPEC.md`, `SUBSTRATETYPES_INTERFACE.md`: the contract.
 
 ## License
 
-MIT OR Apache-2.0 (matches `SubstrateLib`).
+Functional Source License 1.1 with Apache 2.0 as the future license
+(FSL-1.1-ALv2); see `LICENSE` at the repository root.

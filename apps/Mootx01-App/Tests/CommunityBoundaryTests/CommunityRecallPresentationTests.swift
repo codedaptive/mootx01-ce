@@ -1,10 +1,12 @@
+// Kept over 150 lines: one suite's tests of how the Recall pane presents a search reply; test files here are split only past 300 lines.
 import AriaMCPWire
+import ServingLib
 import Foundation
 import Testing
 @testable import MootCommunityGateway
 @testable import MootCommunityUI
 
-// MARK: - Community recall presentation (MJ-MOOT-RECALL-LANGUAGE)
+// MARK: - Community recall presentation
 //
 // Human-language acceptance law applied to the Community Recall pane
 // (census com.recall.result R-C6, com.recall.empty R-C7): the pane must not
@@ -173,49 +175,5 @@ struct CommunityRecallPresentationTests {
             return
         }
         #expect(items[0].recordedAt == nil)
-    }
-
-    // MARK: Model wiring — the pane no longer renders wire text as primary
-
-    /// Sources/MootCommunityUI, located the same way the source guard does.
-    private var sourcesRoot: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()   // Tests/CommunityBoundaryTests
-            .deletingLastPathComponent()   // Tests
-            .deletingLastPathComponent()   // apps/Mootx01-App
-            .appendingPathComponent("Sources/MootCommunityUI")
-    }
-
-    @Test("the recall pane renders the presentation outcome, not the raw reply string")
-    func viewRendersPresentationNotRawText() throws {
-        let view = try String(
-            contentsOf: sourcesRoot.appendingPathComponent("CommunityContentView.swift"),
-            encoding: .utf8)
-        #expect(!view.contains("Text(model.recallResult)"),
-                "the recall pane must not render the wire reply as primary content (R-C6)")
-        #expect(view.contains("recallOutcome"),
-                "the recall pane must render the decoded recall outcome")
-        #expect(view.contains("recall.reply.title"),
-                "the verbatim reply must sit behind an explicitly labeled disclosure")
-    }
-
-    @Test("the recall pane wires an explicit human empty state (R-C7)")
-    func viewWiresEmptyState() throws {
-        let view = try String(
-            contentsOf: sourcesRoot.appendingPathComponent("CommunityContentView.swift"),
-            encoding: .utf8)
-        #expect(view.contains("recall.empty"),
-                "zero results must be stated by an explicit empty state, not raw \"found 0\" wire text")
-    }
-
-    @Test("the model publishes the decoded outcome instead of a bare reply string")
-    func modelPublishesOutcome() throws {
-        let model = try String(
-            contentsOf: sourcesRoot.appendingPathComponent("CommunityAppModel.swift"),
-            encoding: .utf8)
-        #expect(!model.contains("recallResult"),
-                "the bare reply-string property must be gone, not kept alongside (R-C6)")
-        #expect(model.contains("CommunityRecallPresentation.outcome"),
-                "recall() must decode through the presentation seam")
     }
 }

@@ -1,9 +1,7 @@
 // CountVector256.swift
 //
 // Count-vector over the 256-bit fingerprint space, the stored
-// object for the bundle algebra per
-// bundle algebra and erasure and the scope
-// in the SCOPE_MAJORITY_VOTE_TREE_FOLD_2026-05-20 bundle-algebra note.
+// object for the bundle algebra.
 //
 // For a set of member fingerprints, the count-vector holds, for each
 // of the 256 bit positions, how many members have that bit set
@@ -38,7 +36,7 @@ import Foundation
 /// Counts are `UInt32`; `accumulate` and `merge` use wrapping addition
 /// (`&+=`), so a count wraps rather than traps on overflow. In practice
 /// 4.3 billion members per vector is above any realistic node subtree
-/// size, so wrap is not expected. Mirrors Rust's `wrapping_add`.
+/// size, so wrap is not expected.
 public struct CountVector256: Sendable, Equatable, Codable {
 
     /// Per-bit set counts, exactly 256 entries. `counts[j]` = c_j.
@@ -59,13 +57,33 @@ public struct CountVector256: Sendable, Equatable, Codable {
     }
 
     /// Construct from explicit counts and member count. `counts` must
-    /// have exactly 256 entries. Used for decoding a stored vector and
-    /// for tests; normal construction is by `accumulate` or `merge`.
+    /// have exactly 256 entries. Used by callers that build a vector from
+    /// counts they already hold (LocusKit's stored-bundle reader,
+    /// SubstrateKernel's count fold) and by tests; normal construction is
+    /// by `accumulate` or `merge`.
     public init(counts: [UInt32], n: UInt32) {
         precondition(counts.count == 256,
                      "CountVector256 requires exactly 256 counts")
         self.counts = counts
         self.n = n
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case counts, n
+    }
+
+    /// Decodes a stored vector. Refuses a `counts` array without exactly
+    /// 256 entries with `DecodingError.dataCorrupted` instead of trapping.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let counts = try container.decode([UInt32].self, forKey: .counts)
+        guard counts.count == 256 else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .counts, in: container,
+                debugDescription: "counts must have exactly 256 entries")
+        }
+        self.counts = counts
+        self.n = try container.decode(UInt32.self, forKey: .n)
     }
 
     // MARK: - Accumulation
@@ -105,52 +123,5 @@ public struct CountVector256: Sendable, Equatable, Codable {
         var result = lhs
         result.merge(rhs)
         return result
-    }
-
-    // MARK: - Reads
-
-    /// The majority-vote engram. Bit `j` is set if and only if a
-    /// strict majority of members have it set, `2 * c_j > n`. The
-    /// strict inequality matches the proof's indicator `1[c_j/n > 0.5]`:
-    /// an exact tie at half does not set the bit. This tie convention
-    /// is part of the contract and is identical across every kernel
-    /// backend and across the Swift and Rust ports.
-    ///
-    /// An empty vector (`n == 0`) yields the zero fingerprint, since no
-    /// bit can clear `2 * 0 > 0`.
-    public func majorityVote() -> Fingerprint256 {
-        let threshold = UInt64(n)
-        var fp = Fingerprint256.zero
-        for j in 0..<256 where UInt64(counts[j]) &* 2 > threshold {
-            fp = fp.with(bit: j, set: true)
-        }
-        return fp
-    }
-
-    /// The normalized profile, `p_j = c_j / n`, the probability a
-    /// random member lights bit `j`. Returns 256 values in `[0, 1]`.
-    /// An empty vector (`n == 0`) yields all zeros: with no members,
-    /// no bit is ever lit. This read is not stored; it is recomputed
-    /// when the Bernoulli or KL-drift views need it.
-    public func profile() -> [Float] {
-        guard n > 0 else { return [Float](repeating: 0, count: 256) }
-        let denom = Float(n)
-        return counts.map { Float($0) / denom }
-    }
-}
-
-// MARK: - Reference fold
-
-extension CountVector256 {
-    /// Accumulate a slice of fingerprints into a single count-vector.
-    /// This is the reference fold the kernel layer's `countFold256`
-    /// dispatches to; performance backends may compute the same result
-    /// by a vectorized vertical counter, gated against this reference.
-    public static func fold(_ fingerprints: [Fingerprint256]) -> CountVector256 {
-        var cv = CountVector256()
-        for fp in fingerprints {
-            cv.accumulate(fp)
-        }
-        return cv
     }
 }

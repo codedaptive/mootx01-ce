@@ -1,13 +1,11 @@
 // PairScorerTests.swift
 //
-// The cross-encoder contract: the packaged profile round-trips column-style,
-// the provider pair scorer keeps span order across batch boundaries and
-// refuses a seam that returns the wrong count or a non-finite logit, and
-// the rerank directive round-trips with the shared key names.
+// The provider pair scorer keeps span order across batch boundaries and
+// refuses a seam that returns the wrong count or a non-finite logit.
 //
 // Failure modes: a batch boundary that drops or reorders spans (the stage
 // would fuse a logit against the wrong candidate), a NaN that survives into
-// fusion, a serialised key that disagrees with the Rust twin.
+// fusion.
 
 import Testing
 import Foundation
@@ -40,73 +38,30 @@ private struct FakePairInference: PairInference {
     }
 }
 
-@Suite("CrossEncoderProfile")
-struct CrossEncoderProfileTests {
-
-    @Test("the qualified profile carries the lab's values")
-    func qualifiedProfile() {
-        let p = CrossEncoderProfile.minilmL6
-        #expect(p.modelID == "ms-marco-minilm-l6-cross-v1")
-        #expect(p.modelVersion == "233902d25c440f23af6f7d6e94d2946bac0bee0a")
-        #expect(p.tokenizerHash == EncoderModelSpec.floor.tokenizerHash)
-        #expect(p.maxSequence == 512)
-        #expect(p.pool == 50)
-        #expect(p.head == 30)
-        #expect(p.spans == 3)
-        #expect(p.rrfK == 60)
-    }
-
-    @Test("artifactName is the Pascal-cased model id (same string as the Rust twin)")
-    func artifactName() {
-        #expect(CrossEncoderProfile.minilmL6.artifactName == "MsMarcoMinilmL6CrossV1")
-    }
-
-    /// Mirrors `encoder_model_seed.rs:89 seed_matches_checked_in_manifests`.
-    /// The code profile carries the full 40-char HF revision; both manifests must
-    /// record the same string so a version bump is caught in one place.
-    @Test("model_version matches both cross-encoder manifests")
-    func modelVersionMatchesManifests() throws {
-        // Locate the two manifest files relative to this source file.
-        // #filePath = …/packages/kits/CorpusKit/Tests/CorpusKitTests/<file>
-        // Walk up six components to reach the repo root.
-        let here = URL(fileURLWithPath: #filePath)
-        let repoRoot = here
-            .deletingLastPathComponent()  // CorpusKitTests/
-            .deletingLastPathComponent()  // Tests/
-            .deletingLastPathComponent()  // CorpusKit/
-            .deletingLastPathComponent()  // kits/
-            .deletingLastPathComponent()  // packages/
-            .deletingLastPathComponent()  // repo root
-        let manifestDir = repoRoot.appendingPathComponent("tools/encoder-models", isDirectory: true)
-        for name in ["cross-encoder-models-linux.json", "cross-encoder-models-apple.json"] {
-            let url = manifestDir.appendingPathComponent(name)
-            let data = try Data(contentsOf: url)
-            let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-            let version = json?["model_version"] as? String
-            #expect(
-                version == CrossEncoderProfile.minilmL6.modelVersion,
-                "\(name): model_version '\(version ?? "nil")' != profile '\(CrossEncoderProfile.minilmL6.modelVersion)'"
-            )
-        }
-    }
-
-    @Test("a profile serialises with column-style keys and round-trips")
-    func roundTrip() throws {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        let data = try encoder.encode(CrossEncoderProfile.minilmL6)
-        let json = String(decoding: data, as: UTF8.self)
-        #expect(json.contains("\"model_id\":\"ms-marco-minilm-l6-cross-v1\""))
-        #expect(json.contains("\"rrf_k\":60"))
-        #expect(json.contains("\"max_sequence\":512"))
-        #expect(json.contains("\"tokenizer_hash\":"))
-        let back = try JSONDecoder().decode(CrossEncoderProfile.self, from: data)
-        #expect(back == CrossEncoderProfile.minilmL6)
-    }
+/// A seam that reports a GPU fallback and counts re-attempts.
+private final class PlacedPairInference: PairInference, @unchecked Sendable {
+    private let lock = NSLock()
+    private var reattempts = 0
+    var backend: String { "placed" }
+    func logits(query: String, spans: [String]) async throws -> [Float] { spans.map { _ in 0 } }
+    func computePlacement() async -> ComputePlacement? { .fallback(.gpu, reason: "busy") }
+    func reattemptEngine() async { lock.withLock { reattempts += 1 } }
+    var reattemptCount: Int { lock.withLock { reattempts } }
 }
 
 @Suite("ProviderPairScorer over a fake seam")
 struct ProviderPairScorerTests {
+
+    @Test("the scorer reports the seam's placement and forwards the engine re-attempt; a seam with no unit choice reports none")
+    func reportsTheSeamsPlacement() async {
+        let seam = PlacedPairInference()
+        let scorer = ProviderPairScorer(profile: .minilmL6, inference: seam)
+        #expect(await scorer.computePlacement() == .fallback(.gpu, reason: "busy"))
+        await scorer.reattemptEngine()
+        #expect(seam.reattemptCount == 1)
+        let plain = ProviderPairScorer(profile: .minilmL6, inference: FakePairInference(recorder: PairRecorder()))
+        #expect(await plain.computePlacement() == nil)
+    }
 
     @Test("one logit per span, order kept across batch boundaries, same query every batch")
     func orderAcrossBatches() async throws {
@@ -135,8 +90,7 @@ struct ProviderPairScorerTests {
 
     @Test("a batch size below 1 is stored as 1")
     func batchSizeFloor() {
-        // Structural twin of Rust `batch_size_below_one_acts_as_one`: checks the
-        // stored property directly, mirroring `scorer.batch_size() == 1` in Rust.
+        // Checks the stored batch size directly. It must read as 1.
         let scorer = ProviderPairScorer(
             profile: .minilmL6, inference: FakePairInference(recorder: PairRecorder()), batchSize: 0)
         #expect(scorer.batchSize == 1)
@@ -183,32 +137,5 @@ struct ProviderPairScorerTests {
             }
             #expect(message.contains("non-finite logit at pair 1"))
         }
-    }
-}
-
-@Suite("RerankDirective")
-struct RerankDirectiveTests {
-
-    @Test("apply and bypass name the qualified profile")
-    func factories() {
-        #expect(RerankDirective.apply() == RerankDirective(action: .apply, profileID: "ms-marco-minilm-l6-cross-v1"))
-        #expect(RerankDirective.bypass(reason: "lab") == RerankDirective(action: .bypass, profileID: "ms-marco-minilm-l6-cross-v1", reason: "lab"))
-    }
-
-    @Test("a directive serialises with the shared keys and round-trips")
-    func roundTrip() throws {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        let data = try encoder.encode(RerankDirective.apply(reason: "explicit"))
-        let json = String(decoding: data, as: UTF8.self)
-        #expect(json == "{\"action\":\"apply\",\"profile_id\":\"ms-marco-minilm-l6-cross-v1\",\"reason\":\"explicit\"}")
-        let back = try JSONDecoder().decode(RerankDirective.self, from: data)
-        #expect(back == RerankDirective.apply(reason: "explicit"))
-        // A reason-less directive decodes from the Rust twin's shape (key absent).
-        let rust = Data("{\"action\":\"bypass\",\"profile_id\":\"ms-marco-minilm-l6-cross-v1\"}".utf8)
-        #expect(try JSONDecoder().decode(RerankDirective.self, from: rust) == RerankDirective.bypass())
-        let strict = try encoder.encode(RerankDirective.strictTranscript())
-        #expect(String(decoding: strict, as: UTF8.self).contains("\"requirement\":\"strict_transcript\""))
-        #expect(try JSONDecoder().decode(RerankDirective.self, from: strict) == .strictTranscript())
     }
 }

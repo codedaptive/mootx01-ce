@@ -3,6 +3,7 @@ import Testing
 import SubstrateTypes
 @testable import PersistenceKit
 @testable import PersistenceKitSQLite
+import PersistenceKitTestSupport
 
 private actor SnapshotTransactionGate {
     private var openedWaiters: [CheckedContinuation<Void, Never>] = []
@@ -59,11 +60,10 @@ private actor SnapshotTransactionGate {
     func snapshotHasReturned() -> Bool { didSnapshotReturn }
 }
 
+@Suite(.persistenceScratchDirectory)
 struct SQLiteInventorySnapshotTests {
     private func storage() throws -> SQLiteStorage {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("inventory-snapshot-\(UUID().uuidString)", isDirectory: true)
-        let url = directory.appendingPathComponent("estate.sqlite")
+        let url = PersistenceScratchDirectory.url("estate.sqlite")
         return try SQLiteStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .sqlite(url: url, busyTimeout: 5)
         ))
@@ -213,8 +213,7 @@ struct SQLiteInventorySnapshotTests {
             "id": .uuid(UUID()), "payload": .text(String(repeating: "x", count: 50))
         ])
 
-        // The legacy length-only preflight counted 100 bytes here. Canonical
-        // `t:<length>:` framing makes the exact row 105 bytes, so 102 must
+        // Canonical `t:<length>:` framing makes the exact row 105 bytes, so 102 must
         // reject before SQLite copies the row body into Swift.
         await #expect(throws: InventorySnapshotError.byteLimitExceeded(limit: 102)) {
             try await target.captureInventorySnapshot(

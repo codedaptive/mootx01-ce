@@ -1,7 +1,8 @@
+// codechi:test zit
 // fdc_interning_golden_test.rs
 //
 // Golden-anchor conformance test for FdcMatcher runtime anchors. These anchors
-// pin the current hierarchy-first classifier behavior so Swift and Rust keep the
+// pin the current hierarchy-first classifier behavior so both ports keep the
 // same code/QID output across matcher refactors.
 //
 // Purpose: assert that (code: Option<String>, conceptQID: Option<String>) from
@@ -9,8 +10,8 @@
 // divergence means scoring, descent, or source-evidence drift; any QID divergence
 // means winner-supported concept provenance changed.
 //
-// Matches Swift FDCMatcherInternedGoldenTests.swift. Both use the same 23
-// inputs and the same expected (code, qid) pairs.
+// The 23 inputs and their expected (code, qid) pairs must match
+// FDCMatcherInternedGoldenTests.swift; change both together.
 
 use lattice_lib::Fdc;
 
@@ -21,10 +22,9 @@ struct GoldenAnchor {
 }
 
 /// 23 golden anchors for the current hierarchy-first FDC classifier.
-/// Expected values are identical to those in Swift
-/// FDCMatcherInternedGoldenTests.
+/// Expected values must match the table in FDCMatcherInternedGoldenTests.swift.
 static GOLDEN_ANCHORS: &[GoldenAnchor] = &[
-    // From fdc_conformance.json and focused historical failure vectors.
+    // From fdc_conformance.json and focused failure vectors.
     GoldenAnchor { input: "machine learning neural networks artificial intelligence",
                    code: Some("004"), qid: Some("Q11019") },
     GoldenAnchor { input: "computer graphics rendering visualization",
@@ -78,10 +78,11 @@ static GOLDEN_ANCHORS: &[GoldenAnchor] = &[
 
 /// All 23 golden anchors must match the pinned classifier contract.
 ///
-/// Exact port of Swift `FDCMatcherInternedGoldenTests.allGoldenAnchorsMatch`.
 /// Both ports must produce the same (code, qid) pairs for every input.
 #[test]
 fn fdc_interning_all_golden_anchors_match() {
+    // slow: end-to-end product validation (FDC build)
+    let _guard = crate::serial::shared_lock();
     assert!(
         Fdc::is_available(),
         "bundled FDC artifacts must be available for golden-anchor test"
@@ -128,13 +129,12 @@ fn fdc_interning_all_golden_anchors_match() {
 }
 
 /// Non-recording path must produce the same anchor as the recording path.
-/// encode_anchor_no_record must be byte-identical to encode_anchor after
-/// the interning refactor — interning must not introduce a divergence between
-/// the two code paths.
-///
-/// Mirrors Swift `FDCMatcherInternedGoldenTests.recordNovelPathsAgree`.
+/// encode_anchor_no_record must be byte-identical to encode_anchor: term
+/// interning must not introduce a divergence between the two code paths.
 #[test]
 fn fdc_interning_record_novel_paths_agree() {
+    // slow: end-to-end product validation (FDC build)
+    let _guard = crate::serial::shared_lock();
     assert!(Fdc::is_available(), "bundled FDC artifacts required");
 
     for anchor in GOLDEN_ANCHORS.iter().filter(|a| a.code.is_some()) {

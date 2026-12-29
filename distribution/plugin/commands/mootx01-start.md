@@ -15,6 +15,6 @@ Orient yourself to MOOTx01 for this task.
 
 If MOOTx01 is unavailable, say so and continue only from current context. If
 `moot_estate_ping` fails or the tools are absent entirely, the `mootx01`
-binary is likely not installed — offer the user the fix:
+binary is likely not installed: offer the user the fix:
 `brew install codedaptive/mootx01-ce/mootx01` (macOS/Linux) or
 `winget install Codedaptive.MOOTx01` (Windows), then restart the client.

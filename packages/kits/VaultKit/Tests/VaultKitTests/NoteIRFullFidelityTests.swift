@@ -2,13 +2,12 @@ import Foundation
 import Testing
 @testable import VaultKit
 
-// VK_IR_01 — NoteIR full-fidelity extension tests.
+// NoteIR full-fidelity extension tests.
 //
-// Covers the four fields added per data-movement privacy tiers (`facts`,
-// `pathComponents`, `scope`, `kind`) and the back-compat guarantee:
-// JSON serialized BEFORE the extension (no new keys) must decode with
-// the documented defaults. Pre-existing NoteIR behavior is covered by
-// NoteIRTests.swift, which this mission leaves unmodified.
+// Covers the four full-fidelity fields (`facts`, `pathComponents`, `scope`,
+// `kind`) and the back-compat guarantee: JSON without those keys must decode
+// with the documented defaults. Pre-existing NoteIR behavior is covered by
+// NoteIRTests.swift.
 
 @Suite("NoteIR full-fidelity extension")
 struct NoteIRFullFidelityTests {

@@ -4,10 +4,8 @@
 //
 // The signature is the structural identity migration detection keys on —
 // it must be deterministic, independent of kitID/version labels, and
-// byte-identical to the Rust twin's rendering of an equivalent
-// declaration. The frozen `expectedSampleSignature` below is duplicated
-// verbatim in `layout_signature.rs::tests::signature_matches_cross_port_fixture`;
-// a change that breaks either port's copy is a cross-port layout break.
+// The frozen `expectedSampleSignature` below pins the rendering byte for byte;
+// a change to the rendering breaks it.
 
 import Testing
 import Foundation
@@ -38,7 +36,7 @@ struct SchemaLayoutSignatureTests {
         )
     }
 
-    /// Frozen cross-port fixture — must match the Rust twin byte for byte.
+    /// Frozen fixture: the rendering must match this text byte for byte.
     private let expectedSampleSignature = """
         table=alpha
           col=id type=uuid null=0 default=- role=-
@@ -57,6 +55,32 @@ struct SchemaLayoutSignatureTests {
 
     @Test func signatureMatchesCrossPortFixture() {
         #expect(sampleSchema().layoutSignatureText() == expectedSampleSignature)
+    }
+
+    @Test func layoutSignatureCarriesCollationOnlyWhenSet() {
+        let table = TableDeclaration(name: "items", columns: [.text("label"), .int("number")],
+            primaryKey: ["label"], generatedColumns: [
+                GeneratedColumn(name: "generated_label", type: .text, expression: .column("label"))
+            ])
+        let predicate: StoragePredicate = .eq(Column(table: "items", name: "label"), .text("live"))
+        let collated = SchemaDeclaration(kitID: "IndexCollation", version: 1, tables: [table], indices: [
+            IndexDeclaration(name: "idx_items_mixed", table: "items", columns: ["label", "number"],
+                collation: .byteOrder),
+            IndexDeclaration(name: "idx_items_label_live", table: "items", columns: ["label"], unique: true,
+                predicate: predicate, collation: .byteOrder),
+        ])
+        let plain = SchemaDeclaration(kitID: "IndexCollation", version: 1, tables: [table], indices: [
+            IndexDeclaration(name: "idx_items_mixed", table: "items", columns: ["label", "number"]),
+            IndexDeclaration(name: "idx_items_label_live", table: "items", columns: ["label"], unique: true,
+                predicate: predicate),
+        ])
+        let collatedText = collated.layoutSignatureText()
+        #expect(collatedText.contains("index=idx_items_mixed table=items cols=label,number unique=0 collation=byteOrder\n"))
+        #expect(collatedText.contains("index=idx_items_label_live table=items cols=label unique=1 collation=byteOrder where=\"label\" = 'live'\n"))
+        let plainText = plain.layoutSignatureText()
+        #expect(plainText.contains("index=idx_items_mixed table=items cols=label,number unique=0\n"))
+        #expect(plainText.contains("index=idx_items_label_live table=items cols=label unique=1 where=\"label\" = 'live'\n"))
+        #expect(!plainText.contains(" collation="))
     }
 
     @Test func signatureExcludesKitIDAndVersion() {

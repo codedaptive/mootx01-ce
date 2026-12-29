@@ -1,7 +1,7 @@
 ---
-version: 1.0.0
+version: 2.0.0
 status: active
-date: 2026-09-06
+date: 2026-11-01
 description: "Engineering rules for current storage and recall behavior."
 ---
 
@@ -99,10 +99,10 @@ failure semantics.
 EE is the private superset and the publication source for shared features. Every
 path is classified as one of:
 
-- **SHARED** — byte-identical in CE and EE;
-- **EDITION-SURFACE** — independently owned public/private packaging or product
+- **SHARED**: byte-identical in CE and EE;
+- **EDITION-SURFACE**: independently owned public/private packaging or product
   surface;
-- **EE-ONLY** — private material that is never published.
+- **EE-ONLY**: private material that is never published.
 
 Features flow EE to CE through SHARED paths. Fixes made on a supported CE branch
 are backported to EE before the next shared publication. Trust, individual
@@ -110,8 +110,8 @@ import/export, and the ability to leave the product are never paywalled; EE may
 add organization, remote administration, federation, and policy surfaces above
 the shared mechanism.
 
-Release work follows `RELEASE_RUNBOOK.md` and the repository edition-boundary
-manifest. Stable documentation never assumes that a private path exists in CE.
+Release work follows the maintainers' release procedure and the edition
+boundary. Stable documentation never assumes that a private path exists in CE.
 
 ### 2.5 Approved Swift dependency baseline
 
@@ -212,11 +212,15 @@ path maps to rooms and is never split to invent a wing.
 The substrate hierarchy is fixed-depth containment:
 
 ```text
-estate -> wing -> room -> drawer
+estate -> wing -> room -> chest -> drawer
 ```
 
 Containers and drawers are independently identified nodes; a drawer's
-`parent_node_id` points to its room. Names preserve display spelling but use a
+`parent_node_id` points to its chest, and the chest's parent is its room.
+Chests are internal: every address, filter and scope names a room, and a
+room-scoped read covers every chest in it. A chest holds at most 500 drawers;
+placement is by a Morton key over the drawer's fingerprint, and a room whose
+chest overflows is re-binned into ⌈n/250⌉ chests in one pass (ADR-026). Names preserve display spelling but use a
 normalized lookup key. Create-on-demand resolution is idempotent. Tombstoned
 nodes do not resurrect implicitly. `lineageID` remains the drawer-version chain
 and is not reused as containment. The FDC classification tree is a separate
@@ -570,13 +574,29 @@ cannot erase plaintext a recipient already observed.
 
 ### 7.3 Estate encryption
 
-SQLite estate files use SQLCipher on supported platforms. Apple key handling
-uses a per-estate 256-bit data key wrapped by Secure Enclave-backed Keychain
-material where available; deleting a protected estate deletes its wrapped key.
+SQLite estate files use SQLCipher on supported platforms. On Apple the data key
+is a random 256-bit key, stored as a generic-password item in the user's
+keychain under an account named from a path. The engine opening an estate file
+names it from that file, so each such estate has its own key; moot-mgr names it
+from its estates directory, so every estate it creates there shares one key.
+`mootx01 db delete` disposes of an estate's key with its data. Where the item
+lives:
+- iOS: the data-protection keychain, on this device only, not synced.
+- macOS: the login keychain. The item's access list controls access, with a
+  user prompt for other applications. The item moves with the login keychain
+  (Migration Assistant, Time Machine, encrypted under the login password), so an
+  estate opens after a migration to a new Mac.
+
+Whoever can unlock the user's keychain can open the estate: the encryption
+protects the data from other code and other people, not from the user. Binding
+the key to one device waits for a recovery key the user is taken through.
+
 Apple Data Protection, app-group controls, and FileVault are defense in depth,
 not substitutes for database encryption.
 
-Rust protects key files with owner-only permissions and uses the approved crypto
+Rust keeps the key in a `db.key` file beside the estate database (moot-mgr:
+one `db.key` in its estates directory), with a backup record. Rust protects key
+files with owner-only permissions and uses the approved crypto
 provider required by the deployment. Sensitive key pages use the platform's
 available memory-locking facility; implementations fail closed when a required
 protection cannot be established. Backend coverage and provider validation are
@@ -638,6 +658,25 @@ Engineers may design these later, but must not infer their types, storage
 semantics, or availability from historical proposals.
 
 ## Changelog
+
+### 2.0.0 -- 2026-11-01
+
+Re-books 1.1.2 as MAJOR: 1.1.2 removed §7.3's stated Secure Enclave wrap of
+the Apple key and narrowed its delete rule to `mootx01 db delete`, and removing
+a requirement is MAJOR (VERSIONING 3.3). §7.3 also states the key's scope: on
+Apple the Keychain account is named from a path, the estate file for an engine
+opening it and the estates directory for moot-mgr; Rust keeps a `db.key` file.
+
+### 1.1.2 -- 2026-10-29
+
+§7.3 states how the Apple estate key is held: a random key in the user's
+keychain, on this device only on iOS and moving with the login keychain on
+macOS, so an estate opens after a migration. No contract change.
+
+### 1.1.1 -- 2026-10-19
+
+§2.4 names the release procedure without a path; the runbook is a maintainer
+document. No contract change.
 
 ### 1.0.0 -- 2026-09-06
 

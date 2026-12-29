@@ -21,25 +21,31 @@
 
 import Foundation
 
+/// Field-presence matrix F (cookbook § 6.1). Counts, per (field, bit), the
+/// rows in which that bit is set.
 public struct MatrixF: Sendable, Equatable {
 
-    // Phase 6 dedup: the 36×6 row layout has a canonical home in
-    // RowBitmaps. MatrixF aliases these so the constants exist in
-    // exactly one place per type system. (The values must match
-    // RowBitmaps' by definition — they describe the same cookbook §2.3
-    // layout — so an inequality here is a load-time crash, by design.)
+    // The 36×6 row layout has a canonical home in RowBitmaps. MatrixF
+    // aliases these constants so they are defined in one place. The values
+    // match RowBitmaps by definition, since both describe the cookbook §2.3
+    // layout. These are aliases, not checks: nothing here asserts equality.
+    /// Fields per row (36 at v0.36).
     public static let fieldCount = RowBitmaps.fieldCount       // 36
+    /// Bits per field (6).
     public static let bitsPerField = RowBitmaps.bitsPerField   // 6
+    /// Total cells (216).
     public static let cellCount = RowBitmaps.totalBits         // 216
 
     /// Flat storage. cells[field * 6 + bit] = count of rows where
     /// that bit is set in field's encoding.
     public private(set) var cells: [Int64]
 
+    /// Creates a matrix with every count zero.
     public init() {
         self.cells = [Int64](repeating: 0, count: Self.cellCount)
     }
 
+    /// Creates a matrix from exactly `cellCount` counts. Traps otherwise.
     public init(cells: [Int64]) {
         precondition(cells.count == Self.cellCount,
                      "MatrixF requires exactly \(Self.cellCount) cells")
@@ -48,6 +54,7 @@ public struct MatrixF: Sendable, Equatable {
 
     // MARK: - Indexing
 
+    /// Flat index of `(field, bit)`. Traps when either is out of range.
     @inlinable
     public static func cellIndex(field: Int, bit: Int) -> Int {
         precondition((0..<fieldCount).contains(field),
@@ -57,6 +64,7 @@ public struct MatrixF: Sendable, Equatable {
         return field * bitsPerField + bit
     }
 
+    /// Count at `(field, bit)`. The setter writes the cell directly.
     public subscript(field: Int, bit: Int) -> Int64 {
         get { return cells[Self.cellIndex(field: field, bit: bit)] }
         set { cells[Self.cellIndex(field: field, bit: bit)] = newValue }
@@ -69,10 +77,8 @@ public struct MatrixF: Sendable, Equatable {
     /// twice: once with -1 against the old bitmap, once with +1
     /// against the new bitmap.
     ///
-    /// Phase 5 (decision 2026-05-28 §6.5): takes `BitVector216`
-    /// (the dense 216-bit view) instead of a closure. Eliminates
-    /// the per-call allocation of the closure and centralizes
-    /// the field/bit layout in `RowBitmaps`.
+    /// Takes a `BitVector216` (the dense 216-bit view), so the call
+    /// allocates no closure. The field/bit layout is defined in `RowBitmaps`.
     public mutating func applyRow(delta: Int64,
                                    bitVector: BitVector216) {
         guard delta != 0 else { return }
@@ -94,44 +100,18 @@ public struct MatrixF: Sendable, Equatable {
         return sum
     }
 
+    /// Zeroes every cell.
     public mutating func reset() {
         for i in 0..<Self.cellCount { cells[i] = 0 }
-    }
-
-    // MARK: - Canonical wire form
-    //
-    // 216 × 8 bytes = 1728 bytes, all LE.
-
-    public static let wireBytes = cellCount * 8
-
-    public func writeWire(into bytes: inout [UInt8]) {
-        for cell in cells {
-            let u = UInt64(bitPattern: cell)
-            for i in 0..<8 {
-                bytes.append(UInt8((u >> (i * 8)) & 0xFF))
-            }
-        }
-    }
-
-    public static func readWire(_ bytes: [UInt8]) -> MatrixF? {
-        guard bytes.count == wireBytes else { return nil }
-        var cells = [Int64](repeating: 0, count: cellCount)
-        for i in 0..<cellCount {
-            var u: UInt64 = 0
-            for j in 0..<8 {
-                u |= UInt64(bytes[i * 8 + j]) << (j * 8)
-            }
-            cells[i] = Int64(bitPattern: u)
-        }
-        return MatrixF(cells: cells)
     }
 }
 
 // MARK: - Properties
 //
 //   linearity:   applyRow with delta=k followed by applyRow with
-//                delta=-k restores the original matrix (modulo
-//                overflow, which the &+= guards against).
+//                delta=-k restores the original matrix exactly: &+=
+//                wraps instead of trapping, so the cancellation holds
+//                modulo 2^64 even if a cell overflows.
 //   monotone-on-capture: with only delta=+1 applications, every
 //                cell is non-negative.
 //   reset-idempotent: reset() applied twice equals reset() applied
@@ -139,5 +119,5 @@ public struct MatrixF: Sendable, Equatable {
 //
 // MARK: - Cookbook references
 //   § 6.1   Field-presence matrix F definition
-//   § 6.8   Matrix decay table (F has half_life = None)
-//   § A.1   Constitutional invariants I-1 through I-14
+//   § 6.8   Matrix decay table (F: half-life None)
+//   Preamble  Constitutional core (invariants I-1 through I-30)

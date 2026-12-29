@@ -1,6 +1,6 @@
-// meeting_decision_capture.rs — Rust twin of Brain/MeetingDecisionCapture.swift.
+// meeting_decision_capture.rs — the meeting-decision filing report.
 //
-// DCP M6 — the report type for the meeting-decision filing seam. The
+// The report type for the meeting-decision filing seam. The
 // pure parser lives in substrate_ml::meeting_decision_extractor; the
 // filing verb (`capture_meeting_decisions`) lives on the coordinator,
 // which owns estate access. This module holds only the shared report
@@ -20,6 +20,6 @@ pub struct MeetingDecisionCaptureReport {
     /// (deterministic-id replay).
     pub skipped_existing_ids: Vec<String>,
     /// `Replaces decision <id>` references, keyed by the filed (or
-    /// skipped) fact id — the M5 supersession wiring input.
+    /// skipped) fact id, the input to supersession wiring.
     pub replaces_by_fact_id: HashMap<String, String>,
 }

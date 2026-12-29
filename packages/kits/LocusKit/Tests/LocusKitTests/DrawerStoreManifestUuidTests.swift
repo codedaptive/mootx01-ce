@@ -1,6 +1,6 @@
 // DrawerStoreManifestUuidTests.swift
 //
-// P1-7: the estate-uuid manifest value drives both the store's stamping
+// The estate-uuid manifest value drives both the store's stamping
 // identity and the HLC maker node id. Two cases that look the same to a
 // naive reader MUST be distinguished:
 //
@@ -12,18 +12,16 @@
 //     LocusKitError.corruptStoredValue — never collapse to node 0 or a
 //     random UUID, which would silently mask the corruption.
 //
-// Conflating the two (the original bug: both returned node 0 / a random
-// UUID) hides corruption behind the fresh-estate path. These tests pin
-// the distinction at the public open boundary. Parity: the Rust port's
-// `estate_uuid_{valid_persisted,absent,corrupt}_*` tests in
-// drawer_store_inmemory.rs.
+// Conflating the two would hide corruption behind the fresh-estate path, so
+// the distinction is enforced at the public open boundary.
 //
-// Strategy mirrors DrawerCorruptReadBackTests: open via the public store
+// Strategy mirrors DrawerCorruptReadBackFixtures.swift: open via the public store
 // API, let it go out of scope (WAL checkpoint), mutate the manifest row
 // directly via raw SQLite (bypassing the kit codec), reopen, assert.
 
 import Foundation
 import Testing
+import PersistenceKitSQLite
 import SQLite3
 @testable import LocusKit
 import PersistenceKit
@@ -36,7 +34,7 @@ import SubstrateTypes
 /// negative-path tests.
 private func rawExecManifest(_ url: URL, _ sql: String) throws {
     var db: OpaquePointer?
-    let rc = sqlite3_open(url.path, &db)
+    let rc = try SQLiteOpen.sqliteOpenV2(url.path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil)
     defer { sqlite3_close(db) }
     guard rc == SQLITE_OK, let db else {
         throw LocusKitError.sqliteError("rawExec open failed rc=\(rc)")
@@ -71,7 +69,7 @@ private func sampleDrawer(id: String) -> Drawer {
 /// exact stored bytes (the same bytes the production path hashes).
 private func readManifestEstateUuid(_ url: URL) throws -> String {
     var db: OpaquePointer?
-    guard sqlite3_open(url.path, &db) == SQLITE_OK, let db else {
+    guard try SQLiteOpen.sqliteOpenV2(url.path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil) == SQLITE_OK, let db else {
         throw LocusKitError.sqliteError("readManifest open failed")
     }
     defer { sqlite3_close(db) }
@@ -89,15 +87,15 @@ private func readManifestEstateUuid(_ url: URL) throws -> String {
 
 /// The expected maker node id for a persisted estate-uuid string: FNV-1a
 /// 32-bit of the raw stored text, masked to a non-negative Int32. This is
-/// exactly the expression DrawerStore.makerNodeID(for:) evaluates and the
-/// Rust port's DrawerStoreCore::maker_node_id evaluates on identical bytes.
+/// exactly the expression EstateClock.nodeID(estateText:) evaluates, on the
+/// same bytes.
 private func expectedMakerNodeID(_ storedText: String) -> Int32 {
     Int32(bitPattern: FNV.hash32(storedText) & 0x7FFF_FFFF)
 }
 
 // MARK: - Tests
 
-@Suite("DrawerStore estate_uuid manifest classification (P1-7)")
+@Suite("DrawerStore estate_uuid manifest classification (P1-7)", .scratchDirectory)
 struct DrawerStoreManifestUuidTests {
 
     /// VALID persisted UUID → the correct, stable maker node id is
@@ -105,11 +103,10 @@ struct DrawerStoreManifestUuidTests {
     @Test("valid persisted estate_uuid derives the correct, non-zero node id")
     func validPersistedDerivesCorrectNodeID() async throws {
         let url = TestStorage.tempURL()
-        defer { TestStorage.cleanup(url) }
 
         // First open writes a valid estate_uuid into the manifest.
         do {
-            let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+            let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
             try await store.addDrawer(sampleDrawer(id: "valid-d1"), now: t(1_700_000_000))
         }
 
@@ -125,11 +122,10 @@ struct DrawerStoreManifestUuidTests {
         try await store2.addDrawer(sampleDrawer(id: "valid-d2"), now: t(1_700_000_100))
         let events = try await store2.auditEventsForRow(UUID(uuidString: drawerID)!)
         let genesis = try #require(events.first)
-        // Audit HLCs persist at full precision (physical_time / logical_count /
-        // node_id columns; the packed value is only the ordering key), so the
-        // read-back node id is the full 31-bit maker node id — proving the
-        // stamped id is derived from the persisted uuid (stable,
-        // deterministic) and not the fresh node 0.
+        // HLC columns persist at full precision (the packed value is only the
+        // ordering key), so the read-back node id is the full 31-bit maker node
+        // id, not node 0: the stamped id is derived from the persisted uuid, so it
+        // is stable and deterministic.
         #expect(genesis.hlc.nodeID == expectedNode)
     }
 
@@ -139,11 +135,10 @@ struct DrawerStoreManifestUuidTests {
     @Test("absent estate_uuid opens a fresh estate OK — no throw")
     func absentOpensFreshNoThrow() async throws {
         let url = TestStorage.tempURL()
-        defer { TestStorage.cleanup(url) }
 
         // First open seeds the manifest.
         do {
-            _ = try await DrawerStore(storage: TestStorage.sqlite(url))
+            _ = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         }
         // Delete the estate_uuid row so the value is genuinely absent —
         // an unseeded manifest, the legitimate fresh-estate condition.
@@ -166,11 +161,10 @@ struct DrawerStoreManifestUuidTests {
     @Test("corrupt persisted estate_uuid fails loud on open — not node 0 / random UUID")
     func corruptFailsLoud() async throws {
         let url = TestStorage.tempURL()
-        defer { TestStorage.cleanup(url) }
 
         // First open seeds a valid estate_uuid.
         do {
-            _ = try await DrawerStore(storage: TestStorage.sqlite(url))
+            _ = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         }
         // Corrupt the persisted value in place (non-parseable text).
         try rawExecManifest(url, """

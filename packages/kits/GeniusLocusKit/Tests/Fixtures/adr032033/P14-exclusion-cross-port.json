@@ -1,0 +1,98 @@
+{
+  "description": "Exclusion-reason proof across ports. rustProduced: Rust's chunk qualification, template selection and fact result envelopes, as Rust writes them (derivation_receiver::exclusion_cross_port_tests checks it). swiftProduced: Swift's chunk qualification (the receipt a positive route files for the shapes it did not route) and the fact result citing it with a scoped clause, as Swift writes them (ExclusionReasonCrossPortTests checks it). Each port accepts the other's. Qualifier, policy and languageHint are the classifier's identity inputs; basePolicyRevision is the whole-source qualification work key's revision both ports compute from them (FactQualificationDerivation, injective JSON-array encoding); receiverConfiguration is a receiver's qualified-workers.json trusting both producers, which each port decodes for the configured-receiver exchange test.",
+  "sourceText": "Ada was born in May. Ada works at Acme now.",
+  "estateId": "p14-cross-port-estate",
+  "sourceId": "p14-cross-port-source",
+  "qualifier": {
+    "packageId": "classifier-package",
+    "providerRecipeId": "classifier-recipe",
+    "taskRecipeId": "classifier-task",
+    "executionIdentity": "classifier-exec|1"
+  },
+  "policy": {
+    "mode": "filter",
+    "profileId": "classifier-profile",
+    "qualifiedForFiltering": true,
+    "languages": [
+      "en"
+    ],
+    "positiveThreshold": 0.8,
+    "negativeThreshold": 0.2
+  },
+  "languageHint": "en",
+  "basePolicyRevision": "8202b83131fb01da9d0ec3024d84b6b39de9f4a577387a90860196a01777a7c3",
+  "classifierProfile": "classifier-profile",
+  "rustProduced": [
+    "{\"resultId\":\"0c6d06a1-f8f1-5acd-99b4-67542c28d47c\",\"resultDigest\":\"f80b1d93a5ebfbbe8fe6bdd53a7f75b195a0a75da6021c46e60e323298bfbb6a\",\"workKey\":{\"sourceRevision\":{\"estateId\":\"p14-cross-port-estate\",\"sourceId\":\"p14-cross-port-source\",\"contentDigest\":\"9ac94167d5ddc95ebb2a77ba0f29b72737e5786acdb249566f12a59367f62f90\",\"contextRevision\":\"content-kind:0\"},\"taskId\":\"fact-qualification\",\"semanticRecipeId\":\"shape-classifier-v1\",\"catalogId\":\"fact-shapes-development-v1\",\"targetPolicyRevision\":\"5d5e8bc8a90b7ba8a6907cfba572bec284a9a04acc3f235547e69c7a93e8923d\"},\"producerDeviceId\":\"rust-peer\",\"packageId\":\"classifier-package\",\"providerRecipeId\":\"classifier-recipe\",\"qualityProfileId\":\"classifier-profile\",\"outcome\":\"filtered_negative\",\"coverage\":{\"requestedShapeIds\":[\"birthday\",\"work\"],\"coveredRangesByShape\":{\"birthday\":[{\"start\":0,\"end\":20}],\"work\":[{\"start\":0,\"end\":20}]},\"omittedRanges\":[{\"start\":20,\"end\":43}],\"complete\":true,\"reason\":\"qualification-scope-v1:0:20\"},\"artifactRefs\":[],\"createdAt\":1000}",
+    "{\"resultId\":\"2f0aef7c-296c-5d41-98da-f01516387394\",\"resultDigest\":\"5ffabd900cdd55bd3a5c24bcd5c64a38cf850b0c1732be7cbf9e7bdb097d3ab0\",\"workKey\":{\"sourceRevision\":{\"estateId\":\"p14-cross-port-estate\",\"sourceId\":\"p14-cross-port-source\",\"contentDigest\":\"9ac94167d5ddc95ebb2a77ba0f29b72737e5786acdb249566f12a59367f62f90\",\"contextRevision\":\"content-kind:0\"},\"taskId\":\"fact-qualification\",\"semanticRecipeId\":\"shape-classifier-v1\",\"catalogId\":\"fact-shapes-development-v1\",\"targetPolicyRevision\":\"1861d268b901b3531a50f47af5b2dba5c2f1d5a6cf8e406ecddc88481e4c3db4\"},\"producerDeviceId\":\"rust-peer\",\"packageId\":\"classifier-package\",\"providerRecipeId\":\"classifier-recipe\",\"qualityProfileId\":\"classifier-profile\",\"outcome\":\"complete_empty\",\"coverage\":{\"requestedShapeIds\":[\"anniversary\",\"assistant_info\",\"birthday\",\"commitment\",\"constraint\",\"education\",\"event\",\"location\",\"other\",\"possession\",\"preference\",\"project\",\"relationship\",\"work\"],\"coveredRangesByShape\":{\"anniversary\":[{\"start\":20,\"end\":43}],\"assistant_info\":[{\"start\":20,\"end\":43}],\"birthday\":[{\"start\":20,\"end\":43}],\"commitment\":[{\"start\":20,\"end\":43}],\"constraint\":[{\"start\":20,\"end\":43}],\"education\":[{\"start\":20,\"end\":43}],\"event\":[{\"start\":20,\"end\":43}],\"location\":[{\"start\":20,\"end\":43}],\"other\":[{\"start\":20,\"end\":43}],\"possession\":[{\"start\":20,\"end\":43}],\"preference\":[{\"start\":20,\"end\":43}],\"project\":[{\"start\":20,\"end\":43}],\"relationship\":[{\"start\":20,\"end\":43}],\"work\":[{\"start\":20,\"end\":43}]},\"omittedRanges\":[{\"start\":0,\"end\":20}],\"complete\":true,\"reason\":\"template-selection-v1:[\\\"p14-template-catalog\\\",[\\\"meeting-v1\\\"],{\\\"start\\\":20,\\\"end\\\":43}]\"},\"artifactRefs\":[],\"createdAt\":1001}",
+    "{\"resultId\":\"e0c0f18a-d6ac-5ab3-a232-38898a29971c\",\"resultDigest\":\"aed3ca33d130a290f1b031f7d62de2d506f47d539431c9ddca9afdbf52d09fb1\",\"workKey\":{\"sourceRevision\":{\"estateId\":\"p14-cross-port-estate\",\"sourceId\":\"p14-cross-port-source\",\"contentDigest\":\"9ac94167d5ddc95ebb2a77ba0f29b72737e5786acdb249566f12a59367f62f90\",\"contextRevision\":\"content-kind:0\"},\"taskId\":\"fact-extraction\",\"semanticRecipeId\":\"canonical-shaped-grounded-v1\",\"catalogId\":\"fact-shapes-development-v1\",\"targetPolicyRevision\":\"fact-catalog-v1:900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec:partial-facts-v1\"},\"producerDeviceId\":\"rust-peer\",\"packageId\":\"extractor@1\",\"providerRecipeId\":\"extractor-recipe\",\"qualityProfileId\":\"extractor-profile\",\"outcome\":\"complete_empty\",\"coverage\":{\"requestedShapeIds\":[\"anniversary\",\"assistant_info\",\"birthday\",\"commitment\",\"constraint\",\"education\",\"event\",\"location\",\"other\",\"possession\",\"preference\",\"project\",\"relationship\",\"work\"],\"coveredRangesByShape\":{\"anniversary\":[{\"start\":0,\"end\":43}],\"assistant_info\":[{\"start\":0,\"end\":43}],\"birthday\":[{\"start\":0,\"end\":43}],\"commitment\":[{\"start\":0,\"end\":43}],\"constraint\":[{\"start\":0,\"end\":43}],\"education\":[{\"start\":0,\"end\":43}],\"event\":[{\"start\":0,\"end\":43}],\"location\":[{\"start\":0,\"end\":43}],\"other\":[{\"start\":0,\"end\":43}],\"possession\":[{\"start\":0,\"end\":43}],\"preference\":[{\"start\":0,\"end\":43}],\"project\":[{\"start\":0,\"end\":43}],\"relationship\":[{\"start\":0,\"end\":43}],\"work\":[{\"start\":0,\"end\":43}]},\"omittedRanges\":[],\"complete\":true,\"reason\":\"qualified-routing-v3:[\\\"qualified-exclusions-v2:fac8e9f58960dc657cff634b76fcfa5e9bd15898128475852f5057b9309a6f2b@0:20=birthday,work\\\",{\\\"456436ab6743e59bfb4a5d8ba542d0be31afb7f0a4c1dcd945079ac844a4fe48\\\":{\\\"requestedShapeIds\\\":[\\\"anniversary\\\",\\\"assistant_info\\\",\\\"birthday\\\",\\\"commitment\\\",\\\"constraint\\\",\\\"education\\\",\\\"event\\\",\\\"location\\\",\\\"other\\\",\\\"possession\\\",\\\"preference\\\",\\\"project\\\",\\\"relationship\\\",\\\"work\\\"],\\\"coveredRangesByShape\\\":{\\\"anniversary\\\":[{\\\"start\\\":20,\\\"end\\\":43}],\\\"assistant_info\\\":[{\\\"start\\\":20,\\\"end\\\":43}],\\\"birthday\\\":[{\\\"start\\\":20,\\\"end\\\":43}],\\\"commitment\\\":[{\\\"start\\\":20,\\\"end\\\":43}],\\\"constraint\\\":[{\\\"start\\\":20,\\\"end\\\":43}],\\\"education\\\":[{\\\"start\\\":20,\\\"end\\\":43}],\\\"event\\\":[{\\\"start\\\":20,\\\"end\\\":43}],\\\"location\\\":[{\\\"start\\\":20,\\\"end\\\":43}],\\\"other\\\":[{\\\"start\\\":20,\\\"end\\\":43}],\\\"possession\\\":[{\\\"start\\\":20,\\\"end\\\":43}],\\\"preference\\\":[{\\\"start\\\":20,\\\"end\\\":43}],\\\"project\\\":[{\\\"start\\\":20,\\\"end\\\":43}],\\\"relationship\\\":[{\\\"start\\\":20,\\\"end\\\":43}],\\\"work\\\":[{\\\"start\\\":20,\\\"end\\\":43}]},\\\"omittedRanges\\\":[{\\\"start\\\":0,\\\"end\\\":20}],\\\"complete\\\":true,\\\"reason\\\":\\\"template-selection-v1:[\\\\\\\"p14-template-catalog\\\\\\\",[\\\\\\\"meeting-v1\\\\\\\"],{\\\\\\\"start\\\\\\\":20,\\\\\\\"end\\\\\\\":43}]\\\"}}]\"},\"artifactRefs\":[],\"createdAt\":1002}"
+  ],
+  "swiftProduced": [
+    "{\"artifactRefs\":[],\"coverage\":{\"complete\":true,\"coveredRangesByShape\":{\"birthday\":[{\"end\":43,\"start\":0}],\"work\":[{\"end\":43,\"start\":0}]},\"omittedRanges\":[],\"reason\":\"qualification-scope-v1:0:43\",\"requestedShapeIds\":[\"birthday\",\"work\"]},\"createdAt\":2000,\"outcome\":\"filtered_negative\",\"packageId\":\"classifier-package\",\"producerDeviceId\":\"swift-peer\",\"providerRecipeId\":\"classifier-recipe\",\"qualityProfileId\":\"classifier-profile\",\"resultDigest\":\"5915f7a36e731648d9d9754a513f72a1ad81db33a42f2e8ec0b8c54901b2390a\",\"resultId\":\"2d8b4d39-024d-51ab-8fdc-24cc3226aa5b\",\"workKey\":{\"catalogId\":\"fact-shapes-development-v1\",\"semanticRecipeId\":\"shape-classifier-v1\",\"sourceRevision\":{\"contentDigest\":\"9ac94167d5ddc95ebb2a77ba0f29b72737e5786acdb249566f12a59367f62f90\",\"contextRevision\":\"content-kind:0\",\"estateId\":\"p14-cross-port-estate\",\"sourceId\":\"p14-cross-port-source\"},\"targetPolicyRevision\":\"3db01448750eceef8733acf114b74150106a966be147dc31d8578c03702ac2a1\",\"taskId\":\"fact-qualification\"}}",
+    "{\"artifactRefs\":[],\"coverage\":{\"complete\":true,\"coveredRangesByShape\":{\"anniversary\":[{\"end\":43,\"start\":0}],\"assistant_info\":[{\"end\":43,\"start\":0}],\"birthday\":[{\"end\":43,\"start\":0}],\"commitment\":[{\"end\":43,\"start\":0}],\"constraint\":[{\"end\":43,\"start\":0}],\"education\":[{\"end\":43,\"start\":0}],\"event\":[{\"end\":43,\"start\":0}],\"location\":[{\"end\":43,\"start\":0}],\"other\":[{\"end\":43,\"start\":0}],\"possession\":[{\"end\":43,\"start\":0}],\"preference\":[{\"end\":43,\"start\":0}],\"project\":[{\"end\":43,\"start\":0}],\"relationship\":[{\"end\":43,\"start\":0}],\"work\":[{\"end\":43,\"start\":0}]},\"omittedRanges\":[],\"reason\":\"qualified-exclusions-v2:5c145e5bd03bd36bdce550b05df7fc00e5b660ce3f9fea7e0b4ae2be9433282f@0:43=birthday,work\",\"requestedShapeIds\":[\"anniversary\",\"assistant_info\",\"birthday\",\"commitment\",\"constraint\",\"education\",\"event\",\"location\",\"other\",\"possession\",\"preference\",\"project\",\"relationship\",\"work\"]},\"createdAt\":2001,\"outcome\":\"complete_empty\",\"packageId\":\"extractor@1\",\"producerDeviceId\":\"swift-peer\",\"providerRecipeId\":\"extractor-recipe\",\"qualityProfileId\":\"extractor-profile\",\"resultDigest\":\"a8cf923483faac62a4a8cc84e2d54dca5150b8335e77aed17b8c74226304e1e3\",\"resultId\":\"36566106-7188-5cb7-8f81-b5fd1b96a956\",\"workKey\":{\"catalogId\":\"fact-shapes-development-v1\",\"semanticRecipeId\":\"canonical-shaped-grounded-v1\",\"sourceRevision\":{\"contentDigest\":\"9ac94167d5ddc95ebb2a77ba0f29b72737e5786acdb249566f12a59367f62f90\",\"contextRevision\":\"content-kind:0\",\"estateId\":\"p14-cross-port-estate\",\"sourceId\":\"p14-cross-port-source\"},\"targetPolicyRevision\":\"fact-catalog-v1:900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec:partial-facts-v1\",\"taskId\":\"fact-extraction\"}}"
+  ],
+  "receiverConfiguration": {
+    "language": "en",
+    "catalog": [
+      {
+        "taskId": "fact-extraction",
+        "language": "en",
+        "shapeIds": [
+          "anniversary",
+          "assistant_info",
+          "birthday",
+          "commitment",
+          "constraint",
+          "education",
+          "event",
+          "location",
+          "other",
+          "possession",
+          "preference",
+          "project",
+          "relationship",
+          "work"
+        ],
+        "packageId": "extractor@1",
+        "providerRecipeId": "extractor-recipe",
+        "contractVersion": 1,
+        "qualityProfileId": "extractor-profile",
+        "rank": 1
+      },
+      {
+        "taskId": "fact-qualification",
+        "language": "en",
+        "shapeIds": [
+          "anniversary",
+          "assistant_info",
+          "birthday",
+          "commitment",
+          "constraint",
+          "education",
+          "event",
+          "location",
+          "other",
+          "possession",
+          "preference",
+          "project",
+          "relationship",
+          "work"
+        ],
+        "packageId": "classifier-package",
+        "providerRecipeId": "classifier-recipe",
+        "contractVersion": 1,
+        "qualityProfileId": "classifier-profile",
+        "rank": 1
+      }
+    ],
+    "receiverContracts": [
+      {
+        "taskId": "fact-qualification",
+        "semanticRecipeId": "shape-classifier-v1",
+        "catalogId": "fact-shapes-development-v1",
+        "targetPolicyRevision": "8202b83131fb01da9d0ec3024d84b6b39de9f4a577387a90860196a01777a7c3",
+        "qualityProfileId": "classifier-profile"
+      }
+    ]
+  }
+}

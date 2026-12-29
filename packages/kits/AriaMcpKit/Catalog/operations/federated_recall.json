@@ -1,0 +1,96 @@
+{
+  "identity": "federated_recall",
+  "name": "moot_federated_recall",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Search authorized peer estates from the requesting estate.",
+  "intents": [
+    "Search authorized peer estates from the requesting estate."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "filter": {
+        "type": "string"
+      },
+      "hydration_level": {
+        "type": "string"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "ordering": {
+        "type": "string"
+      },
+      "requester_estate_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "grant_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "requester_estate_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$fragment": "compact_memory_schema"
+            },
+            "type": "array"
+          },
+          "source_estate_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_estate_id",
+          "requester_estate_id",
+          "grant_id",
+          "results"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_federated_recall"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

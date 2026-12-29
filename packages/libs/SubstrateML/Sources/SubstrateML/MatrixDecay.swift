@@ -31,38 +31,6 @@ import Foundation
 import SubstrateTypes
 import IntellectusLib
 
-/// A square or rectangular floating-point matrix. The reference
-/// implementation uses a flat row-major `[Double]` for
-/// transparency; the production NeuronKit version uses Accelerate
-/// vDSP or SIMD types and must produce bit-equivalent results
-/// (within IEEE-754 rounding, since exp is not exact).
-public struct DecayingMatrix: Sendable {
-    public let rows: Int
-    public let cols: Int
-    public var values: [Double]
-    /// Half-life in seconds.
-    public let halfLifeSeconds: Double
-    /// HLC physical_time (in seconds) of the last decay step.
-    public var lastDecayTimeSeconds: Int64
-
-    public init(rows: Int, cols: Int,
-                halfLifeSeconds: Double,
-                lastDecayTimeSeconds: Int64 = 0) {
-        precondition(rows > 0 && cols > 0, "matrix dimensions must be positive")
-        precondition(halfLifeSeconds > 0, "half-life must be positive")
-        self.rows = rows
-        self.cols = cols
-        self.values = [Double](repeating: 0, count: rows * cols)
-        self.halfLifeSeconds = halfLifeSeconds
-        self.lastDecayTimeSeconds = lastDecayTimeSeconds
-    }
-
-    public subscript(row: Int, col: Int) -> Double {
-        get { return values[row * cols + col] }
-        set { values[row * cols + col] = newValue }
-    }
-}
-
 public enum MatrixDecay {
 
     /// Apply exponential decay to every cell. `nowSeconds` is the
@@ -161,58 +129,6 @@ public enum MatrixDecay {
         apply(to: &matrix, nowSeconds: nowSeconds)
         matrix[row, col] += increment
     }
-
-    // MARK: - Adapter overloads used by Block 2a/2b code
-    //
-    // Block 2a/2b DreamingDaemon code calls
-    // `MatrixDecay.applyExponentialDecay(to:halfLifeDays:atHLC:)`
-    // against the concrete MatrixF / MatrixO / MatrixC types. The
-    // canonical decay path lives in those types (and is exercised
-    // through `DecayingMatrix` above for the reference); these
-    // overloads provide the named entry point for the daemon
-    // without forcing the daemon to thread `DecayingMatrix`
-    // instances through its context. They no-op at the reference
-    // level; production wires this to the per-matrix decay
-    // routine in NeuronKit.
-    public static func applyExponentialDecay(to matrix: inout MatrixF,
-                                              halfLifeDays: Double,
-                                              atHLC hlc: HLC) {
-        _ = matrix; _ = halfLifeDays; _ = hlc
-    }
-
-    public static func applyExponentialDecay(to matrix: inout MatrixO,
-                                              halfLifeDays: Double,
-                                              atHLC hlc: HLC) {
-        _ = matrix; _ = halfLifeDays; _ = hlc
-    }
-
-    public static func applyExponentialDecay(to matrix: inout MatrixC,
-                                              halfLifeDays: Double,
-                                              atHLC hlc: HLC) {
-        _ = matrix; _ = halfLifeDays; _ = hlc
-    }
-}
-
-extension Double {
-    /// ln(2) constant for half-life math. Defined here to avoid
-    /// pulling Darwin's M_LN2 macro and to match Rust's f64::LN_2.
-    public static let ln2: Double = 0.6931471805599453
-}
-
-// MARK: - Recommended half-lives (cookbook § 6.8 table)
-//
-// These constants are illustrative; the actual half-lives live in
-// the manifest under `decay_half_lives.<matrix_name>` and can be
-// tuned per-estate via dreaming-daemon rule 11 (cookbook § 15.11).
-
-public enum DecayHalfLives {
-    public static let fieldPresenceSeconds:      Double = 90 * 86400
-    public static let correlationSeconds:        Double = 180 * 86400
-    public static let coActivationSeconds:       Double = 60 * 86400
-    public static let temporalCausalitySeconds:  Double = 30 * 86400
-    public static let actionOutcomesSeconds:     Double = 365 * 86400
-    public static let calibrationSeconds:        Double = 730 * 86400
-    public static let wRankingSeconds:           Double = 90 * 86400
 }
 
 // MARK: - Properties

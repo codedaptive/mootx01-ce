@@ -1,0 +1,15 @@
+# One hand-computed directed sparse matrix for Swift and Rust.
+# PPMI_alpha(a,b) = max(0, log2(C(a,b)*Z/(r(a)*c(b)^alpha)))
+# alpha=0.75; c(ctx-a)=2, c(ctx-b)=2, c(ctx-d)=1; Z=4.363585661014858.
+# Equal positive scores for term-a exercise deterministic context-ID tie order.
+alpha|0.75
+keep|10
+workLimit|100
+pair|term-a|ctx-a|2
+pair|term-a|ctx-b|2
+pair|term-a|ctx-zero|0
+pair|term-x|ctx-d|1
+pair|term-empty|ctx-orphan|0
+expected|term-a|ctx-a|0.37551411880674723
+expected|term-a|ctx-b|0.37551411880674723
+expected|term-x|ctx-d|2.125514118806747

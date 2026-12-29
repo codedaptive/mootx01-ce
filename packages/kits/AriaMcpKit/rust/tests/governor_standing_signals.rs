@@ -1,35 +1,35 @@
-//! Standing-signal harness conformance for the Rust autonomic governor
-//! (#8 Track 1). Mirrors the Swift `AutonomicGovernorTests` standing-signal
-//! suite:
+// codechi:test rit
+//! Standing-signal harness conformance for the Rust autonomic governor. The
+//! suite covers:
 //!
-//!   - `signalTickBenignWhenNoSchedulerRegistered`
-//!     → `benign_skip_when_no_scheduler_registered`
-//!   - `registeredSchedulerMakesSignalTickFireOnLivePath`
-//!     → `registered_defaults_make_signal_tick_fire`
-//!   - `governorTickDrivesQueryableEmission`
-//!     → `governor_tick_drives_queryable_emission`
+//!   - `benign_skip_when_no_scheduler_registered`
+//!   - `registered_defaults_make_signal_tick_fire`
+//!   - `governor_tick_drives_queryable_emission`
 //!
-//! Plus a deterministic cadence parity assertion: an interval signal is due on
-//! its first evaluation and ticks exactly once per interval boundary, matching
-//! the Swift scheduler's `isDue` interval contract.
+//! Plus a deterministic cadence assertion: an interval signal is due on
+//! its first evaluation and ticks exactly once per interval boundary (the
+//! scheduler's `isDue` interval contract).
 //!
 //! # Why the scheduler lives in the governor
 //!
 //! The Rust standing-signal scheduler ENGINE (`SerialLaneScheduler`,
-//! `CoordinatorDispatcher`, eleven signals per `default_standing_signal_names()`) already exists in GLK Rust with
-//! its own parity gate (`genius_locus_kit/tests/scheduler_parity.rs`). This
-//! suite covers the HARNESS Track 1 added: the governor OWNING a scheduler,
-//! REGISTERING signals into it, and TICKING it on the governor cadence — the
-//! seam where Track 2/3 producers will plug in.
+//! `CoordinatorDispatcher`, six signals per `default_standing_signal_names()`)
+//! lives in GLK Rust with its own parity gate
+//! (`genius_locus_kit/tests/scheduler_parity.rs`). This suite covers the
+//! HARNESS: the governor OWNING a scheduler, REGISTERING signals into it, and
+//! TICKING it on the governor cadence.
 //!
 //! # Determinism
 //!
 //! Every test injects `now` as `UNIX_EPOCH + Duration` — no wall-clock read in
-//! the assertion path, the same contract as the Swift suite and the
-//! daemon-cadence tests in `autonomic_governor_tests.rs`.
+//! the assertion path, the same contract as the daemon-cadence tests in
+//! `autonomic_governor_tests.rs`.
 
 use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
+
+use crate::hermetic_governor::hermetic_governor;
+use crate::scratch::ScratchDir;
 
 use neuron_kit::autonomic_governor::AutonomicGovernor;
 use aria_mcp::estate_registry::EstateRegistry;
@@ -40,48 +40,28 @@ use genius_locus_kit::{
     SchedulerSignalTrigger as SignalTrigger,
 };
 
-/// Per-call isolated pool paths so the governor's reducer never reads or writes
-/// the real user pool (ce-fdcpool test isolation). Unique per call via a PID +
-/// atomic counter — no `LATTICE_POOL_DIR` mutation, which would race across
-/// parallel test threads.
-fn isolated_pool_paths() -> (std::path::PathBuf, std::path::PathBuf) {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static SEQ: AtomicU64 = AtomicU64::new(0);
-    let n = SEQ.fetch_add(1, Ordering::Relaxed);
-    let base = std::env::temp_dir().join(format!("mootx01-testpool-{}-{}", std::process::id(), n));
-    let pool_dir = base.join("pool");
-    std::fs::create_dir_all(&pool_dir).unwrap();
-    (pool_dir, base.join("WordClassTable.json"))
-}
-
 /// Build a governor over a fresh in-memory estate. The registry's
 /// `new_inmemory` wires a `VectorStore` for the default estate, so
 /// `register_default_standing_signals` finds a store (the live-path
 /// precondition).
-fn make_governor() -> (AutonomicGovernor, EstateRegistry) {
+///
+/// Returns the pool's `ScratchDir` first. The caller binds it for the whole test,
+/// so the pool directory outlives the governor that writes to it; the tuple
+/// pattern drops later bindings first, so the governor is gone before the
+/// directory is removed.
+fn make_governor() -> (ScratchDir, AutonomicGovernor, EstateRegistry) {
     let registry = EstateRegistry::new_inmemory();
-    let coord = Arc::clone(&registry.coord);
-    let handle = registry.default.handle;
-    let store = Arc::clone(&registry.default.store);
-    // Test isolation (ce-fdcpool): a private empty temp pool so a governor tick's
-    // pool-reduce branch never reads or writes the real user pool. The 300_000 ms
-    // topology cadence and 0 ms pool-reduce cadence mirror `new`'s production
-    // defaults (DEFAULT_TOPOLOGY_CADENCE_MS / DEFAULT_POOL_REDUCE_CADENCE_MS).
-    let (pool_dir, artifact) = isolated_pool_paths();
-    let governor = AutonomicGovernor::new_for_testing_with_pool(
-        coord, handle, store, 300_000, None, 0, pool_dir, artifact,
-    );
-    (governor, registry)
+    let (scratch, governor) = hermetic_governor(&registry);
+    (scratch, governor, registry)
 }
 
-// MARK: - Benign skip (Swift: signalTickBenignWhenNoSchedulerRegistered)
+// MARK: - Benign skip
 
-/// GSS-1: with no scheduler registered, a governor tick benign-skips the
+/// With no scheduler registered, a governor tick benign-skips the
 /// standing-signal scheduler — `signals_ticked == false`, never an error.
-/// Mirrors Swift `signalTickBenignWhenNoSchedulerRegistered`.
 #[test]
 fn gss1_benign_skip_when_no_scheduler_registered() {
-    let (mut governor, _registry) = make_governor();
+    let (_scratch, mut governor, _registry) = make_governor();
     let report = governor.tick(UNIX_EPOCH + Duration::from_secs(3_000_000));
     assert!(
         !report.signals_ticked,
@@ -94,20 +74,18 @@ fn gss1_benign_skip_when_no_scheduler_registered() {
     );
 }
 
-// MARK: - Registered defaults make the tick fire (Swift:
-// registeredSchedulerMakesSignalTickFireOnLivePath)
+// MARK: - Registered defaults make the tick fire
 
-/// GSS-2: registering the six default standing signals makes a governor tick
+/// Registering the six default standing signals makes a governor tick
 /// drive the scheduler — `signals_ticked` is true and every default signal is
-/// present in the status report. Mirrors Swift
-/// `registeredSchedulerMakesSignalTickFireOnLivePath`.
+/// present in the status report.
 #[test]
 fn gss2_registered_defaults_make_signal_tick_fire() {
-    let (mut governor, _registry) = make_governor();
+    let (_scratch, mut governor, _registry) = make_governor();
     // Register at t=1 s so interval triggers schedule their first run relative
     // to a known instant (the scheduler stamps last_run_at at registration).
-    // All injected cycles are None → no-op defaults,
-    // unchanged behavior. Live closures are threaded via runtime.rs in the resident path.
+    // All injected cycles are None → no-op defaults. Live closures are threaded
+    // via runtime.rs in the resident path.
     let registered = governor
         .register_default_standing_signals(
             "minilm-v6",
@@ -142,8 +120,7 @@ fn gss2_registered_defaults_make_signal_tick_fire() {
     );
 
     // Every interval signal is due on first evaluation (no prior run), so the
-    // scheduler ran them — last_run_at is set on at least one. Mirrors the Swift
-    // `reports.contains { $0.lastRunAt != nil }` assertion.
+    // scheduler ran them — last_run_at is set on at least one.
     let reports = governor.signal_status();
     assert!(
         reports.iter().any(|r| r.last_run_at_nanos.is_some()),
@@ -151,18 +128,16 @@ fn gss2_registered_defaults_make_signal_tick_fire() {
     );
 }
 
-// MARK: - Governor tick drives a queryable emission (Swift:
-// governorTickDrivesQueryableEmission)
+// MARK: - Governor tick drives a queryable emission
 
-/// GSS-3: a diagnostic emission produced by a registered signal on a governor
+/// A diagnostic emission produced by a registered signal on a governor
 /// tick is queryable afterward through `signal_status`. Uses a custom
 /// diagnostic-emitting signal for a deterministic, estate-data-independent
 /// emission (the production propose/associate signals emit only when their
-/// estate scan finds candidates). Mirrors Swift
-/// `governorTickDrivesQueryableEmission`.
+/// estate scan finds candidates).
 #[test]
 fn gss3_governor_tick_drives_queryable_emission() {
-    let (mut governor, _registry) = make_governor();
+    let (_scratch, mut governor, _registry) = make_governor();
     let probe = SignalSpec {
         name: "op3-emission-probe".into(),
         trigger: SignalTrigger::Interval {
@@ -204,13 +179,13 @@ fn gss3_governor_tick_drives_queryable_emission() {
 
 // MARK: - Interval cadence parity
 
-/// GSS-4: an interval signal registered at t=1 s fires on its first tick past
+/// An interval signal registered at t=1 s fires on its first tick past
 /// the interval and again only after another full interval elapses — the same
-/// `isDue` interval contract the GLK `scheduler_parity` gate checks, now driven
+/// `isDue` interval contract the GLK `scheduler_parity` gate checks, driven
 /// through the governor tick. Deterministic injected `now`.
 #[test]
 fn gss4_interval_signal_fires_once_per_interval_through_governor() {
-    let (mut governor, _registry) = make_governor();
+    let (_scratch, mut governor, _registry) = make_governor();
     // 30-second interval.
     let spec = SignalSpec {
         name: "cadence-probe".into(),

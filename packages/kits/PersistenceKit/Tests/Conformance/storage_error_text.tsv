@@ -1,0 +1,49 @@
+# case	a	b	c	expected; cells use %HH for encoded UTF-8 bytes
+notAPersistenceKitStore	/tmp/e.db			not a PersistenceKit store: /tmp/e.db holds tables but no PersistenceKit schema ledger and no _storagekit_audit table; nothing was written
+backendUnavailable	x			backend unavailable: x
+backendUnavailable	a"b\c%0Ad			backend unavailable: a"b\c%0Ad
+schemaMismatch	1	2		schema mismatch: expected v1, got v2
+migrationFailed	3	x		migration to v3 failed: x
+storageLayoutRequiresMigration	1	2		storage layout requires migration: persistence-kit-layout at 1, current 2; run mootx01 upgrade
+frozenSchemaRequiresMigration	notes	2	4	frozen schema requires migration: notes; run mootx01 upgrade
+constraintViolation	x			constraint violation: x
+poolExhausted	5.0			connection pool exhausted after 5s
+poolExhausted	1.5			connection pool exhausted after 1.5s
+poolExhausted	0.1			connection pool exhausted after 0.1s
+poolExhausted	1e20			connection pool exhausted after 100000000000000000000s
+transactionConflict	x			transaction conflict: x
+transactionEnded	x			transaction ended: x
+typeMismatch	c	uuid	a	type mismatch on column c: expected uuid, got a
+typeMismatch	c	bitmap	a	type mismatch on column c: expected bitmap, got a
+typeMismatch	c	text	a	type mismatch on column c: expected text, got a
+typeMismatch	c	timestamp	a	type mismatch on column c: expected timestamp, got a
+typeMismatch	c	float	a	type mismatch on column c: expected float, got a
+typeMismatch	c	int	a	type mismatch on column c: expected int, got a
+typeMismatch	c	bool	a	type mismatch on column c: expected bool, got a
+typeMismatch	c	blob	a	type mismatch on column c: expected blob, got a
+typeMismatch	c	json	a	type mismatch on column c: expected json, got a
+typeMismatch	c	hlc	a	type mismatch on column c: expected hlc, got a
+typeMismatch	c	fingerprint	a	type mismatch on column c: expected fingerprint, got a
+rowNotFound	t	k		row not found: t.k
+duplicateKey	t	k		duplicate key in t: k
+invalidQuery	x			invalid query: x
+appendOnlyViolation	t			table t is append-only
+backendError	x			backend error: x
+corruptStoredValue	t	c	x	corrupt stored value in t.c: cannot parse "x"
+invalidConfiguration	x			invalid estate configuration: x
+featureGated	x			feature gated: x is not yet enabled
+invalidIdentifier	x			invalid SQL identifier: "x" — only [A-Za-z_][A-Za-z0-9_]* is allowed
+undeclaredColumn	items	ghost		projected read refused: table items does not declare column ghost
+sqliteInitializeFailed	21			SQLite failed to initialise in this process (rc=21); every open routed through sqliteOpenV2 is refused until the process restarts, and nothing was opened
+corruptStoredValue	t	c	a"b	corrupt stored value in t.c: cannot parse "a\"b"
+invalidIdentifier	a"b			invalid SQL identifier: "a\"b" — only [A-Za-z_][A-Za-z0-9_]* is allowed
+corruptStoredValue	t	c	a\b	corrupt stored value in t.c: cannot parse "a\\b"
+invalidIdentifier	a\b			invalid SQL identifier: "a\\b" — only [A-Za-z_][A-Za-z0-9_]* is allowed
+corruptStoredValue	t	c	a%0Ab	corrupt stored value in t.c: cannot parse "a\u{000A}b"
+invalidIdentifier	a%0Ab			invalid SQL identifier: "a\u{000A}b" — only [A-Za-z_][A-Za-z0-9_]* is allowed
+corruptStoredValue	t	c	a%1Bb	corrupt stored value in t.c: cannot parse "a\u{001B}b"
+invalidIdentifier	a%1Bb			invalid SQL identifier: "a\u{001B}b" — only [A-Za-z_][A-Za-z0-9_]* is allowed
+corruptStoredValue	t	c	a%E2%80%8Fb	corrupt stored value in t.c: cannot parse "a\u{200F}b"
+invalidIdentifier	a%E2%80%8Fb			invalid SQL identifier: "a\u{200F}b" — only [A-Za-z_][A-Za-z0-9_]* is allowed
+corruptStoredValue	t	c		corrupt stored value in t.c: cannot parse ""
+invalidIdentifier				invalid SQL identifier: "" — only [A-Za-z_][A-Za-z0-9_]* is allowed

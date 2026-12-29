@@ -6,10 +6,10 @@
 // already drops Restricted/Secret rows — withholds derived facts without
 // needing to join back to the drawer at read time.
 //
-// These tests fail against pre-MXE-KH code, where every fact filed through
-// `moot_file_fact` carried the zero bitmap (sensitivity Normal) regardless
-// of its source, so a fact extracted from a Secret drawer was returned in
-// full by `moot_fact_search`.
+// Without that copy every fact filed through `moot_file_fact` would carry the
+// zero bitmap (sensitivity Normal) regardless of its source, so a fact
+// extracted from a Secret drawer would be returned in full by
+// `moot_fact_search`.
 
 import Testing
 import Foundation
@@ -17,7 +17,12 @@ import GeniusLocusKit
 import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
+import PersistenceKitSQLite
+import ServingLib
 @testable import AriaMCP
+
+// Pin fixture filing independently of wall-clock dispatch and trace reads.
+private let fixtureCaptureInstant = Date(timeIntervalSince1970: 1_700_000_000)
 
 private func openEstateForSensitivity()
     async throws -> (ToolDispatcher, GeniusLocusKit, EstateHandle)
@@ -26,10 +31,10 @@ private func openEstateForSensitivity()
     let owner = OwnerCredentials(ownerIdentifier: "fact-source-sensitivity-tests")
     let storage = InMemoryStorage(
         configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-    _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
+    _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixtureCaptureInstant)
     let handle = try await kit.open(
         storage: storage, owner: owner,
-        identityKeyStore: InMemoryEstateIdentityKeyStore())
+        identityKeyStore: InMemoryEstateIdentityKeyStore(), now: fixtureCaptureInstant)
     let dispatcher = ToolDispatcher(kit: kit, handle: handle, serverIdentity: "mootx01")
     return (dispatcher, kit, handle)
 }
@@ -45,14 +50,16 @@ private func captureSource(
         latticeAnchor: .udc("004"),
         addedBy: "fact-source-sensitivity-tests",
         embeddingModelID: "test-model-v1",
-        sensitivity: sensitivity))
+        sensitivity: sensitivity), now: fixtureCaptureInstant)
 }
 
 private func factRows(
-    _ dispatcher: ToolDispatcher, query: String
+    _ dispatcher: ToolDispatcher, query: String, limit: Int? = nil
 ) async throws -> [[String: JSONValue]] {
+    var arguments: [String: JSONValue] = ["query": .string(query)]
+    if let limit { arguments["limit"] = .integer(Int64(limit)) }
     let result = try await dispatcher.dispatch(
-        name: "moot_fact_search", arguments: .object(["query": .string(query)]))
+        name: "moot_fact_search", arguments: .object(arguments))
     return result.objectValue?["structuredContent"]?.objectValue?["data"]?
         .objectValue?["facts"]?.arrayValue?.compactMap(\.objectValue) ?? []
 }
@@ -63,12 +70,62 @@ private func fileFact(
     try await dispatcher.dispatch(name: "moot_file_fact", arguments: .object(arguments))
 }
 
-@Suite("KG facts inherit their source drawer's sensitivity", .serialized)
+@Suite("KG facts inherit their source drawer's sensitivity", .serialized, .scratchDirectory)
 struct FactSourceSensitivityTests {
 
+    /// Source sensitivity can change after filing. The fact row's copied
+    /// bitmap stays Normal, so the live source must be checked before limit
+    /// is applied; otherwise the first (now private) fact consumes the slot.
+    @Test func currentSourceSensitivitySuppressesFactContentBeforeLimit() async throws {
+        let directory = ScratchDirectory.active
+            .appendingPathComponent("fact-source-revocation-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let kit = GeniusLocusKit()
+        let owner = OwnerCredentials(ownerIdentifier: "fact-source-revocation-tests")
+        let storage = try SQLiteStorage(configuration: EstateConfiguration(
+            estateID: UUID(), backend: .sqlite(url: directory.appendingPathComponent("estate.sqlite")),
+            encryptionConfig: .plaintext))
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixtureCaptureInstant)
+        let handle = try await kit.open(storage: storage, owner: owner,
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: fixtureCaptureInstant)
+        defer { Task { try? await kit.close(handle) } }
+        let dispatcher = ToolDispatcher(kit: kit, handle: handle, serverIdentity: "mootx01")
+        let source = try await kit.capture(handle, CaptureFrame(
+            content: "Ceres private source", channel: .typed, room: "fact-source-revocation",
+            latticeAnchor: .udc("004"), addedBy: "test", embeddingModelID: "test-model-v1",
+            sensitivity: .normal), now: fixtureCaptureInstant)
+        let later = try await kit.capture(handle, CaptureFrame(
+            content: "Ceres public source", channel: .typed, room: "fact-source-revocation",
+            latticeAnchor: .udc("004"), addedBy: "test", embeddingModelID: "test-model-v1",
+            sensitivity: .normal), now: fixtureCaptureInstant)
+        _ = try await kit.captureKGFact(handle, id: "03000000-0000-4000-8000-000000000001", subject: "Ceres",
+            predicate: "private-location", object: "hidden place", sourceDrawerID: source.id,
+            addedBy: "human", now: Date(timeIntervalSince1970: 1_700_000_000))
+        _ = try await kit.captureKGFact(handle, id: "03000000-0000-4000-8000-000000000002", subject: "Ceres",
+            predicate: "public-location", object: "visible place", sourceDrawerID: later.id,
+            addedBy: "human", now: Date(timeIntervalSince1970: 1_700_000_001))
+
+        try await storage.transaction(isolation: .serializable) { transaction in
+            _ = try await transaction.rowStore.update(table: "drawers",
+                values: ["adjectiveBitmap": .bitmap(Int64(AdjectiveSensitivity.secret.rawValue) << 6)],
+                where: .eq(Column(table: "drawers", name: "id"), .text(source.id)))
+        }
+
+        let rows = try await factRows(dispatcher, query: "Ceres", limit: 1)
+        #expect(rows.count == 1, "the later admissible fact must fill the requested limit")
+        #expect(rows.first?["fact_id"]?.stringValue == "03000000-0000-4000-8000-000000000002")
+        #expect(rows.allSatisfy {
+            $0["fact_id"]?.stringValue != "03000000-0000-4000-8000-000000000001"
+                && $0["predicate"]?.stringValue != "private-location"
+                && $0["object"]?.stringValue != "hidden place"
+        }, "revoked source content must not appear in structured facts")
+    }
+
     /// A fact filed from a Secret source drawer must not be returned by
-    /// `moot_fact_search`. The read-side ceiling drops it because the fact
-    /// itself is Secret, not because the tool inspects the source drawer.
+    /// `moot_fact_search`. The v2 door refuses that filing, so no derived row
+    /// may surface.
     @Test func secretSourceWithholdsDerivedFact() async throws {
         let (dispatcher, kit, handle) = try await openEstateForSensitivity()
         defer { Task { try? await kit.close(handle) } }

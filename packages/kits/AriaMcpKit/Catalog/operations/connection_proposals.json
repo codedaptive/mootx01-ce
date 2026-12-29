@@ -1,0 +1,59 @@
+{
+  "identity": "connection_proposals",
+  "name": "moot_connection_proposals",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "List authorized proposed connections awaiting review.",
+  "intents": [
+    "List authorized proposed connections awaiting review."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "$fragment": "connection_edges_data_schema"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_connection_proposals"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

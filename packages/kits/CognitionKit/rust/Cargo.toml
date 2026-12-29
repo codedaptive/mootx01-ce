@@ -1,9 +1,11 @@
 [package]
+# tests/main.rs declares every integration module in one program.
+autotests = false
 name = "cognition-kit"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.75"
-description = "CognitionKit — the behaviour-recipe layer of the MOOTx01 substrate (Rust port). Recipes sequence NeuronKit reasoning and GeniusLocusKit verbs; this crate ports the deterministic decision core (capability gate, error model, recipe catalog, migration ranking) AND the live recipe execution: a real RecipeSubstrate adapter binding the migration-benchmark orchestration to the GeniusLocusKit COW branch verbs + NeuronKit benchmark. Conformance-gated against the Swift reference at CognitionKit/Sources/CognitionKit. Per CLAUDE.md neither port leads."
+rust-version = "1.95"
+description = "CognitionKit's Rust port: behaviour recipes sequencing NeuronKit reasoning and GeniusLocusKit estate operations, with a catalog, capability gate, errors, and dataset utilities. Swift is the lead port."
 license = "MIT OR Apache-2.0"
 publish = false
 
@@ -11,14 +13,13 @@ publish = false
 name = "cognition_kit"
 path = "src/lib.rs"
 
-# Standalone crate (no top-level Cargo workspace in this repo; sibling
-# kits are each standalone crates). The deterministic decision core has
-# no external runtime dependency. serde mirrors the Swift Codable
-# RecipeDescriptor so the catalog's wire shape can be round-tripped and
-# gated identically across ports.
+# serde mirrors the Swift Codable RecipeDescriptor so the catalog's wire
+# shape can be serialized across ports. Runtime dependencies include both
+# in-tree crates and external crates.
 [dependencies]
+context-distill-lib = { path = "../../../libs/ContextDistillLib/rust" }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { workspace = true }
 # The live recipe execution sequences GLK COW branch verbs + NeuronKit's
 # benchmark over the real LocusKit estate, mirroring the Swift CognitionKit
 # imports (GeniusLocusKit + NeuronKit + LocusKit). Acyclic: none of these
@@ -26,52 +27,50 @@ serde_json = "1"
 genius-locus-kit = { path = "../../GeniusLocusKit/rust" }
 neuron-kit = { path = "../../NeuronKit/rust" }
 locus-kit = { path = "../../LocusKit/rust" }
-# IntellectusLib is the zero-dependency telemetry leaf.
-# CognitionKit emits self-report metrics at recipe-run boundaries
-# (cp-cognitionkit-report P2 self-report coverage;
-# in-repository dependency direction). When monitoring is
-# off (the default), every report!() call is a single atomic load +
-# branch — zero allocation. IntellectusLib depends on nothing; layering
-# is safe. Mirrors the Swift CognitionKit Package.swift dependency.
+# IntellectusLib provides recipe-run telemetry.
 intellectus-lib = { path = "../../../libs/IntellectusLib/rust" }
 # SubstrateML provides the ARM engine (mine_association_rules, MiningThresholds)
 # consumed by association_rules_recipe.rs.
 substrate-ml = { path = "../../../libs/SubstrateML/rust" }
 # The gated promotion (confirm_migration_promotion) parses the report's
 # estate-free String branch ids back to the typed BranchId to drive
-# glk_promote_branch over the coordinator's retained branch registry.
+# neuron_kit::branch_ops::promote_branch over the coordinator's retained branch registry.
 uuid = { version = "1", features = ["v4"] }
 # FeelsLike maps drawer ids to partial_state_recall's RowId(u128).
 substrate-types = { path = "../../../libs/SubstrateTypes/rust" }
 
 [dev-dependencies]
+# The scoped-recall gate (tests/integration/scoped_recall/) builds a corpus with a
+# zero-vector provider so the lexical lanes are the signal under test, the
+# way GeniusLocusKit's scoped-lane gates do; in-repo kits only.
+corpus-kit = { path = "../../CorpusKit/rust" }
+engram-lib = { path = "../../../libs/EngramLib/rust" }
+# test-support: the scoped- and composed-recall gates construct VectorStore
+# directly, which SynapseKit gates behind this feature.
+synapsekit = { path = "../../SynapseKit/rust", features = ["test-support"] }
+model-runtime-kit = { path = "../../ModelRuntimeKit/rust" }
+model-runtime-kit-providers = { path = "../../ModelRuntimeKit/rust/providers" }
+tokenizers = { version = "=0.21.4", default-features = false, features = ["onig"] }
+sha2 = "0.10"
 # Test-only: building a parent estate to derive branches from.
 persistence-kit = { path = "../../PersistenceKit/rust" }
-# Telemetry tests install a CapturingSink and assert emit counts/tags.
-# IntellectusLib is a regular dependency but the test uses its public API
-# (Intellectus::install, set_enabled) which requires the dev import.
-# (Already in [dependencies]; listed here for documentation clarity only —
-# Cargo resolves it from [dependencies] automatically for integration tests.)
+# The composed-recall gate (tests/composed_recall/support/seed.rs) seeds the GeniusLocusKit
+# composed-recall fixture estate like GLK's own verb tests (a BM25 source over
+# an attached corpus, and the supersede transition through the store's
+# RowVerb); this seed attaches a RandomIndexing corpus where GLK's attach a
+# Deterministic one, and stores drawer instants in epoch milliseconds as
+# LocusKit does; in-repo crates only.
+corpus-kit-providers = { path = "../../CorpusKit/rust/providers" }
+substrate-lib = { path = "../../../libs/SubstrateLib/rust" }
 
-# Shared-vector conformance integration test (BYCOPY_MIGRATION_001).
-# Reads Tests/CognitionKitTests/Fixtures/cognition_vectors.json and asserts
-# the Rust migration_ranking functions reproduce the Swift-recorded values.
 [[test]]
-name = "cognition_conformance"
-path = "tests/cognition_conformance.rs"
+name = "main"
+path = "tests/main.rs"
 
-# Shared-vector conformance for DistilledSavings (both ports, same fixture).
-# Reads Tests/CognitionKitTests/Fixtures/distilled_savings_vectors.json and
-# asserts measure_distilled_savings reproduces all expected fields.
+# Real-estate recipe outcomes, selected explicitly by GROUP=integration.
 [[test]]
-name = "distilled_savings_conformance"
-path = "tests/distilled_savings_conformance.rs"
-
-# CognitionKit P2 self-report telemetry integration tests.
-# Mirrors CognitionKitTelemetryTests.swift §1–§4.
-# cp-cognitionkit-report; in-repository dependency direction.
-[[test]]
-name = "cognitionkit_telemetry_tests"
-path = "tests/cognitionkit_telemetry_tests.rs"
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
 
 [features]

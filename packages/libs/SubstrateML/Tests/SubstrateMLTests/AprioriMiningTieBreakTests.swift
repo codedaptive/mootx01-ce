@@ -4,23 +4,16 @@
 //
 // The Apriori engine generates rules from frequent itemsets and sorts
 // them by lift ↓, confidence ↓, evidenceCount ↓. When two or more
-// rules share identical values for all three metrics, the prior
-// implementation broke ties by hash order — which is undefined and
-// differs between Swift and Rust dictionary implementations.
+// rules share identical values for all three metrics, a fourth sort key
+// breaks ties lexicographically by (antecedent packed keys ↑, consequent
+// packed key ↑). Hash order is never observed, so identical inputs always
+// produce identical output across runs.
 //
-// Fix: a fourth sort key breaks ties lexicographically by
-// (antecedent packed keys ↑, consequent packed key ↑). This makes
-// the output a total order: identical inputs always produce identical
-// output across runs and across ports.
+// The frequent-itemset extraction loop iterates in canonical sorted order,
+// so rule generation order is deterministic before the sort.
 //
-// Also: the frequent-itemset extraction loop now iterates in
-// canonical sorted order (not dictionary hash order), so rule
-// generation order is deterministic even before the sort.
-//
-// The maxK=2 ARM-equivalence invariant is validated by the existing
-// `am-002` case in AprioriMiningTests.swift, which passes the same
-// fixture through Apriori and checks exact metric values; those tests
-// continue to pass after the tie-break addition (no metrics change).
+// The maxK=2 ARM-equivalence invariant is covered by the `am-002` case in
+// AprioriMiningTests.swift.
 //
 // Conformance vector: docs/engineering/substrate_reference/test-harness/
 //   vectors/apriori_tiebreak.json
@@ -126,10 +119,9 @@ struct AprioriMiningTieBreakTests {
 
     @Test("maxK=2 am-002 fixture metrics unchanged after tie-break addition")
     func maxK2MetricsUnchanged() {
-        // The am-002 conformance fixture from AprioriMiningTests. Verifies that
-        // the tie-break sort key leaves the two-rule output of the canonical
-        // fixture unchanged (both rules differ in confidence, so the 4th key
-        // never fires here — this confirms no regression).
+        // The am-002 conformance fixture from AprioriMiningTests. The tie-break
+        // sort key leaves its two-rule output unchanged (both rules differ in
+        // confidence, so the fourth key does not fire here).
         let rows = [
             row((0, 1), (0, 2)),
             row((0, 1), (0, 2)),

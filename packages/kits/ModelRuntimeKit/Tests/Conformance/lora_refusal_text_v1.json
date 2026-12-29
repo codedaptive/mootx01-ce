@@ -1,0 +1,17 @@
+{ "schema": "lora-refusal-text-v1", "rows": [
+ {"case":"malformedBaseManifest","fields":{"reason":"r"},"text":"base manifest is malformed: r"},
+ {"case":"missingAdapterID","fields":{"package":"p"},"text":"adapter package p has no adapter_id"},
+ {"case":"malformedManifest","fields":{"adapter":"x","reason":"r"},"text":"adapter x manifest is malformed: r"},
+ {"case":"baseChecksumMismatch","fields":{"adapter":"x","expected":"e","found":"f"},"text":"adapter x was trained on base f; the resident base is e"},
+ {"case":"projectionListMismatch","fields":{"adapter":"x","expected":["q_proj","v_proj"],"found":["q_proj"]},"text":"adapter x lists projections [\"q_proj\"]; the base lists [\"q_proj\", \"v_proj\"]"},
+ {"case":"tensorNamesMismatch","fields":{"adapter":"x","missing":["a"],"unexpected":["b","c"]},"text":"adapter x tensor names differ: missing [\"a\"], unexpected [\"b\", \"c\"]"},
+ {"case":"shapeMismatch","fields":{"adapter":"x","tensor":"t","expected":[2,3],"found":[3]},"text":"adapter x tensor t has shape [3]; expected [2, 3]"},
+ {"case":"unsupportedDType","fields":{"adapter":"x","tensor":"t","dtype":"bfloat16"},"text":"adapter x tensor t has unsupported element type bfloat16"},
+ {"case":"rankMismatch","fields":{"adapter":"x","tensor":"t","rank":4},"text":"adapter x tensor t does not have rank 4"},
+ {"case":"tensorSizeMismatch","fields":{"adapter":"x","tensor":"t"},"text":"adapter x tensor t byte size does not match its shape"},
+ {"case":"malformedTensorFile","fields":{"adapter":"x","reason":"r"},"text":"adapter x tensor file is malformed: r"},
+ {"case":"adapterNotInstalled","fields":{"adapter":"x"},"text":"adapter x is not installed"},
+ {"case":"noAdapter","fields":{"requestID":"00000000-0000-0000-0000-000000000007"},"text":"request 00000000-0000-0000-0000-000000000007 names no adapter"},
+ {"case":"resourceDenied","fields":{"adapter":"x"},"text":"adapter x does not fit the memory budget"},
+ {"case":"adapterInputInStep","fields":{"input":"layers.0.q_proj.a"},"text":"step input layers.0.q_proj.a is an adapter input; the resident base binds it"}
+] }

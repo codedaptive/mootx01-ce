@@ -1,0 +1,40 @@
+{
+  "_comment": "RFC 7677 §3 vector and the lane's policy cases, read by both ports' tests. nonSha256ServerFinal is RFC 5802 §5's SCRAM-SHA-1 server signature, which a SHA-256 client must refuse as daemon_not_verified.",
+  "rfc7677": {
+    "password": "pencil",
+    "salt": "W22ZaJ0SNY7soEsUEjb6gQ==",
+    "iterations": 4096,
+    "saltedPassword": "xKSVEDI6tPlSysH6mUQZOeeOp01r6B3fcJbodRPcYV0=",
+    "clientKey": "pg/JI9Z+hkSpLRa5btpe9GVrDHJcSEN0viVTVXaZbos=",
+    "storedKey": "WG5d8oPm3OtcPnkdi4Uo7BkeZkBFzpcXkuLmtbsT4qY=",
+    "serverKey": "wfPLwcE6nTWhTAmQ7tl2KeoiWGPlZqQxSrmfPwDl2dU=",
+    "username": "user",
+    "clientNonce": "rOprNGfwEbeRWgbNEkqO",
+    "clientFirstBare": "n=user,r=rOprNGfwEbeRWgbNEkqO",
+    "serverFirst": "r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096",
+    "clientFinal": "c=biws,r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,p=dHzbZapWIk4jUhN+Ute9ytag9zjfMHgsqmmiz7AndVQ=",
+    "serverSignature": "6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=",
+    "serverFinal": "v=6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4="
+  },
+  "iterationPolicy": {
+    "clientNonce": "abc",
+    "refused": ["r=abcX,s=c2FsdA==,i=4096", "r=abcX,s=c2FsdA==,i=599999", "r=abcX,s=c2FsdA==,i=600001"],
+    "accepted": ["r=abcX,s=c2FsdA==,i=600000"]
+  },
+  "invalidServerFirst": {
+    "clientNonce": "abc",
+    "cases": ["r=abc,s=c2FsdA==,i=600000", "r=other,s=c2FsdA==,i=600000", "m=required,r=abcX,s=c2FsdA==,i=600000", "r=abcX,s=%%%,i=600000"]
+  },
+  "unverifiedServerFinal": {
+    "expected": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+    "cases": ["e=invalid-proof", "v=Ag==", "x=other", "v=%%%"]
+  },
+  "nonSha256ServerFinal": {
+    "serverFinal": "v=rmF9pqV8S7suAoZWja4dJRkFsKQ=",
+    "expected": "6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4="
+  },
+  "saslnameEscaping": [
+    {"username": "a=b,c", "nonce": "nonce", "clientFirstBare": "n=a=3Db=2Cc,r=nonce"},
+    {"username": "", "nonce": "nonce", "clientFirstBare": "n=,r=nonce"}
+  ]
+}

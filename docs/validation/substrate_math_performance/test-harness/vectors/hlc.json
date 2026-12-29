@@ -356,11 +356,11 @@
   ],
   "cookbook_section": "§5.2",
   "format_version": "1",
-  "generated_at": "2026-05-17T13:25:51Z",
+  "generated_at": "2026-10-18T11:20:27Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "glref-swift-HLC.swift"
+    "reference_file": "GeniusLocusReference/glref-swift-HLC.swift"
   },
   "output_crc32": "0x9303e020",
   "primitive": "hlc",

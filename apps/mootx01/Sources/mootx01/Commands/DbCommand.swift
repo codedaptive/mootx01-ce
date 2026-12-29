@@ -1,13 +1,15 @@
 // DbCommand.swift
 //
-// Estate lifecycle through the catalog: create, register, unregister, list,
-// open (activate), delete.
+// Estate lifecycle through the catalog: create, register, unregister, mount,
+// unmount, list, open (activate), delete.
 //
-// Every estate is a directory named for the estate, holding its files and
-// its manifest (`estate.json`). `EstateCatalog` is the only thing that knows
-// where estates are. `<value>` arguments follow the catalog's one rule: a
-// bare name means the default database location under the configuration
-// directory; a pathname means exactly that place.
+// An estate is a directory holding its files and its manifest (`estate.json`);
+// its registered name need not match the directory's leaf. `EstateCatalog` knows
+// where estates are. Create and register check the catalog's registered lookup
+// first: a registered name or a path to a registered directory names that record.
+// Create and register refuse a match. For an unmatched selector, a bare name means
+// the default database location under the configuration directory; a pathname
+// means exactly that place.
 //
 //   db create <name>            create at the default location and register it
 //   db create <dir>/<name>      create at that place, unregistered and therefore
@@ -15,15 +17,27 @@
 //                               <dir>/<name>` attaches it
 //   db register <value>         register an estate that already exists
 //   db unregister <name>        forget a registered estate; files untouched
-//   db list                     the catalog, active first
+//   db mount <name>             record a registered estate as mounted in the catalog
+//   db unmount <name>           remove a registered estate's mount from the catalog
+//   db list                     the catalog, active first, mounted estates marked
 //   db open <name>              make a registered estate the active one
-//   db delete <name>            remove a registered estate's files and record
+//   db delete <name>            remove a registered estate's files and record,
+//                               after owner authentication (macOS only)
+//
+// This file holds several of the `db` commands because source-text tests read
+// them here: EstatePostureCallSiteTests reads DbCreateCommand's `--no-encrypt`
+// flag, EncryptionPendingNoticeTests reads DbListCommand and DbOpenCommand, and
+// DbDeleteOffMacOSRefusalSourceTests reads DbDeleteCommand.run. That text must
+// stay at this path, so the file passes 150 lines. The other `db` commands and
+// these commands' helpers each live in a file named for them.
 
 import ArgumentParser
 import Foundation
 import GeniusLocusKit
-import MootInstallerCore
 import MootEstateOpen
+#if os(macOS)
+import LocusKit
+#endif
 
 struct DbCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
@@ -33,6 +47,8 @@ struct DbCommand: AsyncParsableCommand {
             DbCreateCommand.self,
             DbRegisterCommand.self,
             DbUnregisterCommand.self,
+            DbMountCommand.self,
+            DbUnmountCommand.self,
             DbListCommand.self,
             DbOpenCommand.self,
             DbDeleteCommand.self,
@@ -45,7 +61,7 @@ struct DbCommand: AsyncParsableCommand {
 struct DbCreateCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "create",
-        abstract: "Create a new estate: a name at the default location (registered), or <dir>/<name> at that place (unregistered)."
+        abstract: "Create a new estate: a name at the default location (registered), or <dir>/<name> at that place (unregistered). Refuses any registered name or path."
     )
 
     @Argument(help: "Estate name, or <dir>/<name>.")
@@ -58,65 +74,24 @@ struct DbCreateCommand: AsyncParsableCommand {
 
     func run() async throws {
         var catalog = try EstateOpen.catalog(selecting: nil)
-        let selector = try EstateCatalog.EstateSelector(value)
-        let registered = selector.path == nil
-        let directory = selector.directory ?? catalog.directory(forBareName: selector.name)
-        let record = EstateRecord(name: selector.name, directory: directory,
-                                  kind: registered ? .registered : .transient)
-
-        if registered, catalog.record(named: selector.name) != nil {
-            throw ValidationError("an estate named '\(selector.name)' is already registered")
+        #if os(macOS)
+        // Only a key this create minted may be disposed on failure, and only
+        // after cleanup has removed its estate directory.
+        let provider: ((EstateRecord) throws -> (key: Data, origin: EstateOpenPosture.KeyOrigin))? = {
+            try EstateOpenPosture.provideKeyWithOrigin(for: $0)
         }
-        // Only a registered estate, owned by this machine, may be encrypted with
-        // a Keychain-held key. An unregistered estate is plaintext by definition.
-        if !registered, !noEncrypt {
-            throw ValidationError(
-                "'\(record.directory.path)' would be an unregistered estate, and only a registered estate can be encrypted. Pass --no-encrypt, or create it by name and register it.")
-        }
-        if FileManager.default.fileExists(atPath: record.directory.path) {
-            throw ValidationError("'\(record.directory.path)' already exists; delete it or choose another name")
-        }
-
-        // The directory and the manifest are the estate's identity on disk; the
-        // substrate writes the SQLite file lazily on first open. The encryption
-        // posture is settled here, in the manifest, before the file exists —
-        // the same record install writes.
-        try FileManager.default.createDirectory(at: record.directory, withIntermediateDirectories: true)
-        let manifest = EstateManifest(
-            name: record.name,
-            schemaVersion: GeniusLocusKitSchema.version,
-            formatVersion: .current,
-            encryption: noEncrypt ? .plaintext : .encrypted,
-            created: ISO8601DateFormatter().string(from: Date()))
-        func failClosed(_ error: any Error) -> ValidationError {
-            // Leave nothing behind. An estate directory whose key could not be
-            // provisioned would otherwise be opened as plaintext later, silently
-            // contradicting the default the user did not opt out of.
-            try? FileManager.default.removeItem(at: record.directory)
-            return ValidationError(
-                "could not prepare estate '\(record.name)': \(error). Nothing was created. Use --no-encrypt to create an unencrypted estate.")
-        }
-        do {
-            try EstateCatalog.writeManifest(manifest, to: record)
-        } catch {
-            throw failClosed(error)
-        }
-
-        // The manifest written above is the record of the posture. Plaintext
-        // needs nothing more; an encrypted registered estate gets its key now.
-        if !noEncrypt {
-            #if os(macOS)
-            // Provision the key NOW rather than at first open: a failure surfaces
-            // here while nothing is half-made, and delete disposes the key by
-            // deriving the same account from this same estate URL, which keeps
-            // create and delete symmetric.
-            do { _ = try EstateOpenPosture.provideKey(for: record) } catch { throw failClosed(error) }
-            #endif
-        }
-
-        if registered {
-            do { try catalog.register(name: record.name, directory: record.directory) } catch { throw failClosed(error) }
-        }
+        #else
+        // Off macOS there is no Keychain, so no key is provided. The manifest
+        // still records the posture.
+        let provider: ((EstateRecord) throws -> (key: Data, origin: EstateOpenPosture.KeyOrigin))? = nil
+        #endif
+        let created = try Self.performCreate(
+            value: value, noEncrypt: noEncrypt, now: Date(),
+            provideKey: provider,
+            disposeKey: { EstateOpenPosture.disposeKey(databaseURL: $0) },
+            catalog: &catalog)
+        let record = created.record
+        let registered = created.registered
 
         let posture = noEncrypt ? "UNENCRYPTED, --no-encrypt" : "encrypted at rest"
         print("Created estate '\(record.name)' at \(record.directory.path) (\(posture)).")
@@ -129,66 +104,33 @@ struct DbCreateCommand: AsyncParsableCommand {
     }
 }
 
-// MARK: - db register <value>
-
-struct DbRegisterCommand: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(
-        commandName: "register",
-        abstract: "Register an existing estate in the catalog. Its files are not touched."
-    )
-
-    @Argument(help: "Estate name (at the default location) or <dir>/<name>.")
-    var value: String
-
-    func run() async throws {
-        var catalog = try EstateOpen.catalog(selecting: nil)
-        let selector = try EstateCatalog.EstateSelector(value)
-        let directory = selector.directory ?? catalog.directory(forBareName: selector.name)
-        let record = EstateRecord(name: selector.name, directory: directory)
-        guard FileManager.default.fileExists(atPath: record.manifestURL.path) else {
-            throw ValidationError("no estate at \(record.directory.path): its \(EstateCatalogNames.manifest) is missing")
-        }
-        _ = try EstateCatalog.readManifest(of: record)   // names this estate, files inside, no redirects
-        try catalog.register(name: record.name, directory: record.directory)
-        print("Registered estate '\(record.name)' at \(record.directory.path).")
-    }
-}
-
-// MARK: - db unregister <name>
-
-struct DbUnregisterCommand: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(
-        commandName: "unregister",
-        abstract: "Forget a registered estate. Its files are not touched; `--db <dir>/<name>` still attaches it."
-    )
-
-    @Argument(help: "Registered estate name.")
-    var name: String
-
-    func run() async throws {
-        var catalog = try EstateOpen.catalog(selecting: nil)
-        guard let record = catalog.record(named: name) else {
-            throw ValidationError("no estate named '\(name)' is registered. Run `mootx01 db list`.")
-        }
-        try catalog.remove(name: name)
-        print("Unregistered estate '\(name)'; its files remain at \(record.directory.path).")
-    }
-}
-
 // MARK: - db list
 
 struct DbListCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "list",
-        abstract: "List the registered estates, active first."
+        abstract: "List the registered estates, active first, marking the mounted ones."
     )
 
     func run() async throws {
         let catalog = try EstateOpen.catalog(selecting: nil)
         print("Estates (default location \(catalog.defaultLocation.path)):")
         for (index, record) in catalog.records.enumerated() {
-            let marker = index == 0 ? " (active)" : ""
+            // records[0] is the active estate. It is always mounted, so it is marked
+            // active and never as mounted.
+            let marker: String
+            if index == 0 {
+                marker = " (active)"
+            } else if catalog.isMounted(name: record.name) {
+                marker = " (mounted)"
+            } else {
+                marker = ""
+            }
             print("  \(record.name)\(marker)  \(record.directory.path)")
+            // Encryption-pending notice (MOOTX01_CLI_SPEC § 5.9): a plaintext estate with a key that exists for it, under its row.
+            let report = EncryptionPendingNotice.dbReport(for: record, indent: "    ")
+            if let line = report.stdout { print(line) }
+            if let warning = report.stderr { Logging.stderr.log(warning) }
         }
     }
 }
@@ -208,65 +150,64 @@ struct DbOpenCommand: AsyncParsableCommand {
         var catalog = try EstateOpen.catalog(selecting: nil)
         let selector = try EstateCatalog.EstateSelector(name)
         guard selector.path == nil else {
-            throw ValidationError("`db open` takes a registered name; register '\(name)' first with `mootx01 db register`, or attach it for one invocation with `--db \(name)`.")
+            throw DbRefusal("`db open` takes a registered name; register '\(name)' first with `mootx01 db register`, or attach it for one invocation with `--db \(name)`.")
         }
-        guard catalog.record(named: selector.name) != nil else {
-            throw ValidationError("no estate named '\(selector.name)' is registered. Run `mootx01 db list`.")
+        guard let record = catalog.record(named: selector.name) else {
+            throw DbRefusal("no estate named '\(selector.name)' is registered. Run `mootx01 db list`.")
         }
         try catalog.activate(name: selector.name)
         print("Active estate set to '\(selector.name)'.")
+        // Encryption-pending notice after activation, on stdout (MOOTX01_CLI_SPEC § 5.9).
+        let report = EncryptionPendingNotice.dbReport(for: record, indent: "")
+        if let line = report.stdout { print(line) }
+        if let warning = report.stderr { Logging.stderr.log(warning) }
     }
 }
 
 // MARK: - db delete <name>
 
+/// `db delete <name>`: remove a registered estate's files and its record.
+///
+/// Deleting an estate is irreversible, so it is gated on owner
+/// authentication (ADR-025): on macOS the operating system attests the
+/// owner through LocalAuthentication (`.deviceOwnerAuthentication`, the same
+/// mechanism as `mootx01 unlock`). `--yes` skips only the typed confirmation;
+/// it never skips the authentication. Every platform checks the catalog for
+/// unknown, default, active and mounted estates first. Off macOS there is no
+/// owner authentication in this port, so a deletable name is then refused
+/// rather than falling back to the typed confirmation alone.
 struct DbDeleteCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "delete",
-        abstract: "Delete a registered estate: its files and its record. The active estate cannot be deleted."
+        abstract: "Delete a registered estate: its files and its record. Requires owner authentication (macOS only). The active estate and a mounted estate cannot be deleted."
     )
 
-    @Argument(help: "Registered estate name. Cannot delete the active estate (activate another first) or 'default' (use uninstall --purge).")
+    @Argument(help: "Registered estate name. Cannot delete the active estate (activate another first), a mounted estate (unmount it first) or 'default' (use uninstall --purge).")
     var name: String
 
-    @Flag(name: .shortAndLong, help: "Skip confirmation prompt.")
+    @Flag(name: .shortAndLong, help: "Skip the typed confirmation prompt. Owner authentication is still required.")
     var yes: Bool = false
 
     func run() async throws {
+        #if os(macOS)
+        // Read once: the instant the estate-ID read opens the estate at.
+        let now = Date()
         var catalog = try EstateOpen.catalog(selecting: nil)
-        guard let record = catalog.record(named: name) else {
-            throw ValidationError("no estate named '\(name)' is registered. Run `mootx01 db list`.")
-        }
-        if name == EstateCatalog.defaultName {
-            throw ValidationError("cannot delete 'default' (use uninstall --purge).")
-        }
-        if catalog.active.name == name {
-            throw ValidationError("'\(name)' is the active estate; run `mootx01 db open <other>` first.")
-        }
-
-        if !yes {
-            print("Delete estate '\(name)' at \(record.directory.path) and all its data? This is irreversible.")
-            print("Type 'yes' to confirm: ", terminator: "")
-            guard readLine()?.trimmingCharacters(in: .whitespaces).lowercased() == "yes" else {
-                print("Aborted.")
-                return
-            }
-        }
-
-        // Files first, then the record: a failure mid-way leaves a record that
-        // still points at whatever remains, never an orphan directory nobody
-        // can find.
-        try EstateCatalog.verifyFilesStayInside(record)
-        try FileManager.default.removeItem(at: record.directory)
-
-        // Dispose this estate's whole-file encryption key so it never outlives the
-        // data it protected. Keyed by the estate file path the openers used.
-        // Best-effort: the data is already gone, so a Keychain error is a warning.
-        for error in EstateOpenPosture.disposeKey(databaseURL: record.databaseURL) {
-            FileHandle.standardError.write(Data("warning: could not remove Keychain key: \(error)\n".utf8))
-        }
-
-        try catalog.remove(name: name)
-        print("Estate '\(name)' deleted.")
+        try await Self.performDelete(
+            name: name, yes: yes,
+            authority: LocalAuthenticationAuthority(),
+            confirm: Self.typedConfirmation,
+            disposeKey: { EstateOpenPosture.disposeKey(databaseURL: $0) },
+            readEstateID: { try await Self.readEstateID(of: $0, identityKeyStore: KeychainEstateIdentityKeyStore(), now: now) },
+            disposeIdentityKey: { try GeniusLocusKit.disposeEstateIdentityKey(forEstateID: $0) },
+            catalog: &catalog)
+        #else
+        // Opening the catalog reads it, or creates it on first use, as in Rust.
+        // Check catalog refusals before the platform refusal; no estate files or
+        // keys are touched. A typed "yes" cannot replace owner authentication.
+        let catalog = try EstateOpen.catalog(selecting: nil)
+        _ = try Self.refuseUndeletable(name: name, catalog: catalog)
+        throw DbRefusal("`db delete` requires owner authentication, which is unavailable on this platform; nothing was deleted.")
+        #endif
     }
 }

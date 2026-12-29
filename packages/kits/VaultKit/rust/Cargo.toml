@@ -6,10 +6,34 @@ rust-version = "1.75"
 description = "VaultKit — bidirectional bridge between a MOOT estate and a human-readable Markdown vault. Rust port of the Swift VaultKit package."
 license = "MIT OR Apache-2.0"
 publish = false
+# autotests is off so only the declared unit, integration and validation programs run.
+autotests = false
 
 [lib]
 name = "vault_kit"
 path = "src/lib.rs"
+
+# The unit-group program is tests/main.rs; the integration-group program is tests/integration/main.rs;
+# the validation-group program is tests/validation/main.rs.
+# Unit modules share one binary. Run one file's tests with a name filter:
+# `CARGO_TEST_ARGS="--test main <module>::"`.
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# Integration-group program, run with GROUP=integration. Plain cargo test leaves it out;
+# moot-test exits 4 without test = false.
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
+
+# Validation-group program, run with GROUP=validation. Plain cargo test leaves it out;
+# moot-test exits 4 without test = false.
+[[test]]
+name = "validation"
+path = "tests/validation/main.rs"
+test = false
 
 # Dependency rationale:
 #   genius-locus-kit: provides EstateCoordinator, EstateHandle, CaptureFrame,
@@ -18,8 +42,9 @@ path = "src/lib.rs"
 #     TunnelKind, TunnelOriginClass — value types DrawerMapping produces.
 #   uuid: FNV-1a 128-bit lineageID is packed into a uuid::Uuid (byte-identical
 #     to the Swift UUID produced by DrawerMapping.lineageID(forStableSourceKey:)).
-#     The "serde" feature decodes the `mootID` key of the canonical corpus
-#     JSON; encoding is custom (uppercase, matching Foundation's UUID).
+#     The `mootID` key of the canonical corpus JSON decodes through
+#     `deserialize_moot_id` (S-574), not the crate's "serde" Deserialize;
+#     encoding is custom (uppercase, matching Foundation's UUID).
 #   serde / serde_json: the versioned canonical JSON corpus document per
 #     data-movement privacy tiers ("the JSON is the payload"). Both crates were
 #     already in vault-kit's transitive graph (via genius-locus-kit →
@@ -28,34 +53,54 @@ path = "src/lib.rs"
 #
 # Layering: vault-kit (above GLK) → genius-locus-kit → locus-kit.
 # No inversion. Per in-repository dependency direction.
-#   rusqlite: read-only access to MemPalace's foreign SQLite stores
-#     (ChromaDB `chroma.sqlite3` + `knowledge_graph.sqlite3`) in
-#     MemPalaceChromaAdapter. Version and `bundled` feature match
-#     persistence-kit's existing declaration so one SQLite build rides the
-#     workspace. PersistenceKit's public surface cannot open a foreign
-#     third-party schema; reading an external tool's file format is codec
-#     territory and belongs to the adapter (same boundary as
-#     ExchangeAdapter's JSON parsing). Recorded in the lane's field-mapping
-#     contract (docs/reference/VAULTKIT_INTERFACE.md, MemPalace adapter).
-#     The "hooks" feature enables rusqlite's Connection::progress_handler,
-#     which the adapter installs so a query against an UNTRUSTED palace can
-#     be abandoned instead of running to completion (see the trust-posture
-#     note in mem_palace_chroma_adapter.rs). The Swift port calls the same
-#     SQLite C entry point, sqlite3_progress_handler, directly. This is a
-#     feature flag on a dependency already declared here, not a new external
-#     dependency — the same pattern as persistence-kit enabling "limits".
+#   unicode-normalization: NFC for `canonical_key`. Swift's String compares
+#     export-manifest keys under Unicode canonical equivalence; Rust needs NFC
+#     to treat the same keys as one (R-372).
 [dependencies]
 genius-locus-kit = { path = "../../GeniusLocusKit/rust" }
-rusqlite = { version = "0.31", features = ["bundled", "hooks"] }
+rusqlite = { workspace = true, features = ["hooks"] }
+# The vendored SQLCipher engine (packages/libs/SQLCipher): its build.rs compiles the amalgamation unedited
+# into OUT_DIR/libsqlcipher.a and links it whole (static:+whole-archive) in the sqlcipher crate's rlib,
+# ahead of openssl-sys's libcrypto; it also emits OUT_DIR as the search path for libsqlite3-sys's `-lsqlcipher`.
+# Named here so this crate links the same engine as PersistenceKit.
+sqlcipher = { path = "../../../libs/SQLCipher/rust" }
 locus-kit = { path = "../../LocusKit/rust" }
 uuid = { version = "1", features = ["v4", "serde"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { workspace = true }
+unicode-normalization = "0.1"
+# The vault-class backfill (`vault_class_marker`) reads and writes the drawers
+# table through PersistenceKit's row store, as the Swift VaultKit target, which
+# depends on PersistenceKit, does. A downstream kit on an upstream one.
+persistence-kit = { path = "../../PersistenceKit/rust" }
+# The export-manifest merge's exclusive lock (flock on
+# `.moot/export-manifest.json.lock`) and its O_NOFOLLOW opens (S-544 item 3).
+# Unix-only, as in PersistenceKit; Windows uses hand-declared kernel32
+# LockFileEx/UnlockFileEx (`windows_merge_lock_api`) and std's open flags.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
-# Dev-only: `provision_estate` in charter_and_provenance.rs tests requires
-# InMemoryStorage (persistence-kit) and EmbeddingModelConfig (corpus-kit) to
-# call EstateCoordinator::provision. These are transitive deps of genius-locus-kit
-# but must be declared explicitly for integration test use.
+# Dev-only: `provision_estate` in tests/integration/charter_hint_export.rs requires
+# EmbeddingModelConfig (corpus-kit) to call EstateCoordinator::provision. It is
+# a transitive dep of genius-locus-kit but must be declared explicitly for
+# integration test use.
 [dev-dependencies]
 corpus-kit = { path = "../../CorpusKit/rust" }
-persistence-kit = { path = "../../PersistenceKit/rust" }
+locus-kit = { path = "../../LocusKit/rust", features = ["test-seams"] }
+substrate-types = { path = "../../../libs/SubstrateTypes/rust" }
+estate-encryption = { path = "../../../libs/EstateEncryption/rust", features = ["test-init-seam"] }
+vault-kit = { path = ".", features = ["test-seams"] }
+sqlcipher = { path = "../../../libs/SQLCipher/rust", features = ["test-support"] }
+
+# test-seams compiles the `test_seams` module: pub wrappers over crate-internal items, for
+# this crate's own integration tests only: the in-memory vault, the resident service's seams,
+# the cycle gate and the watcher seams, the contained vault-file read, ObsidianAdapter's
+# withholding write, VaultBridge's withholding export over a test's own withholding adapter,
+# the vault write's contained parent creation,
+# the export manifest's path checks, no-follow read, lock and replace, and
+# the exchange adapter's staged write and exclusive publish, and the palace and vault import fact
+# passes. Dev-only and off by default: only the self
+# dev-dependency above enables it, and no product crate may, so the release build carries
+# none of it (S-506).
+[features]
+test-seams = []

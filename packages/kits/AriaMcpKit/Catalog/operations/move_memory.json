@@ -1,0 +1,72 @@
+{
+  "identity": "move_memory",
+  "name": "moot_move_memory",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Move one memory to an explicit wing and room.",
+  "intents": [
+    "move one memory to an explicit wing and room"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "memory_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "room": {
+        "type": "string"
+      },
+      "wing": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "memory_id",
+      "wing",
+      "room"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_move_memory"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

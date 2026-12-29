@@ -1,10 +1,7 @@
-// ChunkTests.swift
-//
-// Peer suite for Chunk and ScoredChunk (Sources/CorpusKit/Chunk.swift).
-// The cross-language deriveID ground-truth vectors are asserted in
-// BundleStoreTests (left there on conversion); this suite covers the
-// two initializers, content-addressed identity, Equatable, Codable
-// round-trip, and the ScoredChunk result wrapper.
+// Covers Chunk (Sources/CorpusKit/Chunk.swift) and ScoredChunk
+// (Sources/CorpusKit/ScoredChunk.swift): both initializers, content-addressed
+// identity, Equatable, the Codable round-trip and the ScoredChunk wrapper.
+// The deriveID ground-truth vectors live in BundleStoreTests.
 
 import Testing
 import Foundation

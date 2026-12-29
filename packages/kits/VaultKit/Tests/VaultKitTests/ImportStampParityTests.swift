@@ -1,4 +1,4 @@
-// ImportStampParityTests.swift — Part 2 parity gate (MXE-JI-5).
+// ImportStampParityTests.swift — parity gate for the import embedding-model stamp.
 //
 // Asserts that `importEmbeddingModelID` (LocusKit) is the single source
 // of truth for every import writer: DrawerMapping default, JsonImportBridge,

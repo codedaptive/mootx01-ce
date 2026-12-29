@@ -1,0 +1,49 @@
+{
+  "schema_version": 2,
+  "template": "age",
+  "parent": "Demographics",
+  "shape": "factoid",
+  "fields": [
+    "subject",
+    "value",
+    "qualifier"
+  ],
+  "field_types": {
+    "subject": "string",
+    "value": "string",
+    "qualifier": "string"
+  },
+  "required_fields": [
+    "subject",
+    "value"
+  ],
+  "variants": {},
+  "model_list_alias": "People with explicitly stated ages",
+  "model_field_aliases": {
+    "subject": "Person whose age is stated",
+    "value": "Age in years",
+    "qualifier": "Qualifier"
+  },
+  "bit": 0,
+  "slot_map": {
+    "subject": [
+      "subject"
+    ],
+    "value": [
+      "age"
+    ]
+  },
+  "fixed": {},
+  "extras": [],
+  "projection": {
+    "subject": [
+      "subject"
+    ],
+    "predicates": [
+      {
+        "predicate": "other_fact",
+        "object": "value"
+      }
+    ]
+  }
+}

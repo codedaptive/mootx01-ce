@@ -1,6 +1,4 @@
-// BundleStoreTests.swift
-//
-// Integration tests for BundleStore.
+// Unit tests for BundleStore, on SQLite scratch storage and on InMemory estates.
 //
 // INTELLECTUS LOCK: All tests that call store.insert (which emits
 // corpuskit.ingest.* metrics via BundleStore.insert) hold
@@ -12,49 +10,23 @@
 // suite; GlobalTestLock prevents interleaving with the telemetry
 // suite's emit-path tests across suites.
 
+import CorpusKitTestSupport
 import Testing
 import Foundation
 import SubstrateTypes
 import CorpusKit
 import PersistenceKit
-// ─────────────────────────────────────────────────────────────────
-// DO NOT REIMPLEMENT SUBSTRATE MATH.
-//
-// The substrate publishes conformance-gated, byte-identical
-// Swift+Rust implementations of every primitive listed in
-// docs/engineering/HARNESS_REFERENCE.md. If you
-// need SimHash, Hamming, OR-reduce, Fingerprint256 ops, HammingNN
-// top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
-// NMF, FFT, eigenvalue centrality, or any other substrate primitive,
-// it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
-// Kernel,ML}/AGENTS.md.
-// ─────────────────────────────────────────────────────────────────
+import PersistenceKitInMemory
+@testable import PersistenceKitSQLite
+import SQLite3
 
-@Suite("BundleStore", .serialized)
+@Suite("BundleStore", .serialized, .scratchDirectory)
 struct BundleStoreTests {
-
-    func makeStore() async throws -> BundleStore {
-        let storage = try makeScratchStorage()
-        try await storage.open(schema: BundleStore.schemaDeclaration)
-        return BundleStore(storage: storage)
-    }
-
-    func makeChunk(_ text: String) -> Chunk {
-        Chunk(
-            sourceID: "doc-A",
-            startOffset: 0,
-            length: text.count,
-            text: text,
-            hlc: HLC(physicalTime: 100, logicalCount: 0, nodeID: 1)
-        )
-    }
-
     @Test func insertAndGet() async throws {
-        try await GlobalTestLock.shared.withLock {
+        try await GlobalTestLock.shared.withSharedLock {
             let store = try await makeStore()
             let chunk = makeChunk("hello world")
-            try await store.insert([chunk])
+            try await store.insert([chunk], now: Self.storeRowsNow)
             let fetched = try await store.get(id: chunk.id)
             #expect(fetched?.text == "hello world")
             #expect(fetched?.sourceID == "doc-A")
@@ -62,28 +34,111 @@ struct BundleStoreTests {
     }
 
     @Test func getMany() async throws {
-        try await GlobalTestLock.shared.withLock {
+        try await GlobalTestLock.shared.withSharedLock {
             let store = try await makeStore()
             let chunks = (0..<5).map { makeChunk("chunk \($0)") }
-            try await store.insert(chunks)
+            try await store.insert(chunks, now: Self.storeRowsNow)
             let ids = chunks.map { $0.id }
             let fetched = try await store.getMany(ids: ids)
             #expect(fetched.count == 5)
         }
     }
 
+    @Test func getManySpansMoreIdsThanOneStatementBinds() async throws {
+        try await GlobalTestLock.shared.withSharedLock {
+            let store = try await makeInMemoryStore()
+            // 901 ids crosses InList.chunkSize (900); a repeated id must
+            // still return its chunk once.
+            let chunks = (0..<901).map { makeChunk("chunk \($0)") }
+            try await store.insert(chunks, now: Self.storeRowsNow)
+            let ids = chunks.map { $0.id } + [chunks[0].id]
+            let fetched = try await store.getMany(ids: ids)
+            #expect(fetched.count == 901)
+            #expect(Set(fetched.map { $0.id }) == Set(chunks.map { $0.id }))
+        }
+    }
+
+    @Test func activeChunksSkipsMoreSuppressedSourcesThanOneListBinds() async throws {
+        try await GlobalTestLock.shared.withSharedLock {
+            let store = try await makeInMemoryStore()
+            // 901 suppressed sources cross InList.chunkSize (900). Live rows
+            // lie on both pages, so the bounded and exhaustive reads must retain
+            // HLC order while excluding the suppressed rows.
+            var chunks: [Chunk] = []
+            for i in 0..<1_001 {
+                let live = i % 2 == 1 && !(100..<900).contains(i)
+                chunks.append(Chunk(
+                    sourceID: live ? "live-\(i)" : "removed-\(i)",
+                    startOffset: 0, length: 1, text: "c\(i)",
+                    hlc: HLC(physicalTime: Int64(1_000 + i), logicalCount: 0, nodeID: 1)))
+            }
+            try await store.insert(chunks, now: Self.storeRowsNow)
+            let removed = Set(chunks.filter { $0.sourceID.hasPrefix("removed-") }.map(\.sourceID))
+            #expect(removed.count == 901)
+            let live = try await store.activeChunks(limit: 5, excludingSourceIDs: removed)
+            #expect(live.map(\.text) == ["c1", "c3", "c5", "c7", "c9"])
+            let all = try await store.activeChunks(limit: 5_000, excludingSourceIDs: removed)
+            #expect(all.count == 100)
+            #expect(all.allSatisfy { $0.sourceID.hasPrefix("live-") })
+        }
+    }
+
+    /// G2: chunks on both sides of 2^40 ms (2004-11-03) and of 2^41 ms (2039-09-07) page in
+    /// physical order, on SQLite and on InMemory. The 40-bit packed physical field wraps at
+    /// every multiple of 2^40, so an order read from the packed `hlc` column puts the rows
+    /// past a boundary first. The rows are written out of order, and both read branches are
+    /// checked: the bounded branch (no excluded sources) and the paged branch (more excluded
+    /// sources than one IN-list binds).
+    @Test func chunksEitherSideOfThePhysicalBoundaryPageInPhysicalOrder() async throws {
+        try await GlobalTestLock.shared.withSharedLock {
+            let backends: [(label: String, storage: any Storage)] = [
+                ("sqlite", try await runBlockingTestWork { try makeScratchStorage() }),
+                ("inmemory", InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)))
+            ]
+            // One name per physical time, 100 ms apart. 2^40 ms is 1_099_511_627_776 and 2^41 ms is
+            // 2_199_023_255_552: each boundary has one stamp below it and two above it.
+            let ordered: [(name: String, physical: Int64)] = [
+                ("c700", 1_099_511_627_700),
+                ("c800", 1_099_511_627_800),
+                ("c900", 1_099_511_627_900),
+                ("d500", 2_199_023_255_500),
+                ("d600", 2_199_023_255_600),
+                ("d700", 2_199_023_255_700)
+            ]
+            let expected = ordered.map(\.name)
+            for (label, storage) in backends {
+                try await storage.migrate(to: BundleStore.schemaDeclaration)
+                try await storage.migrate(to: CorpusErasureStore.schemaDeclaration)
+                let store = BundleStore(storage: storage)
+                let written = [ordered[5], ordered[0], ordered[3], ordered[2], ordered[4], ordered[1]].map { item in
+                    Chunk(sourceID: item.name, startOffset: 0, length: 1, text: item.name,
+                          hlc: HLC(physicalTime: item.physical, logicalCount: 0, nodeID: 1))
+                }
+                try await store.insert(written, now: Self.storeRowsNow)
+                let all = try await store.allChunks().map(\.sourceID)
+                #expect(all == expected, "\(label) allChunks: \(all)")
+                let bounded = try await store.activeChunks(limit: 10, excludingSourceIDs: [])
+                #expect(bounded.map(\.sourceID) == expected, "\(label) bounded branch: \(bounded.map(\.sourceID))")
+                // 901 excluded sources is more than InList.chunkSize (900): the paged branch.
+                let excluded = Set((0..<901).map { "absent-\($0)" })
+                let paged = try await store.activeChunks(limit: 10, excludingSourceIDs: excluded)
+                #expect(paged.map(\.sourceID) == expected, "\(label) paged branch: \(paged.map(\.sourceID))")
+            }
+        }
+    }
+
     @Test func chunksForSource() async throws {
-        try await GlobalTestLock.shared.withLock {
+        try await GlobalTestLock.shared.withSharedLock {
             let store = try await makeStore()
             let chunks = (0..<3).map { makeChunk("chunk \($0)") }
-            try await store.insert(chunks)
+            try await store.insert(chunks, now: Self.storeRowsNow)
             let forDoc = try await store.chunksForSource("doc-A")
             #expect(forDoc.count == 3)
         }
     }
 
     @Test func metadataRoundtrip() async throws {
-        try await GlobalTestLock.shared.withLock {
+        try await GlobalTestLock.shared.withSharedLock {
             let store = try await makeStore()
             let c = Chunk(
                 sourceID: "doc-B",
@@ -93,10 +148,34 @@ struct BundleStoreTests {
                 hlc: HLC(physicalTime: 100, logicalCount: 0, nodeID: 1),
                 metadata: ["author": "bob", "topic": "test"]
             )
-            try await store.insert([c])
+            try await store.insert([c], now: Self.storeRowsNow)
             let fetched = try await store.get(id: c.id)
             #expect(fetched?.metadata["author"] == "bob")
             #expect(fetched?.metadata["topic"] == "test")
+        }
+    }
+
+    /// G8: `insert(_:now:)` stamps `created_at` with the instant the caller passes, read
+    /// back from the stored row on SQLite and on InMemory. The instant is in 2023, so
+    /// a wall-clock stamp cannot match it.
+    @Test func insertStampsCreatedAtWithTheGivenInstant() async throws {
+        try await GlobalTestLock.shared.withSharedLock {
+            let backends: [(label: String, storage: any Storage)] = [
+                ("sqlite", try makeScratchStorage()),
+                ("inmemory", InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)))
+            ]
+            for (label, storage) in backends {
+                try await storage.migrate(to: BundleStore.schemaDeclaration)
+                try await storage.migrate(to: CorpusErasureStore.schemaDeclaration)
+                let chunk = Chunk(sourceID: "created-at", startOffset: 0, length: 5, text: "dated",
+                                  hlc: HLC(physicalTime: 100, logicalCount: 0, nodeID: 1))
+                try await BundleStore(storage: storage).insert([chunk], now: Self.storeRowsNow)
+                let rows = try await storage.rowStore.query(
+                    table: "chunks", where: .eq(Column(table: "chunks", name: "id"), .uuid(chunk.id)),
+                    orderBy: [], limit: nil, offset: nil)
+                #expect(rows.first?["created_at"] == .timestamp(Self.storeRowsNow),
+                        "\(label): created_at was \(String(describing: rows.first?["created_at"]))")
+            }
         }
     }
 
@@ -106,12 +185,11 @@ struct BundleStoreTests {
         // not an error: the first write wins and the duplicate is
         // silently dropped. This is the invariant the sync layer's
         // .appendOnly conflict policy relies on.
-        try await GlobalTestLock.shared.withLock {
+        try await GlobalTestLock.shared.withSharedLock {
             let store = try await makeStore()
             let c = makeChunk("original text")
-            try await store.insert([c])
+            try await store.insert([c], now: Self.storeRowsNow)
 
-            // A second chunk carrying the same id but different content.
             let dup = Chunk(
                 id: c.id,
                 sourceID: "doc-A",
@@ -121,7 +199,7 @@ struct BundleStoreTests {
                 hlc: HLC(physicalTime: 200, logicalCount: 0, nodeID: 1)
             )
             // Must not throw, and must not mutate the stored row.
-            try await store.insert([dup])
+            try await store.insert([dup], now: Self.storeRowsNow)
 
             let fetched = try await store.get(id: c.id)
             #expect(fetched?.text == "original text")
@@ -131,138 +209,12 @@ struct BundleStoreTests {
     }
 
     @Test func count() async throws {
-        try await GlobalTestLock.shared.withLock {
+        try await GlobalTestLock.shared.withSharedLock {
             let store = try await makeStore()
             let chunks = (0..<7).map { makeChunk("c\($0)") }
-            try await store.insert(chunks)
+            try await store.insert(chunks, now: Self.storeRowsNow)
             let n = try await store.count()
             #expect(n == 7)
-        }
-    }
-
-    // MARK: - Content-addressed id (Step 3.5 follow-up)
-
-    @Test func deriveIDMatchesCrossLanguageGroundTruth() {
-        // These expected values are the RFC 4122 v5 UUIDs computed by
-        // the reference (Python uuid5 / Rust Uuid::new_v5) over the same
-        // namespace and name encoding. Asserting the literal values here
-        // and in the Rust parity test guarantees byte-identity across
-        // the Swift and Rust ports by construction.
-        #expect(
-            Chunk.deriveID(sourceID: "doc-A", startOffset: 0, text: "hello world").uuidString.lowercased()
-            == "e12ecb90-0ba9-588d-8d83-c0266f6aa2d5")
-        #expect(
-            Chunk.deriveID(sourceID: "doc-A", startOffset: 800, text: "second").uuidString.lowercased()
-            == "6f3a935a-cd10-5083-b143-f330be4d81da")
-        #expect(
-            Chunk.deriveID(sourceID: "src-E", startOffset: 0, text: "original").uuidString.lowercased()
-            == "dc121d31-5fec-5404-9208-01a11d044191")
-    }
-
-    @Test func deriveIDIsContentSensitive() {
-        // Different offset or different text yields a different id.
-        #expect(
-            Chunk.deriveID(sourceID: "doc-A", startOffset: 0, text: "x")
-            != Chunk.deriveID(sourceID: "doc-A", startOffset: 1, text: "x"))
-        #expect(
-            Chunk.deriveID(sourceID: "doc-A", startOffset: 0, text: "x")
-            != Chunk.deriveID(sourceID: "doc-A", startOffset: 0, text: "y"))
-    }
-
-    // MARK: - Per-corpus Merkle root (NT-C1 Part 3)
-
-    @Test func corpusMerkleRootEmptyBeforeInsert() async throws {
-        try await GlobalTestLock.shared.withLock {
-            let store = try await makeStore()
-            let root = try await store.corpusMerkleRoot(for: "nonexistent")
-            #expect(root == MerkleRoot.empty)
-        }
-    }
-
-    @Test func corpusMerkleRootUpdatesAfterInsert() async throws {
-        try await GlobalTestLock.shared.withLock {
-            let store = try await makeStore()
-            let c1 = Chunk(
-                sourceID: "src-merkle", startOffset: 0, length: 5, text: "alpha",
-                hlc: HLC(physicalTime: 1, logicalCount: 0, nodeID: 1))
-            try await store.insert([c1])
-            let root1 = try await store.corpusMerkleRoot(for: "src-merkle")
-            #expect(root1 != MerkleRoot.empty)
-
-            let c2 = Chunk(
-                sourceID: "src-merkle", startOffset: 10, length: 4, text: "beta",
-                hlc: HLC(physicalTime: 2, logicalCount: 0, nodeID: 1))
-            try await store.insert([c2])
-            let root2 = try await store.corpusMerkleRoot(for: "src-merkle")
-            #expect(root2 != MerkleRoot.empty)
-            #expect(root2 != root1, "root must change when a chunk is added")
-        }
-    }
-
-    @Test func corpusMerkleRootDiffersPerSource() async throws {
-        try await GlobalTestLock.shared.withLock {
-            let store = try await makeStore()
-            let c1 = Chunk(
-                sourceID: "src-X", startOffset: 0, length: 5, text: "hello",
-                hlc: HLC(physicalTime: 1, logicalCount: 0, nodeID: 1))
-            let c2 = Chunk(
-                sourceID: "src-Y", startOffset: 0, length: 5, text: "world",
-                hlc: HLC(physicalTime: 2, logicalCount: 0, nodeID: 1))
-            try await store.insert([c1, c2])
-            let rootX = try await store.corpusMerkleRoot(for: "src-X")
-            let rootY = try await store.corpusMerkleRoot(for: "src-Y")
-            #expect(rootX != MerkleRoot.empty)
-            #expect(rootY != MerkleRoot.empty)
-            #expect(rootX != rootY, "different corpora must have different roots")
-        }
-    }
-
-    @Test func globalCorpusMerkleRootReflectsAllCorpora() async throws {
-        try await GlobalTestLock.shared.withLock {
-            let store = try await makeStore()
-            let emptyGlobal = try await store.globalCorpusMerkleRoot()
-            #expect(emptyGlobal == MerkleRoot.empty)
-
-            let c1 = Chunk(
-                sourceID: "src-G1", startOffset: 0, length: 4, text: "data",
-                hlc: HLC(physicalTime: 1, logicalCount: 0, nodeID: 1))
-            try await store.insert([c1])
-            let global1 = try await store.globalCorpusMerkleRoot()
-            #expect(global1 != MerkleRoot.empty)
-
-            let c2 = Chunk(
-                sourceID: "src-G2", startOffset: 0, length: 4, text: "more",
-                hlc: HLC(physicalTime: 2, logicalCount: 0, nodeID: 1))
-            try await store.insert([c2])
-            let global2 = try await store.globalCorpusMerkleRoot()
-            #expect(global2 != global1, "global root must change when a new corpus is added")
-        }
-    }
-
-    // MARK: - Content-addressed id
-
-    @Test func reingestionIsIdempotent() async throws {
-        // Re-chunking the same source text and re-inserting must not
-        // grow the store: content-addressed ids make the second pass a
-        // batch of duplicate-key no-ops. This is the guarantee the
-        // sync layer's .appendOnly conflict policy depends on.
-        try await GlobalTestLock.shared.withLock {
-            let store = try await makeStore()
-            let c = Chunk(
-                sourceID: "doc-Z", startOffset: 0, length: 5, text: "hello",
-                hlc: HLC(physicalTime: 100, logicalCount: 0, nodeID: 1))
-            try await store.insert([c])
-
-            // A fresh Chunk built from identical content gets the same id,
-            // even with a different HLC tag (hlc is not part of identity).
-            let again = Chunk(
-                sourceID: "doc-Z", startOffset: 0, length: 5, text: "hello",
-                hlc: HLC(physicalTime: 999, logicalCount: 0, nodeID: 2))
-            #expect(c.id == again.id)
-            try await store.insert([again])
-
-            let n = try await store.count()
-            #expect(n == 1)
         }
     }
 }

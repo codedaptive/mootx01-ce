@@ -1,6 +1,6 @@
 // ColumnHLCCoalescingTests.swift
 //
-// Tests for outbox column HLC map coalescing (B-8 / CVK-ICLOUD P2-M1).
+// Tests for outbox column HLC map coalescing (SPEC B-8).
 //
 // When a newer outbox entry replaces a stale one for the same (table, row),
 // the column HLC maps are MERGED rather than replaced. This ensures that
@@ -54,9 +54,8 @@ private func makeEntry(
     event: SyncEventKind = .update,
     valuesData: Data? = nil
 ) -> OutboxEntry {
-    // Gap 6: `packedHLC` here is a plain logical ordinal (test convenience,
-    // pre-existing param name kept so every call site below is unchanged) —
-    // wrapped into a full-width HLC.wireBytes via HLC.zero-node convenience.
+    // packedHLC is a plain logical ordinal for test convenience. It is wrapped into a
+    // full-width HLC on node 1 before it is stored as hlcWireBytes.
     let hlc = HLC(physicalTime: packedHLC, logicalCount: 0, nodeID: 1)
     return OutboxEntry(
         id: UUID(),
@@ -172,8 +171,7 @@ struct ColumnHLCCoalescingTests {
 
         let batch = try await OutboxStore.readBatch(from: storage)
         #expect(batch.count == 1)
-        // Incoming had nil columnHLCsData; only one side has data so no merge:
-        // incoming's nil is used as-is per "// No merge needed if only one side has column HLC data"
+        // The incoming entry has no column HLCs, so no merge runs and its nil is kept.
         #expect(batch.first?.columnHLCsData == nil)
     }
 
@@ -201,7 +199,7 @@ struct ColumnHLCCoalescingTests {
         #expect(colMap.entries["score"] == hlc(physical: 200))
     }
 
-    // MARK: - Standard coalescing still works (not regressed by column HLC changes)
+    // MARK: - Coalescing without column HLCs
 
     @Test("coalesce: without column HLCs, stale-wins still no-ops")
     func standardCoalesceStaleHigherHLCPreserved() async throws {

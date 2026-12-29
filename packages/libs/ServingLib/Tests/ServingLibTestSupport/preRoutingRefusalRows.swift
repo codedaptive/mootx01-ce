@@ -1,0 +1,18 @@
+public let preRoutingRefusalRows: [PreRoutingRefusalRow] = [
+    PreRoutingRefusalRow(name: "loopback POST", method: "POST", path: "/", headers: [:], status: nil, body: nil),
+    PreRoutingRefusalRow(name: "loopback GET", method: "GET", path: "/api/known", headers: ["host": "127.0.0.1"],
+             status: nil, body: nil),
+    PreRoutingRefusalRow(name: "foreign Host", method: "POST", path: "/", headers: ["host": "attacker.example.com"],
+             status: 421, body: #"{"error":"misdirected_request"}"#),
+    PreRoutingRefusalRow(name: "foreign Origin", method: "POST", path: "/", headers: ["origin": "http://evil.example.com"],
+             status: 403, body: #"{"error":"forbidden_origin"}"#),
+    PreRoutingRefusalRow(name: "first-party path", method: "POST", path: "/mcp/first-party", headers: [:],
+             status: 404, body: #"{"error":"not_found"}"#),
+    PreRoutingRefusalRow(name: "first-party subpath", method: "GET", path: "/mcp/first-party/session/challenge",
+             headers: [:], status: 404, body: #"{"error":"not_found"}"#),
+    PreRoutingRefusalRow(name: "Host before Origin", method: "POST", path: "/",
+             headers: ["host": "evil.example", "origin": "https://evil.example"],
+             status: 421, body: #"{"error":"misdirected_request"}"#),
+    PreRoutingRefusalRow(name: "Origin before first-party", method: "POST", path: "/mcp/first-party",
+             headers: ["origin": "http://evil.example.com"], status: 403, body: #"{"error":"forbidden_origin"}"#),
+]

@@ -1,12 +1,10 @@
 import Testing
 @testable import SubstrateML
 
-/// DCP M1 golden corpus — Swift leg. The hardcoded literals here are
-/// the CROSS-PORT FIXTURE: `conflict_projection_golden.rs` asserts the
-/// byte-identical strings from the same inputs, so the two ports cannot
-/// silently diverge in canonical values, outcome classes, reason codes,
-/// or stable identities. Ledger cases (SUBSTRATEML_SPEC § 5.29): F01–F05,
-/// F07–F10, F17, F20.
+/// Golden corpus for the conflict projection. The hardcoded literals here are
+/// byte-exact fixtures, so canonical values, outcome classes, reason codes,
+/// and stable identities cannot drift silently. Ledger cases (SUBSTRATEML_SPEC
+/// § 5.29): F01–F05, F07–F10, F17, F20.
 @Suite struct ConflictProjectionGoldenTests {
 
     static let tx: Int64 = 1_700_000_000

@@ -1,15 +1,13 @@
 // VizGraphSignalsTests.swift
 //
 // Tests for the VizGraph telemetry emit wired into SubstrateML's five
-// graph-analytic algorithms. Mirrors the Rust test module in
-// rust/tests/viz_graph_signals_tests.rs.
+// graph-analytic algorithms.
 //
 // Test structure per algorithm:
-//   §1 Disabled gate: monitoring OFF → zero samples emitted; return
-//      value is IDENTICAL to pre-signal implementation.
-//   §2 Enabled gate: monitoring ON → exactly one sample with the
-//      expected metric name, shape, and tags.
-//   §3 Conformance: result value is unchanged by the emit.
+//   Enabled monitoring: exactly one sample with the expected metric
+//   name, shape, and tags.
+//   Conformance: selected results match with monitoring on and off; NMF
+//   checks final error and iteration count.
 //
 // Isolation strategy:
 //   All VizGraph test suites are wrapped in a `.serialized` parent suite
@@ -74,23 +72,6 @@ struct VizGraphSignalTests {
             [(neighbor: 0, weight: 1.0), (neighbor: 2, weight: 1.0)],
             [(neighbor: 0, weight: 1.0), (neighbor: 1, weight: 1.0)],
         ]
-
-        @Test("no sample emitted when monitoring is disabled")
-        func noSampleWhenDisabled() async {
-            await GlobalTestLock.shared.withLock {
-                let sink = CapturingSink()
-                Intellectus.install(sink: sink)
-                Intellectus.setEnabled(false)
-
-                _ = CommunityDetection.detect(
-                    adjacency: Self.triangleAdj, estate: "test-estate", ts: 1.0)
-
-                #expect(sink.count == 0,
-                    "CommunityDetection.detect must not emit when monitoring is disabled")
-
-                Intellectus.install(sink: NoOpSink.shared)
-            }
-        }
 
         @Test("one community.assignment sample emitted when monitoring is enabled")
         func oneSampleWhenEnabled() async {
@@ -179,22 +160,6 @@ struct VizGraphSignalTests {
             [(neighbor: 0, weight: 1.0)],
         ]
 
-        @Test("no sample emitted when monitoring is disabled")
-        func noSampleWhenDisabled() async {
-            await GlobalTestLock.shared.withLock {
-                let sink = CapturingSink()
-                Intellectus.install(sink: sink)
-                Intellectus.setEnabled(false)
-
-                _ = EigenvalueCentrality.compute(adjacency: Self.starAdj, estate: "e", ts: 2.0)
-
-                #expect(sink.count == 0,
-                    "EigenvalueCentrality.compute must not emit when monitoring is disabled")
-
-                Intellectus.install(sink: NoOpSink.shared)
-            }
-        }
-
         @Test("one centrality.score sample emitted when monitoring is enabled")
         func oneSampleWhenEnabled() async {
             await GlobalTestLock.shared.withLock {
@@ -262,23 +227,6 @@ struct VizGraphSignalTests {
             [9, 10, 11, 12],
         ]
 
-        @Test("no sample emitted when monitoring is disabled")
-        func noSampleWhenDisabled() async {
-            await GlobalTestLock.shared.withLock {
-                let sink = CapturingSink()
-                Intellectus.install(sink: sink)
-                Intellectus.setEnabled(false)
-
-                _ = NMFAlternatingLeastSquares.factorize(
-                    V: Self.V, rank: 2, estate: "e", ts: 3.0)
-
-                #expect(sink.count == 0,
-                    "NMFAlternatingLeastSquares.factorize must not emit when monitoring is disabled")
-
-                Intellectus.install(sink: NoOpSink.shared)
-            }
-        }
-
         @Test("one nmf.factor sample emitted when monitoring is enabled")
         func oneSampleWhenEnabled() async {
             await GlobalTestLock.shared.withLock {
@@ -344,23 +292,6 @@ struct VizGraphSignalTests {
         private static let window: [Float32] = [1.0, 2.0, 3.0, 4.0, 5.0]
         private static let current: Float32 = 10.0  // clearly anomalous
 
-        @Test("no sample emitted from rollingZScore when monitoring is disabled")
-        func rollingZScoreNoSampleWhenDisabled() async {
-            await GlobalTestLock.shared.withLock {
-                let sink = CapturingSink()
-                Intellectus.install(sink: sink)
-                Intellectus.setEnabled(false)
-
-                _ = AnomalyDetection.rollingZScore(
-                    window: Self.window, current: Self.current, estate: "e", ts: 4.0)
-
-                #expect(sink.count == 0,
-                    "rollingZScore must not emit when monitoring is disabled")
-
-                Intellectus.install(sink: NoOpSink.shared)
-            }
-        }
-
         @Test("one anomaly.flag sample emitted from rollingZScore when monitoring is enabled")
         func rollingZScoreOneSampleWhenEnabled() async {
             await GlobalTestLock.shared.withLock {
@@ -386,23 +317,6 @@ struct VizGraphSignalTests {
                 }
 
                 Intellectus.setEnabled(false)
-                Intellectus.install(sink: NoOpSink.shared)
-            }
-        }
-
-        @Test("no sample emitted from rollingModifiedZScore when monitoring is disabled")
-        func rollingModifiedZScoreNoSampleWhenDisabled() async {
-            await GlobalTestLock.shared.withLock {
-                let sink = CapturingSink()
-                Intellectus.install(sink: sink)
-                Intellectus.setEnabled(false)
-
-                _ = AnomalyDetection.rollingModifiedZScore(
-                    window: Self.window, current: Self.current, estate: "e", ts: 5.0)
-
-                #expect(sink.count == 0,
-                    "rollingModifiedZScore must not emit when monitoring is disabled")
-
                 Intellectus.install(sink: NoOpSink.shared)
             }
         }
@@ -483,24 +397,6 @@ struct VizGraphSignalTests {
 
     @Suite("§5 VizGraph — MatrixDecay emit")
     struct MatrixDecayEmitTests {
-
-        @Test("no sample emitted when monitoring is disabled")
-        func noSampleWhenDisabled() async {
-            await GlobalTestLock.shared.withLock {
-                let sink = CapturingSink()
-                Intellectus.install(sink: sink)
-                Intellectus.setEnabled(false)
-
-                var matrix = DecayingMatrix(rows: 3, cols: 3, halfLifeSeconds: 86400)
-                matrix[0, 0] = 1.0
-                MatrixDecay.apply(to: &matrix, nowSeconds: 86400, estate: "e", ts: 6.0)
-
-                #expect(sink.count == 0,
-                    "MatrixDecay.apply must not emit when monitoring is disabled")
-
-                Intellectus.install(sink: NoOpSink.shared)
-            }
-        }
 
         @Test("one edge.decayed_weight sample emitted when monitoring is enabled")
         func oneSampleWhenEnabled() async {

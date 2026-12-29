@@ -1,0 +1,41 @@
+# dataset_sort_order.tsv: shared fixture for the dataset sort order (PERSISTENCEKIT_SPEC I-26).
+# Rows are listed in ascending order. Both ports sort every permutation they test back to exactly this order.
+# Columns: label, type, value. Types: null (value "-"), int (decimal i64), float (the IEEE-754 bit pattern,
+# 16 hex digits, so NaN payloads and -0.0 survive), text (the UTF-8 bytes in hex after an "x"; "x" alone is "").
+# Rule: NULL first; then type rank; numbers compare exactly across int and float; NaN after +inf, NaNs by bit
+# pattern as an unsigned integer; equal numbers order int, then -0.0, then other floats; text by UTF-8 bytes.
+# Lines starting with # are comments. Swift: DatasetSortOrderTests (PersistenceKitTests); Rust: dataset_store.rs.
+null	null	-
+float -inf	float	fff0000000000000
+int min (-2^63)	int	-9223372036854775808
+float -2^63 (ties int min; int first)	float	c3e0000000000000
+float -1.5	float	bff8000000000000
+int -1	int	-1
+float -0.5	float	bfe0000000000000
+int 0	int	0
+float -0.0 (ties 0; after int, before +0.0)	float	8000000000000000
+float +0.0	float	0000000000000000
+float 5e-324 (smallest subnormal)	float	0000000000000001
+float 0.5	float	3fe0000000000000
+int 1	int	1
+float 1.0 (ties int 1; int first)	float	3ff0000000000000
+int 2^53	int	9007199254740992
+float 2^53 (ties int 2^53; int first)	float	4340000000000000
+int 2^53+1 (a lossy int-to-float cast would tie it with float 2^53)	int	9007199254740993
+float 2^53+2	float	4340000000000001
+int max (2^63-1)	int	9223372036854775807
+float 2^63 (above int max)	float	43e0000000000000
+float 1e300	float	7e37e43c8800759c
+float +inf	float	7ff0000000000000
+float NaN canonical	float	7ff8000000000000
+float NaN with payload 1	float	7ff8000000000001
+float NaN negative sign bit	float	fff8000000000000
+text empty	text	x
+text "1" (text after every number)	text	x31
+text "10"	text	x3130
+text "9" (byte order: "10" < "9")	text	x39
+text "A"	text	x41
+text "a"	text	x61
+text "e" + U+0301 combining acute (bytes 65 CC 81)	text	x65cc81
+text U+00E9 precomposed (bytes C3 A9)	text	xc3a9
+text U+1F600 (4-byte UTF-8)	text	xf09f9880

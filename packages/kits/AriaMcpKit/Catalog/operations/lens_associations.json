@@ -1,0 +1,127 @@
+{
+  "identity": "lens_associations",
+  "name": "moot_lens_associations",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Mine association rules from memory facets or a dataset.",
+  "intents": [
+    "Mine association rules from memory facets or a dataset."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "dataset_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "drawerCount": {
+            "type": "integer"
+          },
+          "labelOverflow": {
+            "type": "boolean"
+          },
+          "rowCount": {
+            "type": "integer"
+          },
+          "rules": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "antecedent": {
+                  "type": "string"
+                },
+                "confidence": {
+                  "type": "number"
+                },
+                "consequent": {
+                  "type": "string"
+                },
+                "conviction": {
+                  "type": "number"
+                },
+                "exemplarDrawerIDs": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "leverage": {
+                  "type": "number"
+                },
+                "lift": {
+                  "type": "number"
+                },
+                "support": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "antecedent",
+                "consequent",
+                "support",
+                "confidence",
+                "lift",
+                "conviction",
+                "leverage",
+                "exemplarDrawerIDs"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rules",
+          "labelOverflow"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_lens_associations"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 34
+}

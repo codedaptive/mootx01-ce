@@ -8,7 +8,7 @@ import PersistenceKitInMemory
 /// Lifecycle tests for `GeniusLocusKit`'s coordinator surface.
 ///
 /// Three estates, three handles, close one, two remain. Confirms the
-/// registry semantics that downstream sub-missions build on: handles
+/// registry semantics that later features build on: handles
 /// are unique per estate UUID, `handles` reports the live set, and
 /// `close` is observable through subsequent lookups.
 @Suite("Coordinator lifecycle")
@@ -33,13 +33,13 @@ struct CoordinatorLifecycleTests {
         let owner = OwnerCredentials(ownerIdentifier: "owner-A")
 
         let s1 = makeStorage(); let s2 = makeStorage(); let s3 = makeStorage()
-        _ = try await LocusKit.Estate.create(storage: s1, owner: owner)
-        _ = try await LocusKit.Estate.create(storage: s2, owner: owner)
-        _ = try await LocusKit.Estate.create(storage: s3, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: s1, owner: owner, now: fixedReferenceTime)
+        _ = try await LocusKit.Estate.create(storage: s2, owner: owner, now: fixedReferenceTime)
+        _ = try await LocusKit.Estate.create(storage: s3, owner: owner, now: fixedReferenceTime)
 
-        let h1 = try await kit.open(storage: s1, owner: owner)
-        let h2 = try await kit.open(storage: s2, owner: owner)
-        let h3 = try await kit.open(storage: s3, owner: owner)
+        let h1 = try await kit.open(storage: s1, owner: owner, now: fixedReferenceTime)
+        let h2 = try await kit.open(storage: s2, owner: owner, now: fixedReferenceTime)
+        let h3 = try await kit.open(storage: s3, owner: owner, now: fixedReferenceTime)
 
         let count = await kit.openEstateCount
         let handles = await kit.handles
@@ -55,13 +55,13 @@ struct CoordinatorLifecycleTests {
         let owner = OwnerCredentials(ownerIdentifier: "owner-A")
 
         let s1 = makeStorage(); let s2 = makeStorage(); let s3 = makeStorage()
-        _ = try await LocusKit.Estate.create(storage: s1, owner: owner)
-        _ = try await LocusKit.Estate.create(storage: s2, owner: owner)
-        _ = try await LocusKit.Estate.create(storage: s3, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: s1, owner: owner, now: fixedReferenceTime)
+        _ = try await LocusKit.Estate.create(storage: s2, owner: owner, now: fixedReferenceTime)
+        _ = try await LocusKit.Estate.create(storage: s3, owner: owner, now: fixedReferenceTime)
 
-        let h1 = try await kit.open(storage: s1, owner: owner)
-        let h2 = try await kit.open(storage: s2, owner: owner)
-        let h3 = try await kit.open(storage: s3, owner: owner)
+        let h1 = try await kit.open(storage: s1, owner: owner, now: fixedReferenceTime)
+        let h2 = try await kit.open(storage: s2, owner: owner, now: fixedReferenceTime)
+        let h3 = try await kit.open(storage: s3, owner: owner, now: fixedReferenceTime)
 
         try await kit.close(h2)
 
@@ -87,11 +87,11 @@ struct CoordinatorLifecycleTests {
         let kit = GeniusLocusKit()
         let owner = OwnerCredentials(ownerIdentifier: "owner-A")
         let storage = makeStorage()
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixedReferenceTime)
 
-        let h1 = try await kit.open(storage: storage, owner: owner)
+        let h1 = try await kit.open(storage: storage, owner: owner, now: fixedReferenceTime)
         let thrown = await #expect(throws: GeniusLocusKitError.self) {
-            try await kit.open(storage: storage, owner: owner)
+            try await kit.open(storage: storage, owner: owner, now: fixedReferenceTime)
         }
         if case .duplicateEstate(let uuid)? = thrown {
             #expect(uuid == h1.estateUUID)

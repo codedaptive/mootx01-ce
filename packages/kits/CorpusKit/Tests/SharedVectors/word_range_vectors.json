@@ -1,0 +1,317 @@
+{
+  "description": "Original-text word ranges and verbatim spans",
+  "unit": "utf8_byte_offsets",
+  "cases": [
+    {
+      "name": "ascii_punctuation",
+      "content": "Hello, World! 2024 \u2014 ok.",
+      "words": [
+        "hello",
+        "world",
+        "2024",
+        "ok"
+      ],
+      "ranges": [
+        [
+          0,
+          5
+        ],
+        [
+          7,
+          12
+        ],
+        [
+          14,
+          18
+        ],
+        [
+          23,
+          25
+        ]
+      ],
+      "spans": [
+        {
+          "start": 1,
+          "end": 3,
+          "text": "World! 2024"
+        }
+      ]
+    },
+    {
+      "name": "digit_runs",
+      "content": "abc123 def456  x9",
+      "words": [
+        "abc123",
+        "def456",
+        "x9"
+      ],
+      "ranges": [
+        [
+          0,
+          6
+        ],
+        [
+          7,
+          13
+        ],
+        [
+          15,
+          17
+        ]
+      ]
+    },
+    {
+      "name": "empty",
+      "content": "",
+      "words": [],
+      "ranges": []
+    },
+    {
+      "name": "separators_only",
+      "content": "!? \ud83d\udc4d --",
+      "words": [],
+      "ranges": []
+    },
+    {
+      "name": "dotted_capital_i_inside",
+      "content": "a\u0130b",
+      "words": [
+        "ai",
+        "b"
+      ],
+      "ranges": [
+        [
+          0,
+          3
+        ],
+        [
+          3,
+          4
+        ]
+      ]
+    },
+    {
+      "name": "dotted_capital_i_start",
+      "content": "\u0130stanbul",
+      "words": [
+        "i",
+        "stanbul"
+      ],
+      "ranges": [
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          9
+        ]
+      ]
+    },
+    {
+      "name": "sharp_s",
+      "content": "STRA\u1e9eE stra\u00dfe",
+      "words": [
+        "stra\u00dfe",
+        "stra\u00dfe"
+      ],
+      "ranges": [
+        [
+          0,
+          8
+        ],
+        [
+          9,
+          16
+        ]
+      ]
+    },
+    {
+      "name": "kelvin_ohm",
+      "content": "5\u212a \u2126",
+      "words": [
+        "5k",
+        "\u03c9"
+      ],
+      "ranges": [
+        [
+          0,
+          4
+        ],
+        [
+          5,
+          8
+        ]
+      ]
+    },
+    {
+      "name": "final_sigma",
+      "content": "\u039f\u0394\u03a5\u03a3\u03a3\u0395\u03a5\u03a3 and \u03c2 alone",
+      "words": [
+        "\u03bf\u03b4\u03c5\u03c3\u03c3\u03b5\u03c5\u03c3",
+        "and",
+        "\u03c3",
+        "alone"
+      ],
+      "ranges": [
+        [
+          0,
+          16
+        ],
+        [
+          17,
+          20
+        ],
+        [
+          21,
+          23
+        ],
+        [
+          24,
+          29
+        ]
+      ],
+      "spans": [
+        {
+          "start": 0,
+          "end": 1,
+          "text": "\u039f\u0394\u03a5\u03a3\u03a3\u0395\u03a5\u03a3"
+        }
+      ]
+    },
+    {
+      "name": "combining_mark_after",
+      "content": "cafe\u0301 ok",
+      "words": [
+        "cafe",
+        "ok"
+      ],
+      "ranges": [
+        [
+          0,
+          4
+        ],
+        [
+          7,
+          9
+        ]
+      ],
+      "spans": [
+        {
+          "start": 0,
+          "end": 1,
+          "text": "cafe"
+        }
+      ]
+    },
+    {
+      "name": "alphabetic_combining",
+      "content": "\u0939\u093f\u0928\u094d\u0926\u0940",
+      "words": [
+        "\u0939\u093f\u0928",
+        "\u0926\u0940"
+      ],
+      "ranges": [
+        [
+          0,
+          9
+        ],
+        [
+          12,
+          18
+        ]
+      ]
+    },
+    {
+      "name": "emoji_and_zwj",
+      "content": "one\ud83d\udc4dtwo\u200dthree",
+      "words": [
+        "one",
+        "two",
+        "three"
+      ],
+      "ranges": [
+        [
+          0,
+          3
+        ],
+        [
+          7,
+          10
+        ],
+        [
+          13,
+          18
+        ]
+      ]
+    },
+    {
+      "name": "arabic_indic_digit",
+      "content": "x\u0663y 12",
+      "words": [
+        "x",
+        "y",
+        "12"
+      ],
+      "ranges": [
+        [
+          0,
+          1
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          5,
+          7
+        ]
+      ]
+    },
+    {
+      "name": "mixed_scripts_long",
+      "content": "\u0130 cafe\u0301, 5\u212a and \u0939\u093f\u0928\u094d\u0926\u0940!",
+      "words": [
+        "i",
+        "cafe",
+        "5k",
+        "and",
+        "\u0939\u093f\u0928",
+        "\u0926\u0940"
+      ],
+      "ranges": [
+        [
+          0,
+          2
+        ],
+        [
+          3,
+          7
+        ],
+        [
+          11,
+          15
+        ],
+        [
+          16,
+          19
+        ],
+        [
+          20,
+          29
+        ],
+        [
+          32,
+          38
+        ]
+      ],
+      "spans": [
+        {
+          "start": 1,
+          "end": 5,
+          "text": "cafe\u0301, 5\u212a and \u0939\u093f\u0928"
+        }
+      ]
+    }
+  ]
+}

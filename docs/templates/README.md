@@ -4,11 +4,11 @@ Two templates that define the canonical shape of per-package
 documentation in `docs/reference/`. Every Kit and Lib in
 `packages/` is documented by a pair of files:
 
-- **`<PACKAGE>_SPEC.md`** — the behavioral contract.
+- **`<PACKAGE>_SPEC.md`**: the behavioral contract.
   Invariants, conformance requirements, error categories, the
   *what* and *why*. Language-agnostic. Stable across Swift and
   Rust ports.
-- **`<PACKAGE>_INTERFACE.md`** — the API surface. Type
+- **`<PACKAGE>_INTERFACE.md`**: the API surface. Type
   signatures, method shapes, error enums, the *how to call it*.
   Per-language code blocks. Tracks the implementation.
 
@@ -19,9 +19,9 @@ SPEC without re-deriving the contract.
 
 ## Templates
 
-- [`KIT_SPEC_TEMPLATE.md`](KIT_SPEC_TEMPLATE.md) — copy this
+- [`KIT_SPEC_TEMPLATE.md`](KIT_SPEC_TEMPLATE.md): copy this
   when starting a new SPEC document.
-- [`KIT_INTERFACE_TEMPLATE.md`](KIT_INTERFACE_TEMPLATE.md) — copy
+- [`KIT_INTERFACE_TEMPLATE.md`](KIT_INTERFACE_TEMPLATE.md): copy
   this when starting a new INTERFACE document.
 
 ## Authoring rules
@@ -33,7 +33,7 @@ interchangeable for callers.
 
 **INTERFACE owns:** the syntax. Type signatures and method shapes
 per language. Error enum cases. Test entry points. If the SPEC is
-the law, INTERFACE is the courthouse — same content, formal
+the law, INTERFACE is the courthouse: same content, formal
 shape.
 
 **No duplication.** Behavioral content lives in SPEC and is
@@ -43,7 +43,7 @@ reproduce its signature. If the two disagree, SPEC wins and
 INTERFACE is fixed in the same edit.
 
 **Version coupling.** Filenames carry no version (VERSIONING.md
-§3) — the version lives in front matter as `MAJOR.MINOR.PATCH`.
+§3): the version lives in front matter as `MAJOR.MINOR.PATCH`.
 The SPEC's front-matter `version` drives the INTERFACE's: when the
 SPEC bumps, the INTERFACE bumps in lockstep even if the API
 surface is unchanged, so the pair always reads as a unit. A
@@ -52,7 +52,7 @@ place; it never spawns a new file.
 
 ## Naming conventions
 
-Filenames are bare — no version suffix (VERSIONING.md §3). The
+Filenames are bare: no version suffix (VERSIONING.md §3). The
 version lives in front matter only.
 
 | Pattern | Use |

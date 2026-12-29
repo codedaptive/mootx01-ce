@@ -1,6 +1,6 @@
 // RandomIndexingBasisSerializationTests.swift
 //
-// Mission 6a-i: round-trip + cross-port conformance for RI basis
+// Round-trip and cross-port conformance for RI basis
 // serialization.
 //
 // ## What is tested
@@ -10,15 +10,14 @@
 //   2. Versioned framing: the blob starts with the "RIB1" magic and the
 //      format-version byte; a truncated blob and an unknown-version blob
 //      both throw CorpusKitError.decodingFailure (no crash).
-//   3. Canonical fixture emission: when RI_BASIS_EMIT is set, the Swift
-//      leg (canonical source) writes the shared fixture
-//      Tests/SharedVectors/ri_basis_blob.json — the canonical blob bytes
-//      (base64) plus the embedding bit patterns the Rust leg must reproduce.
+//   3. The committed ri_basis_blob.json fixture deserializes to its pinned
+//      float vectors and Engram blocks.
 
 import Testing
 import Foundation
 import CorpusKit
 import CorpusKitProviders
+import CorpusKitTestSupport
 import EngramLib
 import SynapseKit
 
@@ -40,7 +39,7 @@ private let riBasisProbeTexts: [String] = ["car engine", "vehicle road", "dog an
 
 /// Build and train an RI provider on the canonical corpus.
 private func buildTrainedRIProvider() -> RandomIndexingProvider {
-    // The shared fixture pins the historical 1.0 provider envelope; the Rust
+    // The shared fixture pins the 1.0 provider envelope; the Rust
     // leg constructs the same identity explicitly (with_parameters "1.0.0").
     let provider = RandomIndexingProvider(modelVersion: "1.0.0")
     for doc in riBasisCorpus {
@@ -74,13 +73,22 @@ struct RIBasisFixture: Codable {
 @Suite("RandomIndexingBasisSerialization")
 struct RandomIndexingBasisSerializationTests {
 
+    /// SPEC I-7; twin: ri_basis_serialization_tests.rs rust_serialize_matches_swift_blob_byte_for_byte.
+    @Test func serializedBasisMatchesSharedFixture() throws {
+        let fixture = try JSONDecoder().decode(RIBasisFixture.self,
+            from: Data(contentsOf: sharedVectorsURL(for: "ri_basis_blob.json")))
+        let expected = try #require(Data(base64Encoded: fixture.blobBase64))
+        #expect(buildTrainedRIProvider().serializeBasis() == expected)
+    }
+
     // MARK: §1 — Round-trip law
 
     @Test("train → serialize → deserialize → embed is bit-identical to train → embed")
     func roundTripEmbeddingIdentity() async throws {
-        let original = buildTrainedRIProvider()
-        let blob = original.serializeBasis()
-        let restored = try RandomIndexingProvider(deserializing: blob)
+        let (original, restored) = try await runCPUBoundTestWork {
+            let original = buildTrainedRIProvider()
+            return (original, try RandomIndexingProvider(deserializing: original.serializeBasis()))
+        }
 
         for text in riBasisProbeTexts {
             let e0 = try await original.embed(text)
@@ -141,45 +149,13 @@ struct RandomIndexingBasisSerializationTests {
 
     // MARK: §3 — Canonical fixture (cross-port contract)
 
-    /// Emit the shared RI basis fixture when RI_BASIS_EMIT is set. Swift is
-    /// the canonical source; the Rust leg consumes the committed JSON.
-    @Test("emit canonical RI basis fixture when RI_BASIS_EMIT is set")
-    func emitCanonicalFixture() async throws {
-        guard let path = ProcessInfo.processInfo.environment["RI_BASIS_EMIT"],
-              !path.isEmpty else { return }
-
-        let provider = buildTrainedRIProvider()
-        let blob = provider.serializeBasis()
-
-        var embeddings: [BasisEmbeddingEntry] = []
-        for text in riBasisProbeTexts {
-            let engram = try await provider.embed(text)
-            let floatVec = try await provider.embedFloat(text)
-            embeddings.append(BasisEmbeddingEntry(
-                text: text,
-                block0: engram.block0, block1: engram.block1,
-                block2: engram.block2, block3: engram.block3,
-                floatBits: floatVec.map { $0.bitPattern }))
-        }
-
-        let fixture = RIBasisFixture(
-            blobBase64: blob.base64EncodedString(),
-            corpus: riBasisCorpus,
-            embeddings: embeddings)
-
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        try encoder.encode(fixture).write(to: URL(fileURLWithPath: path))
-    }
-
     /// Verify the committed fixture's blob deserializes and reproduces its
     /// own pinned embeddings on the Swift side (guards against fixture drift).
     @Test("committed RI fixture blob reproduces its pinned embeddings")
     func committedFixtureIsSelfConsistent() async throws {
         let url = sharedVectorsURL(for: "ri_basis_blob.json")
         guard let data = try? Data(contentsOf: url) else {
-            // Fixture is emitted/committed by this same suite; skip if absent
-            // (first-run bootstrap before the emit step has produced it).
+            // This check runs only when the shared fixture is available.
             return
         }
         let fixture = try JSONDecoder().decode(RIBasisFixture.self, from: data)

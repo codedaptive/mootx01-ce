@@ -9,7 +9,13 @@
 "review.outcome.conflict" = "This change clashed with the current state of your records, so it was not applied. Refresh the session and try again.";
 "review.outcome.refused" = "This change was declined and nothing was modified.";
 "review.outcome.failed" = "The change could not be applied. You can try again.";
+"review.outcome.partially.applied" = "Resolved in part: some records were kept because they cannot be erased, for example because they were once accepted.";
+"review.outcome.partially.applied.skipped" = "Resolved in part: some records were left unchanged.";
 "review.outcome.detail %@" = "Details: %@";
+/* Plural keys: Localizable.stringsdict's `count` rule expands %#@count@ into the one/other forms. */
+"review.outcome.partially.skipped %lld" = "%#@count@";
+"review.skipped.count %lld" = "%#@count@";
+"review.skipped.count.a11y %lld" = "%#@count@";
 "review.duplicates.count %lld" = "%lld records are flagged as possible duplicates.";
 "review.duplicates.record.ids %@" = "Record IDs: %@";
 "review.duplicates.record.ids.a11y %lld" = "Record identifiers for %lld records. Use text selection to copy them.";
@@ -151,6 +157,7 @@
 "transfer.outcome.export.execute.denied %@" = "Export denied: %@";
 "transfer.outcome.export.execute.denied.a11y %@" = "Export execution denied: %@";
 "transfer.outcome.export.execute.failed %@" = "Export failed: %@";
+"transfer.outcome.export.refused %@" = "Export refused: %@";
 "transfer.format.recognized %@" = "Recognized format: %@";
 "transfer.format.recognized.accessibility %@" = "Recognized transfer format %@";
 "transfer.format.unrecognized %@" = "Unrecognized format: %@";
@@ -172,6 +179,7 @@
 "transfer.job.state.waiting" = "Waiting";
 "transfer.job.state.failed" = "Failed";
 "transfer.job.state.failed.partial" = "Some work was committed before failure.";
+"transfer.job.state.refused" = "Refused";
 "transfer.job.progress %lld %lld" = "%lld of %lld records processed";
 "transfer.job.progress.accessibility %lld %lld" = "%lld of %lld records processed";
 "transfer.cancel.stage.before.commit" = "Cancelled Before Commit";
@@ -198,3 +206,35 @@
 "recall.unstructured" = "The estate's reply could not be presented as individual records, so its exact reply is shown below.";
 "recall.failed" = "Recall could not be completed. The estate's exact reply is shown below.";
 "recall.reply.title" = "Estate reply";
+
+/* The authenticated resident daemon's hosted estates, in reported order. */
+"hosted.estates.section" = "Estates this daemon serves";
+"hosted.estates.notloaded" = "The estates this daemon serves have not been loaded.";
+"hosted.estates.unavailable" = "The estates this daemon serves are unavailable right now.";
+"hosted.estates.empty" = "No estates are mounted on this daemon.";
+"hosted.estates.default" = "Default estate";
+"hosted.estates.mount.mounted" = "Estate is open";
+"hosted.estates.mount.quiesced" = "Requests are paused";
+"hosted.estates.mount.draining" = "Finishing active requests";
+"hosted.estates.mount.closed" = "Estate is closed";
+"hosted.estates.mount.unmounted" = "Estate is not mounted";
+"hosted.estates.mount.unknown" = "Mount status unavailable";
+"hosted.estates.duty.notstarted" = "Background work has not started";
+"hosted.estates.duty.starting" = "Background work is starting";
+"hosted.estates.duty.running" = "Background work is active";
+"hosted.estates.duty.stopped" = "Background work is stopped";
+"hosted.estates.duty.unhosted" = "Background work is not hosted";
+"hosted.estates.duty.unknown" = "Background work status unavailable";
+"hosted.estates.row" = "%1$@, %2$@, %3$@";
+"hosted.estates.row.default" = "%1$@, %2$@, %3$@, %4$@";
+
+/* The Engine pane's moot-mgr setup section. */
+"manager.setup.section" = "moot-mgr setup";
+"manager.setup.explanation" = "Open a one-time setup window to set or reset moot-mgr's password. Type the code shown here into moot-mgr when it first connects.";
+"manager.setup.action" = "Open Setup Window";
+"manager.setup.opening" = "Opening a setup window…";
+"manager.setup.code.label" = "Setup code";
+"manager.setup.code.instructions" = "Type this code into moot-mgr. It works once and expires soon.";
+"manager.setup.refused" = "The daemon declined to open a setup window.";
+"manager.setup.unavailable" = "The daemon could not be reached, so no setup code was received. Make sure the daemon is running, then try again.";
+"manager.setup.dismiss" = "Done";

@@ -1,6 +1,6 @@
 # SynapseKit
 
-**Status:** Mission 6 refactor complete (2026-05-19): on PersistenceKit + SubstrateLib, three production blockers fixed.
+**Status:** Mission 6 refactor complete (2026-05-19): on PersistenceKit + SubstrateML, three production blockers fixed.
 **Standalone:** Yes; use independently, no other kits required.
 
 A Swift library for on-device embedding generation and vector search on Apple Silicon. SynapseKit gives any application a privacy-first semantic search layer; generate embeddings locally via CoreML, store them model-tagged, and query by nearest-neighbour; with zero cloud dependency.
@@ -20,7 +20,7 @@ Refactored per `docs/engineering/SYSTEM_ENGINEERING_REFERENCE.md#21-dependency-d
 
 1. Storage now consumes PersistenceKit's `Storage` protocol. The direct SQLite I/O in `VectorStore` is gone. Callers pass `any Storage` (SQLite, PostgreSQL, or InMemory) and `VectorStore.schemaDeclaration` to `storage.open(schema:)` before constructing the store.
 
-2. The sign-bit float-to-engram projection in `MiniLMProvider` is replaced by `SubstrateLib.FloatSimHash`. Cosine similarity is preserved approximately (Hamming distance proportional to angular distance per cookbook section 3.6). Each provider picks a stable seed so its fingerprints are model-tagged independent of vector content.
+2. The sign-bit float-to-engram projection in `MiniLMProvider` is replaced by `SubstrateML.FloatSimHash` (Rust: `substrate_ml::float_simhash`). Cosine similarity is preserved approximately (Hamming distance proportional to angular distance per cookbook section 3.6). Each provider picks a stable seed so its fingerprints are model-tagged independent of vector content.
 
 3. The Rust crate's inline `uuid_lite` shim is replaced by the real `uuid` crate (v1, features = ["v4"]).
 
@@ -63,7 +63,7 @@ SynapseKit builds in **parallel with LocusKit** (Phase 1). It has no dependency 
 ## Key specs
 
 - `docs/specs/GENIUSLOCUS_ARCHITECTURE_SPEC_v0.35.md`; I-4 (model tagging), I-12 (substrate composition), § 15.1
-- `docs/specs/GENIUSLOCUS_IMPLEMENTATION_PLAN_v0.35.md`; § 2, SynapseKit done-definition
+- `docs/reference/SYNAPSEKIT_SPEC.md` and `docs/reference/SYNAPSEKIT_INTERFACE.md`; the invariants and the public surface SynapseKit is done against
 - `docs/validation/substrate_math_performance/`; `glref-swift-HammingNN.swift`, `glref-swift-SimHash.swift`, `glref-swift-HyperplaneFamily.swift`
 
 ## Scope

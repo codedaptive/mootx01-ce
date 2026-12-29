@@ -1,7 +1,7 @@
 // RecipeRunErrorTests.swift
 //
 // TDD conformance tests for the Swift `RecipeRunError` / `SubstrateError`
-// mirror types (force-mirror parity ruling, code-parity Phase-0, 2026-06-05).
+// mirror types.
 //
 // Assertions:
 //   1. `SubstrateError` carries operation + detail, description matches Rust
@@ -13,6 +13,7 @@
 //   5. Conversion helpers (`init(_:)` and `asRunError`) produce correct arms.
 //   6. Case names match the Rust variants (structural parity assertion via
 //      pattern-matching exhaustiveness — the compiler enforces it).
+// Over 150 lines: one suite's tests; the small-files rule starts a new test file past 300 lines.
 
 import Testing
 import Foundation
@@ -178,6 +179,7 @@ struct RecipeRunErrorTests {
                 case .tooManyPlans: return "recipe.tooManyPlans"
                 case .tooManyOriginEntries: return "recipe.tooManyOriginEntries"
                 case .invalidCap: return "recipe.invalidCap"
+                case .invalidConfiguration: return "recipe.invalidConfiguration"
                 }
             case .substrate:
                 return "substrate"

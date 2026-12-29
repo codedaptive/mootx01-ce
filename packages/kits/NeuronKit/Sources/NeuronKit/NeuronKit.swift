@@ -5,7 +5,7 @@
 // this file enumerates what NeuronKit ships and points readers at
 // the specifications.
 //
-// First reasoning surface: the lattice-anchor inference path.
+// Reasoning surface: the lattice-anchor inference path.
 // NeuronKit imports EideticLib, calls its deterministic
 // lookup(_:) function, and wraps the result in a substrate-shaped
 // LatticeAnchorInference record that carries the provenance bit
@@ -27,9 +27,9 @@ public enum NeuronKit {
 
     /// The linguistic pipeline build configuration. Either
     /// `deterministicReference` (the always-available default,
-    /// federation-compatible) or `appleNLAccel` (Swift-only Apple
+    /// federation-compatible) or `appleNLAccel` (Apple
     /// NaturalLanguage path, federation-disabled). Determined at
-    /// compile time per MISSION_AE_02_APPLE_NL_ACCEL.md.
+    /// compile time.
     public static var linguisticPipelineMode: LinguisticPipelineMode {
         #if APPLE_NLP_ACCEL
         return .appleNLAccel
@@ -46,7 +46,16 @@ public enum NeuronKit {
     public static func inferLatticeAnchor(
         _ content: String
     ) -> LatticeAnchorInference {
-        let anchor = EideticLib.lookup(content)
+        inferLatticeAnchor(content, anchorLookup: { EideticLib.lookup($0) })
+    }
+
+    /// Packages an injected lookup result with the same provenance mapping
+    /// as the public entry point, without requiring the FDC artifacts.
+    static func inferLatticeAnchor(
+        _ content: String,
+        anchorLookup: @Sendable (String) -> Anchor
+    ) -> LatticeAnchorInference {
+        let anchor = anchorLookup(content)
         let status: EnrichmentStatus = {
             if anchor.code.isEmpty {
                 return .none
@@ -66,60 +75,14 @@ public enum NeuronKit {
     }
 }
 
-// MARK: - Autonomic surface: SolverBandit (§ 3.4)
+// MARK: - Autonomic surface: SolverBandit
 
 // SolverBandit is a value type defined in SolverBandit.swift. It is
 // exported as part of the NeuronKit public surface and referenced by
 // DreamingDaemon. No facade method is required — callers construct it
 // directly via SolverBandit() or restore it from Codable persistence.
 
-// MARK: - Autonomic surface: dreaming daemon (§ 3.1)
-
-public extension NeuronKit {
-
-    /// Construct a dreaming daemon over the supplied substrate seams
-    /// (NEURONKIT_SPEC § 3.1). This is the facade entry point: the
-    /// daemon's own `registerDreamingPolicy(...)` and
-    /// `triggerDreamingCycle(now:)` methods are the spec's registration
-    /// and on-demand-trigger API.
-    ///
-    /// The daemon talks to the substrate only through these seams (B-1):
-    /// `reader` for the reads it mines, `sink` for its three writes
-    /// (proposal, cycle diary, and enrichment-status update), `policyStore` for the manifest-resident
-    /// policy, `rewardSource` for the reward signal, and `bandit` for the
-    /// Thompson-Sampling Beta trigger-mode selector (NEURONKIT_SPEC § 3.4).
-    ///
-    /// - Parameters:
-    ///   - reader: substrate read seam.
-    ///   - sink: proposal + diary write seam.
-    ///   - policyStore: manifest-resident policy + bandit persistence seam.
-    ///   - rewardSource: reward-signal seam. Defaults to the v1
-    ///     single-source `RecallTraceRewardSource` (`RecallTraceItem.used`).
-    ///   - triggerMode: initial trigger mode before the bandit learns.
-    ///     Defaults to `.timer`.
-    ///   - bandit: Thompson-Sampling Beta bandit that selects the trigger
-    ///     mode each cycle. Defaults to a fresh uniform-prior bandit.
-    /// - Returns: a configured `DreamingDaemon`.
-    static func dreamingDaemon(
-        reader: DreamingSubstrateReader,
-        sink: DreamingProposalSink,
-        policyStore: DreamingPolicyStore,
-        rewardSource: RewardSource = RecallTraceRewardSource(),
-        triggerMode: DreamingTriggerMode = .default,
-        bandit: SolverBandit = SolverBandit()
-    ) -> DreamingDaemon {
-        DreamingDaemon(
-            reader: reader,
-            sink: sink,
-            rewardSource: rewardSource,
-            policyStore: policyStore,
-            triggerMode: triggerMode,
-            bandit: bandit
-        )
-    }
-}
-
-// MARK: - Reasoning surface: branch ops + migration benchmark (§ 4.3, § 4.7)
+// MARK: - Reasoning surface: branch ops + migration benchmark (I-15, B-7)
 
 // The COW branch operations and the migration recall-fidelity benchmark
 // roll up into the public `NeuronKit` enum through dedicated extension
@@ -128,27 +91,13 @@ public extension NeuronKit {
 //
 // - `BranchOps.swift` — `deriveBranch` / `promoteBranch` / `mergeDrawers`,
 //   thin forwards over the GeniusLocusKit actor's COW branch verbs
-//   (§ 4.3). NeuronKit stores no branch state (B-1); GLK is the
+//   (I-15). NeuronKit stores no branch state (B-1); GLK is the
 //   mechanical layer.
 // - `BenchmarkAlgorithm.swift` — `benchmark(branch:against:queries:now:)`
-//   and `BenchmarkReport`, the recall-fidelity scoring (§ 4.7) whose
+//   and `BenchmarkReport`, the recall-fidelity scoring (B-7) whose
 //   `notFoundInBranch` is the zero-tolerance migration-loss signal
 //   (C-13). The benchmark is read-only — it drives only
-//   `BranchHandle.recall(_:)` and issues no estate write verb.
+//   `BranchHandle.recall(_:now:)` and issues no estate write verb.
 //   `ExternalCorpus` / `ExternalEntry` (the exchange-format reference
 //   set the benchmark scores against) is defined in GeniusLocusKit and
 //   imported here via the established GLK dependency.
-
-/// The compile-time mode of the linguistic pipeline. Recorded in
-/// the estate manifest so callers can audit and federate
-/// accordingly.
-public enum LinguisticPipelineMode: String, Sendable, Codable {
-    /// Deterministic in-tree pipeline. Cross-language conformance
-    /// guaranteed against the Rust version. Federation-compatible.
-    case deterministicReference = "deterministic-reference"
-
-    /// Apple NaturalLanguage acceleration path. Swift-only.
-    /// Federation-disabled. Faster on Apple hardware for some
-    /// operations.
-    case appleNLAccel = "apple-nl-accel"
-}

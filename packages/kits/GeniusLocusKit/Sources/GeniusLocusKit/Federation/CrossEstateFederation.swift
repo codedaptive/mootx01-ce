@@ -1,12 +1,11 @@
+// Over 150 lines: federatedRecall(_:from:requestedBy:now:) is one function; splitting its body would be a logic change.
 import CryptoKit
 import Foundation
-import MootProductIdentity
-import OSLog
 import LocusKit
 
 /// Grant-gated cross-estate federated read on `GeniusLocusKit`.
 ///
-/// This is the grant-gated sibling of `CrossEstateRead.fanOutRecall`.
+/// This is the grant-gated sibling of `GeniusLocusKit.fanOutRecall`.
 /// Where the lattice fan-out routes a read to every locally-open estate
 /// whose zoom window overlaps a region and performs **no** grant check,
 /// `federatedRecall` reads from exactly one source estate and refuses
@@ -21,9 +20,9 @@ import LocusKit
 /// source and the requester are estates already `open` in the same kit
 /// instance (both live in `registry`). This file opens no network
 /// connection, no socket, performs no handshake, and does not "join" a
-/// remote substrate. Crossing the device/process boundary is
-/// `MCP-MULTI-01`'s job in ARIA_MCP, a separate access surface that
-/// calls into this gate. Any API shaped like `federateWith(remoteHandle:)`
+/// remote substrate. Crossing the device/process boundary belongs to
+/// ARIA_MCP, a separate access surface that calls into this gate. Any API
+/// shaped like `federateWith(remoteHandle:)`
 /// would be an I-13 violation and is deliberately absent here.
 ///
 /// ## What is enforced
@@ -54,24 +53,11 @@ import LocusKit
 /// on modes that cannot be verified or are not yet implemented.
 ///
 /// Enforced: **inferenceRemainingBudget debit** — each federated recall
-/// debits the authorizing grant's budget by `FederatedRecallGate.budgetDebitPerRead`
+/// debits the authorizing grant's budget by `GeniusLocusKit.budgetDebitPerRead`
 /// (0.01 per read, ~100 reads on a full 1.0 allotment). A budget of 0.0
 /// refuses the read. The debit is persisted atomically with the read so
 /// concurrent reads cannot double-spend below zero.
 public extension GeniusLocusKit {
-
-    /// Per-read budget debit quantum.
-    ///
-    /// Spec §6 states "the federation layer debits [the budget] as inference
-    /// is spent" but does not specify the debit amount. The fail-closed rule
-    /// (as required when the spec is silent) is 0.01 per read, giving ~100
-    /// reads on a full 1.0 budget. Grants whose budget is already 0.0 or
-    /// below refuse all further reads.
-    static let budgetDebitPerRead: Double = 0.01
-
-    private static var federationLog: Logger {
-        Logger(subsystem: MootProductIdentity.Logging.subsystem, category: "GeniusLocusKit")
-    }
 
     /// Read content from `source` on behalf of `requester`, gated by the
     /// source estate's grant store.
@@ -112,11 +98,11 @@ public extension GeniusLocusKit {
     ///      aged out of all access and throws `.custodyRefused`. Otherwise the
     ///      read proceeds and step 8 gates content with the attenuated level.
     ///    - Any unrecognized custody mode: fail-closed, throw `.custodyRefused`.
-    /// 4.5. Grant signature verification (D9 hardening): verify the grant's
+    /// 4.5. Grant signature verification (D9): verify the grant's
     ///    Ed25519 signature against the GRANTER's registered identity public
     ///    key. Trust derives from the estate registry, not from any field in
     ///    the grant blob (same registered-key trust anchor as ConvergenceKit
-    ///    `FederationSyncEngine.pull()`, F-3). Migration posture: an empty
+    ///    `FederationSyncEngine.pull()`). Migration posture: an empty
     ///    signature is allowed with a logged warning (local I-13 path, legacy
     ///    pre-signing grants carry no cross-estate exposure). A non-empty
     ///    signature that fails verification throws `.invalidGrantSignature`.
@@ -144,9 +130,8 @@ public extension GeniusLocusKit {
     ///   - source: the estate whose content is being read (the grantor).
     ///   - requester: the estate requesting the read (must be the
     ///     grantee named on an active source grant).
-    ///   - now: evaluation instant for grant expiry and vault checks,
-    ///     supplied so the gate is deterministic and testable. Defaults
-    ///     to the call-site time.
+    ///   - now: evaluation instant for grant expiry, vault checks and the
+    ///     source estate's recall, supplied so the gate is deterministic and testable.
     /// - Returns: the source estate's drawers and the authorizing grant.
     /// - Throws: `.estateNotOpen` for a stale handle;
     ///   `.crossEstateReadRefused` when the grant gate refuses.
@@ -154,7 +139,7 @@ public extension GeniusLocusKit {
         _ frame: RecallFrame,
         from source: EstateHandle,
         requestedBy requester: EstateHandle,
-        now: Date = Date()
+        now: Date
     ) async throws -> FederatedRecallResult {
         // 1. Resolve both handles. Resolving the requester too (not just
         // the source) keeps the gate fail-closed: a read on behalf of a
@@ -205,23 +190,20 @@ public extension GeniusLocusKit {
             )
         }
 
-        // Verify the grant signature before any cross-estate recall.
-        //
         // Verify the grant's Ed25519 signature against the GRANTER's registered
         // identity public key. Trust derives from the estate registry (the key
-        // held in-memory by sourceEstate since Estate.open) — NOT from any field
-        // in the grant blob — the same registered-key trust anchor as the F-3
-        // pull() hardening in ConvergenceKit FederationSyncEngine.
+        // held in-memory by sourceEstate since Estate.open), NOT from any field
+        // in the grant blob; this is the same trust anchor ConvergenceKit
+        // FederationSyncEngine.pull() uses.
         //
         // Migration posture (D9): federatedRecall is strictly local in-process
-        // (I-13 invariant — both estates open in the same kit instance, no
-        // network crossing). Grants issued before the Ed25519 signing scheme was
-        // introduced carry an empty signature. An empty signature is allowed with
-        // a logged warning because local grants carry no cross-estate exposure.
-        // A non-empty signature that fails verification against the granter's
-        // registered key is always rejected.
+        // (I-13 invariant: both estates open in the same kit instance, no
+        // network crossing). Legacy grants that predate Ed25519 signing carry an
+        // empty signature; that is allowed with a logged warning because local
+        // grants carry no cross-estate exposure. A non-empty signature that fails
+        // verification against the granter's registered key is always rejected.
         if authorizingGrant.signature.isEmpty {
-            Self.federationLog.warning("""
+            GLKLog.kit.warning("""
                 federation-auth: grant \(authorizingGrant.id) carries no signature \
                 — legacy pre-signing grant; allowed on local I-13 path \
                 (no cross-estate exposure)
@@ -249,7 +231,7 @@ public extension GeniusLocusKit {
             guard let publicKey = try? Curve25519.Signing.PublicKey(
                 rawRepresentation: granterPublicKey
             ), publicKey.isValidSignature(authorizingGrant.signature, for: payload) else {
-                Self.federationLog.error("""
+                GLKLog.kit.error("""
                     federation-auth: grant \(authorizingGrant.id) signature \
                     verification failed against granter \(source.estateUUID) \
                     registered identity key — rejected
@@ -316,9 +298,7 @@ public extension GeniusLocusKit {
             // Offline mode: no vault check. Expiry in step 4 covers the window.
             break
         case .decayDerived:
-            // Decay window expressed via the grant's lifetime field.
-            // Step 4 already refused if expired. If we reach here the
-            // window has not elapsed; accept.
+            // Covered by the step 4 expiry check; see the mode 3 note above.
             break
         case .timeAging(let policy):
             // Mode 4: the grant's effective content level attenuates as a
@@ -339,6 +319,8 @@ public extension GeniusLocusKit {
             }
         }
 
+        // 6. Inference budget gate and debit (debit-before-check).
+        //
         // 6. Inference budget gate and debit — debit-before-check (CAND-008 posture).
         //
         // IMPORTANT: The old check-then-debit pattern (store.get → guard → debitBudget)
@@ -355,9 +337,12 @@ public extension GeniusLocusKit {
         // returns 0; we refuse and no content is returned. If preBudget was > 0 and we
         // now hold the debit, content is returned.
         //
-        // Debit quantum (spec §6 is silent; fail-closed chosen rule):
-        //   GeniusLocusKit.budgetDebitPerRead = 0.01 per read.
-        //   A fresh grant (budget = 1.0) supports ~100 reads before exhaustion.
+        // Debit runs BEFORE the guard to prevent a concurrent-caller reentrancy
+        // gap: an actor yields at each `await`, so two concurrent calls can both
+        // pass a guard-before-debit check while the first is suspended, admitting
+        // two reads against a budget with one remaining. Debit-first means the
+        // pre-debit balance returned by `debitBudget` is the gate value; a
+        // concurrent second call sees the already-debited balance and is refused.
         let preBudget = try await store.debitBudget(
             id: authorizingGrant.id,
             amount: GeniusLocusKit.budgetDebitPerRead
@@ -371,12 +356,11 @@ public extension GeniusLocusKit {
         }
 
         // 7. Valid grant in hand: read the source estate. Drain the
-        // RecallStream fully, the same way CrossEstateRead.fanOutRecall
-        // does, so the caller receives the complete result set. The read
-        // runs against the source estate alone, so only the source's rows
-        // are returned — the requester's own content is never included.
+        // RecallStream fully so the caller receives the complete result set.
+        // The read runs against the source estate alone, so only the source's
+        // rows are returned; the requester's own content is never included.
         var drawers: [Drawer] = []
-        let stream = await sourceEstate.recall(frame)
+        let stream = await sourceEstate.recall(frame, now: now)
         for await page in stream {
             drawers.append(contentsOf: page.rows)
         }
@@ -414,9 +398,8 @@ public extension GeniusLocusKit {
         // a non-empty prefix against an empty string, correctly excluding
         // anchor-less drawers from any lattice subtree grant.
         //
-        // Wing/room scope: Drawer no longer carries wing/room stored
-        // properties (node-tree migration). Resolve parentNodeId → (wing,
-        // room) display names from the node tree for scope matching.
+        // Wing/room scope: Drawer carries no wing/room properties; resolve
+        // parentNodeId → (wing, room) display names from the node tree for scope matching.
         switch authorizingGrant.scope {
         case .wholeEstate:
             break
@@ -472,9 +455,9 @@ public extension GeniusLocusKit {
             authorizedCandidates = authorizedCandidates.filter { $0.id == uuid.uuidString }
         }
         let withheldBySensitivity = await sensitivityWithheldCount(
-            for: frame, handle: source, candidates: authorizedCandidates)
+            for: frame, handle: source, candidates: authorizedCandidates, now: now)
 
-        Self.federationLog.debug(
+        GLKLog.kit.debug(
             "federatedRecall source=\(source.estateUUID, privacy: .public) requester=\(requester.estateUUID, privacy: .public) grant=\(authorizingGrant.id, privacy: .public) rows=\(drawers.count, privacy: .public)"
         )
         return FederatedRecallResult(

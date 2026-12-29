@@ -1,6 +1,6 @@
 // NovelTokenTaggerChoice.swift
 //
-// LatticeLib-scoped novel-token tagger selection enum. Mirrors the
+// LatticeLib-scoped novel-token tagger selection enum. Duplicates the
 // identically-named type in PersistenceKit (which carries it on
 // `EstateConfiguration`). Because PersistenceKit is upstream of LatticeLib
 // in the dependency topology, the two packages define this enum independently
@@ -23,7 +23,7 @@ import Foundation
 public enum NovelTokenTaggerChoice: Sendable, Hashable {
     /// Deterministic HMM/Viterbi tagger — the default and cross-port baseline.
     ///
-    /// Byte-identical to the Rust port. Safe for all platforms and federatable
+    /// Deterministic across platforms. Safe for all platforms and federatable
     /// with non-Apple estates. This is the correct choice unless Apple-only
     /// higher accuracy on novel tokens is explicitly required and federation
     /// with non-Apple estates is known to be unnecessary.
@@ -38,6 +38,6 @@ public enum NovelTokenTaggerChoice: Sendable, Hashable {
     /// at the tagger-dispatch level (`tagNovelToken(_:tagger:)` treats it as
     /// HMM because NaturalLanguage is absent); callers are responsible for not
     /// constructing this value on non-Apple platforms (PersistenceKit enforces
-    /// this at estate-configuration validation on Rust).
+    /// this at estate-configuration validation on non-Apple platforms).
     case nlTagger
 }

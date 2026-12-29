@@ -1,13 +1,11 @@
 // brain/event_lag_pairs.rs — lag-bucketed event-pair conversion.
 //
-// Rust mirror of EventLagPairs.swift (dormant-surfaces mission, Part 5).
-//
 // `event_lag_pairs` converts a HLC-ascending slice of UnifiedAuditEntry
 // values into the input shape TemporalCausalityFold consumes. Only entries
 // whose `hlc.physical_time` falls within `[lower_ms, upper_ms]` are
 // included; entries outside the window are dropped.
 //
-// Conversion rules mirror EventLagPairs.swift exactly:
+// Coordinate encoding by value variant:
 //   Bitmap(v)      → "bitmap:{v}"
 //   StringValue(s) → "string:{s}"
 //   Integer(v)     → "integer:{v}"
@@ -39,7 +37,6 @@ pub fn event_lag_pairs(
         .iter()
         .filter(|e| e.hlc.physical_time >= lower_ms && e.hlc.physical_time <= upper_ms)
         .map(|entry| {
-            // Only Capture and Expunge contribute field coordinates.
             // Other verbs advance the fold watermark but produce no pairs.
             if entry.verb != UnifiedAuditVerb::Capture
                 && entry.verb != UnifiedAuditVerb::Expunge

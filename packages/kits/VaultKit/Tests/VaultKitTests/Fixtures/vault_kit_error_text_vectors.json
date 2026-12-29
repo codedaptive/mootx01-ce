@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "description": "Each row's text is the error's full text, the same in both ports (Swift description, Rust Display).",
+  "rows": [
+    {"case":"unsupportedFormatVersion","ports":["swift","rust"],"args":{"version":2},"text":"VaultKit corpus document: unsupported formatVersion 2"},
+    {"case":"adapterError","ports":["swift","rust"],"args":{"message":"vault store missing"},"text":"VaultKit adapter error: vault store missing"},
+    {"case":"seedFileInvalid","ports":["swift","rust"],"args":{"message":"record 3 has no event_time"},"text":"VaultKit seed file invalid: record 3 has no event_time"},
+    {"case":"exportTargetExists","ports":["swift","rust"],"args":{"path":"/vault/out/export.json"},"text":"VaultKit export target already exists: /vault/out/export.json"},
+    {"case":"exportBrickedEstate","ports":["swift","rust"],"args":{"drawerCount":3,"reason":"recall returned 0 drawers"},"text":"VaultKit export aborted — bricked estate (3 drawer rows in storage, 0 returned by recall): recall returned 0 drawers"}
+  ]
+}

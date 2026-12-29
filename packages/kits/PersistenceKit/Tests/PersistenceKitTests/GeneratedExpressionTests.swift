@@ -1,6 +1,6 @@
 // GeneratedExpressionTests.swift
 //
-// Part 2 coverage gap: GeneratedColumn / GeneratedExpression are exercised
+// GeneratedColumn / GeneratedExpression are exercised
 // only indirectly through the conformance generatedSchema (bitAnd, shiftRight,
 // notEqual via SQLite/InMemory). The pure renderSQL() and evaluate() surface —
 // bitOr, bitXor, shiftLeft, equal, and the integerValue type coercion — had no

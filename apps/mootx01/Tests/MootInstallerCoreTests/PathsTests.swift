@@ -78,21 +78,9 @@ struct PathsTests {
         )
     }
 
-    @Test func globalAndLocalClaudeSettingsURLShareFilename() {
-        // Both helpers must agree on the filename component so that code
-        // choosing between global and local settings targets is consistent.
-        let home = URL(fileURLWithPath: "/Users/test", isDirectory: true)
-        let workdir = URL(fileURLWithPath: "/Users/test/myproject", isDirectory: true)
-        #expect(
-            MootPaths.globalClaudeSettingsURL(homeDirectory: home).lastPathComponent ==
-            MootPaths.localClaudeSettingsURL(workingDirectory: workdir).lastPathComponent
-        )
-    }
-
     @Test func daemonPortFileURLAppendsFixedFilename() {
-        // daemonPortFileURL must return <dataDir>/daemon.port — the same
-        // filename the resident daemon writes and daemon_client::resolved_port
-        // reads in the Rust vertical.
+        // daemonPortFileURL must return <dataDir>/daemon.port, the filename the
+        // resident daemon writes and the Rust port reads.
         let dataDir = URL(fileURLWithPath: "/Users/test/Library/Application Support/com.mootx01.ce", isDirectory: true)
         let portFileURL = MootPaths.daemonPortFileURL(in: dataDir)
         #expect(
@@ -124,21 +112,4 @@ struct PathsTests {
         let port = MootPaths.resolvedResidentPort(dataDir: dataDir)
         #expect(port == 5050)
     }
-}
-
-/// The resident-estate predicate: the rule `mootx01 upgrade` uses to
-/// decide whether a step may stop the resident daemon. Filesystem-touching
-/// tests use their own uniquely-named temp directory.
-@Suite("MootPaths resident estate")
-struct ResidentEstateTests {
-
-    private func makeTempRoot() throws -> URL {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("mootx01-resident-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        return root
-    }
-
-    /// The platform-default directory under `home`, as the daemon serves it
-    /// when its registration carries no override.
 }

@@ -1,131 +1,20 @@
 // StaticServingTests.swift
 //
-// P4 verify line: the resident host serves the read-plane web dashboard from
-// the loopback HTTP listener — `GET /` returns the index HTML, each asset is
-// served with the correct content-type, unknown asset paths 404 safely, and the
-// fields each dashboard view binds to are present in the corresponding live
-// /api/* payload (so the UI never binds to a field the API does not serve).
+// Test file over 150 lines: one suite, kept whole (small-files rule 4 allows tests to 300).
 //
-// Static assets are read-only and ride the same 127.0.0.1-only listener as the
-// JSON read endpoints (no new socket, no new bind) — the security posture is
-// unchanged from P3.
+// The read-plane web dashboard's asset allow-list: exactly the dashboard paths
+// resolve to an embedded asset, and anything else, traversal attempts included,
+// resolves to nil. No host is started. The tests that serve the dashboard from a
+// started host's loopback listener are in the integration target's
+// StaticServingTests.swift.
 
-import Testing
 import Foundation
-import ObserverSink
+import Testing
 @testable import MootManager
-
-#if canImport(Glibc)
-import Glibc
-#else
-import Darwin
-#endif
-
-// MARK: - Helpers (a started host on an OS-assigned loopback port)
-
-private func makeTempStoreURL() -> URL {
-    FileManager.default.temporaryDirectory
-        .appendingPathComponent("moot-mgr-static-\(UUID().uuidString)", isDirectory: true)
-        .appendingPathComponent("stats.sqlite", isDirectory: false)
-}
-
-private func makeTempSocketPath() -> String {
-    "/tmp/mm-st-\(UUID().uuidString.prefix(8)).sock"
-}
-
-private let stToken = "0123456789abcdef0123456789abcdef"
-
-private func makeStartedHost(
-    seed: (StatsStore) async throws -> Void = { _ in }
-) async throws -> (host: ResidentHost, port: UInt16) {
-    let cfg = ResidentHostConfig(
-        manager: ManagerConfig(storeURL: makeTempStoreURL(), retentionWindow: 1000),
-        httpPort: 0,
-        controlToken: stToken,
-        controlSocketPath: makeTempSocketPath(),
-        estatesDirectory: FileManager.default.temporaryDirectory
-            .appendingPathComponent("mm-estates-\(UUID().uuidString)", isDirectory: true)
-    )
-    let host = ResidentHost(config: cfg, startInstant: Date(timeIntervalSince1970: 1000),
-                            clock: { Date(timeIntervalSince1970: 2000) })
-    try await host.start()
-    let store = try await host.managerHandle().statsStore()
-    try await seed(store)
-    let port = await host.boundHTTPPort()
-    return (host, port)
-}
-
-/// Issue a GET over loopback, returning status, the `Content-Type` header, and
-/// the body string. Uses URLSession against 127.0.0.1 (no raw socket).
-private func httpGET(port: UInt16, path: String) async throws
-    -> (status: Int, contentType: String?, body: String)
-{
-    // Raw-socket client (see LoopbackHTTPTestClient): URLSession.shared times
-    // out against 127.0.0.1 on the macos-26 CI runner.
-    let r = try await loopbackHTTP(port: port, path: path)
-    return (r.status, r.headers["content-type"], r.body)
-}
 
 // MARK: - Static asset serving
 
 struct StaticServingTests {
-
-    @Test("GET / serves the dashboard index HTML")
-    func indexServed() async throws {
-        let (host, port) = try await makeStartedHost()
-        defer { Task { await host.stop() } }
-
-        let (status, ctype, body) = try await httpGET(port: port, path: "/")
-        #expect(status == 200)
-        #expect(ctype?.hasPrefix("text/html") == true)
-        #expect(body.contains("<!DOCTYPE html>"))
-        // The dashboard wires the read views and the API'd assets.
-        #expect(body.contains("READ CONSOLE"))
-        #expect(body.contains("/app.css"))
-        #expect(body.contains("/app.js"))
-    }
-
-    @Test("GET /index.html serves the same index HTML")
-    func indexAliasServed() async throws {
-        let (host, port) = try await makeStartedHost()
-        defer { Task { await host.stop() } }
-        let (status, ctype, body) = try await httpGET(port: port, path: "/index.html")
-        #expect(status == 200)
-        #expect(ctype?.hasPrefix("text/html") == true)
-        #expect(body.contains("<!DOCTYPE html>"))
-    }
-
-    @Test("GET /app.css serves CSS with the CSS content-type")
-    func cssServed() async throws {
-        let (host, port) = try await makeStartedHost()
-        defer { Task { await host.stop() } }
-        let (status, ctype, body) = try await httpGET(port: port, path: "/app.css")
-        #expect(status == 200)
-        #expect(ctype?.hasPrefix("text/css") == true)
-        #expect(body.contains(":root"))
-    }
-
-    @Test("GET /app.js serves JS with the JS content-type")
-    func jsServed() async throws {
-        let (host, port) = try await makeStartedHost()
-        defer { Task { await host.stop() } }
-        let (status, ctype, body) = try await httpGET(port: port, path: "/app.js")
-        #expect(status == 200)
-        #expect(ctype?.hasPrefix("text/javascript") == true)
-        // The dashboard issues only reads; assert it does not POST control.
-        #expect(body.contains("/api/server"))
-        #expect(!body.contains("/api/control"))
-    }
-
-    @Test("Unknown static path returns 404 (no path traversal)")
-    func unknownStaticPath404() async throws {
-        let (host, port) = try await makeStartedHost()
-        defer { Task { await host.stop() } }
-        for path in ["/nope.html", "/../Package.swift", "/app.js.bak", "/assets/secret"] {
-            let (status, _, _) = try await httpGET(port: port, path: path)
-            #expect(status == 404, "expected 404 for \(path)")
-        }
-    }
 
     @Test("Asset allow-list maps exactly the dashboard paths and nothing else")
     func allowListIsExact() {
@@ -133,9 +22,8 @@ struct StaticServingTests {
         #expect(StaticAssets.asset(for: "/index.html") != nil)
         #expect(StaticAssets.asset(for: "/app.css") != nil)
         #expect(StaticAssets.asset(for: "/app.js") != nil)
-        #expect(StaticAssets.asset(for: "/semantic-zoom.mjs") != nil)
-        // The Topology renderer lives in app.js (Three.js); the retired
-        // /sigma.js path must stay off the list.
+        #expect(StaticAssets.asset(for: "/semantic-zoom.mjs") == nil)
+        // /sigma.js must stay off the list.
         #expect(StaticAssets.asset(for: "/sigma.js") == nil)
         // Anything off the list — including traversal attempts — resolves to nil.
         #expect(StaticAssets.asset(for: "/../StaticAssets.swift") == nil)
@@ -144,75 +32,125 @@ struct StaticServingTests {
         #expect(StaticAssets.asset(for: "/api/server") == nil)
         #expect(StaticAssets.asset(for: "") == nil)
     }
-}
 
-// MARK: - View ↔ payload binding contract
-
-/// Each dashboard view binds to a set of fields on its endpoint's payload. If a
-/// view's bound field disappears from the API, the dashboard would silently
-/// render blanks — so we assert presence here. JSON is decoded as a dictionary
-/// (the wire shape the JS sees) rather than the typed struct, to test the exact
-/// keys the browser reads.
-struct ViewBindingContractTests {
-
-    private func jsonObject(port: UInt16, path: String) async throws -> [String: Any] {
-        let r = try await loopbackHTTP(port: port, path: path)
-        return (try JSONSerialization.jsonObject(with: Data(r.body.utf8)) as? [String: Any]) ?? [:]
-    }
-
-    @Test("Overview binds fields present in /api/server")
-    func overviewFields() async throws {
-        let (host, port) = try await makeStartedHost { store in
-            try await store.insertEvent(kind: "capture", nounType: 1, rowID: UUID().uuidString,
-                                        estate: "e", ts: 100, dropboxID: "d")
-        }
-        defer { Task { await host.stop() } }
-        let obj = try await jsonObject(port: port, path: "/api/server")
-        for key in ["monitoringEnabled", "uptimeSeconds", "estateCount",
-                    "totalMetrics", "totalEvents", "storeSizeBytes"] {
-            #expect(obj[key] != nil, "missing /api/server field: \(key)")
+    // A module atlas.list names is served whole at "/" + its entry, query
+    // stripped; nothing else under /atlas/ is (the Rust twin is
+    // asset_for_serves_only_listed_atlas_modules).
+    @Test
+    func assetForServesOnlyListedAtlasModules() throws {
+        let listed = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/MootManager/DashboardAssets/atlas/atlasSquarify.mjs")
+        let asset = try #require(StaticAssets.asset(for: "/atlas/atlasSquarify.mjs?v=2"))
+        #expect(asset.body == (try String(contentsOf: listed, encoding: .utf8)))
+        #expect(asset.contentType == "text/javascript; charset=utf-8")
+        for path in ["/atlas/x.mjs", "/atlas/../app.js", "/semantic-zoom.mjs", "/atlas/", "/atlas.list"] {
+            #expect(StaticAssets.asset(for: path) == nil, "\(path)")
         }
     }
 
-    @Test("Estates binds fields present in /api/estates rows")
-    func estatesFields() async throws {
-        let (host, port) = try await makeStartedHost { store in
-            try await store.insertEvent(kind: "think", nounType: 2, rowID: UUID().uuidString,
-                                        estate: "alpha", ts: 200, dropboxID: "d")
+    // app.js is the first part app.parts lists, so the served /app.js begins
+    // with its bytes (the Rust twin is served_app_js_starts_with_app_js).
+    @Test
+    func servedAppJSStartsWithAppJS() throws {
+        let body = try #require(StaticAssets.asset(for: "/app.js")).body
+        let appJS = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/MootManager/DashboardAssets/app.js")
+        #expect(body.hasPrefix(try String(contentsOf: appJS, encoding: .utf8)))
+    }
+
+    @Test
+    func servedAppJSHasLanePanelOnce() throws {
+        let body = try #require(StaticAssets.asset(for: "/app.js")).body
+        #expect(body.components(separatedBy: "function lanePanel($) {").count - 1 == 1)
+    }
+
+    @Test
+    func servedAppJSHasLaneConnectionOnce() throws {
+        let body = try #require(StaticAssets.asset(for: "/app.js")).body
+        #expect(body.components(separatedBy: "function laneConnection($, replyText) {").count - 1 == 1)
+    }
+
+    @Test
+    func servedAppJSPollsLaneReadWithoutToken() throws {
+        let body = try #require(StaticAssets.asset(for: "/app.js")).body
+        let start = try #require(body.range(of: "function laneConnection($, replyText) {")?.lowerBound)
+        let laneConnection = body[start...]
+        #expect(laneConnection.contains("\"/api/lane\""))
+        #expect(!laneConnection.contains("Authorization"))
+        #expect(!laneConnection.contains("laneToken"))
+        #expect(!laneConnection.contains("Bearer"))
+        #expect(!laneConnection.contains("/api/control"))
+        let headers = laneConnection.components(separatedBy: "headers:")
+        #expect(headers.count == 2)
+        let object = try #require(headers.dropFirst().first?.split(separator: "{", maxSplits: 1).last?.split(separator: "}", maxSplits: 1).first)
+        let names = object.split(separator: ",").map { entry in
+            entry.split(separator: ":", maxSplits: 1)[0].trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
         }
-        defer { Task { await host.stop() } }
-        let obj = try await jsonObject(port: port, path: "/api/estates")
-        let estates = obj["estates"] as? [[String: Any]] ?? []
-        #expect(!estates.isEmpty)
-        let row = estates[0]
-        for key in ["id", "eventCount", "lastEventTs"] {
-            #expect(row.keys.contains(key), "missing /api/estates row field: \(key)")
+        #expect(names == ["Accept"])
+    }
+
+    @Test("Served app includes each review panel exactly once before lane connection")
+    func servedAppJSHasReviewPanelsBeforeLaneConnection() throws {
+        let body = try #require(StaticAssets.asset(for: "/app.js")).body
+        let connection = try #require(body.range(of: "function laneConnection("))
+        for name in ["recallPanel", "contradictionsPanel", "reviewListPanel", "factReviewPanel", "proposalReviewPanel"] {
+            let declaration = "function \(name)("
+            #expect(body.components(separatedBy: declaration).count - 1 == 1, "\(name) must appear exactly once")
+            if let range = body.range(of: declaration) {
+                #expect(range.lowerBound < connection.lowerBound, "\(name) must precede laneConnection")
+            }
         }
     }
 
-    @Test("Activity + Pipeline bind fields present in /api/events rows")
-    func eventsFields() async throws {
-        let (host, port) = try await makeStartedHost { store in
-            try await store.insertEvent(kind: "capture", nounType: 7, rowID: UUID().uuidString,
-                                        estate: "e", ts: 100, dropboxID: "d")
-        }
-        defer { Task { await host.stop() } }
-        let obj = try await jsonObject(port: port, path: "/api/events")
-        let events = obj["events"] as? [[String: Any]] ?? []
-        #expect(!events.isEmpty)
-        let row = events[0]
-        for key in ["ts", "kind", "nounType", "estate", "dropbox"] {
-            #expect(row.keys.contains(key), "missing /api/events row field: \(key)")
+    @Test("Served app includes estate setup exactly once before lane connection")
+    func servedAppJSHasEstateSetupBeforeLaneConnection() throws {
+        let body = try #require(StaticAssets.asset(for: "/app.js")).body
+        let declaration = "function estateSetupPanel("
+        #expect(body.components(separatedBy: declaration).count - 1 == 1)
+        let setup = try #require(body.range(of: declaration))
+        let connection = try #require(body.range(of: "function laneConnection("))
+        #expect(setup.lowerBound < connection.lowerBound)
+    }
+
+    @Test("Served app includes the Review Center view and panel before lane connection")
+    func servedAppJSHasReviewCenterBeforeLaneConnection() throws {
+        let body = try #require(StaticAssets.asset(for: "/app.js")).body
+        let connection = try #require(body.range(of: "function laneConnection("))
+        for name in ["reviewCenterView", "reviewCenterPanel"] {
+            let declaration = "function \(name)("
+            #expect(body.components(separatedBy: declaration).count - 1 == 1)
+            let module = try #require(body.range(of: declaration))
+            #expect(module.lowerBound < connection.lowerBound)
         }
     }
 
-    @Test("Configuration binds fields present in /api/config")
-    func configFields() async throws {
-        let (host, port) = try await makeStartedHost()
-        defer { Task { await host.stop() } }
-        let obj = try await jsonObject(port: port, path: "/api/config")
-        for key in ["monitoringEnabled", "retentionSeconds", "retentionCutoff"] {
-            #expect(obj[key] != nil, "missing /api/config field: \(key)")
+    @Test("Served app includes the LAN control, Obsidian sync and Transfer views and panels before lane connection")
+    func servedAppJSHasLanObsidianTransferBeforeLaneConnection() throws {
+        let body = try #require(StaticAssets.asset(for: "/app.js")).body
+        let connection = try #require(body.range(of: "function laneConnection("))
+        for name in ["lanControlView", "lanControlPanel", "obsidianSyncView", "obsidianSyncPanel", "transferView", "transferPanel"] {
+            let declaration = "function \(name)("
+            #expect(body.components(separatedBy: declaration).count - 1 == 1)
+            let module = try #require(body.range(of: declaration))
+            #expect(module.lowerBound < connection.lowerBound)
         }
+    }
+
+    @Test("Served app includes service control exactly once before lane connection")
+    func servedAppJSHasServiceControlBeforeLaneConnection() throws {
+        let body = try #require(StaticAssets.asset(for: "/app.js")).body
+        let declaration = "function serviceControlPanel("
+        #expect(body.components(separatedBy: declaration).count - 1 == 1)
+        let module = try #require(body.range(of: declaration))
+        let connection = try #require(body.range(of: "function laneConnection("))
+        #expect(module.lowerBound < connection.lowerBound)
+    }
+
+    @Test
+    func servedAppJSEndsWithLastModule() throws {
+        let body = try #require(StaticAssets.asset(for: "/app.js")).body
+        #expect(body.hasSuffix("\n}\n"))
     }
 }

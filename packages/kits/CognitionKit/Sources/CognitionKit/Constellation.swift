@@ -8,22 +8,20 @@ import NeuronKit
 /// its emergent communities by surfacing NeuronKit's Louvain community
 /// detection.
 ///
-/// The recipe entry point is `ConstellationLens` (the result type
-/// `Constellation` is the bare NeuronKit type; the recipe namespace is
-/// suffixed to avoid shadowing it, per the lens naming convention).
+/// The recipe entry point is `ConstellationLens`. The result type
+/// `Constellation` is the bare NeuronKit type, and the recipe namespace is
+/// suffixed so it does not shadow that type.
 ///
-/// Layer discipline (SPEC § 5, B-1/B-2, I-1/I-2): the recipe only SEQUENCES.
+/// Layer discipline (SPEC § 7 B-1/B-2, § 9 I-1/I-2): the recipe only SEQUENCES.
 /// It reads the graph via GLK (`recallTunnels`) and clusters via NeuronKit
 /// (`constellations`, which surfaces SubstrateML's community detection). It
 /// implements no algorithm and reaches no substrate kit directly. No
-/// capability gate: a structural graph read, not a declared
-/// `NeuronKitCapability` reasoning function. Read-only — no estate write
-/// (B-6, I-6).
+/// capability gate: this is a structural graph read, not a declared
+/// `NeuronKitCapability` reasoning function. Read-only (B-6, I-6).
 public enum ConstellationLens {
 
-    /// The community-detection pass budget. Matches the Rust version's
-    /// `DEFAULT_MAX_PASSES` (and SubstrateML's own default), so both
-    /// versions converge on the same partition for a shared graph (C-Det).
+    /// The community-detection pass budget. Same as SubstrateML's default,
+    /// fixed here so the partition is reproducible (C-Det).
     private static let maxPasses = 10
 
     /// Recover the emergent communities of `wing`'s drawer-to-drawer tunnel
@@ -33,14 +31,24 @@ public enum ConstellationLens {
     /// - Parameters:
     ///   - now: Caller-supplied timestamp for VizGraph telemetry. Threaded
     ///          down to SubstrateML so analytics rows carry the correct ts.
-    ///          Never call Date() inside a kit — the caller provides `now`.
+    ///          Never call Date() inside a kit; the caller provides `now`.
     public static func run(
         kit: GeniusLocusKit,
         handle: EstateHandle,
         wing: String,
         now: Date
     ) async throws -> Constellation {
-        let tunnels = try await kit.recallTunnels(handle, wing: wing)
+        try await run(reads: kit, handle: handle, wing: wing, now: now)
+    }
+
+    /// Recover communities from the tunnel graph of a wing through the supplied reads.
+    static func run(
+        reads: some RecipeEstateReads,
+        handle: EstateHandle,
+        wing: String,
+        now: Date
+    ) async throws -> Constellation {
+        let tunnels = try await reads.recallTunnels(handle, wing: wing, includingRestricted: false)
 
         // Edges: drawer-to-drawer tunnels only (an absent endpoint is dropped).
         let edges: [(String, String)] = tunnels.compactMap { t in
@@ -48,8 +56,7 @@ public enum ConstellationLens {
             return (a, b)
         }
 
-        // Node set ⇒ deterministic, sorted (stable index assignment; same
-        // discipline across the structure lenses).
+        // A sorted node set gives a stable index assignment.
         var nodeSet = Set<String>()
         for (a, b) in edges {
             nodeSet.insert(a)
@@ -57,8 +64,7 @@ public enum ConstellationLens {
         }
         let nodeIDs = nodeSet.sorted()
 
-        // Thread estate and now so VizGraph analytics carry the correct estate
-        // tag and timestamp instead of the empty defaults.
+        // Pass the estate and `now` so VizGraph analytics carry the estate tag and timestamp.
         return NeuronKit.constellations(nodeIDs: nodeIDs, edges: edges, maxPasses: maxPasses,
                                         estate: handle.estateUUID.uuidString, now: now)
     }

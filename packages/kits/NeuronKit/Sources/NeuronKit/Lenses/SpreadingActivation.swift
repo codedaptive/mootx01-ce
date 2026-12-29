@@ -24,7 +24,10 @@ extension NeuronKit {
     /// `restartProb`, and return the top `k` nodes by visit frequency —
     /// descending, ties by ascending node index. The seed is excluded
     /// (association is what the seed reaches, not the seed). An out-of-range
-    /// seed or a zero-length walk yields nothing (C-16).
+    /// seed, a zero-length walk, `k <= 0`, or `restartProb` outside `[0, 1)`
+    /// yields nothing (C-16). Invalid edges (an out-of-range neighbour, or a
+    /// weight that is NaN, infinite or negative) are dropped and the walk runs
+    /// over the valid edges.
     public static func spreadingActivation(adjacency: [[(node: Int, weight: Double)]],
                                            seed: Int, walkLength: Int, restartProb: Double,
                                            rngSeed: UInt64, k: Int) -> [Activation] {
@@ -36,17 +39,17 @@ extension NeuronKit {
               restartProb >= 0.0, restartProb < 1.0 else { return [] }
 
         // The gated walk consumes `(neighbor, weight)` tuples; the lens surface
-        // names the field `node`. Relabel and drop structurally-invalid edges:
-        // RandomWalks.walk preconditions every neighbor index into [0, n), so an
-        // out-of-range node from a caller would abort the process. Filtering
-        // (not rejecting the whole call) keeps every valid edge.
+        // names the field `node`. RandomWalks.walk preconditions every neighbor
+        // into [0, n) and every weight finite and >= 0, so either kind of bad
+        // edge from a caller would abort the process. Relabel and drop both
+        // kinds; every valid edge is kept, in its order.
         let n = adjacency.count
         let walkGraph: SubstrateML.RandomWalks.Adjacency =
-            adjacency.map { row in
-                row.compactMap { edge in
-                    (edge.node >= 0 && edge.node < n)
-                        ? (neighbor: edge.node, weight: edge.weight)
-                        : nil
+            adjacency.map { (row: [(node: Int, weight: Double)]) -> [(neighbor: Int, weight: Double)] in
+                row.compactMap { (edge: (node: Int, weight: Double)) -> (neighbor: Int, weight: Double)? in
+                    guard edge.node >= 0 && edge.node < n else { return nil }
+                    guard edge.weight.isFinite, edge.weight >= 0.0 else { return nil }
+                    return (neighbor: edge.node, weight: edge.weight)
                 }
             }
 
@@ -59,13 +62,15 @@ extension NeuronKit {
         for node in visits where node != seed { visitCount[node, default: 0] += 1 }
         let steps = Double(walkLength)
 
-        let ranked = visitCount
-            .map { Activation(node: $0.key, activation: Double($0.value) / steps) }
-            .sorted { lhs, rhs in
-                lhs.activation == rhs.activation
-                    ? lhs.node < rhs.node               // ties: ascending node index
-                    : lhs.activation > rhs.activation   // primary: descending activation
+        let activations: [Activation] = visitCount.map { (entry: (key: Int, value: Int)) -> Activation in
+            Activation(node: entry.key, activation: Double(entry.value) / steps)
+        }
+        let ranked: [Activation] = activations.sorted { (lhs: Activation, rhs: Activation) -> Bool in
+            if lhs.activation == rhs.activation {
+                return lhs.node < rhs.node          // ties: ascending node index
             }
+            return lhs.activation > rhs.activation  // primary: descending activation
+        }
         return Array(ranked.prefix(k))
     }
 }

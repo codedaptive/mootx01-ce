@@ -1,14 +1,13 @@
-// brain/signals/decay_sweep.rs — Rust mirror of `DecaySweepSignal.swift`.
+// brain/signals/decay_sweep.rs
 //
 // Architecture spec §11.2 row 5. Fires the NeuronKit maintenance
 // engine's `decay` category on each tick
 // (`MaintenanceDaemon::run_cycle_scoped`), which proposes its candidates
 // through the engine's own sink; the signal surfaces the `decay_candidates`
-// count as a diagnostic. Mirrors AnomalySweepSignal in structure: interval
-// cadence, Single concurrency, diagnostic-only emission, injected closure
-// for the live cycle. Preference-gated on `maintenance`: the host passes a
-// live closure only when the preference is not Off, and the governor tick
-// never pumps the engine on this category.
+// count as a diagnostic. Single concurrency, diagnostic-only emission,
+// injected closure for the live cycle. Preference-gated on `maintenance`:
+// the host passes a live closure only when the preference is not Off, and
+// the governor tick never pumps the engine on this category.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -53,8 +52,7 @@ impl DecaySweepSignal {
                 }
                 Err(msg) => {
                     // Surface cycle errors as diagnostics so the scheduler's
-                    // drain loop is not interrupted. Matches the Swift spec
-                    // factory's catch block behaviour.
+                    // drain loop is not interrupted.
                     let diagnostic = DiagnosticReport {
                         title: "decay-sweep.error".into(),
                         detail: format!("{}; signal={}", msg, context.signal_id.0),

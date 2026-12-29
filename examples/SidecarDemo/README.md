@@ -14,23 +14,23 @@ application.
 
 `sidecar-demo` is a CLI executable that:
 
-1. Opens an in-memory MOOT — a `LocusKit.Estate` with the
+1. Opens an in-memory MOOT: a `LocusKit.Estate` with the
    `GeniusLocusKit` coordinator on top.
 2. Constructs an `AriaMCP` dispatcher pointed at that MOOT.
 3. Runs the ARIA MCP JSON-RPC over stdio.
 
-Any MCP client — Claude Desktop, Claude Code, Cursor, the `mcp` CLI —
+Any MCP client (Claude Desktop, Claude Code, Cursor, the `mcp` CLI)
 can launch `sidecar-demo` and reach the attached MOOT over the standard
 ARIA MCP tool surface.
 
 ## The two files an agent reads
 
-- `Sources/SidecarDemoApp/MootSidecar.swift` — the attachment object.
+- `Sources/SidecarDemoApp/MootSidecar.swift`: the attachment object.
   ~50 lines of glue. A host application creates one of these, hands it
   a backend, and reads back the `dispatcher` it will serve. The file's
   header comment names the three steps of the wiring (backend →
   estate-then-coordinator → dispatcher) in order.
-- `Sources/sidecar-demo/SidecarDemoMain.swift` — the driver. ~30 lines
+- `Sources/sidecar-demo/SidecarDemoMain.swift`: the driver. ~30 lines
   showing how the attachment object plugs into the ARIA MCP stdio loop.
 
 Read those two files, in that order. They are the demo.
@@ -98,7 +98,7 @@ host application and replace step 1.
 The canon directs that demonstration apps stay small. A SwiftPM
 executable is the smallest possible delivery: no Xcode project, no
 entitlements, no app bundle. The sidecar pattern does not require any
-of those — a host application could equally well construct
+of those: a host application could equally well construct
 `MootSidecar` from inside its existing scene and run the stdio loop in
 a background task, or attach the dispatcher to a different transport
 (SSE, in-process, custom). The CLI executable is the smallest possible
@@ -110,11 +110,11 @@ can live.
 This package links four kits from `packages/kits/` in the surrounding
 repository:
 
-- `AriaMCP` (from `AriaMcpKit`) — the JSON-RPC dispatcher and stdio
+- `AriaMCP` (from `AriaMcpKit`): the JSON-RPC dispatcher and stdio
   loop.
-- `GeniusLocusKit` — the composition layer and verb surface.
-- `LocusKit` — the estate primitive.
-- `PersistenceKit` and `PersistenceKitInMemory` (from `PersistenceKit`) —
+- `GeniusLocusKit`: the composition layer and verb surface.
+- `LocusKit`: the estate primitive.
+- `PersistenceKit` and `PersistenceKitInMemory` (from `PersistenceKit`):
   the backend protocol and the in-memory backend the demo uses.
 
 QueueKit, SynapseKit, and CorpusKit are transitive through

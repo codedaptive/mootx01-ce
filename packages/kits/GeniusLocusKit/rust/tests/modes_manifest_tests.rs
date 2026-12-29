@@ -1,6 +1,7 @@
+// codechi:test rit
 // modes_manifest_tests.rs
 //
-// Rust conformance tests for the user-owned "modes_config" manifest key
+// Rust conformance tests for the user-owned "modes_config" preferences-table setting
 // and ModesManifest type. Mirrors Swift ModesManifestTests.
 //
 // Coverage:
@@ -131,7 +132,7 @@ fn coaching_calls_zero_decodes() {
 fn provision_and_read_back() {
     let (coord, handle) = open_one();
     let written = ModesManifest { sticky_enabled: false, coaching_calls: 10 };
-    coord.provision_modes_config(&handle, &written).expect("provision must succeed");
+    coord.provision_modes_config(&handle, &written, 0).expect("provision must succeed");
     let read = coord.provisioned_modes_config(&handle).expect("read-back must succeed");
     assert_eq!(read, written);
     assert!(!read.sticky_enabled);
@@ -142,9 +143,9 @@ fn provision_and_read_back() {
 fn provision_overwrite_reflects_on_next_read() {
     let (coord, handle) = open_one();
     let first = ModesManifest { sticky_enabled: false, coaching_calls: 0 };
-    coord.provision_modes_config(&handle, &first).expect("first provision must succeed");
+    coord.provision_modes_config(&handle, &first, 0).expect("first provision must succeed");
     let second = ModesManifest { sticky_enabled: true, coaching_calls: 50 };
-    coord.provision_modes_config(&handle, &second).expect("second provision must succeed");
+    coord.provision_modes_config(&handle, &second, 0).expect("second provision must succeed");
     let read = coord.provisioned_modes_config(&handle).expect("read-back must succeed");
     assert_eq!(read, second);
     assert_ne!(read, first);
@@ -169,7 +170,7 @@ fn golden_pin_sticky_false_coaching_2() {
     // ignored, coerced, or silently replaced with the spec constant.
     let (coord, handle) = open_one();
     let pin = ModesManifest { sticky_enabled: false, coaching_calls: 2 };
-    coord.provision_modes_config(&handle, &pin).expect("provision must succeed");
+    coord.provision_modes_config(&handle, &pin, 0).expect("provision must succeed");
     let read = coord.provisioned_modes_config(&handle).expect("read-back must succeed");
     assert!(!read.sticky_enabled);
     assert_eq!(read.coaching_calls, 2);

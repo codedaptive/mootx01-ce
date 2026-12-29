@@ -1,7 +1,8 @@
 // LatticeCodeStateTests.swift
 //
-// Verifies Part 2 of LAUNCH-03B: valid-but-unknown MDCC codes are
-// accepted, classified as pending, and round-trip intact.
+// Verifies the FDC code grammar and code state: well-formed codes
+// absent from the known set are accepted, classified as pending, and
+// round-trip intact.
 
 import Testing
 import Foundation
@@ -69,6 +70,10 @@ struct LatticeCodeStateTests {
         #expect(state.isWellFormed)
     }
 
+    @Test func emptyKnownSetProducesPendingForWellFormedCode() {
+        #expect(EideticLib.classifyLatticeCode("100") == .pending("100"))
+    }
+
     @Test("classify malformed code")
     func classifyMalformedCode() {
         let state = EideticLib.classifyLatticeCode("bogus")
@@ -78,8 +83,7 @@ struct LatticeCodeStateTests {
 
     @Test("pending code round-trips through JSON")
     func pendingCodeRoundTripsThroughJSON() throws {
-        // The core invariant from the launch plan: a pending
-        // code round-trips intact through storage.
+        // SPEC I-7: a pending code round-trips intact through storage.
         let original = LatticeCodeState.pending("999.42")
         let data = try JSONEncoder().encode(original)
         let decoded = try JSONDecoder().decode(LatticeCodeState.self, from: data)

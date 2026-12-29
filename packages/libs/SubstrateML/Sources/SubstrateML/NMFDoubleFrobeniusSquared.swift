@@ -1,32 +1,29 @@
 // NMFDoubleFrobeniusSquared.swift
+// This file is over 150 lines because `factorize` uses the private `epsilon` and the private f64 helpers
+// `matMulTransposeLeft`, `matMulTransposeRight` and `matMul`, which no other file can see.
 //
 // Double-precision NMF with Frobenius-squared (||O - WH||_F^2) convergence
 // criterion and floored initialization.
 //
 // !! PRODUCTION GATE — NOT FOR PRODUCTION USE !!
 //
-// This variant is preserved in the substrate for honest benchmarking against
-// the canonical f32/RMS `NMFAlternatingLeastSquares`. It captures the exact
-// algorithm that existed in GeniusLocusKit prior to the 2026-06-13 delegation
-// to the canonical substrate primitive (Bob's ruling 2026-06-13).
+// This variant is kept for benchmarking against the canonical f32/RMS
+// `NMFAlternatingLeastSquares`.
 //
 // DO NOT WIRE ANY PRODUCTION CONSUMER TO THIS VARIANT.
 // It must pass `docs/validation/substrate_math_performance/` benchmarking
 // (iteration count to convergence, wall-time, memory, recall-quality impact)
 // against `NMFAlternatingLeastSquares` before any consumer may use it.
 //
-// The pending benchmark task is tracked in the substrate math performance
-// backlog. Any SIMD, Metal, or BLAS acceleration for this f64 variant also
+// Any SIMD, Metal, or BLAS acceleration for this f64 variant also
 // carries FMA-divergence risk and is itself subject to perf-eval-before-
-// production (the scalar cross-port is the gated floor; do NOT ship
+// production (the scalar path is the gated floor; do NOT ship
 // vectorised paths for this variant without separate benchmarking).
 //
 // CORRECTNESS CONFORMANCE: Despite the production gate, this implementation
-// is conformance-gated: the scalar Swift path and the scalar Rust path must
-// produce bit-identical output given identical inputs. Cross-port
-// conformance vector: `nmf_double_frobenius_squared.json` (canonical seed
-// 0xCAFEBABEDEADBEEF, but note this variant uses its own seed default
-// 0xC0FFEE_BABE_BEEF per the original GLK definition).
+// is conformance-gated: the scalar path must produce bit-identical output
+// given identical inputs. Conformance vector: `nmf_double_frobenius_squared.json` (canonical seed
+// 0xCAFEBABEDEADBEEF; this variant's default seed is 0xC0FFEE_BABE_BEEF).
 //
 // Algorithm:
 //   Multiplicative Lee-Seung updates, f64 arithmetic.
@@ -40,79 +37,19 @@
 
 import Foundation
 
-// MARK: - Result
-
-/// Output of one `NMFDoubleFrobeniusSquared` factorization pass.
-///
-/// All factor matrices are `Double` precision, matching the
-/// double-precision algorithm. The reconstruction error is the
-/// raw Frobenius² value `||O - W·H||_F^2`, NOT the normalized RMS.
-///
-/// NOTE: This is the parked f64 variant. For production use, see
-/// `NMFFactorization` (the result type of `NMFAlternatingLeastSquares`)
-/// which uses `Float32` and RMS error.
-public struct NMFDoubleFrobeniusSquaredFactorization: Sendable, Equatable, Codable {
-
-    /// W matrix in row-major dense layout. Shape: `rows × rank`.
-    /// `Double` precision — this is the f64 variant.
-    public let w: [Double]
-
-    /// H matrix in row-major dense layout. Shape: `rank × cols`.
-    /// `Double` precision — this is the f64 variant.
-    public let h: [Double]
-
-    public let rows: Int
-    public let cols: Int
-    public let rank: Int
-
-    /// Reconstruction error `||O - W·H||_F^2` (raw Frobenius squared).
-    /// This is NOT the normalized RMS used by `NMFAlternatingLeastSquares`.
-    public let reconstructionError: Double
-
-    /// Number of multiplicative-update iterations executed.
-    public let iterations: Int
-
-    public init(w: [Double],
-                h: [Double],
-                rows: Int,
-                cols: Int,
-                rank: Int,
-                reconstructionError: Double,
-                iterations: Int) {
-        self.w = w
-        self.h = h
-        self.rows = rows
-        self.cols = cols
-        self.rank = rank
-        self.reconstructionError = reconstructionError
-        self.iterations = iterations
-    }
-
-    /// Loading for one row: the rank-dimensional latent factor vector.
-    /// Returns the row of W corresponding to `row`.
-    public func loadings(forRow row: Int) -> [Double] {
-        precondition((0..<rows).contains(row), "row out of range")
-        return (0..<rank).map { j in w[row * rank + j] }
-    }
-}
-
 // MARK: - Engine
 
 /// Double-precision NMF using Frobenius-squared convergence criterion.
 ///
 /// !! PRODUCTION GATE — NOT FOR PRODUCTION USE !!
 ///
-/// This is the parked f64/Frobenius² variant lifted verbatim from
-/// GeniusLocusKit's prior `MatrixNMF` implementation (present before the
-/// 2026-06-13 delegation to the canonical substrate f32 NMF per Bob's ruling).
-/// It is preserved here so a future benchmark can compare the two approaches
-/// honestly: the REAL f64 Frobenius² algorithm versus the canonical f32 RMS
-/// algorithm. Benchmark before using in production.
+/// This is the f64/Frobenius² variant, kept so a benchmark can compare it
+/// against the canonical f32 RMS algorithm. Benchmark before using in production.
 ///
 /// For all production use, call `NMFAlternatingLeastSquares.factorize` instead.
 public enum NMFDoubleFrobeniusSquared {
 
-    /// Default convergence iteration cap. Matches the original GLK default.
+    /// Default convergence iteration cap.
     public static let defaultMaxIterations: Int = 100
 
     /// Convergence tolerance on the Frobenius² delta `|lastError - err|`.
@@ -147,7 +84,7 @@ public enum NMFDoubleFrobeniusSquared {
     ///   - cols: Column count of `o`.
     ///   - rank: Target latent rank k.
     ///   - seed: SplitMix64 seed for deterministic W/H initialization.
-    ///     Default is `0xC0FFEE_BABE_BEEF` — the original GLK seed.
+    ///     Default is `0xC0FFEE_BABE_BEEF`.
     ///   - maxIterations: Multiplicative-update iteration cap.
     ///   - tolerance: Convergence threshold on `|lastError - err|` (Frobenius²).
     public static func factorize(
@@ -166,10 +103,8 @@ public enum NMFDoubleFrobeniusSquared {
 
         // SplitMix64 with floored init: max(raw, 1e-3). The floor prevents
         // exact-zero initial cells from sticking at zero under the
-        // multiplicative update. This is the original GLK initialization —
-        // distinct from NMFAlternatingLeastSquares (which uses the 16-low-bit
-        // PRNG with no floor). The floor is part of what makes this variant
-        // algorithmically distinct from the canonical f32 path.
+        // multiplicative update. NMFAlternatingLeastSquares uses a 16-low-bit
+        // PRNG with no floor; the floor is part of this variant's algorithm.
         var rng = NMFDoubleFrobeniusSquaredRNG(state: seed)
         var w = (0..<rows * rank).map { _ in rng.nextUnitNonNeg() }
         var h = (0..<rank * cols).map { _ in rng.nextUnitNonNeg() }
@@ -261,63 +196,5 @@ public enum NMFDoubleFrobeniusSquared {
             }
         }
         return out
-    }
-
-    /// Frobenius² reconstruction error `Σ (o_ij - (W·H)_ij)²`.
-    ///
-    /// This is the RAW Frobenius squared, not normalized by m·n and not
-    /// square-rooted. It is the convergence criterion for this variant.
-    /// `NMFAlternatingLeastSquares` uses `sqrt(Σ d² / (m·n))` (RMS) instead.
-    static func frobeniusSquared(
-        o: [Double], rows: Int, cols: Int,
-        w: [Double], h: [Double], rank: Int
-    ) -> Double {
-        var err = 0.0
-        for i in 0..<rows {
-            for j in 0..<cols {
-                var prod = 0.0
-                for k in 0..<rank { prod += w[i * rank + k] * h[k * cols + j] }
-                let d = o[i * cols + j] - prod
-                err += d * d
-            }
-        }
-        return err
-    }
-}
-
-// MARK: - Deterministic RNG
-
-/// SplitMix64 seeded PRNG for `NMFDoubleFrobeniusSquared`.
-///
-/// This is the initialization RNG of the original GLK f64 NMF: the 53
-/// high bits of each SplitMix64 output are divided by 2^53, then floored
-/// to 1e-3 so no initial cell is exactly zero (multiplicative updates
-/// cannot recover from a zero cell). This is algorithmically different
-/// from the substrate canonical `SplitMix64` used by
-/// `NMFAlternatingLeastSquares` (which uses 16 low bits and no floor).
-///
-/// The PRNG constants are identical to SubstrateML's `RandomWalks.SplitMix64`
-/// — only the output transformation differs. Cross-port bit-identity with the
-/// Rust `NMFDoubleFrobeniusSquaredRNG` is enforced by the conformance harness.
-struct NMFDoubleFrobeniusSquaredRNG {
-    var state: UInt64
-
-    /// Advance the PRNG and return the next u64.
-    mutating func next() -> UInt64 {
-        state &+= 0x9E3779B97F4A7C15
-        var z = state
-        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
-        z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
-        return z ^ (z >> 31)
-    }
-
-    /// Next non-negative double in `[1e-3, 1)`. Uses top 53 bits of the
-    /// SplitMix64 output, scaled to [0, 1), then floored to 1e-3.
-    /// The floor prevents exact-zero initial cells from sticking at zero
-    /// under the multiplicative update.
-    mutating func nextUnitNonNeg() -> Double {
-        let bits = next() >> 11                        // top 53 bits
-        let raw = Double(bits) / Double(1 << 53)
-        return max(raw, 1e-3)
     }
 }

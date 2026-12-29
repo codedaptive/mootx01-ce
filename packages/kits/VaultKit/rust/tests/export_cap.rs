@@ -1,15 +1,9 @@
-//! Regression test for VK-EXPORT-FIX: DrawerMapping::export must return ALL
-//! believed drawers, not just the first page-sized slice.
+// codechi:test rit
+//! Regression test: export 60 believed drawers, exceeding the coordinator's
+//! default recall limit of 50, and check the exported NoteIR count.
 //!
-//! In the Swift port the GLK convenience overload `recall(_:_:RecallFrame)`
-//! defaulted `GLKRecallRequest.limit` to 50 when `RecallFrame.limit` was
-//! `None`, silently capping export at 50 drawers.
-//!
-//! `DrawerMapping::export` passes `limit: Some(10_000_000)` to the recall
-//! frame, producing a full-scan projection that drains all pages regardless
-//! of `RecallStream::DEFAULT_PAGE_SIZE` (50). This test protects that
-//! invariant: an estate with more than 50 believed drawers must be fully
-//! exported, with the exported NoteIR count equalling the drawer count.
+//! `DrawerMapping::export` requests an explicit limit of 10,000,000 rather
+//! than leaving the recall limit unset; the explicit limit is still a bound.
 
 use std::sync::Arc;
 
@@ -27,8 +21,7 @@ use vault_kit::{DrawerMapping, VaultExportScope};
 
 const NOW: i64 = 1_700_000_000_000; // 2023-11-14 ms-since-epoch
 
-/// Open one in-memory estate. Mirrors the `open_one()` helper in the
-/// GeniusLocusKit coordinator tests.
+/// Open one in-memory estate.
 fn open_one() -> (EstateCoordinator, EstateHandle) {
     let mut coord = EstateCoordinator::new();
     let store: Arc<dyn DrawerStore> =
@@ -51,9 +44,8 @@ fn cap_frame(i: usize) -> CaptureFrame {
     )
 }
 
-/// Recall all believed drawers without a 50-cap. This mirrors the precondition
-/// check in the Swift `exportExceedsDefaultCapOf50` test, explicitly requesting
-/// an unbounded result to verify the substrate state.
+/// Count believed drawers with a large explicit limit to verify the test's
+/// substrate state without the default 50-cap.
 fn recall_all_believed(coord: &EstateCoordinator, handle: &EstateHandle) -> usize {
     let frame = RecallFrame {
         filter_chain: vec![
@@ -68,11 +60,9 @@ fn recall_all_believed(coord: &EstateCoordinator, handle: &EstateHandle) -> usiz
         hydration_level: HydrationLevel::BitmapOnly,
         // Use a very large explicit limit to bypass the GLK coordinator's
         // `frame.limit.unwrap_or(50)` default (EstateCoordinator::recall caps an
-        // unset limit at 50, mirroring Swift `VerbSurface.recall`'s `?? 50`). The
-        // precondition needs the true substrate count, so it must request an
-        // unbounded result explicitly — mirrors the Swift test's `limit: 10_000_000`.
+        // unset limit at 50). This limit covers the 60 test drawers.
         limit: Some(10_000_000),
-        ordering: Ordering::ByCaptureTimeDesc,
+        ordering: Ordering::ByEventTimeDesc,
         as_of: None,
         trace_limit: None,
     };
@@ -82,13 +72,11 @@ fn recall_all_believed(coord: &EstateCoordinator, handle: &EstateHandle) -> usiz
         .len()
 }
 
-// MARK: - VK-EXPORT-FAILOUD: bricked-estate detection
+// MARK: - Bricked-estate detection
 
 /// Export of a genuinely empty estate must succeed with 0 notes, not return
 /// an `ExportBrickedEstate` error. An empty estate has zero drawer rows in
 /// storage so the two-step bricked check (COUNT(*) = 0) short-circuits.
-///
-/// Mirrors Swift `VaultBridgeTests.exportOfEmptyEstateSucceedsWithZeroNotes`.
 #[test]
 fn export_of_genuinely_empty_estate_returns_zero_notes_not_bricked_error() {
     let (coord, handle) = open_one();
@@ -103,27 +91,23 @@ fn export_of_genuinely_empty_estate_returns_zero_notes_not_bricked_error() {
     );
 }
 
-// MARK: - VK-EXPORT-CAP regression
+// MARK: - Export cap regression
 
-/// Regression test: export an estate with >50 believed drawers and assert
-/// that every drawer is present in the NoteIR result.
+/// Regression test: export an estate with 60 believed drawers and assert
+/// that the NoteIR count matches the recalled drawer count.
 ///
-/// Mirrors the Swift `VaultBridgeTests.exportExceedsDefaultCapOf50` test.
-/// The Rust port does NOT have the 50-cap bug (collect_all drains all pages),
-/// so this test is expected to be green both before and after the Swift fix.
-/// It is included here to protect the parity invariant: if the Rust recall
-/// path were ever changed to apply a default cap, this test would catch it.
+/// Checks that the export's explicit limit exceeds the coordinator's
+/// default cap of 50 for this estate.
+// slow: end-to-end product validation
 #[test]
 fn export_returns_all_drawers_exceeding_default_cap() {
-    let (coord, handle) = open_one();
+    let (mut coord, handle) = open_one();
     let target_count = 60;
 
-    // Capture 60 believed drawers directly via the coordinator.
-    for i in 0..target_count {
-        coord
-            .capture(&handle, cap_frame(i), NOW)
-            .expect("capture");
-    }
+    // Batch-capture 60 believed drawers row-only; export needs no encoded index.
+    coord
+        .capture_batch(&handle, (0..target_count).map(cap_frame).collect(), NOW)
+        .expect("capture batch");
 
     // Precondition: verify 60 drawers are in the estate.
     let believed_count = recall_all_believed(&coord, &handle);
@@ -132,17 +116,14 @@ fn export_returns_all_drawers_exceeding_default_cap() {
         "precondition: {target_count} believed drawers must be captured; got {believed_count}"
     );
 
-    // Export via DrawerMapping::export. The Rust path uses limit: None which
-    // drives collect_all, so all rows are returned without a 50-cap.
+    // Export passes an explicit limit of 10_000_000 to bypass the default 50-cap.
     let mapping = DrawerMapping::default();
     let notes = mapping
         .export(&coord, &handle, NOW, VaultExportScope::Believed)
         .expect("export")
         .notes;
 
-    // THE CRITICAL ASSERTION: every believed drawer must appear in the export.
-    // In the Rust port this should always pass (no 50-cap). In a hypothetical
-    // future change that introduces a default cap, this assertion would fail.
+    // The export count must match the 60 believed drawers recalled above.
     assert_eq!(
         notes.len(),
         believed_count,

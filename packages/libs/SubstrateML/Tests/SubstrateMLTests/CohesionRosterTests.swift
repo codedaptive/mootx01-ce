@@ -1,4 +1,4 @@
-// CohesionRosterTests.swift — pinned vectors shared with cohesion_roster_tests.rs (ADR-026).
+// CohesionRosterTests.swift — pinned conformance vectors (ADR-026).
 import Testing
 @testable import SubstrateML
 

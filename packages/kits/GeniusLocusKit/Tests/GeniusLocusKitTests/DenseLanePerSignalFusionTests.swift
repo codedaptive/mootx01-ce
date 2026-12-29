@@ -1,4 +1,5 @@
 // DenseLanePerSignalFusionTests.swift
+// Its two suites share the file-scope t0, so they stay in this one file.
 //
 // Tests for the 6b-core dense-lane PER-SIGNAL fan-out and N-way RRF consensus
 // in the GLK RecallDirector unionBest lane.
@@ -28,6 +29,7 @@ import SynapseKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import GeniusLocusKit
+import GeniusLocusKitTestSupport
 
 // MARK: - Helpers
 
@@ -39,7 +41,7 @@ private func unionBestRRF(queryText: String, limit: Int = 10) -> GLKRecallReques
         frame: RecallFrame(
             filterChain: [.unconfirmed],
             hydrationLevel: .structured,
-            ordering: .byCaptureTimeDesc
+            ordering: .byEventTimeDesc
         ),
         mode: .unionBest,
         scoring: .rrf,
@@ -58,8 +60,8 @@ private func openEstateWithDrawers(_ contents: [String], owner ownerID: String) 
     let owner = OwnerCredentials(ownerIdentifier: ownerID)
     let config = EstateConfiguration(estateID: UUID(), backend: .inMemory)
     let storage = InMemoryStorage(configuration: config)
-    _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-    let handle = try await kit.open(storage: storage, owner: owner)
+    _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: t0)
+    let handle = try await kit.open(storage: storage, owner: owner, now: t0)
 
     var drawers: [LocusKit.Drawer] = []
     for content in contents {
@@ -71,7 +73,7 @@ private func openEstateWithDrawers(_ contents: [String], owner ownerID: String) 
             addedBy: "per-signal-fusion-tests",
             embeddingModelID: "test-model-v1"
         )
-        drawers.append(try await kit.capture(handle, frame))
+        drawers.append(try await kit.capture(handle, frame, now: t0.addingTimeInterval(TimeInterval(drawers.count))))
     }
     return (kit: kit, handle: handle, drawers: drawers)
 }
@@ -92,23 +94,19 @@ struct DenseLaneSingleProviderTests {
 
         // One float-capable signal. The provider keys off the first word so
         // distinct content embeds to distinct vectors.
-        let corpusStorage = InMemoryStorage(configuration: EstateConfiguration(
-            estateID: UUID(), backend: .inMemory))
-        let corpus = try await CorpusKit.CorpusContentEngine(
-            standaloneOn: corpusStorage,
-            models: [.lsa(provider: FirstWordAxisProvider(modelID: "minilm-v6"))]
-        )
-        try await corpus.ingest(content, contentID: drawers[0].id, now: t0)
-        await kit.registerCorpus(corpus, for: handle)
+        let corpus = try await attachedCorpus(
+            kit, handle, models: [.lsa(provider: FirstWordAxisProvider(modelID: "minilm-v6"))])
+        try await corpus.indexContent(id: drawers[0].id, now: t0)
+        try await kit.registerCorpus(corpus, for: handle)
 
-        let result = try await kit.recall(handle, unionBestRRF(queryText: content))
+        let result = try await kit.recall(handle, unionBestRRF(queryText: content), now: t0.addingTimeInterval(3_600))
 
         // Dense lane produced hits → no dark marker (pre-6b semantics).
         #expect(result.denseLaneStatus == nil,
             "single-provider dense lane that produced hits must carry nil denseLaneStatus; got '\(result.denseLaneStatus ?? "nil")'")
         // The captured drawer surfaces with dense evidence.
         let denseHit = result.hits.first { $0.id == drawers[0].id }
-        #expect(denseHit != nil, "the ingested drawer must surface in unionBest recall")
+        #expect(denseHit != nil, "the indexed drawer must surface in unionBest recall")
         #expect(denseHit?.sources.contains(.vectorDense) == true,
             "the dense-lane hit must carry .vectorDense evidence; sources: \(denseHit?.sources ?? [])")
     }
@@ -134,7 +132,7 @@ struct DenseLaneConsensusTests {
         // Distinct first words drive distinct embeddings. The query shares its
         // first word with the consensus doc under both signals. The
         // single-signal doc is captured FIRST and the consensus doc LAST, so the
-        // locus lane (byCaptureTimeDesc) and the dense consensus AGREE on ordering
+        // locus lane (byEventTimeDesc) and the dense consensus AGREE on ordering
         // — the dense per-signal fan-out then provides the per-signal provenance
         // that uniquely proves multiple signals voted on the consensus drawer.
         let queryText = "alpha consensus topic shared across both embedding signals"
@@ -152,20 +150,15 @@ struct DenseLaneConsensusTests {
         // aligns the query ONLY with the consensus doc ("alpha…" leads odd,
         // "zeta…" leads even) and embeds the single doc orthogonally. Both are
         // keyed off the text so the cosine ordering is deterministic.
-        let corpusStorage = InMemoryStorage(configuration: EstateConfiguration(
-            estateID: UUID(), backend: .inMemory))
-        let corpus = try await CorpusKit.CorpusContentEngine(
-            standaloneOn: corpusStorage,
-            models: [
-                .lsa(provider: FirstWordAxisProvider(modelID: "minilm-v6")),
-                .lsa(provider: TwoAxisProvider(modelID: "mpnet-base-v2")),
-            ]
-        )
-        try await corpus.ingest(consensusContent, contentID: consensusID, now: t0)
-        try await corpus.ingest(singleContent, contentID: singleID, now: t0)
-        await kit.registerCorpus(corpus, for: handle)
+        let corpus = try await attachedCorpus(kit, handle, models: [
+            .lsa(provider: FirstWordAxisProvider(modelID: "minilm-v6")),
+            .lsa(provider: TwoAxisProvider(modelID: "mpnet-base-v2")),
+        ])
+        try await corpus.indexContent(id: consensusID, now: t0)
+        try await corpus.indexContent(id: singleID, now: t0)
+        try await kit.registerCorpus(corpus, for: handle)
 
-        let result = try await kit.recall(handle, unionBestRRF(queryText: queryText, limit: 10))
+        let result = try await kit.recall(handle, unionBestRRF(queryText: queryText, limit: 10), now: t0.addingTimeInterval(3_600))
 
         // Both drawers should surface.
         let consensusHit = result.hits.first { $0.id == consensusID }

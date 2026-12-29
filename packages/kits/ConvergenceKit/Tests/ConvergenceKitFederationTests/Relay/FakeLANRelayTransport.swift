@@ -1,6 +1,6 @@
 // FakeLANRelayTransport.swift — ConvergenceKitFederationTests
 //
-// In-memory loopback transport for LANRelay conformance and unit tests (FED-OD-2).
+// In-memory loopback transport for LANRelay conformance and unit tests.
 //
 // DESIGN:
 //   FakeLANRelayTransport implements the LANRelayTransport seam without any sockets,
@@ -68,7 +68,7 @@ final class FakeLANRelayTransport: LANRelayTransport, @unchecked Sendable {
     // MARK: Init
 
     /// Create an open loopback transport (accepts all recipient keys).
-    /// Use for conformance tests (Suite 3) and general LANRelay unit tests.
+    /// Use for conformance tests (LANRelayConformanceTests) and general LANRelay unit tests.
     init() {
         self.knownPeers = nil
     }

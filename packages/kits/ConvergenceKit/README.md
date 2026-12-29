@@ -12,7 +12,7 @@ ConvergenceKit's only consumer is PersistenceKit. Downstream kits (QueueKit, Gen
 | ConvergenceKitNone | Complete; production-ready passthrough |
 | ConvergenceKitCloudKit | Complete v1.0; generalized CloudSync engine per SyncManifest |
 | ConvergenceKitFederation | Complete v1.0; in-process pairing via FederationRelay; Ed25519 signed messages |
-| Conformance fixture suite | Pending |
+| Conformance fixture suite | Conflict-policy fixture (`conflict-policy-vectors.json`, read by a test in each port) covers the four policies; none for fieldLevelLWW |
 
 Tests: 12 pass (4 core, 5 None, 1 CloudKit stub, 2 Federation including end-to-end pairing).
 
@@ -20,10 +20,10 @@ Tests: 12 pass (4 core, 5 None, 1 CloudKit stub, 2 Federation including end-to-e
 
 Four Swift package targets:
 
-- **ConvergenceKit** — protocols and types. Consumed by every backend.
-- **ConvergenceKitNone** — passthrough for single-device deployments, development, tests.
-- **ConvergenceKitCloudKit** — Apple ecosystem sync via CloudKit private database, generic CKRecord mapping driven by SyncManifest.
-- **ConvergenceKitFederation** — substrate-native CRDT exchange per paper section 9. Per-estate Ed25519 keypair, signed message exchange, in-process pairing via FederationRelay at v1.0.
+- **ConvergenceKit**: protocols and types. Consumed by every backend.
+- **ConvergenceKitNone**: passthrough for single-device deployments, development, tests.
+- **ConvergenceKitCloudKit**: Apple ecosystem sync via CloudKit private database, generic CKRecord mapping driven by SyncManifest.
+- **ConvergenceKitFederation**: substrate-native CRDT exchange per paper section 9. Per-estate Ed25519 keypair, signed message exchange, in-process pairing via FederationRelay at v1.0.
 
 Dependencies: SubstrateLib (HLC, Fingerprint256), PersistenceKit (the observed surface), swift-crypto 3.0+ for Ed25519.
 
@@ -54,7 +54,7 @@ Per the ConvergenceKit contract:
 5. **ConflictPolicy** per SyncedTable: lastWriterWinsByHLC (default), appendOnly (audit log), localWins, remoteWins.
 6. **Peer identity** (Federation): per-estate Ed25519 keypair.
 7. **State** for UI: SyncState enum; detailed telemetry via Logger.
-8. **Conformance**: own fixture suite, sibling to PersistenceKit's (pending).
+8. **Conformance**: own fixture suite, sibling to PersistenceKit's. `conflict-policy-vectors.json` holds the conflict vectors for the four policies above, read by a test in each port; fieldLevelLWW has no fixture.
 
 ## Backends
 

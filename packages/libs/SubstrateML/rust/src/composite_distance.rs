@@ -1,7 +1,6 @@
 // composite_distance.rs
 //
-// Composite distance per cookbook § 8.4. Mirror of
-// glref-swift-CompositeDistance.swift.
+// Composite distance per cookbook § 8.4.
 
 pub struct CompositeDistance;
 
@@ -13,9 +12,9 @@ impl CompositeDistance {
     /// Composite distance between two rows.
     ///
     /// Both component distances must be in [0, 1]; callers that pass
-    /// out-of-range values will panic (matching Swift's precondition).
+    /// out-of-range values will panic.
     /// `lattice_distance` is guaranteed in-range by `UDCTreeDistance` and
-    /// `WikidataGraphDistance` after the normalization fix.
+    /// `WikidataGraphDistance`.
     /// `fingerprint_hamming_distance` must not exceed `FINGERPRINT_TOTAL_BITS` (256).
     pub fn distance(
         lattice_distance: f64,
@@ -25,7 +24,7 @@ impl CompositeDistance {
         compatible_seed_scope: bool,
     ) -> f64 {
         assert!(
-            lattice_distance >= 0.0 && lattice_distance <= 1.0,
+            (0.0..=1.0).contains(&lattice_distance),
             "lattice_distance must be in [0, 1]; got {}",
             lattice_distance
         );
@@ -76,7 +75,6 @@ mod tests {
 
     #[test]
     fn weight_skew() {
-        // Heavy weight on lattice.
         let d = CompositeDistance::distance(0.4, 64, 0.9, 0.1, true);
         // d = 0.9 * 0.4 + 0.1 * (64/256) = 0.36 + 0.025 = 0.385.
         assert!((d - 0.385).abs() < 1e-12);
@@ -84,7 +82,6 @@ mod tests {
 
     #[test]
     fn linearity_in_alphas() {
-        // Halving both alphas halves the result.
         let d1 = CompositeDistance::distance(0.4, 64, 0.5, 0.5, true);
         let d2 = CompositeDistance::distance(0.4, 64, 0.25, 0.25, true);
         assert!((d1 - 2.0 * d2).abs() < 1e-12);

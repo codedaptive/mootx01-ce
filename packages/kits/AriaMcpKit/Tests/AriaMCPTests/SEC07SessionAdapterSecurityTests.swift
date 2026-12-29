@@ -1,6 +1,7 @@
 import Testing
 @testable import AriaMCP
 import AriaMCPWire
+import ServingLib
 
 @Suite("SEC07SessionAdapterSecurityTests")
 struct SEC07SessionAdapterSecurityTests {

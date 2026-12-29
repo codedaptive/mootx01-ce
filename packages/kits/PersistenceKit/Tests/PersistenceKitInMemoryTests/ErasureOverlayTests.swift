@@ -1,7 +1,6 @@
 // ErasureOverlayTests.swift
 //
 // Tests for the two-phase fail-closed global erasure overlay
-//. Part 4 of mission NT-P3.
 
 import Testing
 import Foundation

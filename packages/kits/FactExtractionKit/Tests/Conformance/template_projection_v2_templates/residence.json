@@ -1,0 +1,48 @@
+{
+  "schema_version": 2,
+  "template": "residence",
+  "parent": "Demographics",
+  "shape": "factoid",
+  "fields": [
+    "subject",
+    "value",
+    "qualifier"
+  ],
+  "field_types": {
+    "subject": "string",
+    "value": "string",
+    "qualifier": "string"
+  },
+  "required_fields": [
+    "subject",
+    "value"
+  ],
+  "variants": {},
+  "model_field_aliases": {
+    "subject": "Subject",
+    "value": "Value",
+    "qualifier": "Qualifier"
+  },
+  "bit": 15,
+  "slot_map": {
+    "subject": [
+      "subject"
+    ],
+    "value": [
+      "place"
+    ]
+  },
+  "fixed": {},
+  "extras": [],
+  "projection": {
+    "subject": [
+      "subject"
+    ],
+    "predicates": [
+      {
+        "predicate": "lives_in",
+        "object": "value"
+      }
+    ]
+  }
+}

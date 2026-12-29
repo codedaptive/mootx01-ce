@@ -1,0 +1,73 @@
+{
+  "identity": "first_party_recall_precise",
+  "name": "moot_recall_precise",
+  "lanes": [
+    "first_party"
+  ],
+  "effect": "read",
+  "description": "Recall authorized memories with the typed precision composition.",
+  "intents": [],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "filter": {
+        "enum": [
+          "exportable"
+        ],
+        "type": "string"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "query": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "meta": {
+        "additionalProperties": true,
+        "properties": {
+          "effect": {
+            "const": "read"
+          }
+        },
+        "required": [
+          "effect"
+        ],
+        "type": "object"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_recall_precise"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

@@ -1,35 +1,40 @@
+// RecallPaginationTests.swift
+// One suite, one behaviour (RecallStream pagination and hydration levels), 172 lines: stays whole under the small-files rule (tests under 300).
 import Testing
 import SubstrateTypes
 import Foundation
 @testable import LocusKit
 
-@Suite("RecallStream pagination — spec § 7.8.4 / § 7.3")
+@Suite("RecallStream pagination — spec § 7.8.4 / § 7.3", .scratchDirectory)
 struct RecallPaginationTests {
 
     /// Build a fresh estate on a unique temp path.
     private func makeEstate() async throws -> Estate {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestScratch.directory
             .appendingPathComponent("locuskit-recall-pagination-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let path = dir.appendingPathComponent("estate.sqlite3")
         return try await Estate.create(storage: TestStorage.sqlite(path),
-            owner: OwnerCredentials(ownerIdentifier: "test-owner")
+            owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+            now: TestInstant.now
         )
     }
 
-    /// File `count` drawers into the estate, all distinct content.
+    /// File `count` drawers into the estate in one batch, all distinct content.
+    /// Row `i` is filed at 1_700_000_000 + i seconds (its `captureDate`).
     private func captureMany(_ count: Int, into estate: Estate) async throws {
-        for i in 0..<count {
-            let frame = CaptureFrame(
+        let base = Date(timeIntervalSince1970: 1_700_000_000)
+        _ = try await estate.captureBatch((0..<count).map { i in
+            CaptureFrame(
                 content: "row-\(i)",
                 channel: .typed,
                 room: "test-room",
                 latticeAnchor: LatticeAnchor(udcCode: "004"),
                 addedBy: "test-agent",
-                embeddingModelID: "minilm-v6"
+                embeddingModelID: "minilm-v6",
+                captureDate: base.addingTimeInterval(Double(i))
             )
-            _ = try await estate.capture(frame)
-        }
+        }, now: base.addingTimeInterval(Double(count - 1)))
     }
 
     @Test("Single page when row count fits inside limit")
@@ -37,7 +42,8 @@ struct RecallPaginationTests {
         let estate = try await makeEstate()
         try await captureMany(3, into: estate)
         let stream = await estate.recall(
-            RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed], limit: 10)
+            RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed], limit: 10),
+            now: TestInstant.now
         )
         var pages: [RecallStream.RecallPage] = []
         for await page in stream { pages.append(page) }
@@ -52,7 +58,8 @@ struct RecallPaginationTests {
         let estate = try await makeEstate()
         try await captureMany(5, into: estate)
         let stream = await estate.recall(
-            RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed], limit: 2)
+            RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed], limit: 2),
+            now: TestInstant.now
         )
         var pages: [RecallStream.RecallPage] = []
         for await page in stream { pages.append(page) }
@@ -70,7 +77,8 @@ struct RecallPaginationTests {
     func emptyEstate() async throws {
         let estate = try await makeEstate()
         let stream = await estate.recall(
-            RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed], limit: 10)
+            RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed], limit: 10),
+            now: TestInstant.now
         )
         var pages: [RecallStream.RecallPage] = []
         for await page in stream { pages.append(page) }
@@ -90,10 +98,11 @@ struct RecallPaginationTests {
             addedBy: "test-agent",
             embeddingModelID: "minilm-v6"
         )
-        _ = try await estate.capture(frame)
+        _ = try await estate.capture(frame, now: Date(timeIntervalSince1970: 1_700_000_000))
         let stream = await estate.recall(
             RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed],
-                        hydrationLevel: .bitmapOnly)
+                        hydrationLevel: .bitmapOnly),
+            now: TestInstant.now
         )
         var rows: [Drawer] = []
         for await page in stream { rows.append(contentsOf: page.rows) }
@@ -101,11 +110,9 @@ struct RecallPaginationTests {
         #expect(rows[0].content == "")
     }
 
-    /// Per spec § 7.3, `.structured` is "bitmap columns + structured-row fields
-    /// only, no blob reads". The no-blob SQL projection returns `content = ""`
-    /// for `.structured` callers — empty content is the correct result, not a
-    /// deficiency. Use `.full` when content bodies are required.
-    @Test("HydrationLevel.structured returns content-stripped rows (no blob reads per § 7.3)")
+    /// This no-content-predicate scan emits the projected empty content at `.structured`.
+    /// Use `.full` when content bodies are required; tied bodies may be read for ordering.
+    @Test("HydrationLevel.structured returns content-stripped rows from the projected scan (§ 7.3)")
     func hydrationStructured() async throws {
         let estate = try await makeEstate()
         let frame = CaptureFrame(
@@ -116,17 +123,17 @@ struct RecallPaginationTests {
             addedBy: "test-agent",
             embeddingModelID: "minilm-v6"
         )
-        let captured = try await estate.capture(frame)
+        let captured = try await estate.capture(frame, now: Date(timeIntervalSince1970: 1_700_000_000))
         let stream = await estate.recall(
             RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed],
-                        hydrationLevel: .structured)
+                        hydrationLevel: .structured),
+            now: TestInstant.now
         )
         var rows: [Drawer] = []
         for await page in stream { rows.append(contentsOf: page.rows) }
         #expect(rows.count == 1)
-        // .structured = no blob reads: content is empty string (correct per § 7.3).
         #expect(rows[0].content == "", "structured recall must return content-stripped row")
-        // Structured fields (id, bitmaps) must be intact.
+        // The id survives the content-stripped projection.
         #expect(rows[0].id == captured.id)
     }
 
@@ -141,24 +148,27 @@ struct RecallPaginationTests {
             addedBy: "test-agent",
             embeddingModelID: "minilm-v6"
         )
-        _ = try await estate.capture(frame)
+        _ = try await estate.capture(frame, now: Date(timeIntervalSince1970: 1_700_000_000))
         let stream = await estate.recall(
             RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed],
-                        hydrationLevel: .full)
+                        hydrationLevel: .full),
+            now: TestInstant.now
         )
         var rows: [Drawer] = []
         for await page in stream { rows.append(contentsOf: page.rows) }
         #expect(rows.count == 1)
-        // .full loads the blob: content must be the captured body.
         #expect(rows[0].content == "hello", "full recall must return the content body")
     }
 
     @Test("limit nil uses RecallStream.defaultPageSize")
     func defaultPageSizeWhenLimitNil() async throws {
         let estate = try await makeEstate()
-        try await captureMany(60, into: estate)
+        // One row past the default page size: a first page of exactly that size
+        // shows the default applied, where an unbounded page would hold every row.
+        try await captureMany(RecallStream.defaultPageSize + 1, into: estate)
         let stream = await estate.recall(
-            RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed], limit: nil)
+            RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed], limit: nil),
+            now: TestInstant.now
         )
         var firstPageCount: Int?
         for await page in stream {

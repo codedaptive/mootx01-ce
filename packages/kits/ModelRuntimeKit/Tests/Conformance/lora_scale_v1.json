@@ -1,0 +1,12 @@
+{ "schema": "lora-scale-v1", "rows": [
+  {"case": "scale 2 is exact", "alpha": 8, "rank": 4, "input": [15360, 16384, 14336, 13653, 1024], "expected": [16384, 17408, 15360, 14677, 2048]},
+  {"case": "scale 0.5", "alpha": 2, "rank": 4, "input": [15360, 16896, 13653, 31743], "expected": [14336, 15872, 12629, 30719]},
+  {"case": "scale 3/7 rounds", "alpha": 3, "rank": 7, "input": [15360, 15361, 16383, 22080], "expected": [14043, 14045, 15067, 20827]},
+  {"case": "scale 3/2 ties to even, down and up", "alpha": 3, "rank": 2, "input": [15361, 15363, 15365, 15367], "expected": [15874, 15876, 15880, 15882]},
+  {"case": "subnormal input", "alpha": 8, "rank": 4, "input": [1, 512, 1023], "expected": [2, 1024, 2046]},
+  {"case": "underflow to subnormal, ties to even", "alpha": 2, "rank": 4, "input": [1024, 1025, 1027, 1, 3], "expected": [512, 512, 514, 0, 2]},
+  {"case": "overflow to infinity", "alpha": 8, "rank": 4, "input": [31743, 30720, 30719, 64511], "expected": [31744, 31744, 31743, 64512]},
+  {"case": "negative values", "alpha": 3, "rank": 7, "input": [48128, 49664, 32769, 54848], "expected": [46811, 48421, 32768, 53595]},
+  {"case": "negative zero", "alpha": 8, "rank": 4, "input": [32768], "expected": [32768]},
+  {"case": "zero", "alpha": 8, "rank": 4, "input": [0], "expected": [0]}
+] }

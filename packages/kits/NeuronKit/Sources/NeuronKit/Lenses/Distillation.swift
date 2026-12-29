@@ -6,13 +6,15 @@
 //   1. Provide the LatticeLib HMM tagger as the production FeatureExtractor
 //      via `NeuronKit.hmmFeatureExtractor` (defaulting to
 //      DistillationPipeline.defaultExtractor for tests).
-//   2. Call DistillationPipeline.run(input:extractFeatures:).
+//   2. Call DistillationPipeline.run(input:extractFeatures:renderLimits:), passing
+//      the caller's render limits through unchanged.
 //   3. Project DistillationOutput → DistillationLensResult (adds InjectionDepth).
 //
 // No pipeline logic in this file. See SubstrateML/DistillationPipeline.swift.
 // Layer discipline B-1/B-2: no I/O, no state, no substrate touch.
 
 import Foundation
+import struct ContextDistillLib.ReferenceExpansionLimits
 import SubstrateML
 
 /// NeuronKit-layer result shape. Carries the SubstrateML output plus
@@ -20,7 +22,8 @@ import SubstrateML
 /// layer appends alongside factoid prose.
 public struct DistillationLensResult: Sendable {
     /// Pass-through from DistillationOutput.distilledText — the §5
-    /// token-economical rendering (zero inline metadata).
+    /// token-economical rendering (zero inline metadata). Empty when the
+    /// lens was called with renderLimits nil.
     public let distilledText: String
     /// Confidence score conf(F*) ∈ [0, 1].
     public let confidence: Float32
@@ -39,8 +42,6 @@ public struct DistillationLensResult: Sendable {
 }
 
 /// Controls how much provenance context is injected alongside a distilled factoid.
-///
-/// Thresholds must stay in lockstep with the Rust InjectionDepth in distillation.rs.
 ///
 /// conf >= 0.7  → factoidOnly          (prose only; high-confidence factoid)
 /// conf ∈ [0.4, 0.7) → factoidWithMeta      (prose + distillation metadata)
@@ -63,18 +64,26 @@ extension NeuronKit {
     ///   - extractFeatures: feature extraction closure. Defaults to
     ///     `NeuronKit.hmmFeatureExtractor` — the production HMM-tagger-backed
     ///     extractor that produces byte-identical ENT/REL/NUM/TMP features on all
-    ///     platforms (HMM path, cross-port parity guaranteed).
+    ///     platforms (HMM path).
     ///     Pass `DistillationPipeline.defaultExtractor` explicitly for tests that
     ///     exercise the capitalization-heuristic stub without pulling the HMM path.
+    ///   - renderLimits: the caller's reference-expansion bounds, forwarded unchanged
+    ///     to `DistillationPipeline.run`. Non-nil renders complete source-ordered text
+    ///     into `distilledText`. Nil skips rendering: `distilledText` is empty, and
+    ///     structural analysis (confidence, uncertain, snr, deltaType, succeeded,
+    ///     failureReason, injectionDepth) is unchanged. There is no default: the lens
+    ///     holds no limits of its own, so each caller states the bounds it applies.
     /// - Returns: DistillationLensResult with injectionDepth derived from confidence.
     public static func distillCluster(
         input: DistillationInput,
-        extractFeatures: DistillationPipeline.FeatureExtractor? = nil
+        extractFeatures: DistillationPipeline.FeatureExtractor? = nil,
+        renderLimits: ReferenceExpansionLimits?
     ) -> DistillationLensResult {
         // Default to the production HMM extractor (one door: all callers route here).
         // Test callers that need the stub pass DistillationPipeline.defaultExtractor.
         let extractor = extractFeatures ?? NeuronKit.hmmFeatureExtractor
-        let output = DistillationPipeline.run(input: input, extractFeatures: extractor)
+        let output = DistillationPipeline.run(
+            input: input, extractFeatures: extractor, renderLimits: renderLimits)
         let depth = injectionDepth(from: output.confidence)
         return DistillationLensResult(
             distilledText: output.distilledText,

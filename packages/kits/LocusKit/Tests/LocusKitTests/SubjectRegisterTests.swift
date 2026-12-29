@@ -1,14 +1,12 @@
 // SubjectRegisterTests.swift
 //
-// Conformance vectors for the AI-facing register contract (PR-09) —
-// identical cases and expected verdicts in Rust
-// `subject_register.rs::register_conformance_vectors`. Verdicts only;
-// model output text is never pinned.
+// Conformance vectors for the AI-facing register contract (PR-09).
+// Verdicts only; model output text is never pinned.
 
 import Testing
 @testable import LocusKit
 
-@Suite("Subject register — conformance vectors")
+@Suite("Subject register — conformance vectors", .scratchDirectory)
 struct SubjectRegisterTests {
 
     @Test func registerConformanceVectors() {

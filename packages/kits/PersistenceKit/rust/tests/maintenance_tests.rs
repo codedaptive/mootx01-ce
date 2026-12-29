@@ -1,10 +1,9 @@
+// codechi:test zit
 // maintenance_tests.rs
 //
-// StorageMaintenance contract coverage (GLK shared-content 1.1, P5) —
-// Rust twin of Swift `StorageMaintenanceTests.swift`: WAL checkpoint +
-// VACUUM release freed pages to the FILESYSTEM, with quiescence, progress,
-// cancellation, and post-operation introspection contracts, plus the
-// explicit in-memory no-op behaviour.
+// StorageMaintenance contract coverage: WAL checkpoint + VACUUM release freed pages
+// to the FILESYSTEM, with quiescence, progress, cancellation, and post-operation
+// introspection contracts, plus the explicit in-memory no-op behaviour.
 
 use persistence_kit::inmemory::InMemoryStorage;
 use persistence_kit::maintenance::{MaintenanceError, MaintenancePhase};
@@ -17,10 +16,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use uuid::Uuid;
 
-fn scratch_path(tag: &str) -> String {
-    let dir = std::env::temp_dir().join(format!("pk-maintenance-{tag}-{}", Uuid::new_v4()));
-    std::fs::create_dir_all(&dir).expect("scratch dir");
-    dir.join("estate.sqlite").to_string_lossy().to_string()
+use crate::common;
+
+use common::{ScratchDir, Scratched};
+
+/// An estate path in a scratch directory of its own, removed when the
+/// returned guard drops (pass or fail).
+fn scratch_path(tag: &str) -> Scratched<String> {
+    let dir = ScratchDir::new(&format!("pk-maintenance-{tag}"));
+    Scratched::new(dir.file("estate.sqlite"), dir)
 }
 
 fn make_sqlite(path: &str) -> SqliteStorage {

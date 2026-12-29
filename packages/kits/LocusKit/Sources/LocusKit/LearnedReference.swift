@@ -1,3 +1,6 @@
+// Over 150 lines: one struct, `LearnedReference`: its doc comment, stored properties and designated init;
+// none of them can move to an extension. Its operational accessors: LearnedReferenceOperational.swift.
+
 import Foundation
 
 /// A learned reference: the durable record of an external reference brought
@@ -13,16 +16,15 @@ import Foundation
 ///
 /// This module ships the value type, its operational accessors, the
 /// `learned_references` table, and store persistence — the noun/persistence
-/// layer. The verbs that act on it live in `EstateVerbs`; notably `learn`,
+/// layer. The verbs that act on it live in the `Estate+*.swift` files; notably `learn`,
 /// which derives a `LearnedReference` from a `SourceCatalogEntry` and writes it
-/// through this layer (implemented at `EstateVerbs.learn`).
+/// through this layer (implemented at `Estate.learn`, `Estate+learn.swift`).
 ///
 /// ## Field shape — source-grounded
 ///
-/// The mission brief sketched a KGFact-shaped triple with a `grounding_ref`
-/// column. Source is ground truth (mission "Read First"): the architecture
-/// spec (`docs/reference/GENIUSLOCUS_ARCHITECTURE_SPEC.md` § 7.8.2)
-/// defines `LearnedReference` as a *reference* noun, not a triple:
+/// The architecture spec (`docs/reference/GENIUSLOCUS_ARCHITECTURE_SPEC.md`
+/// § 7.8.2) defines `LearnedReference` as a *reference* noun, not a
+/// KGFact-shaped triple with a `grounding_ref` column:
 ///
 /// ```
 /// struct LearnedReference {
@@ -31,22 +33,22 @@ import Foundation
 /// }
 /// ```
 ///
-/// This type follows the spec shape, with two reconciliations noted in the
-/// completion report:
+/// This type follows the spec shape, with two reconciliations:
 ///
 /// - `source: SourceCatalogEntry` → `sourceCatalogID: String`. The
-///   `SourceCatalogEntry` type is implemented in `SourceCatalogEntry.swift`
-///   (both Swift and Rust). The substrate stores a reference to the catalog
-///   entry as an identifier string, the same way `KGFact` stores
-///   `sourceDrawerID` rather than embedding a `Drawer`.
+///   `SourceCatalogEntry` type is implemented in `SourceCatalogEntry.swift`.
+///   The substrate stores a reference to the catalog entry as an identifier
+///   string, the same way `KGFact` stores `sourceDrawerID` rather than
+///   embedding a `Drawer`.
 /// - `mode: LearnMode` lives in the operational bitmap (bit 12), not as a
-///   stored struct field. Cookbook v1.0 § 2.4 (which supersedes the v0.8
-///   spec on bitmap layout) places `mode` in the LearnedReference
-///   operational bitmap alongside `refresh_policy`, `drift_severity`, and
-///   `source`. Every other LocusKit noun keeps its operational axes in the
-///   bitmap with computed accessors (see `KGFactOperational.swift`,
-///   `AssociationOperational.swift`); `LearnedReference` follows suit. The
-///   accessors live in `LearnedReferenceOperational.swift`.
+///   stored struct field. The cookbook (§ 2.4) governs the bitmap layout where
+///   it differs from the architecture spec, and places `mode` in the
+///   LearnedReference operational bitmap alongside `refresh_policy`,
+///   `drift_severity`, and `source`. Every other LocusKit noun keeps its
+///   operational axes in the bitmap with computed accessors (see
+///   `KGFact+Operational.swift`, `AssociationOperational.swift`);
+///   `LearnedReference` follows suit. Its accessors live in the
+///   `LearnedReferenceOperational.swift` file.
 ///
 /// No `grounding_ref` column: no `GroundingSpec` / `groundingColumn` /
 /// `grounding_ref` exists anywhere in the codebase or the cookbook. The
@@ -58,17 +60,16 @@ import Foundation
 /// `LearnedReference` mirrors `Association` structurally: an id, content
 /// columns, a required `latticeAnchor` (cookbook § 2.7 / I-16 — every row
 /// has an anchor), three Int64 bitmap columns, `addedBy` / `filedAt`, and
-/// the Rev 1.0 soft-delete reservation (`tombstonedAt` / `removedByBatch`).
-/// `Association` (not `KGFact`) is the template because it is the freshest
-/// content-bearing noun that already honours the § 2.7 anchor requirement;
-/// `KGFact` predates it and carries no anchor.
+/// the soft-delete reservation (`tombstonedAt` / `removedByBatch`).
+/// `Association` (not `KGFact`) is the template because it already honours the
+/// § 2.7 anchor requirement; `KGFact` predates that requirement and carries
+/// no anchor.
 ///
 /// Like `Association` it is `Equatable, Codable, Sendable` but deliberately
 /// **not** `Hashable`: the embedded `LatticeAnchor` is `Equatable, Codable,
-/// Sendable` but not `Hashable` (see `EstateTypes.swift`), and synthesised
+/// Sendable` but not `Hashable` (see `LatticeAnchor.swift`), and synthesised
 /// `Hashable` requires every stored property to be `Hashable`. Nothing keys
-/// a `Set`/dictionary on `LearnedReference`. The Rust port mirrors this:
-/// it derives `PartialEq, Eq` but not `Hash`.
+/// a `Set`/dictionary on `LearnedReference`.
 ///
 /// Three Int64 bitmap columns carry the operational axes:
 ///
@@ -87,7 +88,7 @@ import Foundation
 public struct LearnedReference: Equatable, Codable, Sendable {
 
     /// Stable identifier for this learned reference. Row identity is a UUID
-    /// per cookbook I-29; this mission accepts whatever id the caller supplies.
+    /// per cookbook I-29, but the type accepts whatever id the caller supplies.
     public let id: String
 
     /// Reference to the `SourceCatalogEntry` this reference was learned from
@@ -132,8 +133,8 @@ public struct LearnedReference: Equatable, Codable, Sendable {
     public let filedAt: Date
 
     /// When this reference was tombstoned, if it has been. Reserved for the
-    /// Rev 2.0 soft-delete workflow, present from Rev 1.0 so the schema does
-    /// not migrate when it lands.
+    /// Rev 2.0 soft-delete workflow; the column is in the schema now, so that
+    /// workflow needs no schema migration.
     public let tombstonedAt: Date?
 
     /// Batch identifier used for receipt-based rollback of a tombstone.

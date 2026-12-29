@@ -1,0 +1,64 @@
+{
+  "identity": "monitoring_status",
+  "name": "moot_monitoring_status",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Inspect the current daemon telemetry monitoring state.",
+  "intents": [
+    "monitoring status"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "monitoring": {
+            "enum": [
+              "enabled",
+              "disabled",
+              "unavailable"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "monitoring"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_monitoring_status"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

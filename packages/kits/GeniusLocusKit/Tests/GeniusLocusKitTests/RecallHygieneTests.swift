@@ -23,6 +23,7 @@ import CorpusKit
 import PersistenceKit
 import PersistenceKitInMemory
 import SynapseKit
+import GeniusLocusKitTestSupport
 @testable import GeniusLocusKit
 
 /// Number of default wings seeded by provision(). Hint drawers == one per wing.
@@ -30,6 +31,7 @@ private let defaultWingCount = LocusKit.defaultWings.count
 
 @Suite("Recall hygiene — hint-drawer inclusion and ghost-ID guard")
 struct RecallHygieneTests {
+    private static let captureNow = Date(timeIntervalSince1970: 1_709_618_828)
 
     // MARK: - Estate factory
 
@@ -53,9 +55,11 @@ struct RecallHygieneTests {
             zoomWindowLow: 1,
             zoomWindowHigh: 10,
             frameworkProfile: "KnowledgeWork",
-            syncMode: .none)
+            syncMode: .none,
+            lifetime: .ephemeral)
         let handle = try await kit.provision(
-            storage: storage, owner: owner, params: params)
+            newDatabase: try await newEstateDatabase(storage),
+            storage: storage, owner: owner, params: params, now: fixedReferenceTime)
 
         // Capture N content drawers in a non-hint room.
         var content: [Drawer] = []
@@ -67,7 +71,7 @@ struct RecallHygieneTests {
                 latticeAnchor: .udc("000"),
                 addedBy: "hygiene-test-author",
                 embeddingModelID: "test-model-v1")
-            let drawer = try await kit.capture(handle, frame)
+            let drawer = try await kit.capture(handle, frame, now: Self.captureNow.addingTimeInterval(TimeInterval(i)))
             content.append(drawer)
         }
         return (kit, handle, content)
@@ -79,7 +83,7 @@ struct RecallHygieneTests {
             filterChain: [.currentlyBelieve],
             hydrationLevel: .structured,
             limit: limit,
-            ordering: .byCaptureTimeDesc)
+            ordering: .byEventTimeDesc)
     }
 
     // MARK: - H1: locusOnly includes hint drawers
@@ -97,7 +101,7 @@ struct RecallHygieneTests {
             fallback: .allowDegraded,
             queryText: nil,
             origin: .internal)
-        let result = try await kit.recall(handle, request)
+        let result = try await kit.recall(handle, request, now: Self.captureNow.addingTimeInterval(3_600))
 
         let hintHits = result.hits.filter { hit in
             hit.drawer?.addedBy == LocusKit.hintAddedBy
@@ -123,7 +127,7 @@ struct RecallHygieneTests {
             fallback: .allowDegraded,
             queryText: "user memory",
             origin: .internal)
-        let result = try await kit.recall(handle, request)
+        let result = try await kit.recall(handle, request, now: Self.captureNow.addingTimeInterval(3_600))
 
         let hintHits = result.hits.filter { hit in
             hit.drawer?.addedBy == LocusKit.hintAddedBy
@@ -148,7 +152,7 @@ struct RecallHygieneTests {
             fallback: .allowDegraded,
             queryText: nil,
             origin: .internal)
-        let result = try await kit.recall(handle, request)
+        let result = try await kit.recall(handle, request, now: Self.captureNow.addingTimeInterval(3_600))
 
         #expect(result.hits.count == totalCount,
             "locusOnly must return \(totalCount) hits (content + hint drawers); got \(result.hits.count)")
@@ -170,7 +174,7 @@ struct RecallHygieneTests {
             fallback: .allowDegraded,
             queryText: "user memory unique content",
             origin: .internal)
-        let result = try await kit.recall(handle, request)
+        let result = try await kit.recall(handle, request, now: Self.captureNow.addingTimeInterval(3_600))
 
         #expect(result.hits.count >= contentCount,
             "unionBest must return at least \(contentCount) content hits; got \(result.hits.count)")
@@ -191,7 +195,7 @@ struct RecallHygieneTests {
             fallback: .allowDegraded,
             queryText: nil,
             origin: .internal)
-        let result = try await kit.recall(handle, request)
+        let result = try await kit.recall(handle, request, now: Self.captureNow.addingTimeInterval(3_600))
 
         let ghostHits = result.hits.filter { $0.drawer == nil }
         #expect(ghostHits.isEmpty,
@@ -212,7 +216,7 @@ struct RecallHygieneTests {
             fallback: .allowDegraded,
             queryText: "user memory unique content",
             origin: .internal)
-        let result = try await kit.recall(handle, request)
+        let result = try await kit.recall(handle, request, now: Self.captureNow.addingTimeInterval(3_600))
 
         let ghostHits = result.hits.filter { $0.drawer == nil }
         #expect(ghostHits.isEmpty,
@@ -249,7 +253,7 @@ struct RecallHygieneTests {
             fallback: .allowDegraded,
             queryText: nil,
             origin: .internal)
-        let result = try await kit.recall(handle, request)
+        let result = try await kit.recall(handle, request, now: Self.captureNow.addingTimeInterval(3_600))
         let hintInRecall = result.hits.filter { $0.drawer?.addedBy == LocusKit.hintAddedBy }
         #expect(hintInRecall.count == defaultWingCount,
             "hint drawers must appear in recall (they are normal drawers); got \(hintInRecall.count)")
@@ -272,7 +276,7 @@ struct RecallHygieneTests {
             fallback: .allowDegraded,
             queryText: nil,
             origin: .internal)
-        let result = try await kit.recall(handle, request)
+        let result = try await kit.recall(handle, request, now: Self.captureNow.addingTimeInterval(3_600))
 
         let returnedIDs = Set(result.hits.compactMap { $0.drawer?.id })
         // All content drawer IDs must be in the returned set.

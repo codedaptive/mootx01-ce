@@ -1,0 +1,26 @@
+mod xlm_pin_fixture;
+mod check_xlm_tokenizer_pin_rows;
+mod check_xlm_tokenizer_pin_tests;
+mod classify_input_limit_tests;
+mod compile_ahead_support;
+mod compile_ahead_integration_tests;
+mod engine_refusal_span_loader_tests;
+mod export_receipt_in_directory_tests;
+mod runtime_contract_tests;
+#[cfg(unix)]
+mod spawn_descriptor_tests;
+mod compile_ahead_tests;
+mod compile_ahead_queue_hook_tests;
+mod descriptor_setup;
+mod host_registration_tests;
+mod memory_preference_strict_tests;
+mod model_locations_tests;
+mod mootai_payload_tests;
+mod p15_memory_preference_tests;
+mod runtime_failure_display_tests;
+mod runtime_failure_for_host_error_tests;
+mod token_id_split_tests;
+mod load_lora_adapter_tests;
+mod lora_adapter_cache_tests;
+mod lora_base_root_peak_tests;
+mod write_validation_receipt_to_tests;

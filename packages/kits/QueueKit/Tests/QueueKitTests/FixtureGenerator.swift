@@ -2,8 +2,7 @@
 //
 // Generates conformance fixtures from Swift FilesystemBackend wire
 // format with fixed HLC values (no wall-clock). Fixtures are byte-
-// for-byte reproducible; Rust and Python assert byte equality
-// against them.
+// for-byte reproducible.
 //
 // Run with: `swift test --filter FixtureGenerator`
 // Output: writes to a tmp dir; copy to Tests/QueueKitTests/Fixtures/
@@ -15,22 +14,16 @@ import SubstrateTypes
 // ─────────────────────────────────────────────────────────────────
 // DO NOT REIMPLEMENT SUBSTRATE MATH.
 //
-// The substrate publishes conformance-gated, byte-identical
-// Swift+Rust implementations of every primitive listed in
-// docs/engineering/HARNESS_REFERENCE.md. If you
-// need SimHash, Hamming, OR-reduce, Fingerprint256 ops, HammingNN
-// top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
-// NMF, FFT, eigenvalue centrality, or any other substrate primitive,
-// it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
-// Kernel,ML}/AGENTS.md.
+// Substrate primitives (SimHash, Hamming, HLC, and the rest) live in
+// SubstrateTypes, SubstrateKernel, and SubstrateML. The inventory is in
+// docs/engineering/HARNESS_REFERENCE.md.
 // ─────────────────────────────────────────────────────────────────
 @testable import QueueKit
 
 /// Build the inputs and assert byte-stable outputs. Failures here are
 /// a spec drift signal: the fixture suite is the cross-language
 /// contract, not the Swift implementation alone.
-@Suite("Fixture generator (cross-language byte contract)", .serialized)
+@Suite("Fixture generator (cross-language byte contract)")
 struct FixtureGenerator {
 
     struct JobFixture {
@@ -198,13 +191,18 @@ struct FixtureGenerator {
 
     /// Sanity check: the `job_001_file.json` in-memory fixture encodes
     /// to the same bytes as the committed fixture file.
+    ///
+    /// `Package.swift` copies `Fixtures` into the test bundle as a folder
+    /// (`.copy("Fixtures")`), so the lookup names that subdirectory. A
+    /// missing fixture is a failure, never a skip: a skipped comparison
+    /// would pass while asserting nothing.
     @Test func fixturesByteIdenticalToCommitted() throws {
         let bundle = Bundle.module
         guard let url = bundle.url(
-            forResource: "job_001_file", withExtension: "json")
+            forResource: "job_001_file", withExtension: "json",
+            subdirectory: "Fixtures")
         else {
-            // Fixtures not yet copied. Skip silently (the generator
-            // test above is the producer).
+            Issue.record("committed fixture Fixtures/job_001_file.json is missing from the test bundle")
             return
         }
         let committed = try Data(contentsOf: url)

@@ -1,0 +1,1881 @@
+{
+  "description": "Template projection conformance, contract 2.0.0 (C1 v2 shapes, C1b output shapes, C15 v2 projection over slots). The library is the 40 schema_version 2 templates in template_projection_v2_templates/ (the model lab's templates-v4, lab commit e3bca4d, copied byte for byte); every template but pattern has gold cases. Each case is a filled v4 template: gold cases are a gold v3 label converted by shapes.py to_v4, from KGF_RUNS/labelpipe/e4/*/*/grind/r2_extractor.jsonl first, then the other labelpipe runs, then KGF_RUNS/labels (each case's gold_source names its file). `expected` is projection.py project over the case fields, subject and object then normalised as CanonicalFactNormalizer.normalizedText / normalize_text do. Written by template_projection_v2.py. Both ports read this file.",
+  "version": 2,
+  "templates_directory": "template_projection_v2_templates",
+  "library_digest": "template-projection-v2",
+  "cases": [
+    {
+      "name": "age_gold_1",
+      "template": "age",
+      "fields": {
+        "subject": "User 2",
+        "value": "40"
+      },
+      "expected": {
+        "subject": "User 2",
+        "predicate": "other_fact",
+        "object": "40"
+      },
+      "gold_fact_id": "f:m1:spc:069658754cd573f5#4:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "age_gold_2",
+      "template": "age",
+      "fields": {
+        "subject": "Kit",
+        "value": "seven"
+      },
+      "expected": {
+        "subject": "Kit",
+        "predicate": "other_fact",
+        "object": "seven"
+      },
+      "gold_fact_id": "f:m1:mlc:gen-010#35:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "assignment_gold_1",
+      "template": "assignment",
+      "fields": {
+        "actor": "I",
+        "action": "reviewing",
+        "object": "ACL"
+      },
+      "expected": {
+        "subject": "I",
+        "predicate": "working_on",
+        "object": "ACL"
+      },
+      "gold_fact_id": "f:hand:longmemeval:566c4f377115c01e53eb0cb6997bcb194e66b19408f8f36180363f9a5db42817:0:2",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "assignment_gold_2",
+      "template": "assignment",
+      "fields": {
+        "actor": "I",
+        "action": "mentor",
+        "object": "4 junior writers",
+        "when": "this quarter"
+      },
+      "expected": {
+        "subject": "I",
+        "predicate": "working_on",
+        "object": "4 junior writers"
+      },
+      "gold_fact_id": "f:hand:beam:9744e15b40cbd3b63faa29ab9b4bb54216119939f407a326e46324f80db207c1:0:2",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "assistant_info_gold_1",
+      "template": "assistant_info",
+      "fields": {
+        "object": "main dish",
+        "action": "spinach hand pies"
+      },
+      "expected": {
+        "subject": "main dish",
+        "predicate": "other_fact",
+        "object": "spinach hand pies"
+      },
+      "gold_fact_id": "f:m1:mcm:assistant_facts_evidence/scene_69/session_1#22:0",
+      "gold_source": "labelpipe/gapfill-g2/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "assistant_info_gold_2",
+      "template": "assistant_info",
+      "fields": {
+        "object": "opening check",
+        "action": "inspect the wheel station before visitors arrive"
+      },
+      "expected": {
+        "subject": "opening check",
+        "predicate": "other_fact",
+        "object": "inspect the wheel station before visitors arrive"
+      },
+      "gold_fact_id": "f:m1:mcm:assistant_facts_evidence/scene_12/session_1#22:0",
+      "gold_source": "labelpipe/gapfill-g2/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "attribute_gold_1",
+      "template": "attribute",
+      "fields": {
+        "subject": "Macron's proposal",
+        "value": "from 62 to 64",
+        "qualifier": "retirement age"
+      },
+      "expected": {
+        "subject": "Macron's proposal",
+        "predicate": "other_fact",
+        "object": "from 62 to 64"
+      },
+      "gold_fact_id": "f:m1:loogle:23a98b722fba82fe:0",
+      "gold_source": "labelpipe/e4/A4/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "attribute_gold_2",
+      "template": "attribute",
+      "fields": {
+        "subject": "The third chapter",
+        "value": "Heliodorus's attempt to tax the Temple",
+        "qualifier": "story"
+      },
+      "expected": {
+        "subject": "The third chapter",
+        "predicate": "other_fact",
+        "object": "Heliodorus's attempt to tax the Temple"
+      },
+      "gold_fact_id": "f:m2:loogle:b8bf80fe8cd056ed:0",
+      "gold_source": "labelpipe/e4/A4/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "birthday_gold_1",
+      "template": "birthday",
+      "fields": {
+        "subject": "Picardo",
+        "value": "18 June 1919"
+      },
+      "expected": {
+        "subject": "Picardo",
+        "predicate": "birthday_on",
+        "object": "18 June 1919"
+      },
+      "gold_fact_id": "f:m2:loogle:2f0d915ef3b4de88:0",
+      "gold_source": "labelpipe/e4/A4/train/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "birthday_gold_2",
+      "template": "birthday",
+      "fields": {
+        "subject": "Savannah Blake",
+        "value": "November 3rd"
+      },
+      "expected": {
+        "subject": "Savannah Blake",
+        "predicate": "birthday_on",
+        "object": "November 3rd"
+      },
+      "gold_fact_id": "f:hand:membench:14a4f29fc4bd1d3799666f701d143af052ee3e0a694a724fbb759acfc79a9914:0:0",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "characteristic_gold_1",
+      "template": "characteristic",
+      "fields": {
+        "subject": "User 1",
+        "value": "a law school dropout"
+      },
+      "expected": {
+        "subject": "User 1",
+        "predicate": "other_fact",
+        "object": "a law school dropout"
+      },
+      "gold_fact_id": "f:m1:spc:0035256840d17704#5:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "characteristic_gold_2",
+      "template": "characteristic",
+      "fields": {
+        "subject": "User 1",
+        "value": "a goalie"
+      },
+      "expected": {
+        "subject": "User 1",
+        "predicate": "other_fact",
+        "object": "a goalie"
+      },
+      "gold_fact_id": "f:m1:spc:0204d8f1ffa598c4#6:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "commitment_gold_1",
+      "template": "commitment",
+      "fields": {
+        "actor": "I",
+        "action": "get more exercise"
+      },
+      "expected": {
+        "subject": "I",
+        "predicate": "plans_to",
+        "object": "get more exercise"
+      },
+      "gold_fact_id": "f:m2:spc:0043414c20b8031a#36:1",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "commitment_gold_2",
+      "template": "commitment",
+      "fields": {
+        "actor": "User 2",
+        "action": "going to a concert with my friends"
+      },
+      "expected": {
+        "subject": "User 2",
+        "predicate": "plans_to",
+        "object": "going to a concert with my friends"
+      },
+      "gold_fact_id": "f:m1:spc:00a989dc95c98a23#28:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "configuration_gold_1",
+      "template": "configuration",
+      "fields": {
+        "subject": "__version__",
+        "value": "4.6.2",
+        "qualifier": "__version__"
+      },
+      "expected": {
+        "subject": "__version__",
+        "predicate": "other_fact",
+        "object": "4.6.2"
+      },
+      "gold_fact_id": "f:m1:swe-smith-trajectories:0269438046f3637a#4:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "configuration_gold_2",
+      "template": "configuration",
+      "fields": {
+        "subject": "__version__",
+        "value": "0.14.0.dev0",
+        "qualifier": "__version__"
+      },
+      "expected": {
+        "subject": "__version__",
+        "predicate": "other_fact",
+        "object": "0.14.0.dev0"
+      },
+      "gold_fact_id": "f:m1:swe-smith-trajectories:26dbdfa04f8fa21c#9:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "confirmation_gold_1",
+      "template": "confirmation",
+      "fields": {
+        "action": "booked",
+        "object": "round-trip bus tickets",
+        "when": "April 20",
+        "where": "San Francisco",
+        "amount": "$45 each"
+      },
+      "expected": {
+        "subject": "round-trip bus tickets",
+        "predicate": "other_fact",
+        "object": "booked"
+      },
+      "gold_fact_id": "f:hand:beam:e7da21400c2d336bac405fcc9ea02eedd897b4e50d6f101c03e49a5532ade0b9:0:0",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "confirmation_gold_2",
+      "template": "confirmation",
+      "fields": {
+        "action": "logging",
+        "object": "the $50 donation",
+        "amount": "$50"
+      },
+      "expected": {
+        "subject": "the $50 donation",
+        "predicate": "other_fact",
+        "object": "logging"
+      },
+      "gold_fact_id": "f:hand:beam:23d610252ed795b8f018b5c6dd0d284798acc6d6a2399fa31301329e2133dd7d:0:1",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "contact_gold_1",
+      "template": "contact",
+      "fields": {
+        "subject": "My mom",
+        "value": "ada.sinclair@pixelperfectdesigns.com",
+        "qualifier": "email address"
+      },
+      "expected": {
+        "subject": "My mom",
+        "predicate": "other_fact",
+        "object": "ada.sinclair@pixelperfectdesigns.com"
+      },
+      "gold_fact_id": "f:hand:membench:000202d0c81ed0413e3f83d15b2946b18b62716a857a8f606e0c0ea11f90d73b:0:0",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "contact_gold_2",
+      "template": "contact",
+      "fields": {
+        "subject": "My nephew",
+        "value": "samuel.hayes@urbannestrealty.com",
+        "qualifier": "email address"
+      },
+      "expected": {
+        "subject": "My nephew",
+        "predicate": "other_fact",
+        "object": "samuel.hayes@urbannestrealty.com"
+      },
+      "gold_fact_id": "f:hand:membench:0002b1ce3465bce70dee8c6f99858053ad0fe44aaae377a07deb4d4f6c1061ad:0:0",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "correction_gold_1",
+      "template": "correction",
+      "fields": {
+        "actor": "proof color",
+        "action": "amber"
+      },
+      "expected": {
+        "subject": "proof color",
+        "predicate": "other_fact",
+        "object": "amber"
+      },
+      "gold_fact_id": "f:m1:mcm:changing_evidence/scene_316/session_2#11:0",
+      "gold_source": "labelpipe/gapfill-g2/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "correction_gold_2",
+      "template": "correction",
+      "fields": {
+        "actor": "venue",
+        "action": "the courtyard"
+      },
+      "expected": {
+        "subject": "venue",
+        "predicate": "other_fact",
+        "object": "the courtyard"
+      },
+      "gold_fact_id": "f:m1:mcm:changing_evidence/scene_62/session_4#3:0",
+      "gold_source": "labelpipe/gapfill-g2/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "decision_gold_1",
+      "template": "decision",
+      "fields": {
+        "action": "implement two new type guard functions: `is_ok()` and `is_err()`"
+      },
+      "expected": {
+        "subject": "implement two new type guard functions: `is_ok()` and `is_err()`",
+        "predicate": "other_fact",
+        "object": "implement two new type guard functions: `is_ok()` and `is_err()`"
+      },
+      "gold_fact_id": "f:m1:swe-smith-trajectories:26dbdfa04f8fa21c#3:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "decision_gold_2",
+      "template": "decision",
+      "fields": {
+        "action": "return `None` when the word is not found",
+        "object": "get_index_from_word"
+      },
+      "expected": {
+        "subject": "get_index_from_word",
+        "predicate": "other_fact",
+        "object": "return `None` when the word is not found"
+      },
+      "gold_fact_id": "f:m2:nebius-swe-agent-trajectories:00943ec96509cbbc#5:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "education_gold_1",
+      "template": "education",
+      "fields": {
+        "subject": "I",
+        "value": "art school",
+        "qualifier": "art school"
+      },
+      "expected": {
+        "subject": "I",
+        "predicate": "studies_at",
+        "object": "art school"
+      },
+      "gold_fact_id": "f:m2:spc:0a112434af477e3e#3:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "education_gold_2",
+      "template": "education",
+      "fields": {
+        "subject": "User 2",
+        "value": "Computer science"
+      },
+      "expected": {
+        "subject": "User 2",
+        "predicate": "has_qualification",
+        "object": "Computer science"
+      },
+      "gold_fact_id": "f:m2:spc:00c7646bc87a7d68#5:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "event_gold_1",
+      "template": "event",
+      "fields": {
+        "actor": "I",
+        "action": "been on a few airplanes"
+      },
+      "expected": {
+        "subject": "I",
+        "predicate": "attended_event",
+        "object": "been on a few airplanes"
+      },
+      "gold_fact_id": "f:m2:spc:00b63b6450c2f4e9#6:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "event_gold_2",
+      "template": "event",
+      "fields": {
+        "actor": "User 1",
+        "action": "been to Canada, Mexico, and the United Kingdom"
+      },
+      "expected": {
+        "subject": "User 1",
+        "predicate": "attended_event",
+        "object": "been to Canada, Mexico, and the United Kingdom"
+      },
+      "gold_fact_id": "f:m1:spc:04fc40aa7c4625da#15:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "health_gold_1",
+      "template": "health",
+      "fields": {
+        "subject": "I",
+        "value": "trouble feeling emotion"
+      },
+      "expected": {
+        "subject": "I",
+        "predicate": "other_fact",
+        "object": "trouble feeling emotion"
+      },
+      "gold_fact_id": "f:m1:spc:0d920e60942301e7#2:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "health_gold_2",
+      "template": "health",
+      "fields": {
+        "subject": "User 1",
+        "value": "partially blind"
+      },
+      "expected": {
+        "subject": "User 1",
+        "predicate": "other_fact",
+        "object": "partially blind"
+      },
+      "gold_fact_id": "f:m1:spc:029ac24b7631be19#5:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "identifier_gold_1",
+      "template": "identifier",
+      "fields": {
+        "subject": "regex validation",
+        "value": "line 1848"
+      },
+      "expected": {
+        "subject": "regex validation",
+        "predicate": "other_fact",
+        "object": "line 1848"
+      },
+      "gold_fact_id": "f:m1:swe-smith-trajectories:000c397832a69a12#4:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "identifier_gold_2",
+      "template": "identifier",
+      "fields": {
+        "subject": "`Extension` class",
+        "value": "line 2604"
+      },
+      "expected": {
+        "subject": "`Extension` class",
+        "predicate": "other_fact",
+        "object": "line 2604"
+      },
+      "gold_fact_id": "f:m1:nebius-swe-agent-trajectories:0370e6489e80d917#7:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "issue_gold_1",
+      "template": "issue",
+      "fields": {
+        "action": "the issue is related to the regex pattern used for character replacement"
+      },
+      "expected": {
+        "subject": "the issue is related to the regex pattern used for character replacement",
+        "predicate": "other_fact",
+        "object": "the issue is related to the regex pattern used for character replacement"
+      },
+      "gold_fact_id": "f:m1:swe-smith-trajectories:004905ed8f7fdbcb#2:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "issue_gold_2",
+      "template": "issue",
+      "fields": {
+        "object": "/testbed/src/apispec/core.py",
+        "action": "it's raising the error when trying to add a new security scheme",
+        "fix": "if component_id in self.security_schemes:"
+      },
+      "expected": {
+        "subject": "/testbed/src/apispec/core.py",
+        "predicate": "other_fact",
+        "object": "it's raising the error when trying to add a new security scheme"
+      },
+      "gold_fact_id": "f:m2:swe-smith-trajectories:01d99f502c0118e3#7:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "item_state_gold_1",
+      "template": "item_state",
+      "fields": {
+        "object": "both the default behavior and custom pattern",
+        "action": "preserve the leading and trailing underscores",
+        "outcome": "preserve the leading and trailing underscores"
+      },
+      "expected": {
+        "subject": "both the default behavior and custom pattern",
+        "predicate": "other_fact",
+        "object": "preserve the leading and trailing underscores"
+      },
+      "gold_fact_id": "f:m2:swe-smith-trajectories:004905ed8f7fdbcb#7:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "item_state_gold_2",
+      "template": "item_state",
+      "fields": {
+        "object": "known CPF (529.982.247-25)",
+        "action": "First check digit should be 2, got: 2",
+        "outcome": "First check digit should be 2, got: 2"
+      },
+      "expected": {
+        "subject": "known CPF (529.982.247-25)",
+        "predicate": "other_fact",
+        "object": "First check digit should be 2, got: 2"
+      },
+      "gold_fact_id": "f:m2:swe-smith-trajectories:0237dadb911d6e25#20:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "marital_status_gold_1",
+      "template": "marital_status",
+      "fields": {
+        "subject": "User 1",
+        "value": "married"
+      },
+      "expected": {
+        "subject": "User 1",
+        "predicate": "other_fact",
+        "object": "married"
+      },
+      "gold_fact_id": "f:m2:spc:074fee9ac69eecce#3:1",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "marital_status_gold_2",
+      "template": "marital_status",
+      "fields": {
+        "subject": "I",
+        "value": "in a committed relationship with one person"
+      },
+      "expected": {
+        "subject": "I",
+        "predicate": "other_fact",
+        "object": "in a committed relationship with one person"
+      },
+      "gold_fact_id": "f:m1:spc:0c30da447fb0c747#18:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "metric_gold_1",
+      "template": "metric",
+      "fields": {
+        "subject": "Reference module pickle size",
+        "value": "172",
+        "qualifier": "Reference module pickle size"
+      },
+      "expected": {
+        "subject": "Reference module pickle size",
+        "predicate": "other_fact",
+        "object": "172"
+      },
+      "gold_fact_id": "f:m2:swe-smith-trajectories:0d4762344050acbf#9:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "metric_gold_2",
+      "template": "metric",
+      "fields": {
+        "subject": "Value module pickle size",
+        "value": "69",
+        "qualifier": "Value module pickle size"
+      },
+      "expected": {
+        "subject": "Value module pickle size",
+        "predicate": "other_fact",
+        "object": "69"
+      },
+      "gold_fact_id": "f:m2:swe-smith-trajectories:0d4762344050acbf#9:1",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "name_link_gold_1",
+      "template": "name_link",
+      "fields": {
+        "subject": "169 SE",
+        "value": "143 BCE",
+        "cue": "would correspond to"
+      },
+      "expected": {
+        "subject": "169 SE",
+        "predicate": "other_fact",
+        "object": "143 BCE"
+      },
+      "gold_fact_id": "f:m1:loogle:3952bf85dcee2a67:0",
+      "gold_source": "labelpipe/e4/A4/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "name_link_gold_2",
+      "template": "name_link",
+      "fields": {
+        "subject": "the Archbishop of Rouen",
+        "value": "Clement VI",
+        "cue": "taking the name"
+      },
+      "expected": {
+        "subject": "the Archbishop of Rouen",
+        "predicate": "other_fact",
+        "object": "Clement VI"
+      },
+      "gold_fact_id": "f:m1:loogle:363d184726b7ae95:1",
+      "gold_source": "labelpipe/e4/A4/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "occupation_gold_1",
+      "template": "occupation",
+      "fields": {
+        "subject": "User 2",
+        "value": "a first grade teacher"
+      },
+      "expected": {
+        "subject": "User 2",
+        "predicate": "has_role",
+        "object": "a first grade teacher"
+      },
+      "gold_fact_id": "f:m1:spc:013028b377c7191f#6:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "occupation_gold_2",
+      "template": "occupation",
+      "fields": {
+        "subject": "User 1",
+        "value": "a classically trained chef"
+      },
+      "expected": {
+        "subject": "User 1",
+        "predicate": "has_role",
+        "object": "a classically trained chef"
+      },
+      "gold_fact_id": "f:m1:spc:03623c7a3b850bec#22:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "origin_gold_1",
+      "template": "origin",
+      "fields": {
+        "subject": "He",
+        "value": "South America"
+      },
+      "expected": {
+        "subject": "He",
+        "predicate": "other_fact",
+        "object": "South America"
+      },
+      "gold_fact_id": "f:m2:spc:098c29c804509487#26:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "origin_gold_2",
+      "template": "origin",
+      "fields": {
+        "subject": "I",
+        "value": "New Mexico"
+      },
+      "expected": {
+        "subject": "I",
+        "predicate": "other_fact",
+        "object": "New Mexico"
+      },
+      "gold_fact_id": "f:m1:spc:156f01309dc59ad1#4:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "physical_gold_1",
+      "template": "physical",
+      "fields": {
+        "subject": "User 2",
+        "value": "blue",
+        "qualifier": "eyes"
+      },
+      "expected": {
+        "subject": "User 2",
+        "predicate": "other_fact",
+        "object": "blue"
+      },
+      "gold_fact_id": "f:m1:spc:017404a99f3f4c77#4:1",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "physical_gold_2",
+      "template": "physical",
+      "fields": {
+        "subject": "The hall doorway",
+        "value": "eighty centimeters",
+        "qualifier": "measures"
+      },
+      "expected": {
+        "subject": "The hall doorway",
+        "predicate": "other_fact",
+        "object": "eighty centimeters"
+      },
+      "gold_fact_id": "f:m1:mlc:gen-018#2~0:0",
+      "gold_source": "labelpipe/evlink/moot-locomo/train/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "possession_gold_1",
+      "template": "possession",
+      "fields": {
+        "subject": "User 2",
+        "value": "Milo"
+      },
+      "expected": {
+        "subject": "User 2",
+        "predicate": "owns",
+        "object": "Milo"
+      },
+      "gold_fact_id": "f:m1:spc:0137fcd03ad36a5d#19:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "possession_gold_2",
+      "template": "possession",
+      "fields": {
+        "subject": "User 1",
+        "value": "dogs"
+      },
+      "expected": {
+        "subject": "User 1",
+        "predicate": "owns",
+        "object": "dogs"
+      },
+      "gold_fact_id": "f:m1:spc:0535becd23350512#20:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "preference_gold_1",
+      "template": "preference",
+      "fields": {
+        "subject": "User 2",
+        "value": "writing science fiction novels",
+        "qualifier": "enjoy"
+      },
+      "expected": {
+        "subject": "User 2",
+        "predicate": "prefers",
+        "object": "writing science fiction novels"
+      },
+      "gold_fact_id": "f:m1:spc:001f6e046e8e9fa3#7:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "preference_gold_2",
+      "template": "preference",
+      "fields": {
+        "subject": "User 2",
+        "value": "hiking, biking, and camping",
+        "qualifier": "enjoy"
+      },
+      "expected": {
+        "subject": "User 2",
+        "predicate": "prefers",
+        "object": "hiking, biking, and camping"
+      },
+      "gold_fact_id": "f:m1:spc:001f6e046e8e9fa3#21:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "procedure_gold_1",
+      "template": "procedure",
+      "fields": {
+        "object": "locate a missing module in this repo",
+        "action": "run find with a -name pattern from /testbed, then view the path it returns",
+        "tool": "find"
+      },
+      "expected": {
+        "subject": "locate a missing module in this repo",
+        "predicate": "instructed",
+        "object": "run find with a -name pattern from /testbed, then view the path it returns"
+      },
+      "gold_fact_id": "f:ins:swe-smith-trajectories:1f83687dd48f01cc#6~ins-a3:0",
+      "gold_source": "labelpipe/inserted-a3/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "procedure_gold_2",
+      "template": "procedure",
+      "fields": {
+        "object": "a bug report",
+        "action": "read the source file first, then write a reproduce script, then run it before editing anything"
+      },
+      "expected": {
+        "subject": "a bug report",
+        "predicate": "instructed",
+        "object": "read the source file first, then write a reproduce script, then run it before editing anything"
+      },
+      "gold_fact_id": "f:ins:swe-smith-trajectories:2662fa24bda11fde#2~ins-a3:0",
+      "gold_source": "labelpipe/inserted-a3/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "project_status_gold_1",
+      "template": "project_status",
+      "fields": {
+        "object": "update the availability sheet",
+        "action": "implement the logic to update the availability sheet",
+        "outcome": "implement the logic to update the availability sheet"
+      },
+      "expected": {
+        "subject": "update the availability sheet",
+        "predicate": "working_on",
+        "object": "implement the logic to update the availability sheet"
+      },
+      "gold_fact_id": "f:m1:nebius-swe-agent-trajectories:2cc34d961b72c012#13:0",
+      "gold_source": "labelpipe/e4/A3/train/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "project_status_gold_2",
+      "template": "project_status",
+      "fields": {
+        "object": "`singleaxis` function",
+        "action": "The function's docstring has been updated to include the `min_angle` parameter.",
+        "outcome": "ensure that the corresponding classes `SingleAxisTracker` in `tracking` and `SingleAxisTrackerMount` in `pvsystem` are modified to include the `min_angle` parameter as well, and that appropriate tests are added"
+      },
+      "expected": {
+        "subject": "`singleaxis` function",
+        "predicate": "working_on",
+        "object": "The function's docstring has been updated to include the `min_angle` parameter."
+      },
+      "gold_fact_id": "f:m2:nebius-swe-agent-trajectories:54e62d5da0f0f797#7:0",
+      "gold_source": "labelpipe/e4/A3/train/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "purchase_gold_1",
+      "template": "purchase",
+      "fields": {
+        "actor": "I",
+        "action": "bought",
+        "object": "a new house"
+      },
+      "expected": {
+        "subject": "I",
+        "predicate": "purchased",
+        "object": "a new house"
+      },
+      "gold_fact_id": "f:m2:spc:00dd60a3d298a9ab#7:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "purchase_gold_2",
+      "template": "purchase",
+      "fields": {
+        "actor": "Dev",
+        "action": "bought",
+        "object": "six bags"
+      },
+      "expected": {
+        "subject": "Dev",
+        "predicate": "purchased",
+        "object": "six bags"
+      },
+      "gold_fact_id": "f:m1:mlc:gen-001#45:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "rationale_gold_1",
+      "template": "rationale",
+      "fields": {
+        "object": "summing uint64 values",
+        "action": "we keep the uint64 dtype which can handle the full range of values"
+      },
+      "expected": {
+        "subject": "summing uint64 values",
+        "predicate": "other_fact",
+        "object": "we keep the uint64 dtype which can handle the full range of values"
+      },
+      "gold_fact_id": "f:m1:swe-smith-trajectories:05e1679c927024ff#8:1",
+      "gold_source": "labelpipe/e4/A3/train/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "rationale_gold_2",
+      "template": "rationale",
+      "fields": {
+        "object": "self.last_used = time.time()",
+        "action": "This ensures that the `last_used` timestamp is always the current time when the cache item is created, regardless of the `change_time` value."
+      },
+      "expected": {
+        "subject": "self.last_used = time.time()",
+        "predicate": "other_fact",
+        "object": "This ensures that the `last_used` timestamp is always the current time when the cache item is created, regardless of the `change_time` value."
+      },
+      "gold_fact_id": "f:m2:swe-smith-trajectories:1f54354c9f8791d1#10:1",
+      "gold_source": "labelpipe/e4/A3/train/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "relationship_gold_1",
+      "template": "relationship",
+      "fields": {
+        "subject": "User 2",
+        "value": "one brother",
+        "qualifier": "brother"
+      },
+      "expected": {
+        "subject": "User 2",
+        "predicate": "related_to",
+        "object": "one brother"
+      },
+      "gold_fact_id": "f:m2:spc:0180b2f01c2fc3c7#18:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "relationship_gold_2",
+      "template": "relationship",
+      "fields": {
+        "subject": "User 1",
+        "value": "my husband",
+        "qualifier": "husband"
+      },
+      "expected": {
+        "subject": "User 1",
+        "predicate": "related_to",
+        "object": "my husband"
+      },
+      "gold_fact_id": "f:m1:spc:029b43e0d6a74af0#8:1",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "residence_gold_1",
+      "template": "residence",
+      "fields": {
+        "subject": "User 1",
+        "value": "close to the coast"
+      },
+      "expected": {
+        "subject": "User 1",
+        "predicate": "lives_in",
+        "object": "close to the coast"
+      },
+      "gold_fact_id": "f:m1:spc:021fb679d42025a5#11:1",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "residence_gold_2",
+      "template": "residence",
+      "fields": {
+        "subject": "User 2",
+        "value": "rural Wisconsin"
+      },
+      "expected": {
+        "subject": "User 2",
+        "predicate": "lives_in",
+        "object": "rural Wisconsin"
+      },
+      "gold_fact_id": "f:m1:spc:021fb679d42025a5#11:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "routine_gold_1",
+      "template": "routine",
+      "fields": {
+        "actor": "User 2",
+        "action": "watch anime and play video games"
+      },
+      "expected": {
+        "subject": "User 2",
+        "predicate": "regularly_does",
+        "object": "watch anime and play video games"
+      },
+      "gold_fact_id": "f:m1:spc:0105a0244292684c#24:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "routine_gold_2",
+      "template": "routine",
+      "fields": {
+        "actor": "I",
+        "action": "used to paint landscapes and still lifes"
+      },
+      "expected": {
+        "subject": "I",
+        "predicate": "regularly_does",
+        "object": "used to paint landscapes and still lifes"
+      },
+      "gold_fact_id": "f:m2:spc:056369cc75e40e5c#3:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "rule_policy_gold_1",
+      "template": "rule_policy",
+      "fields": {
+        "action": "the number of years that contributions would need to be made to qualify for the full state pension would increase from 42 to 43 in 2027"
+      },
+      "expected": {
+        "subject": "the number of years that contributions would need to be made to qualify for the full state pension would increase from 42 to 43 in 2027",
+        "predicate": "other_fact",
+        "object": "the number of years that contributions would need to be made to qualify for the full state pension would increase from 42 to 43 in 2027"
+      },
+      "gold_fact_id": "f:m1:loogle:4bfcb56ce00bf95f:1",
+      "gold_source": "labelpipe/e4/A4/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "rule_policy_gold_2",
+      "template": "rule_policy",
+      "fields": {
+        "action": "protests in Paris were banned on the Place de la Concorde, opposite parliament, as well at the Champs-Élysées",
+        "when": "18 March"
+      },
+      "expected": {
+        "subject": "protests in Paris were banned on the Place de la Concorde, opposite parliament, as well at the Champs-Élysées",
+        "predicate": "other_fact",
+        "object": "protests in Paris were banned on the Place de la Concorde, opposite parliament, as well at the Champs-Élysées"
+      },
+      "gold_fact_id": "f:m2:loogle:faed0316f18e8f81:0",
+      "gold_source": "labelpipe/e4/A4/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "schedule_gold_1",
+      "template": "schedule",
+      "fields": {
+        "action": "moving in with your boyfriend",
+        "when": "next week"
+      },
+      "expected": {
+        "subject": "moving in with your boyfriend",
+        "predicate": "has_appointment",
+        "object": "moving in with your boyfriend"
+      },
+      "gold_fact_id": "f:m1:spc:056369cc75e40e5c#11:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "schedule_gold_2",
+      "template": "schedule",
+      "fields": {
+        "actor": "User 1",
+        "action": "going to the movies",
+        "when": "on Saturday"
+      },
+      "expected": {
+        "subject": "User 1",
+        "predicate": "has_appointment",
+        "object": "going to the movies"
+      },
+      "gold_fact_id": "f:m1:spc:023710cbbb8a7fc3#17:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "terms_gold_1",
+      "template": "terms",
+      "fields": {
+        "actor": "James",
+        "object": "a job from James to take 50 photos for his March 15 event",
+        "action": "a job from James to take 50 photos for his March 15 event",
+        "amount": "$500"
+      },
+      "expected": {
+        "subject": "James",
+        "predicate": "other_fact",
+        "object": "a job from James to take 50 photos for his March 15 event"
+      },
+      "gold_fact_id": "f:hand:beam:1d7f4442492051849a0b9baeca5b7596776fa4b0cb10f27edf2c060f47c3eb11:0:1",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "terms_gold_2",
+      "template": "terms",
+      "fields": {
+        "object": "USCIS filing fee",
+        "action": "USCIS filing fee",
+        "amount": "$1,760"
+      },
+      "expected": {
+        "subject": "USCIS filing fee",
+        "predicate": "other_fact",
+        "object": "USCIS filing fee"
+      },
+      "gold_fact_id": "f:hand:beam:3035ccdb1a48807956777b12be7e26deab21cd57f4c7c50f27018e5ccf4cc28b:0:0",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "tool_behavior_gold_1",
+      "template": "tool_behavior",
+      "fields": {
+        "actor": "str_replace_editor",
+        "action": "Unrecognized command"
+      },
+      "expected": {
+        "subject": "str_replace_editor",
+        "predicate": "other_fact",
+        "object": "Unrecognized command"
+      },
+      "gold_fact_id": "f:m1:swe-smith-trajectories:017c89fef3a33507#8:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "tool_behavior_gold_2",
+      "template": "tool_behavior",
+      "fields": {
+        "actor": "curl",
+        "action": "no URL specified!"
+      },
+      "expected": {
+        "subject": "curl",
+        "predicate": "other_fact",
+        "object": "no URL specified!"
+      },
+      "gold_fact_id": "f:m1:nebius-swe-agent-trajectories:125bdba1dbf91a79#82:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "work_event_gold_1",
+      "template": "work_event",
+      "fields": {
+        "action": "add \":\" to the character class",
+        "object": "/testbed/moto/apigateway/models.py",
+        "outcome": "has been edited"
+      },
+      "expected": {
+        "subject": "/testbed/moto/apigateway/models.py",
+        "predicate": "other_fact",
+        "object": "add \":\" to the character class"
+      },
+      "gold_fact_id": "f:m2:swe-smith-trajectories:000c397832a69a12#12:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "work_event_gold_2",
+      "template": "work_event",
+      "fields": {
+        "action": "fix the rest of the indentation",
+        "object": "/testbed/pydantic/functional_validators.py",
+        "outcome": "has been edited"
+      },
+      "expected": {
+        "subject": "/testbed/pydantic/functional_validators.py",
+        "predicate": "other_fact",
+        "object": "fix the rest of the indentation"
+      },
+      "gold_fact_id": "f:m2:swe-smith-trajectories:017c89fef3a33507#24:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "work_location_gold_1",
+      "template": "work_location",
+      "fields": {
+        "subject": "User 2",
+        "value": "a house in the suburbs"
+      },
+      "expected": {
+        "subject": "User 2",
+        "predicate": "other_fact",
+        "object": "a house in the suburbs"
+      },
+      "gold_fact_id": "f:m2:spc:072bba0c494f5ef7#11:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "work_location_gold_2",
+      "template": "work_location",
+      "fields": {
+        "subject": "User 1",
+        "value": "Seattle"
+      },
+      "expected": {
+        "subject": "User 1",
+        "predicate": "other_fact",
+        "object": "Seattle"
+      },
+      "gold_fact_id": "f:m1:spc:0b7bd7965343bee3#7:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl"
+    },
+    {
+      "name": "preference_polarity_positive",
+      "template": "preference",
+      "fields": {
+        "subject": "User 2",
+        "value": "writing science fiction novels",
+        "qualifier": "enjoy"
+      },
+      "expected": {
+        "subject": "User 2",
+        "predicate": "prefers",
+        "object": "writing science fiction novels"
+      },
+      "gold_fact_id": "f:m1:spc:001f6e046e8e9fa3#7:0"
+    },
+    {
+      "name": "preference_polarity_negative",
+      "template": "preference",
+      "fields": {
+        "subject": "you",
+        "value": "salads",
+        "qualifier": "don't like"
+      },
+      "expected": {
+        "subject": "you",
+        "predicate": "dislikes",
+        "object": "salads"
+      },
+      "gold_fact_id": "f:m1:spc:090af0f1b4d7a44e#12:0"
+    },
+    {
+      "name": "preference_polarity_other",
+      "template": "preference",
+      "fields": {
+        "subject": "User 2",
+        "value": "Skyrim",
+        "qualifier": "great game"
+      },
+      "expected": {
+        "subject": "User 2",
+        "predicate": "other_fact",
+        "object": "Skyrim"
+      },
+      "gold_fact_id": "f:m1:spc:0043414c20b8031a#12:0"
+    },
+    {
+      "name": "occupation_with_employer",
+      "template": "occupation",
+      "fields": {
+        "subject": "User 1",
+        "value": "a volunteer",
+        "qualifier": "a local bunny rescue"
+      },
+      "expected": {
+        "subject": "User 1",
+        "predicate": "works_at",
+        "object": "a local bunny rescue"
+      },
+      "gold_fact_id": "f:m1:spc:09fbaa4dcaa743e6#5:0"
+    },
+    {
+      "name": "occupation_without_employer",
+      "template": "occupation",
+      "fields": {
+        "subject": "User 2",
+        "value": "a first grade teacher"
+      },
+      "expected": {
+        "subject": "User 2",
+        "predicate": "has_role",
+        "object": "a first grade teacher"
+      },
+      "gold_fact_id": "f:m1:spc:013028b377c7191f#6:0"
+    },
+    {
+      "name": "education_with_school",
+      "template": "education",
+      "fields": {
+        "subject": "I",
+        "value": "art school",
+        "qualifier": "art school"
+      },
+      "expected": {
+        "subject": "I",
+        "predicate": "studies_at",
+        "object": "art school"
+      },
+      "gold_fact_id": "f:m2:spc:0a112434af477e3e#3:0"
+    },
+    {
+      "name": "education_without_school",
+      "template": "education",
+      "fields": {
+        "subject": "User 2",
+        "value": "Computer science"
+      },
+      "expected": {
+        "subject": "User 2",
+        "predicate": "has_qualification",
+        "object": "Computer science"
+      },
+      "gold_fact_id": "f:m2:spc:00c7646bc87a7d68#5:0"
+    },
+    {
+      "name": "issue_without_affected",
+      "template": "issue",
+      "fields": {
+        "action": "the issue is related to the regex pattern used for character replacement"
+      },
+      "expected": {
+        "subject": "the issue is related to the regex pattern used for character replacement",
+        "predicate": "other_fact",
+        "object": "the issue is related to the regex pattern used for character replacement"
+      },
+      "gold_fact_id": "f:m1:swe-smith-trajectories:004905ed8f7fdbcb#2:0"
+    },
+    {
+      "name": "preference_polarity_normalised",
+      "template": "preference",
+      "fields": {
+        "subject": "Ana",
+        "value": "green tea",
+        "qualifier": "  Do   NOT like "
+      },
+      "expected": {
+        "subject": "Ana",
+        "predicate": "dislikes",
+        "object": "green tea"
+      }
+    },
+    {
+      "name": "fact_subject_falls_to_object",
+      "template": "issue",
+      "fields": {
+        "object": "the build",
+        "action": "hangs",
+        "actor": ""
+      },
+      "expected": {
+        "subject": "the build",
+        "predicate": "other_fact",
+        "object": "hangs"
+      }
+    },
+    {
+      "name": "fact_subject_falls_to_action",
+      "template": "issue",
+      "fields": {
+        "action": "the build hangs"
+      },
+      "expected": {
+        "subject": "the build hangs",
+        "predicate": "other_fact",
+        "object": "the build hangs"
+      }
+    },
+    {
+      "name": "purchase_with_object",
+      "template": "purchase",
+      "fields": {
+        "actor": "I",
+        "action": "bought",
+        "object": "a bike"
+      },
+      "expected": {
+        "subject": "I",
+        "predicate": "purchased",
+        "object": "a bike"
+      }
+    },
+    {
+      "name": "purchase_action_only",
+      "template": "purchase",
+      "fields": {
+        "actor": "I",
+        "action": "bought",
+        "price": "$300"
+      },
+      "expected": {
+        "subject": "I",
+        "predicate": "purchased",
+        "object": "bought"
+      }
+    },
+    {
+      "name": "extras_stay_out_of_the_triple",
+      "template": "issue",
+      "fields": {
+        "object": "the build",
+        "action": "hangs",
+        "fix": "clear the cache",
+        "workaround": "retry"
+      },
+      "expected": {
+        "subject": "the build",
+        "predicate": "other_fact",
+        "object": "hangs"
+      }
+    }
+  ],
+  "library_rule": "A library is refused, first failure wins, in this order. (1) Schema version: definitions carrying more than one schema_version are mixedSchemaVersions (versions ascending); otherwise a version other than 2 is unsupportedSchemaVersion naming the first template by name. (2) Bits as template_bits_v1. (3) Shape, per template in name order: fields are exactly the shape's slots (factoid subject, value, qualifier; fact actor, action, object, when, where, outcome) in order, then `extras` in order (shapeFields); required_fields is exactly the shape's required set, factoid subject and value, fact action (shapeRequired); every `fixed` key, in key order, is a slot with a word that is not blank (fixedField); every `slot_map` key, in key order, is a slot that is not fixed, fed by a non-empty list (slotMap). (4) The projection block as C15: present (projectionMissing), every subject, object and when field a field (projectionField), every predicate in FactShapeCatalog (projectionPredicate), and the guarantee (projectionGuarantee). Each case applies `edit` to the 40-template library: template name (or * for every template) -> keys to replace, null removing the key.",
+  "library_cases": [
+    {
+      "name": "valid_library",
+      "edit": {},
+      "error": null
+    },
+    {
+      "name": "every_template_schema_version_1",
+      "edit": {
+        "*": {
+          "schema_version": 1
+        }
+      },
+      "error": {
+        "case": "unsupportedSchemaVersion",
+        "template": "age",
+        "version": 1
+      }
+    },
+    {
+      "name": "one_template_schema_version_1",
+      "edit": {
+        "purchase": {
+          "schema_version": 1
+        }
+      },
+      "error": {
+        "case": "mixedSchemaVersions",
+        "versions": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "name": "factoid_slots_out_of_order",
+      "edit": {
+        "age": {
+          "fields": [
+            "value",
+            "subject",
+            "qualifier"
+          ]
+        }
+      },
+      "error": {
+        "case": "shapeFields",
+        "template": "age"
+      }
+    },
+    {
+      "name": "fact_missing_a_slot",
+      "edit": {
+        "issue": {
+          "fields": [
+            "actor",
+            "action",
+            "object",
+            "when",
+            "outcome",
+            "workaround",
+            "cue",
+            "fix"
+          ],
+          "field_types": {
+            "actor": "string",
+            "action": "string",
+            "object": "string",
+            "when": "string",
+            "outcome": "string",
+            "workaround": "string",
+            "cue": "string",
+            "fix": "string"
+          },
+          "model_field_aliases": {
+            "actor": "Actor",
+            "action": "Action",
+            "object": "Object",
+            "when": "When",
+            "outcome": "Outcome",
+            "workaround": "workaround",
+            "cue": "cue",
+            "fix": "fix"
+          }
+        }
+      },
+      "error": {
+        "case": "shapeFields",
+        "template": "issue"
+      }
+    },
+    {
+      "name": "extra_not_listed",
+      "edit": {
+        "purchase": {
+          "extras": [
+            "price",
+            "seller"
+          ]
+        }
+      },
+      "error": {
+        "case": "shapeFields",
+        "template": "purchase"
+      }
+    },
+    {
+      "name": "factoid_value_not_required",
+      "edit": {
+        "age": {
+          "required_fields": [
+            "subject"
+          ]
+        }
+      },
+      "error": {
+        "case": "shapeRequired",
+        "template": "age"
+      }
+    },
+    {
+      "name": "fact_extra_required",
+      "edit": {
+        "issue": {
+          "required_fields": [
+            "action",
+            "actor"
+          ]
+        }
+      },
+      "error": {
+        "case": "shapeRequired",
+        "template": "issue"
+      }
+    },
+    {
+      "name": "fixed_names_an_extra",
+      "edit": {
+        "purchase": {
+          "fixed": {
+            "action": "bought",
+            "price": "free"
+          }
+        }
+      },
+      "error": {
+        "case": "fixedField",
+        "template": "purchase",
+        "field": "price"
+      }
+    },
+    {
+      "name": "fixed_word_empty",
+      "edit": {
+        "purchase": {
+          "fixed": {
+            "action": " "
+          }
+        }
+      },
+      "error": {
+        "case": "fixedField",
+        "template": "purchase",
+        "field": "action"
+      }
+    },
+    {
+      "name": "slot_map_names_a_non_slot",
+      "edit": {
+        "age": {
+          "slot_map": {
+            "subject": [
+              "subject"
+            ],
+            "age": [
+              "age"
+            ]
+          }
+        }
+      },
+      "error": {
+        "case": "slotMap",
+        "template": "age",
+        "slot": "age"
+      }
+    },
+    {
+      "name": "slot_map_feeds_a_fixed_slot",
+      "edit": {
+        "purchase": {
+          "slot_map": {
+            "actor": [
+              "buyer"
+            ],
+            "object": [
+              "item"
+            ],
+            "when": [
+              "date_as_written"
+            ],
+            "action": [
+              "item"
+            ]
+          }
+        }
+      },
+      "error": {
+        "case": "slotMap",
+        "template": "purchase",
+        "slot": "action"
+      }
+    },
+    {
+      "name": "slot_map_empty_source_list",
+      "edit": {
+        "age": {
+          "slot_map": {
+            "subject": [],
+            "value": [
+              "age"
+            ]
+          }
+        }
+      },
+      "error": {
+        "case": "slotMap",
+        "template": "age",
+        "slot": "subject"
+      }
+    },
+    {
+      "name": "missing_block",
+      "edit": {
+        "issue": {
+          "projection": null
+        }
+      },
+      "error": {
+        "case": "projectionMissing",
+        "template": "issue"
+      }
+    },
+    {
+      "name": "unknown_subject_field",
+      "edit": {
+        "issue": {
+          "projection": {
+            "subject": [
+              "owner",
+              "action"
+            ],
+            "predicates": [
+              {
+                "predicate": "other_fact",
+                "object": "action"
+              }
+            ]
+          }
+        }
+      },
+      "error": {
+        "case": "projectionField",
+        "template": "issue",
+        "field": "owner"
+      }
+    },
+    {
+      "name": "unknown_object_field",
+      "edit": {
+        "issue": {
+          "projection": {
+            "subject": [
+              "actor",
+              "object",
+              "action"
+            ],
+            "predicates": [
+              {
+                "predicate": "other_fact",
+                "object": "severity"
+              },
+              {
+                "predicate": "other_fact",
+                "object": "action"
+              }
+            ]
+          }
+        }
+      },
+      "error": {
+        "case": "projectionField",
+        "template": "issue",
+        "field": "severity"
+      }
+    },
+    {
+      "name": "unknown_when_field",
+      "edit": {
+        "preference": {
+          "projection": {
+            "subject": [
+              "subject"
+            ],
+            "predicates": [
+              {
+                "predicate": "prefers",
+                "object": "value",
+                "when": {
+                  "field": "mood",
+                  "in": [
+                    "like"
+                  ]
+                }
+              },
+              {
+                "predicate": "other_fact",
+                "object": "value"
+              }
+            ]
+          }
+        }
+      },
+      "error": {
+        "case": "projectionField",
+        "template": "preference",
+        "field": "mood"
+      }
+    },
+    {
+      "name": "predicate_outside_catalog",
+      "edit": {
+        "issue": {
+          "projection": {
+            "subject": [
+              "actor",
+              "object",
+              "action"
+            ],
+            "predicates": [
+              {
+                "predicate": "has_problem",
+                "object": "action"
+              }
+            ]
+          }
+        }
+      },
+      "error": {
+        "case": "projectionPredicate",
+        "template": "issue",
+        "predicate": "has_problem"
+      }
+    },
+    {
+      "name": "last_subject_not_required",
+      "edit": {
+        "issue": {
+          "projection": {
+            "subject": [
+              "action",
+              "actor"
+            ],
+            "predicates": [
+              {
+                "predicate": "other_fact",
+                "object": "action"
+              }
+            ]
+          }
+        }
+      },
+      "error": {
+        "case": "projectionGuarantee",
+        "template": "issue"
+      }
+    },
+    {
+      "name": "no_unconditional_required_object",
+      "edit": {
+        "issue": {
+          "projection": {
+            "subject": [
+              "actor",
+              "object",
+              "action"
+            ],
+            "predicates": [
+              {
+                "predicate": "other_fact",
+                "object": "outcome"
+              }
+            ]
+          }
+        }
+      },
+      "error": {
+        "case": "projectionGuarantee",
+        "template": "issue"
+      }
+    },
+    {
+      "name": "conditional_required_object_only",
+      "edit": {
+        "preference": {
+          "projection": {
+            "subject": [
+              "subject"
+            ],
+            "predicates": [
+              {
+                "predicate": "prefers",
+                "object": "value",
+                "when": {
+                  "field": "qualifier",
+                  "in": [
+                    "like"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "error": {
+        "case": "projectionGuarantee",
+        "template": "preference"
+      }
+    },
+    {
+      "name": "empty_subject_list",
+      "edit": {
+        "issue": {
+          "projection": {
+            "subject": [],
+            "predicates": [
+              {
+                "predicate": "other_fact",
+                "object": "action"
+              }
+            ]
+          }
+        }
+      },
+      "error": {
+        "case": "projectionGuarantee",
+        "template": "issue"
+      }
+    },
+    {
+      "name": "empty_predicate_list",
+      "edit": {
+        "issue": {
+          "projection": {
+            "subject": [
+              "actor",
+              "object",
+              "action"
+            ],
+            "predicates": []
+          }
+        }
+      },
+      "error": {
+        "case": "projectionGuarantee",
+        "template": "issue"
+      }
+    }
+  ]
+}

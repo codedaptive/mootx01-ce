@@ -104,8 +104,7 @@ struct DistillationScorerTests {
     }
 
     @Test func computeSNR_rawDfValueConformance() {
-        // Cross-port anti-drift pin: SNR uses RAW df on BOTH terms (spec §1),
-        // identical to Rust distillation_scorer::tests::compute_snr_raw_df_value_conformance.
+        // Anti-drift pin: SNR uses RAW df on BOTH terms (spec §1).
         // M=4 → τ_struct = 2/4 = 0.5. Structural {1.0, 0.75, 0.5} → Σ = 2.25;
         // episodic {0.25, 0.25} → Σ = 0.5; snr = 2.25 / 0.5 = 4.5.
         let features = [
@@ -179,6 +178,32 @@ struct DistillationScorerTests {
         )
         #expect(graph.pmiMatrix[0][1] <= 0)
         #expect(graph.components.count == 2)
+    }
+
+    @Test func buildPMIGraphMalformedMatrixTooFewRowsReturnsEmpty() {
+        let features = [
+            ExtractedFeature(type: .entity, value: "A", docFrequency: 1.0),
+            ExtractedFeature(type: .entity, value: "B", docFrequency: 1.0),
+        ]
+        let incidence = [[true, false]]
+        let graph = DistillationScorer.buildPMIGraph(
+            thresholdFeatures: features, incidenceMatrix: incidence, M: 3
+        )
+        #expect(graph.nodes.count == features.count)
+        #expect(graph.pmiMatrix.isEmpty)
+        #expect(graph.components.isEmpty)
+    }
+
+    @Test func buildPMIGraphMalformedMatrixRowTooShortReturnsEmpty() {
+        let features = [
+            ExtractedFeature(type: .entity, value: "A", docFrequency: 1.0),
+            ExtractedFeature(type: .entity, value: "B", docFrequency: 1.0),
+        ]
+        let incidence = [[true, false], [true]]
+        let graph = DistillationScorer.buildPMIGraph(
+            thresholdFeatures: features, incidenceMatrix: incidence, M: 2
+        )
+        #expect(graph.pmiMatrix.isEmpty)
     }
 
     // MARK: - selectDominantComponent

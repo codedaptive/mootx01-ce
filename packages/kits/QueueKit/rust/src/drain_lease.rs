@@ -1,217 +1,48 @@
 // drain_lease.rs — stream-keyed heartbeat-TTL drain lease for QueueKit.
+// Kept over 150 lines only for its inline test module, which reaches the
+// module's private items through `super::*`; its items are in `src/drain_lease/`.
 //
 // A stream-keyed, heartbeat-TTL drain lease. Many processes can open the same
 // durable estate and each can start its own drain worker for a given queue
-// stream. This lease guarantees exactly ONE drainer per (estate, stream) pair
-// runs at a time, while two DIFFERENT streams can each hold their own lease
-// simultaneously — enabling the encode drainer and the dreaming drainer to
-// run concurrently without blocking each other.
+// stream. The lease coordinates drainers for each (estate, stream) pair;
+// different streams have separate leases, so encode and dreaming drainers
+// can run concurrently without blocking each other.
 //
 // The lease file is keyed by stream: `<dir>/<stream>.drain.lease`, so streams
 // are fully independent — both can be acquired at once.
 //
-// This is a heartbeat-TTL lease, NOT a PID-liveness check. Portable across
-// macOS/Windows/Linux: no FFI, no libc/Win32 OpenProcess, no OS-specific
-// process table query. The holder refreshes a wall-clock heartbeat on each
-// drain pass; a would-be drainer stands down while the lease is fresh and
-// takes it over when it goes stale (holder crashed or exited uncleanly) or
-// absent. Worst-case takeover latency is one TTL (15 seconds).
+// This is a heartbeat-TTL lease with a PID-liveness check: a fresh lease blocks
+// another drainer only while `holder_is_alive` counts its owner as alive.
+// Liveness uses `/proc/<pid>` on Linux and `kill(pid, 0)` through a local FFI
+// declaration on other Unix targets. The direct FFI call requires unsafe Rust;
+// it avoids a libc crate and a subprocess, so drain threads do not fork for it.
+// On non-Unix targets every holder counts as alive. The holder refreshes a
+// wall-clock heartbeat; a would-be drainer stands down while another owner's
+// lease is fresh and the owner counts as alive. Otherwise it attempts takeover,
+// including when the heartbeat is older than the TTL (15 seconds by default).
 //
-// This is the SQLite-first form: the lease file lives beside the durable
-// maildir. A Postgres-estate DB-backed lease (row lock or advisory lock) is
-// deferred while the queue implementation remains SQLite-first.
+// The lease is a file in the directory the caller names (for a SQLite estate,
+// the directory beside its queue database). QueueKit has no database-backed
+// lease (row lock or advisory lock) for a Postgres estate.
 //
 // Wall-clock here is INFRASTRUCTURE (lease liveness), not the deterministic
-// drain engine. Same exception that QueueKit's drain telemetry clock takes.
-// Mirrors the Swift `DrainLease` in `DrainLease.swift`.
+// drain engine.
 
+#[cfg(test)]
 use std::path::{Path, PathBuf};
 
-/// The lease is fresh while its heartbeat is within this many seconds of `now`.
-/// Matches Swift's `DrainLease.ttl` default: 15 s.
-pub const DRAIN_LEASE_TTL_SECS: f64 = 15.0;
+mod drain_lease_ttl_secs;
+mod drain_lease_heartbeat_secs;
+mod drain_lease;
+mod drain_lease_impl;
+mod wall_now_secs;
+mod holder_is_alive;
 
-/// The recommended heartbeat interval for drain loops. Callers should call
-/// `heartbeat` at this cadence (every ~5 s) to stay well inside the TTL.
-/// Matches Swift's `DrainLease.heartbeatInterval`: 5 s < 15 s TTL.
-pub const DRAIN_LEASE_HEARTBEAT_SECS: f64 = 5.0;
-
-/// A stream-keyed heartbeat-TTL drain lease.
-///
-/// One instance per (estate directory, stream) pair. Two different streams
-/// produce independent lease files and can both be held simultaneously.
-///
-/// Owner identity is the caller-supplied token (typically PID + Arc address
-/// or similar per-process nonce), so a reused PID after a crash cannot
-/// impersonate the prior holder.
-pub struct DrainLease {
-    /// Lease file: `<directory>/<stream>.drain.lease`.
-    /// Each stream gets its own file, so leases are fully independent.
-    lease_path: PathBuf,
-    /// Per-writer temp sibling for atomic replace (write tmp, then rename),
-    /// unique by owner token so two concurrent writers never share a temp
-    /// and clobber each other mid-rename.
-    tmp_path: PathBuf,
-    /// Owner token: typically `"pid-<pid>-<instance_ptr>"`.
-    owner: String,
-    /// The lease is fresh while its heartbeat is within this window (seconds).
-    ttl_secs: f64,
-}
-
-impl DrainLease {
-    /// Create a new `DrainLease` for a specific stream within an estate directory.
-    ///
-    /// # Parameters
-    /// - `dir`: The durable maildir directory for this queue (beside the estate db).
-    /// - `stream`: The stream key (e.g. `"encode"`, `"dreaming"`). Used as the
-    ///   lease filename prefix so different streams have independent leases.
-    /// - `owner`: A per-process identifier that uniquely identifies this drainer
-    ///   instance. Recommended form: `format!("pid-{}-{:p}", std::process::id(), arc_ptr)`.
-    /// - `ttl_secs`: Time-to-live for a heartbeat before the lease is reclaimable.
-    ///   Defaults to [`DRAIN_LEASE_TTL_SECS`] (15 s) — use `DrainLease::new` for
-    ///   the production default, or `DrainLease::with_ttl` to override in tests.
-    pub fn new(dir: &Path, stream: &str, owner: String) -> Self {
-        Self::with_ttl(dir, stream, owner, DRAIN_LEASE_TTL_SECS)
-    }
-
-    /// Create a `DrainLease` with an explicit TTL (primarily for tests with short TTLs).
-    pub fn with_ttl(dir: &Path, stream: &str, owner: String, ttl_secs: f64) -> Self {
-        // Sanitise the stream key so the filename is safe on all platforms.
-        let safe_stream: String = stream
-            .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
-            .collect();
-        // Sanitise the owner token for use in the temp filename (no slashes, spaces).
-        let safe_owner: String = owner
-            .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
-            .collect();
-        let lease_path = dir.join(format!("{safe_stream}.drain.lease"));
-        let tmp_path = dir.join(format!(".{safe_stream}.drain.lease.tmp.{safe_owner}"));
-        Self { lease_path, tmp_path, owner, ttl_secs }
-    }
-
-    // MARK: - Public API
-
-    /// Acquire the lease iff it is absent or expired. Returns `true` iff this
-    /// drainer holds the lease after the call.
-    ///
-    /// If another drainer holds a fresh (non-expired) lease, returns `false`
-    /// and the caller should stand down. `now_secs` is wall-clock epoch seconds
-    /// (infrastructure — pass `wall_now_secs()`).
-    pub fn try_acquire(&self, now_secs: f64) -> bool {
-        if let Some((held_owner, held_at)) = self.read() {
-            if held_owner != self.owner && now_secs - held_at <= self.ttl_secs && holder_is_alive(&held_owner) {
-                return false; // fresh and held by another live drainer — stand down
-            }
-        }
-        // Absent, ours, or stale → (re)claim, then re-read to resolve a write
-        // race: atomic rename is last-writer-win; the losing writer sees the
-        // winner's token on re-read and defers.
-        self.write(now_secs);
-        self.read().map(|(o, _)| o == self.owner).unwrap_or(false)
-    }
-
-    /// Refresh the heartbeat while this drainer actively holds the lease.
-    ///
-    /// Call at [`DRAIN_LEASE_HEARTBEAT_SECS`] cadence (every ~5 s) while
-    /// draining to prevent the lease expiring during a slow drain pass. Does
-    /// not check ownership — the caller is responsible for only heartbeating
-    /// when it successfully acquired.
-    pub fn heartbeat(&self, now_secs: f64) {
-        self.write(now_secs);
-    }
-
-    /// Whether another drainer currently holds a fresh (non-expired) lease.
-    ///
-    /// Returns `true` iff the lease file exists, its heartbeat is within the
-    /// TTL, and its owner is not this drainer.
-    pub fn is_held_by_other(&self, now_secs: f64) -> bool {
-        match self.read() {
-            Some((owner, at)) => owner != self.owner && now_secs - at <= self.ttl_secs && holder_is_alive(&owner),
-            None => false,
-        }
-    }
-
-    /// Release the lease on clean teardown. Removes the lease file so another
-    /// drainer can take over immediately rather than waiting out the TTL.
-    /// Only removes the file if this drainer still holds it.
-    pub fn release(&self) {
-        if self.read().map(|(o, _)| o == self.owner).unwrap_or(false) {
-            let _ = std::fs::remove_file(&self.lease_path);
-        }
-    }
-
-    // MARK: - File I/O — format: `<owner>\n<epochSeconds>`
-
-    fn read(&self) -> Option<(String, f64)> {
-        let text = std::fs::read_to_string(&self.lease_path).ok()?;
-        let mut lines = text.splitn(2, '\n');
-        let owner = lines.next()?.to_string();
-        let at: f64 = lines.next()?.trim().parse().ok()?;
-        Some((owner, at))
-    }
-
-    fn write(&self, now_secs: f64) {
-        let body = format!("{}\n{}", self.owner, now_secs);
-        // Atomic replace: write a per-writer temp then rename so a concurrent
-        // reader never sees a torn file. Per-owner tmp path prevents two
-        // concurrent writers from clobbering each other's temp mid-rename.
-        //
-        // P9-secfix (Windows): std::fs::rename returns Err when the destination
-        // already exists on Windows (ERROR_ALREADY_EXISTS / ERROR_ACCESS_DENIED).
-        // POSIX guarantees an atomic replace. Work around the Windows gap:
-        // attempt rename; on failure remove the stale destination and retry.
-        // This is not fully atomic on Windows (window between remove and rename)
-        // but is the idiomatic cross-platform approximation — the same window
-        // exists in every Windows file-copy utility. On POSIX the first rename
-        // always succeeds and the retry branch is dead code.
-        if std::fs::write(&self.tmp_path, body.as_bytes()).is_ok() {
-            if std::fs::rename(&self.tmp_path, &self.lease_path).is_err() {
-                // Windows fallback: remove stale destination before rename.
-                let _ = std::fs::remove_file(&self.lease_path);
-                let _ = std::fs::rename(&self.tmp_path, &self.lease_path);
-            }
-        }
-    }
-}
-
-/// Wall-clock epoch seconds for lease timestamps. Infrastructure only — not
-/// used in the deterministic drain engine (same exception as `drain_telemetry_now`
-/// in `corpus_ingest_queue.rs`).
-pub fn wall_now_secs() -> f64 {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs_f64())
-        .unwrap_or(0.0)
-}
-
-/// Whether the process that wrote `owner` (`pid-<pid>-<token>`) still exists.
-/// A lease left fresh by a process that has already exited is stale the
-/// moment it is read, not one TTL later: every process a benchmark unit
-/// passes through (import serve, span resident, drain) otherwise stood down
-/// for the full 15 s TTL of its predecessor's lease, which was most of a
-/// one-record unit's wall clock (measured 2026-09-19). Linux reads
-/// `/proc/<pid>`; elsewhere `kill -0` is asked, which probes existence
-/// without delivering a signal (a process that exists but is not ours
-/// answers "not permitted" and counts as alive). An owner that carries no
-/// pid, or a probe that cannot be run, is treated as alive so an unknown
-/// writer is never stepped on. Twin of Swift `DrainLease.holderIsAlive`.
-pub fn holder_is_alive(owner: &str) -> bool {
-    let mut parts = owner.splitn(3, '-');
-    let Some("pid") = parts.next() else { return true };
-    let Some(pid) = parts.next().and_then(|p| p.parse::<u32>().ok()) else { return true };
-    if cfg!(target_os = "linux") {
-        return std::path::Path::new(&format!("/proc/{pid}")).exists();
-    }
-    match std::process::Command::new("kill").arg("-0").arg(pid.to_string())
-        .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped()).output()
-    {
-        Ok(out) => out.status.success() || String::from_utf8_lossy(&out.stderr).contains("not permitted"),
-        Err(_) => true,
-    }
-}
+pub use drain_lease::DrainLease;
+pub use drain_lease_heartbeat_secs::DRAIN_LEASE_HEARTBEAT_SECS;
+pub use drain_lease_ttl_secs::DRAIN_LEASE_TTL_SECS;
+pub use holder_is_alive::holder_is_alive;
+pub use wall_now_secs::wall_now_secs;
 
 #[cfg(test)]
 mod tests {
@@ -240,8 +71,7 @@ mod tests {
         }
     }
 
-    /// A simple deterministic "UUID" for temp dirs — no uuid crate dependency here
-    /// (we rely on process id + a counter for uniqueness in tests).
+    /// A deterministic per-process "UUID" for temp dirs: process id plus a counter.
     fn uuid_simple() -> String {
         use std::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -251,7 +81,44 @@ mod tests {
     // Deterministic time base — all tests offset from here, no real wall clock.
     const T0: f64 = 1_700_000_000.0;
 
-    /// Acquire on a free lease succeeds.
+    /// The current process is alive.
+    #[test]
+    fn holder_is_alive_for_the_current_process() {
+        assert!(holder_is_alive(&format!("pid-{}-x", std::process::id())));
+    }
+
+    /// A reaped child process is dead.
+    #[cfg(unix)]
+    #[test]
+    fn holder_is_alive_reports_an_exited_child_as_dead() {
+        let mut child = std::process::Command::new("true").spawn().unwrap();
+        let pid = child.id();
+        child.wait().unwrap();
+        assert!(!holder_is_alive(&format!("pid-{pid}-x")));
+    }
+
+    /// Process 1 counts as alive; this does not require an EPERM result.
+    #[cfg(unix)]
+    #[test]
+    fn holder_is_alive_for_process_one() {
+        assert!(holder_is_alive("pid-1-x"));
+    }
+
+    /// PIDs outside the signed PID range are treated as alive.
+    #[test]
+    fn holder_is_alive_for_pids_outside_the_signed_pid_range() {
+        assert!(holder_is_alive("pid-2147483648-x"));
+        assert!(holder_is_alive("pid-4294967295-x"));
+    }
+
+    /// Owners without a parseable PID are treated as alive.
+    #[test]
+    fn holder_is_alive_for_owners_without_a_parseable_pid() {
+        assert!(holder_is_alive("opaque-token"));
+        assert!(holder_is_alive("pid-abc-x"));
+    }
+
+    /// A dead holder's fresh lease is reclaimable at once; a live holder still blocks.
     #[test]
     fn a_fresh_lease_of_a_dead_process_is_reclaimable_at_once() {
         let dir = std::env::temp_dir().join(format!("drain-lease-dead-{}", uuid::Uuid::new_v4()));
@@ -269,6 +136,30 @@ mod tests {
         assert!(other.is_held_by_other(wall_now_secs()));
         assert!(!other.try_acquire(wall_now_secs()));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A temp left by a writer that no longer exists, and a Foundation `sb-` temp,
+    /// are removed on acquire; a live writer's temp stays.
+    #[test]
+    fn acquire_sweeps_the_temps_of_dead_writers() {
+        let dir = TempDir::new();
+        let mut child = std::process::Command::new("true").spawn().unwrap();
+        let dead_pid = child.id();
+        child.wait().unwrap();
+        let dead = dir.path().join(format!(".encode.drain.lease.tmp.pid-{dead_pid}-0x1"));
+        let legacy = dir.path().join("encode.drain.lease.sb-483da476-xrUrn6");
+        let live = dir.path().join(format!(".encode.drain.lease.tmp.pid-{}-other", std::process::id()));
+        let other_stream = dir.path().join(format!(".dreaming.drain.lease.tmp.pid-{dead_pid}-0x1"));
+        for p in [&dead, &legacy, &live, &other_stream] { fs::write(p, "x\n1").unwrap(); }
+        let lease = DrainLease::new(dir.path(), "encode", format!("pid-{}-mine", std::process::id()));
+        assert!(lease.try_acquire(T0));
+        assert!(!dead.exists(), "dead writer's temp swept");
+        assert!(!legacy.exists(), "Foundation temp swept");
+        assert!(live.exists(), "live writer's temp kept");
+        assert!(other_stream.exists(), "another stream's temp is not this lease's to sweep");
+        lease.release();
+        assert!(!lease.tmp_path.exists(), "release leaves no temp of its own");
+        assert!(!lease.lease_path.exists());
     }
 
     #[test]

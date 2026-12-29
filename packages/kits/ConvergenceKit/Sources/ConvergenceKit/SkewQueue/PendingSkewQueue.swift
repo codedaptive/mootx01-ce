@@ -1,14 +1,13 @@
 // PendingSkewQueue.swift
 //
 // Durable queue for SyncRecords whose schemaVersion exceeds the local
-// manifest's schemaVersion at pull time (R9, CVK-ICLOUD P3-M4).
+// manifest's schemaVersion at pull time.
 //
 // PROBLEM: when a sender is on a newer schema version than the receiver,
-// the pull path encounters a schemaVersion mismatch. The old behavior
-// counted that record as a conflict and dropped it — the change token
-// advanced past it, so the record was permanently lost even after the
-// receiving app updated its schema. Sync silently stalled between app
-// versions.
+// the pull path encounters a schemaVersion mismatch. Without a hold, the
+// record would count as a conflict and the change token would advance past
+// it. The record would then be lost, even after the receiving app updated
+// its schema, and sync would stall silently between app versions.
 //
 // SOLUTION: hold future-schema records in this queue. At enable() time,
 // records whose schema_version matches the newly-enabled manifest version
@@ -17,25 +16,26 @@
 // the queue for the next schema migration.
 //
 // Table schema (both _ck_pending_skew and _fed_pending_skew):
-//   id             UUID — primary key assigned at enqueue time.
+//   id             UUID — primary key derived from the table, row key and full HLC.
 //   table_name     TEXT — application table the record belongs to.
 //   row_key        TEXT — UUID as TEXT (primary key of the application row).
 //   schema_version INT  — schemaVersion from the wire record (sender's version).
-//   received_at    TEXT — ISO8601 wall-clock (used for oldest-eviction ordering).
+//   received_at    TEXT — ISO8601 of the caller's now (oldest-eviction ordering).
 //                         Date storage is TEXT per schema invariants.
 //   payload        BLOB — JSON-encoded SyncRecord (full wire format; round-trips
-//                         through JSONDecoder().decode(SyncRecord.self, from:)).
+//                         through SyncWireJSON.decode(SyncRecord.self, from:)).
 //
 // Payload encoding: SyncRecord is the shared wire format for both backends.
 // CloudKit converts DecodedRecord → SyncRecord before enqueueing (conversion
-// in PullCycle.swift). Federation enqueues the original SyncRecord directly.
+// in DecodedRecord+AsSyncRecord.swift). Federation enqueues the original SyncRecord directly.
 //
 // Cap rule (Playground Rule 8 — bounded-queue relief valve):
 // When the held count exceeds `cap` (512), oldest entries by received_at
-// are evicted and the caller is expected to log a warning. This bounds
-// storage growth when a device is offline across many schema migrations.
-// The evicted records are not permanently lost: the peer resends them on
-// its next push cycle after the remote device updates its schema.
+// then id ascending are evicted and the caller is expected to log a warning.
+// This bounds storage growth when a device is offline across many schema migrations.
+// An evicted record is dropped from this device, and nothing re-requests it.
+// The row is refreshed only when the sender writes it again, and that write
+// carries the schema version the sender is on at push time.
 
 import Foundation
 import PersistenceKit
@@ -56,161 +56,39 @@ public enum PendingSkewQueue {
     ///
     /// 512 bounds the queue against unbounded growth during extended offline
     /// periods spanning multiple schema versions. When exceeded, the oldest
-    /// entries by received_at are evicted — the record is not permanently
-    /// lost because the peer resends after the remote device updates its
-    /// schema. (Playground Rule 8 — bounded-queue relief valve.)
+    /// entries by received_at, then id ascending, are evicted. An evicted record
+    /// is not re-requested: the row is refreshed only when the sender writes it again.
+    /// (Playground Rule 8 — bounded-queue relief valve.)
     public static let cap = 512
 
-    // MARK: - Enqueue
-
-    /// Enqueue a SyncRecord in the pending-skew side table.
+    /// Derive a stable version-8 UUID from the record's table, row key and full HLC.
     ///
-    /// Writes the entry with a fresh UUID primary key, then calls
-    /// `evictIfNeeded` to keep the table at or below `cap`.
-    ///
-    /// - Parameters:
-    ///   - record: The SyncRecord to hold. Typically a future-schema record
-    ///             from the pull path (record.schemaVersion > manifest.schemaVersion).
-    ///   - storage: The local PersistenceKit storage.
-    ///   - sideTable: The table name to write to — `CKSideSchema.pendingSkewTable`
-    ///                for CloudKit; `FederationStateActor.fedPendingSkewTable` for
-    ///                Federation.
-    public static func enqueue(
-        _ record: SyncRecord,
-        to storage: any Storage,
-        sideTable: String
-    ) async throws {
-        let payload = try JSONEncoder().encode(record)
-        let id = UUID()
-        let receivedAt = ISO8601DateFormatter().string(from: Date())
-        // upsertSync stamps origin: .syncApply so the storage observer does
-        // not re-enter the outbox for this internal side-table write (I-10).
-        _ = try await storage.rowStore.upsertSync(
-            table: sideTable,
-            values: [
-                "id":             .uuid(id),
-                "table_name":     .text(record.table),
-                "row_key":        .text(record.rowKey.uuidString),
-                "schema_version": .int(Int64(record.schemaVersion)),
-                "received_at":    .text(receivedAt),
-                "payload":        .blob(payload),
-            ],
-            conflictColumns: ["id"]
-        )
-        _ = try await evictIfNeeded(cap: cap, from: storage, sideTable: sideTable)
-    }
+    /// FNV-1a-128 hashes UTF-8(table), a zero delimiter, the RFC 4122 row-key bytes
+    /// and the 16 little-endian HLC wire bytes. The hash becomes big-endian UUID
+    /// bytes with version 8 and the RFC variant, identically in Swift and Rust.
+    /// Re-delivery of the same record therefore addresses the same held entry.
+    public static func entryID(for record: SyncRecord) -> UUID {
+        var input = Array(record.table.utf8)
+        input.append(0)
+        withUnsafeBytes(of: record.rowKey.uuid) { input.append(contentsOf: $0) }
+        input.append(contentsOf: record.hlc.asHLC.wireBytes)
 
-    // MARK: - Tombstone purge (P5-M1b)
-
-    /// Purge skew-queue entries for a (table, rowKey) whose stored record HLC
-    /// is strictly OLDER than the winning tombstone HLC.
-    ///
-    /// WHY only older entries are removed:
-    /// A future-schema entry whose HLC is NEWER than the tombstone represents a
-    /// write that postdates the delete event. On replay (after a schema update),
-    /// that newer record would win the LWW gate and override the delete, which is
-    /// correct — it is a legitimate re-create. Removing it here would silence a
-    /// valid write. Only entries that the tombstone's own LWW gate would have
-    /// defeated are safe to discard.
-    ///
-    /// - Parameters:
-    ///   - tableName: Application table of the deleted row.
-    ///   - rowKey: UUID of the deleted row.
-    ///   - tombstoneHLC: The HLC of the winning tombstone. Entries with a stored
-    ///                   record HLC strictly less than this value are deleted.
-    ///   - storage: The local PersistenceKit storage.
-    ///   - sideTable: Pending-skew table name (`_ck_pending_skew` or `_fed_pending_skew`).
-    @discardableResult
-    public static func deleteMatchingOlderThan(
-        tableName: String,
-        rowKey: UUID,
-        tombstoneHLC: PackedHLC,
-        from storage: any Storage,
-        sideTable: String
-    ) async throws -> Int {
-        // Query all entries for this (table_name, row_key). The per-row count is
-        // typically 0–2 (a row rarely accumulates multiple held schema versions),
-        // so loading them all to decode the payload HLC is inexpensive.
-        let candidates = try await storage.rowStore.query(
-            table: sideTable,
-            where: .and([
-                .eq(Column(table: sideTable, name: "table_name"), .text(tableName)),
-                .eq(Column(table: sideTable, name: "row_key"),    .text(rowKey.uuidString)),
-            ])
-        )
-        guard !candidates.isEmpty else { return 0 }
-
-        // Decode each payload to read its HLC; delete entries older than the tombstone.
-        var purgedCount = 0
-        for row in candidates {
-            guard case .blob(let payloadData) = row["payload"],
-                  let record = try? JSONDecoder().decode(SyncRecord.self, from: payloadData)
-            else { continue }
-
-            // Compare using the substrate's HLC natural ordering (packed uint64 comparison
-            // is not used here; we compare the HLC triple directly via its Comparable
-            // conformance provided by SubstrateTypes).
-            if record.hlc.asHLC < tombstoneHLC.asHLC {
-                // This entry predates the tombstone. Deleting it prevents indefinite
-                // retention of a payload that the tombstone has already superseded.
-                if case .uuid(let entryID) = row["id"] {
-                    _ = try? await storage.rowStore.deleteSync(
-                        table: sideTable,
-                        where: .eq(Column(table: sideTable, name: "id"), .uuid(entryID))
-                    )
-                    purgedCount += 1
-                }
-            }
-            // Entries whose HLC >= tombstoneHLC survive: they represent writes that
-            // postdate the delete and may override it on schema-skew replay.
+        // The FNV-1a-128 offset basis and prime; multiplication wraps modulo 2^128.
+        var hash: UInt128 = 0x6c62272e07bb014262b821756295c58d
+        let prime: UInt128 = 0x0000000001000000000000000000013B
+        for byte in input {
+            hash ^= UInt128(byte)
+            hash = hash &* prime
         }
-        return purgedCount
-    }
-
-    // MARK: - Cap enforcement
-
-    /// Evict the oldest entries when the table exceeds `cap`.
-    ///
-    /// Oldest is defined by `received_at` ascending (ISO8601 sorts
-    /// lexicographically, equivalent to chronological oldest-first).
-    /// Uses `deleteSync` so eviction writes do not produce outbox entries.
-    ///
-    /// The caller is responsible for logging when eviction occurs; this
-    /// function returns the count so the engine can log at the appropriate
-    /// severity (warning-level, since eviction implies records may be lost
-    /// until the peer resends).
-    ///
-    /// - Returns: Number of entries evicted. Zero when at or below cap.
-    @discardableResult
-    public static func evictIfNeeded(
-        cap: Int,
-        from storage: any Storage,
-        sideTable: String
-    ) async throws -> Int {
-        let total = try await storage.rowStore.count(table: sideTable, where: nil)
-        guard total > cap else { return 0 }
-        let excess = total - cap
-        // Fetch the oldest `excess` entries by received_at ascending.
-        let oldest = try await storage.rowStore.query(
-            table: sideTable,
-            where: nil,
-            orderBy: [OrderClause(
-                column: Column(table: sideTable, name: "received_at"),
-                direction: .ascending
-            )],
-            limit: excess,
-            offset: nil
-        )
-        let ids = oldest.compactMap { row -> TypedValue? in
-            guard case .uuid(let id) = row["id"] else { return nil }
-            return .uuid(id)
-        }
-        guard !ids.isEmpty else { return 0 }
-        // deleteSync so eviction does not produce outbox entries (I-10).
-        _ = try? await storage.rowStore.deleteSync(
-            table: sideTable,
-            where: .in(Column(table: sideTable, name: "id"), ids)
-        )
-        return ids.count
+        var bytes = (0..<16).map { UInt8(truncatingIfNeeded: hash >> ((15 - $0) * 8)) }
+        // Custom version 8 and RFC variant leave the other hash bits intact.
+        bytes[6] = (bytes[6] & 0x0F) | 0x80
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        return UUID(uuid: (
+            bytes[0], bytes[1], bytes[2], bytes[3],
+            bytes[4], bytes[5], bytes[6], bytes[7],
+            bytes[8], bytes[9], bytes[10], bytes[11],
+            bytes[12], bytes[13], bytes[14], bytes[15]
+        ))
     }
 }

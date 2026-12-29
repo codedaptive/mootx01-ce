@@ -16,7 +16,7 @@ context:
 
 ## Context
 
-The substrate is a stack of composable kits that depend bottom-up —
+The substrate is a stack of composable kits that depend bottom-up:
 downstream depends on upstream, never the reverse. For one kit to
 consume another in-repo kit, its build manifest (`Package.swift` for the
 Swift port, `Cargo.toml` for the Rust port) must declare that
@@ -26,8 +26,8 @@ prevented legitimate in-repo layering from being expressed at all.
 ## Decision
 
 A kit MAY declare a dependency on another **in-repo** kit in its
-`Package.swift` and `Cargo.toml` when a recorded architectural decision —
-a cookbook section, an ADR, or a decision record — requires it. The two
+`Package.swift` and `Cargo.toml` when a recorded architectural decision
+(a cookbook section, an ADR, or a decision record) requires it. The two
 ports move together: a dependency added on one side is added on the
 other in the same change.
 
@@ -52,4 +52,4 @@ prohibited.
 
 ## Status
 
-Decided — 2026-05-28.
+Decided: 2026-05-28.

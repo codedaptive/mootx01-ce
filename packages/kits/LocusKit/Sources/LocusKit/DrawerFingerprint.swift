@@ -2,10 +2,11 @@
 //
 // Derives a drawer's 256-bit structural fingerprint, the estate's
 // coordinate system for structural similarity (cookbook section 3).
-// This is the LocusKit glue over SubstrateLib's SimHash machinery.
-// Fingerprint pruning (spec section 7.9.4 step 1) is now live and uses
-// `ContainerFingerprint` aggregates built from these per-drawer
-// fingerprints via `EstateVerbs.liveRows` and `BitmapEvaluator`.
+// This is the LocusKit glue over SubstrateTypes' SimHash machinery.
+// Fingerprint pruning (spec section 7.9.4 step 1) uses `ContainerFingerprint`
+// aggregates. Those are OR-reductions of each container's bitmap triples, not of
+// these per-drawer fingerprints. `Estate.liveRows` applies them through
+// `BitmapEvaluator`.
 //
 // A fingerprint is four 64-bit SimHash blocks, each a projection of one
 // facet of the row through a hyperplane family:
@@ -30,26 +31,17 @@
 // deterministic null value zero, which keeps Hamming distance
 // well-defined across noun types.
 //
-// The lattice block's taxonomic-closure facet (qidClosureHash) IS now
-// populated (mission #7b): when a drawer carries a wikidataQID with
-// P31/P279 ancestors in the pinned Q-ID closure snapshot, the block
-// hashes the FNV.hash16 of the sorted-numeric, "|"-joined ancestor list.
-// A drawer with no QID or no ancestors falls back to the deterministic
-// null zero, identical to the cross-noun null above.
+// The lattice block's taxonomic-closure facet (qidClosureHash) is populated
+// when a drawer carries a wikidataQID with P31/P279 ancestors in the pinned
+// Q-ID closure snapshot: the block hashes the FNV.hash16 of the sorted-numeric,
+// "|"-joined ancestor list. A drawer with no QID or no ancestors falls back to
+// the deterministic null zero, identical to the cross-noun null above.
 
 import Foundation
 // ─────────────────────────────────────────────────────────────────
 // DO NOT REIMPLEMENT SUBSTRATE MATH.
-//
-// The substrate publishes conformance-gated, byte-identical
-// Swift+Rust implementations of every primitive listed in
-// docs/engineering/HARNESS_REFERENCE.md. If you
-// need SimHash, Hamming, OR-reduce, Fingerprint256 ops, HammingNN
-// top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
-// NMF, FFT, eigenvalue centrality, or any other substrate primitive,
-// it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
-// Kernel,ML}/AGENTS.md.
+// Substrate primitives are conformance-gated across both ports; a local copy drifts.
+// See packages/libs/Substrate{Types,Kernel,ML}/AGENTS.md.
 // ─────────────────────────────────────────────────────────────────
 import SubstrateLib
 import SubstrateTypes
@@ -57,45 +49,13 @@ import SubstrateTypes
 // closure of a drawer's wikidataQID for the lattice-block qidClosureHash.
 import LatticeLib
 
-// MARK: - FNV-1a (consumed from SubstrateLib)
+// MARK: - FNV-1a (consumed from SubstrateTypes)
 //
-// FNV-1a is a SubstrateLib public atomic (I-25). DrawerFingerprint
-// consumes `FNV.hash64` and `FNV.hash16` by name; the kit-local
-// `fnv1a64` / `fnv1a16` helpers that used to live here were retired
-// in F5b along with the substrate's internal copy in FeatureExtractors.
-
-// MARK: - Estate fingerprint families
-
-/// The four hyperplane families for one estate, derived from its UUID.
-/// Built once and held; generation is a one-time per-estate cost.
-///
-/// The families come from the canonical `HyperplaneFamily.blockFamilies`
-/// routine, the same one the shared pairing families use, so the local
-/// and shared constructions cannot drift: per-block diversified seeds
-/// and the canonical widths [192, 64, 64, 64]. Only the base seed
-/// differs, the estate UUID here versus the pairing nonce there.
-public struct EstateFingerprintFamilies: Sendable {
-
-    public let families: [HyperplaneFamily]
-    public let estateUUID: String
-
-    public init(estateUUID: String) {
-        self.estateUUID = estateUUID
-        self.families = HyperplaneFamily.blockFamilies(
-            baseSeed: EstateFingerprintFamilies.baseSeed(estateUUID: estateUUID))
-    }
-
-    /// Derive the 32-byte base seed from the estate UUID. The same UUID
-    /// always gives the same base, and `blockFamilies` diversifies it
-    /// per block, so two replicas of an estate agree and the four
-    /// families stay independent.
-    static func baseSeed(estateUUID: String) -> [UInt8] {
-        HyperplaneFamily.expandSeed64(FNV.hash64("GLfp-base:" + estateUUID))
-    }
-
-    /// The estate-UUID hash byte that block 3 carries (cookbook 3.5).
-    var estateUUIDByte: UInt8 { UInt8(truncatingIfNeeded: FNV.hash64(estateUUID)) }
-}
+// FNV-1a is a SubstrateTypes public atomic (I-25). DrawerFingerprint consumes
+// `FNV.hash64` and `FNV.hash16` by name.
+//
+// The families themselves are `EstateFingerprintFamilies`
+// (EstateFingerprintFamilies.swift).
 
 // MARK: - Drawer derivation
 
@@ -113,14 +73,14 @@ extension EstateFingerprintFamilies {
 
         // qidClosureHash: FNV.hash16 over the drawer's transitive P31/P279
         // ancestor closure (LatticeLib.QIDClosure, the pinned Wikidata
-        // snapshot), sorted-numeric and "|"-joined — the same substrate
-        // primitive `qidDirectHash` uses (mission #7b). The block-1 closure
-        // slot is 32 bits wide (cookbook §3.3, bits 32–63); the 16-bit fold is
-        // zero-extended into it via UInt32(...). The representation is defined
-        // identically in the Rust port (drawer_fingerprint.rs): same closure,
-        // same "|"-join, same FNV.hash16, same zero-extension. A drawer with no
-        // QID or no ancestors → empty closure → null hash 0, preserving the
-        // deterministic cross-noun null for those rows.
+        // snapshot), sorted-numeric and "|"-joined, the same substrate primitive
+        // `qidDirectHash` uses. The block-1 closure slot is 32 bits wide (cookbook
+        // §3.3, bits 32–63); the 16-bit fold is zero-extended into it via
+        // UInt32(...). The Rust port (drawer_fingerprint.rs) builds the same
+        // representation: the same closure, the same "|"-join, the same FNV.hash16,
+        // and the same zero-extension, so a drawer fingerprints identically in both
+        // ports. A drawer with no QID or no ancestors → empty closure → null hash 0,
+        // the deterministic cross-noun null for those rows.
         let qidClosureAncestors = QIDClosure.ancestors(of: drawer.wikidataQID ?? "")
         let qidClosureHash: UInt32 = qidClosureAncestors.isEmpty
             ? 0
@@ -156,7 +116,7 @@ extension EstateFingerprintFamilies {
     /// The capture-week bucket: whole weeks from the 2020 epoch to the
     /// event time, modulo 256. Times before the epoch bucket at zero.
     ///
-    /// Keys off `eventTime`, not `filedAt` (ING-01). For bulk historical
+    /// Keys off `eventTime`, not `filedAt`. For bulk historical
     /// ingest the two differ: `filedAt` is the ingest instant, `eventTime`
     /// is the original authorship date, and the temporal coordinate must
     /// reflect when the content happened in the world — so a four-year-old

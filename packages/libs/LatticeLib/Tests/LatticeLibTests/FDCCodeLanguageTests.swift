@@ -14,8 +14,14 @@ private struct CodeLanguageFixture: Decodable {
     let vectors: [Vector]
 }
 
-@Suite("FDC v4.2 code classification")
+// Kept tests block on the one-time FDC build in FDCRuntime.swift (FDC.bundle).
+// Serializing this suite caps the shared test threads it can hold to one.
+@Suite("FDC v4.2 code classification", .serialized)
 struct FDCCodeLanguageTests {
+    init() throws {
+        try LatticeTestEnvironment.prepare()
+    }
+
     private func fixture(sourceFile: String = #filePath) throws -> CodeLanguageFixture {
         let packageRoot = URL(fileURLWithPath: sourceFile)
             .deletingLastPathComponent()
@@ -29,6 +35,7 @@ struct FDCCodeLanguageTests {
 
     @Test("Swift and Rust share pinned language refinements")
     func languageConformance() throws {
+        // slow: end-to-end product validation (FDC build)
         let fixture = try fixture()
         #expect(fixture.version == "1.0.0")
         for vector in fixture.vectors {
@@ -43,6 +50,7 @@ struct FDCCodeLanguageTests {
 
     @Test("explicit code kind classifies even a short ambiguous snippet")
     func explicitCodeKind() {
+        // slow: end-to-end product validation (FDC build)
         let anchor = FDC.encodeAnchor(
             "x += 1", contentKind: .code, recordNovel: false)
         #expect(anchor.code == "005")
@@ -51,6 +59,7 @@ struct FDCCodeLanguageTests {
 
     @Test("syntax-heavy source is programming but shell transcripts remain operational")
     func syntaxAndShell() {
+        // slow: end-to-end product validation (FDC build)
         let source = "if (value != nil) { result = value; return result; }"
         let shell = """
         ```bash
@@ -66,6 +75,7 @@ struct FDCCodeLanguageTests {
 
     @Test("unlabeled source fences classify without turning prose into TypeScript")
     func fenceAndProseBoundaries() {
+        // slow: end-to-end product validation (FDC build)
         let fencedJSON = """
         ```
         {"name": "Ada", "active": true}

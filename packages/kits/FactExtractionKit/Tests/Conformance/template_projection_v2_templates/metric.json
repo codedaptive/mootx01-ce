@@ -1,0 +1,57 @@
+{
+  "schema_version": 2,
+  "template": "metric",
+  "parent": "Systems and Things",
+  "shape": "factoid",
+  "fields": [
+    "subject",
+    "value",
+    "qualifier",
+    "period_as_written"
+  ],
+  "field_types": {
+    "subject": "string",
+    "value": "string",
+    "qualifier": "string",
+    "period_as_written": "string"
+  },
+  "required_fields": [
+    "subject",
+    "value"
+  ],
+  "variants": {},
+  "model_field_aliases": {
+    "subject": "Subject",
+    "value": "Value",
+    "qualifier": "Qualifier",
+    "period_as_written": "period as written"
+  },
+  "bit": 22,
+  "slot_map": {
+    "subject": [
+      "subject",
+      "measure"
+    ],
+    "value": [
+      "value"
+    ],
+    "qualifier": [
+      "measure"
+    ]
+  },
+  "fixed": {},
+  "extras": [
+    "period_as_written"
+  ],
+  "projection": {
+    "subject": [
+      "subject"
+    ],
+    "predicates": [
+      {
+        "predicate": "other_fact",
+        "object": "value"
+      }
+    ]
+  }
+}

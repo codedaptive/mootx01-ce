@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import LocusKit
 
-@Suite("TunnelTests")
+@Suite("TunnelTests", .scratchDirectory)
 struct TunnelTests {
 
     private func t(_ epoch: TimeInterval) -> Date {

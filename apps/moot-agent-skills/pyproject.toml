@@ -1,0 +1,10 @@
+[project]
+name = "mootx01-agent-skills"
+requires-python = ">=3.10"
+description = "MOOTx01 agent skills: Claude Code hook scripts and their tests"
+
+[tool.pytest.ini_options]
+# `make test-one DIR=apps/moot-agent-skills GROUP=integration` resolves this
+# file as the owning root and runs `python3 -m pytest` here with testpaths set to
+# tests/integration; a bare pytest run keeps collection to tests/.
+testpaths = ["tests"]

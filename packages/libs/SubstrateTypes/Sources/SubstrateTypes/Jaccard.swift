@@ -1,22 +1,20 @@
 // Jaccard.swift
 //
-// Jaccard similarity over 256-bit fingerprints (W2.5 Track M1 activation,
-// DECISION_DENSE_LANE_ENRICHMENT program / dark-computation audit
-// 2026-08-20: the metric was designed into DenseMetric and rejected at
-// runtime — this is its kernel-composition unlock).
+// Jaccard similarity over 256-bit fingerprints, built on the same
+// kernel-composition primitives as Hamming.
 //
 // Jaccard(a, b) = popcount(a AND b) / popcount(a OR b) — both operands
 // INTEGER popcounts over the same conformance-gated primitives Hamming
-// uses (`zip4` + `popcount`; scalar is the oracle, SubstrateLib kernel
-// dispatch note applies unchanged). The final division is the only
-// floating-point step, and its integer operands make it bit-identical
-// across ports (same IEEE-754 double division of exact small integers).
+// uses (`zip4` + `popcount`; scalar is the oracle). The final division is
+// the only floating-point step; its operands are exact small integers,
+// so the IEEE-754 result is fully determined by the inputs.
 //
 // Empty-union convention: two all-zero fingerprints share no set bits and
 // no possible bits — similarity is defined as 0.0 (NOT 1.0): an all-zero
 // fingerprint carries no evidence, and "no evidence" must never read as a
-// perfect match in a retrieval lane. Mirrors the Rust twin exactly.
+// perfect match in a retrieval lane.
 
+/// Jaccard similarity over Fingerprint256. Stateless namespace.
 public enum Jaccard {
 
     /// Jaccard similarity in [0, 1]. 1.0 = identical non-empty bit sets;

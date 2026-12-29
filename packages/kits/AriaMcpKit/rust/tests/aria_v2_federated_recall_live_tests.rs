@@ -1,10 +1,12 @@
+// codechi:test rit
 //! Public selected-v2 coverage for grant-gated federation behavior.
 
 use std::collections::BTreeMap;
 
-mod test_support;
+use crate::test_support;
 
-use aria_mcp::{estate_registry::EstateRegistry, jsonrpc::JsonValue};
+use aria_mcp::estate_registry::EstateRegistry;
+use serving_lib::JsonValue;
 use genius_locus_kit::{CustodyMode, EstateHandle, GrantLifetime, GrantOptions, GrantScope, ReSharePermission};
 use locus_kit::{adjectives::AdjectiveSensitivity, drawer_operational::CaptureChannel, estate_types::LatticeAnchor, frames::CaptureFrame};
 use test_support::SelectedV2Session;
@@ -13,7 +15,7 @@ macro_rules! args {
     () => { BTreeMap::new() };
     ($( $key:expr => $value:expr ),+ $(,)?) => {{
         let mut values = BTreeMap::new();
-        $(values.insert($key.to_owned(), JsonValue::from(serde_json::json!($value)));)+
+        $(values.insert($key.to_owned(), JsonValue::try_from(serde_json::json!($value)).unwrap());)+
         values
     }};
 }
@@ -42,7 +44,7 @@ fn registry_with_grant_budget(
     budget: f64,
 ) -> (EstateRegistry, EstateHandle) {
     let mut registry = EstateRegistry::new_inmemory();
-    registry.register_inmemory(name);
+    registry.register_inmemory_with(name, aria_mcp::estate_registry::EstateOpening::REGISTERED);
     let source = source_handle(&registry);
     let grantee = uuid::Uuid::from_bytes(registry.default.handle.estate_uuid);
     let options = GrantOptions {
@@ -54,7 +56,7 @@ fn registry_with_grant_budget(
         re_share_permission: ReSharePermission::None,
     };
     let mut coordinator = registry.coord.lock().expect("coordinator lock");
-    let grant = coordinator.issue_grant(&source, options, &[0xBB; 32], 0.0)
+    let grant = coordinator.issue_grant(&source, options, 0.0)
         .expect("grant issue");
     coordinator.grant_store_mut(&source).expect("grant store")
         .set_budget(grant.grant.id, budget).expect("grant budget");
@@ -150,5 +152,5 @@ fn selected_federated_recall_bitmap_hydration_omits_excerpt_and_bad_shape_refuse
 
     let malformed = session.call("moot_federated_recall", &args!["hydration_level" => 1_i64])
         .expect_err("non-string hydration level must be rejected at the public decoder");
-    assert_eq!(malformed.code, aria_mcp::jsonrpc::JSONRPCErrorCode::INVALID_PARAMS);
+    assert_eq!(malformed.code, serving_lib::JSONRPCErrorCode::INVALID_PARAMS);
 }

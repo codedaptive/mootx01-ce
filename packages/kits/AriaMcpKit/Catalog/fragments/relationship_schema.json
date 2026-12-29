@@ -1,0 +1,20 @@
+{
+  "enum": [
+    "blocks",
+    "contradicts",
+    "covers",
+    "derives_from",
+    "elaborates",
+    "exemplifies",
+    "extends",
+    "precedes",
+    "references",
+    "refines",
+    "relates",
+    "responds_to",
+    "supersedes",
+    "supports",
+    "validates"
+  ],
+  "type": "string"
+}

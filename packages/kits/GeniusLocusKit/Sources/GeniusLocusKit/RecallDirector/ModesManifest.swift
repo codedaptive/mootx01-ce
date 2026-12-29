@@ -1,14 +1,13 @@
 // ModesManifest.swift
 //
-// The USER-OWNED modes-preference config stored as a JSON object under
-// the "modes_config" manifest key per estate. The user (or a configuration
-// tool) emits it via `GeniusLocusKit.provisionModesConfig(_:for:)`;
+// The USER-OWNED modes-preference config stored as a JSON object in the
+// estate preferences table's "modes_config" setting row. The user (or a
+// configuration tool) emits it via `GeniusLocusKit.provisionModesConfig(_:for:now:)`;
 // AriaMcpKit reads it at session start with this precedence:
 //
 //   provisioned estate value > spec default (stickyEnabled=true, coachingCalls=25)
 //
-// An absent or malformed manifest key falls back to `ModesManifest.default`
-// — no estate migration required. Partial JSON fills absent keys with spec
+// An absent or malformed row falls back to `ModesManifest.default`. Partial JSON fills absent keys with spec
 // defaults at decode time.
 //
 // Wire format: {"sticky_enabled": true, "coaching_calls": 25}  (snake_case).
@@ -19,8 +18,8 @@ import Foundation
 
 // MARK: - ModesManifest
 
-/// User-owned per-estate modes-preference config stored under the
-/// `"modes_config"` manifest key as a JSON object.
+/// User-owned per-estate modes-preference config stored in the preferences
+/// table's `"modes_config"` setting row as a JSON object.
 ///
 /// Two preferences are supported:
 ///
@@ -29,15 +28,15 @@ import Foundation
 ///   is never updated — advisory-only mode, same code path as absent sticky state.
 ///
 /// - `coachingCalls` (`modes.coaching_calls`, default `25`, `0 = off`): how
-///   many moot tool calls between periodic coaching blocks. The estate manifest
+///   many moot tool calls between periodic coaching blocks. The per-estate
 ///   equivalent of a per-session counter override; `0` disables coaching entirely.
 ///
-/// An estate with no `"modes_config"` key behaves exactly as before
-/// (defaults: `stickyEnabled = true`, `coachingCalls = 25`). The provisioned
+/// An estate with no `"modes_config"` row uses the defaults
+/// (`stickyEnabled = true`, `coachingCalls = 25`). The provisioned
 /// value is read by AriaMcpKit at session start via
 /// `GeniusLocusKit.provisionedModesConfig(for:)`.
 ///
-/// JSON wire keys are snake_case so the manifest is human-readable without a
+/// JSON wire keys are snake_case so the stored row is human-readable without a
 /// code reference. Any key absent from the stored JSON is filled with the spec
 /// default at decode time — a partial JSON object is safe.
 public struct ModesManifest: Sendable, Equatable, Codable {
@@ -66,8 +65,7 @@ public struct ModesManifest: Sendable, Equatable, Codable {
 
     /// Spec-default config singleton. `stickyEnabled = true`, `coachingCalls = 25`.
     ///
-    /// An estate with no `"modes_config"` manifest key resolves to this value —
-    /// byte-identical to the pre-provisioning behaviour.
+    /// An estate with no `"modes_config"` setting row resolves to this value.
     public static let `default` = ModesManifest(stickyEnabled: true, coachingCalls: 25)
 
     // MARK: - Init
@@ -99,8 +97,7 @@ public struct ModesManifest: Sendable, Equatable, Codable {
     /// A missing `sticky_enabled` key fills `true`; a missing `coaching_calls`
     /// key fills `25`. A negative `coaching_calls` is accepted as-is (the caller
     /// that writes it is responsible for meaning; the dispatch layer treats any
-    /// value ≤ 0 as off). Mirrors the fail-quiet contract on `DoorManifest` and
-    /// `RecallTuningManifest`.
+    /// value ≤ 0 as off).
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         stickyEnabled = (try c.decodeIfPresent(Bool.self, forKey: .stickyEnabled)) ?? true

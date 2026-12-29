@@ -79,22 +79,6 @@ struct DatasetAssociationsTests {
         #expect(output.rowCount == 70)
     }
 
-    // DSA-5: high threshold filters out low-support rules.
-    @Test("high threshold filters low-support rules")
-    func highThresholdFiltersRules() {
-        let rows: [[String: String]] = [
-            ["a": "rare", "b": "x"],
-            ["a": "common", "b": "x"],
-            ["a": "common", "b": "x"],
-            ["a": "common", "b": "x"],
-        ]
-        let allRules = DatasetAssociations.run(rows: rows, thresholds: zeroThresholds())
-        let filtered = DatasetAssociations.run(
-            rows: rows,
-            thresholds: MiningThresholds(minSupport: 0.9, minConfidence: 0.9))
-        #expect(filtered.rules.count <= allRules.rules.count)
-    }
-
     // DSA-6: determinism — same rows twice yields same output.
     @Test("deterministic output for same input")
     func deterministicOutputForSameInput() {

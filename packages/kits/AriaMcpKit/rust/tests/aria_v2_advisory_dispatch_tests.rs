@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Dispatcher-level gates for `update_available` and `version_skew` advisories
 //! on `moot_estate_ping` and `moot_estate_status`.
 //!
@@ -17,8 +18,8 @@
 use aria_mcp::{
     dispatcher::{Dispatcher, UpdateAdvisoryProvider},
     estate_registry::EstateRegistry,
-    jsonrpc::JSONRPCRequest,
 };
+use serving_lib::JSONRPCRequest;
 use serde_json::json;
 use std::sync::Arc;
 
@@ -48,14 +49,14 @@ fn fixed_provider(advisory: &'static str) -> UpdateAdvisoryProvider {
 
 /// Call a tool through the live dispatcher and return the full JSON-RPC response.
 fn call(dispatcher: &Dispatcher, tool: &str) -> serde_json::Value {
-    let request = JSONRPCRequest::decode(&json!({
+    let request = JSONRPCRequest::decode(&serving_lib::JsonValue::try_from(json!({
         "jsonrpc": "2.0",
         "id": 1,
         "method": "tools/call",
         "params": { "name": tool, "arguments": {} }
-    }))
+    })).unwrap())
     .expect("tools/call request must decode");
-    serde_json::to_value(dispatcher.handle(&request)).expect("response must serialize")
+    serde_json::from_slice::<serde_json::Value>(&dispatcher.handle(&request).encoded()).expect("response must serialize")
 }
 
 /// Extract `result.structuredContent.data` from the response.
@@ -67,7 +68,7 @@ fn data(response: &serde_json::Value) -> &serde_json::Value {
 // update_available — ping
 // ---------------------------------------------------------------------------
 
-/// Gate: `update_available` surfaces in `moot_estate_ping` structured data when
+/// `update_available` surfaces in `moot_estate_ping` structured data when
 /// a provider returning a non-None string is attached to the dispatcher.
 ///
 /// Removing the `self.update_advisory.as_ref()` argument from the
@@ -87,7 +88,7 @@ fn update_available_provider_surfaces_in_ping() {
     );
 }
 
-/// Gate: `update_available` is absent from `moot_estate_ping` structured data
+/// `update_available` is absent from `moot_estate_ping` structured data
 /// when no provider is attached (the default).
 #[test]
 fn no_update_available_provider_omits_key_from_ping() {
@@ -105,7 +106,7 @@ fn no_update_available_provider_omits_key_from_ping() {
 // update_available — status
 // ---------------------------------------------------------------------------
 
-/// Gate: `update_available` surfaces in `moot_estate_status` structured data
+/// `update_available` surfaces in `moot_estate_status` structured data
 /// when a provider returning a non-None string is attached to the dispatcher.
 #[test]
 fn update_available_provider_surfaces_in_status() {
@@ -121,7 +122,7 @@ fn update_available_provider_surfaces_in_status() {
     );
 }
 
-/// Gate: `update_available` is absent from `moot_estate_status` structured data
+/// `update_available` is absent from `moot_estate_status` structured data
 /// when no provider is attached.
 #[test]
 fn no_update_available_provider_omits_key_from_status() {
@@ -139,7 +140,7 @@ fn no_update_available_provider_omits_key_from_status() {
 // version_skew — ping
 // ---------------------------------------------------------------------------
 
-/// Gate: `version_skew` surfaces in `moot_estate_ping` structured data when
+/// `version_skew` surfaces in `moot_estate_ping` structured data when
 /// a non-empty skew string is injected via `with_version_skew`.
 ///
 /// Removing the `&self.version_skew` argument from the `surface::execute` call
@@ -158,7 +159,7 @@ fn version_skew_surfaces_in_ping() {
     );
 }
 
-/// Gate: `version_skew` is absent from `moot_estate_ping` structured data when
+/// `version_skew` is absent from `moot_estate_ping` structured data when
 /// no skew advisory is set (default empty string).
 #[test]
 fn no_version_skew_omits_key_from_ping() {
@@ -176,7 +177,7 @@ fn no_version_skew_omits_key_from_ping() {
 // version_skew — status
 // ---------------------------------------------------------------------------
 
-/// Gate: `version_skew` surfaces in `moot_estate_status` structured data when
+/// `version_skew` surfaces in `moot_estate_status` structured data when
 /// a non-empty skew string is injected via `with_version_skew`.
 #[test]
 fn version_skew_surfaces_in_status() {
@@ -192,7 +193,7 @@ fn version_skew_surfaces_in_status() {
     );
 }
 
-/// Gate: `version_skew` is absent from `moot_estate_status` structured data
+/// `version_skew` is absent from `moot_estate_status` structured data
 /// when no skew advisory is set (default empty string).
 #[test]
 fn no_version_skew_omits_key_from_status() {

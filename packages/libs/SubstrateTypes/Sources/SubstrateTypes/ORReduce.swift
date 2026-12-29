@@ -12,21 +12,18 @@
 //   4. Moment-summary fingerprints across noun types (§ 8.7)
 //   5. Cross-replica conflict-free merge (CRDT semantics, § 5)
 //
-// The idempotence property is the privacy mechanism: an
-// aggregation of many fingerprints loses attribution (you cannot
-// tell which contributor set which bit) while preserving
-// structural pattern (bits set in many contributors stay set).
+// The idempotence property limits attribution: an aggregation of many
+// fingerprints hides which contributor set which bit, while preserving
+// structural pattern (bits set in many contributors stay set). It is not
+// a privacy guarantee on its own.
 
 import Foundation
 
+/// OR-reduction over Fingerprint256 sequences. Stateless namespace.
 public enum ORReduce {
 
     /// OR-reduction over a fingerprint sequence. Returns
     /// `Fingerprint256.zero` for empty input (the identity).
-    ///
-    /// Phase 2 (decision 2026-05-28 §6.2): delegates to the
-    /// `Fingerprint256.reduce4` combinator. Bit-identical to the
-    /// inline four-block fold it replaces.
     @inlinable
     public static func reduce<S: Sequence>(
         _ fingerprints: S
@@ -34,10 +31,7 @@ public enum ORReduce {
         return Fingerprint256.reduce4(fingerprints, |)
     }
 
-    // Phase 2 deletion: `ORReduce.merge(into:_:)`. Streaming callers
-    // now do `accumulator = accumulator.zip4(incoming, |)` (or
-    // equivalently `Fingerprint256.reduce4([accumulator, incoming], |)`).
-    // No call sites in the repository depended on the in-place form.
+    // Streaming callers accumulate with `accumulator.zip4(incoming, |)`.
 
     /// OR-reduction restricted to specific blocks. Useful when
     /// aggregating only the topic-block across cohorts, etc.

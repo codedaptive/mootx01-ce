@@ -1,5 +1,3 @@
-// CorpusReindexLatchTests.swift
-//
 // Unit tests for `reindexRequired(queue:storage:now:)`.
 //
 // Three scenarios:
@@ -17,6 +15,7 @@ import PersistenceKitInMemory
 import PersistenceKitSQLite
 import QueueKit
 import SubstrateTypes
+import CorpusKitTestSupport
 
 // MARK: - Test helpers
 
@@ -43,9 +42,9 @@ private let manifestSchema = SchemaDeclaration(
 /// Open a fresh on-disk SQLite storage with only the manifest table.
 /// SQLite is required (InMemory backend preserves semantic TypedValues on
 /// read rather than returning primitive .text/.int values, masking real
-/// round-trip bugs — same rationale as TestScratchStorage.swift).
+/// round-trip bugs — same rationale as CorpusKitTestSupport/makeScratchStorage.swift).
 private func manifestScratch() async throws -> any Storage {
-    let url = FileManager.default.temporaryDirectory
+    let url = TestScratch.directory
         .appendingPathComponent("latch-manifest-\(UUID().uuidString).sqlite3")
     let st = try SQLiteStorage(configuration: EstateConfiguration(
         estateID: UUID(),
@@ -80,7 +79,10 @@ private actor FailWriteBackend: QueueBackend {
         struct WriteRefused: Error {}
         throw WriteRefused()
     }
-    func drainAvailable() async throws -> [(job: Job, sessionID: SessionID)] { [] }
+    func drainAvailable(limit: Int) async throws -> [(job: Job, sessionID: SessionID)] { [] }
+    /// Stream-scoped drain. The backend holds no jobs, so no stream has
+    /// anything to claim.
+    func drainAvailable(stream: StreamID, limit: Int) async throws -> [(job: Job, sessionID: SessionID)] { [] }
     func pendingCount() async throws -> Int { 0 }
     func watch(handler: @escaping @Sendable (Job, SessionID) async throws -> Void) async throws {}
     func complete(_ jobID: JobID, status: ObservationStatus, artifacts: [ArtifactRef]) async throws {}
@@ -90,7 +92,7 @@ private actor FailWriteBackend: QueueBackend {
 
 // MARK: - Test suite
 
-@Suite("CorpusReindexLatch", .serialized)
+@Suite("CorpusReindexLatch", .serialized, .scratchDirectory)
 struct CorpusReindexLatchTests {
 
     /// Canonical `now` used across all tests. Deterministic — never `Date()`.
@@ -103,18 +105,14 @@ struct CorpusReindexLatchTests {
         let storage = try await manifestScratch()
         let queue = try await inMemoryQueue()
 
-        // Verify no job exists before the call.
         let before = try await queue.pendingCount(stream: reindexStreamID)
         #expect(before == 0, "no reindex job should exist before the first latch call")
 
-        // Call the latch.
         try await reindexRequired(queue: queue, storage: storage, now: now)
 
-        // The reindex stream should carry exactly one pending job.
         let after = try await queue.pendingCount(stream: reindexStreamID)
         #expect(after == 1, "one reindex job must be pending after the latch fires")
 
-        // The manifest flag must be set to "1".
         let rows = try await storage.rowStore.query(
             table: "manifest",
             where: .eq(Column(table: "manifest", name: "key"), .text(reindexManifestKey)),
@@ -146,7 +144,6 @@ struct CorpusReindexLatchTests {
         #expect(afterSecond == 1,
             "second latch call must not produce a second job — stream key deduplicates")
 
-        // Manifest flag must still be set.
         let rows = try await storage.rowStore.query(
             table: "manifest",
             where: .eq(Column(table: "manifest", name: "key"), .text(reindexManifestKey)),

@@ -43,7 +43,7 @@ impl ShingleSimilarityPrimitive {
         PrimitiveDescriptor {
             name: "shingle_similarity",
             cookbook_section: "§8.20",
-            reference_file: "shingle_similarity.rs",
+            reference_file: "SubstrateML/rust/src/shingle_similarity.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -93,7 +93,7 @@ impl ShingleSimilarityPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "shingle_similarity.rs".to_string(),
+                reference_file: "SubstrateML/rust/src/shingle_similarity.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

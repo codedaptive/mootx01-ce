@@ -1,3 +1,4 @@
+// codechi:test rit
 //! inmemory_semantic_lanes_tests.rs — end-to-end proof that the Rust MCP
 //! dispatch surface has semantic (BM25 + vector) recall lanes live for
 //! in-memory estates, and that Lane D (dense float recall) is live under
@@ -7,10 +8,9 @@
 //!
 //! 1. `inmemory_impatient_capture_then_search_returns_result` — impatient
 //!    capture into an in-memory estate (wired by `new_inmemory`) makes content
-//!    immediately searchable via the BM25 lane. Before the fix, `new_inmemory`
-//!    did not register a Corpus — so searches could only return results via the
-//!    structured LocusKit row lane (BM25 dark). After the fix, the Corpus is
-//!    registered and BM25 is live from the first capture.
+//!    immediately searchable via the BM25 lane. `new_inmemory` registers a
+//!    Corpus, so BM25 is live from the first capture rather than only the
+//!    structured LocusKit row lane.
 //!
 //! 2. `inmemory_regular_capture_drain_then_search_returns_result` — regular
 //!    (non-impatient) capture → drain → search. Proves the encode-queue path
@@ -27,13 +27,15 @@
 //!    representation once the drain settles, with NO `moot_distill` call.
 
 use std::collections::BTreeMap;
-mod test_support;
+use crate::test_support;
 use test_support::SelectedV2Session;
+use crate::scratch;
+use scratch::ScratchDir;
 
 use aria_mcp::{
     estate_registry::EstateRegistry,
-    jsonrpc::JsonValue,
 };
+use serving_lib::JsonValue;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -43,7 +45,7 @@ macro_rules! args {
     () => { BTreeMap::new() };
     ( $( $k:expr => $v:expr ),+ $(,)? ) => {{
         let mut m = BTreeMap::new();
-        $( m.insert($k.to_string(), JsonValue::from(serde_json::json!($v))); )+
+        $( m.insert($k.to_string(), JsonValue::try_from(serde_json::json!($v)).unwrap()); )+
         m
     }};
 }
@@ -57,9 +59,8 @@ fn is_success(result: &serde_json::Value) -> bool {
 // ---------------------------------------------------------------------------
 
 /// Prove the in-memory backend wires semantic recall. Impatient capture inlines
-/// directly into the Corpus (no drain wait). A bare `new_inmemory` (pre-fix)
-/// would leave the BM25 lane dark; the fixed path registers a Corpus so the
-/// lane is live from the first capture.
+/// directly into the Corpus (no drain wait). `new_inmemory` registers a Corpus,
+/// so the BM25 lane is live from the first capture.
 #[test]
 fn inmemory_impatient_capture_then_search_returns_result() {
     let session = SelectedV2Session::new(EstateRegistry::new_inmemory());
@@ -155,7 +156,7 @@ fn inmemory_regular_capture_drain_then_search_returns_result() {
 // ---------------------------------------------------------------------------
 
 /// Prove the PostgreSQL wiring shape. Skipped when `PERSISTENCEKIT_PG_URL` (the
-/// PersistenceKit live-PostgreSQL test seam, as the Swift tests use) is absent.
+/// PersistenceKit live-PostgreSQL test seam) is absent.
 /// When it is set, runs the full e2e capture → search against a live PG server
 /// using `new_postgres`.
 ///
@@ -164,12 +165,19 @@ fn inmemory_regular_capture_drain_then_search_returns_result() {
 /// `new_inmemory`. The in-memory tests (1–3) above cover the shared logic.
 #[test]
 fn postgres_wiring_shape_proof() {
+    // The config override sets a process fallback read by every registry constructor.
+    if crate::reexec::run_in_child() {
+        return;
+    }
+
     let pg_url = std::env::var("PERSISTENCEKIT_PG_URL").unwrap_or_default();
     if pg_url.is_empty() {
         // PG integration test skipped — not a failure.
         return;
     }
 
+    let scratch = ScratchDir::new("aria_mcp_postgres_semantic");
+    genius_locus_kit::EstateCatalog::set_configuration_directory_override(Some(scratch.path().to_path_buf()));
     let session = SelectedV2Session::new(EstateRegistry::new_postgres(&pg_url, "test-owner-pg")
         .expect("new_postgres must succeed when PG URL is set"));
 

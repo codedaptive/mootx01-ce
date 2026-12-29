@@ -1,0 +1,539 @@
+{
+ "description": "Shared learned-evidence compression vectors for the speaker-label rule and the score-tie order (SPEC 'Optional learned recall compression', INTERFACE section 16). Expected values follow the Rust port and the Rust tests pass every case. Speaker-label rule: on the generic-scorer path, a kept word inside a speaker turn also keeps that turn's speaker-label words; the label words count against the budget together with the word, and a candidate whose total cost exceeds targetTokens is rolled back together with its labels. Score-tie rule: candidates whose keep scores compare equal, including -0.0 and 0.0, are taken in source order. Cases use lowercase words with no digits, negations or uppercase initials, except the cases that test protection (an uppercase initial, or a digit in a speaker label). Spans are [startScalar, endScalar, startUTF8Byte, endUTF8Byte]; every source is ASCII, so scalar and byte offsets are equal. Each case's name states what it checks; the speakerLabel cases are read by the label tests and the scoreTie cases by the tie tests.",
+ "request": {
+  "sourceID": "labels",
+  "sourceRevision": "1",
+  "attribution": "speaker",
+  "strategy": "learnedRequired",
+  "tokenizerBudgetID": "cl100k_base",
+  "workLimit": 100,
+  "retentionRate": 1.0
+ },
+ "scorer": {
+  "packageID": "label-vectors",
+  "tokenizerID": "fixed-python-word-spans",
+  "recipeID": "fixed-keep-scores",
+  "contract": "score() returns coveredSpans equal to the case's spans and one TokenKeepScore per span in order (tokenIndex = position, keepScore from the case); countBudgetTokens and scoreLLMLingua return nil (defaults); truncated is false."
+ },
+ "spanLayout": "[startScalar, endScalar, startUTF8Byte, endUTF8Byte]",
+ "cases": [
+  {
+   "name": "label_kept_with_kept_body_word",
+   "rule": "speakerLabel",
+   "source": "alpha\nuser: beta gamma",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.05
+    },
+    {
+     "span": [
+      6,
+      11,
+      6,
+      11
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      12,
+      16,
+      12,
+      16
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      17,
+      22,
+      17,
+      22
+     ],
+     "keepScore": 0.5
+    }
+   ],
+   "targetTokens": 2,
+   "expected": {
+    "text": "user: beta",
+    "originalSpans": [
+     [
+      6,
+      11,
+      6,
+      11
+     ],
+     [
+      12,
+      16,
+      12,
+      16
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 2,
+    "reasonPresent": false
+   }
+  },
+  {
+   "name": "label_scored_high_is_charged_once",
+   "rule": "speakerLabel",
+   "source": "alpha\nuser: beta",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      6,
+      11,
+      6,
+      11
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      12,
+      16,
+      12,
+      16
+     ],
+     "keepScore": 0.5
+    }
+   ],
+   "targetTokens": 2,
+   "expected": {
+    "text": "user: beta",
+    "originalSpans": [
+     [
+      6,
+      11,
+      6,
+      11
+     ],
+     [
+      12,
+      16,
+      12,
+      16
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 2,
+    "reasonPresent": false
+   }
+  },
+  {
+   "name": "budget_tight_label_cost_rolls_back_body_word",
+   "rule": "speakerLabel",
+   "source": "alpha\nuser: beta",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.5
+    },
+    {
+     "span": [
+      6,
+      11,
+      6,
+      11
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      12,
+      16,
+      12,
+      16
+     ],
+     "keepScore": 0.9
+    }
+   ],
+   "targetTokens": 1,
+   "expected": {
+    "text": "alpha",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 1,
+    "reasonPresent": false
+   }
+  },
+  {
+   "name": "protected_body_word_seeds_label_budget_unmet",
+   "rule": "speakerLabel",
+   "source": "alpha\nuser: Beta",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.5
+    },
+    {
+     "span": [
+      6,
+      11,
+      6,
+      11
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      12,
+      16,
+      12,
+      16
+     ],
+     "keepScore": 0.9
+    }
+   ],
+   "targetTokens": 1,
+   "expected": {
+    "text": "user: Beta",
+    "originalSpans": [
+     [
+      6,
+      11,
+      6,
+      11
+     ],
+     [
+      12,
+      16,
+      12,
+      16
+     ]
+    ],
+    "status": "budgetUnmet",
+    "actualTokens": 2,
+    "reasonPresent": true
+   }
+  },
+  {
+   "name": "single_speaker_body_continues_on_next_line",
+   "rule": "speakerLabel",
+   "source": "alpha\nuser: beta\ngamma delta",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.05
+    },
+    {
+     "span": [
+      6,
+      11,
+      6,
+      11
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      12,
+      16,
+      12,
+      16
+     ],
+     "keepScore": 0.2
+    },
+    {
+     "span": [
+      17,
+      22,
+      17,
+      22
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      23,
+      28,
+      23,
+      28
+     ],
+     "keepScore": 0.3
+    }
+   ],
+   "targetTokens": 2,
+   "expected": {
+    "text": "user: beta",
+    "originalSpans": [
+     [
+      6,
+      11,
+      6,
+      11
+     ],
+     [
+      12,
+      16,
+      12,
+      16
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 2,
+    "reasonPresent": false
+   }
+  },
+  {
+   "name": "multi_speaker_numbered_label_seeds_speaker_word",
+   "rule": "speakerLabel",
+   "source": "alpha\nuser: beta\nspeaker 1: gamma",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.02
+    },
+    {
+     "span": [
+      6,
+      11,
+      6,
+      11
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      12,
+      16,
+      12,
+      16
+     ],
+     "keepScore": 0.8
+    },
+    {
+     "span": [
+      17,
+      24,
+      17,
+      24
+     ],
+     "keepScore": 0.05
+    },
+    {
+     "span": [
+      25,
+      27,
+      25,
+      27
+     ],
+     "keepScore": 0.5
+    },
+    {
+     "span": [
+      28,
+      33,
+      28,
+      33
+     ],
+     "keepScore": 0.9
+    }
+   ],
+   "targetTokens": 4,
+   "expected": {
+    "text": "speaker 1: gamma",
+    "originalSpans": [
+     [
+      17,
+      24,
+      17,
+      24
+     ],
+     [
+      25,
+      27,
+      25,
+      27
+     ],
+     [
+      28,
+      33,
+      28,
+      33
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 3,
+    "reasonPresent": false
+   }
+  },
+  {
+   "name": "turn_without_kept_word_keeps_no_label",
+   "rule": "speakerLabel",
+   "source": "alpha\nuser: beta\nassistant: gamma",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      6,
+      11,
+      6,
+      11
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      12,
+      16,
+      12,
+      16
+     ],
+     "keepScore": 0.8
+    },
+    {
+     "span": [
+      17,
+      27,
+      17,
+      27
+     ],
+     "keepScore": 0.02
+    },
+    {
+     "span": [
+      28,
+      33,
+      28,
+      33
+     ],
+     "keepScore": 0.05
+    }
+   ],
+   "targetTokens": 3,
+   "expected": {
+    "text": "alpha\nuser: beta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      6,
+      11,
+      6,
+      11
+     ],
+     [
+      12,
+      16,
+      12,
+      16
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 3,
+    "reasonPresent": false
+   }
+  },
+  {
+   "name": "tie_negative_zero_earlier_word_wins_source_order",
+   "rule": "scoreTie",
+   "source": "alpha Gamma delta",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": -0.0
+    },
+    {
+     "span": [
+      6,
+      11,
+      6,
+      11
+     ],
+     "keepScore": 0.5
+    },
+    {
+     "span": [
+      12,
+      17,
+      12,
+      17
+     ],
+     "keepScore": 0.0
+    }
+   ],
+   "targetTokens": 2,
+   "expected": {
+    "text": "alpha Gamma",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      6,
+      11,
+      6,
+      11
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 2,
+    "reasonPresent": false
+   }
+  }
+ ]
+}

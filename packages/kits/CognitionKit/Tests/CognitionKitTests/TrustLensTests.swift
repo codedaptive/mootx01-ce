@@ -1,3 +1,5 @@
+// Over 150 lines: one suite's tests; the small-files rule starts a new test file past 300 lines.
+
 import Testing
 import Foundation
 import GeniusLocusKit
@@ -6,26 +8,20 @@ import PersistenceKit
 import PersistenceKitInMemory
 import PersistenceKitSQLite
 @testable import CognitionKit
+import CognitionKitTestSupport
+
+/// Fixed capture instant keeps fixture filing times deterministic.
+private let trustLensCaptureNow = Date(timeIntervalSince1970: 1_800_000_000)
 
 /// TrustLens — provenance-weighted grounding (category 6, SPEC § 4.2).
 /// Recall a set of drawers, rank them by how authoritative their
 /// provenance is (source-type trust: canonical/user above derived,
 /// confidence as tiebreak, id as the deterministic last key), and
 /// synthesize the trust-ordered set so the most trustworthy memories
-/// ground the context first. Read-only. End-to-end over a real estate —
-/// no mocks. Swift peer of run_trust_grounded_synthesis.
+/// ground the context first. Read-only; the SQLite test uses a live estate.
+/// Swift peer of run_trust_grounded_synthesis.
 @Suite("TrustLensTests")
 struct TrustLensTests {
-
-    private func openEstate() async throws -> (GeniusLocusKit, EstateHandle) {
-        let kit = GeniusLocusKit()
-        let storage = InMemoryStorage(
-            configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        let handle = try await kit.open(
-            storage: storage,
-            owner: OwnerCredentials(ownerIdentifier: "trust-lens-test"))
-        return (kit, handle)
-    }
 
     /// Capture a drawer with the given source type; return its minted id.
     private func capture(
@@ -40,7 +36,7 @@ struct TrustLensTests {
             addedBy: "alice",
             embeddingModelID: "test-v1")
         frame.sourceType = sourceType
-        return try await kit.capture(handle, frame).id
+        return try await kit.capture(handle, frame, now: trustLensCaptureNow).id
     }
 
     private var unconfirmed: LocusKit.RecallFrame {
@@ -48,18 +44,26 @@ struct TrustLensTests {
     }
 
     // CK-TR-1: the lens ranks by provenance trust — canonical memories
-    // ground the context ahead of derived ones, end-to-end over a real
-    // estate. The estate leans on what it most trusts.
+    // ground the context ahead of derived ones.
     @Test("canonical memories outrank derived ones")
     func canonicalOutranksDerived() async throws {
-        let (kit, handle) = try await openEstate()
-        let c1 = try await capture(kit, handle, content: "canonical-a", sourceType: .canonical)
-        let c2 = try await capture(kit, handle, content: "canonical-b", sourceType: .canonical)
-        _ = try await capture(kit, handle, content: "derived-a", sourceType: .derived)
-        _ = try await capture(kit, handle, content: "derived-b", sourceType: .derived)
+        let handle = makeTestHandle()
+        let c1 = "canonical-a", c2 = "canonical-b"
+        let drawers = [
+            makeTestDrawer(id: c1, content: "canonical-a", provenance: Int64(SourceType.canonical.rawValue)),
+            makeTestDrawer(id: c2, content: "canonical-b", provenance: Int64(SourceType.canonical.rawValue)),
+            makeTestDrawer(content: "derived-a", provenance: Int64(SourceType.derived.rawValue)),
+            makeTestDrawer(content: "derived-b", provenance: Int64(SourceType.derived.rawValue)),
+        ]
+        let fake = RecipeEstateReadsFake(recallFrame: { _, frame in
+            if case .full = frame.hydrationLevel { return drawers }
+            return []
+        })
 
         let out = try await TrustLens.run(
-            kit: kit, handle: handle, frame: unconfirmed)
+            reads: fake, handle: handle, frame: unconfirmed, now: trustLensCaptureNow)
+        #expect((await fake.calls).filter { $0.hasPrefix("recall(frame)") && $0.hasSuffix(" now: 1800000000.0") }.count == 1,
+                "every recall runs at the caller's instant")
 
         #expect(out.rankedIDs.count == 4)
         #expect(Set(out.rankedIDs.prefix(2)) == Set([c1, c2]),
@@ -72,29 +76,33 @@ struct TrustLensTests {
     // high-trust — guarded, no failure.
     @Test("empty estate is guarded")
     func emptyEstateIsGuarded() async throws {
-        let (kit, handle) = try await openEstate()
+        let handle = makeTestHandle()
+        let fake = RecipeEstateReadsFake(recallFrame: { _, _ in [] })
 
         let out = try await TrustLens.run(
-            kit: kit, handle: handle, frame: unconfirmed)
+            reads: fake, handle: handle, frame: unconfirmed, now: trustLensCaptureNow)
 
         #expect(out.rankedIDs.isEmpty)
         #expect(out.highTrustCount == 0)
     }
 
     // CK-TR-3: the ranking is a deterministic function of the estate —
-    // the same recall ranks identically on every run (B-5/I-18 posture;
+    // the same recall ranks identically on every run (NeuronKit B-5/I-18 posture;
     // ties fall through source type and confidence to ascending id).
     @Test("ranking is deterministic across runs")
     func rankingIsDeterministic() async throws {
-        let (kit, handle) = try await openEstate()
-        for i in 0..<4 {
-            _ = try await capture(
-                kit, handle, content: "note-\(i)",
-                sourceType: i % 2 == 0 ? .canonical : .derived)
+        let handle = makeTestHandle()
+        let drawers = (0..<4).map { i in
+            makeTestDrawer(content: "note-\(i)", provenance: Int64(
+                (i % 2 == 0 ? SourceType.canonical : .derived).rawValue))
         }
+        let fake = RecipeEstateReadsFake(recallFrame: { _, frame in
+            if case .full = frame.hydrationLevel { return drawers }
+            return []
+        })
 
-        let first = try await TrustLens.run(kit: kit, handle: handle, frame: unconfirmed)
-        let second = try await TrustLens.run(kit: kit, handle: handle, frame: unconfirmed)
+        let first = try await TrustLens.run(reads: fake, handle: handle, frame: unconfirmed, now: trustLensCaptureNow)
+        let second = try await TrustLens.run(reads: fake, handle: handle, frame: unconfirmed, now: trustLensCaptureNow)
 
         #expect(first.rankedIDs == second.rankedIDs)
         #expect(first.highTrustCount == second.highTrustCount)
@@ -103,9 +111,9 @@ struct TrustLensTests {
     // CK-TR-4: SQLite-backed estate — proves the .full hydration override
     // is exercised against the real blob-gated storage path.
     //
-    // InMemory returns content regardless of hydrationLevel, masking the bug
-    // described in H-BROKEN-1/2 (H-BROKEN content-stripping family, fifth
-    // instance). SQLite enforces spec § 7.3 strictly: .structured recall
+    // InMemory returns content regardless of hydrationLevel, which masks the
+    // content-stripping hydration bug this test guards against. SQLite enforces
+    // LOCUSKIT_SPEC § 5 B-12 strictly: .structured recall
     // returns content = "" for every drawer. Without the .full override in
     // TrustLens.run, ContextSynthesizer operates on empty content bodies and
     // produces a summary that is either empty or contains no memory substance.
@@ -120,6 +128,7 @@ struct TrustLensTests {
     //   c. the context summary is non-empty — only possible when drawer
     //      content bodies are non-empty (proves .full hydration ran against
     //      SQLite, not the content-stripped .structured path)
+    // slow: end-to-end product validation (live estate, FDC build)
     @Test("SQLite backend: synthesis produces non-empty context over real content")
     func sqliteBackendSynthesisNonEmpty() async throws {
         // Create a fresh SQLite-backed estate in the process temp directory.
@@ -142,7 +151,8 @@ struct TrustLensTests {
         let kit = GeniusLocusKit()
         let handle = try await kit.open(
             storage: storage,
-            owner: OwnerCredentials(ownerIdentifier: "trust-lens-sqlite-test"))
+            owner: OwnerCredentials(ownerIdentifier: "trust-lens-sqlite-test"),
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: trustLensCaptureNow)
 
         // Two canonical drawers with substantive prose bodies — high-trust,
         // non-empty content for the synthesizer to extract themes from.
@@ -158,7 +168,7 @@ struct TrustLensTests {
             sourceType: .derived)
 
         let out = try await TrustLens.run(
-            kit: kit, handle: handle, frame: unconfirmed)
+            kit: kit, handle: handle, frame: unconfirmed, now: trustLensCaptureNow)
 
         // a. All three drawers were ranked.
         #expect(out.rankedIDs.count == 3,

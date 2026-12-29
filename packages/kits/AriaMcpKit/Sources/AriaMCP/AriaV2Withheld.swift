@@ -1,14 +1,9 @@
+// The per-call withheld-by-sensitivity report.
+
+import Foundation
 import GeniusLocusKit
 import LocusKit
-
-/// One dispatch's opt-in and count. Task-local ownership prevents session bleed
-/// and keeps concurrently suspended Swift calls independent.
-actor AriaV2WithheldCall {
-    var enabled = false
-    var count: Int?
-    func configure(_ value: JSONValue?) { enabled = value == .bool(true) }
-    func record(_ value: Int) { if enabled { count = value } }
-}
+import ServingLib
 
 enum AriaV2Withheld {
     @TaskLocal static var call: AriaV2WithheldCall?
@@ -16,14 +11,15 @@ enum AriaV2Withheld {
     static var enabled: Bool { get async { await call?.enabled ?? false } }
     static func record(_ count: Int) async { await call?.record(count) }
 
-    /// A public GLK read over the recipe's real frame. Locus owns counting;
-    /// locusOnly/internal with no trace limit performs no reward/usage writes.
-    static func recall(kit: GeniusLocusKit, handle: EstateHandle, frame: LocusKit.RecallFrame) async throws {
+    /// A public GLK read over the recipe's real frame, run at the caller's
+    /// instant `now`. Locus owns counting; locusOnly/internal with no trace
+    /// limit performs no reward/usage writes.
+    static func recall(kit: GeniusLocusKit, handle: EstateHandle, frame: LocusKit.RecallFrame, now: Date) async throws {
         guard await enabled else { return }
         let result = try await kit.recall(handle, GLKRecallRequest(
             frame: frame, mode: .locusOnly, scoring: .raw,
             limit: frame.limit ?? 50, fallback: .allowDegraded,
-            traceLimit: nil, origin: .internal, subSpanScoring: .off))
+            traceLimit: nil, origin: .internal, subSpanScoring: .off), now: now)
         await record(result.withheldBySensitivity)
     }
 

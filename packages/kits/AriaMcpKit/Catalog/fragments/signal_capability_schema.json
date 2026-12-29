@@ -1,0 +1,56 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "availability": {
+      "enum": [
+        "available",
+        "missing",
+        "dirty",
+        "unsupported",
+        "blocked"
+      ],
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "dense",
+        "centroid",
+        "topic",
+        "lexicon"
+      ],
+      "type": "string"
+    },
+    "model": {
+      "type": "string"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "resolvedModelID": {
+      "type": "string"
+    },
+    "resultKind": {
+      "enum": [
+        "sources",
+        "containers",
+        "terms"
+      ],
+      "type": "string"
+    },
+    "supportedScopes": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "availability",
+    "kind",
+    "model",
+    "resolvedModelID",
+    "resultKind",
+    "supportedScopes"
+  ],
+  "type": "object"
+}

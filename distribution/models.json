@@ -1,0 +1,1082 @@
+{
+  "schema_version": 1,
+  "packages": [
+    {
+      "id": "kgf-finders-v2-coreai",
+      "kind": "finder",
+      "runtime": "coreai",
+      "url": "https://github.com/codedaptive/mootx01-ee/releases/download/models-kgf-finders-v2/kgf-finders-v2-apple-be007b70.tar.gz",
+      "sha256": "cc55c349f57ff31a501b0d44df4e5c816bcf2d19b04d520b9f2c0547d0c1124a",
+      "weights_id": "kgf-finders-v2@be007b7011f093982e9bf13bbe62ef672ec341037ca3ec0a469293aa87b06039",
+      "default": true,
+      "files": [
+        {
+          "path": "fact_gliclass_fg_v11_fg_v11_fp16_coreai/finder_manifest.json",
+          "sha256": "d549c7cdccbd1ec6f475320742d4c7f4bc50264acff39db90e4da24a48237f88",
+          "bytes": 926
+        },
+        {
+          "path": "fact_gliclass_fg_v11_fg_v11_fp16_coreai/member_manifest.json",
+          "sha256": "73050c600b9bf6840314599fbd089bd077ab46739e9a226abf13c497b84d39c6",
+          "bytes": 628
+        },
+        {
+          "path": "fact_gliclass_fg_v11_fg_v11_fp16_coreai/selector.aimodel/main.hash",
+          "sha256": "ffd2c6a765afd70b286b87f0ebbc4851a71633400e164603bba430495d2fa09d",
+          "bytes": 32
+        },
+        {
+          "path": "fact_gliclass_fg_v11_fg_v11_fp16_coreai/selector.aimodel/main.mlirb",
+          "sha256": "47a930e0d0cb38b1997acc9a2cdc48c3cc065dc8e3e2e53df6af7fa974ee73e3",
+          "bytes": 76423922
+        },
+        {
+          "path": "fact_gliclass_fg_v11_fg_v11_fp16_coreai/selector.aimodel/metadata.json",
+          "sha256": "c840883afbf0a37978207eb7ac1f1c8192c7ad108ff3e7824d00a554168c137f",
+          "bytes": 105
+        },
+        {
+          "path": "fact_gliclass_fg_v11_fg_v11_fp16_coreai/tokenizer.json",
+          "sha256": "879c2bc610c79b03a3fb72e1e80b6d966615b957bdaedf137f1e87270c90935b",
+          "bytes": 3584041
+        },
+        {
+          "path": "factoid_arctic_fa_v12_fa_v12_fp16_coreai/finder_manifest.json",
+          "sha256": "11c71eefdd133ca6fafb9bb141c29cad1dd82ba662b282f5e903da87dd5e68e6",
+          "bytes": 1018
+        },
+        {
+          "path": "factoid_arctic_fa_v12_fa_v12_fp16_coreai/member_manifest.json",
+          "sha256": "ec274d21ea2581f8fa6af3c60392b71f3502c87a6379426c8eaceb551f60c72f",
+          "bytes": 710
+        },
+        {
+          "path": "factoid_arctic_fa_v12_fa_v12_fp16_coreai/selector.aimodel/main.hash",
+          "sha256": "df66be13c30ba1f7d026a26e31297f3c6a004ba02f6cb34955d41b8de4d8b506",
+          "bytes": 32
+        },
+        {
+          "path": "factoid_arctic_fa_v12_fa_v12_fp16_coreai/selector.aimodel/main.mlirb",
+          "sha256": "79980cb96626d1e0210e8d05de8db8b6c4d2abcb4732041228d674b319abff21",
+          "bytes": 68523919
+        },
+        {
+          "path": "factoid_arctic_fa_v12_fa_v12_fp16_coreai/selector.aimodel/metadata.json",
+          "sha256": "11a04e92bf6030c744f72fc5ee2e0f9b930a9c3ded6f4e05729ec481da5ca0d6",
+          "bytes": 105
+        },
+        {
+          "path": "factoid_arctic_fa_v12_fa_v12_fp16_coreai/vocab.txt",
+          "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
+          "bytes": 231508
+        },
+        {
+          "path": "router_config.json",
+          "sha256": "32252606c2393faf645daac8681391f90be15191960aca4c919d4f0c3d4b8bf2",
+          "bytes": 218659
+        },
+        {
+          "path": "selector_manifest.json",
+          "sha256": "be007b7011f093982e9bf13bbe62ef672ec341037ca3ec0a469293aa87b06039",
+          "bytes": 9004
+        },
+        {
+          "path": "templates/age.json",
+          "sha256": "4739ee9e965d6d303aaab63f14e0199cbd64b1490d44c0f848039d4a7e34ab42",
+          "bytes": 829
+        },
+        {
+          "path": "templates/assignment.json",
+          "sha256": "a83ae03da95a5bf6839d96db99324c997a9ea4655a2f6606e371550869a08a0c",
+          "bytes": 1106
+        },
+        {
+          "path": "templates/assistant_info.json",
+          "sha256": "1ba83196a775876e8296fc1561efe815a42fb5a1c4e865455feb9cf1940dce0f",
+          "bytes": 931
+        },
+        {
+          "path": "templates/attribute.json",
+          "sha256": "e68d983ee08d31680b9cc5e06b3929d064b6c0f650e3c8e57bb6a93adf8f85b1",
+          "bytes": 800
+        },
+        {
+          "path": "templates/birthday.json",
+          "sha256": "bf2ec063637225f9caa49253af209aab86863a23cb871165995c6770909d2484",
+          "bytes": 761
+        },
+        {
+          "path": "templates/characteristic.json",
+          "sha256": "1c5b9f22db2cd691d371945f545588769da16c4aee3df55bfc24bd5dda42323b",
+          "bytes": 759
+        },
+        {
+          "path": "templates/commitment.json",
+          "sha256": "10072e3dfd768e87a7eb74d159c16e6d78f7bc5c39f6ea971b6c976d42cbafa9",
+          "bytes": 972
+        },
+        {
+          "path": "templates/configuration.json",
+          "sha256": "24cfbe104176121c04b9a21b78d8c2c27943bb9723d34174a0ade42a5a7d0766",
+          "bytes": 893
+        },
+        {
+          "path": "templates/confirmation.json",
+          "sha256": "c623e13ef95a6a539b01007cab465eef2deb3fd87b7f885c4cef102083f2a199",
+          "bytes": 1232
+        },
+        {
+          "path": "templates/contact.json",
+          "sha256": "cc52475a5e45c48c2c61a110b66fff37c2f05627bd8ad676596e0f4b230ab41b",
+          "bytes": 925
+        },
+        {
+          "path": "templates/correction.json",
+          "sha256": "d0c8a87217091050e2250521417c4074c49da291aa4d7e088cb2e24b3c809260",
+          "bytes": 1460
+        },
+        {
+          "path": "templates/decision.json",
+          "sha256": "69fa3a60fba1cba7da887117f33ba7eec83faad425a2bb05fcb23bdd3a70f5b1",
+          "bytes": 1055
+        },
+        {
+          "path": "templates/education.json",
+          "sha256": "5974c081401b375acebbb739278657df430f8e3f7f71008272a4e89025b61f14",
+          "bytes": 898
+        },
+        {
+          "path": "templates/event.json",
+          "sha256": "12ca9cf6b7d02d4685dd2c65c6aa044ccebada0376dafada4807d77e04d18a24",
+          "bytes": 1005
+        },
+        {
+          "path": "templates/health.json",
+          "sha256": "297d34ec99c7d6a9f41582db378e50c07525ed6145982acf59422fc5dcc5d9db",
+          "bytes": 916
+        },
+        {
+          "path": "templates/identifier.json",
+          "sha256": "b9efd44eb794647e354904845e26dc20809741ef2fcc1f5f100ec38fd5315c9e",
+          "bytes": 912
+        },
+        {
+          "path": "templates/issue.json",
+          "sha256": "2739af26e74b4420f6ba4c8bcd1f1932a6ee3e3b44dedc0cd3ffc70b1a5c1461",
+          "bytes": 1190
+        },
+        {
+          "path": "templates/item_state.json",
+          "sha256": "3e200de6a841e0bfafb0f8dcb85ff92c2452b5d4a840281a9876a4cdcf71f236",
+          "bytes": 1254
+        },
+        {
+          "path": "templates/marital_status.json",
+          "sha256": "ae0679ba8735fb156512f06af0428b2dacb9a46e4b4d6e9a2460c55640410c73",
+          "bytes": 757
+        },
+        {
+          "path": "templates/metric.json",
+          "sha256": "8e05cdcdfee58638cb946b5dc58d74c09925684a658187a9f57bdc1f7665eabb",
+          "bytes": 947
+        },
+        {
+          "path": "templates/name_link.json",
+          "sha256": "7089de90914ece3c932d9c94acacd46930227fa923b6499aac4d6035808833dc",
+          "bytes": 908
+        },
+        {
+          "path": "templates/occupation.json",
+          "sha256": "a16abe4cfc76ad666807a390d28803f106056eb54ae4c073e1c2dc7e43a7e4aa",
+          "bytes": 967
+        },
+        {
+          "path": "templates/origin.json",
+          "sha256": "aeb867394626b8d654e07c648c87dfc5f0b178d6ceb01c992f3c1efd6264d5a9",
+          "bytes": 749
+        },
+        {
+          "path": "templates/pattern.json",
+          "sha256": "b8c31a8425859c9bb771061bff0ee8532f0a9b002ebf1d1a7582e8b23919b47c",
+          "bytes": 1094
+        },
+        {
+          "path": "templates/physical.json",
+          "sha256": "a60c313a23cd5548e13e96b5964f5a1aca35b2657a682ef92041438dad31e4cc",
+          "bytes": 795
+        },
+        {
+          "path": "templates/possession.json",
+          "sha256": "7a75f0d6639268149ac8f3b0ad75e21c1d016340028bc74dc8f8dca769ba83e5",
+          "bytes": 745
+        },
+        {
+          "path": "templates/preference.json",
+          "sha256": "52155f662ef48e1bfa8fd8284813c9fd153b174057f091089040730b5d06c594",
+          "bytes": 1488
+        },
+        {
+          "path": "templates/procedure.json",
+          "sha256": "ef69e28aba45b5dba06aac8c9f08585ed5479502da02b652363498dd3f5186ed",
+          "bytes": 1397
+        },
+        {
+          "path": "templates/project_status.json",
+          "sha256": "36e42ed42adc52a640c82f4f8145f13471a24482dd4c3f36a730855201a2d6a0",
+          "bytes": 1348
+        },
+        {
+          "path": "templates/purchase.json",
+          "sha256": "aa9f37e5992d07603d806368e1e1f85ecb89e2d0e0159d9a37edb644d35bff98",
+          "bytes": 1311
+        },
+        {
+          "path": "templates/rationale.json",
+          "sha256": "b246520ac419fe13bd0a4dac9f2351ef35399bdce54735dda8175359f9f5a35c",
+          "bytes": 1306
+        },
+        {
+          "path": "templates/relationship.json",
+          "sha256": "9cebe0a57b0c9fa99bd36418ae6240182c77824fa188af830f9834ebf6931253",
+          "bytes": 800
+        },
+        {
+          "path": "templates/residence.json",
+          "sha256": "d871d20b8e5b0d6858309316378fe8b828ba140da0df76e36e0b3a8826d6dbf8",
+          "bytes": 750
+        },
+        {
+          "path": "templates/routine.json",
+          "sha256": "8ddc3cdac8a1b531e8a447b5ad21afecff3a2fb8fe6b75b09ce81621372422d6",
+          "bytes": 977
+        },
+        {
+          "path": "templates/rule_policy.json",
+          "sha256": "fd361715d41c1afdbeb9ec4ee9dea210845e5716b95fed135cf4be4bca721dee",
+          "bytes": 1165
+        },
+        {
+          "path": "templates/schedule.json",
+          "sha256": "05ddf175f6aaa41568a02204ac7d93c28fb0079627cf77afdc9b0a4ec2a60ef3",
+          "bytes": 1010
+        },
+        {
+          "path": "templates/terms.json",
+          "sha256": "9ae90aab9df187e3c7e9a5f98fa49524745750f8fa61a0f8e08dcd21173075b3",
+          "bytes": 1103
+        },
+        {
+          "path": "templates/tool_behavior.json",
+          "sha256": "c11c64513c2a3b57d816edfffae356023581a763e929c305c8251c0a25feb93f",
+          "bytes": 1475
+        },
+        {
+          "path": "templates/work_event.json",
+          "sha256": "652426aee7b5bf5bd1e45b9f16cca9d936289111d988086ab4fa6940ea6939b5",
+          "bytes": 1236
+        },
+        {
+          "path": "templates/work_location.json",
+          "sha256": "3a61bdaebdede939b8f3442328ee458c3c3f9dfdd0895d5172866b49332ada35",
+          "bytes": 762
+        },
+        {
+          "path": "vocab.txt",
+          "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
+          "bytes": 231508
+        }
+      ]
+    },
+    {
+      "id": "kgf-finders-v2-onnx",
+      "kind": "finder",
+      "runtime": "onnx",
+      "url": "https://github.com/codedaptive/mootx01-ee/releases/download/models-kgf-finders-v2/kgf-finders-v2-onnx-h2.tar.gz",
+      "sha256": "3b1ec06144708b1d7d3dbb3490e65741344bec562df4572a0e11ce175bb814a5",
+      "weights_id": "kgf-finders-v2@43806d344cfb3c3c6471b12879af8b33d1493234b57a5ba8f998c9ba6e323b51",
+      "default": true,
+      "files": [
+        {
+          "path": "fact_gliclass_fg_v11_fge_v1_fp16_onnx/FG-v11-onnx-fp16-digits-l1152-r6.weights",
+          "sha256": "a520455e127de3c8bc7cab0317aaa963ad6fc8d8e456b7d787881c4b384a1a08",
+          "bytes": 79004928
+        },
+        {
+          "path": "fact_gliclass_fg_v11_fge_v1_fp16_onnx/finder_manifest.json",
+          "sha256": "049f762f7e1a8527652c2bcd17e019290ae6940d1d8dad28b2ce5f8430d2be4b",
+          "bytes": 811
+        },
+        {
+          "path": "fact_gliclass_fg_v11_fge_v1_fp16_onnx/member_manifest.json",
+          "sha256": "7da466df4d9cae5392070a24cab3b965b2b5c7a9e501a37aa12d84e5a6aaa404",
+          "bytes": 1165
+        },
+        {
+          "path": "fact_gliclass_fg_v11_fge_v1_fp16_onnx/model.onnx",
+          "sha256": "c910231055e1093aaa770f4c227e61bf1df0bf21f7efd4502eb41a800505b675",
+          "bytes": 170437
+        },
+        {
+          "path": "fact_gliclass_fg_v11_fge_v1_fp16_onnx/tokenizer.json",
+          "sha256": "879c2bc610c79b03a3fb72e1e80b6d966615b957bdaedf137f1e87270c90935b",
+          "bytes": 3584041
+        },
+        {
+          "path": "factoid_arctic_fa_v12_fas_v4_fp16_onnx/FA-v12-onnx-fp16-digits-s512-select.weights",
+          "sha256": "735608848f87d279ab6fc643c3781d04ec3ef37988c37330c0df9794e4e573dc",
+          "bytes": 71056128
+        },
+        {
+          "path": "factoid_arctic_fa_v12_fas_v4_fp16_onnx/finder_manifest.json",
+          "sha256": "9f980c6100162a5ee7c92bd27f69c543b5aabe0bbdb9ffbc3c0f06f828be0bea",
+          "bytes": 906
+        },
+        {
+          "path": "factoid_arctic_fa_v12_fas_v4_fp16_onnx/member_manifest.json",
+          "sha256": "410bf23d3bf06b93cd23cf41eda40de427459e8bc7a8ae513e536a023d7cf449",
+          "bytes": 2391
+        },
+        {
+          "path": "factoid_arctic_fa_v12_fas_v4_fp16_onnx/model.onnx",
+          "sha256": "7986c474cdb0bed2eb339bee7e824141302365be511b0a379290dd9cdd951676",
+          "bytes": 223315
+        },
+        {
+          "path": "factoid_arctic_fa_v12_fas_v4_fp16_onnx/vocab.txt",
+          "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
+          "bytes": 231508
+        },
+        {
+          "path": "router_config.json",
+          "sha256": "fc27584538a4eeb9f9baaa57af281f8810ce3fa40ba4ba759233aae188f0d2fd",
+          "bytes": 218655
+        },
+        {
+          "path": "selector_manifest.json",
+          "sha256": "43806d344cfb3c3c6471b12879af8b33d1493234b57a5ba8f998c9ba6e323b51",
+          "bytes": 8996
+        },
+        {
+          "path": "templates/age.json",
+          "sha256": "4739ee9e965d6d303aaab63f14e0199cbd64b1490d44c0f848039d4a7e34ab42",
+          "bytes": 829
+        },
+        {
+          "path": "templates/assignment.json",
+          "sha256": "a83ae03da95a5bf6839d96db99324c997a9ea4655a2f6606e371550869a08a0c",
+          "bytes": 1106
+        },
+        {
+          "path": "templates/assistant_info.json",
+          "sha256": "1ba83196a775876e8296fc1561efe815a42fb5a1c4e865455feb9cf1940dce0f",
+          "bytes": 931
+        },
+        {
+          "path": "templates/attribute.json",
+          "sha256": "e68d983ee08d31680b9cc5e06b3929d064b6c0f650e3c8e57bb6a93adf8f85b1",
+          "bytes": 800
+        },
+        {
+          "path": "templates/birthday.json",
+          "sha256": "bf2ec063637225f9caa49253af209aab86863a23cb871165995c6770909d2484",
+          "bytes": 761
+        },
+        {
+          "path": "templates/characteristic.json",
+          "sha256": "1c5b9f22db2cd691d371945f545588769da16c4aee3df55bfc24bd5dda42323b",
+          "bytes": 759
+        },
+        {
+          "path": "templates/commitment.json",
+          "sha256": "10072e3dfd768e87a7eb74d159c16e6d78f7bc5c39f6ea971b6c976d42cbafa9",
+          "bytes": 972
+        },
+        {
+          "path": "templates/configuration.json",
+          "sha256": "24cfbe104176121c04b9a21b78d8c2c27943bb9723d34174a0ade42a5a7d0766",
+          "bytes": 893
+        },
+        {
+          "path": "templates/confirmation.json",
+          "sha256": "c623e13ef95a6a539b01007cab465eef2deb3fd87b7f885c4cef102083f2a199",
+          "bytes": 1232
+        },
+        {
+          "path": "templates/contact.json",
+          "sha256": "cc52475a5e45c48c2c61a110b66fff37c2f05627bd8ad676596e0f4b230ab41b",
+          "bytes": 925
+        },
+        {
+          "path": "templates/correction.json",
+          "sha256": "d0c8a87217091050e2250521417c4074c49da291aa4d7e088cb2e24b3c809260",
+          "bytes": 1460
+        },
+        {
+          "path": "templates/decision.json",
+          "sha256": "69fa3a60fba1cba7da887117f33ba7eec83faad425a2bb05fcb23bdd3a70f5b1",
+          "bytes": 1055
+        },
+        {
+          "path": "templates/education.json",
+          "sha256": "5974c081401b375acebbb739278657df430f8e3f7f71008272a4e89025b61f14",
+          "bytes": 898
+        },
+        {
+          "path": "templates/event.json",
+          "sha256": "12ca9cf6b7d02d4685dd2c65c6aa044ccebada0376dafada4807d77e04d18a24",
+          "bytes": 1005
+        },
+        {
+          "path": "templates/health.json",
+          "sha256": "297d34ec99c7d6a9f41582db378e50c07525ed6145982acf59422fc5dcc5d9db",
+          "bytes": 916
+        },
+        {
+          "path": "templates/identifier.json",
+          "sha256": "b9efd44eb794647e354904845e26dc20809741ef2fcc1f5f100ec38fd5315c9e",
+          "bytes": 912
+        },
+        {
+          "path": "templates/issue.json",
+          "sha256": "2739af26e74b4420f6ba4c8bcd1f1932a6ee3e3b44dedc0cd3ffc70b1a5c1461",
+          "bytes": 1190
+        },
+        {
+          "path": "templates/item_state.json",
+          "sha256": "3e200de6a841e0bfafb0f8dcb85ff92c2452b5d4a840281a9876a4cdcf71f236",
+          "bytes": 1254
+        },
+        {
+          "path": "templates/marital_status.json",
+          "sha256": "ae0679ba8735fb156512f06af0428b2dacb9a46e4b4d6e9a2460c55640410c73",
+          "bytes": 757
+        },
+        {
+          "path": "templates/metric.json",
+          "sha256": "8e05cdcdfee58638cb946b5dc58d74c09925684a658187a9f57bdc1f7665eabb",
+          "bytes": 947
+        },
+        {
+          "path": "templates/name_link.json",
+          "sha256": "7089de90914ece3c932d9c94acacd46930227fa923b6499aac4d6035808833dc",
+          "bytes": 908
+        },
+        {
+          "path": "templates/occupation.json",
+          "sha256": "a16abe4cfc76ad666807a390d28803f106056eb54ae4c073e1c2dc7e43a7e4aa",
+          "bytes": 967
+        },
+        {
+          "path": "templates/origin.json",
+          "sha256": "aeb867394626b8d654e07c648c87dfc5f0b178d6ceb01c992f3c1efd6264d5a9",
+          "bytes": 749
+        },
+        {
+          "path": "templates/pattern.json",
+          "sha256": "b8c31a8425859c9bb771061bff0ee8532f0a9b002ebf1d1a7582e8b23919b47c",
+          "bytes": 1094
+        },
+        {
+          "path": "templates/physical.json",
+          "sha256": "a60c313a23cd5548e13e96b5964f5a1aca35b2657a682ef92041438dad31e4cc",
+          "bytes": 795
+        },
+        {
+          "path": "templates/possession.json",
+          "sha256": "7a75f0d6639268149ac8f3b0ad75e21c1d016340028bc74dc8f8dca769ba83e5",
+          "bytes": 745
+        },
+        {
+          "path": "templates/preference.json",
+          "sha256": "52155f662ef48e1bfa8fd8284813c9fd153b174057f091089040730b5d06c594",
+          "bytes": 1488
+        },
+        {
+          "path": "templates/procedure.json",
+          "sha256": "ef69e28aba45b5dba06aac8c9f08585ed5479502da02b652363498dd3f5186ed",
+          "bytes": 1397
+        },
+        {
+          "path": "templates/project_status.json",
+          "sha256": "36e42ed42adc52a640c82f4f8145f13471a24482dd4c3f36a730855201a2d6a0",
+          "bytes": 1348
+        },
+        {
+          "path": "templates/purchase.json",
+          "sha256": "aa9f37e5992d07603d806368e1e1f85ecb89e2d0e0159d9a37edb644d35bff98",
+          "bytes": 1311
+        },
+        {
+          "path": "templates/rationale.json",
+          "sha256": "b246520ac419fe13bd0a4dac9f2351ef35399bdce54735dda8175359f9f5a35c",
+          "bytes": 1306
+        },
+        {
+          "path": "templates/relationship.json",
+          "sha256": "9cebe0a57b0c9fa99bd36418ae6240182c77824fa188af830f9834ebf6931253",
+          "bytes": 800
+        },
+        {
+          "path": "templates/residence.json",
+          "sha256": "d871d20b8e5b0d6858309316378fe8b828ba140da0df76e36e0b3a8826d6dbf8",
+          "bytes": 750
+        },
+        {
+          "path": "templates/routine.json",
+          "sha256": "8ddc3cdac8a1b531e8a447b5ad21afecff3a2fb8fe6b75b09ce81621372422d6",
+          "bytes": 977
+        },
+        {
+          "path": "templates/rule_policy.json",
+          "sha256": "fd361715d41c1afdbeb9ec4ee9dea210845e5716b95fed135cf4be4bca721dee",
+          "bytes": 1165
+        },
+        {
+          "path": "templates/schedule.json",
+          "sha256": "05ddf175f6aaa41568a02204ac7d93c28fb0079627cf77afdc9b0a4ec2a60ef3",
+          "bytes": 1010
+        },
+        {
+          "path": "templates/terms.json",
+          "sha256": "9ae90aab9df187e3c7e9a5f98fa49524745750f8fa61a0f8e08dcd21173075b3",
+          "bytes": 1103
+        },
+        {
+          "path": "templates/tool_behavior.json",
+          "sha256": "c11c64513c2a3b57d816edfffae356023581a763e929c305c8251c0a25feb93f",
+          "bytes": 1475
+        },
+        {
+          "path": "templates/work_event.json",
+          "sha256": "652426aee7b5bf5bd1e45b9f16cca9d936289111d988086ab4fa6940ea6939b5",
+          "bytes": 1236
+        },
+        {
+          "path": "templates/work_location.json",
+          "sha256": "3a61bdaebdede939b8f3442328ee458c3c3f9dfdd0895d5172866b49332ada35",
+          "bytes": 762
+        },
+        {
+          "path": "vocab.txt",
+          "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
+          "bytes": 231508
+        }
+      ]
+    },
+    {
+      "id": "judge-jl-v3-coreai",
+      "kind": "judge",
+      "runtime": "coreai",
+      "url": "https://github.com/codedaptive/mootx01-ee/releases/download/models-judge-jl-v3/judge-jl-v3-apple-37d81ef2.tar.gz",
+      "sha256": "b22fc56a49ef67c98d73d78831f1726ffc162d25a4abcd7c221366c69e1c31ec",
+      "weights_id": "judge-jl-v3@37d81ef2c62329f87c37e82e830a965b4de797143f08179961e77818d16bea7a",
+      "default": true,
+      "files": [
+        {
+          "path": "judge.aimodel/main.hash",
+          "sha256": "c5819fa1e011fc3701edd8719795e789d224108af1d2446615acd6596de37ca9",
+          "bytes": 32
+        },
+        {
+          "path": "judge.aimodel/main.mlirb",
+          "sha256": "29aa09c07da1b81b5d124f0c3b5c7048888acc8da39bd49ef575577927846a61",
+          "bytes": 1067760092
+        },
+        {
+          "path": "judge.aimodel/metadata.json",
+          "sha256": "2fd9f2a38295a60c29838db226891e68f1cb6229d1ff8522f36f2f0291d88994",
+          "bytes": 105
+        },
+        {
+          "path": "judge_manifest.json",
+          "sha256": "53f1d8105ced81cd789603498c1744f617c36ac114384f72f98f52ddc3f40418",
+          "bytes": 1020
+        },
+        {
+          "path": "tokenizer.json",
+          "sha256": "6b0e712a2c1d21c1aeb78a5206d0e8cab3637d4ac0cfae40c3d7cb3d4ffa9995",
+          "bytes": 8332369
+        }
+      ]
+    },
+    {
+      "id": "judge-jl-v3-onnx",
+      "kind": "judge",
+      "runtime": "onnx",
+      "url": "https://github.com/codedaptive/mootx01-ee/releases/download/models-judge-jl-v3/judge-jl-v3-onnx-c57341a2.tar.gz",
+      "sha256": "bedffae78dea0c22aa39a1613e96ebf54c2918a7a164af785d49a2a51bc3a346",
+      "weights_id": "judge-jl-v3@1f820d4dad55b8041e1736d7839bb40f730b54d0560648e06a648db21f8fddd1",
+      "default": true,
+      "files": [
+        {
+          "path": "J-v23-onnx-fp16-digits-seq2.weights",
+          "sha256": "1f820d4dad55b8041e1736d7839bb40f730b54d0560648e06a648db21f8fddd1",
+          "bytes": 975730688
+        },
+        {
+          "path": "judge_manifest.json",
+          "sha256": "36feda17533f2d42f95cf81750ed0fbdbc9188cf274a14c2c2702a39f678cf55",
+          "bytes": 850
+        },
+        {
+          "path": "model.onnx",
+          "sha256": "c57341a269b5891fe6c16d68ae22fc0c3129232921a8dca9462fd54147713efb",
+          "bytes": 1739769
+        },
+        {
+          "path": "tokenizer.json",
+          "sha256": "6b0e712a2c1d21c1aeb78a5206d0e8cab3637d4ac0cfae40c3d7cb3d4ffa9995",
+          "bytes": 8332369
+        }
+      ]
+    },
+    {
+      "id": "nuextract-tiny-v1.5-coreai",
+      "kind": "extractor",
+      "runtime": "coreai",
+      "url": "https://github.com/codedaptive/mootx01-ee/releases/download/models-nuextract-tiny-v1.5/nuextract-tiny-v1.5-apple.tar.gz",
+      "sha256": "14ff343271c1c565832b76f2c881bfc59ab6dd8ecf36264e660cf7ed7c3bbc87",
+      "weights_id": "numind/NuExtract-tiny-v1.5@011475814727ce7c9425b7dac323a379ab98464774d9a9c814e75adcc21c0f1c",
+      "default": false,
+      "files": [
+        {
+          "path": "nuextract-tiny-v1.5/tokenizer.json",
+          "sha256": "2b613fea6970a5467a1d30df270257b34bab9b86ade3d75d98f6c08f08c48656",
+          "bytes": 7031772
+        },
+        {
+          "path": "nuextract-tiny-v1.5/nuextract-tiny-v1.5-v11s-8k-b1-q8.aimodel/metadata.json",
+          "sha256": "e20aa765a0fe0066221d8e4af7313a8b72bfe76cc16b2c1405522642f4b6c146",
+          "bytes": 105
+        },
+        {
+          "path": "nuextract-tiny-v1.5/nuextract-tiny-v1.5-v11s-8k-b1-q8.aimodel/main.mlirb",
+          "sha256": "e8e26e9695d3ac1ff9fdaa6f39ee6c8dc43a2bfdc12ad1a9070a5ece5556b86a",
+          "bytes": 676097617
+        },
+        {
+          "path": "nuextract-tiny-v1.5/nuextract-tiny-v1.5-v11s-8k-b1-q8.aimodel/main.hash",
+          "sha256": "1e5c98a5d7d450d77c2203d252d5ec010c01352caa61ded379ec33af6662a6cb",
+          "bytes": 32
+        }
+      ]
+    },
+    {
+      "id": "nuextract-tiny-v1.5-onnx",
+      "kind": "extractor",
+      "runtime": "onnx",
+      "url": "https://github.com/codedaptive/mootx01-ee/releases/download/models-nuextract-tiny-v1.5-onnx/nuextract-tiny-v1.5-onnx.tar.gz",
+      "sha256": "53fa3995b5544f16f94a1781427cea38540241801276f24161d27a543fe85e08",
+      "weights_id": "numind/NuExtract-tiny-v1.5@011475814727ce7c9425b7dac323a379ab98464774d9a9c814e75adcc21c0f1c",
+      "default": false,
+      "files": [
+        {
+          "path": "decode_b.onnx",
+          "sha256": "a5456f3c8a7b10b9d9843f059c4fbb0757dbad741286e405734f7673253209e8",
+          "bytes": 277982
+        },
+        {
+          "path": "decode_b.onnx.data",
+          "sha256": "5a3fac4be7eba048fb8105e8e1a446b69a5d771134cb94a8b0fdea3d45fac642",
+          "bytes": 988088081
+        },
+        {
+          "path": "prefill_b.onnx",
+          "sha256": "354cded2ef4b2717271fe42fea9007ba00bbc1f241bd357f627faa39b04b1049",
+          "bytes": 270752
+        },
+        {
+          "path": "prefill_b.onnx.data",
+          "sha256": "a9e16f75d60b5167a9ed87deec36175173b875e1e9b3fc46f759577e91c08c94",
+          "bytes": 988217088
+        },
+        {
+          "path": "tokenizer.json",
+          "sha256": "2b613fea6970a5467a1d30df270257b34bab9b86ade3d75d98f6c08f08c48656",
+          "bytes": 7031772
+        }
+      ]
+    },
+    {
+      "id": "base-e-v49-coreai",
+      "kind": "base",
+      "runtime": "coreai",
+      "url": "https://github.com/codedaptive/mootx01-ee/releases/download/models-base-e-v49/base-e-v49-coreai.tar.gz",
+      "sha256": "74f5e8369cfe456264ed43d2cb86f0a6685a3d1ee22b7e77935b1bb6353cc86f",
+      "weights_id": "E-v49@4fe621fb7c3d45ab1b12c0b10d88d9a46a1f7b97f10fbbbbe03ca855e8b91eb0",
+      "default": true,
+      "files": [
+        {
+          "path": "base-manifest.json",
+          "sha256": "0905735e0c2d48fc4a2b9280ee176d9681282ff5777e9cb234cab60de3cd16f6",
+          "bytes": 54005
+        },
+        {
+          "path": "nuextract-tiny.aimodel/main.hash",
+          "sha256": "98a30854665d90904aa0e24c8f04c2109646251fe168b4eb9fd7344778f87a86",
+          "bytes": 32
+        },
+        {
+          "path": "nuextract-tiny.aimodel/main.mlirb",
+          "sha256": "6aaf35012d33825d91fc91502f9f594a6016366bd2efda36c9b7af5c76246697",
+          "bytes": 991408163
+        },
+        {
+          "path": "nuextract-tiny.aimodel/metadata.json",
+          "sha256": "1cdb888b7cdcf3db9e4e9a88a89dccc3b3824ff8d0d5c813791b4c2916e6f478",
+          "bytes": 105
+        },
+        {
+          "path": "tokenizer.json",
+          "sha256": "2b613fea6970a5467a1d30df270257b34bab9b86ade3d75d98f6c08f08c48656",
+          "bytes": 7031772
+        },
+        {
+          "path": "export-receipt.json",
+          "sha256": "7cbefe7a298d2d19eaa455b4658ccfaf03160208cd213030f7fdb6f5be1d4b1b",
+          "bytes": 181
+        }
+      ]
+    },
+    {
+      "id": "base-e-v49-onnx",
+      "kind": "base",
+      "runtime": "onnx",
+      "url": "https://github.com/codedaptive/mootx01-ee/releases/download/models-base-e-v49/base-e-v49-onnx.tar.gz",
+      "sha256": "7ce696e23e0f4a1ddf51a8243d4ae3b6c4e6fd4d7c1fa6fd4332045c86831710",
+      "weights_id": "E-v49@4fe621fb7c3d45ab1b12c0b10d88d9a46a1f7b97f10fbbbbe03ca855e8b91eb0",
+      "default": true,
+      "files": [
+        {
+          "path": "base-manifest.json",
+          "sha256": "0905735e0c2d48fc4a2b9280ee176d9681282ff5777e9cb234cab60de3cd16f6",
+          "bytes": 54005
+        },
+        {
+          "path": "decode_b.onnx",
+          "sha256": "5e1738ec8c6d1c50e038a144c65640911b851eda6d2f2810554cd00e70e5e7de",
+          "bytes": 439284
+        },
+        {
+          "path": "decode_b.onnx.data",
+          "sha256": "303f844ba4b48b7fe33a34e587126410026ae9546de6219376768fe23a5f250a",
+          "bytes": 988088081
+        },
+        {
+          "path": "prefill_b.onnx",
+          "sha256": "52cadb1e56b308d80cd57a197702699e8ea83786a95b63ee71ae95973fcfce62",
+          "bytes": 432561
+        },
+        {
+          "path": "prefill_b.onnx.data",
+          "sha256": "6215d913c44c657c455b58af4410f9d7a8606faa8bc80df8212ac1693fc81ce5",
+          "bytes": 988217088
+        },
+        {
+          "path": "tokenizer.json",
+          "sha256": "2b613fea6970a5467a1d30df270257b34bab9b86ade3d75d98f6c08f08c48656",
+          "bytes": 7031772
+        },
+        {
+          "path": "export-receipt.json",
+          "sha256": "6f330395e9c9c0b9301de2ec144eaf7d643f51bbd71963414c4a931a54296a58",
+          "bytes": 162
+        }
+      ]
+    },
+    {
+      "id": "lora-e-v59-coreai",
+      "kind": "adapter",
+      "runtime": "coreai",
+      "url": "https://github.com/codedaptive/mootx01-ee/releases/download/models-lora-e-v59/lora-e-v59.tar.gz",
+      "sha256": "f683cd40dcbdab44554dbc4cb14fd3936abefbaa0c97aa2bc32a5c12e8065d9b",
+      "weights_id": "E-v59@72ab4a94fc6e383fe1a9d6d4b55c6cf361eb59533d84959a9de4af1b84c10725",
+      "default": true,
+      "files": [
+        {
+          "path": "adapter-manifest.json",
+          "sha256": "afe566abc95fc8a8092b64638169f790fef07af7d5e0ccab3c5757d292447d17",
+          "bytes": 42391
+        },
+        {
+          "path": "adapter.safetensors",
+          "sha256": "72ab4a94fc6e383fe1a9d6d4b55c6cf361eb59533d84959a9de4af1b84c10725",
+          "bytes": 17626176
+        }
+      ]
+    },
+    {
+      "id": "lora-e-v59-onnx",
+      "kind": "adapter",
+      "runtime": "onnx",
+      "url": "https://github.com/codedaptive/mootx01-ee/releases/download/models-lora-e-v59/lora-e-v59.tar.gz",
+      "sha256": "f683cd40dcbdab44554dbc4cb14fd3936abefbaa0c97aa2bc32a5c12e8065d9b",
+      "weights_id": "E-v59@72ab4a94fc6e383fe1a9d6d4b55c6cf361eb59533d84959a9de4af1b84c10725",
+      "default": true,
+      "files": [
+        {
+          "path": "adapter-manifest.json",
+          "sha256": "afe566abc95fc8a8092b64638169f790fef07af7d5e0ccab3c5757d292447d17",
+          "bytes": 42391
+        },
+        {
+          "path": "adapter.safetensors",
+          "sha256": "72ab4a94fc6e383fe1a9d6d4b55c6cf361eb59533d84959a9de4af1b84c10725",
+          "bytes": 17626176
+        }
+      ]
+    },
+    {
+      "id": "lora-e-v61-coreai",
+      "kind": "adapter",
+      "runtime": "coreai",
+      "url": "https://github.com/codedaptive/mootx01-ee/releases/download/models-lora-e-v61/lora-e-v61.tar.gz",
+      "sha256": "9c907297d04146135261a1633e7a06b1a04f38a3b163c3d1cef7b7322cfe17a4",
+      "weights_id": "E-v61@dc2115662a69195fec39d2c898b60899a5016f8583b4c8ec9b0d93634aa42845",
+      "default": true,
+      "files": [
+        {
+          "path": "adapter-manifest.json",
+          "sha256": "2e998bc0253499ecf9129646e8545d380b90ed0d35c268d9b5f852de74913019",
+          "bytes": 42415
+        },
+        {
+          "path": "adapter.safetensors",
+          "sha256": "dc2115662a69195fec39d2c898b60899a5016f8583b4c8ec9b0d93634aa42845",
+          "bytes": 17626176
+        }
+      ]
+    },
+    {
+      "id": "lora-e-v61-onnx",
+      "kind": "adapter",
+      "runtime": "onnx",
+      "url": "https://github.com/codedaptive/mootx01-ee/releases/download/models-lora-e-v61/lora-e-v61.tar.gz",
+      "sha256": "9c907297d04146135261a1633e7a06b1a04f38a3b163c3d1cef7b7322cfe17a4",
+      "weights_id": "E-v61@dc2115662a69195fec39d2c898b60899a5016f8583b4c8ec9b0d93634aa42845",
+      "default": true,
+      "files": [
+        {
+          "path": "adapter-manifest.json",
+          "sha256": "2e998bc0253499ecf9129646e8545d380b90ed0d35c268d9b5f852de74913019",
+          "bytes": 42415
+        },
+        {
+          "path": "adapter.safetensors",
+          "sha256": "dc2115662a69195fec39d2c898b60899a5016f8583b4c8ec9b0d93634aa42845",
+          "bytes": 17626176
+        }
+      ]
+    },
+    {
+      "id": "lora-e-v62-coreai",
+      "kind": "adapter",
+      "runtime": "coreai",
+      "url": "https://github.com/codedaptive/mootx01-ee/releases/download/models-lora-e-v62/lora-e-v62.tar.gz",
+      "sha256": "03029a76b873bcffb7eed8eca4266ae54bd3e7b16c0453176bfae105b1ec243a",
+      "weights_id": "E-v62@888ed34a7b1867897643b1ba0c9864a377e9648296b68ee72228deb6ad5667ef",
+      "default": true,
+      "files": [
+        {
+          "path": "adapter-manifest.json",
+          "sha256": "5d21b3db4fa6946db9632045a9557c60aeea236f644cd7d1eb04766f04acd6d2",
+          "bytes": 42333
+        },
+        {
+          "path": "adapter.safetensors",
+          "sha256": "888ed34a7b1867897643b1ba0c9864a377e9648296b68ee72228deb6ad5667ef",
+          "bytes": 17626176
+        }
+      ]
+    },
+    {
+      "id": "lora-e-v62-onnx",
+      "kind": "adapter",
+      "runtime": "onnx",
+      "url": "https://github.com/codedaptive/mootx01-ee/releases/download/models-lora-e-v62/lora-e-v62.tar.gz",
+      "sha256": "03029a76b873bcffb7eed8eca4266ae54bd3e7b16c0453176bfae105b1ec243a",
+      "weights_id": "E-v62@888ed34a7b1867897643b1ba0c9864a377e9648296b68ee72228deb6ad5667ef",
+      "default": true,
+      "files": [
+        {
+          "path": "adapter-manifest.json",
+          "sha256": "5d21b3db4fa6946db9632045a9557c60aeea236f644cd7d1eb04766f04acd6d2",
+          "bytes": 42333
+        },
+        {
+          "path": "adapter.safetensors",
+          "sha256": "888ed34a7b1867897643b1ba0c9864a377e9648296b68ee72228deb6ad5667ef",
+          "bytes": 17626176
+        }
+      ]
+    },
+    {
+      "id": "lora-e-v65-coreai",
+      "kind": "adapter",
+      "runtime": "coreai",
+      "url": "https://github.com/codedaptive/mootx01-ee/releases/download/models-lora-e-v65/lora-e-v65.tar.gz",
+      "sha256": "7cd6d025385577ac243b066b5198736ef5ddb647c864d55d72043b985ddc5a0a",
+      "weights_id": "E-v65@f4759383b8f6350bd44af6468a3d0b3de9b9d195896bca8f754292dee9c6187b",
+      "default": true,
+      "files": [
+        {
+          "path": "adapter-manifest.json",
+          "sha256": "5c869032b7bb7f20ed4cb273931e1b024884d92542ef7a2f0c464e9dbf8747b2",
+          "bytes": 42518
+        },
+        {
+          "path": "adapter.safetensors",
+          "sha256": "f4759383b8f6350bd44af6468a3d0b3de9b9d195896bca8f754292dee9c6187b",
+          "bytes": 17626176
+        }
+      ]
+    },
+    {
+      "id": "lora-e-v65-onnx",
+      "kind": "adapter",
+      "runtime": "onnx",
+      "url": "https://github.com/codedaptive/mootx01-ee/releases/download/models-lora-e-v65/lora-e-v65.tar.gz",
+      "sha256": "7cd6d025385577ac243b066b5198736ef5ddb647c864d55d72043b985ddc5a0a",
+      "weights_id": "E-v65@f4759383b8f6350bd44af6468a3d0b3de9b9d195896bca8f754292dee9c6187b",
+      "default": true,
+      "files": [
+        {
+          "path": "adapter-manifest.json",
+          "sha256": "5c869032b7bb7f20ed4cb273931e1b024884d92542ef7a2f0c464e9dbf8747b2",
+          "bytes": 42518
+        },
+        {
+          "path": "adapter.safetensors",
+          "sha256": "f4759383b8f6350bd44af6468a3d0b3de9b9d195896bca8f754292dee9c6187b",
+          "bytes": 17626176
+        }
+      ]
+    },
+    {
+      "id": "lora-e-v66-coreai",
+      "kind": "adapter",
+      "runtime": "coreai",
+      "url": "https://github.com/codedaptive/mootx01-ee/releases/download/models-lora-e-v66/lora-e-v66.tar.gz",
+      "sha256": "da9b8bd9af40a915eaa6e77843951197ba588e78904ee77d1117b9fa59c75ea5",
+      "weights_id": "E-v66@425ae5e9a6c011f3f65595b8c3bac7a62b731f9965974d331e5c7fbc202f5e0b",
+      "default": true,
+      "files": [
+        {
+          "path": "adapter-manifest.json",
+          "sha256": "7d094340a5153e035a4dc205bc75931585c3fbaed4320ad8328581373c904a5c",
+          "bytes": 42443
+        },
+        {
+          "path": "adapter.safetensors",
+          "sha256": "425ae5e9a6c011f3f65595b8c3bac7a62b731f9965974d331e5c7fbc202f5e0b",
+          "bytes": 17626176
+        }
+      ]
+    },
+    {
+      "id": "lora-e-v66-onnx",
+      "kind": "adapter",
+      "runtime": "onnx",
+      "url": "https://github.com/codedaptive/mootx01-ee/releases/download/models-lora-e-v66/lora-e-v66.tar.gz",
+      "sha256": "da9b8bd9af40a915eaa6e77843951197ba588e78904ee77d1117b9fa59c75ea5",
+      "weights_id": "E-v66@425ae5e9a6c011f3f65595b8c3bac7a62b731f9965974d331e5c7fbc202f5e0b",
+      "default": true,
+      "files": [
+        {
+          "path": "adapter-manifest.json",
+          "sha256": "7d094340a5153e035a4dc205bc75931585c3fbaed4320ad8328581373c904a5c",
+          "bytes": 42443
+        },
+        {
+          "path": "adapter.safetensors",
+          "sha256": "425ae5e9a6c011f3f65595b8c3bac7a62b731f9965974d331e5c7fbc202f5e0b",
+          "bytes": 17626176
+        }
+      ]
+    },
+    {
+      "id": "lora-e-v71-coreai",
+      "kind": "adapter",
+      "runtime": "coreai",
+      "url": "https://github.com/codedaptive/mootx01-ee/releases/download/models-lora-e-v71/lora-e-v71.tar.gz",
+      "sha256": "b8ba572275a1848704acffa0f12f44ab48be52d09563a5b6a59344711e35be60",
+      "weights_id": "E-v71@0f595de5bc6d43c3be1ff9b5e43970854eb03a8cfc84191e3b6214e9a9d11f66",
+      "default": true,
+      "files": [
+        {
+          "path": "adapter-manifest.json",
+          "sha256": "f279ff520e9798c1c2b4a49ecd077aa247f7b1a72f5e2d6cf8de4fd4b6bd0a66",
+          "bytes": 42300
+        },
+        {
+          "path": "adapter.safetensors",
+          "sha256": "0f595de5bc6d43c3be1ff9b5e43970854eb03a8cfc84191e3b6214e9a9d11f66",
+          "bytes": 17626176
+        }
+      ]
+    },
+    {
+      "id": "lora-e-v71-onnx",
+      "kind": "adapter",
+      "runtime": "onnx",
+      "url": "https://github.com/codedaptive/mootx01-ee/releases/download/models-lora-e-v71/lora-e-v71.tar.gz",
+      "sha256": "b8ba572275a1848704acffa0f12f44ab48be52d09563a5b6a59344711e35be60",
+      "weights_id": "E-v71@0f595de5bc6d43c3be1ff9b5e43970854eb03a8cfc84191e3b6214e9a9d11f66",
+      "default": true,
+      "files": [
+        {
+          "path": "adapter-manifest.json",
+          "sha256": "f279ff520e9798c1c2b4a49ecd077aa247f7b1a72f5e2d6cf8de4fd4b6bd0a66",
+          "bytes": 42300
+        },
+        {
+          "path": "adapter.safetensors",
+          "sha256": "0f595de5bc6d43c3be1ff9b5e43970854eb03a8cfc84191e3b6214e9a9d11f66",
+          "bytes": 17626176
+        }
+      ]
+    },
+    {
+      "id": "lora-e-v72-coreai",
+      "kind": "adapter",
+      "runtime": "coreai",
+      "url": "https://github.com/codedaptive/mootx01-ee/releases/download/models-lora-e-v72/lora-e-v72.tar.gz",
+      "sha256": "de89ded781072c4242698c6501c163c994b56be645078889fa1cb24c1b20af04",
+      "weights_id": "E-v72@53c4a38b0fec0dbc56886e460a4f566735dde3f62861a5f2864d4d7553ea6614",
+      "default": true,
+      "files": [
+        {
+          "path": "adapter-manifest.json",
+          "sha256": "14b7724dfbde3d1e313027616039b50c31b64df90434e1a190f1d7a8248b8723",
+          "bytes": 42304
+        },
+        {
+          "path": "adapter.safetensors",
+          "sha256": "53c4a38b0fec0dbc56886e460a4f566735dde3f62861a5f2864d4d7553ea6614",
+          "bytes": 17626176
+        }
+      ]
+    },
+    {
+      "id": "lora-e-v72-onnx",
+      "kind": "adapter",
+      "runtime": "onnx",
+      "url": "https://github.com/codedaptive/mootx01-ee/releases/download/models-lora-e-v72/lora-e-v72.tar.gz",
+      "sha256": "de89ded781072c4242698c6501c163c994b56be645078889fa1cb24c1b20af04",
+      "weights_id": "E-v72@53c4a38b0fec0dbc56886e460a4f566735dde3f62861a5f2864d4d7553ea6614",
+      "default": true,
+      "files": [
+        {
+          "path": "adapter-manifest.json",
+          "sha256": "14b7724dfbde3d1e313027616039b50c31b64df90434e1a190f1d7a8248b8723",
+          "bytes": 42304
+        },
+        {
+          "path": "adapter.safetensors",
+          "sha256": "53c4a38b0fec0dbc56886e460a4f566735dde3f62861a5f2864d4d7553ea6614",
+          "bytes": 17626176
+        }
+      ]
+    }
+  ]
+}

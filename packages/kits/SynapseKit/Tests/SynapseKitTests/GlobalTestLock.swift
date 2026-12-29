@@ -1,94 +1,143 @@
 // GlobalTestLock.swift
 //
-// Process-wide serialisation lock for tests that touch the Intellectus
-// global singleton (enabled flag + installed sink).
+// Process-wide lock for the tests that toggle Intellectus' process-global
+// enabled flag, and for the capture benchmark's measured samples, which need
+// that flag not to change while they are timed.
 //
-// Background:
-//   Swift Testing parallelises @Test functions across suites by default.
-//   Any test that (a) calls Intellectus.setEnabled(true) / install(sink:),
-//   or (b) calls a VectorStore method that emits (addVector, findNearest,
-//   findByKeyword), must hold GlobalTestLock while monitoring is on.
-//   Otherwise a concurrent test's VectorStore call will emit into the
-//   capturing sink and corrupt exact-count assertions.
+// Two modes:
+//   - exclusive (`withLock`): the SynapseKitTelemetry{Disabled,Enabled,Shape,Conformance,Isolation}Tests.swift
+//     suites protect their flag changes and flag-controlled operations through the reset, with store and
+//     schema setup outside the lock. Intellectus.setEnabled sets one flag for
+//     the whole process, so disabled and enabled operations must not overlap.
+//     Nothing else holds the lock while an exclusive holder runs.
+//   - shared (`withSharedLock`): CapturePathBenchmarkTests holds it around each
+//     measured sample, never around its setup. A shared holder only needs the
+//     flag to stay as it is; shared holders do not exclude each other, and they
+//     wait only while an exclusive holder runs.
 //
+// No other test holds it: a test that does only queues behind the ones above,
+// and in a suite with `.timeLimit` that queue time counts against the limit.
+//
+// Capture isolation is not this lock's job. TaskRoutingSink.swift routes each
+// sample to the capture bound to the task that emitted it, so a test that does
+// not hold this lock cannot land a sample in another test's capture.
+//
+// Why an async lock rather than an actor method:
 //   An actor's run(body:) method does NOT work for this purpose because
 //   Swift actors use cooperative multitasking — a suspension point inside
 //   the actor method (e.g. `try await body()`) releases the actor's
 //   isolation and allows re-entry by another caller before body() finishes.
 //   This is actor reentrancy, and it defeats the serialisation intent.
 //
-//   This class implements a proper async mutex using a checked-continuation
-//   waiter queue. acquire() queues the caller if the lock is already held;
-//   release() resumes the oldest waiter (FIFO). No suspension point exists
-//   *inside* the actor that would allow re-entry while the lock is held.
+//   This actor implements the lock with a checked-continuation waiter queue.
+//   acquire(exclusive:) queues the caller when it may not enter; release
+//   admits the waiters that may enter now, oldest first. No suspension point
+//   exists *inside* the actor that would allow re-entry while the lock is held.
 //
 // Usage:
-//   let lock = await GlobalTestLock.shared.acquire()
-//   defer { Task { await GlobalTestLock.shared.release() } }
-//   // ... body that requires exclusive access to Intellectus state ...
-//
-// Alternatively, use the convenience method:
-//   await GlobalTestLock.shared.withLock {
-//       // test body
+//   try await GlobalTestLock.shared.withLock {
+//       // flag changes, flag-controlled operations, and the reset
+//   }
+//   let sample = try await GlobalTestLock.shared.withSharedLock {
+//       // one measured sample; returns its duration
 //   }
 //
-// ALL tests in SynapseKitTests that call addVector, findNearest, or
-// findByKeyword — or that toggle Intellectus.setEnabled — MUST use
-// this lock. That includes both the telemetry test suite and the
-// functional VectorStoreTests.
+// Both release the lock when the body returns or throws. Do not release from
+// a Task {} inside a defer: that release runs in a task the test does not
+// await, so the test can return while the lock is still held.
 
 import Foundation
 
-/// Process-wide async mutex for Intellectus singleton isolation in tests.
+/// Process-wide async lock for tests that toggle the Intellectus enabled flag
+/// (exclusive) and for the capture benchmark's measured samples (shared).
 ///
-/// Uses a continuation-queue pattern so the mutex is fully async-safe:
+/// Uses a continuation-queue pattern so the lock is fully async-safe:
 /// no thread blocking, no DispatchSemaphore, compatible with Swift's
 /// cooperative thread pool.
+///
+/// A shared holder waits only while an exclusive holder runs, never behind an
+/// exclusive waiter. An exclusive holder enters whenever no test holds the
+/// lock. The benchmark suite is `.serialized`, so its samples cannot overlap
+/// as shared holders. Releasing a sample admits a queued exclusive waiter
+/// before the next sample, unless an earlier exclusive waiter enters first.
 actor GlobalTestLock {
-    /// Shared instance — all tests in the process acquire this same lock.
+    /// Shared instance — all tests in the process use this same lock.
     static let shared = GlobalTestLock()
     private init() {}
 
-    private var isHeld = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var exclusiveHeld = false
+    private var sharedHolders = 0
+    private var waiters: [(exclusive: Bool, continuation: CheckedContinuation<Void, Never>)] = []
 
-    /// Acquire the lock. Suspends the caller until the lock is available.
-    /// Waiters are resumed FIFO to avoid starvation.
-    func acquire() async {
-        if !isHeld {
-            isHeld = true
+    /// True when a caller in the given mode may take the lock now.
+    private func canEnter(exclusive: Bool) -> Bool {
+        exclusive ? (!exclusiveHeld && sharedHolders == 0) : !exclusiveHeld
+    }
+
+    /// Record a caller entering in the given mode.
+    private func enter(exclusive: Bool) {
+        if exclusive { exclusiveHeld = true } else { sharedHolders += 1 }
+    }
+
+    /// Acquire the lock, exclusive unless `exclusive` is false. Suspends the
+    /// caller until it may enter.
+    func acquire(exclusive: Bool = true) async {
+        if canEnter(exclusive: exclusive) {
+            enter(exclusive: exclusive)
             return
         }
-        // Lock is held: enqueue this caller and suspend.
         // The actor does NOT suspend here within its own isolation context —
         // withCheckedContinuation suspends the CALLER's task outside the
         // actor. The actor is free to serve other callers (e.g. release())
         // without reentrancy.
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            waiters.append(continuation)
+            waiters.append((exclusive, continuation))
         }
     }
 
-    /// Release the lock. If there are waiters, the oldest is resumed.
-    func release() {
-        if waiters.isEmpty {
-            isHeld = false
-        } else {
-            let next = waiters.removeFirst()
-            next.resume()   // isHeld stays true — passed to the next waiter
+    /// Release the lock taken in the given mode, then admit, oldest first,
+    /// every waiter that may now enter: all shared waiters at once, or one
+    /// exclusive waiter when nothing holds the lock.
+    func release(exclusive: Bool = true) {
+        if exclusive { exclusiveHeld = false } else { sharedHolders -= 1 }
+        var index = 0
+        while index < waiters.count {
+            let next = waiters[index]
+            if canEnter(exclusive: next.exclusive) {
+                waiters.remove(at: index)
+                enter(exclusive: next.exclusive)
+                next.continuation.resume()
+            } else {
+                index += 1
+            }
         }
     }
 
-    /// Convenience: acquire the lock, run `body`, then release.
+    /// Exclusive: acquire, run `body`, then release.
     /// The lock is released even if `body` throws.
     func withLock(_ body: () async throws -> Void) async rethrows {
-        await acquire()
+        await acquire(exclusive: true)
         do {
             try await body()
         } catch {
-            await release()
+            release(exclusive: true)
             throw error
         }
-        await release()
+        release(exclusive: true)
+    }
+
+    /// Shared: acquire, run `body`, release, and return what `body` returned.
+    /// For a test that needs the enabled flag not to change and never touches
+    /// it. The lock is released even if `body` throws.
+    func withSharedLock<T: Sendable>(_ body: () async throws -> T) async rethrows -> T {
+        await acquire(exclusive: false)
+        do {
+            let result = try await body()
+            release(exclusive: false)
+            return result
+        } catch {
+            release(exclusive: false)
+            throw error
+        }
     }
 }

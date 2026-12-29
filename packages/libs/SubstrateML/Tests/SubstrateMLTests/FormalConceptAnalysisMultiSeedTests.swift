@@ -2,7 +2,7 @@
 //
 // Tests for BoundedConceptMiner's multi-seed exploration.
 //
-// v1 single-seed tests are in FormalConceptAnalysisTests.swift —
+// Single-seed tests are in FormalConceptAnalysisTests.swift —
 // the parameterless init uses the single-seed default and every
 // existing test must continue to pass unchanged.
 
@@ -70,7 +70,7 @@ struct FormalConceptAnalysisMultiSeedTests {
         ])
     }
 
-    // MARK: - V1 regression: single-seed mode unchanged
+    // MARK: - Single-seed mode unchanged
 
     @Test("single-seed mode produces v1 results unchanged")
     func singleSeedModeIsV1() {

@@ -8,7 +8,7 @@ import PersistenceKitInMemory
 
 /// FUP-C — Grant lifecycle audit emission.
 ///
-/// GLK-03 declared the `.grantIssued` / `.grantRevoked` audit verbs but
+/// The unified audit log declared the `.grantIssued` / `.grantRevoked` audit verbs but
 /// GRT-01 never emitted them, leaving a dead audit seam: an estate that
 /// issued and revoked grants showed no grant lifecycle in its unified
 /// audit chain (AUDIT-01 Zone D / FUP-1). These tests assert the seam is
@@ -37,8 +37,8 @@ struct GRT_AuditEmissionTests {
         let kit = GeniusLocusKit()
         let owner = OwnerCredentials(ownerIdentifier: "owner-fupc")
         let storage = makeStorage()
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, federate: true)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixedReferenceTime)
+        let handle = try await kit.open(storage: storage, owner: owner, federate: true, now: fixedReferenceTime)
         return (kit, handle)
     }
 

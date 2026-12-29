@@ -4,7 +4,7 @@ created: 2026-05-17
 last_updated: 2026-06-14
 ---
 
-# Primitive Walkthrough — SimHash
+# Primitive Walkthrough: SimHash
 
 End-to-end worked example of adding a primitive to the substrate
 reference test harness, using SimHash as the example. Read this
@@ -35,25 +35,25 @@ crate respectively. SimHash lives in SubstrateTypes because
 algebra-with-types belong with the data types, not the
 orchestration layer.
 
-### Step 1 — Decide the input and output schemas
+### Step 1: Decide the input and output schemas
 
 For SimHash:
 
 **Inputs:**
-- `block_index` (u8, 0..3) — which 64-bit block this case targets
-- `hyperplane_density` (f64) — density parameter for the planes
-- `hyperplane_seed` (u64) — RNG seed for plane generation
-- `input_bit_length` (u32) — number of bits in the input vector
-- `input_vector_words` (array of u64) — the input vector itself
+- `block_index` (u8, 0..3): which 64-bit block this case targets
+- `hyperplane_density` (f64): density parameter for the planes
+- `hyperplane_seed` (u64): RNG seed for plane generation
+- `input_bit_length` (u32): number of bits in the input vector
+- `input_vector_words` (array of u64): the input vector itself
 
 **Output:**
-- `block_value` (u64) — the 64-bit SimHash output
+- `block_value` (u64): the 64-bit SimHash output
 
 These are the minimum fields needed to make a SimHash invocation
 reproducible. The SimHash algorithm is deterministic given these
 inputs.
 
-### Step 2 — Implement the reference
+### Step 2: Implement the reference
 
 The reference function takes the input fields and returns the
 output fields. It must be DETERMINISTIC: same inputs produce the
@@ -107,7 +107,7 @@ constructor: the real `HyperplaneFamily` takes a 32-byte seed
 while the harness parameterizes cases by a u64. This is a recorded
 limitation of the case schema.
 
-### Step 3 — Write the case generator
+### Step 3: Write the case generator
 
 The case generator uses `SplitMix64` seeded by the user-provided
 `--seed` argument. SplitMix64 is bit-identical between languages
@@ -131,7 +131,7 @@ It then feeds the output values into the
 `CanonicalBinaryEncoder` IN ORDER and computes the CRC32. The
 CRC is stored in `output_crc32` at the top of the JSON file.
 
-### Step 4 — Write the validator
+### Step 4: Write the validator
 
 The validator does the inverse: read the JSON, run the reference
 on each case's inputs, compare to `expected_output`, feed actual
@@ -142,7 +142,7 @@ primitive, case ID, field, expected vs actual hex. CRC mismatch:
 emit `CRC MISMATCH` and fail. All cases pass + CRC matches: emit
 `PASS` and exit 0.
 
-### Step 5 — Register the primitive
+### Step 5: Register the primitive
 
 Swift, in `Sources/Harness/Primitives/PrimitiveRegistry.swift`:
 
@@ -170,7 +170,7 @@ Both registries name the primitive `"simhash"` (lowercase
 snake_case). The same string is the value of the `primitive`
 field in the vector file. The validator routes by this string.
 
-### Step 6 — Run the four-way conformance check
+### Step 6: Run the four-way conformance check
 
 Generate from Swift, validate everywhere:
 
@@ -204,7 +204,7 @@ swift run validate-vectors /tmp/simhash-rust.json
 
 All four cells green ⇒ primitive conformant.
 
-### Step 7 — Commit the canonical vector file
+### Step 7: Commit the canonical vector file
 
 The Swift-generated vector file at
 `test-harness/vectors/<primitive>.json` is the on-disk source of
@@ -236,7 +236,7 @@ test vectors: a single-language implementation silently papers
 over spec ambiguities, while two independent ports surface them
 as CRC divergence in CI.
 
-## Adding a new primitive — checklist
+## Adding a new primitive: checklist
 
 - [ ] Land Swift reference in the appropriate substrate package:
       `packages/libs/SubstrateTypes/Sources/SubstrateTypes/<Name>.swift`

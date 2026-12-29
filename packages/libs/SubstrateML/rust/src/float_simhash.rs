@@ -1,88 +1,50 @@
 // FloatSimHash: float-input SimHash for external embedding providers.
 //
-// Mirror of Swift's SubstrateLib.FloatSimHash. Same algorithm:
+// Algorithm:
 //   - Generate 256 random hyperplanes from a deterministic seed.
 //   - For each bit k in 0..256: output_bit_k = sign(<v, h_k>).
 //   - Pack into four u64 blocks per Fingerprint256.
 //
 // The hyperplane generation is seeded (SplitMix64) so the same
 // seed always produces the same projection across runs and
-// across processes. Bit-identity guaranteed against the Swift
-// implementation given the same (vector, seed) tuple.
+// across processes; output is bit-identical for a given (vector, seed).
+//
+// Two entry points share that output: `project` for one vector and
+// `project_batch` for many. `project_batch` returns, for each position, the
+// bits `project` returns for that vector, so a caller may batch or not without
+// changing any stored fingerprint.
 
-use std::sync::OnceLock;
+mod cached_planes;
+mod dispatch_kernel;
+mod plane_cache_limit;
+mod planes;
+mod project;
+mod project_batch;
 
+pub use planes::planes;
+pub use project::project;
+pub use project_batch::project_batch;
+
+#[cfg(test)]
 use substrate_types::fingerprint256::Fingerprint256;
-use substrate_types::float_simhash_planes::FloatSimHashPlanes;
-use substrate_kernel::kernel::{PortableKernel, SubstrateKernel};
-use crate::random_walks::SplitMix64;
-
-/// Project a float vector to a 256-bit Fingerprint256 via
-/// signed hyperplane projection.
-///
-/// Parameters:
-///   `vector`: dense input vector (any dimension; 384 for
-///     MiniLM, 768 for BERT base, 768 for EmbeddingGemma 300M).
-///   `seed`: deterministic seed for hyperplane generation. Same
-///     seed always produces the same projection. Different
-///     providers should use different seeds so their fingerprints
-///     are model-tagged independent of vector content.
-pub fn project(vector: &[f32], seed: u64) -> Fingerprint256 {
-    if vector.is_empty() {
-        return Fingerprint256::ZERO;
-    }
-    // Single canonical leaf: project routes through the SubstrateKernel dispatch
-    // op (SUBSTRATEKERNEL_SPEC § 5.4) rather than an inline loop. `planes`
-    // materializes the ±1 hyperplane set; the kernel applies it (pure
-    // signed-sum-and-sign). The platform kernel is selected once and cached — the
-    // projection is on the hot encode path, so re-selecting per call would re-run
-    // backend detection. A SIMD float backend (1.1) drops in at the kernel with no
-    // change to this call site.
-    let p = planes(seed, vector.len());
-    dispatch_kernel().float_simhash_project(vector, &p)
-}
-
-/// The platform kernel, selected once and reused. On aarch64 (with the SIMD
-/// feature) this is `SimdKernel`, which inherits the scalar
-/// `float_simhash_project` reference until the 1.1 SIMD float backend overrides
-/// it; elsewhere it is `ScalarKernel`.
-fn dispatch_kernel() -> &'static (dyn SubstrateKernel + 'static) {
-    static KERNEL: OnceLock<Box<dyn SubstrateKernel>> = OnceLock::new();
-    KERNEL
-        .get_or_init(PortableKernel::for_current_platform)
-        .as_ref()
-}
-
-/// Materialize the ±1 hyperplane set `project` uses for `dim`, as a
-/// `FloatSimHashPlanes` for the SubstrateKernel dispatch op
-/// `float_simhash_project` (SUBSTRATEKERNEL_SPEC § 5.4).
-///
-/// Generated in the SAME SplitMix64 draw order `project` consumes — 256
-/// hyperplanes outer, `dim` coordinates inner — so the kernel op fed these
-/// planes reproduces `project(vector, seed)` bit for bit. A sign bit is set
-/// when the draw's low bit is 1 (plane = +1), matching `project`'s
-/// `if (u & 1) == 0 { -1.0 } else { 1.0 }`. Deterministic and seed-immutable;
-/// callers cache it per (seed, dim).
-pub fn planes(seed: u64, dim: usize) -> FloatSimHashPlanes {
-    let total = 256 * dim;
-    let mut words = vec![0u64; (total + 63) / 64];
-    let mut rng = SplitMix64::new(seed);
-    let mut bit_index = 0usize;
-    for _ in 0..256 {
-        for _ in 0..dim {
-            let u = rng.next();
-            if (u & 1) == 1 {
-                words[bit_index >> 6] |= 1u64 << (bit_index & 63);
-            }
-            bit_index += 1;
-        }
-    }
-    FloatSimHashPlanes::new(dim, words)
-}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn hex(fp: Fingerprint256) -> String {
+        format!("{:016x}_{:016x}_{:016x}_{:016x}", fp.block0, fp.block1, fp.block2, fp.block3)
+    }
+
+    #[test]
+    fn pinned_hex_vectors() {
+        // Small integers keep every ±1 dot product exact in f32, avoiding rounding-dependent bits.
+        // The pinned outputs come from the Swift port and check parity.
+        let a: Vec<f32> = (0..384).map(|i| ((i * 7 + 3) % 11) as f32 - 5.0).collect();
+        let b: Vec<f32> = (0..7).map(|i| ((i * 7 + 3) % 11) as f32 - 5.0).collect();
+        assert_eq!(hex(project(&a, 0xDEAD_BEEF)), "dcfeb9e2f19f78df_3946b2b0518558e0_4efe03c6773f7f60_2d10ed3979422d99");
+        assert_eq!(hex(project(&b, 0x42)), "4e0fa6402544e1fc_94efb685a0323c7b_4ea784b5ad7c612f_5ec10b312d558f68");
+    }
 
     #[test]
     fn deterministic() {
@@ -118,13 +80,11 @@ mod tests {
         // Fixed inputs (no rand crate); two vectors that differ
         // only slightly should produce fingerprints with low
         // Hamming distance.
-        let mut base: Vec<f32> = (0..384).map(|i| ((i * 17 + 3) % 200) as f32 / 100.0 - 1.0).collect();
+        let base: Vec<f32> = (0..384).map(|i| ((i * 17 + 3) % 200) as f32 / 100.0 - 1.0).collect();
         let mut perturbed = base.clone();
-        for i in 0..10 {
-            perturbed[i] += 0.01;
+        for x in perturbed.iter_mut().take(10) {
+            *x += 0.01;
         }
-        // Tiny dummy mutation to silence the "base is never mutated" warning.
-        base[0] = base[0];
         let fp1 = project(&base, 0xCAFE);
         let fp2 = project(&perturbed, 0xCAFE);
         let d = hamming(fp1, fp2);

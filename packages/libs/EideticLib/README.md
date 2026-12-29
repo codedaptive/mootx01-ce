@@ -1,103 +1,77 @@
 # EideticLib
 
-A deterministic text-to-anchor utility: pass a term, get back a Universal Decimal Classification code and an optional Wikidata Q-ID. Pure Swift and pure Rust, conformance-gated, ships with a frozen reference snapshot of UDC (CC-BY-SA) and Wikidata (CC0).
+A deterministic text-to-anchor utility: pass a term, get back an `Anchor` carrying an FDC code, the dominant concept's Wikidata Q-ID, a confidence value and the FDC data version that produced the answer. Pure Swift and pure Rust, conformance-gated against shared test vectors.
 
-The gnomon is the pointer on a sundial, the part that casts the shadow which tells you the time. Cast a shadow at a term, get an angle back. The thing that points.
+EideticLib holds no classification data. Every lookup goes to LatticeLib's FDC encoder (`FDC.encodeAnchor` in Swift, `Fdc::encode_anchor` in Rust), which owns the pinned lexicon, frame and signatures. EideticLib is the thin, stable surface in front of it, plus three small neighbours: the FDC code grammar, a deterministic sentence splitter and a scored-anchor view.
 
 ## What it does
-
-```rust
-use gnomon_kit::lookup;
-
-let anchor = lookup("organic chemistry");
-// anchor.udc_code     = "547"
-// anchor.wikidata_qid = Some("Q2329")
-// anchor.confidence   = 48
-```
 
 ```swift
 import EideticLib
 
 let anchor = EideticLib.lookup("organic chemistry")
-// anchor.udcCode      == "547"
-// anchor.wikidataQID  == "Q2329"
-// anchor.confidence   == 48
+// anchor.code         the FDC code ("" when the input is empty)
+// anchor.wikidataQID  the dominant concept's Q-ID, or nil
+// anchor.confidence   0 for empty input, 32 for any classified input
+// anchor.dataVersion  the FDC data version that produced the answer
 ```
 
-The pipeline tokenizes (UAX 29 word boundaries), normalizes (case fold), stems (Snowball English Porter2), matches against a gazetteer of 198 UDC codes with 2026 Wikidata anchors, classifies by weighted vote, and resolves the best Wikidata Q-ID by multi-criterion lexicographic ranking. The whole thing is deterministic against the pinned reference data; no network calls at lookup time.
+```rust
+use eidetic_lib::lookup;
+
+let anchor = lookup("organic chemistry");
+// anchor.code, anchor.wikidata_qid, anchor.confidence, anchor.data_version
+```
+
+The lookup runs offline. The same term and the same FDC data version give the same `Anchor` in both ports. Empty and whitespace-only input give `code == ""` at confidence 0; any other input gives a code, and input with no specific match gives the root code `"000"` at confidence 32.
 
 ## Why it exists
 
-Several systems need an inexpensive, offline, deterministic way to map terms to a controlled classification. Library systems, knowledge management tools, document classifiers, federated memory substrates. The usual options trade off badly: pay an LLM API for every lookup, ship a neural inference runtime, or roll your own gazetteer from scratch. EideticLib is the third path with the rolling-your-own already done: a small static dataset, a small algorithm, a single function call.
+Several systems need an inexpensive, offline, deterministic way to map terms to a controlled classification. The usual options trade off badly: pay an LLM API for every lookup, ship a neural inference runtime, or roll your own table. EideticLib is a single function call over a pinned classifier, with the same answer on every machine.
 
 ## Installation
 
-### Rust
-
-```toml
-[dependencies]
-gnomon-kit = "0.1"
-```
-
-Note: the Rust crate is not yet on `crates.io`. For now, add a `path = "..."` or `git = "..."` dependency. See [INSTALL.md](INSTALL.md) for the path-based dependency form.
-
-### Swift
-
-```swift
-.package(url: "https://github.com/bob-codedaptive/gnomon-kit", from: "0.1.0"),
-```
-
-The Swift Package Index publication tracks the same versions as the Rust crate.
+EideticLib is a package inside the MOOTx01 repository and is not published to `crates.io` or a Swift package registry. Depend on it by path; it needs LatticeLib beside it. See [INSTALL](../../../docs/guide/EIDETICLIB_INSTALL.md).
 
 ## API
 
-The public surface is one function. Same shape in both languages.
+The same shape in both languages.
 
-**`lookup(term: String) -> Anchor`**
+**`lookup(term) -> Anchor`** classifies a term. It records novel tokens in LatticeLib's novel-token pool.
 
-Composes the full pipeline against the bundled reference data and returns an `Anchor` carrying the UDC code (empty when no match), the Wikidata Q-ID (nil when no confident match), the confidence (0/16/32/48/56 mapping to the substrate's 6-bit provenance field), and the data version that produced the answer.
+**`lookup(term, contentKind) -> Anchor`** (Swift `EideticLib.lookup(_:contentKind:)`, Rust `lookup_no_record_with_kind`) is the content-aware form. It never records. `.code` content anchors non-empty input at `005`; for `.text` it gives the same anchor as `lookup`. Use it for user content at capture time.
 
-The `Anchor` type is byte-identical between languages under JSON serialization, so callers can persist and exchange anchors across the boundary.
+**`warm()`** pays LatticeLib's one-time FDC load (and, in Swift, the word-class table) before the first lookup. It blocks, is idempotent and records nothing. Call it off the main thread.
 
-For lower-level access, the resolver and classifier are also public and documented.
+**`classifyLatticeCode(code, knownCodes) -> LatticeCodeState`** (Rust `classify`) checks a code against the FDC grammar (three digits, optionally `.` and 1 to 8 digits) and a known set: `.malformed`, `.known` or `.pending`. Pending codes round-trip unchanged.
 
-## Data
+**`sentences(text)`** splits text into sentences. On Apple platforms it uses `NLTokenizer`; `sentencesByDelimiter` (Rust `segmenter::sentences`) is the delimiter split that is identical in both ports.
 
-EideticLib bundles two reference data files at `Sources/EideticLib/Resources/`:
+**`scoredAnchor(anchor:suggestion:)`** sets a filing suggestion beside an anchor without altering the anchor.
 
-**`UDCSchedule.json`** carries 275 UDC codes: all 10 main classes at depth 1, 67 active subdivisions at depth 2, and 198 representative codes at depth 3 covering computing, philosophy, social sciences, mathematics, physics, chemistry, biology, medicine, engineering, arts, language, and history. Each entry has a label, description, parent reference, and a list of gazetteer terms (single words and multi-word phrases) used by the matcher.
+The `Anchor` type is identical between languages under JSON serialization (`code`, `wikidataQID`, `confidence`, `dataVersion`), so anchors can be persisted and exchanged across the boundary.
 
-**`WikidataSubset.json`** carries 2026 Wikidata Q-IDs: 244 canonical concepts directly anchored to UDC codes (Section A) plus 1782 common-knowledge entities stratified across the UDC main classes (Section B). Each entry has a Q-ID, label, aliases, a UDC anchor hint, and a section discriminator.
+A lookup traps (`fatalError` / `panic!`) when the FDC artifacts did not load. It never returns a placeholder anchor.
 
-Both files carry `schema_version` and `data_version` at their roots. Schema changes require a version bump and a migration; data refreshes do not. The assembly scripts that produced today's data are committed at `tools/`; re-running them against today's Wikidata produces a comparable subset with mild drift.
+The full contract is in `docs/reference/EIDETICLIB_SPEC.md` and `docs/reference/EIDETICLIB_INTERFACE.md` at the repository root.
+
+## Classification data
+
+The data lives in LatticeLib, not here: EideticLib has no `Resources` data files. A change to the lexicon, signatures, tokenizer, stemmer or normalizer is a change to LatticeLib.
 
 ## Cross-language conformance
 
-The Swift and Rust ports are not just two implementations of the same idea; they are gated against a shared contract file. `Tests/SharedVectors/lookup_vectors.json` lists 26 input/expected-output pairs; both languages must produce byte-identical anchors for every vector. Any divergence is a hard conformance failure.
-
-This isn't accidental discipline. The cross-language conformance is what makes EideticLib safe to use from heterogeneous estate substrates: a Swift app and a Rust daemon can persist anchors to the same store and trust that lookups produced the same answer in both halves of the system.
+The Swift and Rust ports are gated against shared contract files in `Tests/SharedVectors/`: `lookup_vectors.json` (26 term-to-anchor vectors), `grammar_vectors.json`, `segmenter_vectors.json`, `code_state_vectors.json` and `word_class_vectors.json`. Both languages read them and must agree on every vector. Any divergence is a hard conformance failure.
 
 ## Performance
 
-Single lookup on Apple Silicon is sub-millisecond. The first call also pays for parsing the bundled JSON; subsequent calls use a cached parse.
-
-Measured on an M-series Mac with the bundled v0.1.0 data (275 UDC codes, 2026 Wikidata entries):
-
-| Operation | Rust |
-|---|---|
-| Cold start (parse JSON, build indexes) | ~1.5 ms |
-| Single lookup, warm | ~360 µs |
-| 1000 lookups, warm | ~360 ms |
-
-The warm lookup is dominated by the resolver's linear scan across the Wikidata subset. At 2026 entries that's fast enough for substrate-scale use; if you need to drive much higher throughput, the resolver can be pre-indexed by token (a follow-on optimization, not yet in v0.1.0). Run `cargo run --release --example benchmark` from `rust/` to measure on your hardware.
-
-The Swift port shows similar shape. Both languages perform comparably because both spend their time in hashmap lookups; the algorithmic shape is identical between ports.
+A lookup after the first is cheap. The first call in a process loads LatticeLib's FDC bundle (about 13 MB), which takes seconds, longer under load. Call `warm()` ahead of the first capture to move that cost to a time you choose.
 
 ## Licensing
 
 Two licenses inside this repo, kept on separate files so the boundary is unambiguous.
 
-The **code** is dual-licensed under [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE). Pick whichever fits your project.
+The **code** is licensed under the `LICENSE` file at the repository root.
 
 The **UDC reference data** at `Sources/EideticLib/Resources/UDCSchedule.json` is licensed under [CC-BY-SA 3.0](LICENSE-DATA). It is derived from the Universal Decimal Classification Summary published by the UDC Consortium under the same license.
 
@@ -109,20 +83,12 @@ If you redistribute the data files, you must comply with their respective licens
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Contributions welcome especially for gazetteer term improvements, UDC depth-3 expansion, and Wikidata corpus refinements; algorithmic changes require a conformance regression check against the shared vectors.
+See [CONTRIBUTING](../../../docs/guide/EIDETICLIB_CONTRIBUTING.md). Changes to the lookup path or the shared vectors need a conformance check in both ports.
 
 ## Status
 
-v0.1.0. Phase 1 of a three-phase plan:
-
-- Phase 1 (this release): frozen snapshot, deterministic lookup, both languages, cross-language conformance.
-- Phase 2 (future): an opt-in `gnomon-kit-cache` companion crate that opportunistically warms a local cache against the live Wikidata API for callers that want freshness over determinism.
-- Phase 3 (future): a patch-snapshot publishing cadence so the bundled data tracks Wikidata and UDC updates without breaking the deterministic-snapshot contract.
-
-The base EideticLib's deterministic behavior is stable across all three phases; callers who never opt into the cache or upgrade past the pinned snapshot get the same answer in perpetuity.
+Version 0.1.0 (`EideticLib.version`, crate `eidetic-lib`).
 
 ## Background
 
-EideticLib started as a substrate primitive for the MOOTx01 deep-memory project: a way to anchor stored content to a controlled classification without depending on neural inference at write time. It separated from the substrate because the dataset turned out to be useful in its own right. The substrate now consumes EideticLib like any other public dependency.
-
-The architecture and the algorithm specifications live in the source: each module's leading comment is the contract its implementation realizes. Reading `Sources/EideticLib/WikidataResolver.swift` (or the matching `rust/src/wikidata_resolver.rs`) gives you both the spec and the code.
+EideticLib started as a substrate primitive for the MOOTx01 deep-memory project: a way to anchor stored content to a controlled classification without depending on neural inference at write time. The substrate consumes it as a small library; NeuronKit, GeniusLocusKit, CorpusKit and AriaMcpKit are its callers.

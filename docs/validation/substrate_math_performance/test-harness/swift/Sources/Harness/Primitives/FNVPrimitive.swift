@@ -24,7 +24,7 @@ public enum FNVPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "fnv",
         cookbookSection: "§3.3",
-        referenceFile: "glref-swift-FNV.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-FNV.swift",
         generate: generate,
         validate: validate
     )
@@ -70,7 +70,7 @@ public enum FNVPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-FNV.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-FNV.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

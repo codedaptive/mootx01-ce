@@ -6,9 +6,13 @@
 // growth crosses the configured fraction/floor threshold.
 //
 // ── Which providers are retrained ─────────────────────────────────────────
-// This probe triggers `GeniusLocusKit.reindexCorpus`, which retrains whatever
-// providers are registered in the estate's Corpus. `CorpusEnsemble.defaultEnsemble()`
-// returns RI and LSA — so this probe retrains both providers on every retrain cycle.
+// This probe pays GLK's retrain-basis duty, whose drain runs
+// `GeniusLocusKit.reindexCorpus`, which retrains whatever providers are
+// registered in the estate's Corpus. The estate default ensemble,
+// `CorpusEnsemble.defaultEnsemble()`, is Random Indexing only. GLK owns the
+// wing-scoped LSA bases, so LSA is retrained only where GLK registers it; the
+// `GeniusLocusKit.wingLSAEnabled` flag does not bound that path (GLK documents a
+// retrain-path leak in GeniusLocusKit+ScopedLSA.swift).
 //
 // ── Design rationale ─────────────────────────────────────────────────────
 // Distributional embedding bases (RI / LSA) train on the
@@ -23,50 +27,24 @@
 //
 // ── Separation from existing seams ───────────────────────────────────────
 // `DreamingSubstrateReader` and `DreamingProposalSink` are untouched so
-// their Rust conformance contracts remain stable. The probe is a separate
+// their conformance contracts remain stable. The probe is a separate
 // injected seam — optional (nil = no auto-reindex, correct for test fakes
 // that do not wire a Corpus) — so existing tests need no changes.
 //
 // ── B-1 compliance ───────────────────────────────────────────────────────
-// The production adapter (`EstateCorpusGrowthProbe`) calls GLK through
-// the two Brain-layer methods `corpusVocabAnchor(handle:)` and
-// `reindexCorpus(handle:now:)` — both B-1-compliant GLK surface calls.
-// The daemon never touches CorpusKit directly.
+// The production adapter (`EstateCorpusGrowthProbe`) calls GLK surface
+// methods: `maintainScopedLSA(_:now:)`, `corpusVocabAnchor(handle:)`, and
+// `enqueueRetrainBasis`/`drainDuty` for the retrain-basis duty, whose drain runs
+// `reindexCorpus(handle:now:)`. The daemon never touches CorpusKit directly.
 
 import Foundation
 import GeniusLocusKit
 import OSLog
 
-// MARK: - Auto-reindex threshold (vocabulary-growth trigger, P3 item 5)
-
-/// Fractional vocabulary growth required to trigger an auto-reindex.
-///
-/// The retrain trigger fires on VOCABULARY drift, not raw chunk count:
-/// distributional embeddings (RI / LSA) freeze their vocabulary at
-/// training time, so what degrades dense recall is novel TERMS going OOV, not
-/// chunks per se. The maintained counts table (P3) makes the live vocabulary
-/// size a cheap, always-current read, so the gate measures the fraction by which
-/// the vocabulary has grown since the last retrain.
-///
-/// When `(liveVocab − lastReindexVocab)` reaches `lastReindexVocab × this
-/// fraction` (or the absolute floor below, whichever is larger), the dreaming
-/// daemon calls `CorpusGrowthProbe.reindex`. 0.10 (10% vocabulary growth) is the
-/// documented starting value — proportional, so a large corpus tolerates more
-/// absolute drift before the expensive full retrain, while a small one retrains
-/// sooner. Callers may override via `DreamingDaemon.init`.
-public let autoReindexVocabGrowthFraction: Double = 0.10
-
-/// Absolute floor on new vocabulary terms before an auto-reindex, regardless of
-/// the fraction. Dominates at small vocabularies, where a 10% fraction would be
-/// a handful of terms and cause thrashing; also the effective cold-start gate.
-/// 25 new terms is the documented starting value; overridable via
-/// `DreamingDaemon.init`.
-public let autoReindexVocabGrowthFloor: Int = 25
-
 // MARK: - Protocol
 
-/// Read-and-trigger seam for corpus auto-reindex (NEURONKIT_SPEC § 3.1
-/// auto-reindex extension).
+/// Read-and-trigger seam for corpus auto-reindex (NEURONKIT_SPEC § 12.6.1,
+/// the ALPHA corpus-growth probe).
 ///
 /// Injected into `DreamingDaemon`. The daemon calls `vocabAnchor()` at
 /// every cycle to measure vocabulary growth since the last retrain, then calls
@@ -74,6 +52,12 @@ public let autoReindexVocabGrowthFloor: Int = 25
 /// `EstateCorpusGrowthProbe` is the production adapter; in-memory fakes
 /// satisfy this protocol in tests.
 public protocol CorpusGrowthProbe: Sendable {
+
+    /// Check persisted wing baselines at every ALPHA/THETA opportunity. This
+    /// also catches missing bases and source removals. GLK owns scope selection
+    /// and advances only published wings.
+    /// False leaves maintenance debt for the next opportunity.
+    func maintainScopedBasis(now: Date) async throws -> Bool
 
     /// Current maintained vocabulary anchor for the probe's estate corpus — the
     /// maximum maintained vocabulary size across its trainable providers. Returns
@@ -85,56 +69,18 @@ public protocol CorpusGrowthProbe: Sendable {
     /// Trigger a full basis retrain on the probe's estate corpus.
     ///
     /// - Parameter now: Deterministic timestamp from the caller (never
-    ///   `Date()` inside the engine; CLAUDE.md determinism rule).
-    /// - Returns: `true` for a full retrain, `false` when a backstop was
-    ///   reached and the serving basis was kept (F11: DEGRADED). The caller
-    ///   (`DreamingDaemon.check_corpus_growth`-equivalent gate) must not
-    ///   advance its vocabulary baseline on `false`, so a degraded retrain
-    ///   re-fires on the next cycle instead of the drift it hit the backstop
-    ///   under being silently accepted as caught up.
+    ///   `Date()` inside the engine; engine determinism rule).
+    /// - Returns: `true` for a full retrain; `false` when a backstop was
+    ///   reached and the serving basis was kept (DEGRADED), or when no
+    ///   retrain job ran here, normally because another process holds the
+    ///   retrain-basis claim lease. The caller (the dreaming daemon's growth
+    ///   gate) must not advance its vocabulary baseline on `false`, so the
+    ///   retrain re-fires on the next cycle instead of being silently
+    ///   accepted as caught up.
+    /// - Throws: when the retrain-basis enqueue or claim fails (GeniusLocusKit
+    ///   `counterExhausted` for a refused stamp, `estateNotOpen` for a stale
+    ///   handle, or a failed claim; nothing runs), or when the retrain itself
+    ///   throws (its claimed job is completed with concerns).
     @discardableResult
     func reindex(now: Date) async throws -> Bool
-}
-
-// MARK: - Production adapter
-
-/// Production `CorpusGrowthProbe` that delegates to `GeniusLocusKit`'s
-/// two Brain-layer corpus methods. Lives in NeuronKit — it imports both
-/// NeuronKit (`CorpusGrowthProbe`) and GeniusLocusKit, which are the
-/// only two packages that see both the protocol and the GLK surface.
-public struct EstateCorpusGrowthProbe: CorpusGrowthProbe {
-
-    private let handle: EstateHandle
-    private let kit: GeniusLocusKit
-
-    private static let log = Logger(
-        subsystem: NeuronKitLogging.subsystem,
-        category: "NeuronKit"
-    )
-
-    /// Construct a probe over the addressed estate.
-    ///
-    /// - Parameters:
-    ///   - handle: The estate whose Corpus growth this probe tracks.
-    ///   - kit: The GeniusLocusKit actor that owns the estate registry.
-    public init(handle: EstateHandle, kit: GeniusLocusKit) {
-        self.handle = handle
-        self.kit = kit
-    }
-
-    /// Current vocabulary anchor via `GeniusLocusKit.corpusVocabAnchor(handle:)`.
-    public func vocabAnchor() async throws -> Int {
-        try await kit.corpusVocabAnchor(handle: handle)
-    }
-
-    /// Full basis retrain via `GeniusLocusKit.reindexCorpus(handle:now:)`.
-    /// Returns GLK's own completed/degraded outcome unchanged (F11).
-    @discardableResult
-    public func reindex(now: Date) async throws -> Bool {
-        let completed = try await kit.reindexCorpus(handle: handle, now: now)
-        Self.log.info(
-            "auto-reindex: corpus retrained for estate \(handle.estateUUID, privacy: .public) (completed: \(completed, privacy: .public))"
-        )
-        return completed
-    }
 }

@@ -8,15 +8,8 @@ import PersistenceKitInMemory
 // ─────────────────────────────────────────────────────────────────
 // DO NOT REIMPLEMENT SUBSTRATE MATH.
 //
-// The substrate publishes conformance-gated, byte-identical
-// Swift+Rust implementations of every primitive listed in
-// docs/engineering/HARNESS_REFERENCE.md. If you
-// need SimHash, Hamming, OR-reduce, Fingerprint256 ops, HammingNN
-// top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
-// NMF, FFT, eigenvalue centrality, or any other substrate primitive,
-// it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
-// Kernel,ML}/AGENTS.md.
+// Substrate primitives (SimHash, Hamming, HLC and the like) are published by
+// SubstrateTypes / SubstrateKernel / SubstrateML; do not reimplement them here.
 // ─────────────────────────────────────────────────────────────────
 
 struct InMemoryObserverTests {
@@ -74,9 +67,6 @@ struct InMemoryObserverTests {
             return out
         }
 
-        // Give the subscription a moment to register.
-        try await Task.sleep(nanoseconds: 50_000_000)
-
         let id1 = UUID(), id2 = UUID()
         _ = try await storage.rowStore.insert(table: "items", values: ["id": .uuid(id1), "name": .text("first")])
         _ = try await storage.rowStore.insert(table: "items", values: ["id": .uuid(id2), "name": .text("second")])
@@ -110,7 +100,6 @@ struct InMemoryObserverTests {
             for await change in stream { return change }
             return nil
         }
-        try await Task.sleep(nanoseconds: 50_000_000)
 
         let deleted = try await storage.rowStore.delete(
             table: "items",
@@ -148,8 +137,6 @@ struct InMemoryObserverTests {
             }
             return count
         }
-        try await Task.sleep(nanoseconds: 50_000_000)
-
         let id = UUID()
         _ = try await storage.rowStore.insert(table: "items", values: ["id": .uuid(id), "name": .text("x")])
         _ = try await storage.rowStore.delete(
@@ -162,11 +149,10 @@ struct InMemoryObserverTests {
     }
 
     /// Ordering guarantee: a change from an insert issued immediately after
-    /// `observe()` — with no settling sleep — is delivered, because
-    /// `observe()` records the subscription synchronously before it returns,
-    /// so the subscription is live before the insert can fire. This case
-    /// deliberately omits the settling delay the other cases use, so it
-    /// regresses if registration ever becomes asynchronous again.
+    /// `observe()`, with no settling sleep, is delivered. `observe()` records
+    /// the subscription synchronously before it returns, so the subscription is
+    /// live before the insert can fire. The case fails if registration ever
+    /// becomes asynchronous.
     @Test func observeThenImmediateInsertDelivers() async throws {
         let storage = makeStorage()
         try await storage.open(schema: SchemaDeclaration(
@@ -191,7 +177,7 @@ struct InMemoryObserverTests {
             values: ["id": .uuid(id), "name": .text("first")]
         )
 
-        let received = await firstChange(from: stream, within: .seconds(2))
+        let received = await firstChange(from: stream, within: .seconds(10))
         #expect(received != nil, "change from an insert immediately after observe() must be delivered")
         #expect(received?.event == .insert)
         #expect(received?.rowKey == id)

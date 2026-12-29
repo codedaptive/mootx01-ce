@@ -1,17 +1,16 @@
 // TwoClockIngestTests.swift
 //
-// Mission ING-01. Verifies the two-clock separation: `filedAt` is the
-// ingest instant (when the row entered the store, the CRDT/audit
-// anchor), `eventTime` is when the thing happened or was authored in
-// the world. For streaming capture the two coincide; for bulk
-// historical ingestion the caller supplies `eventTime` explicitly.
+// Verifies the two-clock separation: `filedAt` is the ingest instant
+// (when the row entered the store, the CRDT/audit anchor), `eventTime`
+// is when the thing happened or was authored in the world. For streaming
+// capture the two coincide; for bulk historical ingestion the caller
+// supplies `eventTime` explicitly.
 //
-// The eight tests cover: CaptureFrame threading (1, 2), persistence
-// round-trip (3, 4), fingerprint correctness — captureWeekBucket keys
-// off eventTime not filedAt (5, 6), and read-path backfill for rows
-// that predate the column (7, 8). Backfill lives in the read path
-// because the schema is declarative (LocusKitSchema): a row written
-// without `eventTime` reads back with eventTime == filedAt.
+// The tests cover CaptureFrame threading, persistence round-trip,
+// fingerprint correctness — captureWeekBucket keys off eventTime not filedAt —
+// and the schema refusing a row with no event time. The column is NOT NULL
+// since schema v23; the v23 hop repaired every older row with its creation time, and no reader
+// substitutes anything.
 
 import Testing
 import SubstrateTypes
@@ -19,22 +18,23 @@ import Foundation
 import PersistenceKit
 @testable import LocusKit
 
-@Suite("Two-clock ingest — event time vs ingest time (ING-01)")
+@Suite("Two-clock ingest — event time vs ingest time (ING-01)", .scratchDirectory)
 struct TwoClockIngestTests {
 
-    // A historical authorship date well before any plausible ingest
-    // instant — a four-year-old document imported "today".
+    // The Unix epoch: an authorship date far before any ingest instant,
+    // so the two clocks are visibly apart.
     private let historical = Date(timeIntervalSince1970: 0)
+    private let captureNow = Date(timeIntervalSince1970: 1_700_000_000)
 
     /// Build a fresh estate on a unique temp path (mirrors
     /// EstateVerbTests.makeEstate).
     private func makeEstate() async throws -> Estate {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestScratch.directory
             .appendingPathComponent("locuskit-ing01-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let path = dir.appendingPathComponent("estate.sqlite3")
         return try await Estate.create(storage: TestStorage.sqlite(path),
-            owner: OwnerCredentials(ownerIdentifier: "test-owner"))
+            owner: OwnerCredentials(ownerIdentifier: "test-owner"), now: captureNow)
     }
 
     private func frame(eventTime: Date? = nil) -> CaptureFrame {
@@ -49,47 +49,35 @@ struct TwoClockIngestTests {
         )
     }
 
-    // MARK: - 1, 2: CaptureFrame threading
+    // MARK: - CaptureFrame threading
 
     @Test("explicit eventTime is preserved; filedAt is the capture instant")
     func explicitEventTime() async throws {
         let estate = try await makeEstate()
-        let before = Date()
-        let drawer = try await estate.capture(frame(eventTime: historical))
+        let drawer = try await estate.capture(frame(eventTime: historical), now: captureNow)
         #expect(drawer.eventTime == historical)
         // filedAt is "now", distinct from the historical authorship date.
-        #expect(drawer.filedAt >= before)
+        #expect(drawer.filedAt == captureNow)
         #expect(drawer.filedAt.timeIntervalSince(historical) > 1_000_000)
     }
 
-    @Test("nil eventTime defaults to the capture instant (≈ filedAt)")
+    @Test("nil eventTime defaults to the capture instant (= filedAt)")
     func nilEventTimeDefaultsToFiledAt() async throws {
         let estate = try await makeEstate()
-        let drawer = try await estate.capture(frame(eventTime: nil))
-        #expect(abs(drawer.eventTime.timeIntervalSince(drawer.filedAt)) < 1.0)
+        let drawer = try await estate.capture(frame(eventTime: nil), now: captureNow)
+        #expect(drawer.eventTime == captureNow)
+        #expect(drawer.filedAt == captureNow)
     }
 
-    // MARK: - 3, 4: persistence round-trip
-
-    @Test("eventTime round-trips through persistence intact")
-    func eventTimeRoundTrips() async throws {
-        let (store, url) = try await TestStorage.makeStore()
-        defer { TestStorage.cleanup(url) }
-        let d = Drawer(content: "c", parentNodeId: "test-parent", addedBy: "a",
-                       filedAt: Date(), eventTime: historical, embeddingModelID: "m")
-        try await store.addDrawer(d)
-        let back = try #require(try await store.getDrawer(id: d.id))
-        #expect(back.eventTime == historical)
-    }
+    // MARK: - Persistence round-trip
 
     @Test("both clocks are distinct and correct after round-trip")
     func bothClocksDistinctAfterRoundTrip() async throws {
         let (store, url) = try await TestStorage.makeStore()
-        defer { TestStorage.cleanup(url) }
         let filed = Date()
         let d = Drawer(content: "c", parentNodeId: "test-parent", addedBy: "a",
                        filedAt: filed, eventTime: historical, embeddingModelID: "m")
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: filed)
         let back = try #require(try await store.getDrawer(id: d.id))
         #expect(back.eventTime == historical)
         // filedAt survives as the recent ingest instant, not collapsed
@@ -98,7 +86,7 @@ struct TwoClockIngestTests {
         #expect(back.filedAt != back.eventTime)
     }
 
-    // MARK: - 5, 6: fingerprint keys off eventTime
+    // MARK: - Fingerprint keys off eventTime
 
     private func fpDrawer(filedAt: Date, eventTime: Date) -> Drawer {
         // Identical content / bitmaps / lineage / lattice across calls;
@@ -111,7 +99,7 @@ struct TwoClockIngestTests {
 
     @Test("different eventTime, identical content → different fingerprints")
     func differentEventTimeDifferentFingerprint() {
-        let fam = EstateFingerprintFamilies(estateUUID: "11111111-1111-1111-1111-111111111111")
+        let fam = EstateFingerprintFamilies(estateUUID: "3C4D5E6F-1111-4111-A111-11111111111C")
         let filed = Date(timeIntervalSince1970: 1_700_000_000)
         // Two event times in different capture-week buckets.
         let a = fpDrawer(filedAt: filed, eventTime: Date(timeIntervalSince1970: 1_580_000_000)) // 2020
@@ -121,7 +109,7 @@ struct TwoClockIngestTests {
 
     @Test("same eventTime, different filedAt → identical fingerprints")
     func sameEventTimeIdenticalFingerprint() {
-        let fam = EstateFingerprintFamilies(estateUUID: "11111111-1111-1111-1111-111111111111")
+        let fam = EstateFingerprintFamilies(estateUUID: "3C4D5E6F-1111-4111-A111-11111111111C")
         let event = Date(timeIntervalSince1970: 1_600_000_000)
         // filedAt differs by years; the fingerprint must not move.
         let a = fpDrawer(filedAt: Date(timeIntervalSince1970: 1_600_000_000), eventTime: event)
@@ -129,48 +117,26 @@ struct TwoClockIngestTests {
         #expect(fam.fingerprint(of: a) == fam.fingerprint(of: b))
     }
 
-    // MARK: - 7, 8: read-path backfill for rows lacking eventTime
+    // MARK: - The schema refuses a row with no event time
 
-    /// Raw-inject a drawers row that omits `eventTime`, simulating a row
-    /// written before the column existed. The column is nullable, so the
-    /// insert succeeds with eventTime = NULL; drawerFromRow backfills.
-    private func injectLegacyRow(_ storage: any Storage, id: String, filedAt: Date) async throws {
-        _ = try await storage.rowStore.insert(
-            table: "drawers",
-            values: [
-                "id": .text(id),
-                "content": .text("legacy content"),
-                "parent_node_id": .text("test-parent"),
-                "addedBy": .text("a"),
-                "filedAt": .timestamp(filedAt),
-                "embeddingModelID": .text("m")
-                // eventTime intentionally omitted (pre-column row)
-            ]
-        )
-    }
-
-    @Test("opening a store over rows that lack eventTime succeeds")
-    func legacyRowOpensWithoutError() async throws {
+    @Test("a raw drawers row that omits eventTime is refused by the schema (NOT NULL since v23)")
+    func rowWithoutEventTimeIsRefused() async throws {
         let url = TestStorage.tempURL()
-        defer { TestStorage.cleanup(url) }
         let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
-        try await injectLegacyRow(storage, id: "legacy-1", filedAt: Date())
-        // Read back: no throw, row surfaces.
-        let back = try await store.getDrawer(id: "legacy-1")
-        #expect(back != nil)
-    }
-
-    @Test("rows lacking eventTime backfill to filedAt on read")
-    func legacyRowBackfillsEventTimeToFiledAt() async throws {
-        let url = TestStorage.tempURL()
-        defer { TestStorage.cleanup(url) }
-        let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
-        let filed = Date(timeIntervalSince1970: 1_650_000_000)
-        try await injectLegacyRow(storage, id: "legacy-2", filedAt: filed)
-        let back = try #require(try await store.getDrawer(id: "legacy-2"))
-        #expect(back.eventTime == back.filedAt)
-        #expect(abs(back.eventTime.timeIntervalSince(filed)) < 1.0)
+        _ = try await DrawerStore(storage: storage, now: captureNow)
+        await #expect(throws: (any Error).self) {
+            _ = try await storage.rowStore.insert(
+                table: "drawers",
+                values: [
+                    "id": .text("no-event-time"),
+                    "content": .text("legacy content"),
+                    "parent_node_id": .text("test-parent"),
+                    "addedBy": .text("a"),
+                    "filedAt": .timestamp(Date()),
+                    "embeddingModelID": .text("m")
+                    // eventTime omitted on purpose: the constraint refuses the row
+                ]
+            )
+        }
     }
 }

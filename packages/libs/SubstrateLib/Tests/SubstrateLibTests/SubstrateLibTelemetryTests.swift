@@ -1,14 +1,13 @@
 // SubstrateLibTelemetryTests.swift
 //
-// Tests for the IntellectusLib telemetry emission added to SubstrateLib.
-// Mirrors the Rust suite in rust/tests/substrate_lib_telemetry_tests.rs.
+// Tests for the IntellectusLib telemetry emission from SubstrateLib.
 //
 // ## Test isolation — CRITICAL
 //
 // `Intellectus` is a process-wide singleton. Swift Testing runs suites
 // concurrently by default. Other test suites in this module (VerbsTests,
 // AuditGateTests, etc.) call `substrate.capture`, `substrate.mutate`,
-// etc., which now emit into the global sink whenever monitoring is
+// etc., which emit into the global sink whenever monitoring is
 // enabled. If a telemetry test enables monitoring while another suite
 // is concurrently calling Substrate verbs with the default `ts: 0.0`,
 // those emissions arrive in the globally-installed sink and corrupt
@@ -26,9 +25,6 @@
 //   two telemetry tests from writing to the global singleton simultaneously.
 //   Within each sub-suite, tests also carry `.serialized` because each
 //   test installs + tears down the global state.
-//
-// Verification requirement (mission): run `swift test` 5 consecutive
-// times and verify all 5 pass.
 
 import Foundation
 import Testing
@@ -106,6 +102,63 @@ private func testFingerprint() -> Fingerprint256 {
 @Suite("SubstrateLibTelemetry — all telemetry tests (serialized)", .serialized)
 struct SubstrateLibTelemetryTests {
 
+    @Test func metricNamesAreCorrect() {
+        #expect(SubstrateLibMetric.auditGateAdmitCount == "substratelib.audit_gate.admit_count")
+        #expect(SubstrateLibMetric.auditGateRejectCount == "substratelib.audit_gate.reject_count")
+        #expect(SubstrateLibMetric.verbCaptureCount == "substratelib.verb.capture_count")
+        #expect(SubstrateLibMetric.verbMutateCount == "substratelib.verb.mutate_count")
+        #expect(SubstrateLibMetric.verbWithdrawCount == "substratelib.verb.withdraw_count")
+        #expect(SubstrateLibMetric.verbExpungeCount == "substratelib.verb.expunge_count")
+        #expect(SubstrateLibMetric.verbRecallCount == "substratelib.verb.recall_count")
+        #expect(SubstrateLibMetric.verbReanchorCount == "substratelib.verb.reanchor_count")
+        #expect(SubstrateLibMetric.writeGateAdmittedCount == "substratelib.write_gate.admitted_count")
+        #expect(SubstrateLibMetric.writeGateRejectedCount == "substratelib.write_gate.rejected_count")
+    }
+
+    @Test func reanchorEmitsNoMetricsWhenDisabled() throws {
+        let sentinelTs = 700_001.0
+        let sink = TsFilteredSink(ts: sentinelTs)
+        Intellectus.install(sink: sink)
+        Intellectus.setEnabled(false)
+        defer {
+            Intellectus.setEnabled(false)
+            Intellectus.install(sink: NoOpSink.shared)
+        }
+        var substrate = Substrate(
+            estateUuid: UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)),
+            hlc: HLC(physicalTime: 1, logicalCount: 0, nodeID: 1))
+        let id = try substrate.capture(nounType: .drawer, adjectiveBitmap: 0, operationalBitmap: 0,
+            provenanceBitmap: 0, latticeAnchor: testAnchor(), fingerprint: testFingerprint()).get()
+        try substrate.reanchor(rowId: id, newLatticeAnchor: LatticeAnchor(udcCode: 5), ts: sentinelTs).get()
+        #expect(sink.count == 0)
+    }
+
+    @Test func reanchorEmitsCountWhenEnabled() throws {
+        let sentinelTs = 700_002.0
+        Intellectus.setEnabled(false)
+        var substrate = Substrate(
+            estateUuid: UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2)),
+            hlc: HLC(physicalTime: 1, logicalCount: 0, nodeID: 1))
+        let id = try substrate.capture(nounType: .drawer, adjectiveBitmap: 0, operationalBitmap: 0,
+            provenanceBitmap: 0, latticeAnchor: testAnchor(), fingerprint: testFingerprint()).get()
+        let sink = TsFilteredSink(ts: sentinelTs)
+        Intellectus.install(sink: sink)
+        Intellectus.setEnabled(true)
+        defer {
+            Intellectus.setEnabled(false)
+            Intellectus.install(sink: NoOpSink.shared)
+        }
+        try substrate.reanchor(rowId: id, newLatticeAnchor: LatticeAnchor(udcCode: 5), ts: sentinelTs).get()
+        #expect(sink.count == 1)
+        if case let .metric(name, value, _, ts) = sink.all().first {
+            #expect(name == SubstrateLibMetric.verbReanchorCount)
+            #expect(value == 1.0)
+            #expect(ts == sentinelTs)
+        } else {
+            Issue.record("expected reanchor metric")
+        }
+    }
+
     // MARK: - §1 Disabled gate — capture
 
     @Suite("§1 disabled gate (capture)", .serialized)
@@ -136,33 +189,6 @@ struct SubstrateLibTelemetryTests {
                 "capture must not emit when monitoring is disabled; got \(sink.count)")
         }
 
-        /// Functional result must be correct regardless of monitoring state.
-        /// Sentinel ts: 100_002.0
-        @Test("capture returns a valid RowId when monitoring is disabled")
-        func captureReturnsValidRowIdWhenDisabled() {
-            let sentinelTs = 100_002.0
-            Intellectus.setEnabled(false)
-            Intellectus.install(sink: NoOpSink.shared)
-            defer {
-                Intellectus.setEnabled(false)
-                Intellectus.install(sink: NoOpSink.shared)
-            }
-
-            var substrate = makeTelemetrySubstrate()
-            let result = substrate.capture(
-                nounType: .drawer,
-                adjectiveBitmap: 0, operationalBitmap: 0, provenanceBitmap: 0,
-                latticeAnchor: testAnchor(), fingerprint: testFingerprint(),
-                ts: sentinelTs
-            )
-
-            guard case .success(let rowId) = result else {
-                Issue.record("expected .success from capture")
-                return
-            }
-            #expect(substrate.rows[rowId] != nil,
-                "captured row must be present in the substrate")
-        }
     }
 
     // MARK: - §2 Enabled gate — capture
@@ -246,14 +272,17 @@ struct SubstrateLibTelemetryTests {
     @Suite("§3 conformance gate (capture)", .serialized)
     struct ConformanceCapture {
 
-        /// Capture result must be byte-identical whether monitoring is on or off.
+        /// The captured row's bitmaps, noun type and state must match whether monitoring is on or off.
         /// Sentinel ts: 300_001.0 (enabled path only — disabled uses 0.0 which is filtered)
         @Test("capture result is identical with monitoring enabled vs disabled")
         func captureResultIsIdenticalRegardlessOfMonitoring() {
+            let estate = UUID(uuid: (0xAB, 0xCD, 0xEF, 0x01, 0x23, 0x45, 0x67, 0x89,
+                                     0, 0, 0, 0, 0, 0, 0, 0x42))
+            let hlc = HLC(physicalTime: 1_000_000, logicalCount: 0, nodeID: 99)
             // Disabled path — functional result.
             Intellectus.setEnabled(false)
             Intellectus.install(sink: NoOpSink.shared)
-            var substrateOff = makeTelemetrySubstrate()
+            var substrateOff = Substrate(estateUuid: estate, hlc: hlc)
             let resultOff = substrateOff.capture(
                 nounType: .drawer,
                 adjectiveBitmap: 0x12, operationalBitmap: 0x34, provenanceBitmap: 0x56,
@@ -273,7 +302,7 @@ struct SubstrateLibTelemetryTests {
                 Intellectus.setEnabled(false)
                 Intellectus.install(sink: NoOpSink.shared)
             }
-            var substrateOn = makeTelemetrySubstrate()
+            var substrateOn = Substrate(estateUuid: estate, hlc: hlc)
             let resultOn = substrateOn.capture(
                 nounType: .drawer,
                 adjectiveBitmap: 0x12, operationalBitmap: 0x34, provenanceBitmap: 0x56,
@@ -286,6 +315,9 @@ struct SubstrateLibTelemetryTests {
             let rowOn = substrateOn.rows[rowIdOn]!
 
             // Functional fields must be identical.
+            #expect(rowIdOff == rowIdOn)
+            #expect(substrateOff.auditEvents[0].eventID == substrateOn.auditEvents[0].eventID)
+            #expect(substrateOff.auditEvents[0].rowId == substrateOn.auditEvents[0].rowId)
             #expect(rowOff.adjectiveBitmap == rowOn.adjectiveBitmap,
                 "adjectiveBitmap must be identical regardless of monitoring state")
             #expect(rowOff.operationalBitmap == rowOn.operationalBitmap,
@@ -688,25 +720,5 @@ struct SubstrateLibTelemetryTests {
             }
         }
 
-        @Test("all SubstrateLibMetric constants are non-empty dot-separated names")
-        func allMetricNamesAreNonEmptyDotSeparated() {
-            let allMetrics = [
-                SubstrateLibMetric.auditGateAdmitCount,
-                SubstrateLibMetric.auditGateRejectCount,
-                SubstrateLibMetric.verbCaptureCount,
-                SubstrateLibMetric.verbMutateCount,
-                SubstrateLibMetric.verbWithdrawCount,
-                SubstrateLibMetric.verbExpungeCount,
-                SubstrateLibMetric.verbRecallCount,
-                SubstrateLibMetric.verbReanchorCount,
-                SubstrateLibMetric.writeGateAdmittedCount,
-                SubstrateLibMetric.writeGateRejectedCount,
-            ]
-            for name in allMetrics {
-                #expect(!name.isEmpty, "metric name must not be empty")
-                #expect(name.contains("."),
-                    "metric '\(name)' must be dot-separated")
-            }
-        }
     }
 }

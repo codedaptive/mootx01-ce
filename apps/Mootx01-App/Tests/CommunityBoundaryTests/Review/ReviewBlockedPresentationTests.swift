@@ -1,60 +1,66 @@
 import Foundation
-import MootCommunityUI
+@testable import MootCommunityUI
 import Testing
 
-// MARK: - Review blocked-state human-language presentation (MH-MOOT-SETUP-LANGUAGE)
-//
-// Regression locks for census items R-C14 and R-C15
-// (apps/Mootx01-App/docs/UI_ACCEPTANCE_CENSUS.md): the review dashboard's
-// blocked-mode row and the session-blocked screen must present the daemon's
-// reason code as a human sentence, with the exact machine code preserved only
-// as a labeled, selectable detail. The raw slug ("daemon-unavailable-or-
-// malformed") must never be the default-visible explanation or the VoiceOver
-// text.
-//
-// SwiftUI views are not introspectable without a forbidden dependency, so
-// this is a SOURCE contract (the same convention as CaptureLANSourceContract
-// and SetupLifecycleSourceContract). The reason-code mapping semantics are
-// locked by LifecycleReasonSemantics in CommunitySetupPresentationTests.
+// Census items R-C14 and R-C15 (apps/Mootx01-App/docs/UI_ACCEPTANCE_CENSUS.md):
+// the review presentation provides human explanations and labeled technical
+// details, and keeps raw reason codes out of the VoiceOver label.
 
-@Suite("Review blocked-state human-language source contract (R-C14, R-C15)")
-struct ReviewBlockedSourceContract {
+@Suite("Review blocked-state presentation (R-C14, R-C15)")
+struct ReviewBlockedPresentationTests {
+    static let sessionID = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1))
+    static let nonBlockedStatuses: [(ReviewModeStatus, String)] = [
+        (.available, "Available"),
+        (.due, "Due now"),
+        (.inProgress(sessionID: sessionID), "In progress"),
+        (.completed(receipt: ReviewCompletionReceipt(
+            sessionID: sessionID, completedAt: Date(timeIntervalSince1970: 0), summary: "")), "Completed"),
+    ]
+    static let blockedCodes = ["daemon-unavailable-or-malformed", "brand-new-condition"]
 
-    static var reviewSource: String {
-        get throws {
-            let url = URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent()   // Tests/CommunityBoundaryTests/Review
-                .deletingLastPathComponent()   // Tests/CommunityBoundaryTests
-                .deletingLastPathComponent()   // Tests
-                .deletingLastPathComponent()   // apps/Mootx01-App
-                .appendingPathComponent("Sources/MootCommunityUI/Review/ReviewCenterView.swift")
-            return try String(contentsOf: url, encoding: .utf8)
-        }
+    @Test("non-blocked dashboard statuses have their expected labels", arguments: nonBlockedStatuses)
+    func nonBlockedStatusLabel(status: ReviewModeStatus, expected: String) {
+        #expect(ReviewModeStatusPresentation.label(for: status) == expected)
     }
 
-    @Test("the dashboard blocked-mode status is never the bare daemon reason (R-C14)")
-    func dashboardBlockedStatusIsPresented() throws {
-        let source = try Self.reviewSource
-        // The census-flagged form: `case .blocked(let reason):   reason` —
-        // the raw wire value as the whole status expression.
-        let rawStatusLine = source.split(separator: "\n").contains { line in
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            return trimmed.hasPrefix("case .blocked") && trimmed.hasSuffix("reason")
-        }
-        #expect(!rawStatusLine,
-                "the blocked-mode status must be a human sentence, not the raw daemon reason (R-C14)")
-        #expect(source.contains("CommunityDaemonReason"),
-                "the review view must present blocked reasons through CommunityDaemonReason (R-C14, R-C15)")
+    @Test("blocked dashboard labels are human sentences, not reason codes", arguments: blockedCodes)
+    func blockedStatusLabel(code: String) {
+        let label = ReviewModeStatusPresentation.label(for: .blocked(reason: code))
+        #expect(label != code)
+        #expect(!label.contains(code))
+        #expect(label.contains(" "))
     }
 
-    @Test("the session-blocked screen presents the reason, never the raw wire value (R-C15)")
-    func sessionBlockedReasonIsPresented() throws {
-        let source = try Self.reviewSource
-        #expect(!source.contains("Text(reason)"),
-                "the session-blocked description must be a human sentence, not the raw reason (R-C15)")
-        #expect(!source.contains(#"Session blocked: \(reason)"#),
-                "VoiceOver must receive the human sentence, not the raw reason (R-C15)")
-        #expect(source.contains("technicalDetail"),
-                "the exact machine code must stay available as a labeled, selectable detail (R-C14, R-C15)")
+    @Test("non-blocked dashboard statuses have no blocked detail", arguments: nonBlockedStatuses)
+    func nonBlockedStatusHasNoDetail(status: ReviewModeStatus, expected: String) {
+        #expect(ReviewModeStatusPresentation.blockedDetail(for: status) == nil)
+    }
+
+    @Test("blocked dashboard detail labels the exact reason code", arguments: blockedCodes)
+    func blockedStatusDetail(code: String) throws {
+        let detail = try #require(ReviewModeStatusPresentation.blockedDetail(for: .blocked(reason: code)))
+        #expect(detail.contains(code))
+        #expect(detail != code)
+    }
+
+    @Test("session blocked explanation is a human sentence without the code", arguments: blockedCodes)
+    func sessionExplanation(code: String) {
+        let explanation = ReviewSessionBlockedPresentation(reason: code).explanation
+        #expect(explanation.contains(" "))
+        #expect(!explanation.contains(code))
+    }
+
+    @Test("session blocked technical detail labels the exact code", arguments: blockedCodes)
+    func sessionTechnicalDetail(code: String) {
+        let detail = ReviewSessionBlockedPresentation(reason: code).technicalDetail
+        #expect(detail.contains(code))
+        #expect(detail != code)
+    }
+
+    @Test("session VoiceOver label includes the explanation, not the code", arguments: blockedCodes)
+    func sessionAccessibilityLabel(code: String) {
+        let presentation = ReviewSessionBlockedPresentation(reason: code)
+        #expect(!presentation.accessibilityLabel.contains(code))
+        #expect(presentation.accessibilityLabel.contains(presentation.explanation))
     }
 }

@@ -1,0 +1,46 @@
+[package]
+name = "model-runtime-kit"
+autotests = false
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95"
+publish = false
+
+[lib]
+name = "model_runtime_kit"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { workspace = true, features = ["raw_value"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+substrate-kernel = { path = "../../../libs/SubstrateKernel/rust" }
+substrate-types = { path = "../../../libs/SubstrateTypes/rust" }
+sha2 = "0.10"
+base64 = "0.22"
+libc = "0.2"
+half = "2"
+
+[dev-dependencies]
+# Scratch directories for the mootai child tests' scripted children.
+tempfile = "3"
+model-runtime-kit = { path = ".", features = ["test-seams"] }
+serde_json = { workspace = true, features = ["preserve_order"] }
+
+[features]
+test-seams = []
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
+
+[[test]]
+name = "compile_by_model_refusal"
+path = "tests/integration/compile_by_model_refusal/main.rs"
+test = false
+
+[[test]]
+name = "refused_descriptor"
+path = "tests/integration/refused_descriptor.rs"
+test = false

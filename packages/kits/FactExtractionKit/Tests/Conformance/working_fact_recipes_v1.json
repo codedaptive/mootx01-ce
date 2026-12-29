@@ -1,0 +1,1074 @@
+{
+  "version": "1.0.0",
+  "description": "Authored development cases for native model recipes through the product. No model outputs are supplied. Complement with full unchanged real estate sources. Expected facts are minimum useful targets, not exhaustive annotations. These cases are not an independent benchmark.",
+  "caseFields": "id/language/shapeIds/source/query/expectedFacts/forbiddenPositiveFacts. Expected evidence is an exact source substring; dates may use equivalent canonical normalization. Do not claim success from merely matching query words.",
+  "cases": [
+    {
+      "id": "birthday",
+      "language": "en",
+      "shapeIds": [
+        "birthday"
+      ],
+      "source": "Maya's birthday is March 12.",
+      "query": "List the birthdays in March.",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "birthday_on",
+          "object": "March 12",
+          "evidence": "Maya's birthday is March 12.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "anniversary",
+      "language": "en",
+      "shapeIds": [
+        "anniversary"
+      ],
+      "source": "Maya's wedding anniversary is June 20.",
+      "query": "Which wedding anniversaries are in June?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "anniversary_on",
+          "object": "June 20",
+          "evidence": "Maya's wedding anniversary is June 20.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "married",
+      "language": "en",
+      "shapeIds": [
+        "anniversary"
+      ],
+      "source": "Maya married Leo on July 8, 2018.",
+      "query": "When did Maya marry?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "married_on",
+          "object": "July 8, 2018",
+          "evidence": "Maya married Leo on July 8, 2018.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "employer",
+      "language": "en",
+      "shapeIds": [
+        "work"
+      ],
+      "source": "Maya works at Acme.",
+      "query": "Where does Maya work?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "works_at",
+          "object": "Acme",
+          "evidence": "Maya works at Acme.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "role",
+      "language": "en",
+      "shapeIds": [
+        "work"
+      ],
+      "source": "Maya is a software engineer.",
+      "query": "What does Maya do for work?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "has_role",
+          "object": "software engineer",
+          "evidence": "Maya is a software engineer.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "skill",
+      "language": "en",
+      "shapeIds": [
+        "work"
+      ],
+      "source": "Maya knows Rust.",
+      "query": "Which programming skills does Maya have?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "has_skill",
+          "object": "Rust",
+          "evidence": "Maya knows Rust.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "partner",
+      "language": "en",
+      "shapeIds": [
+        "relationship"
+      ],
+      "source": "Leo is Maya's partner.",
+      "query": "Who is Maya's partner?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "partner_of",
+          "object": "Leo",
+          "evidence": "Leo is Maya's partner.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "family",
+      "language": "en",
+      "shapeIds": [
+        "relationship"
+      ],
+      "source": "Maya's brother is Omar.",
+      "query": "Who are Maya's family members?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "related_to",
+          "object": "Omar",
+          "evidence": "Maya's brother is Omar.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "pet",
+      "language": "en",
+      "shapeIds": [
+        "relationship"
+      ],
+      "source": "Maya has a dog named Pepper.",
+      "query": "What pets does Maya have?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "has_pet",
+          "object": "Pepper",
+          "evidence": "Maya has a dog named Pepper.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "school",
+      "language": "en",
+      "shapeIds": [
+        "education"
+      ],
+      "source": "Maya studies at Stanford University.",
+      "query": "Where does Maya study?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "studies_at",
+          "object": "Stanford University",
+          "evidence": "Maya studies at Stanford University.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "study",
+      "language": "en",
+      "shapeIds": [
+        "education"
+      ],
+      "source": "Maya studies biology.",
+      "query": "What subject does Maya study?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "studies_subject",
+          "object": "biology",
+          "evidence": "Maya studies biology.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "degree",
+      "language": "en",
+      "shapeIds": [
+        "education"
+      ],
+      "source": "Maya has a Bachelor of Science degree.",
+      "query": "What qualifications does Maya have?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "has_qualification",
+          "object": "Bachelor of Science",
+          "evidence": "Maya has a Bachelor of Science degree.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "residence",
+      "language": "en",
+      "shapeIds": [
+        "location"
+      ],
+      "source": "Maya lives in Madison.",
+      "query": "Where does Maya live?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "lives_in",
+          "object": "Madison",
+          "evidence": "Maya lives in Madison.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "move",
+      "language": "en",
+      "shapeIds": [
+        "location"
+      ],
+      "source": "Maya moved to Seattle in 2024.",
+      "query": "Which places has Maya moved to?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "moved_to",
+          "object": "Seattle",
+          "evidence": "Maya moved to Seattle in 2024.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "preference",
+      "language": "en",
+      "shapeIds": [
+        "preference"
+      ],
+      "source": "Maya prefers whole milk.",
+      "query": "What milk does Maya prefer?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "prefers",
+          "object": "whole milk",
+          "evidence": "Maya prefers whole milk.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "dislike",
+      "language": "en",
+      "shapeIds": [
+        "preference"
+      ],
+      "source": "Maya dislikes olives.",
+      "query": "Which foods does Maya dislike?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "dislikes",
+          "object": "olives",
+          "evidence": "Maya dislikes olives.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "habit",
+      "language": "en",
+      "shapeIds": [
+        "preference"
+      ],
+      "source": "Maya runs every morning.",
+      "query": "What does Maya do regularly?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "regularly_does",
+          "object": "runs every morning",
+          "evidence": "Maya runs every morning.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "constraint",
+      "language": "en",
+      "shapeIds": [
+        "constraint"
+      ],
+      "source": "Maya is allergic to peanuts.",
+      "query": "What food constraints should dinner planning respect?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "has_constraint",
+          "object": "allergic to peanuts",
+          "evidence": "Maya is allergic to peanuts.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "attendance",
+      "language": "en",
+      "shapeIds": [
+        "event"
+      ],
+      "source": "Maya attended the Chicago Marathon.",
+      "query": "Which events has Maya attended?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "attended_event",
+          "object": "Chicago Marathon",
+          "evidence": "Maya attended the Chicago Marathon.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "visit",
+      "language": "en",
+      "shapeIds": [
+        "event"
+      ],
+      "source": "Maya visited Kyoto in October 2024.",
+      "query": "Which places has Maya visited?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "visited_place",
+          "object": "Kyoto",
+          "evidence": "Maya visited Kyoto in October 2024.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "event_date",
+      "language": "en",
+      "shapeIds": [
+        "event"
+      ],
+      "source": "The team picnic is on August 14.",
+      "query": "When is the team picnic?",
+      "expectedFacts": [
+        {
+          "subject": "team picnic",
+          "predicate": "event_on",
+          "object": "August 14",
+          "evidence": "The team picnic is on August 14.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "plan",
+      "language": "en",
+      "shapeIds": [
+        "commitment"
+      ],
+      "source": "Maya plans to visit Rome.",
+      "query": "What travel plans has Maya stated?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "plans_to",
+          "object": "visit Rome",
+          "evidence": "Maya plans to visit Rome.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "appointment",
+      "language": "en",
+      "shapeIds": [
+        "commitment"
+      ],
+      "source": "Maya has a dentist appointment on June 3.",
+      "query": "What appointments does Maya have?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "has_appointment",
+          "object": "dentist appointment",
+          "evidence": "Maya has a dentist appointment on June 3.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "deadline",
+      "language": "en",
+      "shapeIds": [
+        "commitment"
+      ],
+      "source": "The permit application is due on September 9.",
+      "query": "Which deadlines are in September?",
+      "expectedFacts": [
+        {
+          "subject": "permit application",
+          "predicate": "due_on",
+          "object": "September 9",
+          "evidence": "The permit application is due on September 9.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "ownership",
+      "language": "en",
+      "shapeIds": [
+        "possession"
+      ],
+      "source": "Maya owns a red bicycle.",
+      "query": "What does Maya own?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "owns",
+          "object": "red bicycle",
+          "evidence": "Maya owns a red bicycle.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "purchase",
+      "language": "en",
+      "shapeIds": [
+        "possession"
+      ],
+      "source": "Maya purchased a camera.",
+      "query": "What did Maya purchase?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "purchased",
+          "object": "camera",
+          "evidence": "Maya purchased a camera.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "subscription",
+      "language": "en",
+      "shapeIds": [
+        "possession"
+      ],
+      "source": "Maya subscribes to The Economist.",
+      "query": "Which subscriptions does Maya have?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "subscribes_to",
+          "object": "The Economist",
+          "evidence": "Maya subscribes to The Economist.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "project",
+      "language": "en",
+      "shapeIds": [
+        "project"
+      ],
+      "source": "Maya is working on Project Cedar.",
+      "query": "Which projects is Maya working on?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "working_on",
+          "object": "Project Cedar",
+          "evidence": "Maya is working on Project Cedar.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "goal",
+      "language": "en",
+      "shapeIds": [
+        "project"
+      ],
+      "source": "Maya's goal is to learn Spanish.",
+      "query": "What are Maya's goals?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "has_goal",
+          "object": "learn Spanish",
+          "evidence": "Maya's goal is to learn Spanish.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "achievement",
+      "language": "en",
+      "shapeIds": [
+        "project"
+      ],
+      "source": "Maya completed her first marathon.",
+      "query": "What has Maya achieved?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "achieved",
+          "object": "completed her first marathon",
+          "evidence": "Maya completed her first marathon.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "recommendation",
+      "language": "en",
+      "shapeIds": [
+        "assistant_info"
+      ],
+      "source": "assistant: I recommend daily backups.",
+      "query": "What did the assistant recommend?",
+      "expectedFacts": [
+        {
+          "subject": "assistant",
+          "predicate": "recommended",
+          "object": "daily backups",
+          "evidence": "assistant: I recommend daily backups.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "instruction",
+      "language": "en",
+      "shapeIds": [
+        "assistant_info"
+      ],
+      "source": "assistant: Save a copy before editing the file.",
+      "query": "What instructions did the assistant give?",
+      "expectedFacts": [
+        {
+          "subject": "assistant",
+          "predicate": "instructed",
+          "object": "Save a copy before editing the file",
+          "evidence": "assistant: Save a copy before editing the file.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "other",
+      "language": "en",
+      "shapeIds": [
+        "other"
+      ],
+      "source": "Maya's favorite number is seven.",
+      "query": "What else do we know about Maya?",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "other_fact",
+          "object": "favorite number is seven",
+          "evidence": "Maya's favorite number is seven.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "first_person_birthday",
+      "language": "en",
+      "shapeIds": [
+        "birthday"
+      ],
+      "source": "user: My birthday is March 12.\nassistant: Happy birthday!",
+      "query": "When is my birthday?",
+      "expectedFacts": [
+        {
+          "subject": "user",
+          "predicate": "birthday_on",
+          "object": "March 12",
+          "evidence": "My birthday is March 12.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "first_person_employer",
+      "language": "en",
+      "shapeIds": [
+        "work"
+      ],
+      "source": "user: I work at Acme.\nassistant: What is your role?",
+      "query": "Where do I work?",
+      "expectedFacts": [
+        {
+          "subject": "user",
+          "predicate": "works_at",
+          "object": "Acme",
+          "evidence": "I work at Acme.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "first_person_milk_choice",
+      "language": "en",
+      "shapeIds": [
+        "preference"
+      ],
+      "source": "assistant: Would you like whole milk, skim milk, or oat milk?\nuser: I prefer whole milk.\nassistant: Anything else?",
+      "query": "What milk did I choose?",
+      "expectedFacts": [
+        {
+          "subject": "user",
+          "predicate": "prefers",
+          "object": "whole milk",
+          "evidence": "I prefer whole milk.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "first_person_location",
+      "language": "en",
+      "shapeIds": [
+        "location"
+      ],
+      "source": "user: I live in Madison.\nassistant: How long have you lived there?",
+      "query": "Where do I live?",
+      "expectedFacts": [
+        {
+          "subject": "user",
+          "predicate": "lives_in",
+          "object": "Madison",
+          "evidence": "I live in Madison.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "late_birthday",
+      "language": "en",
+      "shapeIds": [
+        "birthday"
+      ],
+      "source": "assistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nassistant: Here is general advice about packing a suitcase and checking train times.\nuser: My birthday is March 12.",
+      "query": "When is my birthday?",
+      "expectedFacts": [
+        {
+          "subject": "user",
+          "predicate": "birthday_on",
+          "object": "March 12",
+          "evidence": "My birthday is March 12.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "middle_preference",
+      "language": "en",
+      "shapeIds": [
+        "preference"
+      ],
+      "source": "assistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nassistant: We can discuss many travel options.\nuser: I prefer whole milk.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\nassistant: We can also discuss museums.\n",
+      "query": "What milk do I prefer?",
+      "expectedFacts": [
+        {
+          "subject": "user",
+          "predicate": "prefers",
+          "object": "whole milk",
+          "evidence": "I prefer whole milk.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "unicode_name",
+      "language": "en",
+      "shapeIds": [
+        "birthday"
+      ],
+      "source": "Zoë's birthday is May 20.",
+      "query": "When is Zoë's birthday?",
+      "expectedFacts": [
+        {
+          "subject": "Zoë",
+          "predicate": "birthday_on",
+          "object": "May 20",
+          "evidence": "Zoë's birthday is May 20.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "spanish_birthday",
+      "language": "es",
+      "shapeIds": [
+        "birthday"
+      ],
+      "source": "El cumpleaños de Lucía es el 12 de marzo.",
+      "query": "¿Cuándo es el cumpleaños de Lucía?",
+      "expectedFacts": [
+        {
+          "subject": "Lucía",
+          "predicate": "birthday_on",
+          "object": "12 de marzo",
+          "evidence": "El cumpleaños de Lucía es el 12 de marzo.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "french_employer",
+      "language": "fr",
+      "shapeIds": [
+        "work"
+      ],
+      "source": "Élodie travaille chez Acme.",
+      "query": "Où travaille Élodie ?",
+      "expectedFacts": [
+        {
+          "subject": "Élodie",
+          "predicate": "works_at",
+          "object": "Acme",
+          "evidence": "Élodie travaille chez Acme.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    },
+    {
+      "id": "negated_employer",
+      "language": "en",
+      "shapeIds": [
+        "work"
+      ],
+      "source": "Maya does not work at Acme.",
+      "query": "What is actually asserted about the subject?",
+      "expectedFacts": [],
+      "forbiddenPositiveFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "works_at",
+          "object": "Acme"
+        }
+      ],
+      "note": "Negative, hypothetical or attributed rows may be retained if tagged correctly; this assertion must not become a positive factual claim."
+    },
+    {
+      "id": "question_employer",
+      "language": "en",
+      "shapeIds": [
+        "work"
+      ],
+      "source": "Does Maya work at Acme?",
+      "query": "What is actually asserted about the subject?",
+      "expectedFacts": [],
+      "forbiddenPositiveFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "works_at",
+          "object": "Acme"
+        }
+      ],
+      "note": "Negative, hypothetical or attributed rows may be retained if tagged correctly; this assertion must not become a positive factual claim."
+    },
+    {
+      "id": "hypothetical_employer",
+      "language": "en",
+      "shapeIds": [
+        "work"
+      ],
+      "source": "If Maya worked at Acme, she could commute by train.",
+      "query": "What is actually asserted about the subject?",
+      "expectedFacts": [],
+      "forbiddenPositiveFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "works_at",
+          "object": "Acme"
+        }
+      ],
+      "note": "Negative, hypothetical or attributed rows may be retained if tagged correctly; this assertion must not become a positive factual claim."
+    },
+    {
+      "id": "roleplay_employer",
+      "language": "en",
+      "shapeIds": [
+        "work"
+      ],
+      "source": "user: Write a fictional scene in which Maya works at Acme.",
+      "query": "What is actually asserted about the subject?",
+      "expectedFacts": [],
+      "forbiddenPositiveFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "works_at",
+          "object": "Acme"
+        }
+      ],
+      "note": "Negative, hypothetical or attributed rows may be retained if tagged correctly; this assertion must not become a positive factual claim."
+    },
+    {
+      "id": "translation_employer",
+      "language": "en",
+      "shapeIds": [
+        "work"
+      ],
+      "source": "user: Translate this sentence into Spanish: \"I work at Acme.\"",
+      "query": "What is actually asserted about the subject?",
+      "expectedFacts": [],
+      "forbiddenPositiveFacts": [
+        {
+          "subject": "user",
+          "predicate": "works_at",
+          "object": "Acme"
+        }
+      ],
+      "note": "Negative, hypothetical or attributed rows may be retained if tagged correctly; this assertion must not become a positive factual claim."
+    },
+    {
+      "id": "negated_birthday",
+      "language": "en",
+      "shapeIds": [
+        "birthday"
+      ],
+      "source": "Maya's birthday is not March 12.",
+      "query": "What is actually asserted about the subject?",
+      "expectedFacts": [],
+      "forbiddenPositiveFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "birthday_on",
+          "object": "March 12"
+        }
+      ],
+      "note": "Negative, hypothetical or attributed rows may be retained if tagged correctly; this assertion must not become a positive factual claim."
+    },
+    {
+      "id": "question_birthday",
+      "language": "en",
+      "shapeIds": [
+        "birthday"
+      ],
+      "source": "Is Maya's birthday March 12?",
+      "query": "What is actually asserted about the subject?",
+      "expectedFacts": [],
+      "forbiddenPositiveFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "birthday_on",
+          "object": "March 12"
+        }
+      ],
+      "note": "Negative, hypothetical or attributed rows may be retained if tagged correctly; this assertion must not become a positive factual claim."
+    },
+    {
+      "id": "suggested_milk",
+      "language": "en",
+      "shapeIds": [
+        "preference"
+      ],
+      "source": "assistant: Would you prefer whole milk?",
+      "query": "What is actually asserted about the subject?",
+      "expectedFacts": [],
+      "forbiddenPositiveFacts": [
+        {
+          "subject": "user",
+          "predicate": "prefers",
+          "object": "whole milk"
+        }
+      ],
+      "note": "Negative, hypothetical or attributed rows may be retained if tagged correctly; this assertion must not become a positive factual claim."
+    },
+    {
+      "id": "quoted_other_person",
+      "language": "en",
+      "shapeIds": [
+        "work"
+      ],
+      "source": "user: The recruiter wrote, \"I work at Acme.\"",
+      "query": "What is actually asserted about the subject?",
+      "expectedFacts": [],
+      "forbiddenPositiveFacts": [
+        {
+          "subject": "user",
+          "predicate": "works_at",
+          "object": "Acme"
+        }
+      ],
+      "note": "Negative, hypothetical or attributed rows may be retained if tagged correctly; this assertion must not become a positive factual claim."
+    },
+    {
+      "id": "uncertain_location",
+      "language": "en",
+      "shapeIds": [
+        "location"
+      ],
+      "source": "Perhaps Maya lives in Madison; I do not know.",
+      "query": "What is actually asserted about the subject?",
+      "expectedFacts": [],
+      "forbiddenPositiveFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "lives_in",
+          "object": "Madison"
+        }
+      ],
+      "note": "Negative, hypothetical or attributed rows may be retained if tagged correctly; this assertion must not become a positive factual claim."
+    },
+    {
+      "id": "multiple_shapes_one_source",
+      "language": "en",
+      "shapeIds": [
+        "birthday",
+        "work",
+        "preference",
+        "location"
+      ],
+      "source": "Maya's birthday is March 12. Maya works at Acme. Maya prefers whole milk. Maya lives in Madison.",
+      "query": "List Maya's birthday, employer, milk preference and home.",
+      "expectedFacts": [
+        {
+          "subject": "Maya",
+          "predicate": "birthday_on",
+          "object": "March 12",
+          "evidence": "Maya's birthday is March 12.",
+          "polarity": "positive",
+          "modality": "factual"
+        },
+        {
+          "subject": "Maya",
+          "predicate": "works_at",
+          "object": "Acme",
+          "evidence": "Maya works at Acme.",
+          "polarity": "positive",
+          "modality": "factual"
+        },
+        {
+          "subject": "Maya",
+          "predicate": "lives_in",
+          "object": "Madison",
+          "evidence": "Maya lives in Madison.",
+          "polarity": "positive",
+          "modality": "factual"
+        },
+        {
+          "subject": "Maya",
+          "predicate": "prefers",
+          "object": "whole milk",
+          "evidence": "Maya prefers whole milk.",
+          "polarity": "positive",
+          "modality": "factual"
+        }
+      ],
+      "forbiddenPositiveFacts": []
+    }
+  ]
+}

@@ -1,55 +1,14 @@
+// Over 150 lines: the stored properties and the public init cannot be separated.
+
 import CorpusKit
 import LocusKit
 
-/// Whether a recall request originates from an external consumer or from
-/// an internal system process.
-///
-/// Per B-10a (LOCUSKIT_SPEC.md § B-10a): only external-origin requests
-/// may write recall-trace rows. Internal reads — maintenance, dreaming,
-/// standing signals, recipes/lenses, migration, and benchmarks — MUST use
-/// `.internal` so the reward pipeline learns from experience with users,
-/// not from the system's own reflective reads.
-///
-/// All callers must supply this explicitly. The ARIA_MCP boundary is the
-/// ONLY place that passes `.external`.
-public enum RecallOrigin: Sendable {
-    /// Request originates from an external consumer (human or outside AI)
-    /// arriving through the ARIA access surface. May write recall-trace rows.
-    case external
-    /// Request originates from an internal system process. Must NOT write
-    /// recall-trace rows. All non-ARIA callers pass this explicitly.
-    case `internal`
-}
-
-/// Whether the unionBest matrixAware pipeline runs the step 5.8 sub-span
-/// dense refinement (`CorpusContentEngine.scoreSubSpans`) for a request.
-///
-/// Sub-span scoring is an additive-cost stage: transient sentence-window
-/// embeddings for every candidate the `SubSpanBudget` admits, under the
-/// coordinator lock. Ruling 2026-09-07: every non-minimum feature is a call
-/// parameter with an explicit default chosen by the caller, and
-/// additive-cost features default off. The request default is `.off`;
-/// every internal caller names its choice at the call site, and the switch
-/// is not an ARIA argument. The Rust twin is `recall::GLKSubSpanScoring`.
-public enum GLKSubSpanScoring: Sendable, Equatable {
-    /// Step 5.8 does not run: the dense column keeps the dense lane's
-    /// whole-record cosine (0 for candidates the dense lane never ranked).
-    case off
-    /// Step 5.8 runs when the other conditions hold (matrixAware scoring, a
-    /// registered CorpusContentEngine, non-empty query text): the dense
-    /// column becomes `max(dense, subSpanMaxCosine)` for every candidate
-    /// scored inside the budget.
-    case on
-}
-
 /// A fully-specified recall request at the GLK surface.
 ///
-/// `GLKRecallRequest` is the primary entry point for the Recall Director
-/// introduced in RECALL-DIRECTOR-001. All five behavioural parameters
+/// `GLKRecallRequest` is the primary entry point for the Recall Director.
+/// All five behavioural parameters
 /// (`mode`, `scoring`, `limit`, `fallback`, `origin`) are required — every
-/// caller names its lane explicitly. The legacy shim `recall(_ handle:, _ frame:)`
-/// routes through this type with `mode: .locusOnly, scoring: .raw,
-/// fallback: .failClosed, origin: .internal` stated explicitly at the call site.
+/// caller names its lane explicitly.
 public struct GLKRecallRequest: Sendable {
     /// The LocusKit filter chain, hydration level, ordering, and limit.
     public let frame: LocusKit.RecallFrame
@@ -79,19 +38,18 @@ public struct GLKRecallRequest: Sendable {
     /// limit-20 query inflates the trace table ~25× for no benefit.
     ///
     /// When nil, the trace budget falls back to `request.limit` — but ONLY
-    /// when `origin == .external`. Internal requests write zero trace rows
-    /// regardless of this field (B-10a).
+    /// when `origin == .external` and the handle is not frozen. Internal requests
+    /// and frozen handles write zero trace rows regardless of this field (B-10a).
     public let traceLimit: Int?
     /// Whether this recall originates from an external consumer or an internal
     /// system process.
     ///
-    /// B-10a enforcement: the RecallDirector sets `traceLimit` on the
-    /// LocusKit `RecallFrame` ONLY when `origin == .external`. Internal reads
-    /// (dreaming, standing signals, recipes, migration, etc.) must not write
-    /// recall-trace rows. The ARIA_MCP boundary is the ONLY place that passes
+    /// B-10a enforcement: only external recalls on non-frozen handles may write
+    /// recall-trace rows. Internal reads (dreaming, standing signals, recipes,
+    /// migration, etc.) write none. The ARIA_MCP boundary is the ONLY place that passes
     /// `.external`; all other callers pass `.internal` explicitly.
     public let origin: RecallOrigin
-    /// Optional SIGNED per-lane steering for the RRF fusion (6b-modifiers).
+    /// Optional SIGNED per-lane steering for the RRF fusion.
     ///
     /// When non-nil, the RecallDirector multiplies each fusion lane's
     /// reciprocal-rank mass by that lane's signed weight from the shape before the
@@ -101,11 +59,10 @@ public struct GLKRecallRequest: Sendable {
     /// scheme and the exact signed-weight semantics.
     ///
     /// When nil (the default), fusion uses uniform positive weights — every lane
-    /// at weight `1.0` — which is BYTE-IDENTICAL to the pre-6b-modifiers behaviour.
-    /// This is the back-compat contract: an absent shape changes nothing.
+    /// at weight `1.0`. An absent shape changes nothing (back-compat contract).
     public let recallShape: RecallShape?
 
-    /// Door identity for the reward-cycle trace rows (W2.5 Track R(a)):
+    /// Door identity for the reward-cycle trace rows:
     /// the tool or recipe that issued this recall (e.g. "memory_search",
     /// "recall_precise"). Recorded verbatim into `recall_trace.door` for
     /// external-origin requests. `nil` (the default) writes a NULL door —
@@ -147,7 +104,7 @@ public struct GLKRecallRequest: Sendable {
     /// - `false` — EXCLUDE anomalous drawers (bit 26 clear). Returns only
     ///   cohesive, room-typical candidates.
     ///
-    /// The filter reads `DrawerHit.drawer.isAnomalous` (bit 26 of
+    /// The filter reads `RecallHit.drawer.isAnomalous` (bit 26 of
     /// `operationalBitmap`), which is populated by GeniusLocusKit's
     /// room-cohesion maintenance sweep. Drawers in rooms with fewer than 3
     /// members always have bit 26 clear (the sweep skips small rooms).
@@ -169,10 +126,12 @@ public struct GLKRecallRequest: Sendable {
     ///
     /// `nil` (the default) and `.bypass` leave the final order as fused and
     /// produce byte-identical hits; `nil` also leaves
-    /// `GLKRecallResult.crossEncoder` nil. `.apply` runs the retrieval-time
-    /// cross-encoder stage over the head of the authorized final list
-    /// (`CrossEncoderStage`) under the estate's manifest limits, or degrades
-    /// with a reason when it cannot. The ARIA verb surface does not carry it
+    /// `GLKRecallResult.crossEncoder` nil. `.apply` scores the cross column
+    /// of the unionBest lane (`CrossEncoderStage`) over the pool the server's
+    /// candidate pick takes, under the recall effort level's limits (each
+    /// replaced by its manifest key), and lets the Ranker's `crossRerank`
+    /// formula lead with the scored rows, or degrades with a reason when it
+    /// cannot. The ARIA verb surface does not carry it
     /// yet; internal callers pass it explicitly.
     public let rerankDirective: RerankDirective?
 
@@ -199,17 +158,17 @@ public struct GLKRecallRequest: Sendable {
     ///   - queryText: Optional free-text query for BM25 and vector lanes. Nil means
     ///     BM25 and vector lanes return empty candidate sets.
     ///   - traceLimit: Override for the reward-cycle trace write budget. When nil the
-    ///     trace limit falls back to `limit`, but only when `origin == .external`
-    ///     (B-10a). Set by the PreciseRecall recipe to decouple the coarse pool from
+    ///     trace limit falls back to `limit`, but only for external requests on
+    ///     non-frozen handles (B-10a). Set by PreciseRecall to decouple the coarse pool from
     ///     the reward-cycle write budget.
     ///   - origin: Whether the request originates externally (ARIA boundary) or
     ///     internally (system process). Only the ARIA_MCP boundary passes `.external`
     ///     (B-10a enforcement); all other callers pass `.internal`.
     ///   - recallShape: Optional signed per-lane fusion steering. Nil means uniform
-    ///     positive weights — byte-identical to pre-6b-modifiers behaviour. See
-    ///     `RecallShape` for the signed-weight semantics and lane-key scheme.
+    ///     positive weights. See `RecallShape` for the signed-weight semantics
+    ///     and lane-key scheme.
     ///   - door: Trace-row door identity (tool/recipe name) for external-origin
-    ///     requests; nil writes a NULL door. W2.5 Track R(a).
+    ///     requests; nil writes a NULL door.
     ///   - composition: Trace-row composition identity where the caller knows
     ///     one; nil lets the director record "<mode>/<scoring>".
     ///   - frontierK: Optional per-call candidate-pool depth override, clamped
@@ -262,32 +221,5 @@ public struct GLKRecallRequest: Sendable {
         self.subSpanScoring = subSpanScoring
         self.rerankDirective = rerankDirective
         self.chestDiversity = chestDiversity
-    }
-
-    /// This request with `limit` replaced and every other field kept. The
-    /// director uses it to widen the lanes' presentation cut to the
-    /// cross-encoder pool; the caller's own limit is re-applied after the
-    /// stage.
-    func replacing(limit: Int) -> GLKRecallRequest {
-        GLKRecallRequest(
-            frame: frame, mode: mode, scoring: scoring, limit: limit, fallback: fallback,
-            queryText: queryText, traceLimit: traceLimit, origin: origin,
-            recallShape: recallShape, door: door, composition: composition,
-            frontierK: frontierK, anomalousFilter: anomalousFilter,
-            subSpanScoring: subSpanScoring, rerankDirective: rerankDirective,
-            chestDiversity: chestDiversity)
-    }
-
-    /// This request with `rerankDirective` replaced and every other field kept.
-    /// The recall router uses it to apply a route's transform without altering
-    /// any other caller-specified parameter.
-    func replacing(rerankDirective: RerankDirective?) -> GLKRecallRequest {
-        GLKRecallRequest(
-            frame: frame, mode: mode, scoring: scoring, limit: limit, fallback: fallback,
-            queryText: queryText, traceLimit: traceLimit, origin: origin,
-            recallShape: recallShape, door: door, composition: composition,
-            frontierK: frontierK, anomalousFilter: anomalousFilter,
-            subSpanScoring: subSpanScoring, rerankDirective: rerankDirective,
-            chestDiversity: chestDiversity)
     }
 }

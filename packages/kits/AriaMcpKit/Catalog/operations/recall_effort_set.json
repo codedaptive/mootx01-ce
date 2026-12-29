@@ -1,0 +1,87 @@
+{
+  "identity": "recall_effort_set",
+  "name": "moot_recall_effort_set",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Set the server's recall effort: how many candidates the cross-encoder re-ranker takes, how many it scores, and how deep the keyword lane reaches (low 50 / 30 and 64, medium 100 / 60 and 128, high 150 / 100 and 256, ultra 512 / 300 and 512). Saves the level for every later recall on this server and reports it read back. A frozen server refuses it.",
+  "intents": [
+    "set recall effort",
+    "rerank depth"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "effort": {
+        "enum": [
+          "low",
+          "medium",
+          "high",
+          "ultra"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "effort"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "origin": {
+            "enum": [
+              "setting",
+              "default"
+            ],
+            "type": "string"
+          },
+          "persisted": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "ultra",
+              "refused"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "origin"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_recall_effort_set"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

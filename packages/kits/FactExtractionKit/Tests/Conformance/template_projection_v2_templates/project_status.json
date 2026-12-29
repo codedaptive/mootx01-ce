@@ -1,0 +1,71 @@
+{
+  "schema_version": 2,
+  "template": "project_status",
+  "parent": "Work and Projects",
+  "shape": "fact",
+  "fields": [
+    "actor",
+    "action",
+    "object",
+    "when",
+    "where",
+    "outcome",
+    "blocked_by"
+  ],
+  "field_types": {
+    "actor": "string",
+    "action": "string",
+    "object": "string",
+    "when": "string",
+    "where": "string",
+    "outcome": "string",
+    "blocked_by": "string"
+  },
+  "required_fields": [
+    "action"
+  ],
+  "variants": {},
+  "model_list_alias": "Projects or workstreams whose status or plan is stated",
+  "model_field_aliases": {
+    "actor": "Actor",
+    "action": "Its state, as written",
+    "object": "Project, workstream, phase or milestone",
+    "when": "As of when, as written",
+    "where": "Where",
+    "outcome": "The planned next step or order of work, as written",
+    "blocked_by": "What blocks it, as written"
+  },
+  "bit": 37,
+  "slot_map": {
+    "object": [
+      "project"
+    ],
+    "action": [
+      "status",
+      "next_step"
+    ],
+    "when": [
+      "date_as_written"
+    ],
+    "outcome": [
+      "next_step"
+    ]
+  },
+  "fixed": {},
+  "extras": [
+    "blocked_by"
+  ],
+  "projection": {
+    "subject": [
+      "actor",
+      "object",
+      "action"
+    ],
+    "predicates": [
+      {
+        "predicate": "working_on",
+        "object": "action"
+      }
+    ]
+  }
+}

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import LocusKit
 
-@Suite("DiaryOperationalTests")
+@Suite("DiaryOperationalTests", .scratchDirectory)
 struct DiaryOperationalTests {
 
     // MARK: - DiaryEventClass raw values (spec § 5.6, bits 0–3)
@@ -163,7 +163,7 @@ struct DiaryOperationalTests {
         )
     }
 
-    /// Composite fixture per mission spec:
+    /// Composite fixture per spec:
     ///   eventClass = learn (6)            bits 0–3   = 0x6
     ///   severity   = warning (4)          bits 4–6   = 4  << 4  = 0x040
     ///   actorClass = mcpAgent (2)         bits 7–9   = 2  << 7  = 0x100

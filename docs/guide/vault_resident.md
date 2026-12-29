@@ -10,7 +10,7 @@ MOOT can continuously sync your Public memories with an [Obsidian](https://obsid
 
 | Memory tier | Syncs to vault? |
 |---|---|
-| Public | Yes — visible in vault as `.md` files |
+| Public | Yes: visible in vault as `.md` files |
 | Normal / Elevated | No |
 | Restricted | No |
 | Secret | No |
@@ -43,7 +43,7 @@ The daemon also reads `MOOTX01_VAULT_ESTATE_POLL_S` (default 60) to control how 
 
 **Vault → estate (import):** A watcher polls the vault every 10 seconds (configurable). When `.md` files change, they are imported into your estate as unconfirmed memories. Multiple rapid saves collapse into one import.
 
-**Estate → vault (export):** Every 60 seconds (configurable), the daemon exports all Public memories to the vault as `.md` files. Only Public memories are exported — the privacy fence is enforced by the daemon and cannot be overridden from the vault side.
+**Estate → vault (export):** Every 60 seconds (configurable), the daemon exports all Public memories to the vault as `.md` files. Only Public memories are exported: the privacy fence is enforced by the daemon and cannot be overridden from the vault side.
 
 **Conflict policy:** The estate is always authoritative. If the same memory is edited in both the estate and the vault between two sync cycles, the estate version wins. The vault file is overwritten with the estate content. The conflict is logged but never auto-resolved silently.
 

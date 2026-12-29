@@ -94,71 +94,6 @@
       "targetOutcome" : 1
     }
   ],
-  "associationRuleMining" : [
-    {
-      "activeRowCount" : 4,
-      "minConfidence" : 0,
-      "minSupport" : 0,
-      "rows" : [
-        [
-          {
-            "field" : 0,
-            "value" : 1
-          },
-          {
-            "field" : 5,
-            "value" : 3
-          }
-        ],
-        [
-          {
-            "field" : 0,
-            "value" : 1
-          },
-          {
-            "field" : 5,
-            "value" : 3
-          }
-        ],
-        [
-          {
-            "field" : 0,
-            "value" : 1
-          }
-        ],
-        [
-          {
-            "field" : 5,
-            "value" : 3
-          }
-        ]
-      ],
-      "rules" : [
-        {
-          "antecedentField" : 0,
-          "antecedentValue" : 1,
-          "confidence" : "0x3fe5555555555555",
-          "consequentField" : 5,
-          "consequentValue" : 3,
-          "conviction" : "0x3fe7ffffffffffff",
-          "leverage" : "0xbfb0000000000000",
-          "lift" : "0x3fec71c71c71c71c",
-          "support" : "0x3fe0000000000000"
-        },
-        {
-          "antecedentField" : 5,
-          "antecedentValue" : 3,
-          "confidence" : "0x3fe5555555555555",
-          "consequentField" : 0,
-          "consequentValue" : 1,
-          "conviction" : "0x3fe7ffffffffffff",
-          "leverage" : "0xbfb0000000000000",
-          "lift" : "0x3fec71c71c71c71c",
-          "support" : "0x3fe0000000000000"
-        }
-      ]
-    }
-  ],
   "benchmarkScoring" : [
     {
       "expectedIDs" : [
@@ -550,123 +485,6 @@
         "0x3dcccccd",
         "0x3dcccccd",
         "0x3f4ccccd"
-      ]
-    }
-  ],
-  "formalConceptAnalysis" : [
-    {
-      "concepts" : [
-        {
-          "extent" : [
-            0,
-            1,
-            2
-          ],
-          "intent" : [
-            {
-              "key" : "color",
-              "namespace" : "adj",
-              "value" : "red"
-            },
-            {
-              "key" : "size",
-              "namespace" : "adj",
-              "value" : "large"
-            }
-          ],
-          "support" : 3
-        },
-        {
-          "extent" : [
-            3,
-            4
-          ],
-          "intent" : [
-            {
-              "key" : "color",
-              "namespace" : "adj",
-              "value" : "blue"
-            },
-            {
-              "key" : "size",
-              "namespace" : "adj",
-              "value" : "small"
-            }
-          ],
-          "support" : 2
-        }
-      ],
-      "maxConcepts" : 8,
-      "maxIntentSize" : 8,
-      "minSupport" : 2,
-      "rows" : [
-        [
-          {
-            "key" : "color",
-            "namespace" : "adj",
-            "value" : "red"
-          },
-          {
-            "key" : "size",
-            "namespace" : "adj",
-            "value" : "large"
-          }
-        ],
-        [
-          {
-            "key" : "color",
-            "namespace" : "adj",
-            "value" : "red"
-          },
-          {
-            "key" : "size",
-            "namespace" : "adj",
-            "value" : "large"
-          }
-        ],
-        [
-          {
-            "key" : "color",
-            "namespace" : "adj",
-            "value" : "red"
-          },
-          {
-            "key" : "size",
-            "namespace" : "adj",
-            "value" : "large"
-          }
-        ],
-        [
-          {
-            "key" : "color",
-            "namespace" : "adj",
-            "value" : "blue"
-          },
-          {
-            "key" : "size",
-            "namespace" : "adj",
-            "value" : "small"
-          }
-        ],
-        [
-          {
-            "key" : "color",
-            "namespace" : "adj",
-            "value" : "blue"
-          },
-          {
-            "key" : "size",
-            "namespace" : "adj",
-            "value" : "small"
-          }
-        ],
-        [
-          {
-            "key" : "shape",
-            "namespace" : "adj",
-            "value" : "round"
-          }
-        ]
       ]
     }
   ],
@@ -1739,6 +1557,71 @@
           {
             "node" : 1,
             "weight" : "0x3ff0000000000000"
+          }
+        ],
+        [
+          {
+            "node" : 4,
+            "weight" : "0x3ff0000000000000"
+          }
+        ],
+        [
+          {
+            "node" : 3,
+            "weight" : "0x3ff0000000000000"
+          }
+        ]
+      ],
+      "k" : 10,
+      "restartProb" : "0x3fc3333333333333",
+      "rngSeed" : 11259375,
+      "seed" : 0,
+      "walkLength" : 20000
+    },
+    {
+      "activations" : [
+        {
+          "activation" : "0x3fdd78d4fdf3b646",
+          "node" : 1
+        },
+        {
+          "activation" : "0x3fc90624dd2f1aa0",
+          "node" : 2
+        }
+      ],
+      "adjacency" : [
+        [
+          {
+            "node" : 3,
+            "weight" : "0x7ff8000000000000"
+          },
+          {
+            "node" : 1,
+            "weight" : "0x3ff0000000000000"
+          }
+        ],
+        [
+          {
+            "node" : 0,
+            "weight" : "0x3ff0000000000000"
+          },
+          {
+            "node" : 4,
+            "weight" : "0x7ff0000000000000"
+          },
+          {
+            "node" : 2,
+            "weight" : "0x3ff0000000000000"
+          }
+        ],
+        [
+          {
+            "node" : 1,
+            "weight" : "0x3ff0000000000000"
+          },
+          {
+            "node" : 3,
+            "weight" : "0xbff0000000000000"
           }
         ],
         [

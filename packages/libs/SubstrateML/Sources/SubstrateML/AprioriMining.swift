@@ -1,4 +1,6 @@
 // AprioriMining.swift
+// This file is over 150 lines because `mine` is one 134-line pass (count, join, prune, extract,
+// sort), and the private helpers it calls (`HashableItemset`, `aprioriJoin`) serve only it.
 //
 // Standard Apriori algorithm (Agrawal & Srikant 1994) over
 // `RowAttributeView` rows. Produces multi-antecedent rules:
@@ -13,9 +15,8 @@
 //
 // Why a separate rule type (`AprioriRule`) rather than reusing
 // `AssociationRule`: `AssociationRule.antecedent` is a single
-// `Item`, not an `[Item]`. `AssociationRuleMining.swift` is
-// off-limits (MX-2 constraint). The two engines share `Item` as
-// the atom and are otherwise independent.
+// `Item`, not an `[Item]`. The two engines share `Item` as the atom
+// and are otherwise independent.
 //
 // Algorithm outline:
 //   1. Convert each `RowAttributeView` to a `Set<Item>`.
@@ -45,115 +46,12 @@
 
 import SubstrateTypes
 
-// MARK: - Public types
-
-/// Minimum-metric gates for the Apriori engine.
-///
-/// `maxK` bounds the total itemset size (antecedent + consequent).
-/// At `maxK = 2` the engine emits only pairwise rules (equivalent to
-/// `mineAssociationRules`). Default is 3.
-public struct AprioriThresholds: Equatable, Sendable, Codable {
-    /// Minimum fraction of rows that must contain the full itemset.
-    public let minSupport: Double
-    /// Minimum conditional probability P(consequent | antecedent).
-    public let minConfidence: Double
-    /// Minimum lift. Must be ≥ 1.0 to suppress spurious anti-correlated
-    /// rules; raising it further limits output to strongly co-occurring
-    /// patterns.
-    public let minLift: Double
-    /// Maximum total itemset size (antecedent items + 1 consequent).
-    /// Capped below at 2; values < 2 are promoted to 2 so at least
-    /// pairwise rules can be emitted.
-    public let maxK: Int
-
-    public init(
-        minSupport: Double,
-        minConfidence: Double,
-        minLift: Double = 1.0,
-        maxK: Int = 3
-    ) {
-        self.minSupport = minSupport
-        self.minConfidence = minConfidence
-        self.minLift = minLift
-        self.maxK = max(2, maxK)
-    }
-
-    // Custom Decodable to prevent the Swift-synthesised init(from:) from
-    // bypassing the maxK >= 2 floor. The synthesised path sets stored
-    // properties directly from the encoded values without going through
-    // the public init, so a payload carrying maxK = 0 or 1 would
-    // produce an AprioriThresholds whose maxK is below the enforced minimum,
-    // silently corrupting a for-loop that iterates 2...thresholds.maxK.
-    // This custom init routes through the public init so the clamping
-    // (max(2, maxK)) is always applied regardless of the serialised value.
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        let decodedMinSupport    = try c.decode(Double.self, forKey: .minSupport)
-        let decodedMinConfidence = try c.decode(Double.self, forKey: .minConfidence)
-        let decodedMinLift       = try c.decode(Double.self, forKey: .minLift)
-        let decodedMaxK          = try c.decode(Int.self,    forKey: .maxK)
-        self.init(
-            minSupport:    decodedMinSupport,
-            minConfidence: decodedMinConfidence,
-            minLift:       decodedMinLift,
-            maxK:          decodedMaxK
-        )
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case minSupport, minConfidence, minLift, maxK
-    }
-}
-
-/// One mined rule `antecedent → consequent` with five standard
-/// metrics and a raw evidence count.
-///
-/// `antecedent` is sorted ascending on `Item.packed` for
-/// deterministic equality and serialisation across Swift and Rust.
-///
-/// `conviction` is `+inf` when `confidence == 1`.
-public struct AprioriRule: Equatable, Sendable, Codable {
-    public let antecedent: [Item]
-    public let consequent: Item
-    public let support: Double
-    public let confidence: Double
-    public let lift: Double
-    public let conviction: Double
-    public let leverage: Double
-    /// Raw row count: rows containing the full antecedent ∪ consequent.
-    /// Used as the third sort key and as an interpretability handle for
-    /// callers that want to inspect raw evidence.
-    public let evidenceCount: Int
-
-    public init(
-        antecedent: [Item],
-        consequent: Item,
-        support: Double,
-        confidence: Double,
-        lift: Double,
-        conviction: Double,
-        leverage: Double,
-        evidenceCount: Int
-    ) {
-        self.antecedent = antecedent
-        self.consequent = consequent
-        self.support = support
-        self.confidence = confidence
-        self.lift = lift
-        self.conviction = conviction
-        self.leverage = leverage
-        self.evidenceCount = evidenceCount
-    }
-}
-
 // MARK: - Engine
 
 /// Apriori multi-antecedent association-rule engine.
 ///
 /// Pure function: `RowAttributeView` rows + thresholds in,
 /// `[AprioriRule]` out. No estate, no clocks, no randomness.
-/// The Swift and Rust versions (`rust/src/apriori_mining.rs`) run
-/// identical math against the same conformance vectors.
 public enum AprioriMining {
 
     /// Mine association rules from a row-replay dataset.
@@ -280,9 +178,8 @@ public enum AprioriMining {
 
         // Sort: lift ↓, confidence ↓, evidenceCount ↓,
         // then lexicographic (antecedent packed keys ↑, consequent packed ↑).
-        // The four-key total order guarantees identical output across runs
-        // and across Swift/Rust dictionary implementations (which may iterate
-        // in different hash orders, producing different input orderings to sort).
+        // The total order keeps output independent of dictionary iteration
+        // order, which is unspecified.
         rules.sort {
             if $0.lift != $1.lift { return $0.lift > $1.lift }
             if $0.confidence != $1.confidence { return $0.confidence > $1.confidence }
@@ -299,19 +196,6 @@ public enum AprioriMining {
 
         return rules
     }
-}
-
-// MARK: - Public free function
-
-/// Mines multi-antecedent association rules from row-replay data.
-///
-/// Thin wrapper over `AprioriMining.mine` for call sites that prefer
-/// a free-function API consistent with `mineAssociationRules`.
-public func mineAprioriRules(
-    rows: [RowAttributeView],
-    thresholds: AprioriThresholds
-) -> [AprioriRule] {
-    AprioriMining.mine(rows: rows, thresholds: thresholds)
 }
 
 // MARK: - Internal helpers

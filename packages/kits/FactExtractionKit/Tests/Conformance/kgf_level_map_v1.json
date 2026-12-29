@@ -1,0 +1,539 @@
+{
+ "about": "Finder level map conformance (a quality level per fact kind), over kgf_router_config_v2.json. map_text parses; every malformed text is refused as 'invalid finder level map'; every against_router text parses and is refused when checked against the router config; resolutions pin the fallback for the listed kinds (applied null = bins cut) and the whole fallback text; edges pin [bin, sort] or null for one candidate in bins mode, every unnamed variant scoring 0.",
+ "against_router": [
+  {
+   "text": "{\"schema_version\":1,\"kinds\":{\"not_a_kind\":{\"90\":{\"strong\":\"factoid_arctic_soft\",\"tA\":150,\"bA\":100,\"tB\":{\"factoid_gliclass_soft\":120}}}}}",
+   "why": "a kind outside the router"
+  },
+  {
+   "text": "{\"schema_version\":1,\"kinds\":{\"age\":{\"90\":{\"strong\":\"fact_arctic_soft\",\"tA\":150,\"bA\":100,\"tB\":{\"factoid_gliclass_soft\":120}}}}}",
+   "why": "a strong variant of another group"
+  },
+  {
+   "text": "{\"schema_version\":1,\"kinds\":{\"age\":{\"90\":{\"strong\":\"jev\",\"tA\":150,\"bA\":100,\"tB\":{\"factoid_gliclass_soft\":120}}}}}",
+   "why": "the Jev judge named as a finder"
+  },
+  {
+   "text": "{\"schema_version\":1,\"kinds\":{\"age\":{\"90\":{\"strong\":\"factoid_arctic_soft\",\"tA\":150,\"bA\":100,\"tB\":{\"jev\":120}}}}}",
+   "why": "the Jev judge named as a weak finder"
+  }
+ ],
+ "edges": [
+  {
+   "bytes": {
+    "factoid_arctic_soft": 150
+   },
+   "expected": [
+    2,
+    150
+   ],
+   "group": "factoid",
+   "kind": "age",
+   "name": "A at tA, no weak: bin 2",
+   "rule": {
+    "bA": 100,
+    "strong": "factoid_arctic_soft",
+    "tA": 150,
+    "tB": {
+     "factoid_gliclass_soft": 120
+    }
+   }
+  },
+  {
+   "bytes": {
+    "factoid_arctic_soft": 149
+   },
+   "expected": null,
+   "group": "factoid",
+   "kind": "age",
+   "name": "A one below tA, no weak: refused",
+   "rule": {
+    "bA": 100,
+    "strong": "factoid_arctic_soft",
+    "tA": 150,
+    "tB": {
+     "factoid_gliclass_soft": 120
+    }
+   }
+  },
+  {
+   "bytes": {
+    "factoid_arctic_soft": 150,
+    "factoid_gliclass_soft": 120
+   },
+   "expected": [
+    1,
+    150
+   ],
+   "group": "factoid",
+   "kind": "age",
+   "name": "A at tA, weak at tB: bin 1",
+   "rule": {
+    "bA": 100,
+    "strong": "factoid_arctic_soft",
+    "tA": 150,
+    "tB": {
+     "factoid_gliclass_soft": 120
+    }
+   }
+  },
+  {
+   "bytes": {
+    "factoid_arctic_soft": 149,
+    "factoid_gliclass_soft": 120
+   },
+   "expected": [
+    3,
+    0
+   ],
+   "group": "factoid",
+   "kind": "age",
+   "name": "A in the band, weak at tB: bin 3, margin 0",
+   "rule": {
+    "bA": 100,
+    "strong": "factoid_arctic_soft",
+    "tA": 150,
+    "tB": {
+     "factoid_gliclass_soft": 120
+    }
+   }
+  },
+  {
+   "bytes": {
+    "factoid_arctic_soft": 149,
+    "factoid_gliclass_soft": 125
+   },
+   "expected": [
+    3,
+    5
+   ],
+   "group": "factoid",
+   "kind": "age",
+   "name": "A in the band, weak above tB: bin 3, margin 5",
+   "rule": {
+    "bA": 100,
+    "strong": "factoid_arctic_soft",
+    "tA": 150,
+    "tB": {
+     "factoid_gliclass_soft": 120
+    }
+   }
+  },
+  {
+   "bytes": {
+    "factoid_arctic_soft": 100,
+    "factoid_gliclass_soft": 120
+   },
+   "expected": [
+    3,
+    0
+   ],
+   "group": "factoid",
+   "kind": "age",
+   "name": "A at bA, weak at tB: bin 3",
+   "rule": {
+    "bA": 100,
+    "strong": "factoid_arctic_soft",
+    "tA": 150,
+    "tB": {
+     "factoid_gliclass_soft": 120
+    }
+   }
+  },
+  {
+   "bytes": {
+    "factoid_arctic_soft": 99,
+    "factoid_gliclass_soft": 255
+   },
+   "expected": null,
+   "group": "factoid",
+   "kind": "age",
+   "name": "A one below bA, weak at 255: refused",
+   "rule": {
+    "bA": 100,
+    "strong": "factoid_arctic_soft",
+    "tA": 150,
+    "tB": {
+     "factoid_gliclass_soft": 120
+    }
+   }
+  },
+  {
+   "bytes": {
+    "factoid_arctic_soft": 149,
+    "factoid_gliclass_soft": 119
+   },
+   "expected": null,
+   "group": "factoid",
+   "kind": "age",
+   "name": "A in the band, weak one below tB: refused",
+   "rule": {
+    "bA": 100,
+    "strong": "factoid_arctic_soft",
+    "tA": 150,
+    "tB": {
+     "factoid_gliclass_soft": 120
+    }
+   }
+  },
+  {
+   "bytes": {
+    "factoid_arctic_plain": 255,
+    "factoid_arctic_soft": 149,
+    "factoid_gliclass_plain": 255
+   },
+   "expected": null,
+   "group": "factoid",
+   "kind": "age",
+   "name": "A in the band, a variant the rule does not name passes: refused",
+   "rule": {
+    "bA": 100,
+    "strong": "factoid_arctic_soft",
+    "tA": 150,
+    "tB": {
+     "factoid_gliclass_soft": 120
+    }
+   }
+  },
+  {
+   "bytes": {
+    "factoid_gliclass_soft": 255
+   },
+   "expected": null,
+   "group": "factoid",
+   "kind": "age",
+   "name": "the config's trusted variant (weak here) at 255, A below bA: refused",
+   "rule": {
+    "bA": 100,
+    "strong": "factoid_arctic_soft",
+    "tA": 150,
+    "tB": {
+     "factoid_gliclass_soft": 120
+    }
+   }
+  },
+  {
+   "bytes": {
+    "factoid_arctic_plain": 108,
+    "factoid_arctic_soft": 95,
+    "factoid_gliclass_soft": 112
+   },
+   "expected": [
+    3,
+    8
+   ],
+   "group": "factoid",
+   "kind": "age",
+   "name": "two weak variants: the best margin",
+   "rule": {
+    "bA": 90,
+    "strong": "factoid_arctic_soft",
+    "tA": 130,
+    "tB": {
+     "factoid_arctic_plain": 100,
+     "factoid_gliclass_soft": 110
+    }
+   }
+  },
+  {
+   "bytes": {
+    "factoid_arctic_plain": 100,
+    "factoid_arctic_soft": 130
+   },
+   "expected": [
+    1,
+    130
+   ],
+   "group": "factoid",
+   "kind": "age",
+   "name": "two weak variants, A at tA: bin 1 by A",
+   "rule": {
+    "bA": 90,
+    "strong": "factoid_arctic_soft",
+    "tA": 130,
+    "tB": {
+     "factoid_arctic_plain": 100,
+     "factoid_gliclass_soft": 110
+    }
+   }
+  },
+  {
+   "bytes": {
+    "factoid_arctic_plain": 160
+   },
+   "expected": [
+    2,
+    160
+   ],
+   "group": "factoid",
+   "kind": "residence",
+   "name": "A alone at tA: bin 2",
+   "rule": {
+    "bA": 160,
+    "strong": "factoid_arctic_plain",
+    "tA": 160,
+    "tB": {}
+   }
+  },
+  {
+   "bytes": {
+    "factoid_arctic_plain": 200,
+    "factoid_arctic_soft": 255,
+    "factoid_gliclass_plain": 255,
+    "factoid_gliclass_soft": 255
+   },
+   "expected": [
+    2,
+    200
+   ],
+   "group": "factoid",
+   "kind": "residence",
+   "name": "A alone above tA, every other variant at 255: bin 2 by A",
+   "rule": {
+    "bA": 160,
+    "strong": "factoid_arctic_plain",
+    "tA": 160,
+    "tB": {}
+   }
+  },
+  {
+   "bytes": {
+    "factoid_arctic_plain": 159,
+    "factoid_arctic_soft": 255,
+    "factoid_gliclass_plain": 255,
+    "factoid_gliclass_soft": 255
+   },
+   "expected": null,
+   "group": "factoid",
+   "kind": "residence",
+   "name": "A alone one below tA, every other variant at 255: refused",
+   "rule": {
+    "bA": 160,
+    "strong": "factoid_arctic_plain",
+    "tA": 160,
+    "tB": {}
+   }
+  }
+ ],
+ "malformed": [
+  {
+   "text": "{\"schema_version\":2,\"kinds\":{}}",
+   "why": "schema version 2"
+  },
+  {
+   "text": "{\"schema_version\":1}",
+   "why": "no kinds"
+  },
+  {
+   "text": "{\"schema_version\":1,\"kinds\":{},\"levels\":{}}",
+   "why": "an unknown top-level key"
+  },
+  {
+   "text": "{\"schema_version\":1,\"kinds\":{\"age\":{\"70\":{\"strong\":\"factoid_arctic_soft\",\"tA\":150,\"bA\":100,\"tB\":{\"factoid_gliclass_soft\":120}}}}}",
+   "why": "a level not offered"
+  },
+  {
+   "text": "{\"schema_version\":1,\"kinds\":{\"age\":{\"090\":{\"strong\":\"factoid_arctic_soft\",\"tA\":150,\"bA\":100,\"tB\":{\"factoid_gliclass_soft\":120}}}}}",
+   "why": "a level written with a leading zero"
+  },
+  {
+   "text": "{\"schema_version\":1,\"kinds\":{\"age\":{\"90\":{\"strong\":\"factoid_arctic_soft\",\"tA\":150,\"bA\":151,\"tB\":{\"factoid_gliclass_soft\":120}}}}}",
+   "why": "bA above tA"
+  },
+  {
+   "text": "{\"schema_version\":1,\"kinds\":{\"age\":{\"90\":{\"strong\":\"factoid_arctic_soft\",\"tA\":256,\"bA\":100,\"tB\":{\"factoid_gliclass_soft\":120}}}}}",
+   "why": "tA past 255"
+  },
+  {
+   "text": "{\"schema_version\":1,\"kinds\":{\"age\":{\"90\":{\"strong\":\"factoid_arctic_soft\",\"tA\":150,\"bA\":100,\"tB\":{\"factoid_gliclass_soft\":-1}}}}}",
+   "why": "a negative tB"
+  },
+  {
+   "text": "{\"schema_version\":1,\"kinds\":{\"age\":{\"90\":{\"strong\":\"factoid_arctic_soft\",\"tA\":150.5,\"bA\":100,\"tB\":{\"factoid_gliclass_soft\":120}}}}}",
+   "why": "a fractional tA"
+  },
+  {
+   "text": "{\"schema_version\":1,\"kinds\":{\"age\":{\"90\":{\"strong\":\"factoid_arctic_soft\",\"tA\":true,\"bA\":100,\"tB\":{\"factoid_gliclass_soft\":120}}}}}",
+   "why": "a boolean tA"
+  },
+  {
+   "text": "{\"schema_version\":1,\"kinds\":{\"age\":{\"90\":{\"strong\":\"factoid_arctic_soft\",\"tA\":\"150\",\"bA\":100,\"tB\":{\"factoid_gliclass_soft\":120}}}}}",
+   "why": "a string level value"
+  },
+  {
+   "text": "{\"schema_version\":1,\"kinds\":{\"age\":{\"90\":{\"strong\":\"factoid_arctic_soft\",\"tA\":150,\"bA\":100,\"tB\":{}}}}}",
+   "why": "no weak variant with bA below tA"
+  },
+  {
+   "text": "{\"schema_version\":1,\"kinds\":{\"age\":{\"90\":{\"strong\":\"factoid_arctic_soft\",\"tA\":150,\"bA\":100,\"tB\":{\"factoid_arctic_soft\":120}}}}}",
+   "why": "the strong variant named weak"
+  },
+  {
+   "text": "{\"schema_version\":1,\"kinds\":{\"age\":{\"90\":{\"strong\":\"factoid_arctic_soft\",\"tA\":150,\"bA\":100,\"tC\":1,\"tB\":{\"factoid_gliclass_soft\":120}}}}}",
+   "why": "an unknown rule key"
+  },
+  {
+   "text": "{\"schema_version\":1,\"kinds\":{\"age\":{\"90\":{\"strong\":\"factoid_arctic_soft\",\"tA\":150,\"tB\":{\"factoid_gliclass_soft\":120}}}}}",
+   "why": "a missing rule key"
+  },
+  {
+   "text": "{\"schema_version\":1,\"kinds\":{\"Age\":{\"90\":{\"strong\":\"factoid_arctic_soft\",\"tA\":150,\"bA\":100,\"tB\":{\"factoid_gliclass_soft\":120}}}}}",
+   "why": "a kind that is not an id"
+  },
+  {
+   "text": "{\"schema_version\":1,\"kinds\":{\"age\":{\"90\":{\"strong\":\"factoid_arctic_soft\",\"tA\":150,\"tA\":151,\"bA\":100,\"tB\":{\"factoid_gliclass_soft\":120}}}}}",
+   "why": "a repeated key"
+  },
+  {
+   "text": "{\"schema_version\":1,\"kinds\":{\"age\":{\"90\":{\"strong\":\"factoid_arctic_soft\",\"tA\":150,\"bA\":100,\"tB\":{\"factoid_gliclass_soft\":120}},}}}",
+   "why": "a trailing comma"
+  }
+ ],
+ "map": {
+  "age": {
+   "80": {
+    "bA": 90,
+    "strong": "factoid_arctic_soft",
+    "tA": 130,
+    "tB": {
+     "factoid_arctic_plain": 100,
+     "factoid_gliclass_soft": 110
+    }
+   },
+   "90": {
+    "bA": 100,
+    "strong": "factoid_arctic_soft",
+    "tA": 150,
+    "tB": {
+     "factoid_gliclass_soft": 120
+    }
+   }
+  },
+  "event": {
+   "95": {
+    "bA": 180,
+    "strong": "fact_arctic_plain",
+    "tA": 200,
+    "tB": {
+     "fact_gliclass_plain": 190
+    }
+   }
+  },
+  "identifier": {},
+  "residence": {
+   "90": {
+    "bA": 160,
+    "strong": "factoid_arctic_plain",
+    "tA": 160,
+    "tB": {}
+   }
+  }
+ },
+ "map_text": "{\n \"kinds\": {\n  \"age\": {\n   \"80\": {\n    \"bA\": 90,\n    \"strong\": \"factoid_arctic_soft\",\n    \"tA\": 130,\n    \"tB\": {\n     \"factoid_arctic_plain\": 100,\n     \"factoid_gliclass_soft\": 110\n    }\n   },\n   \"90\": {\n    \"bA\": 100,\n    \"strong\": \"factoid_arctic_soft\",\n    \"tA\": 150,\n    \"tB\": {\n     \"factoid_gliclass_soft\": 120\n    }\n   }\n  },\n  \"event\": {\n   \"95\": {\n    \"bA\": 180,\n    \"strong\": \"fact_arctic_plain\",\n    \"tA\": 200,\n    \"tB\": {\n     \"fact_gliclass_plain\": 190\n    }\n   }\n  },\n  \"identifier\": {},\n  \"residence\": {\n   \"90\": {\n    \"bA\": 160,\n    \"strong\": \"factoid_arctic_plain\",\n    \"tA\": 160,\n    \"tB\": {}\n   }\n  }\n },\n \"provenance\": {\n  \"source\": \"conformance vector\"\n },\n \"schema_version\": 1\n}\n",
+ "resolutions": [
+  {
+   "applied": {
+    "age": 90,
+    "event": null,
+    "identifier": null,
+    "name_link": null,
+    "residence": 90
+   },
+   "fallback_text": "assignment 90 -> bins cut, assistant_info 90 -> bins cut, attribute 90 -> bins cut, birthday 90 -> bins cut, characteristic 90 -> bins cut, commitment 90 -> bins cut, configuration 90 -> bins cut, confirmation 90 -> bins cut, contact 90 -> bins cut, correction 90 -> bins cut, decision 90 -> bins cut, education 90 -> bins cut, event 90 -> bins cut, health 90 -> bins cut, identifier 90 -> bins cut, issue 90 -> bins cut, item_state 90 -> bins cut, marital_status 90 -> bins cut, metric 90 -> bins cut, name_link 90 -> bins cut, occupation 90 -> bins cut, origin 90 -> bins cut, physical 90 -> bins cut, possession 90 -> bins cut, preference 90 -> bins cut, procedure 90 -> bins cut, project_status 90 -> bins cut, purchase 90 -> bins cut, rationale 90 -> bins cut, relationship 90 -> bins cut, routine 90 -> bins cut, rule_policy 90 -> bins cut, schedule 90 -> bins cut, terms 90 -> bins cut, tool_behavior 90 -> bins cut, work_event 90 -> bins cut, work_location 90 -> bins cut",
+   "levels": {}
+  },
+  {
+   "applied": {
+    "age": 90,
+    "event": null,
+    "identifier": null,
+    "name_link": null,
+    "residence": 90
+   },
+   "fallback_text": "age 95 -> 90, assignment 90 -> bins cut, assistant_info 90 -> bins cut, attribute 90 -> bins cut, birthday 90 -> bins cut, characteristic 90 -> bins cut, commitment 90 -> bins cut, configuration 90 -> bins cut, confirmation 90 -> bins cut, contact 90 -> bins cut, correction 90 -> bins cut, decision 90 -> bins cut, education 90 -> bins cut, event 90 -> bins cut, health 90 -> bins cut, identifier 90 -> bins cut, issue 90 -> bins cut, item_state 90 -> bins cut, marital_status 90 -> bins cut, metric 90 -> bins cut, name_link 90 -> bins cut, occupation 90 -> bins cut, origin 90 -> bins cut, physical 90 -> bins cut, possession 90 -> bins cut, preference 90 -> bins cut, procedure 90 -> bins cut, project_status 90 -> bins cut, purchase 90 -> bins cut, rationale 90 -> bins cut, relationship 90 -> bins cut, routine 90 -> bins cut, rule_policy 90 -> bins cut, schedule 90 -> bins cut, terms 90 -> bins cut, tool_behavior 90 -> bins cut, work_event 90 -> bins cut, work_location 90 -> bins cut",
+   "levels": {
+    "age": 95
+   }
+  },
+  {
+   "applied": {
+    "age": 80,
+    "event": null,
+    "identifier": null,
+    "name_link": null,
+    "residence": 90
+   },
+   "fallback_text": "age 85 -> 80, assignment 90 -> bins cut, assistant_info 90 -> bins cut, attribute 90 -> bins cut, birthday 90 -> bins cut, characteristic 90 -> bins cut, commitment 90 -> bins cut, configuration 90 -> bins cut, confirmation 90 -> bins cut, contact 90 -> bins cut, correction 90 -> bins cut, decision 90 -> bins cut, education 90 -> bins cut, event 90 -> bins cut, health 90 -> bins cut, identifier 90 -> bins cut, issue 90 -> bins cut, item_state 90 -> bins cut, marital_status 90 -> bins cut, metric 90 -> bins cut, name_link 90 -> bins cut, occupation 90 -> bins cut, origin 90 -> bins cut, physical 90 -> bins cut, possession 90 -> bins cut, preference 90 -> bins cut, procedure 90 -> bins cut, project_status 90 -> bins cut, purchase 90 -> bins cut, rationale 90 -> bins cut, relationship 90 -> bins cut, routine 90 -> bins cut, rule_policy 90 -> bins cut, schedule 90 -> bins cut, terms 90 -> bins cut, tool_behavior 90 -> bins cut, work_event 90 -> bins cut, work_location 90 -> bins cut",
+   "levels": {
+    "age": 85
+   }
+  },
+  {
+   "applied": {
+    "age": 80,
+    "event": null,
+    "identifier": null,
+    "name_link": null,
+    "residence": 90
+   },
+   "fallback_text": "assignment 90 -> bins cut, assistant_info 90 -> bins cut, attribute 90 -> bins cut, birthday 90 -> bins cut, characteristic 90 -> bins cut, commitment 90 -> bins cut, configuration 90 -> bins cut, confirmation 90 -> bins cut, contact 90 -> bins cut, correction 90 -> bins cut, decision 90 -> bins cut, education 90 -> bins cut, event 90 -> bins cut, health 90 -> bins cut, identifier 90 -> bins cut, issue 90 -> bins cut, item_state 90 -> bins cut, marital_status 90 -> bins cut, metric 90 -> bins cut, name_link 90 -> bins cut, occupation 90 -> bins cut, origin 90 -> bins cut, physical 90 -> bins cut, possession 90 -> bins cut, preference 90 -> bins cut, procedure 90 -> bins cut, project_status 90 -> bins cut, purchase 90 -> bins cut, rationale 90 -> bins cut, relationship 90 -> bins cut, routine 90 -> bins cut, rule_policy 90 -> bins cut, schedule 90 -> bins cut, terms 90 -> bins cut, tool_behavior 90 -> bins cut, work_event 90 -> bins cut, work_location 90 -> bins cut",
+   "levels": {
+    "age": 80
+   }
+  },
+  {
+   "applied": {
+    "age": null,
+    "event": null,
+    "identifier": null,
+    "name_link": null,
+    "residence": 90
+   },
+   "fallback_text": "age 75 -> bins cut, assignment 90 -> bins cut, assistant_info 90 -> bins cut, attribute 90 -> bins cut, birthday 90 -> bins cut, characteristic 90 -> bins cut, commitment 90 -> bins cut, configuration 90 -> bins cut, confirmation 90 -> bins cut, contact 90 -> bins cut, correction 90 -> bins cut, decision 90 -> bins cut, education 90 -> bins cut, event 90 -> bins cut, health 90 -> bins cut, identifier 90 -> bins cut, issue 90 -> bins cut, item_state 90 -> bins cut, marital_status 90 -> bins cut, metric 90 -> bins cut, name_link 90 -> bins cut, occupation 90 -> bins cut, origin 90 -> bins cut, physical 90 -> bins cut, possession 90 -> bins cut, preference 90 -> bins cut, procedure 90 -> bins cut, project_status 90 -> bins cut, purchase 90 -> bins cut, rationale 90 -> bins cut, relationship 90 -> bins cut, routine 90 -> bins cut, rule_policy 90 -> bins cut, schedule 90 -> bins cut, terms 90 -> bins cut, tool_behavior 90 -> bins cut, work_event 90 -> bins cut, work_location 90 -> bins cut",
+   "levels": {
+    "age": 75
+   }
+  },
+  {
+   "applied": {
+    "age": 90,
+    "event": 95,
+    "identifier": null,
+    "name_link": null,
+    "residence": 90
+   },
+   "fallback_text": "assignment 90 -> bins cut, assistant_info 90 -> bins cut, attribute 90 -> bins cut, birthday 90 -> bins cut, characteristic 90 -> bins cut, commitment 90 -> bins cut, configuration 90 -> bins cut, confirmation 90 -> bins cut, contact 90 -> bins cut, correction 90 -> bins cut, decision 90 -> bins cut, education 90 -> bins cut, health 90 -> bins cut, identifier 90 -> bins cut, issue 90 -> bins cut, item_state 90 -> bins cut, marital_status 90 -> bins cut, metric 90 -> bins cut, name_link 90 -> bins cut, occupation 90 -> bins cut, origin 90 -> bins cut, physical 90 -> bins cut, possession 90 -> bins cut, preference 90 -> bins cut, procedure 90 -> bins cut, project_status 90 -> bins cut, purchase 90 -> bins cut, rationale 90 -> bins cut, relationship 90 -> bins cut, routine 90 -> bins cut, rule_policy 90 -> bins cut, schedule 90 -> bins cut, terms 90 -> bins cut, tool_behavior 90 -> bins cut, work_event 90 -> bins cut, work_location 90 -> bins cut",
+   "levels": {
+    "event": 95
+   }
+  },
+  {
+   "applied": {
+    "age": 90,
+    "event": null,
+    "identifier": null,
+    "name_link": null,
+    "residence": 90
+   },
+   "fallback_text": "assignment 90 -> bins cut, assistant_info 90 -> bins cut, attribute 90 -> bins cut, birthday 90 -> bins cut, characteristic 90 -> bins cut, commitment 90 -> bins cut, configuration 90 -> bins cut, confirmation 90 -> bins cut, contact 90 -> bins cut, correction 90 -> bins cut, decision 90 -> bins cut, education 90 -> bins cut, event 90 -> bins cut, health 90 -> bins cut, identifier 90 -> bins cut, issue 90 -> bins cut, item_state 90 -> bins cut, marital_status 90 -> bins cut, metric 90 -> bins cut, name_link 90 -> bins cut, occupation 90 -> bins cut, origin 90 -> bins cut, physical 90 -> bins cut, possession 90 -> bins cut, preference 90 -> bins cut, procedure 90 -> bins cut, project_status 90 -> bins cut, purchase 90 -> bins cut, rationale 90 -> bins cut, relationship 90 -> bins cut, routine 90 -> bins cut, rule_policy 90 -> bins cut, schedule 90 -> bins cut, terms 90 -> bins cut, tool_behavior 90 -> bins cut, work_event 90 -> bins cut, work_location 90 -> bins cut",
+   "levels": {
+    "event": 90
+   }
+  },
+  {
+   "applied": {
+    "age": 90,
+    "event": null,
+    "identifier": null,
+    "name_link": null,
+    "residence": 90
+   },
+   "fallback_text": "assignment 90 -> bins cut, assistant_info 90 -> bins cut, attribute 90 -> bins cut, birthday 90 -> bins cut, characteristic 90 -> bins cut, commitment 90 -> bins cut, configuration 90 -> bins cut, confirmation 90 -> bins cut, contact 90 -> bins cut, correction 90 -> bins cut, decision 90 -> bins cut, education 90 -> bins cut, event 90 -> bins cut, health 90 -> bins cut, identifier 90 -> bins cut, issue 90 -> bins cut, item_state 90 -> bins cut, marital_status 90 -> bins cut, metric 90 -> bins cut, name_link 90 -> bins cut, occupation 90 -> bins cut, origin 90 -> bins cut, physical 90 -> bins cut, possession 90 -> bins cut, preference 90 -> bins cut, procedure 90 -> bins cut, project_status 90 -> bins cut, purchase 90 -> bins cut, rationale 90 -> bins cut, relationship 90 -> bins cut, routine 90 -> bins cut, rule_policy 90 -> bins cut, schedule 90 -> bins cut, terms 90 -> bins cut, tool_behavior 90 -> bins cut, work_event 90 -> bins cut, work_location 90 -> bins cut",
+   "levels": {
+    "age": 70
+   }
+  }
+ ],
+ "router_config": "kgf_router_config_v2.json",
+ "version": 1
+}

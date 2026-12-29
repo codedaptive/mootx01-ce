@@ -7,6 +7,7 @@ import SubstrateTypes
 
 /// Tests for NodeStore: create-on-demand resolution, invariants,
 /// tombstone lifecycle, and the no-resurrection guard.
+@Suite(.scratchDirectory)
 struct NodeStoreTests {
 
     // MARK: - Helpers

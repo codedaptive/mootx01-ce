@@ -1,4 +1,5 @@
 import Foundation
+import GeniusLocusKit
 import LocusKit
 import Testing
 @testable import NeuronKit
@@ -224,8 +225,8 @@ struct TopologyInputsTokenTests {
         let replacement = KGFact(
             id: "fact", subject: "beta", predicate: "relates", object: "value",
             sourceDrawerID: "drawer-b", filedAt: filedAt)
-        let firstToken = TopologyInputsToken(drawers: [], tunnels: [], facts: [first])
-        let replacementToken = TopologyInputsToken(drawers: [], tunnels: [], facts: [replacement])
+        let firstToken = TopologyInputsToken(drawers: [], tunnels: [], facts: [first], tree: EstateNodeTree(rootId: "", nodes: []))
+        let replacementToken = TopologyInputsToken(drawers: [], tunnels: [], facts: [replacement], tree: EstateNodeTree(rootId: "", nodes: []))
 
         #expect(firstToken.factCount == replacementToken.factCount)
         #expect(firstToken.fingerprint != replacementToken.fingerprint)
@@ -233,7 +234,7 @@ struct TopologyInputsTokenTests {
 
     @Test("fingerprint carries the coordinate-frame recalculation floor")
     func fingerprintCarriesCoordinateFloor() {
-        let token = TopologyInputsToken(drawers: [], tunnels: [], facts: [])
+        let token = TopologyInputsToken(drawers: [], tunnels: [], facts: [], tree: EstateNodeTree(rootId: "", nodes: []))
         #expect(token.fingerprint.hasPrefix("cf\(TopologyProjector.coordinateFrameVersion):"))
         #expect(!token.fingerprint.hasPrefix("cf1:"))
     }

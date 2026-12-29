@@ -1,4 +1,4 @@
-# MootNotepad — A Friendly Guide
+# MootNotepad: A Friendly Guide
 
 ## What is it?
 

@@ -14,6 +14,8 @@ import PersistenceKitInMemory
 /// control list.
 @Suite("Estate isolation")
 struct EstateIsolationTests {
+    private static let captureNow = Date(timeIntervalSince1970: 1_709_618_828)
+    private static let recallNow = Date(timeIntervalSince1970: 1_709_618_888)
 
     private func makeStorage() -> InMemoryStorage {
         InMemoryStorage(configuration: EstateConfiguration(
@@ -29,11 +31,11 @@ struct EstateIsolationTests {
         let owner = OwnerCredentials(ownerIdentifier: "owner-iso")
         let sA = makeStorage()
         let sB = makeStorage()
-        _ = try await LocusKit.Estate.create(storage: sA, owner: owner)
-        _ = try await LocusKit.Estate.create(storage: sB, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: sA, owner: owner, now: fixedReferenceTime)
+        _ = try await LocusKit.Estate.create(storage: sB, owner: owner, now: fixedReferenceTime)
 
-        let hA = try await kit.open(storage: sA, owner: owner)
-        let hB = try await kit.open(storage: sB, owner: owner)
+        let hA = try await kit.open(storage: sA, owner: owner, now: fixedReferenceTime)
+        let hB = try await kit.open(storage: sB, owner: owner, now: fixedReferenceTime)
 
         // Capture a drawer in A through the LocusKit verb surface.
         let estateA = try await kit.estate(for: hA)
@@ -45,7 +47,7 @@ struct EstateIsolationTests {
             addedBy: "test",
             embeddingModelID: "model-v1"
         )
-        let drawer = try await estateA.capture(frame)
+        let drawer = try await estateA.capture(frame, now: Self.captureNow)
 
         // Recall in B with a permissive filter; expect zero matches.
         //
@@ -56,14 +58,14 @@ struct EstateIsolationTests {
         // them and mask the isolation we are trying to observe.
         let estateB = try await kit.estate(for: hB)
         let recall = RecallFrame(filterChain: [.unconfirmed])
-        let stream = await estateB.recall(recall)
+        let stream = await estateB.recall(recall, now: Self.recallNow)
         var idsInB: [String] = []
         for await page in stream { idsInB.append(contentsOf: page.rows.map(\.id)) }
         #expect(idsInB == [],
             "estate B must not see drawer \(drawer.id) captured in estate A")
 
         // And the symmetric direction — A still sees its own drawer.
-        let streamA = await estateA.recall(recall)
+        let streamA = await estateA.recall(recall, now: Self.recallNow)
         var idsInA: [String] = []
         for await page in streamA { idsInA.append(contentsOf: page.rows.map(\.id)) }
         #expect(idsInA.contains(drawer.id),

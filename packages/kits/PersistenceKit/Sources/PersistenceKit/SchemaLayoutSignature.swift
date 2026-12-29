@@ -26,18 +26,25 @@ extension SchemaDeclaration {
 
     /// Canonical layout signature text for this declaration.
     ///
-    /// Line-oriented, one trailing `\n` per line. Cross-port stable: the
-    /// Rust twin (`SchemaDeclaration::layout_signature_text`) produces
-    /// byte-identical output for an equivalent declaration.
+    /// Line-oriented, one trailing `\n` per line. Stable across ports: an
+    /// equivalent declaration renders byte-identically in each.
     public func layoutSignatureText() -> String {
         var out = ""
         for table in tables.sorted(by: { $0.name < $1.name }) {
             out += table.layoutSignatureText()
         }
         for index in indices.sorted(by: { $0.name < $1.name }) {
+            // A partial index's predicate and a declared collation are part of
+            // its structure; each token is written only when its field is set,
+            // so an index with neither renders as the bare
+            // `index= table= cols= unique=` line.
+            let collation = index.collation.map { " collation=\($0.rawValue)" } ?? ""
+            let partial = index.predicate.map { _ in
+                " where=" + ((try? index.predicateSQL()).flatMap { $0 } ?? "<invalid>")
+            } ?? ""
             out += "index=\(index.name) table=\(index.table) "
                 + "cols=\(index.columns.joined(separator: ",")) "
-                + "unique=\(index.unique ? 1 : 0)\n"
+                + "unique=\(index.unique ? 1 : 0)\(collation)\(partial)\n"
         }
         return out
     }
@@ -83,7 +90,7 @@ extension TableDeclaration {
 
 /// FNV-1a 64-bit fold used by the layout signature digest and the
 /// database inventory. Deterministic, dependency-free, cross-port
-/// identical (Rust twin: `layout_signature::fnv1a64`).
+/// identical.
 enum SchemaLayoutFNV {
     static let offsetBasis: UInt64 = 14_695_981_039_346_656_037
     static let prime: UInt64 = 1_099_511_628_211

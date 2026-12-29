@@ -32,9 +32,8 @@ struct SubstrateTypesSmokeTests {
 
     @Test("RowId is a 16-byte UUID typealias")
     func rowIdIsUUIDTypealias() {
-        // Lockstep contract (Swift leads): the Rust port has
-        // pub struct RowId(pub u128); Swift has typealias RowId = UUID;
-        // both are byte-identical at the wire level.
+        // Lockstep contract: the Rust port has pub struct RowId(pub u128);
+        // Swift has typealias RowId = UUID; both are 128 bits wide.
         let id: RowId = UUID()
         #expect(MemoryLayout.size(ofValue: id) == 16)
     }

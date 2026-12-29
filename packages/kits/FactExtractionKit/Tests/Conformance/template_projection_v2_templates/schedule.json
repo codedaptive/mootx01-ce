@@ -1,0 +1,64 @@
+{
+  "schema_version": 2,
+  "template": "schedule",
+  "parent": "Goals and Plans",
+  "shape": "fact",
+  "fields": [
+    "actor",
+    "action",
+    "object",
+    "when",
+    "where",
+    "outcome"
+  ],
+  "field_types": {
+    "actor": "string",
+    "action": "string",
+    "object": "string",
+    "when": "string",
+    "where": "string",
+    "outcome": "string"
+  },
+  "required_fields": [
+    "action"
+  ],
+  "variants": {},
+  "model_field_aliases": {
+    "actor": "Actor",
+    "action": "Action",
+    "object": "Object",
+    "when": "When",
+    "where": "Where",
+    "outcome": "Outcome"
+  },
+  "bit": 26,
+  "slot_map": {
+    "actor": [
+      "who"
+    ],
+    "action": [
+      "what"
+    ],
+    "when": [
+      "when_as_written"
+    ],
+    "where": [
+      "where"
+    ]
+  },
+  "fixed": {},
+  "extras": [],
+  "projection": {
+    "subject": [
+      "actor",
+      "object",
+      "action"
+    ],
+    "predicates": [
+      {
+        "predicate": "has_appointment",
+        "object": "action"
+      }
+    ]
+  }
+}

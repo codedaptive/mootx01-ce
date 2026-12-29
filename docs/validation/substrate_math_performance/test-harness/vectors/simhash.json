@@ -1182,11 +1182,11 @@
   ],
   "cookbook_section": "§3.6",
   "format_version": "1",
-  "generated_at": "2026-05-17T21:40:31Z",
+  "generated_at": "2026-10-18T11:24:32Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "glref-swift-SimHash.swift"
+    "reference_file": "GeniusLocusReference/glref-swift-SimHash.swift"
   },
   "output_crc32": "0xddd18e12",
   "primitive": "simhash",

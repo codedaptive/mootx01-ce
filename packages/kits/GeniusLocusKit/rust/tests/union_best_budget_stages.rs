@@ -1,15 +1,17 @@
+// codechi:test rit
 // union_best_budget_stages.rs
 //
 // The two unionBest work bounds from the 2026-09-07 security scan, the Rust
-// twin of Tests/GeniusLocusKitTests/UnionBestBudgetStagesTests.swift:
+// twin of Tests/GeniusLocusKitTests/UnionBestBudgetStagesTests.swift and
+// Tests/Integration/GeniusLocusKitIntegrationTests/UnionBestBudgetStagesTests.swift:
 //
-//   1. Step 9.5 shingle view budget (finding aaae7a3c2): every body is
+//   1. Step 9.5 shingle view budget: every body is
 //      shingled over the same prefix, `UNION_BEST_MMR_BODY_CAP_SCALARS` or
 //      the even share of `UNION_BEST_MMR_SHINGLE_BUDGET_SCALARS`, whichever
 //      is shorter. A `moot_memory_search` at its 500 hard ceiling over a
 //      wide fused pool stays inside both.
-//   2. Step 5.8 sub-span window budget (finding 49b0b7cd7): a pool whose
-//      windows exceed the CorpusKit `SubSpanBudget` records the stage
+//   2. Step 5.8 sub-span window budget: a pool whose
+//      windows exceed the coordinator's sub-span window budget records the stage
 //      `subSpan.budget` and the hits the budget left unscored carry the
 //      explainer token `subSpan:budget`.
 //
@@ -23,9 +25,9 @@
 //   2b. cap_alone_is_not_a_truncation — 200 bodies over the cap fit the
 //      budget at the full cap: sets of cap - 2 shingles, no truncation; 300
 //      such bodies share the budget below the cap: truncation reported.
-//   3. recall_records_the_sub_span_budget_stage — 20 ingested records of
-//      16,000 scalars (about 1,700 sub-span windows), full hydration, limit
-//      20: the stage `subSpan.budget` is recorded and the unscored hits carry
+//   3. recall_records_the_sub_span_budget_stage — four indexed short records,
+//      each offering one window, with a two-window budget and limit 4: the
+//      stage `subSpan.budget` is recorded and the unscored hits carry
 //      `subSpan:budget`.
 //   4. wide_pool_records_the_mmr_budget_stage — 300 captured drawers over the
 //      body cap with tiny shingle sets (the locus lane supplies 256 of them,
@@ -34,7 +36,8 @@
 
 use std::sync::Arc;
 
-use corpus_kit::{CorpusContentEngine, EmbeddingModelConfig};
+use crate::attached_corpus::{attached_corpus, register_attached};
+use corpus_kit::EmbeddingModelConfig;
 use genius_locus_kit::coordinator::EstateCoordinator;
 use genius_locus_kit::recall::{
     union_best_mmr_shingles, GLKRecallMode, GLKRecallRequest, GLKRecallScoring,
@@ -46,18 +49,16 @@ use locus_kit::drawer_store_inmemory::InMemoryDrawerStore;
 use locus_kit::estate_types::{LatticeAnchor, OwnerCredentials};
 use locus_kit::filter::{Filter, HydrationLevel, RecallFrame};
 use locus_kit::frames::CaptureFrame;
-use persistence_kit::inmemory::InMemoryStorage;
-use persistence_kit::{BackendConfiguration, EstateConfiguration, Storage};
 
 const NOW: i64 = 1_700_000_000;
-const QUERY: &str = "quarterly budget review meeting notes finance team";
+pub(crate) const QUERY: &str = "quarterly budget review meeting notes finance team";
 
 /// A body of about `scalars` scalars that opens with the query terms and
 /// continues with filler drawn from a sixteen-word vocabulary. The window
 /// count grows with the token count, so the sub-span budget sees a long
 /// record, while the BM25 posting lists stay small (the Swift twin's
 /// in-memory row store scans its rows on every upsert).
-fn long_body(index: usize, scalars: usize) -> String {
+pub(crate) fn long_body(index: usize, scalars: usize) -> String {
     const FILLER: [&str; 16] = [
         "alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel",
         "india", "juliet", "kilo", "lima", "mike", "november", "oscar", "papa",
@@ -88,6 +89,7 @@ fn entropy_body(index: usize, scalars: usize) -> String {
 }
 
 #[test]
+// slow: 600 entropy bodies cover the public 500-result ceiling and divide UNION_BEST_MMR_SHINGLE_BUDGET_SCALARS below UNION_BEST_MMR_BODY_CAP_SCALARS.
 fn shingle_view_stays_inside_the_budget_at_the_public_limit_ceiling() {
     let bodies: Vec<String> = (0..600).map(|i| entropy_body(i, 5_000)).collect();
     let refs: Vec<Option<&str>> = bodies.iter().map(|b| Some(b.as_str())).collect();
@@ -123,6 +125,7 @@ fn shingle_view_within_budget_is_complete() {
 }
 
 #[test]
+// slow: 200/300 entropy bodies straddle UNION_BEST_MMR_SHINGLE_BUDGET_SCALARS (1,000,000) at UNION_BEST_MMR_BODY_CAP_SCALARS (4,096).
 fn cap_alone_is_not_a_truncation() {
     // 200 over-cap bodies: 200 × 4,096 = 819,200 fits the budget, so every
     // body is cut by the cap alone (the measure, not a truncation).
@@ -146,15 +149,10 @@ fn cap_alone_is_not_a_truncation() {
     assert!(max_set > share * 9 / 10, "the share was shingled whole; got {max_set} for share {share}");
 }
 
-fn make_storage() -> Arc<dyn Storage> {
-    let config = EstateConfiguration::new(uuid::Uuid::new_v4(), BackendConfiguration::InMemory);
-    Arc::new(InMemoryStorage::new(config))
-}
-
 /// An estate for the end-to-end stage tests: `count` drawers whose bodies
-/// `body(i)` gives, the first `ingested` of them also in a standalone corpus
-/// registered on the estate.
-fn open_estate(
+/// `body(i)` gives, the first `ingested` of them also indexed in the estate's
+/// attached corpus, registered after the captures.
+pub(crate) fn open_estate(
     count: usize,
     ingested: usize,
     body: impl Fn(usize) -> String,
@@ -165,10 +163,7 @@ fn open_estate(
     let h = coord
         .open(store, OwnerCredentials::new("budget-stages"), 0, 100)
         .expect("open estate");
-    let corpus = Arc::new(
-        CorpusContentEngine::standalone_on(make_storage(), vec![EmbeddingModelConfig::Deterministic])
-            .expect("CorpusContentEngine::standalone_on"),
-    );
+    let corpus = attached_corpus(&coord, &h, vec![EmbeddingModelConfig::Deterministic]);
     for i in 0..count {
         let text = body(i);
         let frame = CaptureFrame::new(
@@ -177,36 +172,39 @@ fn open_estate(
         let ts = NOW + i as i64;
         let drawer = coord.capture(&h, frame, ts).expect("capture");
         if i < ingested {
-            corpus.ingest(&text, &drawer.id, ts).expect("corpus ingest");
+            assert!(corpus.index_content(&drawer.id, ts).expect("corpus index"), "captured drawer {} must index", drawer.id);
         }
     }
-    coord.register_corpus(&h, corpus);
+    register_attached(&mut coord, &h, corpus);
     (coord, h)
 }
 
-fn full_request(limit: usize) -> GLKRecallRequest {
+fn full_request(limit: usize, query: Option<&str>) -> GLKRecallRequest {
     let mut frame = RecallFrame::new(vec![Filter::Unconfirmed]);
     frame.hydration_level = HydrationLevel::Full;
-    GLKRecallRequest::new(
+    let request = GLKRecallRequest::new(
         frame, GLKRecallMode::UnionBest, GLKRecallScoring::MatrixAware, limit,
         RecallFallbackPolicy::FailClosed, RecallOrigin::Internal,
-    ).with_query_text(QUERY)
+    )
     // The budget stage only exists with the step 5.8 switch on.
-    .with_sub_span_scoring(GLKSubSpanScoring::On)
+    .with_sub_span_scoring(GLKSubSpanScoring::On);
+    match query {
+        Some(query) => request.with_query_text(query),
+        None => request,
+    }
 }
 
 #[test]
 fn recall_records_the_sub_span_budget_stage() {
-    // 20 records of 16,000 scalars (about 2,000 tokens, about 85 sub-span
-    // windows each under the 16 KiB record cap): their 1,700-odd windows
-    // exceed the 1,024-window budget. Every drawer is returned at limit 20,
-    // so the unscored ones are in the hits.
-    let count = 20usize;
-    let (coord, h) = open_estate(count, count, |i| long_body(i, 16_000));
-    let result = coord.recall_scored(&h, full_request(count), NOW + 1_000).expect("recall_scored");
+    // Four one-window records exceed the two-window budget; limit 4 returns
+    // the unscored candidates among the hits.
+    let count = 4usize;
+    let (coord, h) = open_estate(count, count, |i| long_body(i, 80));
+    coord.set_sub_span_window_budget_for_tests(2);
+    let result = coord.recall_scored(&h, full_request(count, Some(QUERY)), NOW + 1_000).expect("recall_scored");
     assert!(!result.hits.is_empty(), "the bounded recall still answers");
     assert!(result.degraded_stages.iter().any(|s| s == "subSpan.budget"),
-        "the sub-span window budget truncated on about 1,700 windows; stages: {:?}", result.degraded_stages);
+        "the sub-span window budget truncated on four windows; stages: {:?}", result.degraded_stages);
     let flagged = result.hits.iter().filter(|hit| {
         hit.explanation.iter().any(|line| line.starts_with("score:") && line.contains(" subSpan:budget"))
     }).count();
@@ -215,6 +213,7 @@ fn recall_records_the_sub_span_budget_stage() {
 }
 
 #[test]
+// slow: the 300-body fixture fills a 256-row frontier whose capped bodies exceed the shipping 1,000,000-scalar MMR budget.
 fn wide_pool_records_the_mmr_budget_stage() {
     // 300 bodies over the body cap: the locus lane supplies 256 of them, its
     // frontier ceiling, at limit 300, and 256 × 4,096 exceeds the 1,000,000
@@ -222,10 +221,11 @@ fn wide_pool_records_the_mmr_budget_stage() {
     // three characters so their shingle sets are tiny and the step 10
     // intersections cost nothing: the stage depends on the scalars shingled,
     // not on the sets' sizes. No corpus content, so no BM25 supply and no
-    // sub-span windows.
+    // sub-span windows. No question either: a browse is the one call the
+    // locus lane supplies (ruling 2026-09-28), by event time.
     let count = 300usize;
     let (coord, h) = open_estate(count, 0, |i| format!("{}item {i}", "ab ".repeat(1_400)));
-    let result = coord.recall_scored(&h, full_request(count), NOW + 1_000).expect("recall_scored");
+    let result = coord.recall_scored(&h, full_request(count, None), NOW + 1_000).expect("recall_scored");
     assert!(!result.hits.is_empty(), "the bounded recall still answers");
     assert!(result.degraded_stages.iter().any(|s| s == "unionBest.mmrBudget"),
         "the shingle budget shortened the prefix on 256 over-cap bodies; stages: {:?}", result.degraded_stages);

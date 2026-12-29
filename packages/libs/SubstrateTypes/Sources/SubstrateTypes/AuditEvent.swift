@@ -1,39 +1,53 @@
 // AuditEvent.swift
 //
 
-// Moved from SubstrateLib/Sources/SubstrateLib/Verbs.swift.
-//
 // A single audit row. Cookbook § 5.1 (G-Set CRDT). Stored by
 // GSetAuditLog under HLC ordering. Pure data; the audit gate
-// that admits AuditEvents stays in SubstrateLib. GSetAuditLog
-// (the CRDT log itself) lives here in SubstrateTypes.
+// that admits AuditEvents lives in SubstrateLib.
 
 import Foundation
 
 /// A single audit row. Cookbook § 5.1 (G-Set CRDT). Stored by
 /// GSetAuditLog under HLC ordering.
 public struct AuditEvent: Sendable {
-    /// Stable unique identifier for this event. The compound key
-    /// (eventID, hlc) gives append idempotence in PersistenceKit's
-    /// AuditLog: receiving the same event twice (e.g. via sync)
-    /// is a no-op. Generated at construction; never mutated.
+    /// Stable unique identifier for this event. `AuditGate.admit` sets a
+    /// deterministic content ID (SHA-256 of the wire fields), so the same
+    /// mutation always carries the same ID; the init default is a fresh
+    /// UUID. The compound key (eventID, hlc) gives append idempotence in
+    /// PersistenceKit's AuditLog: receiving the same event twice (e.g. via
+    /// sync) is a no-op.
     public let eventID: UUID
+    /// Estate that owns the row the event mutates.
     public let estateUuid: UUID
+    /// Row the event mutates.
     public let rowId: UUID
+    /// Hybrid logical clock stamp of the mutation. Orders the log.
     public let hlc: HLC
+    /// Verb name for the mutation, as supplied by the verb call site.
     public let verb: String
+    /// Bitmap triple before the mutation. Nil when the writer did not
+    /// capture a prior state.
     public let beforeBitmaps: (adjective: Int64, operational: Int64, provenance: Int64)?
+    /// Bitmap triple after the mutation.
     public let afterBitmaps: (adjective: Int64, operational: Int64, provenance: Int64)
+    /// Lattice anchor before the mutation. Nil when the writer did not
+    /// capture a prior state.
     public let beforeLatticeAnchor: LatticeAnchor?
+    /// Lattice anchor after the mutation.
     public let afterLatticeAnchor: LatticeAnchor
+    /// Writer identity. The trailing list shows the known values.
     public let actor: String   // capture | mcp_agent | dreaming_daemon | actuator | ...
     /// Human-readable reason for the mutation. Threaded from the verb call
-    /// site (e.g. DrawerStore.expungeGated(reason:)) and persisted in the
+    /// site (e.g. DrawerStore.expungeGated(reason:)) through
+    /// `AuditGate.admit(..., reason:)`, or set by a writer that builds its
+    /// event directly, and persisted in the
     /// `reason` column of the audit table. Nil when the caller supplied no
     /// reason (the vast majority of mutations); non-nil for expunge and
     /// explicit audit annotations. Stored as TEXT, read back as-is.
     public let reason: String?
 
+    /// Creates an event. `eventID` defaults to a fresh UUID and `reason`
+    /// defaults to nil.
     public init(eventID: UUID = UUID(),
                 estateUuid: UUID, rowId: UUID, hlc: HLC, verb: String,
                 beforeBitmaps: (adjective: Int64, operational: Int64, provenance: Int64)?,
@@ -53,20 +67,5 @@ public struct AuditEvent: Sendable {
         self.afterLatticeAnchor = afterLatticeAnchor
         self.actor = actor
         self.reason = reason
-    }
-
-    /// Return a copy of this event with the given reason set.
-    ///
-    /// Used to inject a caller-supplied reason into a gate-produced event,
-    /// since `AuditGate.admit` does not accept a reason parameter (the gate
-    /// is a pure structural validator; reason is a verb-layer annotation).
-    public func withReason(_ reason: String?) -> AuditEvent {
-        AuditEvent(eventID: eventID,
-                   estateUuid: estateUuid, rowId: rowId, hlc: hlc, verb: verb,
-                   beforeBitmaps: beforeBitmaps, afterBitmaps: afterBitmaps,
-                   beforeLatticeAnchor: beforeLatticeAnchor,
-                   afterLatticeAnchor: afterLatticeAnchor,
-                   actor: actor,
-                   reason: reason)
     }
 }

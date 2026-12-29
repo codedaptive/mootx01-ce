@@ -1,10 +1,9 @@
 // ThreeDBitTensorTests.swift
 //
 // Per-type suite for ThreeDBitTensor (bit-sliced 3D hot-path tensor,
-// cookbook §4.1). The Rust `bit_tensor.rs` module carries no inline
-// tests; this suite asserts the contract from source: value round-trip
-// through the six bit-slices, the bit-sliced field-equals scan and its
-// match enumeration, and capacity growth preserving existing data.
+// cookbook §4.1). Like the Rust `bit_tensor/tests.rs` tests, this suite and
+// ThreeDBitTensor+ScansTests cover slice and scan mask byte lengths, capacity
+// growth, value round-trips, bit access, field-equals scans, and match enumeration.
 
 import Testing
 @testable import SubstrateTypes
@@ -33,24 +32,6 @@ struct ThreeDBitTensorTests {
         #expect(!t.bitSet(row: 1, field: 5, bit: 2))
     }
 
-    @Test("scanFieldEquals + enumerateMatches finds exactly the matching rows")
-    func scanFieldEquals() {
-        var t = ThreeDBitTensor(rowCount: 10)
-        t.setValue(row: 2, field: 7, value: 33)
-        t.setValue(row: 5, field: 7, value: 33)
-        t.setValue(row: 8, field: 7, value: 7)   // different value
-        let mask = t.scanFieldEquals(field: 7, value: 33)
-        #expect(t.enumerateMatches(mask) == [2, 5])
-    }
-
-    @Test("a scan for a value present in no row matches nothing")
-    func scanNoMatch() {
-        var t = ThreeDBitTensor(rowCount: 4)
-        t.setValue(row: 0, field: 0, value: 1)
-        let mask = t.scanFieldEquals(field: 0, value: 63)
-        #expect(t.enumerateMatches(mask).isEmpty)
-    }
-
     @Test("reserveCapacity grows row count and preserves existing data")
     func reserveCapacityPreservesData() {
         var t = ThreeDBitTensor(rowCount: 4)
@@ -61,10 +42,35 @@ struct ThreeDBitTensorTests {
         #expect(t.valueAt(row: 40, field: 0) == 0)   // new rows clear
     }
 
-    @Test("byteSize is six bit-slices of ceil(rowCount·36 / 8) bytes")
-    func byteSizeMatchesLayout() {
-        let t = ThreeDBitTensor(rowCount: 8)
-        let bytesPerSlice = (8 * 36 + 7) / 8   // 36
-        #expect(t.byteSize == 6 * bytesPerSlice)
+    /// (rows, bytes per slice): 36 bits -> 5, 72 -> 9, 288 -> 36, 108 -> 14.
+    @Test("slice byte lengths match ceil(rows * 36 / 8) for small row counts")
+    func sliceByteLengthsForSmallRowCounts() {
+        for (rows, bytesPerSlice) in [(1, 5), (2, 9), (8, 36), (3, 14)] {
+            let t = ThreeDBitTensor(rowCount: rows)
+            #expect(t.rowCount == rows)
+            #expect(t.slices.count == ThreeDBitTensor.bitsPerField)
+            for slice in t.slices {
+                #expect(slice.count == bytesPerSlice, "rows = \(rows)")
+            }
+            #expect(t.byteSize == 6 * bytesPerSlice, "rows = \(rows)")
+        }
+    }
+
+    /// reserveCapacity zero-extends every slice and keeps existing cells.
+    @Test("reserveCapacity grows slices and preserves cells")
+    func reserveCapacityGrowsSlicesAndPreservesCells() {
+        var t = ThreeDBitTensor(rowCount: 2)
+        t.setValue(row: 1, field: 35, value: 63)
+        t.reserveCapacity(8)
+        #expect(t.rowCount == 8)
+        for slice in t.slices {
+            #expect(slice.count == 36)
+        }
+        #expect(t.byteSize == 216)
+        #expect(t.valueAt(row: 1, field: 35) == 63)
+        #expect(t.valueAt(row: 7, field: 0) == 0)
+        // Shrinking request is a no-op.
+        t.reserveCapacity(1)
+        #expect(t.rowCount == 8)
     }
 }

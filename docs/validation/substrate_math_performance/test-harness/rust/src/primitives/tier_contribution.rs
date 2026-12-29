@@ -29,7 +29,7 @@ impl TierContributionPrimitive {
         PrimitiveDescriptor {
             name: "tier_contribution",
             cookbook_section: "§12.3",
-            reference_file: "glref-rust-tier_contribution.rs",
+            reference_file: "SubstrateML/rust/src/tier_contribution.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -98,7 +98,7 @@ impl TierContributionPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-tier_contribution.rs".to_string(),
+                reference_file: "SubstrateML/rust/src/tier_contribution.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

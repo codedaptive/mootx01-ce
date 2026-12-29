@@ -1,4 +1,5 @@
-// Pinned vectors shared with CohesionRosterTests.swift (ADR-026).
+// codechi:test zit
+// Pinned vectors (ADR-026).
 use substrate_ml::cohesion_roster::CohesionRoster;
 
 const S: i32 = CohesionRoster::SCALE;

@@ -10,8 +10,8 @@
 //
 // The HostedRelay integration point (FederationStateActor.push/pull) runs on
 // the actor's executor, which is a cooperative thread — blocking is safe for
-// short-lived relay requests. A future async Relay protocol extension would
-// remove this bridge; for v1.0 the synchronous contract is the law.
+// short-lived relay requests. The synchronous Relay contract requires this
+// bridge; an async Relay extension would remove it.
 
 import Foundation
 import MootProductIdentity

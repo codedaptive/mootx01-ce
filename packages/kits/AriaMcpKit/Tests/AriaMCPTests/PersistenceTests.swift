@@ -6,11 +6,14 @@ import PersistenceKit
 import PersistenceKitInMemory
 import PersistenceKitSQLite
 
+// Pin fixture filing independently of wall-clock dispatch and trace reads.
+private let fixtureCaptureInstant = Date(timeIntervalSince1970: 1_700_000_000)
+
 /// Persistence behaviour tests for the ARIA_MCP SQLite backend.
 ///
-/// Covers the two config-behaviour branches (absent env var → in-memory;
-/// present env var → SQLite) at the storage-construction level, and
-/// exercises the full GLK-layer round-trip over a real SQLite file:
+/// Covers both storage backends (in-memory and SQLite) at the
+/// storage-construction level, and exercises the full GLK-layer round-trip
+/// over a real SQLite file:
 ///
 ///   1. Open a SQLiteStorage at a temp path, seed a GeniusLocusKit estate.
 ///   2. Capture a drawer through the GLK verb surface.
@@ -18,30 +21,25 @@ import PersistenceKitSQLite
 ///   4. Open a FRESH kit and a FRESH storage against the SAME path.
 ///   5. Verify the drawer is still present via recall.
 ///
-/// This mirrors the Rust v2a-server's persistence_tests pattern:
-/// `moot_file_memory` → teardown → fresh server same path →
-/// estate recall finds the drawer.
+/// The round-trip: write → teardown → fresh server at the same path → estate
+/// recall finds the drawer.
 ///
-/// Seam note: the ToolDispatcher / ARIA_MCPDispatcher construction seam
-/// prevents a full dispatcher-layer round-trip without refactoring beyond
-/// mission scope (the dispatcher takes a pre-opened handle; there is no
-/// "open a new dispatcher from a path" helper in the library). The round-
-/// trip is therefore at the GLK layer, which is the actual persistence
-/// seam. The dispatcher is exercised for config-behaviour tests and for
-/// the existing ServerTests suite. See the SEAM_GAP discovery in the
-/// mission completion report.
+/// Seam note: the ToolDispatcher / ARIA_MCPDispatcher construction seam takes a
+/// pre-opened handle; the library has no "open a new dispatcher from a path"
+/// helper. The round-trip is therefore at the GLK layer, which is the actual
+/// persistence seam. Dispatcher-level coverage lives in ServerTests.
 ///
 /// `.serialized`: tests interact with the filesystem; keep them sequential
 /// to avoid temp-file collisions and to preserve sqlite WAL state.
-@Suite("Persistence", .serialized)
+@Suite("Persistence", .serialized, .scratchDirectory)
 struct PersistenceTests {
 
     // MARK: - Helpers
 
-    /// A fresh temp-dir path for each test. The directory is created;
-    /// the database file itself is created by SQLiteStorage on first open.
+    /// A fresh database path under the test's scratch directory. The directory
+    /// is created; the database file itself is created by SQLiteStorage on first open.
     private func tempDBURL() throws -> URL {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = ScratchDirectory.active
             .appendingPathComponent("PersistenceTests", isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -49,8 +47,8 @@ struct PersistenceTests {
     }
 
     /// Open a SQLiteStorage-backed GLK estate at `url`. Returns the kit and
-    /// handle. Follows the same create-then-open pattern as AriaMCPMain so
-    /// the test exercises exactly the production code path.
+    /// handle. Follows the create-then-open sequence AriaMCPMain uses for
+    /// SQLite estates.
     private func openSQLiteEstate(url: URL) async throws -> (GeniusLocusKit, EstateHandle) {
         let kit = GeniusLocusKit()
         let owner = OwnerCredentials(ownerIdentifier: "persistence-tests")
@@ -63,23 +61,26 @@ struct PersistenceTests {
         // Estate.create opens the schema idempotently (upserts on the
         // manifest table) and stamps the owner identifier. Safe to call
         // on a fresh file and on an existing file.
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixtureCaptureInstant)
+        let handle = try await kit.open(
+            storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: fixtureCaptureInstant)
         return (kit, handle)
     }
 
-    // MARK: - Config behaviour: in-memory (env var absent / empty)
+    // MARK: - Config behaviour: in-memory backend
 
-    /// Absent env var → InMemoryStorage opens and accepts a drawer.
-    /// This is the pre-persistence code path; verify it remains intact.
+    /// InMemoryStorage opens and accepts a capture.
     @Test func testInMemoryEstateAcceptsCapture() async throws {
         let kit = GeniusLocusKit()
         let owner = OwnerCredentials(ownerIdentifier: "persistence-tests")
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)
         )
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixtureCaptureInstant)
+        let handle = try await kit.open(
+            storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: fixtureCaptureInstant)
 
         let frame = CaptureFrame(
             content: "in-memory config behaviour test",
@@ -89,13 +90,13 @@ struct PersistenceTests {
             addedBy: "persistence-tests",
             embeddingModelID: "test-model-v1"
         )
-        let drawer = try await kit.capture(handle, frame)
+        let drawer = try await kit.capture(handle, frame, now: fixtureCaptureInstant)
         #expect(drawer.content == "in-memory config behaviour test")
     }
 
     // MARK: - Config behaviour: SQLite storage construction
 
-    /// Present env var → SQLiteStorage can be constructed at a valid path.
+    /// SQLiteStorage can be constructed at a valid path.
     /// This verifies the storage-constructor leg without a full round-trip.
     @Test func testSQLiteStorageConstructsAtValidPath() throws {
         let url = try tempDBURL()
@@ -118,9 +119,6 @@ struct PersistenceTests {
 
     /// Full GLK-layer round-trip over SQLite:
     ///   open → capture → close → reopen → recall finds drawer.
-    ///
-    /// This is the Swift counterpart of the Rust v2a-server's
-    /// persistence_tests.rs round-trip test.
     @Test func testSQLiteEstateRoundTrip() async throws {
         let dbURL = try tempDBURL()
         let capturedContent = "persistence-round-trip-\(UUID().uuidString)"
@@ -138,7 +136,7 @@ struct PersistenceTests {
                 addedBy: "persistence-tests",
                 embeddingModelID: "test-model-v1"
             )
-            let drawer = try await kit.capture(handle, frame)
+            let drawer = try await kit.capture(handle, frame, now: fixtureCaptureInstant)
             // Verify the drawer was captured before teardown.
             #expect(drawer.content == capturedContent)
             let names = try await kit.resolveNodeNames(handle, parentNodeIds: [drawer.parentNodeId])
@@ -164,9 +162,9 @@ struct PersistenceTests {
                 filterChain: [.unconfirmed],
                 hydrationLevel: .full,
                 limit: nil,
-                ordering: .byCaptureTimeDesc
+                ordering: .byEventTimeDesc
             )
-            let drawers = try await kit2.recall(handle2, recallFrame)
+            let drawers = try await kit2.recall(handle2, recallFrame, now: fixtureCaptureInstant)
 
             // The captured drawer must survive across the lifecycle boundary.
             let found = drawers.first(where: { $0.content == capturedContent })
@@ -180,14 +178,13 @@ struct PersistenceTests {
         }
     }
 
-    // MARK: - Parent directory auto-creation
+    // MARK: - Parent directory creation pattern
 
-    /// SQLiteStorage succeeds when parent directories do not yet exist,
-    /// provided the caller has created them (as AriaMCPMain does via
-    /// FileManager.createDirectory). This test validates the creation
-    /// helper pattern the production startup uses.
+    /// The caller creates the parent directory before SQLiteStorage is
+    /// constructed, as AriaMCPMain does via FileManager.createDirectory.
+    /// This test covers that pattern.
     @Test func testParentDirectoryCreationPattern() throws {
-        let base = FileManager.default.temporaryDirectory
+        let base = ScratchDirectory.active
             .appendingPathComponent("PersistenceTests-mkdir-\(UUID().uuidString)", isDirectory: true)
             .appendingPathComponent("nested", isDirectory: true)
         let dbURL = base.appendingPathComponent("estate.sqlite")
@@ -204,28 +201,25 @@ struct PersistenceTests {
         }
     }
 
-    // MARK: - Bare-filename edge case (Rust parity)
+    // MARK: - Bare-filename edge case
 
     /// A bare filename (no directory component) needs no parent-directory
-    /// creation — the startup guard skips createDirectory entirely, exact
-    /// parity with the Rust server's empty-parent guard. SQLiteStorage must
-    /// open such a path directly. Serialized: resolves against the process
-    /// working directory.
+    /// creation — the startup guard skips createDirectory entirely. SQLiteStorage
+    /// must open such a path directly. An explicit base resolves the bare name
+    /// without changing the process working directory shared by other suites.
     @Test func testBareFilenameNeedsNoParentCreation() throws {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = ScratchDirectory.active
             .appendingPathComponent("PersistenceTests-bare-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let saved = FileManager.default.currentDirectoryPath
-        defer { _ = FileManager.default.changeCurrentDirectoryPath(saved) }
-        #expect(FileManager.default.changeCurrentDirectoryPath(dir.path))
+        #expect(FileManager.default.fileExists(atPath: dir.path))
 
         // Mirror the startup guard: a bare name contains no "/", so no
-        // directory is created — the storage opens against the cwd.
+        // directory is created for it. Resolve it relative to the scratch base.
         let bareName = "estate.sqlite"
         #expect(!bareName.contains("/"))
         let configuration = EstateConfiguration(
             estateID: UUID(),
-            backend: .sqlite(url: URL(fileURLWithPath: bareName), busyTimeout: 5.0)
+            backend: .sqlite(url: URL(fileURLWithPath: bareName, relativeTo: dir), busyTimeout: 5.0)
         )
         #expect(throws: Never.self) {
             _ = try SQLiteStorage(configuration: configuration)

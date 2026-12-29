@@ -25,7 +25,7 @@ impl NMFPrimitive {
         PrimitiveDescriptor {
             name: "nmf",
             cookbook_section: "§6.9",
-            reference_file: "glref-rust-nmf.rs",
+            reference_file: "SubstrateML/rust/src/nmf.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -108,7 +108,7 @@ impl NMFPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-nmf.rs".to_string(),
+                reference_file: "SubstrateML/rust/src/nmf.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

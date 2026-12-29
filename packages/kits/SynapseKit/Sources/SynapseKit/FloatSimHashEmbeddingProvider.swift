@@ -1,13 +1,12 @@
 // FloatSimHashEmbeddingProvider.swift
 //
-// The concrete EmbeddingProvider for SynapseKit. Swift mirror of the
-// Rust synapsekit::FloatSimHashEmbeddingProvider.
+// The concrete EmbeddingProvider for SynapseKit.
 //
 // The provider holds a stable projection seed and an injectable
 // inference closure that turns text into a dense [Float] vector. The
 // closure result is fed through SubstrateML.FloatSimHash.project
-// (the canonical SimHash projection, bit-identical Swift/Rust per
-// the substrate conformance harness) to obtain the 256-bit Engram.
+// (the canonical SimHash projection, conformance-gated) to obtain the
+// 256-bit Engram.
 //
 // SynapseKit does not own tokenization, model bundles, or model
 // identity. Concrete text providers that carry a tokenizer and a
@@ -21,8 +20,7 @@ import Foundation
 // ─────────────────────────────────────────────────────────────────
 // DO NOT REIMPLEMENT SUBSTRATE MATH.
 //
-// The substrate publishes conformance-gated, byte-identical
-// Swift+Rust implementations of every primitive listed in
+// The substrate publishes conformance-gated implementations of every primitive listed in
 // docs/engineering/HARNESS_REFERENCE.md. If you
 // need SimHash, Hamming, OR-reduce, Fingerprint256 ops, HammingNN
 // top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
@@ -37,11 +35,13 @@ public struct FloatSimHashEmbeddingProvider: EmbeddingProvider {
     public let modelID: String
     public let modelVersion: String
 
-    /// FloatSimHash hyperplane seed. Distinct seeds produce distinct
-    /// fingerprints for the same float vector, which enforces spec
-    /// I-4 (cross-model comparisons are forbidden) at the projection
-    /// layer. The caller supplies the seed; model-specific seeds are
-    /// owned by the CorpusKitProviders text providers.
+    /// FloatSimHash hyperplane seed. Distinct seeds give distinct
+    /// hyperplanes, so two providers with different seeds fingerprint
+    /// the same float vector differently. Spec I-4 (cross-model
+    /// comparisons are forbidden) is enforced by the store, which tags
+    /// and partitions every vector by modelID. The caller supplies the
+    /// seed; model-specific seeds are owned by the CorpusKitProviders
+    /// text providers.
     public let projectionSeed: UInt64
 
     /// Host-supplied inference. Wraps a CoreML / ONNX / other model
@@ -78,15 +78,26 @@ public struct FloatSimHashEmbeddingProvider: EmbeddingProvider {
 
     /// Return the pooled dense float vector — the float lane source.
     ///
-    /// This is exactly the vector `embed(_:)` feeds into
+    /// This is the same vector `embed(_:)` feeds into
     /// `FloatSimHash.project`; the inference closure is the model pass
-    /// MiniLM/mpnet/EmbeddingGemma run. Returning it directly is the
-    /// "retain, don't recompute" path: the float lane and the binary
-    /// SimHash lane are two reads of one inference output. Empty input
-    /// returns `[]` per the protocol contract (no dense direction for the
-    /// empty string).
+    /// MiniLM/mpnet/EmbeddingGemma run. A caller that needs both lanes calls
+    /// `embedPair(_:)`, which runs the closure once.
+    /// Empty input returns `[]` per the protocol contract (no dense
+    /// direction for the empty string).
     public func embedFloat(_ text: String) async throws -> [Float] {
         guard !text.isEmpty else { return [] }
         return try await inference(text)
+    }
+
+    /// Return the binary engram and the dense float vector from ONE call of
+    /// the inference closure: the vector is projected for the engram and
+    /// returned as the float lane. The result equals `(embed(text),
+    /// embedFloat(text))`; the protocol's default would call the closure for
+    /// each. Empty input returns `(Engram.zero, [])` without calling it. An
+    /// inference error is thrown, as `embed(_:)` throws it.
+    public func embedPair(_ text: String) async throws -> (engram: Engram, floats: [Float]) {
+        guard !text.isEmpty else { return (Engram.zero, []) }
+        let floats = try await inference(text)
+        return (FloatSimHash.project(vector: floats, seed: projectionSeed), floats)
     }
 }

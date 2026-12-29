@@ -1,10 +1,12 @@
 // BlockMaskTests.swift
 //
 // Per-type suite for BlockMask, the OptionSet<UInt8> over the four
-// Fingerprint256 blocks. The Rust side carries the equivalent as the
-// u8 constants BLOCK_0..BLOCK_3 / ALL_BLOCKS exercised through
-// hamming.rs::block_restricted_distance; this suite asserts the typed
-// mask directly (raw values, .all/.none, blockCount, contains, Codable).
+// Fingerprint256 blocks. The Rust side has two surfaces: the u8 constants
+// BLOCK_0..BLOCK_3 / ALL_BLOCKS in hamming/block_masks.rs (exercised through
+// block_restricted_distance), and the newtype BlockMask(pub u8) in
+// block_mask/block_mask.rs, which has its own tests in block_mask/tests.rs. This suite asserts
+// the typed Swift mask directly (raw values, .all/.none, blockCount,
+// contains, Codable).
 
 import Foundation
 import Testing

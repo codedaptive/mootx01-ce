@@ -1,17 +1,14 @@
-// brain/signals/anomaly_sweep.rs — Rust mirror of `AnomalySweepSignal.swift`.
+// brain/signals/anomaly_sweep.rs
 //
-// Architecture spec §11.18, signal 12. Fires each hour; the resident's
+// Architecture spec §11.18, signal 12. On each fire the resident's
 // live closure ENQUEUES the anomaly-sweep duty (§ DUTY_LIFECYCLE) and the
 // duty worker scores, off the tick, only the rooms touched since their last
 // scoring (brain/anomaly_flag_sweep.rs). The closure's count is surfaced as
-// a diagnostic. Mirrors TemporalCausalitySignal in structure: hourly
-// cadence, .single concurrency, diagnostic-only emission, injected closure
-// for the live cycle.
+// a diagnostic. Single concurrency; the live cycle is injected as a closure.
 //
-// The `spec` factory accepts a closure returning a count for the
-// diagnostic. `default_spec` is the no-op scaffold variant
-// used when no live cycle is available (e.g., test scaffolds or
-// registerDefaultStandingSignals before the live closure is wired).
+// The `spec` factory takes the closure that returns a count for the
+// diagnostic. `default_spec` is the no-op variant used when no live cycle
+// is wired (test scaffolds, default registration).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,12 +18,10 @@ use crate::brain::scheduler::api::*;
 pub struct AnomalySweepSignal;
 
 impl AnomalySweepSignal {
-    /// Hourly cadence in seconds (3 600 = 1 hour). Architecture spec §11.18,
-    /// signal 12. Mirrors Swift `AnomalySweepSignal.defaultCadenceSeconds`.
-    pub const DEFAULT_CADENCE_SECONDS: u64 = 3_600;
+    /// Default cadence in seconds.
+    pub const DEFAULT_CADENCE_SECONDS: u64 = 86_400;
 
     /// Stable name surfaced in `SignalReport.name`.
-    /// Mirrors Swift `AnomalySweepSignal.signalName`.
     pub const SIGNAL_NAME: &'static str = "anomaly-flag-sweep";
 
     /// Build a signal spec that invokes the anomaly-flag sweep on each fire.
@@ -62,8 +57,7 @@ impl AnomalySweepSignal {
                 }
                 Err(msg) => {
                     // Surface sweep errors as diagnostics so the scheduler's
-                    // drain loop is not interrupted. Matches the Swift spec
-                    // factory's catch block behaviour.
+                    // drain loop is not interrupted.
                     let diagnostic = DiagnosticReport {
                         title: "anomaly-flag-sweep.error".into(),
                         detail: format!("{}; signal={}", msg, context.signal_id.0),
@@ -78,7 +72,7 @@ impl AnomalySweepSignal {
     /// Build a diagnostic-only spec for test and registration contexts
     /// where no live anomaly cycle is available.
     ///
-    /// Fires at the hourly cadence and emits a single diagnostic
+    /// Fires at the default cadence and emits a single diagnostic
     /// confirming the fire. No sweep work is performed.
     pub fn default_spec() -> SignalSpec {
         SignalSpec {

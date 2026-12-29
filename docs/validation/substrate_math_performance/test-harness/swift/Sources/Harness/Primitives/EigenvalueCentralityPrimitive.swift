@@ -39,7 +39,7 @@ public enum EigenvalueCentralityPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "eigenvalue_centrality",
         cookbookSection: "§7.2",
-        referenceFile: "glref-swift-EigenvalueCentrality.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-EigenvalueCentrality.swift",
         generate: generate,
         validate: validate
     )
@@ -94,7 +94,7 @@ public enum EigenvalueCentralityPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-EigenvalueCentrality.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-EigenvalueCentrality.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

@@ -1,0 +1,84 @@
+{
+  "identity": "recall_effort_status",
+  "name": "moot_recall_effort_status",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Show the server's recall effort in force (low, medium, high or ultra; unset means low) and, when the estate's preferences hold another level, that level, which the server takes at its next start.",
+  "intents": [
+    "show recall effort",
+    "recall effort status"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "effort": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "ultra"
+            ],
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "setting",
+              "default"
+            ],
+            "type": "string"
+          },
+          "persisted": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "ultra",
+              "refused"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "effort",
+          "origin"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_recall_effort_status"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

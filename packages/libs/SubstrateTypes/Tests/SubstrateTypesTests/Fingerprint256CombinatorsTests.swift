@@ -1,21 +1,46 @@
 // Fingerprint256CombinatorsTests.swift
 //
 // Per-type suite for Fingerprint256. Covers the core value type
-// (wire encoding, bit access, zero) and the Phase 1 combinator layer
+// (wire encoding, bit access, zero) and the combinator layer
 // (zip4 / reduce4 / map4 / popcount + batch siblings).
 //
-// Mirrors the Rust `fingerprint256.rs` inline #[test] set:
+// Mirrors the Rust `fingerprint256/tests.rs` set, among them:
 //   zero_wire_bytes_all_zero, bit_zero_in_block_zero,
 //   bit_zero_in_block_one, round_trip_wire_bytes, plus the
-//   combinator tests (zip4/reduce4/map4/popcount/batch).
+//   combinator tests (zip4/reduce4/map4/popcount/batch),
+//   fingerprint_json_round_trip, union_is_idempotent_with_zero_identity.
 //
 // swift-testing (import Testing) only.
 
+import Foundation
 import Testing
 @testable import SubstrateTypes
 
 @Suite("Fingerprint256 — core + combinators")
 struct Fingerprint256CombinatorsTests {
+
+    /// Twin of `fingerprint_json_round_trip` in the Rust fingerprint256/tests.rs.
+    @Test func fingerprintJsonRoundTrip() throws {
+        let fingerprint = Fingerprint256(block0: 1, block1: 2, block2: 3, block3: UInt64.max)
+        let json = Data(#"{"block0":1,"block1":2,"block2":3,"block3":18446744073709551615}"#.utf8)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        #expect(try encoder.encode(fingerprint) == json)
+        #expect(try JSONDecoder().decode(Fingerprint256.self, from: json) == fingerprint)
+    }
+
+    /// Twin of `union_is_idempotent_with_zero_identity` in the Rust fingerprint256/tests.rs.
+    @Test func unionIsIdempotentWithZeroIdentity() {
+        let values = [
+            Fingerprint256(block0: 0x0F, block1: 0, block2: 0xFF00, block3: 1 << 63),
+            Fingerprint256(block0: UInt64.max, block1: 1, block2: 0, block3: 0x5555555555555555),
+        ]
+        for x in values {
+            #expect(x.union(x) == x)
+            #expect(x.union(.zero) == x)
+            #expect(Fingerprint256.zero.union(x) == x)
+        }
+    }
 
     let a = Fingerprint256(block0: 0xFF00, block1: 0x0F00,
                            block2: 0x00FF, block3: 0xF0F0)

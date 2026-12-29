@@ -1,3 +1,5 @@
+// Over 150 lines: the stored properties, both inits and CodingKeys must share one file for the
+// Codable conformance.
 // RecallTuningManifest.swift
 //
 // The OPTIMIZER-OWNED recall-tuning envelope: four knobs stored as a JSON
@@ -8,8 +10,7 @@
 //   explicit caller value > provisioned estate default > spec constant
 //
 // All spec-default values are embedded in the `default` singleton so an
-// absent manifest key is byte-identical to today's behavior — no estate
-// migration required to deploy this type.
+// absent manifest key resolves to the spec constants (no estate migration).
 //
 // Fields in scope:
 //   rrf_k               — RRF k constant (default 60)
@@ -17,7 +18,7 @@
 //   rrf_bm25_weight     — BM25 lane blend weight for RRF (default 0.3)
 //   rrf_vector_weight   — vector lane blend weight for RRF (default 0.7)
 //
-// Packager thresholds (added in the PACKAGER mission — GLKResultsPackager):
+// Packager thresholds (GLKResultsPackager):
 //   packager_t1         — CONFIDENT m1 minimum margin (default 0.25)
 //   packager_t2         — CONFIDENT m2 minimum lane agreement (default 0.50)
 //   packager_t1_prime   — WEAK m1 ceiling (default 0.05)
@@ -30,6 +31,7 @@
 //   weighted-all seed weights (CompositionGrid.all)
 //   CompositeDistance alphas (0.5/0.5) used by the composite composition
 
+
 import Foundation
 
 // MARK: - RecallTuningManifest
@@ -38,7 +40,7 @@ import Foundation
 /// `"recall_tuning"` manifest key as a JSON object.
 ///
 /// All fields default to the current spec constants so an estate with no
-/// `"recall_tuning"` key behaves exactly as before. The optimizer emits
+/// `"recall_tuning"` key resolves to these values. The optimizer emits
 /// this value via `GeniusLocusKit.provisionRecallTuning(_:for:)`; the
 /// product reads it and threads it to consumers.
 ///
@@ -72,7 +74,7 @@ public struct RecallTuningManifest: Sendable, Equatable, Codable {
     /// `rrfBm25Weight` for the formula to be properly normalised.
     public let rrfVectorWeight: Float
 
-    // MARK: - Packager thresholds (GLKResultsPackager, PACKAGER mission)
+    // MARK: - Packager thresholds (GLKResultsPackager)
 
     /// CONFIDENT gate: minimum top-margin (m1). Spec value: 0.25.
     public let packagerT1: Double
@@ -88,22 +90,6 @@ public struct RecallTuningManifest: Sendable, Equatable, Codable {
     public let packagerKMin: Int
     /// Maximum response rows (k_max). Spec value: 20.
     public let packagerKMax: Int
-
-    /// Extract the packager thresholds into a `PackagerThresholds` value for
-    /// direct use by `GLKResultsPackager`. Callers request `RecallTuningManifest`
-    /// and project to `PackagerThresholds` here rather than spelling out every
-    /// threshold individually.
-    public var packagerThresholds: PackagerThresholds {
-        PackagerThresholds(
-            t1: packagerT1,
-            t2: packagerT2,
-            t1Prime: packagerT1Prime,
-            t3Prime: packagerT3Prime,
-            c: packagerC,
-            kMin: packagerKMin,
-            kMax: packagerKMax
-        )
-    }
 
     // MARK: - Defaults
 
@@ -164,7 +150,7 @@ public struct RecallTuningManifest: Sendable, Equatable, Codable {
         case mmrLambda = "mmr_lambda"
         case rrfBm25Weight = "rrf_bm25_weight"
         case rrfVectorWeight = "rrf_vector_weight"
-        // Packager thresholds (PACKAGER mission):
+        // Packager thresholds:
         case packagerT1 = "packager_t1"
         case packagerT2 = "packager_t2"
         case packagerT1Prime = "packager_t1_prime"

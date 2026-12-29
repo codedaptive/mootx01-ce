@@ -1,3 +1,4 @@
+// codechi:test rit
 // keyless_conformance.rs
 //
 // Conformance suite pinning "SQLCipher keyless == stock SQLite" behaviour.
@@ -14,10 +15,16 @@
 // nKey=0 (sqlite3.c:131171: `if(nKey && zKey)`), regardless of reserve geometry.
 
 use persistence_kit::attach_with_install_key;
-use uuid::Uuid;
 
-fn temp_path(tag: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("pk_kls_{}_{}.sqlite", tag, Uuid::new_v4()))
+use crate::common;
+
+use common::{ScratchDir, Scratched};
+
+/// A database path in a scratch directory of its own, removed when the
+/// returned guard drops (pass or fail).
+fn temp_path(tag: &str) -> Scratched<std::path::PathBuf> {
+    let dir = ScratchDir::new(&format!("pk_kls_{tag}"));
+    Scratched::new(dir.path().join("estate.sqlite"), dir)
 }
 
 /// A keyless SQLCipher database must be byte-compatible with stock SQLite:
@@ -29,7 +36,8 @@ fn keyless_db_header_magic_and_reserve_zero() {
     let path = temp_path("magic");
     // Open and close a keyless connection — no PRAGMA key, no encryption config.
     {
-        let conn = rusqlite::Connection::open(&path).expect("open keyless db");
+        let conn = persistence_kit::sqlite_open_v2(&path, rusqlite::OpenFlags::default())
+            .expect("SQLite initialization must succeed").expect("open keyless db");
         conn.execute_batch("CREATE TABLE sentinel (id TEXT PRIMARY KEY)")
             .expect("create sentinel table");
         // Connection drops here, closing and flushing to disk.
@@ -66,14 +74,16 @@ fn keyless_attach_key_empty_string_succeeds() {
 
     // Create the shard with a table via a temporary connection.
     {
-        let conn = rusqlite::Connection::open(&shard_path).expect("open shard db");
+        let conn = persistence_kit::sqlite_open_v2(&shard_path, rusqlite::OpenFlags::default())
+            .expect("SQLite initialization must succeed").expect("open shard db");
         conn.execute_batch("CREATE TABLE items (id TEXT PRIMARY KEY, label TEXT NOT NULL)")
             .expect("create shard table");
     }
 
     // Open main connection and ATTACH the shard with KEY ''.
-    // The SQL matches what encryption.rs:435 emits on the no-key-file branch.
-    let conn = rusqlite::Connection::open(&main_path).expect("open main db");
+    // The SQL matches what encryption/attach_with_install_key.rs:80 emits on the no-key-file branch.
+    let conn = persistence_kit::sqlite_open_v2(&main_path, rusqlite::OpenFlags::default())
+        .expect("SQLite initialization must succeed").expect("open main db");
     let attach_sql = format!("ATTACH DATABASE '{}' AS shard KEY ''", shard_path.display());
     conn.execute_batch(&attach_sql)
         .expect("ATTACH KEY '' must succeed on a keyless database");
@@ -95,7 +105,8 @@ fn keyless_vacuum_succeeds() {
 
     // Create a database with data, then delete to give VACUUM something to reclaim.
     {
-        let conn = rusqlite::Connection::open(&path).expect("open db for vacuum");
+        let conn = persistence_kit::sqlite_open_v2(&path, rusqlite::OpenFlags::default())
+            .expect("SQLite initialization must succeed").expect("open db for vacuum");
         conn.execute_batch(
             "CREATE TABLE t (x TEXT); INSERT INTO t VALUES ('a'); DELETE FROM t",
         )
@@ -103,41 +114,43 @@ fn keyless_vacuum_succeeds() {
     }
 
     // Reopen and run VACUUM on the keyless database.
-    let conn = rusqlite::Connection::open(&path).expect("reopen db for vacuum");
+    let conn = persistence_kit::sqlite_open_v2(&path, rusqlite::OpenFlags::default())
+        .expect("SQLite initialization must succeed").expect("reopen db for vacuum");
     conn.execute_batch("VACUUM")
         .expect("VACUUM must succeed on a keyless SQLCipher database");
 }
 
-/// attach_with_install_key with no sibling key file must use KEY '' (the
-/// plaintext branch). If it incorrectly used the SQLITE_NULL code path (the
-/// null-key heuristic), ATTACH would attempt codec attachment and fail on a
-/// keyless shard — proving encryption.rs:435 takes the correct branch when
-/// no install key is present.
+/// attach_with_install_key on a plaintext shard with no sibling key file
+/// attaches `KEY ''` and succeeds: an ATTACH with no KEY clause would take
+/// SQLCipher's codec-attach path and fail on a keyless shard.
 #[test]
 fn attach_with_install_key_no_key_file_uses_key_empty_string() {
-    // Use a subdirectory for the shard so attach_with_install_key looks for
-    // the key file there (it checks shard_path.parent / INSTALL_KEY_FILE).
-    // No key file is created in that directory.
-    let shard_dir = std::env::temp_dir().join(format!("pk_kls_pin_{}", Uuid::new_v4()));
-    std::fs::create_dir_all(&shard_dir).expect("create shard dir");
-    let shard_path = shard_dir.join("shard.sqlite");
+    // A subdirectory of its own for the shard, holding no key file: the key
+    // decision looks beside the shard (shard_path.parent / INSTALL_KEY_FILE).
+    let shard_dir = ScratchDir::new("pk_kls_pin");
+    let shard_path = shard_dir.path().join("shard.sqlite");
     let main_path = temp_path("pin_main");
 
     // Create a keyless shard (no sibling db.key file in shard_dir).
     {
-        let conn = rusqlite::Connection::open(&shard_path).expect("open shard");
+        let conn = persistence_kit::sqlite_open_v2(&shard_path, rusqlite::OpenFlags::default())
+            .expect("SQLite initialization must succeed").expect("open shard");
         conn.execute_batch("CREATE TABLE items (id TEXT PRIMARY KEY)")
             .expect("create shard table");
     }
 
-    let main_conn = rusqlite::Connection::open(&main_path).expect("open main connection");
+    let main_conn = persistence_kit::sqlite_open_v2(&main_path, rusqlite::OpenFlags::default())
+        .expect("SQLite initialization must succeed").expect("open main connection");
 
-    // attach_with_install_key must select KEY '' when no key file is present:
-    // key_hex resolves to None → the None branch emits `KEY ''`.
+    // attach_with_install_key must select KEY '' for a plaintext shard: the
+    // decision is Plaintext, so no key is loaded and the backup location
+    // (inside the scratch directory) is never touched.
+    let backup = persistence_kit::InstallKeyBackup::Directory(shard_dir.path().join("key-backup"));
     let result = attach_with_install_key(
         &main_conn,
         shard_path.to_str().expect("shard path must be valid UTF-8"),
         "shard",
+        &backup,
     );
     assert!(
         result.is_ok(),

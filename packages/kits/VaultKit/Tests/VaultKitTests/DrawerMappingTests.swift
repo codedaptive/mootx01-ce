@@ -18,8 +18,8 @@ struct DrawerMappingTests {
 
     @Test("import frame uses .importedFile channel and the 000 fallback UDC")
     func importFrameFallbackUDC() {
-        // classifyOnImport off → no FDC lookup → deterministic 000 fallback.
-        let mapping = DrawerMapping(classifyOnImport: false)
+        // The note has no frontmatter `udc`, so the frame takes the deterministic "000" fallback.
+        let mapping = DrawerMapping()
         let note = NoteIR(
             stableSourceKey: "Inbox/Thought",
             body: [Block(text: "a thought worth keeping")],
@@ -42,7 +42,7 @@ struct DrawerMappingTests {
 
     @Test("explicit frontmatter udc counts as classified")
     func explicitUDCClassified() {
-        let mapping = DrawerMapping(classifyOnImport: false)
+        let mapping = DrawerMapping()
         let note = NoteIR(
             stableSourceKey: "k",
             body: [Block(text: "x")],
@@ -53,9 +53,27 @@ struct DrawerMappingTests {
         #expect(classified == true)
     }
 
+    @Test("a frontmatter addedBy naming the JSON or palace importer is stored as the vault-import default, so the re-imported drawer matches the vault-import rule; any other actor is kept")
+    func importerActorInFrontmatterIsReplaced() {
+        // A configured actor, so the default is told apart from the fallback.
+        let mapping = DrawerMapping(addedBy: "configured-actor")
+        let imported = Int64(CaptureChannel.importedFile.rawValue)
+        for importer in [VaultImportRule.jsonImporterActor, VaultImportRule.palaceImporterActor] {
+            let note = NoteIR(stableSourceKey: "k", body: [Block(text: "x")],
+                              frontmatter: ["room": "r", "addedBy": importer])
+            let (frame, _) = mapping.makeCaptureFrame(for: note, content: "x")
+            #expect(frame.addedBy == DrawerMapping.defaultAddedBy, "\(importer)")
+            #expect(VaultImportRule.matches(operationalBitmap: imported, addedBy: frame.addedBy), "\(importer)")
+        }
+        let kept = NoteIR(stableSourceKey: "k", body: [Block(text: "x")], frontmatter: ["room": "r", "addedBy": "claude"])
+        #expect(mapping.makeCaptureFrame(for: kept, content: "x").0.addedBy == "claude")
+        let absent = NoteIR(stableSourceKey: "k", body: [Block(text: "x")], frontmatter: ["room": "r"])
+        #expect(mapping.makeCaptureFrame(for: absent, content: "x").0.addedBy == "configured-actor")
+    }
+
     @Test("room defaults to non-empty when frontmatter and path are absent")
     func roomNeverEmpty() {
-        let mapping = DrawerMapping(classifyOnImport: false)
+        let mapping = DrawerMapping()
         let note = NoteIR(stableSourceKey: "k", body: [Block(text: "x")])
         let (frame, _) = mapping.makeCaptureFrame(for: note, content: "x")
         #expect(!frame.room.isEmpty)
@@ -90,8 +108,8 @@ struct DrawerMappingTests {
         // Wing and room are resolved from the node tree; in tests
         // they are passed directly to the pure projection function.
         let note = DrawerMapping.noteIR(from: drawer, wing: "wing_owner", room: "research", references: [tunnel])
-        // Path: <wing>/<room>/<slug>.md — wing organization vault layout; wing is the
-        // top-level vault folder. Slug derived from first heading.
+        // Path: <wing>/<room>/<slug>.md. The wing is the top-level vault folder. The
+        // slug comes from the first heading.
         #expect(note.stableSourceKey == "wing_owner/research/aromatics")
         #expect(note.flattenedBody.contains("A study of arene rings."))
         #expect(note.frontmatter["udc"] == "004")
@@ -123,7 +141,7 @@ struct DrawerMappingTests {
 
     @Test("moot_id in frontmatter wins over stableSourceKey FNV for lineageID")
     func mootIDWinsOverFNV() {
-        let mapping = DrawerMapping(classifyOnImport: false)
+        let mapping = DrawerMapping()
         let lineage = UUID()
         let note = NoteIR(
             stableSourceKey: "some/other/path",
@@ -138,7 +156,7 @@ struct DrawerMappingTests {
 
     @Test("absent moot_id falls back to FNV lineage derivation")
     func absentMootIDFallsBack() {
-        let mapping = DrawerMapping(classifyOnImport: false)
+        let mapping = DrawerMapping()
         let note = NoteIR(
             stableSourceKey: "inbox/my-note",
             body: [Block(text: "some human note")],
@@ -149,13 +167,13 @@ struct DrawerMappingTests {
         #expect(frame.lineageID == expected)
     }
 
-    // MARK: - Fix 4: vault import timestamp validation
+    // MARK: - Vault import timestamp validation
 
     /// A note with an in-range `created` ISO8601 timestamp must preserve its
     /// `eventTime` through the capture frame (no clamping occurs for valid dates).
     @Test("import: in-range created timestamp is preserved in eventTime")
     func importInRangeTimestampPreserved() {
-        let mapping = DrawerMapping(classifyOnImport: false)
+        let mapping = DrawerMapping()
         // A normal 2024 timestamp — well within the RFC-3339 range.
         let iso = "2024-03-15T10:30:00.000Z"
         let note = NoteIR(
@@ -175,12 +193,12 @@ struct DrawerMappingTests {
     }
 
     /// A note whose `created` ISO8601 string cannot be parsed (returns nil from
-    /// `OccurredAt.date`) must produce `eventTime = nil`, letting the substrate
-    /// use the insertion clock. This covers the `+58432-...` poison format which
+    /// `OccurredAt.date`) must produce `eventTime = nil`, so capture uses the
+    /// caller's `now` as the event time. This covers the `+58432-...` poison format which
     /// `ISO8601DateFormatter` cannot parse.
     @Test("import: unparseable created timestamp yields nil eventTime (no poison write)")
     func importUnparseableTimestampYieldsNilEventTime() {
-        let mapping = DrawerMapping(classifyOnImport: false)
+        let mapping = DrawerMapping()
         // A 5-digit year string — ISO8601DateFormatter cannot parse this.
         // OccurredAt(iso8601:) stores it as-is; .date returns nil.
         let poisonISO = "+58432-12-25T03:04:25.000Z"

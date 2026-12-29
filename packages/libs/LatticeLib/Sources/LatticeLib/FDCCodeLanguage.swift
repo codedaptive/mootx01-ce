@@ -2,7 +2,7 @@ import Foundation
 
 /// A deterministic programming-language refinement for FDC `005`.
 /// The Q-IDs are pinned public Wikidata identifiers; detection is local and
-/// rule-based so Swift and Rust produce the same stored anchor.
+/// rule-based, so the stored anchor is deterministic.
 public struct FDCCodeLanguage: Equatable, Sendable {
     public let identifier: String
     public let label: String

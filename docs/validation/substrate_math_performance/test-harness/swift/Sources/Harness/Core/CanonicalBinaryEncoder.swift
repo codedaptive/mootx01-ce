@@ -1,7 +1,7 @@
 // CanonicalBinaryEncoder.swift
 //
 // Canonical binary serialization per
-// `docs/test-vector-format.md` § "Binary canonical form".
+// `test-vector-format.md` (harness root) § "Binary canonical form".
 //
 // The encoder produces a delimiter-free byte stream. Outputs from
 // all cases of a vector file are concatenated in case order, and

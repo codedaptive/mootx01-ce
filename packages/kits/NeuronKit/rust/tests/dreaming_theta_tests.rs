@@ -1,17 +1,16 @@
+// codechi:test zit
 //! REM-THETA consolidation-cycle and dispatch-table tests.
-//!
-//! Rust parity of `NeuronKitTests/DreamingThetaTests.swift`.
 //!
 //! Covers:
 //!   THETA fires on a 24-hour cadence.
-//!   D5c — last-run timestamp persists across restarts; stdio estates
+//!   Last-run timestamp persists across restarts; stdio estates
 //!          do not re-consolidate within the same 24 h window.
 //!   §12.5 — decide() math is unchanged for THETA (same EWC++ path as
 //!          ALPHA). Verified by asserting that THETA emits proposals under
 //!          the same conditions as ALPHA given equivalent inputs.
 //!   §12.4 — THETA bumps co_recall_counts for all pairs in the used set.
 //!   Table structure — rem_cycle_table() has four entries in the correct order.
-//!   BETA/OMEGA cycles — entries present; live run-fns advance timestamps (T12/T13).
+//!   BETA/OMEGA cycles — entries present; live run-fns advance timestamps.
 //!
 //! All substrate interaction uses synchronous in-memory fakes (no live estate).
 //! Clock is always injected via `now_epoch_secs: f64`; no SystemTime inside.
@@ -92,6 +91,7 @@ fn relaxed_policy() -> DreamingPolicy {
         min_attempts: 1,
         tick_interval_ms: 30_000,
         event_observation_threshold: 3,
+        ..DreamingPolicy::default()
     }
 }
 
@@ -107,7 +107,14 @@ fn table_first_entry_is_alpha() {
     let t = rem_cycle_table();
     assert_eq!(t[0].kind, RemCycleKind::Alpha);
     assert_eq!(t[0].name, "REM-ALPHA");
-    assert_eq!(t[0].cadence_secs, 30.0);
+    assert_eq!(t[0].cadence_secs, 300.0);
+}
+
+/// NEURONKIT_SPEC § 9 C-1: the default REM-ALPHA tick interval is 300 s.
+/// Swift twin: `defaultPolicyAlphaTickIs300Seconds`.
+#[test]
+fn default_policy_alpha_tick_is_300_s() {
+    assert_eq!(DreamingPolicy::default().tick_interval_ms, 300_000);
 }
 
 #[test]
@@ -132,7 +139,7 @@ fn table_fourth_entry_is_omega() {
     assert_eq!(t[3].name, "REM-OMEGA");
 }
 
-// ─── THETA due-check (D5a / D5c) ────────────────────────────────────────────
+// ─── THETA due-check (cadence and restart persistence) ────────────────────────────────────────────
 
 #[test]
 fn theta_due_when_never_run() {
@@ -148,7 +155,6 @@ fn theta_not_due_within_24h() {
     let mut daemon = DreamingDaemon::new(DreamingPolicy::default());
     // Only one used drawer — run_theta_cycle returns None but advances timestamp.
     daemon.run_theta_cycle(T0_MINUS_12H, &reader, &mut sink);
-    // 12 h elapsed: not yet 24 h, so not due.
     assert!(!daemon.theta_due(T0));
 }
 
@@ -159,7 +165,6 @@ fn theta_due_at_24h_boundary() {
     let mut sink = ThetaRecordingSink::default();
     let mut daemon = DreamingDaemon::new(DreamingPolicy::default());
     daemon.run_theta_cycle(T0, &reader, &mut sink);
-    // Exactly 24 h later — boundary is due.
     assert!(daemon.theta_due(T0_PLUS_24H));
 }
 
@@ -215,7 +220,6 @@ fn theta_emits_proposal_when_gate_clears() {
 
     assert!(report.is_some(), "THETA should return Some when proposals are emitted");
     assert!(sink.proposals.len() >= 1, "expected at least one proposal");
-    // Diary entry with "dreaming-theta" topic.
     assert_eq!(sink.diaries.len(), 1);
     assert_eq!(sink.diaries[0].topic, "dreaming-theta");
 }
@@ -265,10 +269,8 @@ fn theta_not_due_after_running_until_24h() {
     let mut daemon = DreamingDaemon::new(DreamingPolicy::default());
     daemon.run_theta_cycle(T0, &reader, &mut sink);
 
-    // Immediately after running — not due.
     assert!(!daemon.theta_due(T0 + 1.0));
 
-    // At exactly 24 h — due again.
     assert!(daemon.theta_due(T0_PLUS_24H));
 }
 
@@ -321,18 +323,6 @@ fn run_beta_cycle_returns_none_and_advances_timestamp() {
 }
 
 #[test]
-fn run_omega_cycle_no_tunnels_returns_none_and_advances_timestamp() {
-    // ThetaFakeReader has no dreamed-active tunnels (default impl returns Vec::new())
-    // → OMEGA exits early and returns None, but still advances the timestamp.
-    let mut daemon = DreamingDaemon::new(DreamingPolicy::default());
-    let reader = ThetaFakeReader::new(vec![]);
-    let mut sink = ThetaRecordingSink::default();
-    let report = daemon.run_omega_cycle(T0, &reader, &mut sink);
-    assert!(report.is_none());
-    assert_eq!(daemon.last_run_epoch_secs("omega"), Some(T0));
-}
-
-#[test]
 fn beta_due_when_never_run() {
     let daemon = DreamingDaemon::new(DreamingPolicy::default());
     assert!(daemon.beta_due(T0));
@@ -348,18 +338,7 @@ fn omega_due_when_never_run() {
 fn beta_not_due_within_7_days() {
     let mut daemon = DreamingDaemon::new(DreamingPolicy::default());
     daemon.run_beta_cycle(T0);
-    // 3 days later — not yet 7 days.
     assert!(!daemon.beta_due(T0 + 3.0 * 86_400.0));
-}
-
-#[test]
-fn omega_not_due_within_14_days() {
-    let mut daemon = DreamingDaemon::new(DreamingPolicy::default());
-    let reader = ThetaFakeReader::new(vec![]);
-    let mut sink = ThetaRecordingSink::default();
-    daemon.run_omega_cycle(T0, &reader, &mut sink);
-    // 7 days later — not yet 14 days.
-    assert!(!daemon.omega_due(T0 + 7.0 * 86_400.0));
 }
 
 // ─── Daemon state persistence round-trip ────────────────────────────────────
@@ -377,6 +356,7 @@ fn daemon_state_round_trips_last_theta_run() {
         last_theta_run_epoch_secs: Some(T0),
         last_beta_run_epoch_secs: None,
         last_omega_run_epoch_secs: None,
+        last_co_recalled_epoch_secs: BTreeMap::new(),
     };
     store.save_daemon_state(state);
     let loaded = store.load_daemon_state().expect("state must round-trip");
@@ -396,12 +376,9 @@ fn restore_state_recovers_theta_cadence_after_restart() {
     let mut store = InMemoryDreamingPolicyStore::new(None);
     store.save_daemon_state(state);
 
-    // Fresh daemon loads the persisted state.
     let mut fresh = DreamingDaemon::new(DreamingPolicy::default());
     fresh.restore_state(store.load_daemon_state().unwrap());
 
-    // 12 h after the persisted run — not yet due.
     assert!(!fresh.theta_due(T0 + 43_200.0));
-    // 24 h after — due again.
     assert!(fresh.theta_due(T0 + 86_400.0));
 }

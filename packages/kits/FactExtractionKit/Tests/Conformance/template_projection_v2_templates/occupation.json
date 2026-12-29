@@ -1,0 +1,57 @@
+{
+  "schema_version": 2,
+  "template": "occupation",
+  "parent": "Routine Activities",
+  "shape": "factoid",
+  "fields": [
+    "subject",
+    "value",
+    "qualifier"
+  ],
+  "field_types": {
+    "subject": "string",
+    "value": "string",
+    "qualifier": "string"
+  },
+  "required_fields": [
+    "subject",
+    "value"
+  ],
+  "variants": {},
+  "model_list_alias": "Occupations",
+  "model_field_aliases": {
+    "subject": "Who has this job?",
+    "value": "Job title",
+    "qualifier": "Name of employer organization"
+  },
+  "bit": 9,
+  "slot_map": {
+    "subject": [
+      "subject"
+    ],
+    "value": [
+      "role",
+      "employer"
+    ],
+    "qualifier": [
+      "employer"
+    ]
+  },
+  "fixed": {},
+  "extras": [],
+  "projection": {
+    "subject": [
+      "subject"
+    ],
+    "predicates": [
+      {
+        "predicate": "works_at",
+        "object": "qualifier"
+      },
+      {
+        "predicate": "has_role",
+        "object": "value"
+      }
+    ]
+  }
+}

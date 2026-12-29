@@ -1,8 +1,9 @@
 // AssociationRuleMiningPrimitive.swift
 //
 // Validation primitive for AssociationRuleMining (cookbook § 6.3).
-// Validator-only: vectors are hand-crafted by the Rust harness generator;
-// the Swift side only validates existing association_rule_mining.json.
+// Validator-only: the vectors are hand-crafted and no generator in either
+// port writes them (the Rust generate() returns an error too); the Swift
+// side only validates the checked-in association_rule_mining.json.
 // Mirrors rust/src/primitives/association_rule_mining.rs case-for-case.
 //
 // Input schema per case:
@@ -46,8 +47,8 @@ public enum AssociationRuleMiningPrimitive {
         validate: validate
     )
 
-    /// Vectors are hand-crafted by the Rust harness generator; Swift
-    /// does not regenerate them. Throw so the caller skips generation.
+    /// The vectors are hand-crafted; neither port's generator writes
+    /// them. Throw so the caller skips generation.
     public static func generate(seed: UInt64) throws -> VectorFile {
         throw HarnessError.generatorNotAvailable(
             "association_rule_mining vectors are hand-crafted; " +

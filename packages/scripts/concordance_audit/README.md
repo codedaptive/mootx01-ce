@@ -17,11 +17,11 @@ Per package, the audit:
    package has multiple versioned docs, e.g. NeuronKit v0.8 / v0.85, it
    prefers the one carrying a concordance section, newest filename wins).
 2. Parses **every** `Swift/Rust Concordance` section in that doc (some docs
-   carry several — GeniusLocusKit has three) and collects the set of
+   carry several: GeniusLocusKit has three) and collects the set of
    backtick-quoted identifier names mentioned anywhere in those tables.
 3. Extracts **top-level public declarations** from the code:
    - Swift: `public struct|enum|protocol|class|actor|typealias <Name>` in
-     `Sources/**` (column-0 anchored — nested members are out of scope).
+     `Sources/**` (column-0 anchored: nested members are out of scope).
    - Rust: `pub struct|enum|trait|type <Name>` in `rust/src/**`
      (top-level `pub` only; `pub(crate)` is excluded; `pub use|const|static`
      are not contract types and are excluded). A **PascalCase** `pub mod
@@ -29,9 +29,9 @@ Per package, the audit:
      (a Swift caseless `enum` of constants ↔ a Rust `pub mod` of `pub const`s,
      e.g. SubstrateML `VizGraphSignals`). **Lowercase** `pub mod` (the normal
      Rust code-organization convention) is NOT contract surface and stays
-     excluded — the uppercase initial is the discriminator.
+     excluded: the uppercase initial is the discriminator.
 4. Reports, per package, every public type present in CODE but ABSENT from the
-   concordance table — the drift signal. Packages with **no** concordance
+   concordance table: the drift signal. Packages with **no** concordance
    section at all are reported separately.
 
 It does **not** edit any docs. Closing the gaps is per-kit mission work.
@@ -55,20 +55,20 @@ python3 packages/scripts/concordance_audit/concordance_audit.py --include-fn
 No dependencies beyond the Python 3 standard library. Paths resolve relative
 to the repo root, so it can be run from anywhere.
 
-## Concept, not every symbol — the philosophy
+## Concept, not every symbol: the philosophy
 
 The rule being enforced is **"a new public contract _type_ must have a
 concordance row,"** not "every public symbol must be itemized." The
-concordance is keyed on the type/symbol *name* — the thing both ports must
+concordance is keyed on the type/symbol *name*: the thing both ports must
 agree on. So a type counts as documented if its bare name appears anywhere in
 the concordance tables (Swift column, Rust column, or notes), which tolerates
 the several table shapes in use (schema-table rows, type rows, signature rows).
 
 Free functions (`pub fn`) are **opt-in** via `--include-fn`. The mission spec
-wrote the Rust pattern as `... type fn?` — the `?` marks `fn` optional. Free
+wrote the Rust pattern as `... type fn?`: the `?` marks `fn` optional. Free
 helper functions are a large, noisy surface (167 top-level `pub fn` in the
 tree at time of writing) and dilute the type-contract signal, so the default
-keys on types only. Swift free functions (`public func`) are never scanned —
+keys on types only. Swift free functions (`public func`) are never scanned:
 Swift's contract surface for concordance purposes is its named types.
 
 ## The ignore-list
@@ -76,7 +76,7 @@ Swift's contract surface for concordance purposes is its named types.
 `ignore.txt` exempts names that legitimately **cannot** carry a concordance
 row. Format is `Name | reason`, one per line. The policy is strict:
 
-- **Platform-bound bindings** with no counterpart in the other port — e.g.
+- **Platform-bound bindings** with no counterpart in the other port: e.g.
   CloudKit types (`ConvergenceKitCloudKit` is Swift-only; CloudKit is an Apple
   framework) and `MetalKernel` (Apple GPU; the Rust port uses scalar/BLAS/NEON).
 - **Dev/test fixtures** that are not contract surface.

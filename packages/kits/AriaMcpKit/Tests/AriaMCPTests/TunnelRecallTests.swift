@@ -5,16 +5,17 @@ import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import AriaMCP
+import AriaMCPTestSupport
+import ServingLib
 
 /// ARIA_MCP dispatch tests for the Tier 2 connection tools:
-/// `moot_link_memories` and `moot_connection_search` (MCP-INT-01
-/// surface replacement for `moot_capture_tunnel` / `moot_tunnel_recall`).
+/// `moot_link_memories` and `moot_connection_search`.
 ///
-/// Tests mirror the semantics of the Rust dispatch_tests.rs §13–14:
+/// Cases:
 /// - link creates an outgoing connection
 /// - connection_search returns outgoing connections for a memory
 /// - connection_search on an ID with no connections returns zero, not an error
-/// - missing required `from_id` on connection_search is invalidParams
+/// - missing required `memory_id` on connection_search is invalidParams
 ///
 /// `.serialized`: each test opens a live in-memory estate; preserve
 /// one-at-a-time execution to prevent GeniusLocusKit actor contention.
@@ -30,8 +31,10 @@ struct TunnelRecallTests {
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)
         )
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
+        let handle = try await kit.open(
+            storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: pinnedCaptureInstant)
         let info = ARIA_MCPDispatcher.ServerInfo(name: "ARIA_MCP", version: "test")
         let tooling = ToolDispatcher(kit: kit, handle: handle)
         return ARIA_MCPDispatcher(info: info, tooling: tooling)
@@ -87,13 +90,10 @@ struct TunnelRecallTests {
 
     /// Link two memories and return the raw result.
     ///
-    /// v2 reshape: `moot_link_memories` requires `relationship` (an enum of
-    /// named relationship kinds) in place of v1's `kind` argument — the
-    /// argument decoder rejects unknown keys (AriaV2MemoryMutations.swift:154-156,
-    /// `AriaV2LinkMemoriesRequest.init`'s `allowedKeys`), so `kind` is renamed
-    /// to `relationship` here to match the current schema; "relates" is a
-    /// member of both the v1 kind vocabulary and the v2 relationship enum
-    /// (AriaV2SelectedCatalog.swift:828-832).
+    /// `moot_link_memories` requires `relationship` (an enum of named relationship
+    /// kinds); `AriaV2LinkMemoriesRequest.init(arguments:)` rejects unknown keys
+    /// (its `allowedKeys`). "relates" is a member of the relationship enum in the
+    /// `moot_link_memories` descriptor in `AriaV2SelectedCatalog`.
     private func link(
         dispatcher: ARIA_MCPDispatcher,
         from fromID: String,
@@ -125,17 +125,13 @@ struct TunnelRecallTests {
 
     // MARK: - Happy path: full round-trip via moot_link_memories + moot_connection_search
     //
-    // v2 reshape: `moot_connection_search` takes `memory_id` (UUID, required)
-    // and `direction` (outgoing|incoming|both) in place of v1's `from_id`;
-    // response text is "Found N authorized connections." in place of v1's
-    // "found N outgoing connection(s)" — see
-    // Sources/AriaMCP/AriaV2KnowledgeJournal.swift:473-477.
+    // `moot_connection_search` takes `memory_id` (UUID, required) and `direction`
+    // (outgoing|incoming|both); response text is "Found N authorized connections."
+    // — see `AriaV2KnowledgeJournalService.connectionSearch(_:)`.
 
     /// A connection created through moot_link_memories is returned by
     /// moot_connection_search for the source memory.
-    ///
-    /// Mirrors Rust: `tunnel_recall_returns_outgoing_tunnels_for_wing` —
-    /// result is a success (isError false), text contains the count line.
+    /// The result is a success (isError false) and its text contains the count line.
     @Test("moot_connection_search returns connections for the source memory (full round-trip, v2 memory_id/direction shape)")
     func connectionSearchReturnsCapturedConnection() async throws {
         let dispatcher = try await makeDispatcher()
@@ -180,8 +176,6 @@ struct TunnelRecallTests {
 
     /// Searching connections from an ID that has no outgoing connections
     /// returns a zero-count success result, not an error.
-    ///
-    /// Mirrors Rust: `tunnel_recall_empty_wing_returns_zero_tunnels`.
     @Test("moot_connection_search returns zero connections for a memory with no outgoing edges (v2 memory_id/direction shape)")
     func connectionSearchForIsolatedMemoryReturnsZero() async throws {
         let dispatcher = try await makeDispatcher()
@@ -215,12 +209,10 @@ struct TunnelRecallTests {
         )
     }
 
-    // MARK: - Missing required `from_id` argument → invalidParams
+    // MARK: - Missing required `memory_id` argument → invalidParams
 
-    /// Omitting the required `from_id` argument is an out-of-band
+    /// Omitting the required `memory_id` argument is an out-of-band
     /// invalidParams transport fault, not a tool-level error result.
-    ///
-    /// Mirrors Rust: `tunnel_recall_missing_wing_returns_invalid_params`.
     @Test("moot_connection_search without from_id returns invalidParams")
     func connectionSearchMissingFromIDReturnsInvalidParams() async throws {
         let dispatcher = try await makeDispatcher()
@@ -250,15 +242,10 @@ struct TunnelRecallTests {
     /// `moot_connection_search` must carry `memory_id` as a required field
     /// and `estate_id` as an optional property.
     ///
-    /// v2 reshape: v1 asserted `from_id` required / `estateID` optional;
-    /// the descriptor now declares `required: ["memory_id"]` with
-    /// `estate_id` (snake_case) as an optional property
-    /// (AriaV2SelectedCatalog.swift:474-485) — `from_id` no longer exists
-    /// on this tool at all, and `ToolProjection.tools()` delegates to
-    /// `AriaV2SelectedCatalog.registry(...).projectedTools`
-    /// (ToolProjection.swift:171), so the old `from_id`/`estateID`-shaped
-    /// descriptor at ToolProjection.swift:352 is dead and not what this
-    /// assertion reaches.
+    /// The descriptor declares `required: ["memory_id"]` with `estate_id`
+    /// (snake_case) as an optional property (the `moot_connection_search`
+    /// descriptor in `AriaV2SelectedCatalog`); `ToolProjection.tools()`
+    /// delegates to `AriaV2SelectedCatalog.cachedProjectedTools(vaultEnabled:)`.
     @Test("moot_connection_search schema lists memory_id as required and estate_id as optional (v2 reshape: from_id -> memory_id)")
     func connectionSearchSchemaHasFromIDRequiredAndEstateIDOptional() {
         guard let tool = ToolProjection.tools().first(where: { $0.name == "moot_connection_search" }) else {
@@ -281,11 +268,9 @@ struct TunnelRecallTests {
     /// `moot_link_memories` must carry `from_id`, `to_id`, and `relationship`
     /// as required fields and `estate_id` as an optional property.
     ///
-    /// v2 reshape: v1 asserted `kind` as a required field alongside
-    /// `from_id`/`to_id`; the current descriptor drops `kind` entirely and
-    /// requires `relationship` instead (AriaV2SelectedCatalog.swift:821-836,
-    /// `AriaV2LinkMemoriesRequest.init`'s `allowedKeys`,
-    /// AriaV2MemoryMutations.swift:154-156).
+    /// The descriptor requires `relationship` (the `moot_link_memories`
+    /// descriptor in `AriaV2SelectedCatalog`); `AriaV2LinkMemoriesRequest.init(arguments:)`
+    /// rejects keys outside its `allowedKeys`.
     @Test("moot_link_memories schema lists from_id, to_id, relationship as required")
     func linkMemoriesSchemaHasRequiredFields() {
         guard let tool = ToolProjection.tools().first(where: { $0.name == "moot_link_memories" }) else {

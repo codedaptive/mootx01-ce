@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "claim": "Fact-result artifacts carry filedAt in reference-date seconds (Swift Date.timeIntervalSinceReferenceDate; Rust filed_at/1000 - 978307200), both ports. Each artifact string is the exact facts-v1 bytes its port writes for this fact. The top-level case has a sub-second filedAt (both ports print the same bytes); wholeSecond has a whole-second one (the ports print the number differently).",
+  "sourceText": "Ada lives in Paris.",
+  "filedAtMillis": 1800000000123,
+  "wireFiledAt": 821692800.1229999,
+  "fact": {
+    "id": "2s21c-fact",
+    "subject": "Ada",
+    "predicate": "lives_in",
+    "object": "Paris",
+    "sourceDrawerID": "2s21c-source",
+    "addedBy": "fact-extractor",
+    "foreignSourceKey": "",
+    "foreignRecordID": "",
+    "evidenceQuote": "Ada lives in Paris",
+    "evidenceStart": 0,
+    "evidenceEnd": 18,
+    "evidenceStartUTF8Byte": 0,
+    "evidenceEndUTF8Byte": 18,
+    "sourceDigest": "8ad94ee3554f4381936324ec312f3297d54394e797c69fb91d50678fae60c40e",
+    "extractorProviderID": "2s21c-provider",
+    "extractorModelID": "model",
+    "extractorModelVersion": "1",
+    "extractionSchemaVersion": "kgfact-extraction-v1",
+    "searchProjection": "Ada lives_in Paris",
+    "searchProjectionVersion": "1",
+    "adjectiveBitmap": 0,
+    "operationalBitmap": 0,
+    "provenanceBitmap": 0
+  },
+  "swiftArtifact": "[{\"addedBy\":\"fact-extractor\",\"adjectiveBitmap\":0,\"evidenceEnd\":18,\"evidenceEndUTF8Byte\":18,\"evidenceQuote\":\"Ada lives in Paris\",\"evidenceStart\":0,\"evidenceStartUTF8Byte\":0,\"extractionSchemaVersion\":\"kgfact-extraction-v1\",\"extractorModelID\":\"model\",\"extractorModelVersion\":\"1\",\"extractorProviderID\":\"2s21c-provider\",\"filedAt\":821692800.1229999,\"foreignRecordID\":\"\",\"foreignSourceKey\":\"\",\"id\":\"2s21c-fact\",\"object\":\"Paris\",\"operationalBitmap\":0,\"predicate\":\"lives_in\",\"provenanceBitmap\":0,\"searchProjection\":\"Ada lives_in Paris\",\"searchProjectionVersion\":\"1\",\"sourceDigest\":\"8ad94ee3554f4381936324ec312f3297d54394e797c69fb91d50678fae60c40e\",\"sourceDrawerID\":\"2s21c-source\",\"subject\":\"Ada\"}]",
+  "rustArtifact": "[{\"addedBy\":\"fact-extractor\",\"adjectiveBitmap\":0,\"evidenceEnd\":18,\"evidenceEndUTF8Byte\":18,\"evidenceQuote\":\"Ada lives in Paris\",\"evidenceStart\":0,\"evidenceStartUTF8Byte\":0,\"extractionSchemaVersion\":\"kgfact-extraction-v1\",\"extractorModelID\":\"model\",\"extractorModelVersion\":\"1\",\"extractorProviderID\":\"2s21c-provider\",\"filedAt\":821692800.1229999,\"foreignRecordID\":\"\",\"foreignSourceKey\":\"\",\"id\":\"2s21c-fact\",\"object\":\"Paris\",\"operationalBitmap\":0,\"predicate\":\"lives_in\",\"provenanceBitmap\":0,\"searchProjection\":\"Ada lives_in Paris\",\"searchProjectionVersion\":\"1\",\"sourceDigest\":\"8ad94ee3554f4381936324ec312f3297d54394e797c69fb91d50678fae60c40e\",\"sourceDrawerID\":\"2s21c-source\",\"subject\":\"Ada\"}]",
+  "wholeSecond": {
+    "note": "A whole-second filedAt prints differently by port (Swift 821692800, serde_json 821692800.0); both parse to the same double.",
+    "filedAtMillis": 1800000000000,
+    "wireFiledAt": 821692800.0,
+    "swiftArtifact": "[{\"addedBy\":\"fact-extractor\",\"adjectiveBitmap\":0,\"evidenceEnd\":18,\"evidenceEndUTF8Byte\":18,\"evidenceQuote\":\"Ada lives in Paris\",\"evidenceStart\":0,\"evidenceStartUTF8Byte\":0,\"extractionSchemaVersion\":\"kgfact-extraction-v1\",\"extractorModelID\":\"model\",\"extractorModelVersion\":\"1\",\"extractorProviderID\":\"2s21c-provider\",\"filedAt\":821692800,\"foreignRecordID\":\"\",\"foreignSourceKey\":\"\",\"id\":\"2s21c-fact\",\"object\":\"Paris\",\"operationalBitmap\":0,\"predicate\":\"lives_in\",\"provenanceBitmap\":0,\"searchProjection\":\"Ada lives_in Paris\",\"searchProjectionVersion\":\"1\",\"sourceDigest\":\"8ad94ee3554f4381936324ec312f3297d54394e797c69fb91d50678fae60c40e\",\"sourceDrawerID\":\"2s21c-source\",\"subject\":\"Ada\"}]",
+    "rustArtifact": "[{\"addedBy\":\"fact-extractor\",\"adjectiveBitmap\":0,\"evidenceEnd\":18,\"evidenceEndUTF8Byte\":18,\"evidenceQuote\":\"Ada lives in Paris\",\"evidenceStart\":0,\"evidenceStartUTF8Byte\":0,\"extractionSchemaVersion\":\"kgfact-extraction-v1\",\"extractorModelID\":\"model\",\"extractorModelVersion\":\"1\",\"extractorProviderID\":\"2s21c-provider\",\"filedAt\":821692800.0,\"foreignRecordID\":\"\",\"foreignSourceKey\":\"\",\"id\":\"2s21c-fact\",\"object\":\"Paris\",\"operationalBitmap\":0,\"predicate\":\"lives_in\",\"provenanceBitmap\":0,\"searchProjection\":\"Ada lives_in Paris\",\"searchProjectionVersion\":\"1\",\"sourceDigest\":\"8ad94ee3554f4381936324ec312f3297d54394e797c69fb91d50678fae60c40e\",\"sourceDrawerID\":\"2s21c-source\",\"subject\":\"Ada\"}]"
+  }
+}

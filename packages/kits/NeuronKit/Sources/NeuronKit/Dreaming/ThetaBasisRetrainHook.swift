@@ -6,9 +6,13 @@
 // a manual `moot_reindex`.
 //
 // ── Which providers are retrained ─────────────────────────────────────────
-// This hook calls `GeniusLocusKit.reindexCorpus`, which retrains whatever
-// providers are registered in the estate's Corpus. `CorpusEnsemble.defaultEnsemble()`
-// returns RI and LSA — so this hook retrains both providers on every retrain cycle.
+// This hook pays GLK's retrain-basis duty, whose drain runs
+// `GeniusLocusKit.reindexCorpus`. That retrains whatever providers are
+// registered in the estate's Corpus. The estate default ensemble,
+// `CorpusEnsemble.defaultEnsemble()`, is Random Indexing only. GLK owns the
+// wing-scoped LSA bases, so LSA is retrained only where GLK registers it; the
+// `GeniusLocusKit.wingLSAEnabled` flag does not bound that path (GLK documents a
+// retrain-path leak in GeniusLocusKit+ScopedLSA.swift).
 //
 // ── Design rationale ─────────────────────────────────────────────────────
 // Distributional embedding bases (RI / LSA) freeze their
@@ -21,16 +25,8 @@
 // skips the retrain; if ALPHA has been failing or the estate was quiescent,
 // THETA fires and refreshes the basis.
 //
-// ── Seam idiom ───────────────────────────────────────────────────────────
-// Mirrors the `CorpusGrowthProbe` injection pattern: the protocol is pure
-// (no GLK import in the daemon), the production adapter (`EstateThetaBasisRetrainHook`)
-// imports GeniusLocusKit and delegates through the B-1-compliant
-// `GeniusLocusKit.reindexCorpus(handle:now:)` surface. The daemon stores
-// it as `private let thetaRetrainHook: (any ThetaBasisRetrainHook)?` so nil
-// safely disables the duty in tests that do not wire a Corpus.
-//
 // ── Failure handling ─────────────────────────────────────────────────────
-// Retrain failures are caught and logged at the OSLog error level but do NOT
+// Retrain failures are caught and reported as `theta_retrain_error` but do NOT
 // abort the THETA cycle — a stale basis degrades dense recall; it does not
 // break the daemon's proposal and diary functions.
 
@@ -41,7 +37,7 @@ import OSLog
 // MARK: - Protocol
 
 /// Seam for the THETA-gate corpus basis retrain
-/// (NEURONKIT_SPEC § 3.1 theta-retrain extension).
+/// (NEURONKIT_SPEC § 12.6.1).
 ///
 /// Injected into `DreamingDaemon`. The daemon calls `retrain(now:)` when
 /// the vocabulary-drift gate warrants it on a THETA cadence (24 h). If a
@@ -60,21 +56,29 @@ public protocol ThetaBasisRetrainHook: Sendable {
     ///
     /// Called once per THETA cycle, after the consolidation diary entry is
     /// written and `lastThetaRunAt` has been advanced. Failures are caught
-    /// by the daemon and logged, so this method may throw without aborting
+    /// by the daemon and reported, so this method may throw without aborting
     /// the cycle.
     ///
     /// - Parameter now: Deterministic timestamp from the caller (never
-    ///   `Date()` inside the engine; CLAUDE.md determinism rule).
-    /// - Returns: `true` for a full retrain, `false` when a backstop was
-    ///   reached and the serving basis was kept (F11: DEGRADED). The caller
-    ///   must not advance its vocabulary baseline on `false`.
+    ///   `Date()` inside the engine; engine determinism rule).
+    /// - Returns: `true` for a full retrain run here; `false` when the
+    ///   retrain degraded (a backstop was reached and the serving basis was
+    ///   kept), or no retrain job ran here (normally because another process
+    ///   holds the claim lease). The caller must not advance its vocabulary
+    ///   baseline on `false`.
+    /// - Throws: when the retrain-basis enqueue or claim fails (GeniusLocusKit
+    ///   `counterExhausted` for a refused stamp, `estateNotOpen` for a stale
+    ///   handle, or a failed claim; nothing runs), or when the retrain itself
+    ///   throws (its claimed job is completed with concerns); the daemon
+    ///   reports `theta_retrain_error` and keeps its baseline.
     @discardableResult
     func retrain(now: Date) async throws -> Bool
 }
 
 // MARK: - Production adapter
 
-/// Production `ThetaBasisRetrainHook` that delegates to
+/// Production `ThetaBasisRetrainHook` that pays GLK's retrain-basis duty
+/// (`DutyKind.retrainBasis`), whose drain runs
 /// `GeniusLocusKit.reindexCorpus(handle:now:)`.
 ///
 /// Lives in NeuronKit — it imports both NeuronKit (the `ThetaBasisRetrainHook`
@@ -101,28 +105,11 @@ public struct EstateThetaBasisRetrainHook: ThetaBasisRetrainHook {
         self.kit = kit
     }
 
-    /// Full corpus basis retrain via `GeniusLocusKit.reindexCorpus(handle:now:)`.
-    ///
-    /// A nil corpus (LocusOnly estate) is handled gracefully by GLK — the
-    /// method returns without error when no Corpus is registered.
-    ///
-    /// F11: `payDutyUntilSettled`'s own return value (units paid) cannot
-    /// carry the completed/degraded distinction, so this reads
-    /// `kit.reindexCompleted(for:)` immediately after the call returns — the
-    /// side-channel seam `reindexCorpus` records the outcome on. Preserves
-    /// the crash-recovery property (a dreamer that dies mid-retrain leaves a
-    /// reclaimable job, not a silently skipped day) that calling
-    /// `reindexCorpus` directly would drop.
     @discardableResult
     public func retrain(now: Date) async throws -> Bool {
-        // The retrain runs as a claimed QueueKit job (DutyQueue `retrainBasis`)
-        // so a dreamer that dies mid-retrain leaves a reclaimable job, not a
-        // silently skipped day.
-        try await kit.payDutyUntilSettled(.retrainBasis, in: handle, now: now)
-        let completed = await kit.reindexCompleted(for: handle)
-        Self.log.info(
-            "theta-retrain: corpus basis retrained for estate \(handle.estateUUID, privacy: .public) (completed: \(completed, privacy: .public))"
+        try await runRetrainBasisDuty(
+            kit: kit, handle: handle, reason: .vocabularyDrift, now: now, log: Self.log,
+            prefix: "theta-retrain", retrained: "corpus basis retrained"
         )
-        return completed
     }
 }

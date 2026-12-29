@@ -1,6 +1,6 @@
 // PalaceBridgeDedupAnchorTests.swift
 //
-// The CAND-049 re-import signature must produce the same string for a fact
+// The re-import dedup signature must produce the same string for a fact
 // whichever column holds its palace key. Rows this importer writes carry the
 // key in `foreignSourceKey` and leave `sourceDrawerID` empty; rows already in
 // an estate from an earlier importer carry that same key in `sourceDrawerID`.
@@ -59,5 +59,29 @@ struct PalaceBridgeDedupAnchorTests {
     /// A sourceless fact anchors on the empty string, as it always has.
     @Test func sourcelessFactAnchorsOnEmptyString() {
         #expect(PalaceBridge.dedupAnchor(for: fact()) == "")
+    }
+
+    /// A no-key triple matches a stored empty-foreign-key fact whose
+    /// `sourceDrawerID` is the triple's id, with equal subject, predicate and
+    /// object; nothing else matches. Twin of Rust `matches_legacy_triple_id_rows`.
+    /// Row: stored sourceDrawerID, stored foreignSourceKey, incoming object,
+    /// incoming triple id, incoming key, expected.
+    @Test(arguments: [
+        ("t_1", "", "skippy", "t_1", "", true),
+        ("t_1", "", "bilby", "t_1", "", false),
+        ("local-drawer-not-the-id", "", "skippy", "t_1", "", false),
+        ("t_1", "", "skippy", "t_1", "drawer_alpha_0001", false),
+        ("t_1", "t_1", "skippy", "t_1", "", false),
+    ])
+    func matchesLegacyTripleIDRows(
+        row: (String, String, String, String, String, Bool)
+    ) {
+        let (storedDrawerID, storedForeignKey, object, tripleID, sourceKey, expected) = row
+        let legacy = PalaceBridge.legacyKGSignatures(
+            [fact(sourceDrawerID: storedDrawerID, foreignSourceKey: storedForeignKey)])
+        #expect(PalaceBridge.matchesLegacyTripleID(
+            subject: "fleet", predicate: "works_with", object: object,
+            tripleID: tripleID, sourceKey: sourceKey,
+            legacyKGSignatures: legacy) == expected)
     }
 }

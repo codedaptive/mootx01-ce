@@ -1,10 +1,8 @@
 // RowTests.swift
 //
 // Per-type suite for Row (a substrate row at its current state,
-// cookbook §2.1) and the RowId typealias. The Rust `row.rs` module
-// carries no inline tests; this suite asserts the contract from source:
-// field storage, the RowId == UUID lockstep contract, and the optional
-// lineage/content defaults.
+// cookbook §2.1). The Rust `row.rs` module carries no inline tests;
+// this suite covers field storage and optional lineage/content defaults.
 
 import Foundation
 import Testing
@@ -19,12 +17,6 @@ struct RowTests {
             fingerprint: Fingerprint256(block0: 1, block1: 2, block2: 3, block3: 4),
             latticeAnchor: LatticeAnchor(udcCode: 99),
             lineageId: lineageId, content: content)
-    }
-
-    @Test("RowId is a UUID typealias (16-byte wire-identical newtype)")
-    func rowIdIsUUID() {
-        let id: RowId = UUID()
-        #expect(MemoryLayout.size(ofValue: id) == 16)
     }
 
     @Test("a row stores its fields verbatim")

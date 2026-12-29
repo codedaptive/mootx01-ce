@@ -1,9 +1,11 @@
+// codechi:test zit
 // node_topology_parity.rs
 //
 // Acceptance gate tests for NodeTopologyProvider (Rust port).
 //
 // Swift reference: Sources/GeniusLocusKit/NodeTopology/NodeTopologyProvider.swift
-//                  Tests/GeniusLocusKitTests/NodeTopologyProviderTests.swift
+//                  Tests/GeniusLocusKitTests/NodeTopologyProviderTests.swift and
+//                  Tests/GeniusLocusKitTests/GLKNodeTopologyProviderTests+*.swift
 //
 // These tests are the Rust half of the §6 acceptance gates. They verify:
 //

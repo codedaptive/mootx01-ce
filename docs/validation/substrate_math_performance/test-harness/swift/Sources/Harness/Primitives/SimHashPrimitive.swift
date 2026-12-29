@@ -3,7 +3,7 @@
 // Worked example: SimHash primitive (cookbook § 3.6) under the
 // test harness.
 //
-// Per primitive walkthrough (`docs/primitive-walkthrough-SimHash.md`):
+// Per primitive walkthrough (`primitive-walkthrough-SimHash.md` at the harness root):
 //
 // Input schema (pair-at-a-time cases, 32 of them):
 //   input_vector_words : array of u64 (length 1 or 3 depending on block)
@@ -45,7 +45,7 @@ public enum SimHashPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "simhash",
         cookbookSection: "§3.6",
-        referenceFile: "glref-swift-SimHash.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-SimHash.swift",
         generate: generate,
         validate: validate
     )
@@ -173,7 +173,7 @@ public enum SimHashPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-SimHash.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-SimHash.swift"),
             seed: seed,
             generatedAt: isoTimestamp(),
             outputCrc32: crc,

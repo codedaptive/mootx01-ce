@@ -1,12 +1,13 @@
+// Kept over 150 lines: one fake of ReviewCenterPort implementing the whole protocol, with the synthetic review data the folder's tests share.
 import Foundation
 import MootCommunityUI
 
-// MARK: - FakeReviewPort  (APP-04 boundary tests)
+// MARK: - FakeReviewPort  (boundary tests)
 //
 // Contract-compatible fake daemon conformer for ReviewCenterPort.
 // Lives in the test tree; production code never imports or instantiates this.
 //
-// The real gateway adapter (INTEGRATION-02) substitutes at the same
+// The real gateway adapter substitutes at the same
 // ReviewCenterPort abstraction in production.
 //
 // Design: actor so Swift 6 strict concurrency is satisfied without
@@ -14,8 +15,8 @@ import MootCommunityUI
 // model methods; call-log reads are awaited after model operations.
 //
 // UUID provenance: all synthetic IDs in this file use the reserved
-// synthetic namespace (first group = one hex character repeated eight times,
-// e.g. AAAAAAAA-…). No real estate id can collide with these.
+// synthetic namespace (first group = one hex character repeated eight times).
+// No real estate id can collide with these.
 
 actor FakeReviewPort: ReviewCenterPort {
 
@@ -122,42 +123,42 @@ enum Fakes {
         UUID(uuidString: string)!
     }
 
-    // MARK: Session IDs (AAAAAAAA-…)
+    // MARK: Session IDs
 
     static let session1ID = UUID(uuidString: "AAAAAAAA-0001-4000-8000-000000000001")!
     static let session2ID = UUID(uuidString: "AAAAAAAA-0002-4000-8000-000000000002")!
     static let session3ID = UUID(uuidString: "AAAAAAAA-0003-4000-8000-000000000003")!
 
-    // MARK: Section IDs (CCCCCCCC-…)
+    // MARK: Section IDs
 
     static let section1ID = UUID(uuidString: "CCCCCCCC-0001-4000-8000-000000000001")!
     static let section2ID = UUID(uuidString: "CCCCCCCC-0002-4000-8000-000000000002")!
 
-    // MARK: Item IDs (DDDDDDDD-…)
+    // MARK: Item IDs
 
     static let item1ID = UUID(uuidString: "DDDDDDDD-0001-4000-8000-000000000001")!
     static let item2ID = UUID(uuidString: "DDDDDDDD-0002-4000-8000-000000000002")!
 
-    // MARK: Action IDs (BBBBBBBB-…)
+    // MARK: Action IDs
 
     static let action1ID = UUID(uuidString: "BBBBBBBB-0001-4000-8000-000000000001")!
     static let action2ID = UUID(uuidString: "BBBBBBBB-0002-4000-8000-000000000002")!
 
-    // MARK: Group IDs (EEEEEEEE-…)
+    // MARK: Group IDs
 
     static let group1ID = UUID(uuidString: "EEEEEEEE-0001-4000-8000-000000000001")!
 
-    // MARK: Choice IDs (FFFFFFFF-…)
+    // MARK: Choice IDs
 
     static let choice1ID = UUID(uuidString: "FFFFFFFF-0001-4000-8000-000000000001")!
     static let choice2ID = UUID(uuidString: "FFFFFFFF-0002-4000-8000-000000000002")!
 
-    // MARK: Record IDs inside duplicate groups (11111111-…, 22222222-…)
+    // MARK: Record IDs inside duplicate groups
 
     static let record1ID = UUID(uuidString: "11111111-0001-4111-8111-000000000001")!
     static let record2ID = UUID(uuidString: "22222222-0001-4222-8222-000000000001")!
 
-    // MARK: Completion receipt ID (99999999-…)
+    // MARK: Completion receipt ID
 
     static let receiptSessionID = UUID(uuidString: "99999999-0001-4000-8000-000000000001")!
 
@@ -224,7 +225,8 @@ enum Fakes {
         sections: [ReviewSessionSection] = [section()],
         actions: [ReviewAction] = [],
         groups: [DuplicateGroup] = [],
-        status: ReviewSessionCompletionStatus = .notStarted
+        status: ReviewSessionCompletionStatus = .notStarted,
+        skippedCount: Int = 0
     ) -> ReviewSession {
         ReviewSession(
             id: id,
@@ -234,7 +236,8 @@ enum Fakes {
             orderedSections: sections,
             proposedActions: actions,
             duplicateGroups: groups,
-            completionStatus: status
+            completionStatus: status,
+            skippedCount: skippedCount
         )
     }
 

@@ -207,9 +207,9 @@ public enum PortableKernel {
     /// specific kernels are opt-in via build flags.
     public static func kernelForCurrentPlatform() -> SubstrateKernel {
         #if arch(arm64)
-        // SimdKernel strictly dominates ScalarKernel on aarch64 for
-        // the SIMD-implemented ops; inherited scalar impls are
-        // identical for the others. No threshold to learn.
+        // SimdKernel is the aarch64 default, not a strict win: the
+        // 2026-07-23 apple-m5-max speedtest run has it slower than
+        // scalar on hamming_top_k at k=100 and on small simhash batches.
         return SimdKernel()
         #else
         // Other platforms: the reference dispatch returns scalar.

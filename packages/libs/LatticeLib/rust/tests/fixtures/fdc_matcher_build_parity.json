@@ -1,0 +1,129 @@
+{
+  "description": "FDCMatcher build parity, read by both ports. Only `signatures` terms are interned, ids assigned in ascending UTF-8 byte order (= Unicode scalar order), which both ports agree on for NFC input. A source-signature term with no id is dropped from source_term_ids and from own_df. own_idf(term) = ln(own_n / own_df[term]); a term absent from own_df has no own idf. Every term here is NFC; café, naïve and Ωmega are the non-ASCII cases, and Ωmega sorts after zeta by byte order.",
+  "signatures": {
+    "100": [
+      "alpha",
+      "beta",
+      "café",
+      "shared"
+    ],
+    "100.1": [
+      "beta",
+      "shared",
+      "Ωmega"
+    ],
+    "200": [
+      "shared",
+      "zeta"
+    ]
+  },
+  "source_signatures": {
+    "100": {
+      "label": [
+        "alpha"
+      ],
+      "alias": [
+        "beta",
+        "source-only-a"
+      ],
+      "title": [],
+      "article": [
+        "alpha",
+        "café"
+      ]
+    },
+    "100.1": {
+      "label": [
+        "Ωmega"
+      ],
+      "alias": [],
+      "title": [
+        "naïve"
+      ],
+      "article": [
+        "shared"
+      ]
+    },
+    "300": {
+      "label": [],
+      "alias": [
+        "source-only-b"
+      ],
+      "title": [],
+      "article": [
+        "shared"
+      ]
+    },
+    "400": {
+      "label": [
+        "source-only-c"
+      ],
+      "alias": [],
+      "title": [],
+      "article": []
+    }
+  },
+  "expected": {
+    "term_to_id": {
+      "alpha": 0,
+      "beta": 1,
+      "café": 2,
+      "shared": 3,
+      "zeta": 4,
+      "Ωmega": 5
+    },
+    "source_term_ids": {
+      "100": {
+        "label": [
+          0
+        ],
+        "alias": [
+          1
+        ],
+        "title": [],
+        "article": [
+          0,
+          2
+        ]
+      },
+      "100.1": {
+        "label": [
+          5
+        ],
+        "alias": [],
+        "title": [],
+        "article": [
+          3
+        ]
+      },
+      "300": {
+        "label": [],
+        "alias": [],
+        "title": [],
+        "article": [
+          3
+        ]
+      },
+      "400": {
+        "label": [],
+        "alias": [],
+        "title": [],
+        "article": []
+      }
+    },
+    "own_n": 4,
+    "own_df": {
+      "alpha": 1,
+      "beta": 1,
+      "café": 1,
+      "shared": 2,
+      "Ωmega": 1
+    },
+    "dropped_source_only_terms": [
+      "naïve",
+      "source-only-a",
+      "source-only-b",
+      "source-only-c"
+    ]
+  }
+}

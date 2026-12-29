@@ -2,32 +2,15 @@ import ConvergenceKit
 import Foundation
 import MootProductIdentity
 
-/// One proposed local-head advance with an explicit predecessor binding.
-public struct SecretSyncProtectedHeadAdvance: Sendable, Hashable {
-  public let expectedHead: SecretBootstrapFreshnessCommitment
-  public let predecessorHeadDigest: SecretRecordDigest
-  public let candidate: SecretBootstrapFreshnessCommitment
-
-  public init(
-    expectedHead: SecretBootstrapFreshnessCommitment,
-    predecessorHeadDigest: SecretRecordDigest,
-    candidate: SecretBootstrapFreshnessCommitment
-  ) {
-    self.expectedHead = expectedHead
-    self.predecessorHeadDigest = predecessorHeadDigest
-    self.candidate = candidate
-  }
-}
-
 /// Device-local rollback floor for validated SecretSync head commitments.
 ///
 /// This store deliberately does not conform to
 /// `ExternalBootstrapFreshnessAnchor`: local state cannot establish external
 /// freshness or substitute for an enrolled peer/recovery checkpoint.
 public actor SecretSyncProtectedHeadStore {
-  private static let baseService =
+  static let baseService =
     MootProductIdentity.Keychain.secretSyncProtectedHeadService
-  private static let maximumRecordByteCount = 4_096
+  static let maximumRecordByteCount = 4_096
   private let keychain: any SecretSyncKeychainOperating
 
   /// Creates the production Data Protection Keychain-backed local floor.
@@ -39,7 +22,7 @@ public actor SecretSyncProtectedHeadStore {
     self.keychain = keychain
   }
 
-  /// Initializes a previously absent floor after external validation.
+  /// Initializes a floor that does not exist yet, after external validation.
   ///
   /// Reads never call this method implicitly. Duplicate initialization fails
   /// closed so a caller cannot overwrite a protected floor accidentally.
@@ -50,7 +33,7 @@ public actor SecretSyncProtectedHeadStore {
       _ = try await protectedHead(for: commitment.scopeID)
       throw SecretSyncCustodyError.rollbackDetected
     } catch SecretSyncCustodyError.missingProtectedHead {
-      // Expected: initialization is the only path allowed to create epoch one.
+      // Expected: initialization is the only path that creates the first floor record.
     }
     let bytes = try encode(commitment)
     switch await keychain.add(appendRequest(for: commitment, data: bytes)) {
@@ -141,90 +124,5 @@ public actor SecretSyncProtectedHeadStore {
     guard try await protectedHead(for: current.scopeID) == request.candidate else {
       throw SecretSyncCustodyError.rollbackDetected
     }
-  }
-
-  private func encode(
-    _ commitment: SecretBootstrapFreshnessCommitment
-  ) throws -> Data {
-    do {
-      let encoder = PropertyListEncoder()
-      encoder.outputFormat = .binary
-      let bytes = try encoder.encode(commitment)
-      guard bytes.count <= Self.maximumRecordByteCount else {
-        throw SecretSyncCustodyError.corruptProtectedHead
-      }
-      return bytes
-    } catch let error as SecretSyncCustodyError {
-      throw error
-    } catch {
-      throw SecretSyncCustodyError.cryptographicFailure
-    }
-  }
-
-  private func decode(
-    _ bytes: Data,
-    scopeID: SecretScopeID
-  ) throws -> SecretBootstrapFreshnessCommitment {
-    guard !bytes.isEmpty, bytes.count <= Self.maximumRecordByteCount else {
-      throw SecretSyncCustodyError.corruptProtectedHead
-    }
-    do {
-      let commitment = try PropertyListDecoder().decode(
-        SecretBootstrapFreshnessCommitment.self,
-        from: bytes
-      )
-      guard commitment.scopeID == scopeID else {
-        throw SecretSyncCustodyError.corruptProtectedHead
-      }
-      return commitment
-    } catch let error as SecretSyncCustodyError {
-      throw error
-    } catch {
-      throw SecretSyncCustodyError.corruptProtectedHead
-    }
-  }
-
-  private func appendRequest(
-    for commitment: SecretBootstrapFreshnessCommitment,
-    data: Data?
-  ) -> SecretSyncKeychainRequest {
-    SecretSyncKeychainRequest(
-      service: service(for: commitment.scopeID),
-      account: Self.account(for: commitment),
-      data: data,
-      accessibility: .whenUnlockedThisDeviceOnly,
-      synchronizable: false,
-      usesDataProtectionKeychain: true
-    )
-  }
-
-  private func historyRequest(
-    for scopeID: SecretScopeID
-  ) -> SecretSyncKeychainRequest {
-    SecretSyncKeychainRequest(
-      service: service(for: scopeID),
-      account: nil,
-      data: nil,
-      accessibility: .whenUnlockedThisDeviceOnly,
-      synchronizable: false,
-      usesDataProtectionKeychain: true
-    )
-  }
-
-  private func service(for scopeID: SecretScopeID) -> String {
-    Self.baseService + "." + scopeID.rawValue.uuidString.lowercased()
-  }
-
-  private static func account(
-    for commitment: SecretBootstrapFreshnessCommitment
-  ) -> String {
-    let epoch = String(
-      format: "epoch-%020llu-",
-      commitment.latestPolicyEpoch
-    )
-    let digest = commitment.headCommitDigest.bytes.map {
-      String(format: "%02x", $0)
-    }.joined()
-    return epoch + digest
   }
 }

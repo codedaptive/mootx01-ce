@@ -1,6 +1,6 @@
 // QueueKitTelemetryFailClosedTests.swift
 //
-// P0-5 site 7 (QueueKitTelemetry.reportQueueStats): a pendingCount read
+// QueueKitTelemetry.reportQueueStats: a pendingCount read
 // FAILURE must NOT be reported as `queue.depth = 0`. A fabricated zero is
 // indistinguishable from a genuinely empty queue and would tell the observer
 // "all drained" when the truth is "could not read the depth".
@@ -12,12 +12,16 @@
 //   - the depth-derived `queue.idle_nonempty` metric is suppressed.
 // Control: a backend whose pendingCount succeeds emits `queue.depth` and no
 // `queue.depth_unavailable`.
+//
+// The suite also pins the 30 s emission throttle at the reportQueueStats level
+// (see `reportQueueStatsHonoursEmissionInterval`).
 
 import Testing
 import Foundation
 import SubstrateTypes
 import IntellectusLib
 @testable import QueueKit
+import QueueKitSharedTestSupport
 
 /// A QueueBackend stub whose `pendingCount()` either returns a fixed value or
 /// throws `QueueError.backendUnavailable`, depending on `failPending`. All
@@ -28,7 +32,9 @@ private struct PendingFaultBackend: QueueBackend {
 
     func write(_ job: Job) async throws {}
 
-    func drainAvailable() async throws -> [(job: Job, sessionID: SessionID)] { [] }
+    func drainAvailable(limit: Int) async throws -> [(job: Job, sessionID: SessionID)] { [] }
+
+    func drainAvailable(stream: StreamID, limit: Int) async throws -> [(job: Job, sessionID: SessionID)] { [] }
 
     func pendingCount() async throws -> Int {
         if failPending {
@@ -48,7 +54,7 @@ private struct PendingFaultBackend: QueueBackend {
 
 // Tests in this suite mutate the Intellectus singleton (sink + enabled flag).
 // .serialized prevents concurrent tests from racing on that shared global state.
-@Suite("QueueKitTelemetry fail-closed depth (P0-5 site 7)", .serialized)
+@Suite("QueueKitTelemetry fail-closed depth (QUEUEKIT_SPEC § 6, telemetry depth accuracy)", .serialized)
 struct QueueKitTelemetryFailClosedTests {
 
     /// Install a capturing sink, run reportQueueStats, return the emitted
@@ -146,5 +152,82 @@ struct QueueKitTelemetryFailClosedTests {
             samples.isEmpty,
             "monitoring disabled must produce zero samples; got \(samples.count)"
         )
+    }
+
+    // MARK: Emission throttle, through reportQueueStats
+
+    // QueueKitTelemetryThrottleTests pin `QueueLatencyWindowBox.sample()`.
+    // This test pins that `reportQueueStats` itself honours the 30 s gate:
+    // ticks inside the interval emit nothing, the tick past it emits again.
+    // It lives in this `.serialized` suite because it installs a sink and
+    // enables the process-global Intellectus facade, as the tests above do;
+    // a second suite doing the same would race them.
+    @Test("reportQueueStats emits once per 30s interval, then again past it")
+    func reportQueueStatsHonoursEmissionInterval() async {
+        let sink = RecentWindowSink(capacity: 512)
+        Intellectus.install(sink: sink)
+        Intellectus.setEnabled(true)
+        defer {
+            Intellectus.setEnabled(false)
+            Intellectus.install(sink: NoOpSink.shared)
+        }
+
+        let estateTag = "test-estate-\(UUID().uuidString)"
+        let window = QueueLatencyWindowBox(capacity: 16)
+        let backend = PendingFaultBackend(failPending: false, pending: 0)
+        // t=1000 fires (last emission starts at 0); t=1001..1029.9 sit inside
+        // the interval; t=1030.1 is 30.1 s past the first emission.
+        for now in [1000.0, 1001.0, 1015.0, 1029.9, 1030.1] {
+            await reportQueueStats(
+                backend: backend,
+                drained: [],
+                drainStart: now,
+                now: now,
+                estateTag: estateTag,
+                window: window
+            )
+        }
+
+        // One `queue.drain_count` metric is reported per emission.
+        let emissionTimes: [Double] = sink.snapshot().compactMap { sample in
+            if case let .metric(name, _, tags, ts) = sample,
+               name == "queue.drain_count",
+               tags["estate"] == estateTag { return ts }
+            return nil
+        }
+        #expect(
+            emissionTimes == [1000.0, 1030.1],
+            "only t=1000 and t=1030.1 may emit; got \(emissionTimes)"
+        )
+    }
+
+    @Test("a drain the claim gate refused emits no drain telemetry; the next open pass does")
+    func refusedDrainEmitsNoTelemetry() async throws {
+        let sink = RecentWindowSink(capacity: 64)
+        Intellectus.install(sink: sink)
+        Intellectus.setEnabled(true)
+        defer {
+            Intellectus.setEnabled(false)
+            Intellectus.install(sink: NoOpSink.shared)
+        }
+        let gate = StandInClaimGate(open: false)
+        let kit = QueueKit(backend: try await makeInMemoryPersistenceKitBackend(claimGate: gate))
+        kit.estateTag = "test-estate-\(UUID().uuidString)"
+        try await kit.send(gateJob("j1", StreamID(rawValue: "encode"), 100))
+        let drainCounts = {
+            sink.snapshot().filter { sample in
+                if case let .metric(name, _, tags, _) = sample {
+                    return name == "queue.drain_count" && tags["estate"] == kit.estateTag
+                }
+                return false
+            }.count
+        }
+
+        #expect(try await kit.drain(limit: 10).isEmpty)
+        #expect(drainCounts() == 0)
+
+        gate.setOpen(true)
+        #expect(try await kit.drain(limit: 10).count == 1)
+        #expect(drainCounts() == 1)
     }
 }

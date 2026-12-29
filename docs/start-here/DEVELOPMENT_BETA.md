@@ -1,30 +1,22 @@
-# 1.1 development beta
+# Evaluate a 1.2.x development build
 
-This branch is where compatible 1.1 capabilities land and are qualified before
-promotion. It moves continuously: APIs, migrations, documentation, and feature
-flags can change between commits. The beta suffix counts the pushes made to
-`candidate/1.1.x` since that branch was created. Pin the commit you test, use a
-disposable or backed-up estate, and report the version and commit with every
-beta issue.
+The 1.2.x development line introduces `mootai`, the local model runner. To evaluate it, pin the checkout to a specific commit and record its full SHA with `git rev-parse HEAD`. Use a disposable estate or back up your estate before opening it. Include the commit and the output of `mootx01 --version` in any issue.
 
-Current 1.1 work includes the native MOOTx01-App, CorpusKit shared-content
-architecture, Apple surfaces and on-demand federation, and the foundation for
-continuous Obsidian synchronization. The roadmap distinguishes implemented
-behavior from planned work.
+For a stable installation, follow the [published release](https://github.com/codedaptive/mootx01-ce/releases/latest) instructions. Links to `stable/1.1.x` describe the 1.1 line, not this development build.
 
-Build the beta directly:
+From the root of the pinned checkout, build for your platform:
 
 ```bash
-# Swift — macOS 26+
+# macOS 27+ on Apple silicon
 swift build -c release --package-path apps/mootx01 --product mootx01
 SWIFT_BIN="$(swift build -c release --package-path apps/mootx01 --show-bin-path)"
 "$SWIFT_BIN/mootx01" --version
 
 # Rust — Linux or Windows
 cargo build --locked --release --manifest-path apps/mootx01/rust/Cargo.toml
-apps/mootx01/rust/target/release/mootx01 --version
+# Put the Cargo release output directory first on PATH for this session.
+mootx01 --version
 ```
 
-The plugin packages committed on this branch are development artifacts. The
-public marketplace plugin remains on the stable 1.0 channel.
+The public marketplace plugin follows stable. A plugin in a development checkout is not evidence of a release.
 

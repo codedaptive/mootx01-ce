@@ -15,9 +15,9 @@ import Foundation
 import Testing
 import PersistenceKit
 import PersistenceKitSQLite
-import SynapseKit
+@testable import SynapseKit
 
-@Suite("Upgrade vector reclaim keeps the live LSA lane", .serialized)
+@Suite("Upgrade vector reclaim keeps the live LSA lane")
 struct UpgradeReclaimSetTests {
 
     private static let filedAt = Date(timeIntervalSince1970: 1_700_000_000)
@@ -70,7 +70,12 @@ struct UpgradeReclaimSetTests {
 
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("mootx01-upgrade-reclaim-set-\(UUID().uuidString).sqlite")
-        defer { try? FileManager.default.removeItem(at: url) }
+        // SQLite writes -wal, -shm and -journal beside the database. Each is deleted with it.
+        defer {
+            for suffix in ["", "-wal", "-shm", "-journal"] {
+                try? FileManager.default.removeItem(atPath: url.path + suffix)
+            }
+        }
         let configuration = EstateConfiguration(
             estateID: UUID(), backend: .sqlite(url: url, busyTimeout: 5.0))
 

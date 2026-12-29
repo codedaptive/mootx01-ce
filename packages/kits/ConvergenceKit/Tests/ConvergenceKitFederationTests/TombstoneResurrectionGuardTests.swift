@@ -1,19 +1,12 @@
 // TombstoneResurrectionGuardTests.swift
 //
-// Gap 2 fix verification — Federation FederationStateActor.applyInbound
-// `.fieldLevelLWW` arm.
-//
-// Swift twin of ConvergenceKitCloudKitTests/TombstoneResurrectionGuardTests.swift.
-// See that file's header for the full gap-2 writeup. Summary: `.fieldLevelLWW`'s
-// normal-apply arm read only ColumnHLCStore (column-grain), which cannot
-// distinguish "column never written" from "history cleared by a tombstone"
-// (ColumnHLCStore.clearAll wipes it on tombstone-wins). A stale edit predating
-// a delete looked like a first-ever write and got applied, resurrecting a
-// correctly-deleted row — reproducible via clock skew or a 3-device race, no
-// crash required. Fixed by gating on the ROW-GRAIN tombstone HLC
-// (`_fed_sync_meta.is_deleted == 1`, the A6 signal, untouched by gap 3):
-// an edit strictly older than the tombstone is rejected; an edit at or after
-// the tombstone HLC proceeds to a normal apply, correctly resurrecting the row.
+// The .fieldLevelLWW normal-apply arm of FederationStateActor.applyInbound rejects an
+// edit that is older than the row's tombstone. Column HLCs alone cannot give that answer:
+// a tombstone that wins clears the column history, so a stale edit that predates the
+// delete would look like a first-ever write and resurrect the row. The guard reads the
+// row-grain tombstone HLC in _fed_sync_meta (is_deleted == 1) instead. An edit strictly
+// older than the tombstone is rejected. An edit at or after the tombstone HLC applies
+// normally, and the row comes back.
 
 import Testing
 import Foundation
@@ -86,7 +79,7 @@ struct TombstoneResurrectionGuardTests {
         ).first
     }
 
-    // MARK: - (a) STALE edit after delete — must NOT resurrect
+    // MARK: - Stale edit after delete does not resurrect
 
     @Test("stale edit (editHLC < tombstoneHLC) after delete: row stays deleted, no resurrection")
     func staleEditAfterTombstoneDoesNotResurrect() async throws {
@@ -109,7 +102,7 @@ struct TombstoneResurrectionGuardTests {
                 "stale edit predating the tombstone must NOT resurrect the row (gap 2 money test)")
     }
 
-    // MARK: - (b) LEGITIMATE fresh edit after delete — MUST resurrect (guard against over-reject)
+    // MARK: - Fresh edit after delete resurrects (guards against over-rejection)
 
     @Test("fresh edit (editHLC > tombstoneHLC) after delete: row correctly resurrects")
     func freshEditAfterTombstoneResurrectsCorrectly() async throws {
@@ -133,7 +126,7 @@ struct TombstoneResurrectionGuardTests {
         #expect(row?["note"] == .text("LEGITIMATE-REVIVAL"), "resurrected row must carry the new edit's value")
     }
 
-    // MARK: - (c) Trigger-agnostic: order-independence (3-device / clock-skew race variant)
+    // MARK: - Order independence (3-device and clock-skew races)
 
     @Test("order-independence: stale-edit-then-tombstone and tombstone-then-stale-edit converge to the same (deleted) state")
     func orderIndependenceConvergesToDeletedState() async throws {

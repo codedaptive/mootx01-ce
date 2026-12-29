@@ -1,31 +1,30 @@
-//! NeuronKit self-report telemetry integration tests — NEURONKIT_REPORT_001.
+// codechi:test rit
+//! NeuronKit self-report telemetry integration tests.
 //!
-//! Mirrors the Swift suite in
-//! Tests/NeuronKitTests/NeuronKitTelemetryTests.swift.
-//! Section numbers correspond to the Swift suites:
-//!
+//! Sections:
 //!   §1 Disabled gate: no metric emitted when monitoring is OFF.
 //!   §2 hybridRecall rerank math: math is identical regardless of monitoring.
 //!   §3 DreamingDaemon cycle emissions: start + complete pair per run_cycle.
 //!   §4 bradleyTerry emissions: bt_update + competitor_count per call.
 //!   §5 Conformance: math output is identical with monitoring ON and OFF.
+//!   §6 hybridRecall telemetry ts: recall samples carry epoch SECONDS
+//!      derived from the epoch-MILLISECOND `now` (Swift parity).
 //!
 //! ISOLATION STRATEGY
 //! These tests manipulate the global Intellectus singleton (enabled flag +
 //! installed sink). Rust integration tests run in parallel by default.
 //!
-//! Solution: all tests that touch the singleton acquire GLOBAL_LOCK for
-//! their entire duration, using the same pattern as SubstrateKernel's
-//! kernel_telemetry_tests.rs — a static OnceLock<Mutex<()>> with
-//! poison-error recovery. This is the Rust parallel of the Swift
-//! `.serialized` suite trait.
-//!
-//! Tests that ONLY read math output with monitoring disabled do not
-//! need the lock (they do not install a sink or read sink state).
+//! Captures use `serial::capture()`; disabled-path and monitoring-toggle tests
+//! use the restoring `serial::exclusive()` guard. Both exclude shared emitters
+//! and restore disabled + NoOpSink on drop, including panic unwinding.
 
-use std::sync::{Arc, Mutex, OnceLock};
+use crate::serial;
 
-use intellectus_lib::{Intellectus, NoOpSink, StatSample, StatsSink};
+use std::sync::{Arc, Mutex};
+
+use uuid::Uuid;
+
+use intellectus_lib::{Intellectus, StatSample, StatsSink};
 use neuron_kit::{
     bradley_terry, PairwiseOutcome,
     DreamingDaemon, DreamingPolicy, DreamingProposalSink,
@@ -33,19 +32,14 @@ use neuron_kit::{
     ProposeFrameOut, RecallTraceItem, TunnelLink,
     rerank, DrawerRow, RecallFrameTuning,
 };
-
-// Process-wide serialisation lock — same pattern as SubstrateKernel tests.
-// Lock poisoning recovered with `into_inner()` so subsequent tests still run.
-// Each test restores global state to disabled + NoOpSink before releasing.
-static GLOBAL_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-
-fn global_lock() -> std::sync::MutexGuard<'static, ()> {
-    let mutex = GLOBAL_LOCK.get_or_init(|| Mutex::new(()));
-    match mutex.lock() {
-        Ok(guard) => guard,
-        Err(poison) => poison.into_inner(),
-    }
-}
+use neuron_kit::hybrid_recall::hybrid_recall;
+use genius_locus_kit::{EstateCoordinator, EstateHandle};
+use locus_kit::drawer_operational::CaptureChannel;
+use locus_kit::drawer_store::DrawerStore as LocusDrawerStore;
+use locus_kit::drawer_store_inmemory::InMemoryDrawerStore;
+use locus_kit::estate_types::{LatticeAnchor, OwnerCredentials};
+use locus_kit::filter::{Filter, HydrationLevel, Ordering, RecallFrame};
+use locus_kit::frames::CaptureFrame;
 
 // MARK: - Helpers: capturing sink
 
@@ -173,7 +167,7 @@ impl DreamingProposalSink for RecordingSink {
 // MARK: - Strongly-connected 3-competitor circular graph
 
 /// A→B, B→C, C→A — every vertex reachable from every other.
-/// Required for a finite Bradley-Terry MLE. Matches the Swift §4 test fixture.
+/// Required for a finite Bradley-Terry MLE.
 fn circular_outcomes() -> Vec<PairwiseOutcome> {
     vec![
         PairwiseOutcome::new("A", "B", 3),
@@ -182,40 +176,73 @@ fn circular_outcomes() -> Vec<PairwiseOutcome> {
     ]
 }
 
+/// Unwinding the capture guard leaves monitoring disabled and the capturing sink detached.
+#[test]
+fn capture_guard_restores_singleton_after_panic() {
+    let sink = Arc::new(CapturingSink::new());
+    let emit = || {
+        intellectus_lib::report!(StatSample::metric(
+            "neuronkit.test.capture_guard".to_string(),
+            1.0,
+            std::collections::HashMap::new(),
+            1_000_000.0,
+        ));
+    };
+    // Dependency emitters can share the process; count only this test's probe.
+    let probe_count = || sink.count_named("neuronkit.test.capture_guard");
+    let result = std::panic::catch_unwind(|| {
+        let _guard = serial::capture(Arc::clone(&sink));
+        emit();
+        assert_eq!(probe_count(), 1, "setup: the installed sink must capture");
+        panic!("exercise capture-guard unwinding");
+    });
+
+    // Reacquire only after unwinding, excluding other captures from these checks.
+    let _guard = serial::exclusive();
+    assert!(result.is_err(), "the capture scope must unwind");
+    assert!(!Intellectus::is_enabled(), "drop must disable monitoring");
+    emit();
+    assert_eq!(probe_count(), 1, "disabled emission must not reach the sink");
+
+    // Enabling bypasses the disabled gate, so this also proves sink detachment.
+    Intellectus::set_enabled(true);
+    emit();
+    assert_eq!(probe_count(), 1, "drop must install NoOpSink");
+}
+
 // MARK: - §1 Disabled gate
 
 /// With monitoring OFF, bradleyTerry must not emit any metrics.
 #[test]
 fn bradley_terry_emits_nothing_when_disabled() {
-    let _guard = global_lock();
+    let _guard = serial::exclusive();
     let sink = Arc::new(CapturingSink::new());
     Intellectus::install(sink.clone());
     Intellectus::set_enabled(false);
 
-    let _ = bradley_terry(&circular_outcomes());
+    let _ = bradley_terry(&circular_outcomes(), 1_000_000.0);
 
     assert_eq!(sink.count(), 0,
         "bradley_terry must not emit when monitoring is disabled");
 
-    Intellectus::install(Arc::new(NoOpSink));
+    drop(_guard);
 }
 
 /// With monitoring OFF, algorithm result is correct (conformance preserved).
 #[test]
 fn bradley_terry_result_correct_when_disabled() {
-    // Acquires the global lock even though this test only reads math output.
-    // Another test that holds the lock with enabled=true could otherwise
-    // receive this test's bradley_terry() call in its sink.
-    let _guard = global_lock();
+    // Takes the exclusive guard because set_enabled(false) mutates the
+    // process-wide Intellectus singleton that capturing tests rely on.
+    let _guard = serial::exclusive();
     Intellectus::set_enabled(false);
 
-    let scores = bradley_terry(&circular_outcomes()).unwrap();
+    let scores = bradley_terry(&circular_outcomes(), 1_000_000.0).unwrap();
     // A wins most (3 wins) in the circular graph.
     assert_eq!(scores.len(), 3);
     assert_eq!(scores[0].competitor_id, "A",
         "A must rank first; got {:?}", scores.iter().map(|s| &s.competitor_id).collect::<Vec<_>>());
 
-    Intellectus::install(Arc::new(NoOpSink));
+    drop(_guard);
 }
 
 // MARK: - §2 hybridRecall rerank math
@@ -223,7 +250,7 @@ fn bradley_terry_result_correct_when_disabled() {
 /// rerank math output is identical regardless of monitoring state.
 #[test]
 fn rerank_math_identical_regardless_of_monitoring() {
-    let _guard = global_lock();
+    let _guard = serial::exclusive();
     let drawers: Vec<DrawerRow> = (0..5).map(|i| DrawerRow {
         id: format!("drawer-{i}"),
         content: format!("content item {i}"),
@@ -241,8 +268,7 @@ fn rerank_math_identical_regardless_of_monitoring() {
     assert_eq!(ids_off, ids_on,
         "rerank output must be identical regardless of monitoring state");
 
-    Intellectus::set_enabled(false);
-    Intellectus::install(Arc::new(NoOpSink));
+    drop(_guard);
 }
 
 // MARK: - §3 DreamingDaemon cycle emissions
@@ -251,17 +277,15 @@ fn rerank_math_identical_regardless_of_monitoring() {
 /// one with status "start" and one with status "complete".
 #[test]
 fn run_cycle_emits_start_and_complete() {
-    let _guard = global_lock();
     let sink = Arc::new(CapturingSink::new());
-    Intellectus::install(sink.clone());
-    Intellectus::set_enabled(true);
+    let _guard = serial::capture(Arc::clone(&sink));
 
     let mut daemon = DreamingDaemon::new(DreamingPolicy::default());
     let reader = FakeReader::empty();
     let mut recording_sink = RecordingSink::default();
     // Injected now (epoch-seconds f64) — determinism contract: the daemon
     // never reads SystemTime; the caller supplies the timestamp.
-    let _ = daemon.run_cycle(1_000_000.0, &reader, &neuron_kit::RecallTraceRewardSource, &mut recording_sink);
+    let _ = daemon.run_cycle(1_000_000.0, "test-cycle", &reader, &neuron_kit::RecallTraceRewardSource, &mut recording_sink);
 
     let cycle_metrics = sink.all_named("neuronkit.dream.cycle");
     assert_eq!(cycle_metrics.len(), 2,
@@ -286,37 +310,58 @@ fn run_cycle_emits_start_and_complete() {
             "with no observations, drawers_touched must be '0'");
         assert_eq!(tags.get("proposals").map(|v| v.as_str()), Some("0"),
             "with no observations, proposals must be '0'");
+        assert_eq!(tags.get("dreamed_tunnels").map(|v| v.as_str()), Some("0"));
     }
 
-    Intellectus::set_enabled(false);
-    Intellectus::install(Arc::new(NoOpSink));
+    drop(_guard);
+}
+
+#[test]
+fn alpha_complete_metric_counts_dreams_not_proposals() {
+    let capture = Arc::new(CapturingSink::new());
+    let _guard = serial::capture(Arc::clone(&capture));
+    let reader = FakeReader::with_windows(vec![vec!["a".into(), "b".into()]]);
+    let mut daemon = DreamingDaemon::new(DreamingPolicy {
+        min_attempts: 1, min_confidence: 0.0, min_success_rate: 0.0,
+        ..DreamingPolicy::default()
+    });
+    let mut sink = RecordingSink::default();
+    let report = daemon.run_cycle(1_000_000.0, "cycle", &reader, &neuron_kit::RecallTraceRewardSource, &mut sink);
+    assert_eq!(report.dreamed_tunnel_pairs.len(), 1);
+    assert!(report.proposals_emitted.is_empty());
+    let metrics = capture.all_named("neuronkit.dream.cycle");
+    let complete = metrics.iter().find(|sample| matches!(sample,
+        StatSample::Metric { tags, .. } if tags.get("status").map(String::as_str) == Some("complete")
+    )).unwrap();
+    if let StatSample::Metric { value, tags, .. } = complete {
+        assert_eq!(*value, 0.0);
+        assert_eq!(tags.get("proposals").map(String::as_str), Some("0"));
+        assert_eq!(tags.get("dreamed_tunnels").map(String::as_str), Some("1"));
+    } else { panic!("expected complete metric"); }
 }
 
 /// Two run_cycle calls emit exactly four neuronkit.dream.cycle metrics.
 #[test]
 fn two_run_cycle_calls_emit_four_metrics() {
-    let _guard = global_lock();
     let sink = Arc::new(CapturingSink::new());
-    Intellectus::install(sink.clone());
-    Intellectus::set_enabled(true);
+    let _guard = serial::capture(Arc::clone(&sink));
 
     let mut daemon = DreamingDaemon::new(DreamingPolicy::default());
     let reader = FakeReader::empty();
     let mut s = RecordingSink::default();
-    let _ = daemon.run_cycle(1_000_000.0, &reader, &neuron_kit::RecallTraceRewardSource, &mut s);
-    let _ = daemon.run_cycle(1_030_000.0, &reader, &neuron_kit::RecallTraceRewardSource, &mut s);
+    let _ = daemon.run_cycle(1_000_000.0, "test-cycle", &reader, &neuron_kit::RecallTraceRewardSource, &mut s);
+    let _ = daemon.run_cycle(1_030_000.0, "test-cycle", &reader, &neuron_kit::RecallTraceRewardSource, &mut s);
 
     assert_eq!(sink.all_named("neuronkit.dream.cycle").len(), 4,
         "two run_cycle calls must emit 4 neuronkit.dream.cycle metrics");
 
-    Intellectus::set_enabled(false);
-    Intellectus::install(Arc::new(NoOpSink));
+    drop(_guard);
 }
 
 /// When monitoring is disabled, run_cycle emits nothing.
 #[test]
 fn run_cycle_emits_nothing_when_disabled() {
-    let _guard = global_lock();
+    let _guard = serial::exclusive();
     let sink = Arc::new(CapturingSink::new());
     Intellectus::install(sink.clone());
     Intellectus::set_enabled(false);
@@ -324,21 +369,19 @@ fn run_cycle_emits_nothing_when_disabled() {
     let mut daemon = DreamingDaemon::new(DreamingPolicy::default());
     let reader = FakeReader::empty();
     let mut s = RecordingSink::default();
-    let _ = daemon.run_cycle(1_000_000.0, &reader, &neuron_kit::RecallTraceRewardSource, &mut s);
+    let _ = daemon.run_cycle(1_000_000.0, "test-cycle", &reader, &neuron_kit::RecallTraceRewardSource, &mut s);
 
     assert_eq!(sink.count(), 0,
         "run_cycle must not emit when monitoring is disabled");
 
-    Intellectus::install(Arc::new(NoOpSink));
+    drop(_guard);
 }
 
 /// The drawers_touched tag reflects the observation count.
 #[test]
 fn drawers_touched_tag_matches_observation_count() {
-    let _guard = global_lock();
     let sink = Arc::new(CapturingSink::new());
-    Intellectus::install(sink.clone());
-    Intellectus::set_enabled(true);
+    let _guard = serial::capture(Arc::clone(&sink));
 
     // 3 windows for (a,b) + 3 windows for (c,d) → 2 distinct pairs after drain.
     // min_attempts=3 (default); coRecallCount(a,b)=3 and coRecallCount(c,d)=3 clear the gate.
@@ -354,7 +397,7 @@ fn drawers_touched_tag_matches_observation_count() {
     let mut daemon = DreamingDaemon::new(DreamingPolicy::default());
     let reader = FakeReader::with_windows(windows);
     let mut s = RecordingSink::default();
-    let _ = daemon.run_cycle(1_000_000.0, &reader, &neuron_kit::RecallTraceRewardSource, &mut s);
+    let _ = daemon.run_cycle(1_000_000.0, "test-cycle", &reader, &neuron_kit::RecallTraceRewardSource, &mut s);
 
     let complete_metric = sink.all_named("neuronkit.dream.cycle").into_iter().find(|s| {
         if let StatSample::Metric { tags, .. } = s {
@@ -367,8 +410,7 @@ fn drawers_touched_tag_matches_observation_count() {
             "drawers_touched must equal distinct-pair count; got {:?}", tags.get("drawers_touched"));
     }
 
-    Intellectus::set_enabled(false);
-    Intellectus::install(Arc::new(NoOpSink));
+    drop(_guard);
 }
 
 // MARK: - §4 bradleyTerry emissions
@@ -376,31 +418,26 @@ fn drawers_touched_tag_matches_observation_count() {
 /// bradleyTerry emits bt_update and competitor_count when monitoring is on.
 #[test]
 fn bradley_terry_emits_both_metrics_when_enabled() {
-    let _guard = global_lock();
     let sink = Arc::new(CapturingSink::new());
-    Intellectus::install(sink.clone());
-    Intellectus::set_enabled(true);
+    let _guard = serial::capture(Arc::clone(&sink));
 
-    let _ = bradley_terry(&circular_outcomes());
+    let _ = bradley_terry(&circular_outcomes(), 1_000_000.0);
 
     assert_eq!(sink.count_named("neuronkit.tournament.bt_update"), 1,
         "bradleyTerry must emit exactly 1 bt_update metric");
     assert_eq!(sink.count_named("neuronkit.tournament.competitor_count"), 1,
         "bradleyTerry must emit exactly 1 competitor_count metric");
 
-    Intellectus::set_enabled(false);
-    Intellectus::install(Arc::new(NoOpSink));
+    drop(_guard);
 }
 
 /// The competitor_count metric value matches the actual competitor count.
 #[test]
 fn competitor_count_metric_value_matches_actual() {
-    let _guard = global_lock();
     let sink = Arc::new(CapturingSink::new());
-    Intellectus::install(sink.clone());
-    Intellectus::set_enabled(true);
+    let _guard = serial::capture(Arc::clone(&sink));
 
-    let scores = bradley_terry(&circular_outcomes()).unwrap();
+    let scores = bradley_terry(&circular_outcomes(), 1_000_000.0).unwrap();
 
     let sample = sink.first_named("neuronkit.tournament.competitor_count");
     if let Some(StatSample::Metric { value, .. }) = sample {
@@ -410,17 +447,14 @@ fn competitor_count_metric_value_matches_actual() {
         panic!("no competitor_count metric emitted");
     }
 
-    Intellectus::set_enabled(false);
-    Intellectus::install(Arc::new(NoOpSink));
+    drop(_guard);
 }
 
 /// The bt_update tag carries the competitor_count string.
 #[test]
 fn bt_update_tag_carries_competitor_count() {
-    let _guard = global_lock();
     let sink = Arc::new(CapturingSink::new());
-    Intellectus::install(sink.clone());
-    Intellectus::set_enabled(true);
+    let _guard = serial::capture(Arc::clone(&sink));
 
     // Different 3-competitor circular set.
     let outcomes = vec![
@@ -428,7 +462,7 @@ fn bt_update_tag_carries_competitor_count() {
         PairwiseOutcome::new("Y", "Z", 2),
         PairwiseOutcome::new("Z", "X", 1),
     ];
-    let _ = bradley_terry(&outcomes);
+    let _ = bradley_terry(&outcomes, 1_000_000.0);
 
     let sample = sink.first_named("neuronkit.tournament.bt_update");
     if let Some(StatSample::Metric { tags, .. }) = sample {
@@ -438,28 +472,24 @@ fn bt_update_tag_carries_competitor_count() {
         panic!("no bt_update metric emitted");
     }
 
-    Intellectus::set_enabled(false);
-    Intellectus::install(Arc::new(NoOpSink));
+    drop(_guard);
 }
 
 /// Two bradleyTerry calls emit their own pairs of metrics.
 #[test]
 fn each_bradley_terry_call_emits_own_pair() {
-    let _guard = global_lock();
     let sink = Arc::new(CapturingSink::new());
-    Intellectus::install(sink.clone());
-    Intellectus::set_enabled(true);
+    let _guard = serial::capture(Arc::clone(&sink));
 
-    let _ = bradley_terry(&circular_outcomes());
-    let _ = bradley_terry(&circular_outcomes());
+    let _ = bradley_terry(&circular_outcomes(), 1_000_000.0);
+    let _ = bradley_terry(&circular_outcomes(), 1_000_000.0);
 
     assert_eq!(sink.count_named("neuronkit.tournament.bt_update"), 2,
         "two calls must produce 2 bt_update metrics; got {}", sink.count_named("neuronkit.tournament.bt_update"));
     assert_eq!(sink.count_named("neuronkit.tournament.competitor_count"), 2,
         "two calls must produce 2 competitor_count metrics");
 
-    Intellectus::set_enabled(false);
-    Intellectus::install(Arc::new(NoOpSink));
+    drop(_guard);
 }
 
 // MARK: - §5 Conformance gate
@@ -467,17 +497,17 @@ fn each_bradley_terry_call_emits_own_pair() {
 /// bradleyTerry result is identical whether monitoring is ON or OFF.
 #[test]
 fn bradley_terry_result_identical_with_and_without_telemetry() {
-    let _guard = global_lock();
+    let _guard = serial::exclusive();
 
     // OFF path.
     Intellectus::set_enabled(false);
-    let off_result = bradley_terry(&circular_outcomes()).unwrap();
+    let off_result = bradley_terry(&circular_outcomes(), 1_000_000.0).unwrap();
 
     // ON path.
     let sink = Arc::new(CapturingSink::new());
     Intellectus::install(sink.clone());
     Intellectus::set_enabled(true);
-    let on_result = bradley_terry(&circular_outcomes()).unwrap();
+    let on_result = bradley_terry(&circular_outcomes(), 1_000_000.0).unwrap();
 
     // IDs and strengths must be bit-identical.
     let off_ids: Vec<_> = off_result.iter().map(|s| s.competitor_id.clone()).collect();
@@ -493,14 +523,13 @@ fn bradley_terry_result_identical_with_and_without_telemetry() {
     // ON path emitted metrics (proves the on-path was active).
     assert!(sink.count() > 0, "monitoring-on path must emit at least one metric");
 
-    Intellectus::set_enabled(false);
-    Intellectus::install(Arc::new(NoOpSink));
+    drop(_guard);
 }
 
 /// dreaming cycle report is identical regardless of monitoring.
 #[test]
 fn dreaming_cycle_report_identical_with_and_without_telemetry() {
-    let _guard = global_lock();
+    let _guard = serial::exclusive();
     // 3 windows for (ep-a, ep-b) → 1 distinct pair; coRecallCount=3 clears min_attempts=3.
     // Each daemon gets its own reader so drain-once state is independent.
     let make_windows = || vec![
@@ -514,7 +543,7 @@ fn dreaming_cycle_report_identical_with_and_without_telemetry() {
     let mut daemon_off = DreamingDaemon::new(DreamingPolicy::default());
     let reader_off = FakeReader::with_windows(make_windows());
     let mut sink_off = RecordingSink::default();
-    let report_off = daemon_off.run_cycle(1_000_000.0, &reader_off, &neuron_kit::RecallTraceRewardSource, &mut sink_off);
+    let report_off = daemon_off.run_cycle(1_000_000.0, "test-cycle", &reader_off, &neuron_kit::RecallTraceRewardSource, &mut sink_off);
 
     // ON path.
     let capture_sink = Arc::new(CapturingSink::new());
@@ -523,7 +552,7 @@ fn dreaming_cycle_report_identical_with_and_without_telemetry() {
     let mut daemon_on = DreamingDaemon::new(DreamingPolicy::default());
     let reader_on = FakeReader::with_windows(make_windows());
     let mut sink_on = RecordingSink::default();
-    let report_on = daemon_on.run_cycle(1_000_000.0, &reader_on, &neuron_kit::RecallTraceRewardSource, &mut sink_on);
+    let report_on = daemon_on.run_cycle(1_000_000.0, "test-cycle", &reader_on, &neuron_kit::RecallTraceRewardSource, &mut sink_on);
 
     // Cycle outcomes must be identical.
     assert_eq!(report_off.candidates_considered, report_on.candidates_considered);
@@ -535,6 +564,94 @@ fn dreaming_cycle_report_identical_with_and_without_telemetry() {
     assert!(capture_sink.count() > 0,
         "telemetry must emit when enabled during conformance test");
 
-    Intellectus::set_enabled(false);
-    Intellectus::install(Arc::new(NoOpSink));
+    drop(_guard);
+}
+
+// MARK: - §6 hybridRecall telemetry timestamp
+
+/// Build an estate holding one drawer. Same shape as the in-crate GLK fixture
+/// in `hybrid_recall.rs`, built from the public GLK and LocusKit surface.
+fn one_drawer_estate() -> (EstateCoordinator, EstateHandle) {
+    let store: Arc<dyn LocusDrawerStore> =
+        Arc::new(InMemoryDrawerStore::new(0, None).expect("store"));
+    let mut coord = EstateCoordinator::new();
+    let handle = coord
+        .open(store, OwnerCredentials::new("owner"), 0, 100)
+        .expect("open");
+    let frame = CaptureFrame::new(
+        "alpha concept",
+        CaptureChannel::Typed,
+        "test-room",
+        LatticeAnchor::udc("000"),
+        "test",
+        "no-embedding",
+    );
+    coord.capture(&handle, frame, 1000).expect("capture");
+    (coord, handle)
+}
+
+/// `hybrid_recall` stamps its three `neuronkit.recall.*` samples with `ts` in
+/// epoch SECONDS, derived from its `now`, which is epoch MILLISECONDS.
+///
+/// `now` is forwarded to the LocusKit recall verb, which formats it with
+/// `format_iso8601(ms)`, so the unit of `now` is milliseconds. The telemetry
+/// `ts` field is epoch seconds (`StatSample::Metric` contract). Swift parity:
+/// the Swift port takes `now: Date` and stamps `ts: now.timeIntervalSince1970`,
+/// so the same instant yields the same `ts` in both ports
+/// (CallerTimeTelemetryTests.swift:150-161).
+///
+/// Vector: `now = 1_000_000_000` ms must stamp `1_000_000.0` s on each of the
+/// three samples, with exactly one sample per metric name.
+///
+/// Each sample's `estate` tag is the estate UUID in the uppercase hyphenated form
+/// that Swift's `uuidString` renders (36 characters, for example
+/// `6BA7B810-9DAD-11D1-80B4-00C04FD430C8`). The expected value is built from
+/// `handle.estate_uuid` with the `uuid` crate, then uppercased.
+#[test]
+fn hybrid_recall_stamps_recall_samples_in_epoch_seconds() {
+    let _guard = serial::exclusive();
+    let sink = Arc::new(CapturingSink::new());
+    Intellectus::install(sink.clone());
+
+    let (coord, handle) = one_drawer_estate();
+    let expected_estate = Uuid::from_bytes(handle.estate_uuid).to_string().to_uppercase();
+    let mut frame = RecallFrame::new(vec![Filter::Unconfirmed]);
+    frame.hydration_level = HydrationLevel::Full;
+    frame.ordering = Ordering::ByEventTimeDesc;
+
+    // 1_000_000_000 ms == 1_000_000 s: epoch-ms in, epoch-s out.
+    const NOW_MS: i64 = 1_000_000_000;
+    Intellectus::set_enabled(true);
+    let _ = hybrid_recall(&coord, &handle, frame, &RecallFrameTuning::default(), NOW_MS, &[])
+        .expect("hybrid_recall");
+    drop(_guard);
+
+    for name in [
+        "neuronkit.recall.latency_ms",
+        "neuronkit.recall.candidate_count",
+        "neuronkit.recall.result_count",
+    ] {
+        let samples = sink.all_named(name);
+        assert_eq!(
+            samples.len(),
+            1,
+            "{name} must be emitted exactly once; got {}",
+            samples.len(),
+        );
+        match &samples[0] {
+            StatSample::Metric { ts, tags, .. } => {
+                assert_eq!(
+                    *ts,
+                    1_000_000.0,
+                    "{name} ts must be epoch seconds (1_000_000.0 for now = 1_000_000_000 ms)",
+                );
+                assert_eq!(
+                    tags.get("estate").map(String::as_str),
+                    Some(expected_estate.as_str()),
+                    "{name} estate tag must be the uppercase hyphenated estate UUID (36 characters)",
+                );
+            }
+            _ => panic!("{name} was not a Metric sample"),
+        }
+    }
 }

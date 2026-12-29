@@ -1,88 +1,70 @@
 // calibration.rs
 //
-// LLM calibration curve per cookbook § 6.6. Mirror of
-// glref-swift-LLMCalibrationCurve.swift.
+// LLM calibration curve per cookbook § 6.6.
 
-#[derive(Debug, Clone)]
-pub struct LLMCalibrationCurve {
-    pub bins: Vec<(u32, u32)>,    // (predicted, hit) per bucket
-    pub sample_count: u64,
-}
+mod default_for_llm_calibration_curve;
+mod llm_calibration_curve;
+mod llm_calibration_curve_impl;
 
-impl LLMCalibrationCurve {
-    pub const BIN_COUNT: usize = 20;
-    pub const BIN_WIDTH: f32 = 0.05;
+pub use llm_calibration_curve::LLMCalibrationCurve;
 
-    pub fn new() -> Self {
-        Self {
-            bins: vec![(0, 0); Self::BIN_COUNT],
-            sample_count: 0,
-        }
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_curve() {
+        let c = LLMCalibrationCurve::new();
+        assert_eq!(c.sample_count, 0);
+        assert_eq!(c.actual_rate(5), None);
+        assert_eq!(c.expected_calibration_error(), 0.0);
+        assert_eq!(c.brier_score(), 0.0);
     }
 
-    pub fn observe(&mut self, claimed_confidence: f32, actual_outcome: bool) {
-        assert!(claimed_confidence.is_finite(), "claimed_confidence must be finite");
-        let clamped = claimed_confidence.max(0.0).min(0.999_999);
-        let bucket = ((clamped * Self::BIN_COUNT as f32) as usize).min(Self::BIN_COUNT - 1);
-        self.bins[bucket].0 = self.bins[bucket].0.wrapping_add(1);
-        if actual_outcome {
-            self.bins[bucket].1 = self.bins[bucket].1.wrapping_add(1);
-        }
-        self.sample_count = self.sample_count.wrapping_add(1);
+    #[test]
+    fn bucketing_and_clamping() {
+        let mut c = LLMCalibrationCurve::new();
+        c.observe(0.5, true);
+        c.observe(0.0, true);
+        c.observe(2.0, true);
+        c.observe(-1.0, true);
+        assert_eq!(c.sample_count, 4);
+        assert_eq!(c.actual_rate(10), Some(1.0));
+        assert_eq!(c.actual_rate(0), Some(1.0));
+        assert_eq!(c.actual_rate(19), Some(1.0));
+        assert_eq!(c.actual_rate(5), None);
     }
 
-    pub fn actual_rate(&self, bucket: usize) -> Option<f32> {
-        assert!(bucket < Self::BIN_COUNT, "bucket out of range");
-        let (predicted, hit) = self.bins[bucket];
-        if predicted == 0 { None } else {
-            Some(hit as f32 / predicted as f32)
-        }
+    #[test]
+    fn midpoints() {
+        assert!((LLMCalibrationCurve::midpoint(0) - 0.025).abs() < 1e-4);
+        assert!((LLMCalibrationCurve::midpoint(19) - 0.975).abs() < 1e-4);
     }
 
-    pub fn midpoint(bucket: usize) -> f32 {
-        (bucket as f32 + 0.5) * Self::BIN_WIDTH
+    #[test]
+    fn actual_rate() {
+        let mut c = LLMCalibrationCurve::new();
+        c.observe(0.52, true);
+        c.observe(0.52, false);
+        assert_eq!(c.actual_rate(10), Some(0.5));
     }
 
-    /// Expected calibration error.
-    pub fn expected_calibration_error(&self) -> f32 {
-        let mut weighted = 0.0_f32;
-        let mut total = 0.0_f32;
-        for (i, &(predicted, hit)) in self.bins.iter().enumerate() {
-            if predicted == 0 { continue; }
-            let actual = hit as f32 / predicted as f32;
-            let weight = predicted as f32;
-            weighted += weight * (actual - Self::midpoint(i)).abs();
-            total += weight;
-        }
-        if total > 0.0 { weighted / total } else { 0.0 }
+    #[test]
+    fn miscalibration() {
+        let mut c = LLMCalibrationCurve::new();
+        for _ in 0..10 { c.observe(0.96, false); }
+        assert!((c.expected_calibration_error() - 0.975).abs() < 1e-3);
+        assert!((c.brier_score() - 0.975 * 0.975).abs() < 1e-3);
     }
 
-    /// Brier score.
-    pub fn brier_score(&self) -> f32 {
-        let mut sum = 0.0_f32;
-        let mut total = 0.0_f32;
-        for (i, &(predicted, hit)) in self.bins.iter().enumerate() {
-            if predicted == 0 { continue; }
-            let actual = hit as f32 / predicted as f32;
-            let weight = predicted as f32;
-            let d = actual - Self::midpoint(i);
-            sum += weight * d * d;
-            total += weight;
-        }
-        if total > 0.0 { sum / total } else { 0.0 }
+    #[test]
+    fn fractional_decay() {
+        let mut c = LLMCalibrationCurve::new();
+        for _ in 0..10 { c.observe(0.5, true); }
+        c.decay(0.5);
+        assert_eq!(c.actual_rate(10), Some(1.0));
+        assert_eq!(c.sample_count, 5);
+        c.decay(1.0);
+        assert_eq!(c.sample_count, 5);
     }
-
-    /// Apply fractional decay to all bins.
-    pub fn decay(&mut self, factor: f32) {
-        assert!((0.0..=1.0).contains(&factor), "decay factor must be in [0,1]");
-        for bin in &mut self.bins {
-            bin.0 = (bin.0 as f32 * factor) as u32;
-            bin.1 = (bin.1 as f32 * factor) as u32;
-        }
-        self.sample_count = (self.sample_count as f32 * factor) as u64;
-    }
-}
-
-impl Default for LLMCalibrationCurve {
-    fn default() -> Self { Self::new() }
 }

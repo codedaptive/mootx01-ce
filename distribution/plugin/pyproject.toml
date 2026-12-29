@@ -10,8 +10,8 @@ requires-python = ">=3.10"
 authors = [{name = "Codedaptive"}]
 
 [tool.pytest.ini_options]
-# Run all four test files under tests/. A bare `python3 -m pytest` from the
-# distribution/plugin directory (what scripts/moot-test's product-python lane
-# runs) discovers them here; `make test-one DIR=distribution/plugin` resolves
-# the same root via find_owner.
+# scripts/moot-test owns this folder through this file (find_owner). A unit run
+# collects tests/ and ignores tests/integration (and tests/validation when
+# present) through run_python's ignore loop; GROUP=integration runs
+# tests/integration.
 testpaths = ["tests"]

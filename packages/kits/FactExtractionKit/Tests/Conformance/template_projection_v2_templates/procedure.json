@@ -1,0 +1,69 @@
+{
+  "schema_version": 2,
+  "template": "procedure",
+  "parent": "Rules and Policies",
+  "shape": "fact",
+  "fields": [
+    "actor",
+    "action",
+    "object",
+    "when",
+    "where",
+    "outcome",
+    "tool",
+    "scope"
+  ],
+  "field_types": {
+    "actor": "string",
+    "action": "string",
+    "object": "string",
+    "when": "string",
+    "where": "string",
+    "outcome": "string",
+    "tool": "string",
+    "scope": "string"
+  },
+  "required_fields": [
+    "action"
+  ],
+  "variants": {},
+  "model_list_alias": "Tasks whose steps or process are described",
+  "model_field_aliases": {
+    "actor": "Actor",
+    "action": "The steps or process, as written",
+    "object": "Task or goal the steps accomplish",
+    "when": "When",
+    "where": "Where",
+    "outcome": "Outcome",
+    "tool": "Tool, command or target the steps use",
+    "scope": "Where or when the process applies"
+  },
+  "bit": 35,
+  "definition": "How a task is done: an ordered set of steps, a recipe, a runbook or a standing process, as written. It says how, not whether.",
+  "slot_map": {
+    "object": [
+      "task"
+    ],
+    "action": [
+      "steps"
+    ]
+  },
+  "fixed": {},
+  "extras": [
+    "tool",
+    "scope"
+  ],
+  "projection": {
+    "subject": [
+      "actor",
+      "object",
+      "action"
+    ],
+    "predicates": [
+      {
+        "predicate": "instructed",
+        "object": "action"
+      }
+    ]
+  }
+}

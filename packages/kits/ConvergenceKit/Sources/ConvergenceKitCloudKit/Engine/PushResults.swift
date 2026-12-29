@@ -2,61 +2,37 @@
 //
 // Processes the per-record result dictionaries from a
 // modifyRecords(atomically: false) call and classifies each result via
-// CKErrorTaxonomy into one of four outcome buckets (CVK-ICLOUD P1-M6 R6).
+// CKErrorClass.classify into one of four outcome buckets.
 //
 // DESIGN — pure function:
 // process(saveResults:recordToEntryID:classifyError:) takes data, performs no
-// CloudKit operations, and returns a PushOutcome value. This makes the function
+// CloudKit operations, and returns a PushOutcome value (PushOutcome.swift). This makes the function
 // unit-testable with synthetic result dictionaries without needing a live
 // CloudKit container. PushCycle.swift owns the effectful outer loop that
 // applies the outcome to the outbox.
 //
 // CONFLICT RESOLUTION:
-// serverRecordChanged entries are classified .retryIDs. The pull cycle applies
-// the winning server record under LWW semantics; the outbox entry either becomes
-// stale (server wins, no re-push needed) or remains live for the next push
-// (local wins). No in-push re-fetch is performed here — that would couple
-// PushResults to the CloudKit database, destroying the pure-function property.
+// serverRecordChanged entries go to retryIDs. The next push cycle pulls before
+// it sends, and the pull applies the server record under LWW. The outbox entry
+// is then either stale (server wins, no re-push) or still live (local wins). No
+// re-fetch happens here: fetching would couple PushResults to the CloudKit
+// database and break its pure-function shape.
 //
 // RECLAIM:
-// When any per-record error is classified .reclaim, the first such ReclaimKind
-// is surfaced in the PushOutcome.reclaimNeeded field. The caller (PushCycle)
-// must execute the reclaim before the next push attempt. The entry itself is
-// added to retryIDs (not parkedIDs) because the reclaim will resolve the
-// underlying precondition.
+// A per-record .reclaim error sets PushOutcome.reclaimNeeded to the first such
+// ReclaimKind. The entry goes to retryIDs, not parkedIDs, because a reclaim
+// clears the precondition the entry is waiting on. PushCycle logs reclaimNeeded;
+// it does not execute the reclaim.
+//
+// RETRY-AFTER:
+// Among mapped retryableBackoff failures, the largest usable retryAfterSeconds
+// hint becomes PushOutcome.retryAfterFloorMs. NaN, zero and negative hints are
+// ignored. Each hint is converted to milliseconds and clamped through
+// clampedRetryFloorMs (cap 300 s) before narrowing to Int64. PushCycle keeps
+// the result as the pending floor the next push waits out.
 
 import Foundation
 import CloudKit
-
-// MARK: - PushOutcome
-
-/// The classified outcome of one modifyRecords call.
-public struct PushOutcome: Sendable {
-    /// Entry IDs whose records were accepted by CloudKit. PushCycle calls
-    /// OutboxStore.confirm(ids:from:) to remove these from the outbox.
-    public let confirmedIDs: [UUID]
-
-    /// Entry IDs whose records failed with a retryable, conflict, or reclaim
-    /// error. PushCycle calls OutboxStore.incrementRetryCount(id:from:) for
-    /// each. The entries stay in the outbox for the next push cycle.
-    public let retryIDs: [UUID]
-
-    /// Entry IDs whose records failed permanently (quota or size exceeded).
-    /// PushCycle calls OutboxStore.park(id:from:) for each. The entries stay
-    /// in the outbox for diagnostics but are excluded from future push batches.
-    public let parkedIDs: [UUID]
-
-    /// If any per-record error requires a reclaim action (zone re-creation or
-    /// token reset), this is set to the first such ReclaimKind encountered.
-    /// The caller must execute the reclaim before the next push attempt.
-    /// Nil when all failures were retryable, conflict, or permanent.
-    public let reclaimNeeded: ReclaimKind?
-
-    /// Number of records accepted on this call. Equal to confirmedIDs.count.
-    /// Used to populate the `pushed` field in SyncReceipt so the receipt
-    /// counts only truly-accepted records (B-2).
-    public var pushedCount: Int { confirmedIDs.count }
-}
 
 // MARK: - PushResults
 
@@ -86,6 +62,7 @@ public enum PushResults {
         var retryIDs: [UUID] = []
         var parkedIDs: [UUID] = []
         var reclaimNeeded: ReclaimKind? = nil
+        var retryAfterFloorMs: Int64? = nil
 
         for (recordID, result) in saveResults {
             guard let entryID = recordToEntryID[recordID] else {
@@ -101,21 +78,24 @@ public enum PushResults {
 
             case .failure(let error):
                 switch classifyError(error) {
-                case .retryableBackoff:
+                case .retryableBackoff(let retryAfter):
                     // Transient: leave in outbox, increment retry_count.
                     retryIDs.append(entryID)
+                    if let retryAfter, !retryAfter.isNaN, retryAfter > 0 {
+                        // Clamp before narrowing: positive hints may overflow milliseconds.
+                        let floorMs = clampedRetryFloorMs(retryAfter * 1_000)
+                        retryAfterFloorMs = max(retryAfterFloorMs ?? 0, floorMs)
+                    }
 
                 case .reclaim(let kind):
-                    // Zone or token invalid: entry is still valid but needs
-                    // reclaim before re-push. Surface the reclaim kind to caller.
-                    // Keep first reclaim kind encountered; all are equivalent for
-                    // the current zone.
+                    // Zone or token invalid. The entry is still valid and needs a
+                    // reclaim before re-push. Only the first ReclaimKind is kept.
                     if reclaimNeeded == nil { reclaimNeeded = kind }
                     retryIDs.append(entryID)
 
                 case .conflict:
-                    // serverRecordChanged: pull cycle resolves via LWW.
-                    // Leave in outbox, increment retry_count.
+                    // serverRecordChanged. The next push's pull resolves it by LWW.
+                    // Stays in the outbox, retry_count incremented.
                     retryIDs.append(entryID)
 
                 case .permanent:
@@ -129,7 +109,8 @@ public enum PushResults {
             confirmedIDs: confirmedIDs,
             retryIDs: retryIDs,
             parkedIDs: parkedIDs,
-            reclaimNeeded: reclaimNeeded
+            reclaimNeeded: reclaimNeeded,
+            retryAfterFloorMs: retryAfterFloorMs
         )
     }
 }

@@ -1,8 +1,7 @@
-//! HMM Feature Extractor conformance tests — Rust half of the cross-language gate.
+// codechi:test rit
+//! HMM Feature Extractor conformance tests.
 //!
-//! These tests drive the same fixture sentences as HMMFeatureExtractorTests.swift
-//! and assert the same extracted feature sets, establishing Swift-Rust byte-identity
-//! for the production distillation extractor.
+//! These tests pin the feature sets the production distillation extractor produces.
 //!
 //! Shared fixture: "Project Apollo adopted PostgreSQL in 2021"
 //!   ENT -> display surfaces must include "apollo" and "postgresql"
@@ -10,16 +9,16 @@
 //!   TMP -> must include "2021"
 //!   NUM -> "42" in a separate fixture sentence
 //!
-//! ENT/REL features now carry a stemmed grouping `value` and a `display`
-//! surface form. Surface assertions key off `display`; the grouping key is
-//! `stem(display)`, byte-identical Swift↔Rust via the Snowball stemmer.
+//! ENT/REL features carry a stemmed grouping `value` and a `display` surface
+//! form. Surface assertions key off `display`; the grouping key is
+//! `stem(display)`, computed by the Snowball stemmer.
 //!
-//! Cross-port parity:
-//!   Both ports use the same HMMTaggerModel.json artifact (loaded via include_bytes!
-//!   in word_class.rs). The integer Viterbi decoder has no floating-point rounding,
-//!   so the two ports must agree on every token classification for table-resident tokens
-//!   (identical via the static word-class table) and for novel tokens (same HMM model).
+//! The extractor loads HMMTaggerModel.json via include_bytes! in word_class.rs.
+//! The integer Viterbi decoder has no floating-point rounding, so token
+//! classification is deterministic: table-resident tokens come from the static
+//! word-class table, and novel tokens from the same HMM model.
 
+use context_distill_lib::complete_content::ReferenceExpansionLimits;
 use lattice_lib::stemmer::stem;
 use neuron_kit::hmm_feature_extractor::hmm_feature_extractor;
 use substrate_ml::distillation_pipeline::{DistillationInput, DistillationPipeline};
@@ -29,7 +28,7 @@ const APOLLO_SENTENCE: &str = "Project Apollo adopted PostgreSQL in 2021";
 
 // ── ENT tests ────────────────────────────────────────────────────────────────
 
-// "apollo" must appear as an ENT feature surface — mirrors Swift "ENT: 'apollo'".
+// "apollo" must appear as an ENT feature surface.
 #[test]
 fn ent_apollo_present() {
     let extractor = hmm_feature_extractor();
@@ -45,7 +44,7 @@ fn ent_apollo_present() {
     assert_eq!(apollo.value, stem("apollo"));
 }
 
-// "postgresql" must appear as an ENT feature surface — mirrors Swift.
+// "postgresql" must appear as an ENT feature surface.
 #[test]
 fn ent_postgresql_present() {
     let extractor = hmm_feature_extractor();
@@ -190,7 +189,14 @@ fn pipeline_produces_features_with_hmm_extractor() {
         "hmm-extractor-integration-cluster",
         vec!["s1".to_string(), "s2".to_string(), "s3".to_string()],
     );
-    let output = DistillationPipeline::run(&input, hmm_feature_extractor(), false);
+    // run always renders, so it takes explicit bounds. This test reads only
+    // failure_reason. The bounds are the lens tests' values: 8 MiB, at most 64x.
+    let output = DistillationPipeline::run(
+        &input,
+        hmm_feature_extractor(),
+        false,
+        ReferenceExpansionLimits::new(8_388_608, 64),
+    );
     // With the HMM extractor, the pipeline must NOT fail with "No features extracted"
     // — it must extract ENT features (apollo) from every memory. The pipeline may
     // still fail the SNR gate (cluster-quality property), but the "No features

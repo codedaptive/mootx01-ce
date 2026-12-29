@@ -1,0 +1,22 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "$fragment": "maintenance_properties"
+  },
+  "required": [
+    "completed",
+    "lanes",
+    "lexicon_wing_count",
+    "lexicon_wings",
+    "owed_topic_room_count",
+    "owed_topic_rooms",
+    "rebuilt_wing_count",
+    "rebuilt_wings",
+    "scope",
+    "topic_room_count",
+    "topic_rooms",
+    "touched_wing_count",
+    "touched_wings"
+  ],
+  "type": "object"
+}

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The span rerank stage inside the UnionBest lane (Encoder Rerank Program,
 //! contract sheet §8) on a 200-drawer in-memory estate with a corpus. Mirrors
 //! Swift SpanRerankStageTests.swift:
@@ -18,7 +19,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use corpus_kit::{CorpusContentEngine, EmbeddingModelConfig};
+use crate::attached_corpus::{attached_corpus, register_attached};
+use corpus_kit::EmbeddingModelConfig;
 use genius_locus_kit::coordinator::EstateCoordinator;
 use genius_locus_kit::recall::{
     GLKRecallMode, GLKRecallRequest, GLKRecallResult, GLKRecallScoring, RecallFallbackPolicy,
@@ -32,8 +34,6 @@ use locus_kit::drawer_store_inmemory::InMemoryDrawerStore;
 use locus_kit::estate_types::{LatticeAnchor, OwnerCredentials};
 use locus_kit::filter::RecallFrame;
 use locus_kit::frames::CaptureFrame;
-use persistence_kit::inmemory::InMemoryStorage;
-use persistence_kit::{BackendConfiguration, EstateConfiguration, Storage};
 
 const NOW: i64 = 1_700_000_000;
 
@@ -68,7 +68,7 @@ impl SpanVectorReading for OneDrawerRows {
         if item_ids.contains(&self.item_id) {
             out.insert(
                 self.item_id.clone(),
-                vec![SpanRerankVector { index: 2, int8: vec![100, 0, 0, 0], scale: 0.005, start_word: 60, end_word: 120 }],
+                vec![SpanRerankVector { index: 2, int8: vec![100, 0, 0, 0], scale: 0.005, start_word: 60, end_word: 120, content_version: String::new() }],
             );
         }
         Ok(out)
@@ -80,16 +80,12 @@ impl SpanVectorReading for OneDrawerRows {
 /// candidates with distinct scores; the rest are lexical noise. A term that
 /// appears in EVERY document has an IDF that quantises to a zero impact and
 /// produces no BM25 hit at all, so the query terms must stay rare.
-fn open_estate() -> (EstateCoordinator, genius_locus_kit::handle::EstateHandle) {
+pub(crate) fn open_estate() -> (EstateCoordinator, genius_locus_kit::handle::EstateHandle) {
     let mut coord = EstateCoordinator::new();
     let store: Arc<dyn locus_kit::drawer_store::DrawerStore> =
         Arc::new(InMemoryDrawerStore::new(NOW, None).unwrap());
     let h = coord.open(store, OwnerCredentials::new("owner"), 0, 100).expect("open");
-    let config = EstateConfiguration::new(uuid::Uuid::new_v4(), BackendConfiguration::InMemory);
-    let storage: Arc<dyn Storage> = Arc::new(InMemoryStorage::new(config));
-    let corpus = Arc::new(
-        CorpusContentEngine::standalone_on(storage, vec![EmbeddingModelConfig::Deterministic]).expect("corpus"),
-    );
+    let corpus = attached_corpus(&coord, &h, vec![EmbeddingModelConfig::Deterministic]);
     for i in 0..200usize {
         let padding: Vec<String> = (0..(i % 9 + 1)).map(|p| format!("filler{}", p + i)).collect();
         let content = if i % 4 == 0 {
@@ -101,9 +97,9 @@ fn open_estate() -> (EstateCoordinator, genius_locus_kit::handle::EstateHandle) 
             &content, CaptureChannel::Typed, "span-stage-tests", LatticeAnchor::udc("0"), "test-agent", "test-embed-v1",
         );
         let drawer = coord.capture(&h, frame, NOW + i as i64).expect("capture");
-        corpus.ingest(&content, &drawer.id, NOW).expect("ingest");
+        assert!(corpus.index_content(&drawer.id, NOW).expect("index"), "captured drawer {} must index", drawer.id);
     }
-    coord.register_corpus(&h, corpus);
+    register_attached(&mut coord, &h, corpus);
     (coord, h)
 }
 
@@ -128,20 +124,20 @@ fn ids(r: &GLKRecallResult) -> Vec<String> {
 }
 
 #[test]
-fn no_encoder_is_the_unreranked_order_and_balanced_runs_the_stage() {
+// slow: all encoder states are compared on the shared 200-row golden-input estate with score, order, and log assertions.
+fn no_encoder_skips_the_column_and_the_column_is_scored_logged_and_fused_into_nothing() {
     let (mut coord, h) = open_estate();
 
-    // The lexical order the stage would rerank: the tenth hit of the unreranked
-    // result is the drawer the fake encoder lifts.
     let before = coord.recall_scored(&h, request(RecallShape::preset("no_encoder")), NOW + 1000).expect("before");
     assert!(before.hits.len() >= 20, "got {}", before.hits.len());
-    // The sixth hit is a lexical candidate inside the encoder head (rank <= 30
-    // in the BM25 lane), so the stage has it to rerank.
-    let sixth = &before.hits[5];
-    let target = sixth.id.clone();
-    assert!(sixth.sources.contains(&genius_locus_kit::recall::RecallEvidencePath::CorpusBm25), "sources {:?}", sixth.sources);
+    // A lexical candidate that is NOT the BM25 leader, so the column has a
+    // row the keywords did not put first.
+    let candidate = before.hits[1..].iter().find(|hit| {
+        hit.sources.contains(&genius_locus_kit::recall::RecallEvidencePath::CorpusBm25)
+            && before.lane_ranks.get(&hit.id).and_then(|m| m.get("bm25")).is_some_and(|r| *r > 1 && *r <= 30)
+    }).expect("a lexical candidate inside the head");
+    let target = candidate.id.clone();
     let bm25_rank = before.lane_ranks.get(&target).and_then(|m| m.get("bm25")).copied().expect("bm25 rank");
-    assert!(bm25_rank > 1 && bm25_rank <= 30, "bm25 rank {bm25_rank}");
     assert!(before.hits.iter().all(|hit| hit.span_hit.is_none()));
     // (c) with no encoder registered, no_encoder, no_vector and the None shape
     // are one order: the vector column is out by default.
@@ -150,47 +146,75 @@ fn no_encoder_is_the_unreranked_order_and_balanced_runs_the_stage() {
     assert_eq!(ids(&no_vector_before), ids(&before));
     assert_eq!(ids(&default_before), ids(&before));
 
-    // Before registering the span rerank stage, it must not be reported as registered.
     assert!(!coord.is_span_rerank_registered(&h), "is_span_rerank_registered must be false before register_span_rerank");
-
     coord.register_span_rerank(&h, Arc::new(FixedEncoder), Arc::new(OneDrawerRows { item_id: target.clone() }), 30);
-
-    // After registration, the predicate must reflect that the stage is live.
     assert!(coord.is_span_rerank_registered(&h), "is_span_rerank_registered must be true after register_span_rerank");
 
+    #[cfg(feature = "developer")]
+    // Keep the log available for assertions; the guard attempts cleanup on drop, including unwinding.
+    let scratch = crate::scratch::ScratchDir::new("span-column");
+    #[cfg(feature = "developer")]
+    let log_path = scratch.join("span-column.jsonl");
+    #[cfg(feature = "developer")]
+    coord.configure_signal_log(&h, Some(log_path.to_string_lossy().into_owned()), None);
     let balanced = coord.recall_scored(&h, request(None), NOW + 1001).expect("balanced");
+    #[cfg(feature = "developer")]
+    coord.configure_signal_log(&h, None, None);
     let no_encoder = coord.recall_scored(&h, request(RecallShape::preset("no_encoder")), NOW + 1002).expect("no_encoder");
     let no_vector = coord.recall_scored(&h, request(RecallShape::preset("no_vector")), NOW + 1003).expect("no_vector");
 
-    // (a) the ablation skips the stage: identical to the order before the
-    // encoder existed (today's no_vector order).
+    // (a) the ablation skips the column: identical to the order before the
+    // encoder existed, no span on any hit, no stage named.
     assert_eq!(ids(&no_encoder), ids(&before));
     assert!(no_encoder.hits.iter().all(|hit| hit.span_hit.is_none()));
     assert!(!no_encoder.degraded_stages.iter().any(|s| s == "spanRerank"));
-    // no_vector only names the default budget; with an encoder it runs the
-    // stage like balanced does.
     assert_eq!(ids(&no_vector), ids(&balanced));
 
-    // (b) balanced ran the stage: the only span-bearing drawer leads, with its
-    // bounds on the hit and the token on the explain line. bm25_rank is the
-    // lexical rank the target held in the pre-registration (no_encoder) result.
-    assert_eq!(balanced.hits[0].id, target);
+    // (b) the column is atomic and `weighted` reads it through its own budget
+    // slice: the one scored row (span 1.0 after normalisation, every other row
+    // 0) rises and the returned set is the same. The unscored rows may
+    // reorder among themselves (the span slice joins the budget, so the other
+    // columns' redistribution factor changes against the fixed agreement bonus
+    // and the MMR similarity term). Twin of Swift (b).
+    let before_ids = ids(&before);
+    let balanced_ids = ids(&balanced);
+    let was_at = before_ids.iter().position(|id| *id == target).expect("target before");
+    let now_at = balanced_ids.iter().position(|id| *id == target).expect("target after");
+    assert!(now_at < was_at, "the scored row rises: was {was_at}, now {now_at}");
+    let set = |v: &Vec<String>| v.iter().cloned().collect::<std::collections::HashSet<_>>();
+    assert_eq!(set(&before_ids), set(&balanced_ids), "the returned set is unchanged");
+    let scored = balanced.hits.iter().find(|hit| hit.id == target).expect("the target is returned");
     assert_eq!(
-        balanced.hits[0].span_hit,
-        Some(SpanRerankHit { item_id: target.clone(), best_span_index: 2, best_span_start: 60, best_span_end: 120, cosine: 0.5, bm25_rank: bm25_rank.try_into().unwrap() })
+        scored.span_hit,
+        Some(SpanRerankHit { item_id: target.clone(), best_span_index: 2, best_span_start: 60, best_span_end: 120, cosine: 0.5, bm25_rank: bm25_rank as usize, content_version: String::new() })
     );
-    let score_line = balanced.hits[0]
-        .explanation
-        .iter()
-        .find(|l| l.starts_with("score: "))
-        .expect("score line");
-    assert!(score_line.ends_with(" span:2:0.500"), "got {score_line}");
-    assert!(balanced.hits[1..].iter().all(|hit| hit.span_hit.is_none()));
-    assert_ne!(ids(&balanced), ids(&no_encoder));
+    assert!((scored.score.span - 0.5).abs() < 1e-6);
+    let score_line = scored.explanation.iter().find(|l| l.starts_with("score: ")).expect("score line");
+    assert!(score_line.contains(" span:2:0.500"), "got {score_line}");
+    assert!(balanced.hits.iter().filter(|hit| hit.id != target).all(|hit| hit.span_hit.is_none()));
+    // The signal log carries the raw cosine for the scored row and null for
+    // every other row, with the row's span rank 1 (developer builds).
+    #[cfg(feature = "developer")]
+    {
+        let text = std::fs::read_to_string(&log_path).expect("log written");
+        let mut saw_target = false;
+        for line in text.lines().filter(|l| !l.starts_with("{\"kind\":")) {
+            let object: serde_json::Value = serde_json::from_str(line).unwrap_or_else(|e| panic!("bad line {line}: {e}"));
+            if object["id"] == target.as_str() {
+                saw_target = true;
+                assert!((object["span"].as_f64().expect("span number") - 0.5).abs() < 1e-6, "got {}", object["span"]);
+                assert_eq!(object["ranks"]["span"], 1);
+            } else {
+                assert!(object["span"].is_null(), "unscored rows read null, never 0: {line}");
+            }
+        }
+        assert!(saw_target);
+    }
 }
 
 #[test]
-fn encoder_failure_leaves_the_lexical_order_standing_and_names_the_stage() {
+// slow: the shared 200-row golden-input estate preserves the incoming recall order tested under encoder failure.
+fn encoder_failure_leaves_the_column_unscored_the_order_standing_and_names_the_stage() {
     let (mut coord, h) = open_estate();
     let before = coord.recall_scored(&h, request(None), NOW + 2000).expect("before");
     coord.register_span_rerank(&h, Arc::new(ThrowingEncoder), Arc::new(OneDrawerRows { item_id: "none".to_string() }), 30);

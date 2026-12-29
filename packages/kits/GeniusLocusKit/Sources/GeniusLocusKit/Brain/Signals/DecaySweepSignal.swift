@@ -10,9 +10,7 @@ import LocusKit
 /// `decayCandidates` count as a diagnostic. The engine's audit-chain monitor
 /// and QID-pending retry run on the same call.
 ///
-/// Mirrors `AnomalySweepSignal` in structure: interval cadence, `.single`
-/// concurrency, diagnostic-only emission, injected closure for the live
-/// cycle. Registered by `registerDefaultStandingSignals` only when the host
+/// Registered by `registerDefaultStandingSignals` only when the host
 /// passes a live cycle — the host reads the estate's `.maintenance`
 /// preference and passes nil when it is `.off`, so the governor's tick
 /// never pumps the engine on this category.

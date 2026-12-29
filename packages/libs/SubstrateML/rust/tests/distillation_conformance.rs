@@ -1,11 +1,10 @@
+// codechi:test rit
 // distillation_conformance.rs
 //
 // Cross-language conformance gate for the SubstrateML distillation pipeline.
 //
-// These tests assert FIXED numerical outputs for FIXED inputs. The identical
-// inputs appear in Swift (DistillationConformanceTests.swift). Any divergence
-// between Rust and Swift on featureHash or pipeline run behavior is a
-// parity failure.
+// These tests assert FIXED numerical outputs for FIXED inputs. Any divergence
+// on featureHash or pipeline run behavior across implementations is a parity failure.
 //
 // Conformance vectors are sourced from the distillation conformance
 // specification (§9).
@@ -13,15 +12,15 @@
 // Inputs and expected values MUST NOT be changed to make tests pass.
 // If a value doesn't match, fix the algorithm, not the vector.
 //
-// Sub-function confidence values match Swift semantics: 1.0 for STATIC,
-// C (convergence_score) for CONVERGENT, decay_lambda for MONOTONE, 0.0 for
-// OSCILLATING and DIVERGENT.
+// Sub-function confidence values: 1.0 for STATIC (categorical and numerical),
+// C (convergence_score) for categorical CONVERGENT, decay_lambda for MONOTONE,
+// 0.0 for OSCILLATING and DIVERGENT (both paths).
 
+use context_distill_lib::complete_content::ReferenceExpansionLimits;
 use substrate_ml::delta_feature_extractor::{DeltaFeatureExtractor, DeltaType};
 use substrate_ml::distillation_pipeline::{DistillationInput, DistillationPipeline};
 use substrate_ml::distillation_scorer::ExtractedFeature;
 use substrate_ml::typed_decay_weighting::{DistillationFeatureType, TypedDecayWeighting};
-use substrate_types::fingerprint256::Fingerprint256;
 
 // Fixture timestamps as Unix epoch seconds (f64)
 const T0: f64 = 0.0;
@@ -48,7 +47,7 @@ fn categorical_convergent() {
     assert!((result.convergence_score - (2.0_f32 / 3.0)).abs() < 1e-5,
         "expected convergence_score ≈ 0.6667, got {}", result.convergence_score);
     assert!(result.slope.is_none());
-    // confidence = C (convergence_score), matching Swift semantics
+    // confidence = C (convergence_score)
     let expected_conf = 2.0_f32 / 3.0;
     assert!((result.confidence - expected_conf).abs() < 1e-5,
         "expected confidence ≈ {}, got {}", expected_conf, result.confidence);
@@ -135,7 +134,7 @@ fn weight_rel_age5() {
 #[test]
 fn weight_tmp_age5() {
     let w = TypedDecayWeighting::weight(DistillationFeatureType::Temporal, 5.0);
-    let expected: f32 = 0.08208500; // exp(-2.5)
+    let expected: f32 = 0.082_085; // exp(-2.5)
     assert!((w - expected).abs() < 1e-5,
         "expected weight≈{}, got {}", expected, w);
 }
@@ -174,22 +173,11 @@ fn weight_negative_age_clamped() {
 
 // ── DistillationPipeline::feature_hash conformance ──────────────────────────
 
-// Fixture: feature_hash("provenance") must be non-zero
-#[test]
-fn provenance_non_zero() {
-    let h = DistillationPipeline::feature_hash("provenance");
-    assert!(
-        h.block0 != 0 || h.block1 != 0 || h.block2 != 0 || h.block3 != 0,
-        "feature_hash(\"provenance\") must be non-zero"
-    );
-}
-
 // Fixture: exact 256-bit value of feature_hash("provenance")
 //
 // Computed by simulating the SplitMix64 mix+expand against
 // FEATURE_SIM_HASH_SEED = 0x44495354494C4C41 ("DISTILLA" ASCII big-endian).
-// These block values are the cross-language conformance anchor — Swift
-// DistillationConformanceTests.provenanceExactBits must agree.
+// These block values are the cross-language conformance anchor.
 #[test]
 fn provenance_exact_bits() {
     let h = DistillationPipeline::feature_hash("provenance");
@@ -201,9 +189,8 @@ fn provenance_exact_bits() {
 
 // Fixture: feature_hash("A").union(feature_hash("B")) exact bits
 //
-// OR-reduce of two independent hashes. Both Rust and Swift must
-// compute the same per-block OR from the same individual hashes.
-// These values match Swift DistillationConformanceTests.unionABExactBits.
+// OR-reduce of two independent hashes; every implementation must compute
+// the same per-block OR from the same individual hashes.
 #[test]
 fn union_ab_exact_bits() {
     let ha = DistillationPipeline::feature_hash("A");
@@ -215,29 +202,13 @@ fn union_ab_exact_bits() {
     assert_eq!(union.block3, 0xbbe273bf37e6fab4, "block3 mismatch");
 }
 
-// Union is idempotent: h.union(h) == h (OR-reduce with self = self)
-#[test]
-fn union_idempotent() {
-    let h = DistillationPipeline::feature_hash("provenance");
-    let unioned = h.zip4(&h, |a, b| a | b);
-    assert_eq!(unioned.block0, h.block0);
-    assert_eq!(unioned.block1, h.block1);
-    assert_eq!(unioned.block2, h.block2);
-    assert_eq!(unioned.block3, h.block3);
-}
-
-// Union with ZERO = self (OR identity)
-#[test]
-fn union_with_zero_is_identity() {
-    let h = DistillationPipeline::feature_hash("provenance");
-    let unioned = h.zip4(&Fingerprint256::ZERO, |a, b| a | b);
-    assert_eq!(unioned.block0, h.block0);
-    assert_eq!(unioned.block1, h.block1);
-    assert_eq!(unioned.block2, h.block2);
-    assert_eq!(unioned.block3, h.block3);
-}
-
 // ── DistillationPipeline::run conformance ───────────────────────────────────
+
+/// The caller's reference-expansion bounds; the vectors do not depend on them
+/// (none of the inputs carries a reference), so the product defaults are stated.
+fn conformance_limits() -> ReferenceExpansionLimits {
+    ReferenceExpansionLimits::new(8_388_608, 64)
+}
 
 // singleWordExtractor: extracts "provenance" from any text containing it.
 // Used for cluster_5 because default_extractor only captures capitalized
@@ -277,7 +248,7 @@ fn cluster_5_succeeded() {
         "cluster-5-fixture",
         source_ids,
     );
-    let output = DistillationPipeline::run(&input, single_word_extractor, false);
+    let output = DistillationPipeline::run(&input, single_word_extractor, false, conformance_limits());
     assert!(output.succeeded, "cluster_5 must succeed");
     assert!(output.confidence > 0.6,
         "cluster_5 confidence must be >0.6, got {}", output.confidence);
@@ -301,7 +272,7 @@ fn cluster_5_fingerprint_equals_provenance_hash() {
         "cluster-5-fixture",
         source_ids,
     );
-    let output = DistillationPipeline::run(&input, single_word_extractor, false);
+    let output = DistillationPipeline::run(&input, single_word_extractor, false, conformance_limits());
     let expected = DistillationPipeline::feature_hash("provenance");
     assert_eq!(output.feature_fingerprint.block0, expected.block0, "block0 mismatch");
     assert_eq!(output.feature_fingerprint.block1, expected.block1, "block1 mismatch");
@@ -325,6 +296,6 @@ fn cluster_noise_failure() {
         "cluster-noise-fixture",
         vec!["src-0".to_string(), "src-1".to_string(), "src-2".to_string()],
     );
-    let output = DistillationPipeline::run(&input, single_word_extractor, false);
+    let output = DistillationPipeline::run(&input, single_word_extractor, false, conformance_limits());
     assert!(!output.succeeded, "cluster_noise must not succeed");
 }

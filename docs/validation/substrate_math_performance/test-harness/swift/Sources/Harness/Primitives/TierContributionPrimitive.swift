@@ -35,7 +35,7 @@ public enum TierContributionPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "tier_contribution",
         cookbookSection: "§12.3",
-        referenceFile: "glref-swift-TierContributionFingerprint.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-TierContributionFingerprint.swift",
         generate: generate,
         validate: validate
     )
@@ -100,7 +100,7 @@ public enum TierContributionPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-TierContributionFingerprint.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-TierContributionFingerprint.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

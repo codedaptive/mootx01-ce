@@ -596,11 +596,11 @@
   ],
   "cookbook_section": "§8.11",
   "format_version": "1",
-  "generated_at": "2026-05-17T13:46:40Z",
+  "generated_at": "2026-10-18T11:20:43Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "glref-swift-InformationTheory.swift"
+    "reference_file": "GeniusLocusReference/glref-swift-InformationTheory.swift"
   },
   "output_crc32": "0x0cc08713",
   "primitive": "info_theory",

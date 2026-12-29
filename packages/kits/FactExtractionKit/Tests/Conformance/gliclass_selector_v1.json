@@ -1,0 +1,210 @@
+{
+ "schema": "gliclass_selector_v1",
+ "rewrite": {
+  "rule": "span text: every '<<' becomes '< <', left to right, non-overlapping (Python str.replace)",
+  "cases": [
+   {
+    "input": "<≮",
+    "output": "< ≮"
+   },
+   {
+    "input": "̸<<",
+    "output": "̸< <"
+   },
+   {
+    "input": "<<<",
+    "output": "< <<"
+   },
+   {
+    "input": "<<<<",
+    "output": "< << <"
+   },
+   {
+    "input": "a<<b",
+    "output": "a< <b"
+   },
+   {
+    "input": "x <<EOF",
+    "output": "x < <EOF"
+   },
+   {
+    "input": "no angle",
+    "output": "no angle"
+   },
+   {
+    "input": "< <",
+    "output": "< <"
+   },
+   {
+    "input": "<<LABEL>>",
+    "output": "< <LABEL>>"
+   },
+   {
+    "input": "<<SEP>>",
+    "output": "< <SEP>>"
+   },
+   {
+    "input": "1 << 3 <<= 2",
+    "output": "1 < < 3 < <= 2"
+   },
+   {
+    "input": "",
+    "output": ""
+   }
+  ]
+ },
+ "runtime_markers": {
+  "rule": "the runtime rejects exactly <<LABEL>>, <<SEP>>, [CLS], [SEP] in source or label text with RuntimeFailure.reservedMarker",
+  "cases": [
+   {
+    "text": "[SEṔ]",
+    "labels": [
+     "age: a stated age"
+    ],
+    "reject": false
+   },
+   {
+    "text": "<<",
+    "labels": [
+     "age: a stated age"
+    ],
+    "reject": false
+   },
+   {
+    "text": "<<<",
+    "labels": [
+     "age: a stated age"
+    ],
+    "reject": false
+   },
+   {
+    "text": "a<<b",
+    "labels": [
+     "age: a stated age"
+    ],
+    "reject": false
+   },
+   {
+    "text": "x <<EOF",
+    "labels": [
+     "age: a stated age"
+    ],
+    "reject": false
+   },
+   {
+    "text": "<<EXAMPLE>>",
+    "labels": [
+     "age: a stated age"
+    ],
+    "reject": false
+   },
+   {
+    "text": "[cls] and [sep]",
+    "labels": [
+     "age: a stated age"
+    ],
+    "reject": false
+   },
+   {
+    "text": "<<label>>",
+    "labels": [
+     "age: a stated age"
+    ],
+    "reject": false
+   },
+   {
+    "text": "[MASK] [PAD]",
+    "labels": [
+     "age: a stated age"
+    ],
+    "reject": false
+   },
+   {
+    "text": "plain",
+    "labels": [
+     "age: a stated age"
+    ],
+    "reject": false
+   },
+   {
+    "text": "before <<LABEL>> after",
+    "labels": [
+     "age: a stated age"
+    ],
+    "reject": true
+   },
+   {
+    "text": "a<<SEP>>b",
+    "labels": [
+     "age: a stated age"
+    ],
+    "reject": true
+   },
+   {
+    "text": "x [CLS] y",
+    "labels": [
+     "age: a stated age"
+    ],
+    "reject": true
+   },
+   {
+    "text": "x [SEP]",
+    "labels": [
+     "age: a stated age"
+    ],
+    "reject": true
+   },
+   {
+    "text": "x [SEP]́ combining",
+    "labels": [
+     "age: a stated age"
+    ],
+    "reject": true
+   },
+   {
+    "text": "plain",
+    "labels": [
+     "age: a stated age",
+     "bad [SEP] label"
+    ],
+    "reject": true
+   },
+   {
+    "text": "plain",
+    "labels": [
+     "bad <<LABEL>> label"
+    ],
+    "reject": true
+   }
+  ]
+ },
+ "scoring": {
+  "rule": "probability = sigmoid(max over windows of logit / temperature)",
+  "cases": [
+   {
+    "name": "selector_long_span",
+    "prompt_case": "long_span",
+    "limit": 1344,
+    "label_capacity": 39,
+    "temperature": 1.440514008149217,
+    "window_logits": [
+     [-3.75,-0.25,3.25,-1.75,1.75,-3.25,0.25,3.75,-1.25,2.25,-2.75,0.75,4.25,-0.75,2.75,-2.25,1.25,-3.75,-0.25,3.25,-1.75,1.75,-3.25,0.25,3.75,-1.25,2.25,-2.75,0.75,4.25,-0.75,2.75,-2.25,1.25,-3.75,-0.25,3.25,-1.75,1.75],
+     [2.75,-2.25,1.25,-3.75,-0.25,3.25,-1.75,1.75,-3.25,0.25,3.75,-1.25,2.25,-2.75,0.75,4.25,-0.75,2.75,-2.25,1.25,-3.75,-0.25,3.25,-1.75,1.75,-3.25,0.25,3.75,-1.25,2.25,-2.75,0.75,4.25,-0.75,2.75,-2.25,1.25,-3.75,-0.25],
+     [0.75,4.25,-0.75,2.75,-2.25,1.25,-3.75,-0.25,3.25,-1.75,1.75,-3.25,0.25,3.75,-1.25,2.25,-2.75,0.75,4.25,-0.75,2.75,-2.25,1.25,-3.75,-0.25,3.25,-1.75,1.75,-3.25,0.25,3.75,-1.25,2.25,-2.75,0.75,4.25,-0.75,2.75,-2.25]
+    ],
+    "probabilities": [0.8709113472398999,0.9502793552917039,0.9051787686770341,0.8709113472398999,0.7711549411550654,0.9051787686770341,0.5432787180697458,0.9310696454293799,0.9051787686770341,0.8266319073143552,0.9310696454293799,0.6272991582313463,0.9502793552917039,0.9310696454293799,0.8709113472398999,0.9502793552917039,0.7042764323129014,0.8709113472398999,0.9502793552917039,0.9051787686770341,0.8709113472398999,0.7711549411550654,0.9051787686770341,0.5432787180697458,0.9310696454293799,0.9051787686770341,0.8266319073143552,0.9310696454293799,0.6272991582313463,0.9502793552917039,0.9310696454293799,0.8709113472398999,0.9502793552917039,0.7042764323129014,0.8709113472398999,0.9502793552917039,0.9051787686770341,0.8709113472398999,0.7711549411550654]
+   },
+   {
+    "name": "fact_default_short",
+    "prompt_case": "plain_2",
+    "limit": 1024,
+    "label_capacity": 25,
+    "temperature": 1.0,
+    "window_logits": [
+     [1.5,-2.0]
+    ],
+    "probabilities": [0.8175744761936437,0.11920292202211755]
+   }
+  ]
+ }
+}

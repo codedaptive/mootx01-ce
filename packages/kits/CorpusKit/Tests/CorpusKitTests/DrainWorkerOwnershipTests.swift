@@ -1,11 +1,11 @@
-// DrainWorkerOwnershipTests.swift — the drain worker never owns its engine.
+// The drain worker never owns its engine.
 //
 // Releasing the last reference to a mounted CorpusContentEngine (or legacy
 // Corpus) deinitializes it and its worker task returns, so nothing indexes
-// under an engine no host can reach any more. A host that skips
-// `dropIngestQueue` gets the same teardown the explicit path gives. Swift
-// twin of the Rust drain_worker_ownership_tests.
+// under an engine no host can reach. Release stops the worker without
+// awaiting its exit; only `dropIngestQueue` awaits it (S-478).
 
+import CorpusKitTestSupport
 import Foundation
 import PersistenceKit
 import PersistenceKitInMemory
@@ -35,11 +35,7 @@ struct DrainWorkerOwnershipTests {
 
     private func mountedEngine() async throws -> CorpusContentEngine {
         let storage = inMemoryStorage()
-#if CORPUSKIT_STANDALONE_PASSAGES
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration(passageIndexing: false))
-#else
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
-#endif
+        try await migrateStandaloneProfile(storage)
         let store = CorpusDocumentStore(storage: storage)
         let engine = try await CorpusContentEngine(
             storage: storage,

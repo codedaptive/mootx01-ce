@@ -3,12 +3,10 @@ import Foundation
 // MARK: - ProposalKind
 
 /// Typed vocabulary for the `kind` field on `ProposalFrame` and
-/// `ProposeFrame`. Replaces the prior `String` field on both structs,
-/// eliminating the stringly-typed surface and giving callers
-/// exhaustive pattern matching over the Brain layer's proposal
-/// taxonomy.
+/// `ProposeFrame`. Gives callers exhaustive pattern matching over
+/// the Brain layer's proposal taxonomy.
 ///
-/// ## Case decisions (NK-1b Known Ambiguity 1)
+/// ## Case decisions
 ///
 /// Production labels — each maps to a stable raw string the Brain
 /// layer's signal bodies use:
@@ -18,27 +16,22 @@ import Foundation
 ///   - `disciplineViolation`  ↔ "discipline_violation"
 ///   - `mutateCandidate`      ↔ "mutate_candidate"  (routed through propose per §11.1)
 ///
-/// Test labels promoted to real cases (they appear at construction
-/// sites and defeat the promotion if left as bare strings):
-///   - `amend`                ↔ "amend"   — used twice in test files;
-///                              looks like a real lifecycle label so
-///                              it joins the public taxonomy.
-///   - `testPropose`          ↔ "test_propose" — two test sites
-///                              (StandingSignalSchedulerTests,
-///                              scheduler_parity.rs); promoted to a
-///                              named case so the tests compile against
-///                              the typed enum without an unsafe
-///                              string escape.
+/// Test labels that are real cases (they appear at construction sites,
+/// where a bare string would bypass the typed enum):
+///   - `amend`                ↔ "amend"   — a lifecycle label on the
+///                              propose/amend path, part of the public
+///                              taxonomy.
+///   - `testPropose`          ↔ "test_propose" — a named case so tests
+///                              compile against the typed enum without an
+///                              unsafe string escape.
 ///
 /// Stub placeholder:
-///   - "k" appears once in scheduler_parity.rs as a single-character
-///     placeholder inside class_tag_per_emission_matches_swift_strings.
-///     It is not a production label and not a meaningful test label;
-///     it is rendered via `.other("k")` at the Rust call site.
+///   - "k" is a single-character placeholder, not a production or
+///     meaningful test label; rendered via `.other("k")`.
 ///
 /// `other(String)` is the escape hatch for callers that carry a
 /// raw kind label not enumerated above — for example, labels
-/// emitted by a future Brain layer sub-mission before the vocabulary
+/// emitted by new Brain layer code before the vocabulary
 /// enum is updated.  Round-trips cleanly through Codable: the wire
 /// value is the wrapped string verbatim.
 public enum ProposalKind: Sendable, Hashable, Codable {
@@ -90,15 +83,15 @@ public enum ProposalKind: Sendable, Hashable, Codable {
 
     /// Any label not enumerated above. Carries the raw string verbatim
     /// so it round-trips through SQLite and JSON without data loss.
-    /// Use this for stub placeholders and labels emitted by future
-    /// Brain layer sub-missions before they are added to the enum.
+    /// Use this for stub placeholders and labels emitted by new Brain
+    /// layer code before they are added to the enum.
     case other(String)
 
     // MARK: Wire representation
 
     /// The stable string written to SQLite and used as the JSON
-    /// encoding. Matches the prior bare-string values exactly so
-    /// existing rows and conformance vectors round-trip without change.
+    /// encoding. The values are frozen: existing rows and conformance
+    /// vectors depend on them.
     public var rawValue: String {
         switch self {
         case .byReferenceDrift:   return "by_reference_drift"

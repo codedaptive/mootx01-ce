@@ -2,8 +2,8 @@
 status: superseded
 question: Should the minter row's single is_active flag keep gating both minting and result surfacing, or be split into capability, mint policy, and a write-free read selector?
 authors: MOOTx01 maintainers
-date: 2026-09-06
-version: 1.0.0
+date: 2026-10-26
+version: 1.0.2
 relates_to:
   - docs/reference/GENIUSLOCUSKIT_SPEC.md (§16.2 result composition, §16.3 pins)
   - docs/reference/LOCUSKIT_SPEC.md (ADORNMENT_STORE)
@@ -12,7 +12,7 @@ context:
   - one flag today means both "mint under X" and "show what X produced"
   - a device that cannot run X would hide every X adornment synced to it
   - adornment sync is deliberately unbuilt until offline judging proves adornments help
-  - disposition is PARKED until that judging rules; not a mission request now
+  - disposition is PARKED until that judging rules; not a change request now
 superseded_by: ../decisions/DECISION_RETIRED_TECHNIQUES_LEDGER.md
 description: Historical proposal for separate adornment minting and surfacing policies.
 ---
@@ -49,18 +49,18 @@ of the sync that would follow a positive result, and is parked until then.
 
 Three decisions, three places. None of them is the other.
 
-1. **Capability** — can this process mint under minter X? Derived from the installed
+1. **Capability**: can this process mint under minter X? Derived from the installed
    engines at launch (Apple FM on Apple platforms, NuExtract where its asset is present,
    Candle where compiled). Never stored in the estate. A pass mints only pairs whose
    minter it can serve; a minter it cannot serve is not debt, it is simply not this
    device's job.
 
-2. **Mint policy** — should minting under minter X happen for this estate at all? The
+2. **Mint policy**: should minting under minter X happen for this estate at all? The
    existing minter row and its `is_active` bit keep this meaning and only this meaning.
    It is estate state and syncs with the estate. Deactivating a minter stops new minting
    everywhere; it does not hide what was already minted.
 
-3. **Surfacing** — which stored adornments does a read return? Default: every stored
+3. **Surfacing**: which stored adornments does a read return? Default: every stored
    adornment on the drawer, regardless of whether the local process could have minted it
    or whether its minter is still active for minting. Two narrowing controls, both
    read-side and write-free:
@@ -107,7 +107,7 @@ Parked (2026-09-04). Adornment value is proved offline first: mine into cloned
 databases, capture frozen search results once, and judge with and without the stored
 adornment text attached at judge-input time. No adornment surfacing or sync work enters
 the product until that judging shows a gain. This record is revisited then; it is not a
-mission request now. When revisited: Kong review, then one mission across LocusKit,
+change request now. When revisited: an architecture review, then one change across LocusKit,
 GeniusLocusKit and AriaMcpKit in both ports, with SPEC and INTERFACE bumps for all three.
 
 ## Changelog
@@ -115,6 +115,14 @@ GeniusLocusKit and AriaMcpKit in both ports, with SPEC and INTERFACE bumps for a
 - 0.1.0 (2026-09-04): proposed, then parked the same day pending offline judging.
 
 ## Supersession changelog
+
+### 1.0.2 -- 2026-10-26
+
+Team-process words reworded for publication (K-722).
+
+### 1.0.1 -- 2026-10-25
+
+Wording: team agent names removed (machinery, R-137). No contract change.
 
 ### 1.0.0 -- 2026-09-06
 

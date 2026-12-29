@@ -1,14 +1,15 @@
+// codechi:test zit
 //! Capture-into-wing conformance tests for the Rust port.
 //!
-//! Mirrors `CaptureIntoWingTests.swift`. Asserts that:
+//! Asserts that:
 //!   - Supplying `wing: Some("User Canon")` in `CaptureFrame` causes the
 //!     stored drawer to land in that wing.
 //!   - Supplying `wing: None` falls through to the estate default
 //!     ("Agentic Memory"), preserving byte-identical behaviour for all
 //!     existing callers.
 //!
-//! wing targeting at capture time.
-//! wing/room resolved from node tree via parent_node_id.
+//! The wing is chosen at capture time. The wing and room are resolved from
+//! the node tree via `parent_node_id`.
 
 #![cfg(test)]
 
@@ -94,9 +95,8 @@ fn capture_none_wing_drawer_lands_in_default_wing() {
 #[test]
 fn capture_no_wing_field_default_wing_unchanged() {
     let estate = make_estate();
-    // Construct the frame exactly as all existing callers do — via
-    // CaptureFrame::new() which sets wing: None. The stored drawer
-    // must land in the same default wing as before this slot existed.
+    // Construct the frame the way callers do, via CaptureFrame::new(), which sets
+    // wing: None. The stored drawer must land in the default wing.
     let frame = CaptureFrame::new(
         "backward compat content",
         CaptureChannel::Voiced,
@@ -105,7 +105,6 @@ fn capture_no_wing_field_default_wing_unchanged() {
         "legacy-caller",
         "minilm-v6",
     );
-    // Confirm new() still defaults wing to None.
     assert!(frame.wing.is_none(), "CaptureFrame::new() must set wing: None");
     let drawer = estate.capture(frame, NOW).unwrap();
     assert_eq!(
@@ -129,6 +128,5 @@ fn capture_two_wings_both_stored_correctly() {
 
     assert_eq!(resolve_wing(&estate, &canon), "User Canon");
     assert_eq!(resolve_wing(&estate, &agentic), DEFAULT_WING_NAME);
-    // IDs must differ.
     assert_ne!(canon.id, agentic.id);
 }

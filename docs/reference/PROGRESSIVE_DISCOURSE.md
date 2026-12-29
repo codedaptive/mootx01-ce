@@ -1,9 +1,9 @@
 ---
 title: Progressive Discourse
-version: 0.4.0
+version: 0.4.1
 status: active
-date: 2026-09-05
-description: "The journey model of the ARIA surface: travel on subjects, confirm on distilled, read full text terminal-only — with the three canonical journeys as worked examples."
+date: 2026-10-13
+description: "The journey model of the ARIA surface: travel on subjects, confirm on distilled, read full text terminal-only, with the three canonical journeys as worked examples."
 spec_type: protocol
 authors: MOOTx01 maintainers
 relates_to:
@@ -18,7 +18,7 @@ The front door to using the ARIA recall surface well.
 ## The model
 
 A memory tool that answers a narrow question with twenty full texts has
-not helped the AI — it has swamped it, and every unread paragraph sits
+not helped the AI: it has swamped it, and every unread paragraph sits
 in context being reprocessed on every subsequent turn. The ARIA surface
 is therefore shaped as a PROGRESSIVE DISCOURSE: the smallest true answer
 first, widened only by follow-up questions the AI chooses to ask.
@@ -26,7 +26,7 @@ first, widened only by follow-up questions the AI chooses to ask.
 Three rules govern every journey:
 
 1. **Travel on candidate rows.** Survey and Focus replies are the
-   canonical candidate row (ARIA_MCP_SPEC 2.4.0 § 8.3) — six fixed
+   canonical candidate row (ARIA_MCP_SPEC 2.4.0 § 8.3): six fixed
    columns: `uuid · subject · bestSpan · sscFacts · event_time · score`,
    absent optional values rendered `-`. The subject is a one-sentence
    assertion written for exactly this moment: an AI deciding which rows
@@ -36,15 +36,15 @@ Three rules govern every journey:
    (each pick field is capped), so a reply's cost is its row count, not
    its luck.
 2. **Confirm on distilled.** When a shortlist needs judging, hydrate it
-   at the distilled tier — compressed representations sized for
+   at the distilled tier: compressed representations sized for
    comparison, not narration. `moot_memory_get ids:[...]
    depth:distilled` is one call for the whole shortlist.
 3. **Full text is terminal.** Verbatim content is read once, at the end
-   of a journey, for the row that won — `depth:full` (the default
+   of a journey, for the row that won: `depth:full` (the default
    single-id shape). Showing a human is the other legitimate use.
 
 The UUID is the conversational cursor: every reply row is an address the
-next call can pull on — `moot_memory_get`, `near:<uuid>`,
+next call can pull on, `moot_memory_get`, `near:<uuid>`,
 `moot_connection_search`, a lifecycle verb. Narration is
 deviation-only: a clear result carries no commentary; a discrimination
 or provenance line APPEARING is itself information.
@@ -75,7 +75,7 @@ blind widening.
 
 ### 2. Vague winnow (Survey → Focus → Pinpoint)
 
-"What do we know about the deploy-gate situation?" — a formed topic, no
+"What do we know about the deploy-gate situation?": a formed topic, no
 single target.
 
     moot_memory_search { "query": "deploy gate approvals staging" }
@@ -87,10 +87,10 @@ Winnow the plausible five in ONE call at the confirm tier:
                       "depth": "distilled" }
     → resolved 5 of 5 requested memories, in request order
 
-Each returns its candidate row (no score — a get is not a ranking) plus
+Each returns its candidate row (no score: a get is not a ranking) plus
 the distilled text as an unlabeled indented continuation (distillation
 is computed inline at read time via ContextDistiller). Judge, then
-terminal-read the winner at depth:full — or pivot sideways from the
+terminal-read the winner at depth:full, or pivot sideways from the
 best row:
 
     moot_memory_search { "near": "C3…" }
@@ -110,7 +110,7 @@ the neighborhood of a good answer is often the rest of the answer.
 or, memory-side:
 
     moot_memory_search { "query": "encryption position decision",
-                         "ordering": "byCaptureTimeAsc" }
+                         "ordering": "byEventTimeAsc" }
     → candidate rows in capture order (event_time visible per row)
 
 Anchor on the inflection row and read its causal neighborhood:
@@ -129,15 +129,15 @@ The candidate row keeps residency near-uniform per hit (every pick
 field is capped); depth tiers keep text out of context until it is
 chosen; deviation-only control lines keep the envelope a small fraction
 of a nominal reply. When a journey feels
-expensive, the defect is usually a tier skipped — full texts hauled at
+expensive, the defect is usually a tier skipped: full texts hauled at
 Survey, or a winnow done one `id` at a time instead of one `ids` batch.
 
 ## Subject debt on the journey
 
 Rows filed before subjects existed (or via bulk intake, by design)
 render `-` in the subject column (fixed-column absence, ARIA_MCP_SPEC
-2.0.0 § 8). They are still addressable — judge them by the remaining
-pick fields or fetch by id — and `moot_estate_status` counts
+2.0.0 § 8). They are still addressable (judge them by the remaining
+pick fields or fetch by id) and `moot_estate_status` counts
 them (`subjects: N/M (K missing)`). The standing behavior: offer the
 user an interactive backfill and proceed only with their consent
 (`moot_memory_list filter:missing_subject` → `moot_memory_get` →
@@ -145,16 +145,20 @@ user an interactive backfill and proceed only with their consent
 
 ## Changelog
 
+### 0.4.1 -- 2026-10-13
+
+Changelog wording: process references removed. No contract change.
+
 ### 0.4.0 -- 2026-09-05
 
-ENC-W6B: removed the `source: content (not yet distilled)` fallback marker from the
+Removed the `source: content (not yet distilled)` fallback marker from the
 journey-2 narrative. Distillation is now computed inline at read time via ContextDistiller;
 every `depth:distilled` response carries a rendered representation with no stored-distillate
 prerequisite.
 
 ### 0.2.1 -- 2026-08-26
 
-Vocabulary (mission SSC-RENAME): SSC defined at first prose use —
+Vocabulary: SSC defined at first prose use,
 Semantic Search Candle. Terminology only; row grammar unchanged.
 
 

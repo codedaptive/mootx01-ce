@@ -19,8 +19,9 @@
 // assert correctness, not wall-clock latency, so they are NOT gated behind
 // GLK_LATENCY_TESTS (unlike EncodeIntakeTests / EncodeDrainNearRealtimeTests).
 //
-// Rust twins: is_small_reindex_delta unit tests in GLK rust intake.rs and the
-// stream-routing assertions in encode_intake_parity.rs.
+// Rust twin: the is_small_reindex_delta classification test in GLK
+// rust/tests/encode_intake_parity/reindex_cap.rs. The stream-routing assertions here have no
+// twin in rust/tests/encode_intake_parity.
 
 import Testing
 import Foundation
@@ -31,10 +32,12 @@ import PersistenceKitInMemory
 import SynapseKit
 import SubstrateTypes
 import QueueKit
+import GeniusLocusKitTestSupport
 @testable import GeniusLocusKit
 
 @Suite("Delta-aware reindex tail — vault-import O(estate) fix")
 struct DeltaReindexTests {
+    private static let captureNow = Date(timeIntervalSince1970: 1_709_618_828)
 
     // MARK: - Helpers
 
@@ -51,11 +54,13 @@ struct DeltaReindexTests {
             zoomWindowLow: 1,
             zoomWindowHigh: 10,
             frameworkProfile: "KnowledgeWork",
-            syncMode: .none
+            syncMode: .none,
+            lifetime: .ephemeral
         )
         let handle = try await kit.provision(
+            newDatabase: try await newEstateDatabase(storage),
             storage: storage, owner: owner, params: params,
-            embeddingModels: [.deterministic])
+            embeddingModels: [.deterministic], now: Self.captureNow)
         return (kit, handle)
     }
 
@@ -93,7 +98,7 @@ struct DeltaReindexTests {
         let frames = (0..<count).map {
             captureFrame("\(tag) drawer number \($0) fills the corpus with prose")
         }
-        _ = try await kit.captureBatch(handle, frames)
+        _ = try await kit.captureBatch(handle, frames, now: Self.captureNow)
     }
 
     // MARK: - No-op sweep skips the tail
@@ -140,7 +145,7 @@ struct DeltaReindexTests {
 
         // Delta: 1 new drawer = 2.5% of 40 indexed — under the 5% threshold.
         let deltaDrawers = try await kit.captureBatch(
-            handle, [captureFrame("zanzibar quixotic delta payload")])
+            handle, [captureFrame("zanzibar quixotic delta payload")], now: Self.captureNow.addingTimeInterval(1))
         let deltaID = try #require(deltaDrawers.first?.id)
         let enqueued = try await kit.reindexMissing(handle: handle, now: Date())
         #expect(enqueued == 1)
@@ -151,15 +156,13 @@ struct DeltaReindexTests {
         #expect(after.imported == 0,
                 "the legacy import stream must stay empty on a cutover estate")
 
-        // The delta content is semantically searchable — the encode drain
-        // embedded it through the live basis (no full retrain needed).
         let recall = try await kit.recall(
             handle,
             GLKRecallRequest(
                 frame: RecallFrame(
                     filterChain: [.unconfirmed],
                     hydrationLevel: .structured,
-                    ordering: .byCaptureTimeDesc
+                    ordering: .byEventTimeDesc
                 ),
                 mode: .hybrid,
                 scoring: .raw,
@@ -167,7 +170,7 @@ struct DeltaReindexTests {
                 fallback: .failClosed,
                 queryText: "zanzibar quixotic",
                 origin: .internal
-            ))
+            ), now: Self.captureNow.addingTimeInterval(1))
         // Assert by drawer ID: .structured hydration deliberately returns
         // drawers WITHOUT content (content readers must request .full — the
         // two-lane hydration contract), so a content-substring assert is

@@ -1,13 +1,11 @@
-//! Symmetric per-vector int8 quantisation for encoder span vectors — the
-//! policy ratified by the Encoder Rerank Program (ENCODER_RERANK_CONTRACT §4,
-//! SYNAPSEKIT_SPEC § I-4a). Placed beside `float_vec_ops` because it is
+//! Symmetric per-vector int8 quantisation for encoder span vectors, per
+//! ENCODER_RERANK_CONTRACT §4 and SYNAPSEKIT_SPEC § I-4a. Placed beside
+//! `float_vec_ops` because it is
 //! scalar float arithmetic every port must reproduce exactly: the quantised
 //! bytes are persisted (SynapseKit `vectors` rows, kind = 2) and compared
 //! across ports, so `q` and `scale` are bit-for-bit conformance-gated on the
 //! shared fixture
 //! packages/kits/SynapseKit/Tests/Fixtures/encoder/int8_vectors.json.
-//!
-//! Swift port: packages/libs/SubstrateKernel/Sources/SubstrateKernel/Int8Vec.swift
 //!
 //! ## Numeric contract (bit-identity specification)
 //!
@@ -16,8 +14,8 @@
 //!   scale = max / 127             (one IEEE-754 f32 division;
 //!                                  scale = 1 when max == 0, q all zero)
 //!   q_i   = clamp(round(v_i / scale), -127, 127)
-//!           round = half away from zero (`f32::round`, Swift
-//!           `Float.rounded()`); the division is one f32 division.
+//!           round = half away from zero (`f32::round`); the division is one
+//!           f32 division.
 //!   Why 127 and not 128: symmetric range ±127 keeps -128 out of the
 //!   codebook so negation is closed and no value saturates asymmetrically.
 //!
@@ -41,7 +39,7 @@ const MAX_MAGNITUDE: f32 = 127.0;
 ///
 /// Returns `(q, scale)` with `q.len() == v.len()`. A zero vector returns all
 /// zeros with `scale == 1` so `dequantize` and `dot_query` stay well defined
-/// without a division by zero. Mirrors Swift `Int8Vec.quantize`.
+/// without a division by zero.
 #[inline]
 pub fn quantize(v: &[f32]) -> (Vec<i8>, f32) {
     let mut max_abs = 0.0f32;
@@ -54,9 +52,10 @@ pub fn quantize(v: &[f32]) -> (Vec<i8>, f32) {
     let scale = if max_abs > 0.0 { max_abs / MAX_MAGNITUDE } else { 1.0 };
     let mut q = Vec::with_capacity(v.len());
     for &x in v {
-        // One f32 division, round half away from zero, clamp. The clamp
-        // only matters for the f32 rounding tail of x/scale at the maximum
-        // element (which can land a hair above 127).
+        // One f32 division, round half away from zero, clamp. The clamp is
+        // defensive: for the maximum element, x/scale can land a hair above
+        // 127 in f32, and round() of that is still 127, so the bound is
+        // stated here rather than relied on implicitly.
         let r = (x / scale).round();
         let clamped = r.max(-MAX_MAGNITUDE).min(MAX_MAGNITUDE);
         q.push(clamped as i8);
@@ -64,8 +63,7 @@ pub fn quantize(v: &[f32]) -> (Vec<i8>, f32) {
     (q, scale)
 }
 
-/// Reconstruct the approximate f32 vector: `q_i × scale`. Mirrors Swift
-/// `Int8Vec.dequantize`.
+/// Reconstruct the approximate f32 vector: `q_i × scale`.
 #[inline]
 pub fn dequantize(q: &[i8], scale: f32) -> Vec<f32> {
     q.iter().map(|&qi| qi as f32 * scale).collect()
@@ -73,7 +71,7 @@ pub fn dequantize(q: &[i8], scale: f32) -> Vec<f32> {
 
 /// Similarity between an f32 query `u` (unit norm) and a stored quantised
 /// vector: `(Σ u_i × q_i) × scale`, the cosine up to the accepted
-/// quantisation error. Mirrors Swift `Int8Vec.dotQuery`.
+/// quantisation error.
 ///
 /// Panics when `u.len() != q.len()` (a caller bug, like `float_vec_ops::dot`).
 #[inline]
@@ -111,9 +109,8 @@ mod tests {
         let (q, scale) = quantize(&[0.5, -1.0, 0.25, 0.0]);
         assert_eq!(scale, 1.0 / 127.0);
         assert_eq!(q, vec![64, -127, 32, 0]);
-        // Failure mode pinned: half-to-even would give 63 for 0.5/(1/127) only
-        // when the quotient is an exact tie; here the tie case is covered by
-        // the shared fixture's edge vector, this pins the ±127 anchor.
+        // Pins the ±127 anchor. Exact half-tie rounding is covered by
+        // `exact_half_ties_round_away_from_zero` and the shared fixture's edge vector.
         assert_eq!(dequantize(&q, scale)[1], -1.0);
     }
 
@@ -137,7 +134,7 @@ mod tests {
         let u = [0.5f32, 0.5, 0.5, 0.5];
         let q = [10i8, -20, 30, -40];
         let scale = 0.01f32;
-        // (5 - 10 + 15 - 20) × 0.01 = -0.1 in f32 arithmetic.
+        // The exact sum is (5 - 10 + 15 - 20) = -10; scaled by 0.01 it is about -0.1 in f32.
         let expected = ((0.5f32 * 10.0 + 0.5 * -20.0 + 0.5 * 30.0) + 0.5 * -40.0) * 0.01;
         assert_eq!(dot_query(&u, &q, scale), expected);
     }

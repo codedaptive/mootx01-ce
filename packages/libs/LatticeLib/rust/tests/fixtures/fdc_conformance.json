@@ -1,260 +1,754 @@
 [
   {
+    "ancestors" : [
+      "000"
+    ],
     "code" : "004",
-    "input" : "computer software programming and information science"
+    "concept_qid" : "Q1364673",
+    "input" : "computer software programming and information science",
+    "label" : "Computers + Computer science"
   },
   {
+    "ancestors" : [
+      "000"
+    ],
     "code" : "004",
-    "input" : "database management system SQL"
+    "concept_qid" : "Q1",
+    "input" : "database management system SQL",
+    "label" : "Computers + Computer science"
   },
   {
+    "ancestors" : [
+      "000"
+    ],
     "code" : "004",
-    "input" : "machine learning neural networks artificial intelligence"
+    "concept_qid" : "Q11019",
+    "input" : "machine learning neural networks artificial intelligence",
+    "label" : "Computers + Computer science"
   },
   {
+    "ancestors" : [
+      "000",
+      "006"
+    ],
     "code" : "006.6",
-    "input" : "computer graphics rendering visualization"
+    "concept_qid" : "Q274988",
+    "input" : "computer graphics rendering visualization",
+    "label" : "Computer graphics"
   },
   {
+    "ancestors" : [
+      "000"
+    ],
     "code" : "004",
-    "input" : "operating systems kernel processes"
+    "concept_qid" : "Q1",
+    "input" : "operating systems kernel processes",
+    "label" : "Computers + Computer science"
   },
   {
+    "ancestors" : [
+      "000"
+    ],
     "code" : "004",
-    "input" : "network protocols internet communication"
+    "concept_qid" : "Q131569",
+    "input" : "network protocols internet communication",
+    "label" : "Computers + Computer science"
   },
   {
+    "ancestors" : [
+      "000"
+    ],
     "code" : "004",
-    "input" : "software engineering algorithms data structures"
+    "concept_qid" : "Q2466334",
+    "input" : "software engineering algorithms data structures",
+    "label" : "Computers + Computer science"
   },
   {
+    "ancestors" : [
+      "000"
+    ],
     "code" : "005",
-    "input" : "web development HTML programming"
+    "concept_qid" : "Q2740926",
+    "input" : "web development HTML programming",
+    "label" : "Computer programming"
   },
   {
+    "ancestors" : [
+      "000"
+    ],
     "code" : "004",
-    "input" : "distributed systems cloud computing"
+    "concept_qid" : "Q1",
+    "input" : "distributed systems cloud computing",
+    "label" : "Computers + Computer science"
   },
   {
+    "ancestors" : [
+      "000",
+      "500",
+      "540"
+    ],
     "code" : "541",
-    "input" : "chemistry and physics"
+    "concept_qid" : "Q2329",
+    "input" : "chemistry and physics",
+    "label" : "Physical chemistry + Theoretical chemistry"
   },
   {
+    "ancestors" : [
+      "000",
+      "500",
+      "540"
+    ],
     "code" : "547",
-    "input" : "organic chemistry reactions molecules"
+    "concept_qid" : "Q11369",
+    "input" : "organic chemistry reactions molecules",
+    "label" : "Chemistry, Organic"
   },
   {
+    "ancestors" : [
+      "000",
+      "500"
+    ],
     "code" : "530",
-    "input" : "physics mechanics quantum theory"
+    "concept_qid" : "Q192047",
+    "input" : "physics mechanics quantum theory",
+    "label" : "Physics"
   },
   {
+    "ancestors" : [
+      "000",
+      "500",
+      "570"
+    ],
     "code" : "575",
-    "input" : "biology genetics evolution organisms"
+    "concept_qid" : "Q1063",
+    "input" : "biology genetics evolution organisms",
+    "label" : "Evolution (Biology) + Genetics"
   },
   {
+    "ancestors" : [
+      "000",
+      "500"
+    ],
     "code" : "520",
-    "input" : "astronomy stars planets solar system"
+    "concept_qid" : "Q1",
+    "input" : "astronomy stars planets solar system",
+    "label" : "Astronomy"
   },
   {
+    "ancestors" : [
+      "000",
+      "500",
+      "550"
+    ],
     "code" : "552",
-    "input" : "geology rocks minerals earth science"
+    "concept_qid" : "Q1069",
+    "input" : "geology rocks minerals earth science",
+    "label" : "Petrology + Rocks + Minerals"
   },
   {
+    "ancestors" : [
+      "000",
+      "500"
+    ],
     "code" : "510",
-    "input" : "mathematics calculus algebra geometry"
+    "concept_qid" : "Q1093379",
+    "input" : "mathematics calculus algebra geometry",
+    "label" : "Mathematics"
   },
   {
+    "ancestors" : [
+      "000",
+      "500",
+      "510"
+    ],
     "code" : "519",
-    "input" : "statistics probability data analysis"
+    "concept_qid" : "Q12483",
+    "input" : "statistics probability data analysis",
+    "label" : "Probability and statistics"
   },
   {
+    "ancestors" : [
+      "000",
+      "300"
+    ],
     "code" : "330",
-    "input" : "economics markets trade finance"
+    "concept_qid" : "Q132510",
+    "input" : "economics markets trade finance",
+    "label" : "Economics"
   },
   {
+    "ancestors" : [
+      "000",
+      "300",
+      "320"
+    ],
     "code" : "321",
-    "input" : "political science government democracy"
+    "concept_qid" : "Q281287",
+    "input" : "political science government democracy",
+    "label" : "Political science -- Philosophy + Forms of government"
   },
   {
+    "ancestors" : [
+      "000",
+      "300"
+    ],
     "code" : "306",
-    "input" : "sociology society culture community"
+    "concept_qid" : "Q177634",
+    "input" : "sociology society culture community",
+    "label" : "Culture"
   },
   {
+    "ancestors" : [
+      "000"
+    ],
     "code" : "900",
-    "input" : "history ancient civilizations war"
+    "concept_qid" : "Q198",
+    "input" : "history ancient civilizations war",
+    "label" : "History + Geography"
   },
   {
+    "ancestors" : [
+      "000",
+      "100",
+      "170"
+    ],
     "code" : "171",
-    "input" : "philosophy ethics morality reasoning"
+    "concept_qid" : "Q48324",
+    "input" : "philosophy ethics morality reasoning",
+    "label" : "Theories of ethics + Philosophy of ethics"
   },
   {
+    "ancestors" : [
+      "000"
+    ],
     "code" : "400",
-    "input" : "language linguistics grammar syntax"
+    "concept_qid" : "Q14467526",
+    "input" : "language linguistics grammar syntax",
+    "label" : "Languages and linguistics"
   },
   {
+    "ancestors" : [
+      "000"
+    ],
     "code" : "800",
-    "input" : "literature poetry novels writing"
+    "concept_qid" : "Q37260",
+    "input" : "literature poetry novels writing",
+    "label" : "Literature"
   },
   {
+    "ancestors" : [
+      "000"
+    ],
     "code" : "700",
-    "input" : "art painting sculpture museum"
+    "concept_qid" : "Q11634",
+    "input" : "art painting sculpture museum",
+    "label" : "Arts and recreation"
   },
   {
+    "ancestors" : [
+      "000",
+      "700"
+    ],
     "code" : "780",
-    "input" : "music theory instruments composition"
+    "concept_qid" : "Q2743",
+    "input" : "music theory instruments composition",
+    "label" : "Music"
   },
   {
+    "ancestors" : [
+      "000",
+      "600"
+    ],
     "code" : "610",
-    "input" : "medicine surgery treatment disease"
+    "concept_qid" : "Q11190",
+    "input" : "medicine surgery treatment disease",
+    "label" : "Medicine"
   },
   {
+    "ancestors" : [
+      "000",
+      "600",
+      "610"
+    ],
     "code" : "615",
-    "input" : "pharmacology drugs clinical trials"
+    "concept_qid" : "Q128406",
+    "input" : "pharmacology drugs clinical trials",
+    "label" : "Materia medica + Drugs + Pharmacy"
   },
   {
+    "ancestors" : [
+      "000",
+      "600",
+      "610"
+    ],
     "code" : "611",
-    "input" : "anatomy physiology human body organs"
+    "concept_qid" : "Q160695",
+    "input" : "anatomy physiology human body organs",
+    "label" : "Anatomy"
   },
   {
+    "ancestors" : [
+      "000",
+      "600"
+    ],
     "code" : "610",
-    "input" : "nursing patient care hospital"
+    "concept_qid" : "Q12456707",
+    "input" : "nursing patient care hospital",
+    "label" : "Medicine"
   },
   {
+    "ancestors" : [
+      "000",
+      "300"
+    ],
     "code" : "340",
-    "input" : "law legal rights court justice"
+    "concept_qid" : "Q1639895",
+    "input" : "law legal rights court justice",
+    "label" : "Law"
   },
   {
+    "ancestors" : [
+      "000"
+    ],
     "code" : "200",
-    "input" : "religion theology Christianity Islam"
+    "concept_qid" : "Q34178",
+    "input" : "religion theology Christianity Islam",
+    "label" : "Religion and theology"
   },
   {
+    "ancestors" : [
+      "000",
+      "300"
+    ],
     "code" : "370",
-    "input" : "education teaching learning school"
+    "concept_qid" : "Q133500",
+    "input" : "education teaching learning school",
+    "label" : "Education"
   },
   {
+    "ancestors" : [
+      "000"
+    ],
     "code" : "010",
-    "input" : "library classification books cataloging"
+    "concept_qid" : "Q33109310",
+    "input" : "library classification books cataloging",
+    "label" : "Bibliography"
   },
   {
+    "ancestors" : [
+      "000",
+      "600",
+      "620"
+    ],
     "code" : "624",
-    "input" : "engineering civil construction bridges"
+    "concept_qid" : "Q12280",
+    "input" : "engineering civil construction bridges",
+    "label" : "Bridges + Roofs + Civil engineering"
   },
   {
+    "ancestors" : [
+      "000",
+      "500"
+    ],
     "code" : "590",
-    "input" : "animal behavior mammals dogs cats"
+    "concept_qid" : "Q168338",
+    "input" : "animal behavior mammals dogs cats",
+    "label" : "Zoology"
   },
   {
+    "ancestors" : [
+      "000",
+      "700",
+      "790"
+    ],
     "code" : "796",
-    "input" : "sports athletics competition games"
+    "concept_qid" : "Q349",
+    "input" : "sports athletics competition games",
+    "label" : "Sports + Athletics"
   },
   {
+    "ancestors" : [
+      "000",
+      "300"
+    ],
     "code" : "380",
-    "input" : "transportation automobile travel vehicles"
+    "concept_qid" : "Q1420",
+    "input" : "transportation automobile travel vehicles",
+    "label" : "Commerce + Communication and traffic"
   },
   {
+    "ancestors" : [
+      "000",
+      "600",
+      "630"
+    ],
     "code" : "631",
-    "input" : "agriculture farming crops soil"
+    "concept_qid" : "Q131596",
+    "input" : "agriculture farming crops soil",
+    "label" : "Farms + Soils + Agricultural machinery + Plants -- Nutrition + Water in agriculture"
   },
   {
+    "ancestors" : [
+      "000",
+      "300",
+      "360",
+      "363"
+    ],
     "code" : "363.73",
-    "input" : "environment climate change pollution"
+    "concept_qid" : "Q43619",
+    "input" : "environment climate change pollution",
+    "label" : "Pollution"
   },
   {
+    "ancestors" : [
+      "000",
+      "600",
+      "620",
+      "621"
+    ],
     "code" : "621.3",
-    "input" : "energy electricity power generation"
+    "concept_qid" : "Q11379",
+    "input" : "energy electricity power generation",
+    "label" : "Electrical engineering"
   },
   {
+    "ancestors" : [
+      "000",
+      "700"
+    ],
     "code" : "720",
-    "input" : "architecture buildings design construction"
+    "concept_qid" : "Q12271",
+    "input" : "architecture buildings design construction",
+    "label" : "Architecture"
   },
   {
+    "ancestors" : [
+      "000",
+      "600",
+      "620",
+      "621"
+    ],
     "code" : "621.7",
-    "input" : "manufacturing production industry factory"
+    "concept_qid" : "Q187939",
+    "input" : "manufacturing production industry factory",
+    "label" : "Production engineering + Factories + Machine-shop practice"
   },
   {
+    "ancestors" : [
+      "000",
+      "300"
+    ],
     "code" : "330",
-    "input" : "economics business trade markets"
+    "concept_qid" : "Q132510",
+    "input" : "economics business trade markets",
+    "label" : "Economics"
   },
   {
+    "ancestors" : [
+      "000"
+    ],
     "code" : "004",
-    "input" : "theoretical computer science complexity"
+    "concept_qid" : "Q336",
+    "input" : "theoretical computer science complexity",
+    "label" : "Computers + Computer science"
   },
   {
+    "ancestors" : [
+      "000"
+    ],
     "code" : "005",
-    "input" : "programming languages compilers interpreters"
+    "concept_qid" : "Q11085831",
+    "input" : "programming languages compilers interpreters",
+    "label" : "Computer programming"
   },
   {
+    "ancestors" : [
+      "000",
+      "600",
+      "620"
+    ],
     "code" : "621",
-    "input" : "robotics automation mechanical engineering"
+    "concept_qid" : "Q184199",
+    "input" : "robotics automation mechanical engineering",
+    "label" : "Mechanical engineering + Machinery"
   },
   {
+    "ancestors" : [
+      "000",
+      "600",
+      "660"
+    ],
     "code" : "668",
-    "input" : "materials science metals polymers"
+    "concept_qid" : "Q336",
+    "input" : "materials science metals polymers",
+    "label" : "Polymers + Plastics + other organic chemicals"
   },
   {
+    "ancestors" : [
+      "000",
+      "500"
+    ],
     "code" : "540",
-    "input" : "chemistry"
+    "concept_qid" : "Q2329",
+    "input" : "chemistry",
+    "label" : "Chemistry"
   },
   {
+    "ancestors" : [
+      "000"
+    ],
     "code" : "004",
-    "input" : "computer"
+    "concept_qid" : "Q68",
+    "input" : "computer",
+    "label" : "Computers + Computer science"
   },
   {
+    "ancestors" : [
+      "000",
+      "500"
+    ],
     "code" : "510",
-    "input" : "mathematics"
+    "concept_qid" : "Q395",
+    "input" : "mathematics",
+    "label" : "Mathematics"
   },
   {
+    "ancestors" : [
+      "000",
+      "500"
+    ],
     "code" : "530",
-    "input" : "physics"
+    "concept_qid" : "Q413",
+    "input" : "physics",
+    "label" : "Physics"
   },
   {
+    "ancestors" : [
+      "000",
+      "700"
+    ],
     "code" : "780",
-    "input" : "music"
+    "concept_qid" : "Q2743",
+    "input" : "music",
+    "label" : "Music"
   },
   {
+    "ancestors" : [
+      "000"
+    ],
     "code" : "100",
-    "input" : "philosophy"
+    "concept_qid" : "Q5891",
+    "input" : "philosophy",
+    "label" : "Philosophy and psychology"
   },
   {
+    "ancestors" : [
+      "000"
+    ],
     "code" : "900",
-    "input" : "history"
+    "concept_qid" : "Q309",
+    "input" : "history",
+    "label" : "History + Geography"
   },
   {
+    "ancestors" : [
+      "000",
+      "900"
+    ],
     "code" : "910",
-    "input" : "geography"
+    "concept_qid" : "Q1071",
+    "input" : "geography",
+    "label" : "Geography + Voyages and travels"
   },
   {
+    "ancestors" : [
+      "000"
+    ],
     "code" : "600",
-    "input" : "engineering"
+    "concept_qid" : "Q44167",
+    "input" : "engineering",
+    "label" : "Applied sciences and technology"
   },
   {
+    "ancestors" : [
+      "000",
+      "600"
+    ],
     "code" : "610",
-    "input" : "medicine"
+    "concept_qid" : "Q11190",
+    "input" : "medicine",
+    "label" : "Medicine"
   },
   {
+    "ancestors" : [
+      "000",
+      "300"
+    ],
     "code" : "340",
-    "input" : "law"
+    "concept_qid" : "Q34990",
+    "input" : "law",
+    "label" : "Law"
   },
   {
+    "ancestors" : [
+      "000",
+      "300"
+    ],
     "code" : "330",
-    "input" : "economics"
+    "concept_qid" : "Q8134",
+    "input" : "economics",
+    "label" : "Economics"
   },
   {
+    "ancestors" : [
+      "000"
+    ],
     "code" : "700",
-    "input" : "art"
+    "concept_qid" : "Q36649",
+    "input" : "art",
+    "label" : "Arts and recreation"
   },
   {
+    "ancestors" : [
+
+    ],
     "code" : "000",
-    "input" : "zzqqxv wwkkjj plldfg"
+    "input" : "zzqqxv wwkkjj plldfg",
+    "label" : "General works, books and libraries, information sciences"
   },
   {
+    "ancestors" : [
+
+    ],
     "code" : "000",
-    "input" : "xyzzy frobozz zork"
+    "input" : "xyzzy frobozz zork",
+    "label" : "General works, books and libraries, information sciences"
   },
   {
+    "ancestors" : [
+
+    ],
     "input" : ""
   },
   {
+    "ancestors" : [
+
+    ],
     "input" : "   "
+  },
+  {
+    "ancestors" : [
+      "000",
+      "500",
+      "540"
+    ],
+    "code" : "547",
+    "concept_qid" : "Q2329",
+    "input" : "organic chemistry",
+    "label" : "Chemistry, Organic"
+  },
+  {
+    "ancestors" : [
+      "000"
+    ],
+    "code" : "004",
+    "concept_qid" : "Q336",
+    "input" : "computer science programming",
+    "label" : "Computers + Computer science"
+  },
+  {
+    "ancestors" : [
+      "000",
+      "500"
+    ],
+    "code" : "570",
+    "concept_qid" : null,
+    "input" : "biology",
+    "label" : "Biology + Anthropology"
+  },
+  {
+    "ancestors" : [
+      "000"
+    ],
+    "code" : "100",
+    "concept_qid" : null,
+    "input" : "psychology",
+    "label" : "Philosophy and psychology"
+  },
+  {
+    "ancestors" : [
+      "000"
+    ],
+    "code" : "800",
+    "concept_qid" : null,
+    "input" : "literature",
+    "label" : "Literature"
+  },
+  {
+    "ancestors" : [
+      "000"
+    ],
+    "code" : "200",
+    "concept_qid" : null,
+    "input" : "religion",
+    "label" : "Religion and theology"
+  },
+  {
+    "ancestors" : [
+
+    ],
+    "code" : "000",
+    "concept_qid" : null,
+    "input" : "qwertyzxcvb",
+    "label" : "General works, books and libraries, information sciences"
+  },
+  {
+    "ancestors" : [
+
+    ],
+    "code" : "000",
+    "concept_qid" : null,
+    "input" : "!!!???",
+    "label" : "General works, books and libraries, information sciences"
+  },
+  {
+    "ancestors" : [
+      "000",
+      "500"
+    ],
+    "code" : "507",
+    "concept_qid" : "Q2329",
+    "input" : "biology and chemistry research",
+    "label" : "Research (scientific) + Science -- Study and teaching"
+  },
+  {
+    "ancestors" : [
+      "000"
+    ],
+    "code" : "010",
+    "concept_qid" : null,
+    "input" : "x",
+    "label" : "Bibliography"
+  },
+  {
+    "ancestors" : [
+      "000",
+      "600",
+      "620"
+    ],
+    "code" : "621",
+    "concept_qid" : "Q192047",
+    "input" : "mechanical engineering",
+    "label" : "Mechanical engineering + Machinery"
+  },
+  {
+    "ancestors" : [
+      "000",
+      "500"
+    ],
+    "code" : "540",
+    "concept_qid" : "Q5156823",
+    "input" : "chemical compounds",
+    "label" : "Chemistry"
   }
 ]

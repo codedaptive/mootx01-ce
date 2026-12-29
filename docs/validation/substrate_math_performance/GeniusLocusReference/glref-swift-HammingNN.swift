@@ -54,8 +54,10 @@ public enum HammingNN {
         // Bounded max-heap by distance: keep the smallest K
         // distances seen so far. The heap is small (K typically
         // 10–100), so a flat array with manual reheap is fine.
+        // Reserve no more than the sequence's lower-bound count, so a
+        // huge k does not reserve k slots for fewer candidates.
         var heap = [HammingNNHit]()
-        heap.reserveCapacity(k)
+        heap.reserveCapacity(min(k, candidates.underestimatedCount))
 
         for (rowID, fingerprint) in candidates {
             let d = Hamming.distance(anchor, fingerprint, blocks: blocks)

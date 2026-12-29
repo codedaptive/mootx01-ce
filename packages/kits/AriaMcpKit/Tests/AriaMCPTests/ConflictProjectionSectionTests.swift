@@ -1,12 +1,12 @@
 // ConflictProjectionSectionTests.swift
 //
-// DCP M4 — the typed proving lane's report section through the MCP tool
+// The typed proving lane's report section through the MCP tool
 // surface. moot_lens_contradiction routes through the same evaluator as
-// moot_dream / moot_hunt_contradictions (one renderer, M0 §7), so the
+// moot_dream / moot_hunt_contradictions (one renderer), so the
 // lens is the cheapest end-to-end probe: no vector store required.
 // Ledger case F13 (restricted+normal pair redaction) lives here per
 // SUBSTRATEML_SPEC § 5.29; the secret-ceiling counted-but-silent case rides
-// along. Rust twin: dispatch_tests conflict-projection cases.
+// along.
 
 import Testing
 import Foundation
@@ -14,7 +14,11 @@ import GeniusLocusKit
 import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
+import ServingLib
 @testable import AriaMCP
+
+// Pin fixture filing independently of wall-clock dispatch and trace reads.
+private let fixtureCaptureInstant = Date(timeIntervalSince1970: 1_700_000_000)
 
 @Suite("Conflict projection — MCP report section", .serialized)
 struct ConflictProjectionSectionTests {
@@ -35,10 +39,10 @@ struct ConflictProjectionSectionTests {
         let storage = InMemoryStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .inMemory))
         let creds = OwnerCredentials(ownerIdentifier: owner)
-        _ = try await LocusKit.Estate.create(storage: storage, owner: creds)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: creds, now: fixtureCaptureInstant)
         let handle = try await kit.open(
             storage: storage, owner: creds,
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: fixtureCaptureInstant)
         return (ToolDispatcher(kit: kit, handle: handle), kit, handle)
     }
 
@@ -58,7 +62,7 @@ struct ConflictProjectionSectionTests {
             addedBy: "conflict-section-tests",
             embeddingModelID: "test-model-v1",
             sensitivity: sensitivity,
-            eventTime: Date(timeIntervalSince1970: 1_690_000_000)))
+            eventTime: Date(timeIntervalSince1970: 1_690_000_000)), now: fixtureCaptureInstant)
         _ = try await kit.captureKGFact(
             handle, subject: "Sarah Chen C0", predicate: "employer",
             object: employer, sourceDrawerID: drawer.id,
@@ -68,19 +72,7 @@ struct ConflictProjectionSectionTests {
     /// Normal+normal pair: the lens appends the full typed section with
     /// a PROVEN block, value digests, temporal bases, reasons, and the
     /// legacy grouped-objects view stays present above it.
-    ///
-    /// BLOCKED: v2 `moot_lens_contradiction` routes through
-    /// `AriaV2LensLower.lensContradiction`, which returns JSON-structured
-    /// data in `structuredContent.data` with compact text
-    /// "Found N tunnels and M fact groups." — it never calls
-    /// the retired text projection, so the text-format strings
-    /// (`proven:`, `PROVEN`, `rule:`, `coordinate:`, `reasons:`) are absent
-    /// from `content[0].text`. The structured v2 response is authoritative;
-    /// this disabled text-format pin has no selected-surface contract.
-    /// Awaiting catalog decision on whether the typed proving
-    /// section should be added to the v2 lower response. Do not delete;
-    /// do not weaken to pass.
-    @Test(.disabled("BLOCKED: v2 lensContradiction returns structured data; this retired text-format pin has no selected-surface contract."))
+    @Test(.disabled("Waits on a catalog decision on whether the v2 moot_lens_contradiction response carries the typed proving section (proven/historical/compatible)."))
     func lensAppendsFullTypedSection() async throws {
         let (dispatcher, kit, handle) = try await makeDispatcher(owner: "cps-normal")
         try await plantClaim(kit, handle, content: "Claim one.",
@@ -108,15 +100,6 @@ struct ConflictProjectionSectionTests {
             "    reasons: same_coordinate, validity_overlap, values_exclusive"))
     }
 
-    /// F13 — restricted+normal pair: counted, but the block collapses to
-    /// the coordinate-digest line. No source ids, no value digests, no
-    /// dense rows for the pair.
-    ///
-    /// BLOCKED: same as `lensAppendsFullTypedSection` — text-format strings
-    /// absent from v2 compact text. Additionally, v2 filters `.restricted`
-    /// facts via `isBulkExportable` before grouping (not counted-but-redacted),
-    /// so the F13 "counted in proven: N but [restricted]" behavior is absent.
-    /// Awaiting catalog decision. Do not delete; do not weaken to pass.
     /// The restored tally, asserted structurally. A contradiction the caller
     /// may not read is COUNTED and withheld, never dropped — an estate with a
     /// restricted contradiction must not report itself as consistent.
@@ -139,7 +122,7 @@ struct ConflictProjectionSectionTests {
         #expect(data["withheldConflictingFactGroupCount"]?.integerValue != nil)
     }
 
-    @Test(.disabled("CONVERSION PENDING (was BLOCKED on filtered-not-counted). The COUNT is restored: moot_lens_contradiction now counts every contradiction before applying the sensitivity filter, and reports totalContradictionCount, totalConflictingFactGroupCount and the matching withheld counts, so a restricted or secret contradiction is counted-but-withheld instead of vanishing. An estate with three contradictions no longer reports one. What this case still pins is v1 RENDERED TEXT (the [restricted] marker, the \"proven: N\" line), and v2 answers structurally by ruling. contradictionCountsIncludeWithheldRows below asserts the same facts against the structured payload. Redirecting these greps is like-for-like. Do not delete; do not weaken to pass."))
+    @Test(.disabled("Waits on conversion to v2 structured output: this case asserts v1 rendered text (the [restricted] marker, the \"proven: N\" line), which v2 moot_lens_contradiction does not emit; its asserts move to the structured payload, as contradictionCountsIncludeWithheldRows does. Do not delete; do not weaken to pass."))
     func f13RestrictedPairIsRedacted() async throws {
         let (dispatcher, kit, handle) = try await makeDispatcher(owner: "cps-restricted")
         try await plantClaim(kit, handle, content: "Public claim.",
@@ -165,12 +148,7 @@ struct ConflictProjectionSectionTests {
     /// of the PROVEN block and the [restricted] redaction line (silent).
     /// An assertion that only checks silence passes on a lens that dropped
     /// the row entirely — check both.
-    ///
-    /// BLOCKED: same as `lensAppendsFullTypedSection` — v2 lower path returns
-    /// JSON-only; `.secret` facts are filtered before grouping (not
-    /// counted-but-silent). Awaiting catalog decision. Do not delete;
-    /// do not weaken to pass.
-    @Test(.disabled("CONVERSION PENDING (was BLOCKED on filtered-not-counted). The COUNT is restored: moot_lens_contradiction now counts every contradiction before applying the sensitivity filter, and reports totalContradictionCount, totalConflictingFactGroupCount and the matching withheld counts, so a restricted or secret contradiction is counted-but-withheld instead of vanishing. An estate with three contradictions no longer reports one. What this case still pins is v1 RENDERED TEXT (the [restricted] marker, the \"proven: N\" line), and v2 answers structurally by ruling. contradictionCountsIncludeWithheldRows below asserts the same facts against the structured payload. Redirecting these greps is like-for-like. Do not delete; do not weaken to pass."))
+    @Test(.disabled("Waits on conversion to v2 structured output: this case asserts v1 rendered text (the [restricted] marker, the \"proven: N\" line), which v2 moot_lens_contradiction does not emit; its asserts move to the structured payload, as contradictionCountsIncludeWithheldRows does. Do not delete; do not weaken to pass."))
     func secretCeilingIsCountedButSilent() async throws {
         let (dispatcher, kit, handle) = try await makeDispatcher(owner: "cps-secret")
         try await plantClaim(kit, handle, content: "Public claim.",

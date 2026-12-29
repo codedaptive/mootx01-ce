@@ -2,7 +2,7 @@
 //
 // Parity gate for syncStateDescription (Swift) vs format_sync_state_token (Rust).
 //
-// These tests lock the canonical vocabulary defined in SyncEngineAPI.swift §Vocabulary.
+// These tests lock the canonical vocabulary defined in syncStateDescription.swift.
 // Any change to the token format must update BOTH this test and the Rust
 // estate_status_sync_tests::syncing_direction_tokens_are_camelcase_matching_swift_rawvalue.
 //

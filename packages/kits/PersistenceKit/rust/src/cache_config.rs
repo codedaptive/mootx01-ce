@@ -1,4 +1,4 @@
-//! Per-estate cache configuration mirroring Swift's `EstateCacheConfig`.
+//! Per-estate cache configuration.
 //!
 //! Follows the ENC-01 precedent: a defaulted field on `EstateConfiguration`
 //! so every existing call site compiles unchanged. The `disabled()` constructor
@@ -13,7 +13,7 @@
 /// the highest sensitivity level eligible for caching, and the enabled flag.
 ///
 /// This is an extensible struct (not an enum) so that a future `encrypt_in_memory`
-/// field can be added non-breakingly — mirroring the Swift design decision.
+/// field can be added non-breakingly.
 #[derive(Debug, Clone)]
 pub struct EstateCacheConfig {
     /// Whether the cache layer is active for this estate.

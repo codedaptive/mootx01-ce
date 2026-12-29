@@ -1,7 +1,4 @@
-// TimingDerivationTests.swift — C3+A6 derivation engine (benchmark reset
-// 2026-08-13). Synthetic-event tests; the Rust twin
-// (timing_derivation.rs) carries the same five cases so the ports'
-// pairing semantics cannot drift silently.
+// TimingDerivationTests.swift — synthetic-event tests for the deriveTimings pairing semantics.
 
 import Foundation
 import Testing
@@ -32,7 +29,7 @@ struct TimingDerivationTests {
     }
 
     /// Bulk unit (rows>1): a throughput sample against the ANCHOR row's
-    /// capture, never an exact per-row sample (M9/M10).
+    /// capture, never an exact per-row sample.
     @Test func bulkUnitIsThroughputNotExact() {
         let d = deriveTimings(events: [
             ev("capture", 1000, r1),
@@ -46,7 +43,7 @@ struct TimingDerivationTests {
     }
 
     /// Tier 3/4 pair each capture with the FIRST estate marker at-or-after
-    /// it; rows with none are counted unbounded (P1), never dropped.
+    /// it; rows with none are counted unbounded, never dropped.
     @Test func cycleTiersAndUnboundedCounts() {
         let d = deriveTimings(events: [
             ev("capture", 1000, r1),
@@ -62,7 +59,7 @@ struct TimingDerivationTests {
 
     /// Watermark: captures at or before it are NOT re-measured, but the
     /// window's markers still advance the returned watermark — the
-    /// exactly-once contract across successive scans (A6).
+    /// exactly-once contract across successive scans.
     @Test func watermarkExcludesPriorCaptures() {
         let r0 = UUID()
         let d = deriveTimings(events: [

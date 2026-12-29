@@ -744,11 +744,11 @@
   ],
   "cookbook_section": "§8.2",
   "format_version": "1",
-  "generated_at": "2026-05-17T21:30:15Z",
+  "generated_at": "2026-10-18T11:19:42Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "glref-swift-Hamming.swift"
+    "reference_file": "GeniusLocusReference/glref-swift-Hamming.swift"
   },
   "output_crc32": "0xce4deb85",
   "primitive": "hamming",

@@ -3,31 +3,31 @@
 // The multi-vector key: uniquely identifies one stored vector within
 // the `vectors` table.
 //
-// Lane F foundation type. The key generalizes the previous one-vector-
-// per-(drawer, model) constraint to N vectors per item, enabling
-// ColBERT token vectors where each token is a separate row. Single-
-// vector items use vector_index=0; ColBERT items use 0..N-1.
+// The key allows N vectors per item, enabling ColBERT token vectors where
+// each token is a separate row. Single-vector items use vector_index=0;
+// ColBERT items use 0..N-1.
 //
-// The key maps to the UNIQUE(item_id, vector_index, model_id) constraint
-// on the `vectors` table. The active schema (version 3) declares `item_id`
-// directly; v1/v2 stores are not present in production.
+// The key carries item_id, vector_index, model_id and model_version. The
+// `vectors` table's UNIQUE constraint is (item_id, vector_index, model_id,
+// generation): model_version is not part of it, and generation is not part
+// of the key.
 //
-// Additive-only rule: if a downstream lane needs a new field on this
-// type, it files an FT-1 update to Lane F. No lane adds fields locally.
+// Additive-only rule: a new field on this type requires a spec update;
+// no index adds fields locally.
 
 import Foundation
 
 /// Uniquely identifies one stored vector record in the engine.
 ///
-/// Replaces the old (drawerID, modelID) two-tuple with a three-tuple
-/// that supports multi-vector items (ColBERT token vectors). The
+/// Each item may hold several vectors (ColBERT token vectors), so the key
+/// is a four-field tuple: item, vector index, model and model version. The
 /// model_version is carried alongside model_id per spec I-4: vectors
 /// produced by different weight versions are not comparable.
 ///
 /// Ordering: lexicographic on (item_id, vector_index, model_id,
 /// model_version). This total order is used by the ResidentVectorArray
 /// partition index and as the FINAL backstop of the search tie-break
-/// (SPEC 1.9.0: distance, then vecHash content hash, then this key —
+/// (SPEC B-6: distance, then vecHash content hash, then this key —
 /// item UUIDs are per-provisioning, so the key alone is never the first
 /// tie discriminator).
 ///
@@ -39,15 +39,12 @@ public struct VectorRecordKey: Sendable, Equatable, Hashable, Comparable {
     /// The owning item identifier.
     ///
     /// For LocusKit drawers this is the drawer UUID string. For
-    /// CorpusKit chunks this is the chunk UUID string. Callers that
-    /// read `drawer_id` from the v1 schema should treat it as item_id
-    /// in code; the schema migration renames the column to item_id.
+    /// CorpusKit chunks this is the chunk UUID string.
     public let itemID: String
 
     /// Position of this vector within the item's vector sequence.
     ///
-    /// - 0: single-vector items (the common case; all existing rows
-    ///      migrate to vector_index=0).
+    /// - 0: single-vector items (the common case).
     /// - 0…N-1: ColBERT token vectors. Each token gets its own row
     ///   with the same item_id but a unique vector_index.
     public let vectorIndex: UInt32

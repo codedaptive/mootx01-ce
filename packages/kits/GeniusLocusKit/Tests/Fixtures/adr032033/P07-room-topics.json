@@ -1,0 +1,32 @@
+{
+  "contract": "ADR032033/P07/v1",
+  "roomID": "70707070-7070-4070-8070-707070707070",
+  "otherRoomID": "71717171-7171-4171-8171-717171717171",
+  "roomName": "Infrastructure",
+  "query": "reliability",
+  "q06": "Which chests in the Infrastructure room discuss reliability? Show their topic labels and supporting memories.",
+  "rank": 2,
+  "maxIterations": 200,
+  "minimumSources": 3,
+  "seed": 42,
+  "maximumNormalizedReconstructionError": 0.05,
+  "limit": 2,
+  "evidenceLimit": 2,
+  "sources": [
+    {"id": "reliability-a", "chestID": "70707070-7070-4070-8070-707070707071", "text": "reliability retry timeout", "rawState": 0, "rawSensitivity": 0},
+    {"id": "reliability-b", "chestID": "70707070-7070-4070-8070-707070707071", "text": "reliability retry timeout", "rawState": 0, "rawSensitivity": 16},
+    {"id": "reliability-c", "chestID": "70707070-7070-4070-8070-707070707071", "text": "reliability retry timeout", "rawState": 0, "rawSensitivity": 0},
+    {"id": "orchard-a", "chestID": "70707070-7070-4070-8070-707070707072", "text": "orchard fruit soil", "rawState": 0, "rawSensitivity": 0},
+    {"id": "orchard-b", "chestID": "70707070-7070-4070-8070-707070707072", "text": "orchard fruit soil", "rawState": 0, "rawSensitivity": 0},
+    {"id": "orchard-c", "chestID": "70707070-7070-4070-8070-707070707072", "text": "orchard fruit soil", "rawState": 0, "rawSensitivity": 0}
+  ],
+  "excludedSources": [
+    {"id": "restricted", "chestID": "70707070-7070-4070-8070-707070707073", "text": "classifiedcanary classifiedcanary reliability", "rawState": 0, "rawSensitivity": 32},
+    {"id": "secret", "chestID": "70707070-7070-4070-8070-707070707074", "text": "secretcanary secretcanary reliability", "rawState": 0, "rawSensitivity": 48}
+  ],
+  "expectedFirstChestID": "70707070-7070-4070-8070-707070707071",
+  "reliabilityLabels": ["reliability", "retry", "timeout"],
+  "admittedVocabulary": ["fruit", "orchard", "reliability", "retry", "soil", "timeout"],
+  "forbiddenLabels": ["classifiedcanary", "secretcanary"],
+  "numericMatrix": [[1,1,1,0,0,0],[1,1,1,0,0,0],[1,1,1,0,0,0],[0,0,0,1,1,1],[0,0,0,1,1,1],[0,0,0,1,1,1]]
+}

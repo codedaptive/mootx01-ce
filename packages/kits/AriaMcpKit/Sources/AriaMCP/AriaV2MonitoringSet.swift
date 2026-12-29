@@ -1,4 +1,5 @@
 import AriaMCPWire
+import ServingLib
 
 /// Typed write core for `moot_monitoring_set`.
 ///
@@ -67,18 +68,12 @@ public enum AriaV2MonitoringSet {
     ) -> JSONValue {
         switch result {
         case .confirmed(let enabled):
-            let state = enabled ? "enabled" : "disabled"
-            return AriaV2Envelope.success(
-                tool: toolName,
-                effect: .write,
-                data: .object(["monitoring": .string(state)]),
-                meta: [
-                    "build_id": .string(buildID),
-                    "capability_digest": .string(capabilityDigest),
-                    "completeness": .string("incomplete"),
-                ],
-                compactText: "Monitoring is \(state)."
-            )
+            // The confirmed state is the `enabled` the call sent.
+            let confirmation = AriaV2SettingSetConfirmation.monitoring(
+                arguments: .object(["enabled": .bool(enabled)]),
+                server: .object(["monitoring": .string(enabled ? "enabled" : "disabled")]))
+            return AriaV2SettingSetConfirmation.envelope(
+                confirmation, tool: toolName, buildID: buildID, capabilityDigest: capabilityDigest)
         case .refusal(let refusal):
             return AriaV2Envelope.refusal(tool: toolName, error: refusal)
         }

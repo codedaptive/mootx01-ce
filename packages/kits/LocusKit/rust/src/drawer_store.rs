@@ -3,33 +3,33 @@
 //!
 //! ## Why this is a trait, not a struct
 //!
-//! The Swift port's `DrawerStore` is a concrete actor wrapping a
-//! `Storage` (PersistenceKit) handle. The Rust port keeps the contract
-//! and the concrete implementation separate: the trait is the surface
-//! consumers (`Estate`, the bitmap evaluator) program against, and one
-//! concrete newtype per backend lives next to it. Two newtypes ship over
+//! The contract and the concrete implementation are kept apart. The trait is
+//! the surface consumers (`Estate`, the bitmap evaluator) program against, and
+//! one concrete newtype per backend lives next to it. Three newtypes ship over
 //! [`DrawerStoreCore`](crate::drawer_store_inmemory::DrawerStoreCore)
 //! (the storage-agnostic verb-logic core):
 //! - [`crate::drawer_store_inmemory`] — `InMemoryDrawerStore` over
 //!   `InMemoryStorage` (test fixture, no persistence across process runs)
 //! - [`crate::drawer_store_sqlite`] — `SqliteDrawerStore` over
 //!   `SqliteStorage` (WAL-mode SQLite, durable across restarts)
+//! - [`crate::drawer_store_postgres`] — `PostgresDrawerStore` over the
+//!   PostgreSQL backend
 //!
 //! ## Trait surface
 //!
 //! Most read-path defaults return `LocusKitError::DatabaseUnavailable` so
 //! any backend that forgets to implement a method fails loud rather than
 //! silently returning zero rows or `None`: an abstract trait default that
-//! returns empty-success hides a missing implementation (math-provenance gate
-//! FINDING-3, 2026-06-12).
+//! returns empty-success hides a missing implementation.
 //!
-//! Write-path defaults return the same error for the same reason.
+//! Write-path defaults fail loud for the same reason. Metadata-aware capture
+//! defaults support unnamed requests through the ordinary writers and explicitly
+//! refuse named predecessors with `InvalidContent` before any write.
 //!
 //! **Required methods — no default at all (compile-time enforcement):**
-//! `all_drawers` and `room_level_fingerprints` carry NO default. Per Bob's SDK
-//! ruling, a backend that forgets a corpus-scan / container-fingerprint read
-//! must fail to COMPILE rather than fail loud at runtime. The three production
-//! stores already implement both.
+//! `all_drawers` and `room_level_fingerprints` carry NO default. A backend that
+//! forgets a corpus-scan / container-fingerprint read must fail to COMPILE
+//! rather than fail loud at runtime. The three production stores implement both.
 //!
 //! **Exceptions — three no-op/delegation defaults that are deliberately
 //! non-fail-loud:**
@@ -48,44 +48,34 @@
 //!   aggregate MUST NOT prune, which is the sound safe-side behaviour for
 //!   backends that do not maintain the aggregate (spec § 11.5).
 //!
-//! **Test fakes** (`estate.rs::FakeStore`) override the methods they
+//! **Test fakes** (`estate/tests/support.rs::FakeStore`) override the methods they
 //! exercise (`read_manifest`, `set_meta`, `drawer_ids`) PLUS the two
 //! now-required reads (`all_drawers`, `room_level_fingerprints`) with trivial
 //! empty-returns, because those two carry no default. For other methods not
 //! called by their tests, they must explicitly override with the appropriate
-//! empty-return if the test requires it — relying on the trait default is no
-//! longer allowed.
+//! empty-return if the test requires it. Relying on the trait default is not
+//! allowed for them.
 //!
-//! ## Async story
+//! ## Sync story
 //!
-//! The Swift surface is async because every method touches the actor's
-//! isolated `Storage`. The Rust persistence-kit trait is currently
-//! synchronous (see `persistence-kit/src/storage.rs` v1.0 doc) so the
-//! Rust trait mirrors that — methods return `Result<T, LocusKitError>`
-//! directly. When persistence-kit grows an async surface, this trait moves
-//! with it.
+//! Methods are synchronous and return `Result<T, LocusKitError>` directly,
+//! because the persistence-kit storage trait is synchronous
+//! (`persistence-kit/src/storage.rs`). When persistence-kit grows an async
+//! surface, this trait moves with it.
+
+// The DrawerStore trait is one item of ~2736 lines and stays whole in this file under the small-files conversion's no-logic-change rule; tests/integration/store_impls_define_trait_defaults.rs reads this file's trait text by path.
 
 use crate::diary_entry::DiaryEntry;
 use crate::drawer::Drawer;
-// ─────────────────────────────────────────────────────────────────
-// DO NOT REIMPLEMENT SUBSTRATE MATH.
-//
-// The substrate publishes conformance-gated, byte-identical
-// Swift+Rust implementations of every primitive listed in
-// docs/engineering/HARNESS_REFERENCE.md. If you
-// need a SimHash, Hamming distance, OR-reduce, Fingerprint256 op,
-// HammingNN top-K, HLC tick, AuditGate admit, MatrixDecay, audit-
-// log fold, Bradley-Terry update, NMF, FFT, eigenvalue centrality,
-// or any other substrate primitive, it's already in substrate-types,
-// substrate-kernel, or substrate-ml. CI catches drift four ways.
-// See packages/libs/Substrate{Types,Kernel,ML}/AGENTS.md.
-// ─────────────────────────────────────────────────────────────────
+// Substrate primitives (SimHash, OR-reduce, Fingerprint256, HLC) live in substrate-types,
+// substrate-kernel and substrate-ml. Do not reimplement them in this file.
 use crate::adjectives::State;
 use crate::association::Association;
 use crate::container_fingerprint_store::RoomLevelEntry;
 use crate::error::LocusKitError;
 use crate::estate_types::RowID;
 use crate::kg_fact::KGFact;
+use crate::fact_derivation_binding::{FactDerivationAcceptanceWriter, FactDerivationPublicationContext};
 use crate::learned_reference::LearnedReference;
 use crate::manifest::ManifestValues;
 use crate::proposal::Proposal;
@@ -98,186 +88,78 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use substrate_lib::row_state::RowVerb;
 use substrate_types::fingerprint256::Fingerprint256;
-use unicode_segmentation::UnicodeSegmentation;
+use substrate_types::hlc::HLC;
 
-/// Policy-neutral request for one selected contradiction proposal. The caller
-/// supplies the existing decline-matrix function; this lower layer owns the
-/// transactional fresh reads, evidence comparison, sensitivity inheritance,
-/// and tunnel insertion.
-pub struct AtomicConflictProposalRequest {
-    pub source_drawer_id: String,
-    pub target_drawer_id: String,
-    /// The hunt's canonical pair spelling: both ids lowercased, sorted, joined
-    /// by a double bar (GeniusLocusKit `conflict_projection_sweep` and the
-    /// Swift `TieredContradictionCore.pairKey`). The filer recomputes it from
-    /// the fresh rows and answers `Stale` when the request's pair no longer
-    /// names these two drawers.
-    pub pair_key: String,
-    pub tier: u8,
-    pub renewal_identity: String,
-    pub label: String,
-    pub replay_identity: String,
-    pub source_digest: String,
-    pub evidence_digest: String,
-    pub decline_suppresses: fn(u8, &str, &[(u8, String)]) -> bool,
-}
+mod atomic_conflict_proposal_request;
+mod atomic_conflict_proposal_outcome;
+mod filed_conflict_proposal_outcome;
+mod atomic_conflict_proposal_batch_outcome;
+mod conflict_proposal_digests;
+mod subject_length_contract;
+mod subject_refused_marker;
+mod subject_length;
+mod subject_pipeline_ai_v1;
+mod encode_complete_verb;
+mod encode_worker_actor;
+mod subject_pipeline_minillm_v1;
+mod subject_pipeline_import_v1;
+mod ever_accepted_expunge_refusal;
+mod fact_refresh_gate_refusal;
+mod expunge_outcome;
+mod lineage_occupancy;
+mod capture_request;
+mod capture_request_new;
+mod arc_dyn_drawer_store;
 
-/// A serializable contradiction filing has a distinct creation, replay,
-/// settlement and stale result. A settled decision deliberately carries no
-/// tunnel id. Swift twin: `AtomicConflictProposalOutcome`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AtomicConflictProposalOutcome {
-    Created { tunnel_id: String, lifecycle: String },
-    Existing { tunnel_id: String, lifecycle: String },
-    Settled,
-    /// The selected evidence no longer matches the fresh rows: a drawer is
-    /// missing or tombstoned, the pair key or a digest differs, a lifecycle
-    /// state left cluster A, a sensitivity field is unrecognised, or an
-    /// endpoint room is not active. Nothing is written; the caller answers
-    /// `proposal_stale` and the hunt must run again. Swift twin: `.stale`.
-    Stale,
-}
+pub use self::atomic_conflict_proposal_request::AtomicConflictProposalRequest;
+pub use self::atomic_conflict_proposal_outcome::AtomicConflictProposalOutcome;
+pub use self::filed_conflict_proposal_outcome::FiledConflictProposalOutcome;
+pub use self::atomic_conflict_proposal_batch_outcome::AtomicConflictProposalBatchOutcome;
+pub use self::conflict_proposal_digests::conflict_proposal_digests;
+pub use self::subject_length_contract::SUBJECT_LENGTH_CONTRACT;
+pub use self::subject_refused_marker::subject_refused_marker;
+pub use self::subject_length::subject_length;
+pub use self::subject_pipeline_ai_v1::SUBJECT_PIPELINE_AI_V1;
+pub use self::encode_complete_verb::ENCODE_COMPLETE_VERB;
+pub use self::encode_worker_actor::ENCODE_WORKER_ACTOR;
+pub use self::subject_pipeline_minillm_v1::SUBJECT_PIPELINE_MINILLM_V1;
+pub use self::subject_pipeline_import_v1::SUBJECT_PIPELINE_IMPORT_V1;
+pub use self::ever_accepted_expunge_refusal::EVER_ACCEPTED_EXPUNGE_REFUSAL;
+pub use self::fact_refresh_gate_refusal::FACT_REFRESH_GATE_REFUSAL;
+pub use self::expunge_outcome::ExpungeOutcome;
+pub use self::lineage_occupancy::LineageOccupancy;
+pub use self::capture_request::CaptureRequest;
 
-/// Compute the two digests binding a temporary ARIA candidate to fresh lower
-/// rows. Length prefixes preserve every field boundary.
-pub fn conflict_proposal_digests(
-    source: &Drawer,
-    target: &Drawer,
-    tier: u8,
-    renewal_identity: &str,
-) -> (String, String) {
-    fn append(out: &mut Vec<u8>, value: &str) {
-        out.extend_from_slice(&(value.len() as u64).to_be_bytes());
-        out.extend_from_slice(value.as_bytes());
-    }
-    fn hex(bytes: [u8; 32]) -> String {
-        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-    }
-    fn drawer_material(drawer: &Drawer) -> Vec<u8> {
-        let mut out = Vec::new();
-        for value in [drawer.id.as_str(), drawer.parent_node_id.as_str(), drawer.content.as_str(), drawer.subject.as_deref().unwrap_or(""), drawer.added_by.as_str()] {
-            append(&mut out, value);
-        }
-        out.extend_from_slice(&drawer.event_time.to_be_bytes());
-        out.extend_from_slice(&drawer.filed_at.to_be_bytes());
-        out.extend_from_slice(&drawer.adjective_bitmap.to_be_bytes());
-        out.extend_from_slice(&drawer.operational_bitmap.to_be_bytes());
-        out.extend_from_slice(&drawer.tombstoned_at.unwrap_or(i64::MIN).to_be_bytes());
-        out
-    }
-    let source_material = drawer_material(source);
-    let target_material = drawer_material(target);
-    let source_digest = hex(substrate_kernel::sha256::hash(&source_material));
-    let mut evidence = Vec::new();
-    append(&mut evidence, &source_digest);
-    append(&mut evidence, &hex(substrate_kernel::sha256::hash(&target_material)));
-    evidence.push(tier);
-    append(&mut evidence, renewal_identity);
-    (source_digest, hex(substrate_kernel::sha256::hash(&evidence)))
-}
-
+#[allow(clippy::too_many_arguments)]
 /// Contract every LocusKit storage backend conforms to.
 ///
 /// `Send + Sync` lets an `Arc<dyn DrawerStore>` cross thread
 /// boundaries inside the `Estate` handle, which is the shape future
 /// async wrappers and FFI consumers need.
 ///
-/// Most methods below have a default impl so minimal fakes (LP-1B
-/// `FakeStore`, future net-new test stubs) compile without overriding
+/// Most methods below have a default impl so minimal fakes (the `FakeStore`
+/// in `estate/tests/support.rs`, future net-new test stubs) compile without overriding
 /// what they do not exercise. The exceptions are the manifest contract
 /// (`read_manifest` / `set_meta`) and the two compile-enforced reads
 /// (`all_drawers`, `room_level_fingerprints`) which have NO default — every
 /// store, including minimal fakes, must implement them. Production backends —
-/// the LP-1E `InMemoryDrawerStore` and `SqliteDrawerStore` (both wrapping
-/// `DrawerStoreCore`) — override every method.
-/// The subject length contract (grapheme clusters). One capped sentence in
-/// the AI-facing register — the bound that keeps every contact-sheet row's
-/// context cost near-uniform. Twin of Swift `DrawerStore.subjectLengthContract`.
-/// The unit is grapheme clusters, the same unit Swift's `String.count` returns.
-pub const SUBJECT_LENGTH_CONTRACT: usize = 120;
-
-
-/// The `subject_pipeline_version` value a producer's refusal leaves on a
-/// drawer whose subject stays NULL: `<pipeline>:refused`. The producer's
-/// own debt predicate excludes it; every other producer still sees the row
-/// as debt. Mirrors Swift `DrawerStore.subjectRefusedMarker(for:)`.
-pub fn subject_refused_marker(pipeline_version: &str) -> String {
-    format!("{pipeline_version}:refused")
-}
-/// Returns the grapheme-cluster count of `subject`.
-///
-/// The unit is the grapheme cluster, the same unit Swift's `String.count`
-/// returns. Both ports must agree on the same count for the same input
-/// (contract B-18). Use this function at every site that enforces or
-/// reports the `SUBJECT_LENGTH_CONTRACT` — never call `.chars().count()`
-/// directly, which counts Unicode scalars and disagrees with Swift on
-/// subjects that contain combining characters.
-pub fn subject_length(subject: &str) -> usize {
-    UnicodeSegmentation::graphemes(subject, true).count()
-}
-
-/// Pipeline-version tag for subjects authored by a calling AI at the
-/// capture/mutate boundary (as opposed to the future miniLLM producer,
-/// `minillm-v1`). Stored in `subject_pipeline_version` as provenance and
-/// as the regeneration lever (SPEC B-19). Twin of Swift
-/// `DrawerStore.subjectPipelineAIV1`.
-pub const SUBJECT_PIPELINE_AI_V1: &str = "ai-v1";
-
-/// Audit verb for encode-completion markers (A2, benchmark reset
-/// 2026-08-13). Sits beside the mutation verbs but is informational —
-/// it never changes a bitmap. Twin of Swift `DrawerStore.encodeCompleteVerb`.
-pub const ENCODE_COMPLETE_VERB: &str = "encodeComplete";
-
-/// Audit actor for encode-completion markers: the background encode drain
-/// worker, distinct from `capture`/`mcp_agent`/`dreaming_daemon`. Twin of
-/// Swift `DrawerStore.encodeWorkerActor`.
-pub const ENCODE_WORKER_ACTOR: &str = "encode_worker";
-
-/// Pipeline-version tag for subjects produced by the on-device miniLLM
-/// rider (PR-10's producer; the Rust lane stays DARK until a model
-/// exists — seam compiled, gated off). Trust ladder (highest first):
-/// ai-v1 (filing/backfill AI), minillm-v1 (model rider),
-/// consolidation-v1 (deterministic vague writer), seed-v1 (structural
-/// seeds), import-v1 (batch seed files, schema v1.1). A version
-/// differing from a requested producer contract marks the row a
-/// REGENERATION candidate (`count_missing_subject`) — the migration
-/// lever. Twin of Swift `DrawerStore.subjectPipelineMiniLLMV1`.
-pub const SUBJECT_PIPELINE_MINILLM_V1: &str = "minillm-v1";
-
-/// Pipeline-version tag for subjects provided by a batch seed file via
-/// the `moot_json_import` lane (schema v1.1). Sits at the bottom of the
-/// trust ladder — regenerable by every higher-tier producer. Records
-/// imported without a subject carry NULL and are ordinary subject-debt
-/// candidates. Twin of Swift `DrawerStore.subjectPipelineImportV1`.
-pub const SUBJECT_PIPELINE_IMPORT_V1: &str = "import-v1";
-
-/// Result of a lineage-wide gated expunge (`expunge_gated`). Twin of
-/// Swift `DrawerStore.ExpungeOutcome`.
-///
-/// `refused_sibling_ids` lists lineage members that were not tombstoned,
-/// in walk order. A sibling is refused for one of two reasons: its
-/// sensitivity exceeds the `sensitivity_ceiling` (the ceiling check runs
-/// before gate admission — a ceiling-refused sibling never reaches the
-/// audit gate), or the audit gate refused `accepted → tombstoned` (S-3:
-/// audit-grade rows survive intact). A refused sibling was left
-/// byte-identical — content, state, audit trail, and erasure-ledger
-/// absence — so a non-empty list means the expunge was partial and the
-/// caller must not assume the whole lineage was erased.
-#[derive(Debug, Clone)]
-pub struct ExpungeOutcome {
-    /// The target drawer's gate-produced audit event. When
-    /// `seal_audit` was true it has already been appended; when false
-    /// it is carried here for deferred sealing (§B-2a).
-    pub event: substrate_lib::verbs::AuditEvent,
-    /// IDs of lineage siblings not tombstoned (ceiling- or gate-refused),
-    /// in walk order. Empty means the expunge covered the full lineage.
-    pub refused_sibling_ids: Vec<String>,
-}
-
-#[allow(clippy::too_many_arguments)]
+/// `InMemoryDrawerStore` and `SqliteDrawerStore`, both wrapping `DrawerStoreCore`
+/// — override every method.
 pub trait DrawerStore: Send + Sync {
+    fn set_source_mutation_observer(&self, _observer: Option<Arc<dyn crate::source_mutation::SourceMutationObserver>>) -> bool { false }
+    fn has_source_mutation_observer(&self) -> bool { false }
+
+    /// Installs or clears an acceptance source, returning whether one is installed.
+    /// A store that does not override this installs nothing and reads the GLK tables.
+    /// Each read operation snapshots its source once for its probe and filter.
+    fn install_fact_derivation_acceptance_source(&self, _source: Option<Arc<dyn crate::fact_derivation_acceptance_source::FactDerivationAcceptanceSource>>) -> bool { false }
+
+    /// Returns the source to snapshot once per read operation for its probe and
+    /// filter. A store that does not override this installs nothing and reads
+    /// the GLK tables directly.
+    fn fact_derivation_acceptance_source(&self) -> Option<Arc<dyn crate::fact_derivation_acceptance_source::FactDerivationAcceptanceSource>> { None }
     // -----------------------------------------------------------------
-    // Storage access (node-tree integrity NT-L2)
+    // Storage access
     // -----------------------------------------------------------------
 
     /// The underlying storage backing this store. Used by Estate to
@@ -287,16 +169,43 @@ pub trait DrawerStore: Send + Sync {
         None
     }
 
-    /// Atomically revalidate and file one selected contradiction proposal.
-    /// Backends without the storage transaction seam fail closed.
-    fn atomic_file_conflict_proposal(
+    /// Revalidate and file proposals in request order in one serializable transaction
+    /// (LOCUSKIT_SPEC § 5). The first stale request rolls the batch back; storage,
+    /// decode and observer faults remain errors. Empty renewal or replay identities and
+    /// validated timestamps outside years 0001-9999 are `InvalidContent`. Non-empty
+    /// batches validate `now` before the transaction; drawer timestamps are validated
+    /// once both rows are found and decoded. Creations use actor `aria-v2-contradiction`
+    /// and the batch's epoch-millisecond `now`, including observer finish; replays do
+    /// not restamp. Implementing stores return an empty filed result without a
+    /// transaction for empty input; this default refuses all input.
+    fn atomic_file_conflict_proposals(
         &self,
-        _request: &AtomicConflictProposalRequest,
+        _requests: &[AtomicConflictProposalRequest],
         _now: i64,
-    ) -> Result<AtomicConflictProposalOutcome, LocusKitError> {
+    ) -> Result<AtomicConflictProposalBatchOutcome, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "atomic conflict proposal filing is unavailable for this drawer store".to_owned(),
         ))
+    }
+
+    /// Atomically revalidate and file one proposal as a one-element batch.
+    fn atomic_file_conflict_proposal(
+        &self,
+        request: &AtomicConflictProposalRequest,
+        now: i64,
+    ) -> Result<AtomicConflictProposalOutcome, LocusKitError> {
+        match self.atomic_file_conflict_proposals(std::slice::from_ref(request), now)? {
+            AtomicConflictProposalBatchOutcome::Stale { .. } => Ok(AtomicConflictProposalOutcome::Stale),
+            AtomicConflictProposalBatchOutcome::Filed(mut filed) => Ok(match filed.remove(0) {
+                FiledConflictProposalOutcome::Created { tunnel_id, lifecycle } => {
+                    AtomicConflictProposalOutcome::Created { tunnel_id, lifecycle }
+                }
+                FiledConflictProposalOutcome::Existing { tunnel_id, lifecycle } => {
+                    AtomicConflictProposalOutcome::Existing { tunnel_id, lifecycle }
+                }
+                FiledConflictProposalOutcome::Settled => AtomicConflictProposalOutcome::Settled,
+            }),
+        }
     }
 
     // -----------------------------------------------------------------
@@ -305,10 +214,9 @@ pub trait DrawerStore: Send + Sync {
 
     /// Resolve `parent_node_id` values to `(wing_name, room_name)` pairs
     /// by querying the nodes table. Used by the bitmap evaluator and
-    /// estate verbs to resolve display names after node-tree integrity removed
-    /// wing/room from the Drawer struct.
+    /// estate verbs to resolve display names; the Drawer struct carries no
+    /// wing or room.
     ///
-    /// Mirrors Swift `DrawerStore.resolveNodeNames(parentNodeIds:)`.
     /// The default returns an empty map; concrete stores that hold a
     /// node tree override this.
     fn resolve_node_names(
@@ -319,18 +227,32 @@ pub trait DrawerStore: Send + Sync {
     }
 
     // -----------------------------------------------------------------
-    // Manifest (LP-1B contract, retained verbatim)
+    // Manifest
     // -----------------------------------------------------------------
 
     /// Read the full manifest as a typed snapshot. Synthesised from
-    /// the `manifest` key-value table the same way Swift does. Returns
-    /// `LocusKitError::DatabaseUnavailable` or `SqliteError` for
+    /// the `manifest` key-value table. Returns
+    /// `LocusKitError::Storage` or `SqliteError` for
     /// substrate-level faults.
     fn read_manifest(&self) -> Result<ManifestValues, LocusKitError>;
 
     /// Write a single manifest row. Implementations must be idempotent
     /// on equal `(key, value)` pairs and atomic per call.
     fn set_meta(&self, key: &str, value: &str) -> Result<(), LocusKitError>;
+
+    /// Enumerate a namespaced metadata family through the owning substrate.
+    fn metadata(&self, prefix: &str) -> Result<std::collections::BTreeMap<String, String>, LocusKitError> {
+        let storage = self.storage().ok_or_else(|| LocusKitError::DatabaseUnavailable("metadata listing needs storage".into()))?;
+        let rows = storage.row_store().query("manifest", None, &[], None, None)
+            .map_err(LocusKitError::Storage)?;
+        Ok(rows.into_iter().filter_map(|row| {
+            match (row.get("key"), row.get("value")) {
+                (Some(persistence_kit::TypedValue::Text(key)), Some(persistence_kit::TypedValue::Text(value)))
+                    if key.starts_with(prefix) => Some((key.clone(), value.clone())),
+                _ => None,
+            }
+        }).collect())
+    }
 
     /// Read a single manifest value. Returns `None` on miss.
     ///
@@ -348,29 +270,120 @@ pub trait DrawerStore: Send + Sync {
     // Drawer CRUD
     // -----------------------------------------------------------------
 
-    /// Insert a drawer. When the drawer's `lineage_id` matches an
-    /// active predecessor, the insert runs as a supersession cascade
-    /// per spec § 6.2 / § 6.3: capture the new drawer through the
-    /// gate (a genesis `AuditEvent`), flip the predecessor's 6-bit
-    /// state field to `Superseded` via
-    /// `mutate_state(State::Superseded, RowVerb::Supersede)` (which
-    /// appends one sealed `AuditEvent`), and file a directional
-    /// `supersedes` tunnel. Otherwise a plain gated capture.
+    /// Insert a drawer, selecting one implicit live predecessor by lineage
+    /// and state < 3 (active, pending or contested), ordered by filedAt DESC,
+    /// id DESC and limited to one row on every backend; accepted is skipped.
+    /// Capture genesis, directional supersedes tunnel, and predecessor
+    /// flip/audit share ONE source transaction. Active and contested heads
+    /// supersede; pending refuses through the state gate without a source
+    /// write. With no live predecessor this is a plain gated capture.
     ///
     /// ## Add-coverage guarantee (spec § 11.5 Option B)
     ///
-    /// Every storage-backed implementation of this method MUST fold the
-    /// container-fingerprint OR update inside itself, so coverage is
-    /// structurally guaranteed: calling `add_drawer` is the one and only
-    /// sanctioned add path, and it ALWAYS maintains the aggregate. It is
-    /// impossible to add a drawer through this trait surface without
-    /// updating the per-container OR aggregate (spec § 11.5). The clear-side
+    /// The sanctioned add paths are this method, `add_drawer_with_metadata`
+    /// (single), `insert_capture_batch` and `insert_capture_batch_with_metadata`
+    /// (batch). Every storage-backed implementation of them MUST fold the
+    /// container-fingerprint OR update inside itself before returning `Ok`,
+    /// so successful completion guarantees the per-container OR aggregate
+    /// includes the added drawers (spec § 11.5). The
+    /// metadata-aware defaults delegate unnamed requests to `add_drawer` /
+    /// `insert_capture_batch` and so inherit their coverage. Native stores
+    /// fold coverage after the source transaction commits; a coverage error is
+    /// then returned without rolling the source writes back. The clear-side
     /// (withdraw / bit-off) is intentionally a no-op — stale set bits are
     /// harmless over-approximations (see `ContainerFingerprintStore` header).
     fn add_drawer(&self, _drawer: &Drawer, _now: i64) -> Result<(), LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "add_drawer not implemented for this DrawerStore impl".to_string(),
         ))
+    }
+
+    /// Write a capture batch in ONE source transaction, in input order,
+    /// after the same non-empty field checks as `add_drawer`. For each
+    /// drawer, inside the transaction: read its live predecessor (state < 3:
+    /// active, pending or contested) through transaction-owned rows, including
+    /// earlier writes of the same batch, ordered by filedAt DESC, id DESC and
+    /// limited to one row; accepted is skipped. With none, capture through the
+    /// gate; with one, capture the successor, file the
+    /// supersedes tunnel and flip the predecessor through the state gate.
+    /// Active and contested supersede; pending refuses with no source writes
+    /// from the batch retained. Every capture's
+    /// HLC tick is seeded from the drawer's `filed_at`; ticks are drawn in
+    /// input order (capture, then flip, per drawer). One failing drawer rolls
+    /// the whole batch back on every backend. After the commit the container
+    /// fingerprint OR aggregate is updated for every drawer (spec § 11.5), so
+    /// coverage is structurally guaranteed as for `add_drawer`. Default:
+    /// fail-loud.
+    fn insert_capture_batch(&self, _drawers: &[Drawer], _now: i64) -> Result<(), LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "insert_capture_batch not implemented for this DrawerStore impl".to_string(),
+        ))
+    }
+
+    /// Capture one prepared drawer, retaining predecessor and lineage intent.
+    /// Native stores commit successor, one genesis audit, and exactly one
+    /// supersedes tunnel and flip/audit per flipped row in one source transaction,
+    /// then maintain coverage. Named active, contested and accepted predecessors
+    /// supersede first, then every active or contested sibling by filedAt DESC,
+    /// id DESC; accepted siblings stay. Pending siblings refuse before writes
+    /// with `DisciplineViolation` (pending raw to superseded raw), naming the
+    /// first pending id in that order and asking to confirm or reject it first.
+    /// A refused named predecessor flip also returns `DisciplineViolation`;
+    /// a missing predecessor returns `DrawerNotFound`, and a lineage mismatch
+    /// returns `InvalidContent`. The returned drawer has the persisted lineage.
+    ///
+    /// The default explicitly refuses any named predecessor with
+    /// `InvalidContent` before writing. Unnamed requests apply explicit lineage
+    /// intent to a clone and delegate to `add_drawer`, preserving that method's
+    /// contract for external stores that do not support named capture.
+    fn add_drawer_with_metadata(
+        &self,
+        request: &CaptureRequest,
+        now: i64,
+    ) -> Result<Drawer, LocusKitError> {
+        if request.prior_id.is_some() {
+            return Err(LocusKitError::InvalidContent(
+                "named predecessor capture is not supported by this DrawerStore impl".to_string(),
+            ));
+        }
+        let mut drawer = request.drawer.clone();
+        if let Some(lineage) = request.lineage_id {
+            drawer.lineage_id = lineage;
+        }
+        self.add_drawer(&drawer, now)?;
+        Ok(drawer)
+    }
+
+    /// Capture prepared requests in input order in one source transaction.
+    /// Named resolution applies the same ordered sibling cascade and pending
+    /// refusal as `add_drawer_with_metadata`, seeing earlier batch writes. A
+    /// later refusal rolls back every source row, tunnel and audit of the batch.
+    /// Returned drawers carry the lineages actually persisted. Coverage runs
+    /// after commit.
+    ///
+    /// The default checks the entire batch for named metadata before any write
+    /// and refuses it with `InvalidContent` if found. Otherwise it applies
+    /// explicit lineage intent to cloned drawers and delegates once to
+    /// `insert_capture_batch`; it never silently drops a named predecessor.
+    fn insert_capture_batch_with_metadata(
+        &self,
+        requests: &[CaptureRequest],
+        now: i64,
+    ) -> Result<Vec<Drawer>, LocusKitError> {
+        if requests.iter().any(|request| request.prior_id.is_some()) {
+            return Err(LocusKitError::InvalidContent(
+                "named predecessor capture is not supported by this DrawerStore impl".to_string(),
+            ));
+        }
+        let drawers: Vec<_> = requests.iter().map(|request| {
+            let mut drawer = request.drawer.clone();
+            if let Some(lineage) = request.lineage_id {
+                drawer.lineage_id = lineage;
+            }
+            drawer
+        }).collect();
+        self.insert_capture_batch(&drawers, now)?;
+        Ok(drawers)
     }
 
     /// Fetch a drawer by id. Returns `None` on miss.
@@ -385,24 +398,133 @@ pub trait DrawerStore: Send + Sync {
         ))
     }
 
+    /// Batch by-id load through the shared spellings, in unspecified order,
+    /// omitting ids with no row. Storage-backed stores return each physical
+    /// stored id once, potentially including several copies of one UUID.
+    /// Tombstoned rows are returned unfiltered, as `get_drawer` returns them.
+    ///
+    /// The default resolves each distinct caller text through `get_drawer`, so
+    /// different caller spellings can return the same stored row. Every
+    /// storage-backed store overrides it with one indexed `IN` query per
+    /// chunk of expanded spellings: the derived-signal cohorts and corpus encode read
+    /// thousands of drawers at once, and one query per id there would
+    /// dominate the drain's cost.
+    fn get_drawers(&self, ids: &[&str]) -> Result<Vec<Drawer>, LocusKitError> {
+        let mut seen = std::collections::HashSet::with_capacity(ids.len());
+        let mut out = Vec::with_capacity(ids.len());
+        for id in ids {
+            if seen.insert(*id) {
+                if let Some(drawer) = self.get_drawer(id)? {
+                    out.push(drawer);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Batch by-id load at a chosen hydration level: each matching physical
+    /// stored id once, ordered by the first caller id whose spellings include
+    /// it, then by that spelling's priority. Missing ids are omitted.
+    /// At `Structured` and `BitmapOnly` the read projects the structured
+    /// columns (every drawer column except `content`), so the body is never
+    /// read from storage and returned drawers carry `content == ""`. `Full`
+    /// reads every column with `get_drawer`'s decoder, but may return multiple
+    /// physical UUID spellings where a single read chooses one copy. One indexed
+    /// `IN` query per chunk of 900 expanded spellings, below SQLite's conservative
+    /// 999 bound-parameter ceiling. Tombstoned rows are returned unfiltered,
+    /// as `get_drawer` returns them; callers apply their own liveness guard.
+    /// An empty `ids` reads nothing.
+    ///
+    /// ## Default impl — fail-loud, never silently empty
+    fn get_drawers_at(
+        &self,
+        _ids: &[String],
+        _hydration_level: crate::filter::HydrationLevel,
+    ) -> Result<Vec<Drawer>, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "get_drawers_at not implemented for this DrawerStore impl".to_string(),
+        ))
+    }
+
+    /// Which of `lineage_ids` the estate already carries, found by indexed
+    /// lookup of just those lineages — never a scan of the estate.
+    ///
+    /// A lineage is occupied when ANY `drawers` row carries it: live,
+    /// withdrawn, erased (`tombstonedAt` set) or an absorbed constituent, at
+    /// every trust and sensitivity level, whatever its bitmaps say. Reusing
+    /// any existing lineage would put two records under one identity, so no
+    /// row state exempts it.
+    ///
+    /// Cost is O(rows carrying the asked lineages): `lineageID` is indexed,
+    /// the ids go in `IN (...)` lists of at most `IN_LIST_CHUNK_SIZE` bound
+    /// values per statement, and only the `lineageID` column leaves storage
+    /// — no content, no bitmaps, no hydration, no row limit that could
+    /// truncate the answer.
+    ///
+    /// ## Default impl — fail-loud, never silently unoccupied
+    ///
+    /// A backend that does not override this returns `DatabaseUnavailable`
+    /// rather than silently reporting every lineage free, which would let a
+    /// JSON import write a record under a lineage the estate already holds.
+    fn occupied_lineage_ids(
+        &self,
+        _lineage_ids: &[uuid::Uuid],
+    ) -> Result<LineageOccupancy, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "occupied_lineage_ids not implemented for this DrawerStore impl".to_string(),
+        ))
+    }
+
+    /// Every drawer row, fully hydrated, that carries one of `lineage_ids`:
+    /// live, withdrawn, erased or absorbed rows alike, so a caller sees the
+    /// state of each row and decides for itself. The resumable JSON import
+    /// reads the rows of lineages `occupied_lineage_ids` reported, to tell a
+    /// record already imported unchanged from one that diverged.
+    ///
+    /// Cost is O(rows carrying the asked lineages), by the same indexed
+    /// `IN (...)` chunks as `occupied_lineage_ids`; unlike it, the rows are
+    /// hydrated (content included), so callers ask for the lineages
+    /// `occupied_lineage_ids` found, in bounded slices, never for the whole
+    /// estate. Rows come back in unspecified order; a lineage can carry more
+    /// than one row (a superseded chain). Rows that fail to decode are
+    /// skipped.
+    ///
+    /// ## Default impl — fail-loud
+    ///
+    /// A backend that does not override this returns `DatabaseUnavailable`
+    /// rather than silently reporting no rows, which would let a resumed
+    /// import treat present records as absent and write them again.
+    fn drawers_carrying_lineages(
+        &self,
+        _lineage_ids: &[uuid::Uuid],
+    ) -> Result<Vec<Drawer>, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "drawers_carrying_lineages not implemented for this DrawerStore impl".to_string(),
+        ))
+    }
+
     /// Find a living successor sharing `lineage_id`, excluding `excluding_id`.
     ///
     /// A "living successor" is any row in the same content lineage that
     /// currently occupies a Cluster-A state — active, pending, contested,
-    /// or accepted (raw state < 16, the Cluster-B boundary per cookbook
-    /// §2.3). This is the lineage head: the row that superseded the
+    /// or accepted (the declared Cluster-A raws 0-3, cookbook §2.3). This is
+    /// the lineage head: the row that superseded the
     /// excluded predecessor (or a later link in the chain).
     ///
-    /// The revive guard (`Estate::mutate` with `Revive`) consults this to
+    /// The revive guard (`Estate::mutate_at` with `Revive`) consults this to
     /// decide whether reviving a superseded row would create two active
     /// rows claiming the same lineage position — a domain contradiction
-    /// (cookbook §6.2). The predicate is `< 16`, wider than
-    /// `find_active_predecessor`'s `< 3`: a living successor includes the
-    /// audit-grade `accepted` state, which the supersession-cascade
-    /// predecessor lookup intentionally excludes.
+    /// (cookbook §6.2). The predicate is the Cluster-A set, wider than the
+    /// `< 3` of implicit cascade selection
+    /// (`DrawerStoreCore::find_active_predecessor_in`): a living successor
+    /// includes the audit-grade `accepted` state, which implicit
+    /// predecessor selection skips (among captures, only a named `prior_id`
+    /// capture supersedes an accepted row).
     ///
+    /// Selects one row by filedAt DESC, id DESC, the same total order as
+    /// implicit capture, over this wider state set.
     /// `lineage_id` is the lineage UUID in string form (as stored in the
-    /// `lineageID` column). Mirror of Swift `DrawerStore.livingSuccessorInLineage`.
+    /// `lineageID` column).
     ///
     /// ## Default impl — fail-loud, never silently missing
     ///
@@ -419,7 +541,8 @@ pub trait DrawerStore: Send + Sync {
         ))
     }
 
-    /// All non-tombstoned drawers in a wing, ordered by `filed_at` ascending.
+    /// All non-tombstoned drawers in a wing, in the room read's order:
+    /// `event_time`, `content`, then `id` compared case-insensitively.
     ///
     /// ## Default impl — fail-loud, never silently empty
     ///
@@ -431,8 +554,8 @@ pub trait DrawerStore: Send + Sync {
         ))
     }
 
-    /// All non-tombstoned drawers in a wing/room pair, ordered by
-    /// `filed_at` ascending.
+    /// All non-tombstoned drawers in a wing/room pair, in the room read's
+    /// order: `event_time`, `content`, then `id` compared case-insensitively.
     ///
     /// ## Default impl — fail-loud, never silently empty
     ///
@@ -445,7 +568,7 @@ pub trait DrawerStore: Send + Sync {
     }
 
     /// All non-tombstoned drawers for one source file, ordered by
-    /// `chunk_index` ascending then `filed_at` ascending.
+    /// `chunk_index` ascending then `event_time` ascending.
     ///
     /// ## Default impl — fail-loud, never silently empty
     ///
@@ -457,23 +580,22 @@ pub trait DrawerStore: Send + Sync {
         ))
     }
 
-    /// Full-corpus scan ordered by `filed_at` ascending, including
-    /// tombstoned rows. The bitmap evaluator excludes tombstones at
+    /// Full-corpus scan ordered by `(eventTime, content, id)` ascending,
+    /// including tombstoned rows. The bitmap evaluator excludes tombstones at
     /// its own tier (§ 7.9.4); callers needing a pre-filtered set use
     /// `drawers_in_wing` / `drawers_in_wing_room` instead.
     ///
     /// ## Required, no default — compile-time enforcement
     ///
-    /// An empty-`Ok` default was the exact bug class that shipped on the
-    /// Postgres backend before this fix: a store that did not override
-    /// `all_drawers` returned ZERO rows on every recall scan
-    /// (math-provenance gate FINDING-3, 2026-06-12). Per Bob's SDK ruling, a
-    /// backend that forgets a corpus-scan method must fail to COMPILE rather
-    /// than at runtime — so this is a required trait method with no default.
-    /// All three production backends implement it.
+    /// An empty-`Ok` default would return zero rows on every recall scan, and
+    /// a backend that forgot the method would fail silently. This is therefore
+    /// a required trait method with no default: a backend that forgets a
+    /// corpus-scan method fails to COMPILE rather than at runtime. All three
+    /// production backends implement it.
     fn all_drawers(&self) -> Result<Vec<Drawer>, LocusKitError>;
 
-    /// Bounded full-corpus scan ordered by `filed_at` ascending.
+    /// Bounded full-corpus scan ordered by `(eventTime, content, id)`
+    /// ascending.
     ///
     /// Equivalent to `all_drawers()` with a row cap applied at the storage
     /// layer. `limit` of `None` is unbounded (same as `all_drawers`).
@@ -481,27 +603,21 @@ pub trait DrawerStore: Send + Sync {
     /// This is the recall locus-lane scan path: the GLK `RecallDirector`
     /// drains at most `RECALL_CANDIDATE_CAP` (256) rows — capping the scan
     /// here yields the same drained set as the uncapped path while doing O(cap)
-    /// I/O instead of O(estate). Mirrors Swift `DrawerStore.allDrawers(hydrationLevel:limit:)`.
+    /// I/O instead of O(estate).
     ///
-    /// ## No-blob note (Rust ↔ Swift parity)
+    /// ## No-blob note
     ///
-    /// The Swift implementation uses a column-projection query to omit the
-    /// content blob when no content-tier predicate is present, saving the
-    /// blob I/O. The Rust port now exposes the same capability via
-    /// [`all_drawers_bounded_projected`](Self::all_drawers_bounded_projected),
-    /// which the recall path calls for the no-blob (`.structured`) scan; this
-    /// method always loads full rows (content included).
+    /// This method always loads full rows (content included). The recall path
+    /// calls [`all_drawers_bounded_projected_desc`](Self::all_drawers_bounded_projected_desc)
+    /// for the no-blob (`.structured`) scan.
     ///
     /// ## Default impl — derive from `all_drawers`, never silently empty
     ///
     /// The default truncates [`all_drawers`](Self::all_drawers) to `limit`
-    /// rather than returning an empty vector. An empty-`Ok` default is the
-    /// exact bug class that shipped on the Postgres backend: a store that
-    /// implemented `all_drawers` but not `all_drawers_bounded` returned ZERO
-    /// rows on every recall. Deriving from `all_drawers` means any backend
-    /// that can scan its corpus answers a bounded scan correctly without an
-    /// explicit override; backends that want the storage-layer `LIMIT`
-    /// optimisation override this directly (SQLite, InMemory, Postgres all do).
+    /// rather than returning an empty vector, so any backend that can scan its
+    /// corpus answers a bounded scan correctly without an explicit override.
+    /// Backends that want the storage-layer `LIMIT` optimisation override this
+    /// directly (SQLite, InMemory, Postgres all do).
     fn all_drawers_bounded(&self, limit: Option<usize>) -> Result<Vec<Drawer>, LocusKitError> {
         let all = self.all_drawers()?;
         Ok(match limit {
@@ -515,8 +631,7 @@ pub trait DrawerStore: Send + Sync {
     /// the declared TEXT primary key, present and indexed on every
     /// backend (SQLite, PostgreSQL, InMemory).
     ///
-    /// Built for GeniusLocusKit's reindex-missing sweep (MEDIUM perf fix;
-    /// mirrors Swift `DrawerStore.activeDrawersAfter(id:limit:)`): a caller
+    /// Built for GeniusLocusKit's reindex-missing sweep: a caller
     /// walks the whole `drawers` table exactly once, in bounded pages,
     /// advancing `after_id` forward each call, instead of reloading the
     /// full table (via `all_drawers`) on every pass of a backfill loop —
@@ -525,7 +640,7 @@ pub trait DrawerStore: Send + Sync {
     /// Ordered by `id` (not `filed_at`) because callers of this method
     /// have no ordering requirement beyond "visit every row exactly
     /// once" — a simple `id > after_id` cursor is sufficient and does not
-    /// need the `(filed_at, id)` compound key `all_drawers_bounded` uses
+    /// need the `(eventTime, content, id)` compound key `all_drawers_bounded` uses
     /// for its recall-facing recency ordering.
     ///
     /// ## Default impl — derive from `all_drawers`, never silently empty
@@ -555,8 +670,9 @@ pub trait DrawerStore: Send + Sync {
         Ok(all)
     }
 
-    /// Active non-dataset IDs in `(filed_at, content, id)` order, capped at
-    /// storage when the backend overrides this method. The default preserves
+    /// Active non-dataset IDs in `(filed_at, content, id)` order, id compared
+    /// with ASCII case folded and then by bytes, capped at storage when the
+    /// backend overrides this method. The default preserves
     /// correctness for test stores; production stores forward to the projected
     /// storage query in `DrawerStoreCore`.
     fn active_corpus_content_ids_limited(
@@ -574,26 +690,28 @@ pub trait DrawerStore: Send + Sync {
                     != crate::dataset_handle::DATASET_HANDLE_EMBEDDING_MODEL_ID
             })
             .collect();
+        // filed_at, then content by bytes, then id with ASCII case folded and
+        // then by bytes: the shipping stores' order and the unbounded intake
+        // list's order.
         rows.sort_by(|a, b| {
             a.filed_at.cmp(&b.filed_at)
                 .then(a.content.cmp(&b.content))
-                .then(a.id.cmp(&b.id))
+                .then_with(|| crate::drawer_store_inmemory::room_read_id_cmp(&a.id, &b.id))
         });
         Ok(rows.into_iter().take(limit).map(|d| d.id).collect())
     }
 
-    /// Bounded full-corpus scan ordered by `filed_at` ascending, projected to
-    /// the structured (no-blob) column set — the `content` column is omitted
-    /// so decoded drawers carry `content == ""`.
+    /// Bounded full-corpus scan ordered by `(eventTime, content, id)`
+    /// ascending, projected to the structured (no-blob) column set — the
+    /// `content` column is omitted so decoded drawers carry `content == ""`.
     ///
-    /// This is the Rust parity of Swift's `.structured` recall projection:
-    /// when the filter chain has no content-tier predicate, the recall path
-    /// scans no-blob, so a `.structured` caller receives `content == ""`
-    /// (spec § 7.3: structured is "bitmap columns + structured-row fields only,
-    /// no blob reads"). The `.full` recall path uses
-    /// [`all_drawers_bounded`](Self::all_drawers_bounded) (content loaded), and
-    /// a content-predicate chain also uses the blob path so the substring match
-    /// can run.
+    /// This is the `.structured` recall projection: when the filter chain has
+    /// no content-tier predicate, the recall path scans no-blob, so a
+    /// `.structured` caller receives `content == ""`. The evaluator may read
+    /// tied bodies separately as ordering keys without changing those rows. The
+    /// `.full` recall path uses [`all_drawers_bounded_desc`](Self::all_drawers_bounded_desc)
+    /// (content loaded), and a content-predicate chain also uses the blob path
+    /// so the substring match can run.
     ///
     /// The default delegates to [`all_drawers_bounded`](Self::all_drawers_bounded)
     /// then clears the content field — correct for any backend; the SQLite,
@@ -611,36 +729,38 @@ pub trait DrawerStore: Send + Sync {
     }
 
     // -----------------------------------------------------------------
-    // P4-secfix: DESC-ordered bounded scan variants.
+    // DESC-ordered bounded scan variants.
     //
     // The recall non-pruning path uses a bounded scan with RECALL_CANDIDATE_CAP
     // (256) rows. When ordered ASC, an estate with >256 drawers permanently
     // excludes the newest content from recall — the 256 oldest drawers fill the
-    // candidate window and everything filed after drawer #256 is unreachable.
-    // These DESC variants ensure the cap retains the NEWEST candidates.
+    // candidate window and everything after drawer #256 in event-time order is
+    // unreachable. These DESC variants ensure the cap retains the NEWEST
+    // candidates.
     //
     // Default impls derive from the ASC counterparts (correct for all backends).
-    // SQLite, Postgres, and InMemory override with efficient ORDER BY filed_at
-    // DESC SQL so the DESC scan does O(cap) I/O, not O(estate)+reverse.
+    // SQLite, Postgres, and InMemory override with an efficient storage query,
+    // ORDER BY eventTime DESC, content DESC, id DESC, so the DESC scan does
+    // O(cap) I/O, not O(estate)+reverse.
     // The Arc blanket forwards both methods so Arc<dyn DrawerStore> estates
     // (GLK's composited estate) work correctly.
     // -----------------------------------------------------------------
 
-    /// Bounded full-corpus scan ordered by `filed_at` DESCENDING (newest first).
+    /// Bounded full-corpus scan ordered by `(eventTime, content, id)`
+    /// DESCENDING (newest first).
     ///
-    /// P4-secfix: recall non-pruning path; ensures the bounded candidate window
-    /// retains the most-recent drawers rather than the oldest 256. Mirrors Swift
-    /// `DrawerStore.allDrawers(hydrationLevel:limit:direction: .descending)`.
+    /// Recall non-pruning path; ensures the bounded candidate window retains
+    /// the most-recent drawers rather than the oldest 256.
     ///
-    /// Default derives from [`all_drawers_bounded`](Self::all_drawers_bounded)
-    /// by loading the full ASC result and reversing; backends override with a
-    /// true DESC SQL query for O(cap) I/O.
+    /// Default derives from [`all_drawers`](Self::all_drawers) by loading the
+    /// full ASC result and reversing; backends override with a true DESC
+    /// storage query for O(cap) I/O.
     fn all_drawers_bounded_desc(&self, limit: Option<usize>) -> Result<Vec<Drawer>, LocusKitError> {
         // Load the full (unbounded) set and reverse to get DESC order.
-        // `all_drawers()` uses (filedAt ASC, content ASC, id ASC) compound
-        // ordering (SCORE-ORDERING 2026-08-24; id is the declared TEXT primary
-        // key, portable to PostgreSQL where rowid is undefined), so `.reverse()`
-        // yields exactly (filedAt DESC, content DESC, id DESC) — the deterministic
+        // `all_drawers()` uses (eventTime ASC, content ASC, id ASC) compound
+        // ordering (id is the declared TEXT primary key, portable to
+        // PostgreSQL where rowid is undefined), so `.reverse()` yields
+        // exactly (eventTime DESC, content DESC, id DESC) — the deterministic
         // total order that is the byte-for-byte reverse of the ASC result for
         // any fixed dataset. This is correct but O(estate) — the DrawerStoreCore
         // backend overrides with an efficient SQL ORDER BY DESC, LIMIT query for
@@ -653,11 +773,12 @@ pub trait DrawerStore: Send + Sync {
         })
     }
 
-    /// Bounded no-blob full-corpus scan ordered by `filed_at` DESCENDING.
+    /// Bounded no-blob full-corpus scan ordered by `(eventTime, content, id)`
+    /// DESCENDING.
     ///
-    /// P4-secfix projected variant: same as [`all_drawers_bounded_desc`] but
-    /// clears content (mirrors Swift `.structured` hydration). Default derives
-    /// from `all_drawers_bounded_desc`; backends override for efficiency.
+    /// Projected variant: same as [`all_drawers_bounded_desc`] but
+    /// clears content. Default derives from `all_drawers_bounded_desc`;
+    /// backends override for efficiency.
     fn all_drawers_bounded_projected_desc(
         &self,
         limit: Option<usize>,
@@ -671,30 +792,30 @@ pub trait DrawerStore: Send + Sync {
 
     /// Batch-insert a slice of recall-trace rows in a single operation.
     ///
-    /// Replaces the per-drawer `insert_recall_trace` loop that wrote one
-    /// SQLite INSERT per filtered drawer (O(N) inserts). The batch path
-    /// writes all rows inside a single transaction, which is O(1) overhead
-    /// amortised over the candidate count. Mirrors Swift
-    /// `DrawerStore.insertRecallTraces(_:)`.
+    /// All rows are written inside a single transaction, which is O(1)
+    /// overhead amortised over the candidate count, rather than one INSERT
+    /// per filtered drawer (O(N) inserts).
     ///
     /// Silently succeeds on an empty slice. On storage error, returns the
     /// first `LocusKitError` encountered; partial inserts are rolled back.
-    fn insert_recall_traces(&self, _items: &[RecallTraceItem]) -> Result<(), LocusKitError> {
+    /// `now` is the caller's instant for the source transaction's derived rows.
+    fn insert_recall_traces(&self, _items: &[RecallTraceItem], _now: i64) -> Result<(), LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "insert_recall_traces not implemented for this DrawerStore impl".to_string(),
         ))
     }
 
-    /// All drawer row identifiers in insertion order.
+    /// All drawer row identifiers, in no guaranteed order (the shipping
+    /// stores query without an ORDER BY).
     ///
     /// Used by tests and future verbs that need a complete ID set. The
-    /// LP-1E concrete store overrides this to return every drawer's id.
+    /// concrete stores override this to return every drawer's id.
     ///
     /// ## Default impl — fail-loud, never silently empty
     ///
     /// A backend that does not override this returns `DatabaseUnavailable`
     /// rather than silently appearing to have no drawer IDs. The `FakeStore`
-    /// in `estate.rs` explicitly overrides this to return `Ok(Vec::new())`
+    /// in `estate/tests/support.rs` explicitly overrides this to return `Ok(Vec::new())`
     /// because its tests operate on an empty store — the override makes the
     /// intent visible rather than relying on a silent default.
     fn drawer_ids(&self) -> Result<Vec<RowID>, LocusKitError> {
@@ -727,7 +848,11 @@ pub trait DrawerStore: Send + Sync {
     /// Mutate a drawer's adjective bitmap and append one sealed
     /// `AuditEvent` to the audit log. Rejects the forbidden
     /// secret+exportable combination (I-22) in the gate's basis
-    /// validation before the projection commits.
+    /// validation before the projection commits. A write that changes any
+    /// access field (sensitivity, exportability or trust, bits 6-23) is a
+    /// source re-grade: in the same transaction it re-derives those fields on the
+    /// drawer's active, pending and contested facts, one audit event per fact written
+    /// (`crate::fact_source_regrade`, LOCUSKIT_SPEC § FACT_SOURCE_REGRADE).
     fn mutate_adjective(
         &self,
         _drawer_id: &str,
@@ -742,7 +867,13 @@ pub trait DrawerStore: Send + Sync {
     }
 
     /// Mutate a drawer's operational bitmap and append one sealed
-    /// `AuditEvent` to the audit log.
+    /// `AuditEvent` to the audit log. The vault-class bit 30 is grow-only: a
+    /// held bit 30 is kept even when `new_operational` lacks it, and the write
+    /// sets bit 30 when the stored row matches the vault-import rule (so moving
+    /// the capture channel cannot take it out of the rule; LOCUSKIT_SPEC
+    /// § operationalBitmap bit 30). The ever-accepted bit 31 is sticky the
+    /// same way: a held bit 31 is written back even when `new_operational`
+    /// lacks it (§ operationalBitmap bit 31).
     fn mutate_operational(
         &self,
         _drawer_id: &str,
@@ -758,9 +889,10 @@ pub trait DrawerStore: Send + Sync {
 
     /// Mutate a drawer's state (bits 0–5 of adjective_bitmap),
     /// validating the transition against the spec § 6.2 legal-graph
-    /// before any write. Illegal transitions return
-    /// `LocusKitError::DisciplineViolation` and leave the row and
-    /// audit table unchanged. Upper adjective axes are preserved.
+    /// before any write. A gate refusal returns
+    /// `LocusKitError::InvalidContent("state mutation rejected by gate: …")`
+    /// and leaves the row and audit table unchanged. Upper adjective axes
+    /// are preserved.
     fn mutate_state(
         &self,
         _drawer_id: &str,
@@ -790,32 +922,64 @@ pub trait DrawerStore: Send + Sync {
         ))
     }
 
-    /// Expunge a drawer and the lineage siblings whose tombstone transition
-    /// the gate admits: tombstone the state, synchronously zero the content
-    /// blob, and stamp `tombstonedAt` — all in one transaction. Cookbook
-    /// §10.5 storage-layer postconditions. Aggregates untouched per §9.5.1.
-    /// The cross-kit RAG vector delete is GLK's orchestration responsibility.
+    /// Expunge a drawer and the lineage siblings that were never accepted and
+    /// whose tombstone transition the gate admits: tombstone the state,
+    /// synchronously zero the content blob, and stamp `tombstonedAt` — all in
+    /// one transaction. Cookbook §10.5 storage-layer postconditions.
+    /// Aggregates untouched per §9.5.1. The cross-kit RAG vector delete is
+    /// GLK's orchestration responsibility.
     ///
-    /// Lineage siblings are filtered by two checks in order. First,
-    /// `sensitivity_ceiling`: a sibling whose sensitivity exceeds the ceiling
-    /// is refused without reaching the audit gate. Second, the gate's
-    /// transition table: `accepted → tombstoned` is refused (S-3 — audit-grade
-    /// rows survive intact). A refused sibling is left byte-identical: no
-    /// content write, no state write, no audit append, no erasure-ledger
-    /// record. Refused ids are carried in the returned
+    /// The caller's unlock is `sensitivity_ceiling` (LOCUSKIT_SPEC § B-8c).
+    /// The target's stored tier is read inside the transaction,
+    /// read up (`AdjectiveSensitivity::from_raw_upward`: an off-tier raw counts
+    /// as the next tier above it, so 40 is secret). A target above the unlock
+    /// is skipped: nothing is written, its lineage is not walked, and the
+    /// outcome reports `skipped_above_unlock == 1` with no error. The check
+    /// runs before S-3. When `exportable_only` is true (the caller's
+    /// exportable-only posture, part of its unlock), the target's
+    /// exportability is read from the same row after the tier check: a target
+    /// that is not public is skipped the same way and reported as
+    /// `skipped_not_exportable == 1`.
+    ///
+    /// LOCUSKIT_SPEC § S-3 protects the row: a target
+    /// within the unlock that was ever accepted (accepted now, operational bit
+    /// 31, or an accepted state in its audit trail) returns
+    /// `LocusKitError::DisciplineViolation` with reason
+    /// `EVER_ACCEPTED_EXPUNGE_REFUSAL` and nothing is written. Leaving accepted
+    /// does not open the tombstone; no caller can waive it.
+    ///
+    /// The lineage chain is read inside the expunge's transaction, so a
+    /// sibling filed before it commits is walked (LOCUSKIT_SPEC § 5 B-8b). An
+    /// already tombstoned sibling is re-zeroed without the checks below. Any
+    /// other sibling is filtered by four checks in order. First, the unlock:
+    /// a sibling whose tier, read up, exceeds `sensitivity_ceiling` is skipped
+    /// without reaching the audit gate and counted in
+    /// `ExpungeOutcome::skipped_above_unlock`, never named; under
+    /// `exportable_only`, a sibling within the tier that is not public is
+    /// skipped the same way and counted in
+    /// `ExpungeOutcome::skipped_not_exportable`, never named. Second, a sibling
+    /// whose id is not a hyphenated UUID has no audit row key and is refused
+    /// (LOCUSKIT_SPEC § 5 B-8b); the target is still tombstoned. Third, a sibling
+    /// that was ever accepted is refused (S-3, as for the target). Fourth, the
+    /// audit gate: a sibling it refuses (only a corrupt row, a forbidden
+    /// combination) is refused the same way. A skipped or refused sibling is
+    /// left byte-identical: no content write, no state write, no audit append,
+    /// no erasure-ledger record. Refused ids are carried in the returned
     /// `ExpungeOutcome::refused_sibling_ids` so the caller can detect a
-    /// partial expunge; the walk continues over the remaining members.
+    /// partial expunge; the walk continues over the remaining members. The
+    /// target and every scrubbed sibling are carried in
+    /// `ExpungeOutcome::scrubbed_ids`.
     ///
     /// When `seal_audit` is `true` (the default for direct LocusKit callers),
     /// the gate-produced audit event is appended to the audit log inside this
-    /// call — preserving the historical atomic single-call contract.
+    /// call, keeping the atomic single-call contract.
     ///
     /// When `seal_audit` is `false` (used by the GLK orchestration path), the
     /// audit event is produced and carried in the outcome but NOT appended.
     /// The caller is responsible for calling `seal_expunge_audit` after the
     /// cross-kit vector delete succeeds, or `seal_expunge_orphan_audit` if it
     /// fails — satisfying the §B-2a ordering invariant without producing a
-    /// false-success audit.
+    /// false-success audit. A skipped target produces no event.
     fn expunge_gated(
         &self,
         _drawer_id: &str,
@@ -824,6 +988,7 @@ pub trait DrawerStore: Send + Sync {
         _now: i64,
         _seal_audit: bool,
         _sensitivity_ceiling: crate::adjectives::AdjectiveSensitivity,
+        _exportable_only: bool,
     ) -> Result<ExpungeOutcome, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "expunge_gated not implemented for this DrawerStore impl".to_string(),
@@ -839,15 +1004,16 @@ pub trait DrawerStore: Send + Sync {
     /// change. Implemented as a read-modify-write: read the current bitmap,
     /// set or clear bit 26, write if changed. Returns 0 when the drawer is
     /// not found; 1 on success; 0 if the bit was already in the requested
-    /// state (idempotent skip-write). Mirrors Swift
-    /// `DrawerStore.setAnomalousFlag(drawerId:anomalous:)`.
+    /// state (idempotent skip-write).
     ///
     /// - `drawer_id`: target drawer identifier.
     /// - `anomalous`: `true` sets bit 26; `false` clears it.
+    /// - `now`: the caller's instant for the source transaction's derived rows.
     fn set_anomalous_flag(
         &self,
         _drawer_id: &str,
         _anomalous: bool,
+        _now: i64,
     ) -> Result<usize, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "set_anomalous_flag not implemented for this DrawerStore impl".to_string(),
@@ -863,10 +1029,23 @@ pub trait DrawerStore: Send + Sync {
     /// or lineage field touched, no content digest bump. The enrichment
     /// stage calls this after the drawer write; every content write NULLs
     /// the column again. Returns the count of rows updated (0 = drawer not
-    /// found; 1 = success). Mirrors Swift `DrawerStore.setSSCFacts(_:for:)`.
-    fn set_ssc_facts(&self, _drawer_id: &str, _facts: Option<&str>) -> Result<usize, LocusKitError> {
+    /// found; 1 = success). `now` is the caller's instant for the source
+    /// transaction's derived rows.
+    fn set_ssc_facts(&self, _drawer_id: &str, _facts: Option<&str>, _now: i64) -> Result<usize, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "set_ssc_facts not implemented for this DrawerStore impl".to_string(),
+        ))
+    }
+
+    /// Overwrite a dataset handle drawer's `content` in place, clearing its
+    /// content-derived bits and columns in the same UPDATE, inside one
+    /// serializable source transaction at the caller's instant `now`. No audit
+    /// event, no supersession cascade. Rust twin of Swift's internal
+    /// `DrawerStore.updateDatasetContent`. Returns the count of rows updated
+    /// (0 = drawer not found).
+    fn update_dataset_content(&self, _drawer_id: &str, _content: &str, _now: i64) -> Result<usize, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "update_dataset_content not implemented for this DrawerStore impl".to_string(),
         ))
     }
 
@@ -874,11 +1053,11 @@ pub trait DrawerStore: Send + Sync {
     /// written under the active encoder model. A DERIVED SIGNAL write (the
     /// duty owns it): no audit event, no cascade, no digest bump.
     /// Read-modify-write like `set_anomalous_flag`. Returns 0 when the
-    /// drawer is not found or the bit is already set; 1 on a write. Mirrors
-    /// Swift `DrawerStore.setSpanIndexed(drawerId:)`.
-    fn set_span_indexed(&self, _drawer_id: &str) -> Result<usize, LocusKitError> {
+    /// drawer is not found or the bit is already set; 1 on a write. `now` is
+    /// the caller's instant for the source transaction's derived rows.
+    fn set_span_indexed_at(&self, _drawer_id: &str, _now: i64) -> Result<usize, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
-            "set_span_indexed not implemented for this DrawerStore impl".to_string(),
+            "set_span_indexed_at not implemented for this DrawerStore impl".to_string(),
         ))
     }
 
@@ -886,8 +1065,7 @@ pub trait DrawerStore: Send + Sync {
     /// content whose bit 27 is clear, ordered by id, at most `limit`,
     /// resuming after `after_drawer_id` when paging. Bit 27 is cleared by
     /// every content write and by encoder activation, so this predicate is
-    /// the whole re-encode policy. Mirrors Swift
-    /// `DrawerStore.spanIndexDebtBatch(limit:afterDrawerID:)`.
+    /// the whole re-encode policy.
     fn span_index_debt_batch(
         &self,
         _limit: usize,
@@ -899,24 +1077,79 @@ pub trait DrawerStore: Send + Sync {
     }
 
     /// Count of active, non-empty drawers whose bit 27 is clear — the
-    /// span-encode drain's `pending`. Mirrors Swift
-    /// `DrawerStore.countSpanIndexDebt()`.
+    /// span-encode drain's `pending`.
     fn count_span_index_debt(&self) -> Result<usize, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "count_span_index_debt not implemented for this DrawerStore impl".to_string(),
         ))
     }
 
-    /// Mark one drawer settled for the active distilled-fact recipe.
-    fn set_facts_extracted(&self, _drawer_id: &str) -> Result<usize, LocusKitError> {
+    /// Set or clear kg-fact bit 14 (`FACT_VECTORS_INDEXED_FLAG`) on one
+    /// fact row: set after the fact's two span vectors were written under
+    /// the active encoder model, cleared after they were deleted. A DERIVED
+    /// SIGNAL write, the same class as drawer bit 27 (`set_span_indexed_at`):
+    /// no audit event, no cascade. Returns 0 when the fact is not found or
+    /// the bit already had the requested value; 1 on a write.
+    fn set_fact_vectors_indexed(&self, _fact_id: &str, _indexed: bool) -> Result<usize, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
-            "set_facts_extracted not implemented for this DrawerStore impl".to_string()))
+            "set_fact_vectors_indexed not implemented for this DrawerStore impl".to_string(),
+        ))
+    }
+
+    /// The span-encode duty's fact work items: ACTIVE kg-facts (RowState
+    /// Cluster A) whose bit 14 is clear, ordered by id ascending, at most
+    /// `limit`, resuming after `after_fact_id` when paging.
+    fn fact_vector_debt_batch(
+        &self,
+        _limit: usize,
+        _after_fact_id: Option<&str>,
+    ) -> Result<Vec<KGFact>, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "fact_vector_debt_batch not implemented for this DrawerStore impl".to_string(),
+        ))
+    }
+
+    /// Count of active kg-facts whose bit 14 is clear: the `facts.vectors`
+    /// drain lane's `pending`.
+    fn count_fact_vector_debt(&self) -> Result<usize, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "count_fact_vector_debt not implemented for this DrawerStore impl".to_string(),
+        ))
+    }
+
+    /// Ids of RETIRED kg-facts (every state outside Cluster A) whose bit 14 is
+    /// still set: facts whose span vectors must still be deleted. Ordered by
+    /// id ascending, at most `limit`, resuming after `after_fact_id` when
+    /// paging.
+    fn retired_fact_vector_holders(
+        &self,
+        _limit: usize,
+        _after_fact_id: Option<&str>,
+    ) -> Result<Vec<String>, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "retired_fact_vector_holders not implemented for this DrawerStore impl".to_string(),
+        ))
+    }
+
+    /// Count of retired kg-facts still holding span vectors (bit 14 set).
+    fn count_retired_fact_vector_holders(&self) -> Result<usize, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "count_retired_fact_vector_holders not implemented for this DrawerStore impl".to_string(),
+        ))
+    }
+
+    /// Mark one drawer settled for the active distilled-fact recipe. `now` is
+    /// the caller's instant for the source transaction's derived rows.
+    fn set_facts_extracted_at(&self, _drawer_id: &str, _now: i64) -> Result<usize, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "set_facts_extracted_at not implemented for this DrawerStore impl".to_string()))
     }
 
     /// Compare-and-set settlement: writes bit 28 only if the drawer remains
-    /// live and its content equals the inference snapshot.
+    /// live and its content equals the inference snapshot. `now` is the
+    /// caller's instant for the source transaction's derived rows.
     fn set_facts_extracted_if_content_matches(
-        &self, _drawer_id: &str, _expected_content: &str
+        &self, _drawer_id: &str, _expected_content: &str, _now: i64
     ) -> Result<usize, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "set_facts_extracted_if_content_matches not implemented for this DrawerStore impl".to_string()))
@@ -924,12 +1157,49 @@ pub trait DrawerStore: Send + Sync {
 
     /// Atomically publish a fully processed source generation and its completion
     /// bit. None refuses a changed source/recipe; zero is an idempotent replay.
+    /// A fact whose id is already stored for the same claim refreshes an active
+    /// machine row in place and leaves a withdrawn one alone (LOCUSKIT_SPEC
+    /// § FACT_EXTRACTION, Identity refresh); the count is new rows only.
     fn publish_extracted_facts(&self, _source_id: &str, _expected_content: &str,
         _recipe_id: &str, _facts: &[KGFact], _now: i64) -> Result<Option<usize>, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable("atomic fact publication unavailable".into()))
     }
 
-    /// Active, non-empty drawers whose bit 28 is clear.
+    /// Protocol publication retains the existing source/recipe transaction seam.
+    /// The callback must execute on that same transaction's row store.
+    fn publish_extracted_facts_with_derivation(&self, source_id: &str, expected_content: &str,
+        recipe_id: &str, facts: &[KGFact], now: i64,
+        _context: &FactDerivationPublicationContext,
+        _accept_derivation: &mut FactDerivationAcceptanceWriter<'_>
+    ) -> Result<Option<usize>, LocusKitError> {
+        // Delegates to publish_extracted_facts; this path writes no accepted pointer or binding.
+        self.publish_extracted_facts(source_id, expected_content, recipe_id, facts, now)
+    }
+
+    /// `facts` with each one's id replaced by the id of the stored machine fact
+    /// it matches, for a re-extraction of `source_id` (LOCUSKIT_SPEC
+    /// § FACT_EXTRACTION, Identity refresh). Call it on the facts as they will
+    /// be staged and before anything keyed by their ids is built or digested.
+    fn inherit_stored_fact_identities(&self, _source_id: &str, _work_key_digest: &str, _facts: &[KGFact])
+        -> Result<Vec<KGFact>, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable("fact identity inheritance unavailable".into()))
+    }
+
+    /// Applies an accepted transferred fact result to the rows this device
+    /// already holds (CONVERGENCEKIT_SPEC I-14): inside one serializable
+    /// transaction `accept_derivation` re-checks and commits the result, and on
+    /// `Publish` every artifact fact whose marker or binding names another result
+    /// is refreshed in place and rebound; a withdrawn row is left as it is.
+    /// `RetainExisting` writes nothing and returns 0; `Refuse` rolls back.
+    /// None when the source row is gone.
+    fn refresh_transferred_facts(&self, _source_id: &str, _facts: &[KGFact], _now: i64,
+        _context: &FactDerivationPublicationContext,
+        _accept_derivation: &mut FactDerivationAcceptanceWriter<'_>) -> Result<Option<usize>, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable("transferred fact refresh unavailable".into()))
+    }
+
+    /// Non-empty fact-extraction sources (live; active cluster or superseded,
+    /// `Drawer::is_fact_extraction_source`) whose bit 28 is clear.
     fn fact_extraction_debt_batch(
         &self, _limit: usize, _after_drawer_id: Option<&str>
     ) -> Result<Vec<Drawer>, LocusKitError> {
@@ -943,38 +1213,51 @@ pub trait DrawerStore: Send + Sync {
     }
 
     /// Settle one source as REJECTED by the active recipe: bits 28 and 29
-    /// together, only while the drawer is live, its content equals the
-    /// inference snapshot, and `recipe_id` is active. `None` refuses a changed
-    /// source/recipe; `Some(0)` is already settled. Twin of Swift
-    /// `markFactExtractionRejected`.
+    /// together, only while the drawer is a fact-extraction source, its content
+    /// equals the inference snapshot, and `recipe_id` is active. `None` refuses
+    /// a changed source/recipe; `Some(0)` is already settled. `now` is the
+    /// caller's instant for the source transaction's derived rows.
     fn mark_fact_extraction_rejected(&self, _source_id: &str, _expected_content: &str,
-        _recipe_id: &str) -> Result<Option<usize>, LocusKitError> {
+        _recipe_id: &str, _now: i64) -> Result<Option<usize>, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "mark_fact_extraction_rejected not implemented for this DrawerStore impl".to_string()))
     }
 
-    /// Live drawers the active recipe rejected (bit 29 set).
+    /// Settle one source for the active recipe from a result this device
+    /// accepted from a peer: sets bit 28 alone, only while the drawer is a
+    /// live extraction source, its content still equals `expected_content`,
+    /// and `recipe_id` is the active recipe, all in one serializable
+    /// transaction (the guard `mark_fact_extraction_rejected` uses, so a recipe
+    /// activation landing first leaves the source owed). Returns `None` when
+    /// the source or recipe changed, `Some(0)` when already settled,
+    /// `Some(1)` when written. `now` is the caller's instant for the source
+    /// transaction's derived rows.
+    fn mark_fact_extraction_settled(&self, _source_id: &str, _expected_content: &str,
+        _recipe_id: &str, _now: i64) -> Result<Option<usize>, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "mark_fact_extraction_settled not implemented for this DrawerStore impl".to_string()))
+    }
+
+    /// Fact-extraction sources the active recipe rejected (bit 29 set).
     fn count_fact_extraction_rejected(&self) -> Result<usize, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "count_fact_extraction_rejected not implemented for this DrawerStore impl".to_string()))
     }
 
-    // (SUBJECT_LENGTH_CONTRACT is a module-level const below the trait.)
+    // (SUBJECT_LENGTH_CONTRACT is re-exported at module level above the trait.)
 
     /// Write the subject line of one drawer — all three subject columns
-    /// in ONE atomic UPDATE (PR-01: NULL together or populated together)
-    /// PLUS a sealed
-    /// `"setSubject"` custody audit event, committed together in one
-    /// transaction (Codex cc90c5dcecb081918c159788e1ffb3d6): the column
-    /// write and the audit append succeed or fail together. `changed_by`
-    /// is the audit actor; `reason` is the caller's note (None when none
-    /// was supplied — the audit row is still sealed). Enforces the
-    /// SUBJECT_LENGTH_CONTRACT at the storage boundary. `generated_at` is
-    /// epoch millis (deterministic clock — passed in, never read here).
+    /// in ONE atomic UPDATE (the three columns are NULL together or populated
+    /// together) PLUS a sealed `"setSubject"` custody audit event, committed
+    /// together in one transaction: the column write and the audit append
+    /// succeed or fail together. `changed_by` is the audit actor; `reason` is
+    /// the caller's note (None when none was supplied — the audit row is still
+    /// sealed). Enforces the SUBJECT_LENGTH_CONTRACT at the storage boundary.
+    /// `generated_at` is epoch millis (deterministic clock — passed in, never
+    /// read here).
     ///
     /// Returns the count of rows updated (0 = drawer not found, in which
-    /// case no audit event is sealed; 1 = success). Mirrors Swift
-    /// `DrawerStore.setSubjectRepresentation`.
+    /// case no audit event is sealed; 1 = success).
     fn set_subject_representation(
         &self,
         _drawer_id: &str,
@@ -991,8 +1274,7 @@ pub trait DrawerStore: Send + Sync {
 
     /// Append an encode-completion audit marker: one informational event per
     /// encode drain unit, anchored on the unit's first drawer, carrying
-    /// `session=<id> rows=<n>` in the reason column (A2). Mirrors Swift
-    /// `DrawerStore.appendEncodeCompleteMarker`. Absent row = silent no-op.
+    /// `session=<id> rows=<n>` in the reason column. Absent row = silent no-op.
     fn append_encode_complete_marker(
         &self,
         _drawer_id: &str,
@@ -1005,9 +1287,8 @@ pub trait DrawerStore: Send + Sync {
         ))
     }
 
-    /// Append a reindex-completion marker (C3): estate-anchored, verb
-    /// `reindexComplete`, the CYCLE tier-3 boundary. Mirrors Swift
-    /// `DrawerStore.appendReindexCompleteMarker`.
+    /// Append a reindex-completion marker: estate-anchored, verb
+    /// `reindexComplete`, the CYCLE tier-3 boundary.
     fn append_reindex_complete_marker(
         &self,
         _row_count: usize,
@@ -1019,9 +1300,8 @@ pub trait DrawerStore: Send + Sync {
         ))
     }
 
-    /// Append a dream-cycle bracket marker (A3): estate-anchored
-    /// informational event, verb `dreamStart`/`dreamEnd`, reason
-    /// `session=<id>`. Mirrors Swift `DrawerStore.appendDreamCycleMarker`.
+    /// Append a dream-cycle bracket marker: estate-anchored informational
+    /// event, verb `dreamStart`/`dreamEnd`, reason `session=<id>`.
     fn append_dream_cycle_marker(
         &self,
         _verb: &str,
@@ -1033,53 +1313,47 @@ pub trait DrawerStore: Send + Sync {
         ))
     }
 
-    /// Count of active drawers still awaiting a subject line — the PR-01
-    /// backfill-eligibility predicate as an aggregate (not tombstoned,
-    /// non-empty content, `subject` NULL or stale pipeline version).
-    /// Feeds the estate-status subject-debt counter. Mirrors Swift
-    /// `countMissingSubject`.
+    /// Producer-contract regeneration count for live, non-empty-content drawers:
+    /// subject absent, NULL pipeline provenance, or a version different from
+    /// the requested producer. A NULL version differs from every producer.
+    /// Distinct from the NULL-subject-only presence-debt count.
     fn count_missing_subject(&self, _pipeline_version: &str) -> Result<usize, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "count_missing_subject not implemented for this DrawerStore impl".to_string(),
         ))
     }
 
-    /// Presence debt, NULL-only (PR-09): live rows with non-empty content
-    /// and NO subject at all — the subject-backfill drain lane's
-    /// `pending`. Distinct from `count_missing_subject`, which adds
-    /// producer-version mismatches (regeneration debt). Mirrors Swift
-    /// `countSubjectDebt`.
+    /// Presence debt, NULL-only: live rows with non-empty content and NO
+    /// subject at all — the subject-backfill drain lane's `pending`. Distinct
+    /// from `count_missing_subject`, which adds producer-version mismatches
+    /// (regeneration debt).
     fn count_subject_debt(&self) -> Result<usize, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "count_subject_debt not implemented for this DrawerStore impl".to_string(),
         ))
     }
 
-    /// The subject-backfill sweep enumerator (PR-09): up to `limit`
+    /// The subject-backfill sweep enumerator: up to `limit`
     /// subject-debt rows (same predicate as `count_subject_debt`) in
-    /// deterministic (filedAt ASC, id ASC) order, fully hydrated so the
-    /// producer can read `content`. Settled-work skip is structural — a
-    /// row whose subject was written no longer matches the predicate.
-    /// Mirrors Swift `subjectDebtBatch(limit:)`.
+    /// deterministic (eventTime ASC, id ASC) order, fully hydrated so the
+    /// producer can read `content`. Settled work is skipped structurally: a
+    /// row whose subject was written does not match the predicate.
     fn subject_debt_batch(&self, _limit: usize) -> Result<Vec<Drawer>, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "subject_debt_batch not implemented for this DrawerStore impl".to_string(),
         ))
     }
 
-    /// Tier-aware debt count (PR-10): NULL rows plus rows produced under
-    /// any of `pipelines` (the tiers BELOW the requesting producer on
-    /// the trust ladder). Mirrors Swift
-    /// `countSubjectDebt(includingPipelines:)`.
+    /// Tier-aware debt count: NULL rows plus rows produced under any of `pipelines`
+    /// (the tiers BELOW the requesting producer on the trust ladder).
     fn count_subject_debt_including(&self, _pipelines: &[String]) -> Result<usize, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "count_subject_debt_including not implemented for this DrawerStore impl".to_string(),
         ))
     }
 
-    /// Tier-aware sweep enumerator (PR-10). A producer's own tier is
-    /// never in its list, so settled-skip still holds. Mirrors Swift
-    /// `subjectDebtBatch(limit:includingPipelines:)`.
+    /// Tier-aware sweep enumerator. A producer's own tier is never in its list, so
+    /// settled-skip still holds.
     fn subject_debt_batch_including(
         &self,
         _limit: usize,
@@ -1090,9 +1364,8 @@ pub trait DrawerStore: Send + Sync {
         ))
     }
 
-    /// Debt count for one producer: `count_subject_debt_including` minus
-    /// the rows that producer refused (`subject_refused_marker`). Mirrors
-    /// Swift `countSubjectDebt(includingPipelines:refusedBy:)`.
+    /// Debt count for one producer: `count_subject_debt_including` minus the rows that
+    /// producer refused (`subject_refused_marker`).
     fn count_subject_debt_for_producer(
         &self,
         _pipelines: &[String],
@@ -1103,9 +1376,8 @@ pub trait DrawerStore: Send + Sync {
         ))
     }
 
-    /// Sweep enumerator for one producer: the tier-aware batch minus the
-    /// rows that producer refused. Mirrors Swift
-    /// `subjectDebtBatch(limit:includingPipelines:refusedBy:)`.
+    /// Sweep enumerator for one producer: the tier-aware batch minus the rows that
+    /// producer refused.
     fn subject_debt_batch_for_producer(
         &self,
         _limit: usize,
@@ -1118,7 +1390,6 @@ pub trait DrawerStore: Send + Sync {
     }
 
     /// Rows `pipeline_version` refused (NULL subject, refusal marker).
-    /// Mirrors Swift `countSubjectRefused(pipelineVersion:)`.
     fn count_subject_refused(&self, _pipeline_version: &str) -> Result<usize, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "count_subject_refused not implemented for this DrawerStore impl".to_string(),
@@ -1129,7 +1400,6 @@ pub trait DrawerStore: Send + Sync {
     /// `subject_pipeline_version` = `subject_refused_marker(pipeline)`,
     /// `subject_at` = now, one sealed custody event (verb
     /// `subjectRefused`). Returns rows updated (0 = drawer not found).
-    /// Mirrors Swift `markSubjectRefused`.
     fn mark_subject_refused(
         &self,
         _drawer_id: &str,
@@ -1143,18 +1413,31 @@ pub trait DrawerStore: Send + Sync {
         ))
     }
 
-    // ── Wave-2 vague tier methods (SPEC_CONSOLIDATION_VAGUE_RECALL §3.2, §4.4, §5.1) ──
+    // ── Vague tier methods (SPEC_CONSOLIDATION_VAGUE_RECALL §3.2, §4.4, §5.1) ──
 
     /// Atomically consolidate N constituents into a pre-built vague drawer.
     ///
-    /// Executes steps 2–4 of spec §3.2 in one serializable transaction:
+    /// Executes steps 2–4 of spec §3.2 in one serializable source transaction:
     ///   2. Capture the vague drawer.
-    ///   3. Create `_consolidated_from` tunnels (vague → each constituent).
+    ///   3. Create stamped `_consolidated_from` tunnels (vague → each constituent).
     ///   4. Set `represented_by_vague` (bit 21) on each constituent.
     ///
-    /// Pre-conditions (checked by caller, ConsolidationSweep):
+    /// The vault-class floor reads each constituent's bitmap and actor inside
+    /// that transaction; any refusal rolls back every source write. Container
+    /// coverage and capture telemetry follow the commit. A coverage failure is
+    /// returned without rolling back the committed source writes.
+    ///
+    /// Pre-conditions (enforced by the implementation):
     ///   - `vague_drawer.is_vague()` is true (bit 20 set).
     ///   - `constituent_ids.len() >= 3` (D5 min cluster size).
+    ///   - `vague_drawer.is_vault_class()` when any constituent is vault-sourced
+    ///     (bit 30 or the vault-import rule, `Drawer::is_vault_sourced`);
+    ///     the implementation refuses (`InvalidContent`) a vague drawer that
+    ///     lacks it (LOCUSKIT_SPEC § operationalBitmap bit 30, derived drawers).
+    ///   - `vague_drawer.lineage_id` holds no living drawer (declared states
+    ///     0–3); refused (`InvalidContent`) inside the transaction before
+    ///     constituent reads or any write. Historical-only lineages capture
+    ///     with no predecessor; only fold-in supersedes (R-258).
     ///
     /// # Implementation coverage
     ///
@@ -1163,8 +1446,6 @@ pub trait DrawerStore: Send + Sync {
     /// `Arc<dyn DrawerStore>` also forwards. Test-only stubs (FakeStore) keep
     /// the `DatabaseUnavailable` default intentionally — the default remains so
     /// minimal stubs do not need to implement consolidation.
-    ///
-    /// Mirrors Swift `DrawerStore.consolidateTransactionally`.
     fn consolidate_transactionally(
         &self,
         _vague_drawer: &crate::drawer::Drawer,
@@ -1181,8 +1462,6 @@ pub trait DrawerStore: Send + Sync {
     ///
     /// Returns active, non-vague, non-absorbed drawers. The caller applies
     /// the recall-clock aging gate (D3) and Hamming-NN cluster detection (§3.1).
-    ///
-    /// Mirrors Swift `DrawerStore.drawersEligibleForConsolidation`.
     fn drawers_eligible_for_consolidation(
         &self,
         _older_than: i64,
@@ -1199,8 +1478,6 @@ pub trait DrawerStore: Send + Sync {
     /// Reads active `_consolidated_from` tunnels where
     /// `source_drawer_id == vague_drawer_id`. Used by the two-hop `vague_recall`
     /// verb (hop-2 constituent hydration) and by `expunge_gated` cascade.
-    ///
-    /// Mirrors Swift `DrawerStore.constituentIDsForVagueItem`.
     fn constituent_ids_for_vague_item(
         &self,
         _vague_drawer_id: &str,
@@ -1210,14 +1487,24 @@ pub trait DrawerStore: Send + Sync {
         ))
     }
 
-    /// Wave-2 §5.1 fold-in reconsolidation: capture a regenerated vague
-    /// version in the SAME lineage as the prior vague item (the capture
-    /// cascade supersedes the prior — the ONE legitimate supersession,
-    /// §3.3), then write `_consolidated_from` tunnels to the FULL enlarged
-    /// constituent set and OR `represented_by_vague` (bit 21, idempotent)
-    /// on every constituent.
+    /// §5.1 fold-in reconsolidation with the named `prior_vague_id`: capture v2
+    /// in the prior's lineage, supersede that prior, write stamped
+    /// `_consolidated_from` tunnels to the FULL enlarged constituent set and OR
+    /// `represented_by_vague` (bit 21, idempotent) on every constituent, all in
+    /// one serializable source transaction. The prior must be active, contested
+    /// or accepted; pending and every other state refuse and roll back all writes.
     ///
-    /// Mirrors Swift `DrawerStore.foldInTransactionally`.
+    /// The vault-class floor reads the prior's and every constituent's bitmap
+    /// and actor inside that transaction. It refuses (`InvalidContent`) a v2
+    /// without bit 30 when any input is vault-sourced (bit 30 or the vault-import
+    /// rule; LOCUSKIT_SPEC § operationalBitmap bit 30, derived drawers).
+    ///
+    /// R-222: the prior's audit verb is `supersede`, its reason is
+    /// `fold-in reconsolidation, vague lineage <UUID>` (uppercase hyphenated),
+    /// and its actor is `added_by`. Every audit tick, including v2's genesis,
+    /// uses `now`; the genesis actor remains v2's `added_by`. Ordinary capture
+    /// cascades retain their own audit metadata. Container coverage and capture
+    /// telemetry follow commit; a coverage failure does not undo source writes.
     fn fold_in_transactionally(
         &self,
         _vague_v2: &crate::drawer::Drawer,
@@ -1231,7 +1518,7 @@ pub trait DrawerStore: Send + Sync {
         ))
     }
 
-    /// Append a previously-produced expunge audit event to the audit log.
+    /// Append an expunge audit event produced earlier to the audit log.
     ///
     /// Called by the GLK orchestration path after step 2 (cross-kit vector
     /// delete) succeeds. Completes the deferred seal initiated by calling
@@ -1272,11 +1559,12 @@ pub trait DrawerStore: Send + Sync {
 
     /// Reanchor a drawer: update its placement columns (`room` and/or lattice
     /// anchor columns) and emit one sealed audit event for the move — all in
-    /// one logical operation. Routes through `AuditGate::admit` with
-    /// `verb = Mutate` (the active→active self-loop; there is no `RowVerb::Reanchor`
-    /// case). The anchor delta is expressed via differing `prior_lattice_anchor`
-    /// and `after_lattice_anchor`. The three bitmaps are read from the current
-    /// row and passed unchanged.
+    /// one logical operation. Routes through `audit_gate::admit` with
+    /// `verb = Mutate` (a self-loop on each Cluster-A state: active, pending,
+    /// contested and accepted; other states are refused). There is no
+    /// `RowVerb::Reanchor` case. The anchor delta is expressed via differing
+    /// `prior_lattice_anchor` and `after_lattice_anchor`. The three bitmaps
+    /// are read from the current row and passed unchanged.
     ///
     /// At least one of `to_room` / `to_lattice` must be `Some`.
     fn reanchor_gated(
@@ -1294,6 +1582,17 @@ pub trait DrawerStore: Send + Sync {
         ))
     }
 
+    /// P10 explicit filing apply: validate the current row and selected result
+    /// in the same transaction as the audited anchor update. Backends must fail
+    /// closed if this guarded operation is unavailable.
+    fn reanchor_lattice_if(
+        &self, _drawer_id: &str, _to_lattice: crate::estate_types::LatticeAnchor,
+        _changed_by: &str, _reason: &str, _now: i64,
+        _validation: &dyn Fn(&persistence_kit::StorageRow, &dyn persistence_kit::RowStore) -> Result<bool, persistence_kit::StorageError>,
+    ) -> Result<(), LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable("guarded lattice apply unavailable".into()))
+    }
+
     // -----------------------------------------------------------------
     // Tunnel CRUD
     // -----------------------------------------------------------------
@@ -1302,6 +1601,35 @@ pub trait DrawerStore: Send + Sync {
     fn add_tunnel(&self, _tunnel: &Tunnel) -> Result<(), LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "add_tunnel not implemented for this DrawerStore impl".to_string(),
+        ))
+    }
+
+    /// Insert a tunnel and its capture event in one serializable source transaction
+    /// (LOCUSKIT_SPEC I-8). Returns the endpoint-stamped tunnel after commit.
+    /// Existing ids, empty ids/actors and unsupported bitmap values are InvalidContent.
+    fn add_tunnel_audited(
+        &self, _tunnel: &Tunnel, _changed_by: &str, _now: i64,
+    ) -> Result<Tunnel, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "add_tunnel_audited not implemented for this DrawerStore impl".to_string(),
+        ))
+    }
+
+    /// Draw one stamp from the estate's drawer-store generator for an
+    /// audit-log append made by a caller outside LocusKit. The draw is a
+    /// send: it advances the generator, so successive draws, and draws
+    /// interleaved with the store's own write stamps, are strictly ordered.
+    /// SUBSTRATETYPES_SPEC I-28 and S-167 item 1 require every stamp in the
+    /// estate audit log to come from this one generator; S-167 item 3 names
+    /// any other generator feeding the log a defect its owner fixes (S-637).
+    ///
+    /// The default refuses with `DatabaseUnavailable`; it never mints a
+    /// second generator or an `HLC(now, 0, 0)`. LocusKit's stores return
+    /// `LocusKitError::HlcCounterExhausted` when the generator's counter is
+    /// exhausted, and `DatabaseUnavailable` when its lock is poisoned.
+    fn draw_audit_stamp(&self, _now_millis: i64) -> Result<HLC, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "draw_audit_stamp not implemented for this DrawerStore impl".to_string(),
         ))
     }
 
@@ -1349,16 +1677,14 @@ pub trait DrawerStore: Send + Sync {
     /// All non-tombstoned tunnels across all wings, ordered by `filed_at`
     /// ascending. The dreaming daemon reads this to build the tunnel-key
     /// set for duplicate suppression — candidates whose drawer pair already
-    /// has a Tunnel are dropped before scoring. Mirrors Swift
-    /// `DrawerStore.allTunnels()`.
+    /// has a Tunnel are dropped before scoring.
     ///
     /// ## Default impl — fail-loud, never silently empty
     ///
     /// All three production backends override this with a real scan.
     /// A silent-empty default would cause the dreaming daemon to score
     /// every drawer pair as a candidate (no known tunnels), producing
-    /// duplicate tunnel proposals (math-provenance gate FINDING-3,
-    /// 2026-06-12).
+    /// duplicate tunnel proposals.
     fn all_tunnels(&self) -> Result<Vec<Tunnel>, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "all_tunnels not implemented for this DrawerStore impl".to_string(),
@@ -1372,28 +1698,62 @@ pub trait DrawerStore: Send + Sync {
     /// All confirmed-active, non-retired tunnels estate-wide, ordered by `filed_at`.
     ///
     /// Returns only tunnels where `lifecycle() == TunnelLifecycle::Active`
-    /// (bits 3–5 = 0) AND `is_retired() == false` (bit 13 clear). Proposed,
-    /// withdrawn, and superseded tunnels are excluded so that MCP disclosure
-    /// paths and the OMEGA dreaming pipeline see only confirmed edges. Full
-    /// history (all lifecycle states, including retired tunnels) remains
-    /// reachable via `all_tunnels()`.
+    /// (bits 3–5 = 0) AND `is_retired() == false` (bit 13 clear). Full history
+    /// (all lifecycle states, including retired tunnels) remains reachable via
+    /// `all_tunnels()`.
     ///
-    /// Lifecycle enforcement (FIND4): the previous implementation excluded only
-    /// retired tunnels, allowing proposed/withdrawn/superseded tunnels to appear
-    /// in the active-edge view. OMEGA must not retire a proposed tunnel that has
-    /// not been confirmed; MCP clients must not see unconfirmed edges as live.
+    /// Proposed, withdrawn and superseded tunnels are excluded so that MCP
+    /// disclosure paths and the OMEGA dreaming pipeline see only confirmed edges:
+    /// OMEGA must not retire a proposed tunnel that has not been confirmed, and MCP
+    /// clients must not see unconfirmed edges as live.
     ///
     /// Default impl fetches `all_tunnels()` and filters in-memory: the bitmap
     /// filter is not expressible in the StoragePredicate DSL. Backends may
     /// override if a SQL-level filter is preferred.
-    ///
-    /// Mirrors Swift `DrawerStore.allActiveTunnels()`.
     fn all_active_tunnels(&self) -> Result<Vec<Tunnel>, LocusKitError> {
         Ok(self
             .all_tunnels()?
             .into_iter()
             .filter(|t| !t.is_retired() && t.lifecycle() == crate::tunnel_operational::TunnelLifecycle::Active)
             .collect())
+    }
+
+    /// Active tunnels (the `all_active_tunnels` rules) whose `source_drawer_id`
+    /// is any of `source_ids`, in `filed_at` order, in one read. The unionBest
+    /// graph lane reads its anchors' edges through this instead of loading
+    /// every tunnel in the estate per recall.
+    ///
+    /// ## Default impl — fail-loud, never silently empty
+    fn active_tunnels_from_sources(&self, _source_ids: &[String]) -> Result<Vec<Tunnel>, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "active_tunnels_from_sources not implemented for this DrawerStore impl".to_string(),
+        ))
+    }
+
+    /// Active tunnels of any kind in `kinds` with a drawer endpoint in
+    /// `drawer_ids` on the side `direction` names, in one batched read.
+    ///
+    /// Active means not tombstoned, lifecycle `Active` (bits 3–5 of
+    /// `operational_bitmap` zero) and not retired (bit 13 clear); all three
+    /// are store predicates, never an in-memory filter. The kind term leads
+    /// the predicate so the compound `(kind_id, sourceDrawerId)` /
+    /// `(kind_id, targetDrawerId)` indexes serve it. A tunnel matching on
+    /// both ends (`Both`) appears once. Drawer ids compare
+    /// case-insensitively (spec B-11b): each id is asked in both UUID
+    /// spellings, and the tunnels keep their stored endpoint spelling.
+    /// Order: `filed_at` ascending, then tunnel id ascending. Empty `kinds`
+    /// or `drawer_ids` reads nothing.
+    ///
+    /// ## Default impl — fail-loud, never silently empty
+    fn active_tunnels_touching(
+        &self,
+        _kinds: &[crate::tunnel_operational::TunnelKind],
+        _drawer_ids: &[String],
+        _direction: crate::tunnel::TunnelReadDirection,
+    ) -> Result<Vec<Tunnel>, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "active_tunnels_touching not implemented for this DrawerStore impl".to_string(),
+        ))
     }
 
     /// Flip bit 13 of `operational_bitmap` to retire a tunnel.
@@ -1409,8 +1769,6 @@ pub trait DrawerStore: Send + Sync {
     ///
     /// Reversible: call `unretire_tunnel` to clear bit 13 when subsequent co-recall
     /// reinforces the endpoints again.
-    ///
-    /// Mirrors Swift `DrawerStore.retireTunnel(id:changedBy:now:)`.
     fn retire_tunnel(
         &self,
         _tunnel_id: &str,
@@ -1427,8 +1785,6 @@ pub trait DrawerStore: Send + Sync {
     /// Reverses a prior `retire_tunnel`. The tunnel re-enters active reads
     /// (`all_active_tunnels`) and the dreaming suppression set once persisted.
     /// Returns `TunnelNotFound` if no non-tombstoned tunnel with `tunnel_id` exists.
-    ///
-    /// Mirrors Swift `DrawerStore.unretireTunnel(id:changedBy:now:)`.
     fn unretire_tunnel(
         &self,
         _tunnel_id: &str,
@@ -1440,6 +1796,18 @@ pub trait DrawerStore: Send + Sync {
         ))
     }
 
+    /// Clear retirement bit 13 and append one mutate event atomically, preserving
+    /// every other stored field (LOCUSKIT_SPEC I-8). Missing/tombstoned rows are
+    /// TunnelNotFound; an already-clear row is returned without a write or event.
+    /// The actor and audit/observer clock come from `changed_by` and `now`.
+    fn unretire_tunnel_audited(
+        &self, _tunnel_id: &str, _changed_by: &str, _now: i64,
+    ) -> Result<Tunnel, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "unretire_tunnel_audited not implemented for this DrawerStore impl".to_string(),
+        ))
+    }
+
     /// Review a `Proposed` tunnel: accept moves lifecycle (bits 3–5 of
     /// `operational_bitmap`) to `Active`; reject moves it to `Withdrawn`.
     ///
@@ -1447,8 +1815,6 @@ pub trait DrawerStore: Send + Sync {
     /// reviewing a settled tunnel returns `InvalidContent`. Like
     /// `retire_tunnel`, this performs only the bitmap update; the caller
     /// records who reviewed and why.
-    ///
-    /// Mirrors Swift `DrawerStore.respondToTunnel(id:accept:changedBy:reason:now:)`.
     fn respond_to_tunnel(
         &self,
         _tunnel_id: &str,
@@ -1462,16 +1828,18 @@ pub trait DrawerStore: Send + Sync {
         ))
     }
 
-    /// Overwrite `adjective_bitmap` on a tunnel directly (bits 6–11 carry the
-    /// sensitivity tier per cookbook §2.3). Used by the consolidation repair
-    /// prologue (§D.6 #4) to restamp pre-existing `_consolidated_from` and
-    /// `supersedes` tunnels that were written before sensitivity inheritance
-    /// shipped. No audit event — this is a correction write, not a lifecycle
+    /// Restamp `adjective_bitmap` on a tunnel (bits 6–11 carry the sensitivity
+    /// tier per cookbook §2.3) through the tunnel stamp-and-check: the
+    /// result keeps a tier at or above both the endpoint drawers' tiers and the
+    /// tunnel's own stored tier (read up), so a repair never lowers a tunnel's
+    /// tier; an unfileable bitmap, or one the floor makes secret with public
+    /// (I-22), is refused with `InvalidContent` before any write. Used by the
+    /// consolidation repair prologue (§D.6 #4) to restamp pre-existing
+    /// `_consolidated_from` and `supersedes` tunnels that predate sensitivity
+    /// inheritance. No audit event — this is a correction write, not a lifecycle
     /// transition.
     ///
     /// Returns `TunnelNotFound` if no tunnel with `tunnel_id` exists.
-    ///
-    /// Mirrors Swift `DrawerStore.updateTunnelAdjBitmap(id:adjBitmap:)`.
     fn stamp_tunnel_adjective_bitmap(
         &self,
         _tunnel_id: &str,
@@ -1484,12 +1852,10 @@ pub trait DrawerStore: Send + Sync {
 
     /// Persist a review-ladder state change: `operational_bitmap` (the
     /// endorsed/contested/lifecycle bits) and the `ext` review ledger, in
-    /// one update (MXE-CT3). Write primitive behind the GLK endorsement
-    /// verbs. Returns `TunnelNotFound` when the tunnel does not exist, or
+    /// one update. Write primitive behind the GLK endorsement verbs. Returns
+    /// `TunnelNotFound` when the tunnel does not exist, or
     /// `TunnelNoLongerProposed` when the tunnel's lifecycle has moved beyond
-    /// `Proposed` at write time (GK-01 OCC guard).
-    ///
-    /// Mirrors Swift `DrawerStore.stampTunnelReview(id:operationalBitmap:ext:)`.
+    /// `Proposed` at write time (optimistic-concurrency guard).
     fn stamp_tunnel_review(
         &self,
         _tunnel_id: &str,
@@ -1548,7 +1914,10 @@ pub trait DrawerStore: Send + Sync {
     // KGFact CRUD
     // -----------------------------------------------------------------
 
-    /// Insert a kg-fact.
+    /// Insert a kg-fact. Refused with `LocusKitError::InvalidContent`, naming
+    /// the field and never the value, when its `adjective_bitmap` holds a
+    /// sensitivity off the four tiers, an undeclared trust raw, or secret with
+    /// public exportability (`fact_source_regrade::unfileable_access`).
     fn add_kg_fact(&self, _fact: &KGFact) -> Result<(), LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "add_kg_fact not implemented for this DrawerStore impl".to_string(),
@@ -1557,13 +1926,13 @@ pub trait DrawerStore: Send + Sync {
 
     /// Retire a kg-fact by transitioning its adjective_bitmap state to
     /// `State::Withdrawn` (raw 18) and writing a sealed audit row.
-    /// Routes through `AuditGate::admit` (verb `retract`, transition
-    /// `active → withdrawn`). `changed_by` names the actor; `reason`
+    /// Routes through `audit_gate::admit` (verb `retract`; the gate admits it
+    /// from active, pending, contested or accepted to withdrawn and refuses it
+    /// from any other state). `changed_by` names the actor; `reason`
     /// is optional human-readable context. The row is preserved for
     /// audit purposes; `g_state_cluster` rises to 18 (RowState Cluster B)
     /// which excludes the fact from the active-recall filter
-    /// (`g_state_cluster < RowState::ACTIVE_CLUSTER_UPPER_BOUND_RAW`).
-    /// Mirrors Swift `DrawerStore.withdrawKGFact(id:changedBy:reason:now:)`.
+    /// (`g_state_cluster` is outside the declared Cluster-A raws 0-3).
     fn withdraw_kg_fact(
         &self,
         _id: &str,
@@ -1576,6 +1945,22 @@ pub trait DrawerStore: Send + Sync {
         ))
     }
 
+    /// Accept a provisional kg-fact (contract 2.0.0 C17): clear
+    /// `is_provisional` (operational bit 15) and write one sealed audit row,
+    /// verb `mutate`, actor `changed_by`, reason `"accepted"`. A fact that is
+    /// absent or not provisional (`"kgFact is not provisional: <id>"`) is
+    /// `InvalidContent`, and so is a gate refusal: `mutate` is a self-loop on
+    /// each Cluster-A state (active, pending, contested, accepted), so a
+    /// withdrawn fact, or one in any other Cluster-B or Cluster-C state, is
+    /// refused.
+    ///
+    /// ## Default impl — fail-loud, never silently accepted
+    fn accept_kg_fact(&self, _id: &str, _changed_by: &str, _now: i64) -> Result<(), LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "accept_kg_fact not implemented for this DrawerStore impl".to_string(),
+        ))
+    }
+
     /// Fetch a kg-fact by id. Returns `None` on miss.
     ///
     /// ## Default impl — fail-loud, never silently missing
@@ -1585,10 +1970,9 @@ pub trait DrawerStore: Send + Sync {
         ))
     }
 
-    /// All facts from a source drawer whose state cluster is below
-    /// `RowState::ACTIVE_CLUSTER_UPPER_BOUND_RAW` (raw 16; excludes
-    /// Cluster-B retired states and Cluster-C terminal states),
-    /// ordered by `filed_at` ascending.
+    /// All facts from a source drawer whose state is currently believed
+    /// (the declared Cluster-A raws 0-3; excludes every retired state, declared
+    /// or undeclared), ordered by `filed_at` ascending.
     ///
     /// ## Default impl — fail-loud, never silently empty
     ///
@@ -1646,6 +2030,31 @@ pub trait DrawerStore: Send + Sync {
         Err(LocusKitError::DatabaseUnavailable(
             "add_association not implemented for this DrawerStore impl".to_string(),
         ))
+    }
+
+    /// Whether a non-tombstoned association connects these drawer identities
+    /// in either direction. Endpoints use the shared UUID spelling lookup;
+    /// non-UUID ids remain byte-exact. Missing storage is `DatabaseUnavailable`.
+    fn has_association_between_drawers(&self, a: &str, b: &str) -> Result<bool, LocusKitError> {
+        use crate::id_binding::text_id_eq;
+        use persistence_kit::{Column, StoragePredicate};
+        let storage = self.storage().ok_or_else(|| LocusKitError::DatabaseUnavailable(
+            "association lookup needs storage".into(),
+        ))?;
+        let pair = StoragePredicate::Or(vec![
+            StoragePredicate::And(vec![
+                text_id_eq(Column::new("associations", "sourceDrawerId"), a),
+                text_id_eq(Column::new("associations", "targetDrawerId"), b),
+            ]),
+            StoragePredicate::And(vec![
+                text_id_eq(Column::new("associations", "sourceDrawerId"), b),
+                text_id_eq(Column::new("associations", "targetDrawerId"), a),
+            ]),
+        ]);
+        Ok(!storage.row_store().query("associations", Some(&StoragePredicate::And(vec![
+            pair, StoragePredicate::IsNull(Column::new("associations", "tombstonedAt")),
+        ])), &[], Some(1), None)
+            .map_err(LocusKitError::Storage)?.is_empty())
     }
 
     /// Fetch an association by id. Returns `None` on miss.
@@ -1850,8 +2259,7 @@ pub trait DrawerStore: Send + Sync {
     /// bounds inclusive), ordered ascending. Both parameters are ISO8601
     /// strings. The dreaming daemon calls this in step 1 to build the
     /// reward map for one tick: rows outside `now` are excluded so future
-    /// rows are never pulled into a past cycle. Mirrors Swift
-    /// `DrawerStore.recentRecallTraces(since:now:)`.
+    /// rows are never pulled into a past cycle.
     ///
     /// ## Default impl — fail-loud, never silently empty
     ///
@@ -1884,8 +2292,7 @@ pub trait DrawerStore: Send + Sync {
     /// matching the schema's TEXT `recalledAt` column; the comparison is
     /// `recalledAt < cutoff`, which is a lexicographic `<` on canonical UTC
     /// ISO8601 strings — equivalent to numeric less-than on the timestamps
-    /// (the fleet date-storage rule guarantees UTC). Mirrors Swift
-    /// `DrawerStore.pruneRecallTraces(olderThan:)`.
+    /// (the fleet date-storage rule guarantees UTC).
     ///
     /// The default returns an explicit error rather than a silent `Ok(0)`:
     /// a store that cannot prune must say so, not pretend it pruned. Backends
@@ -1912,8 +2319,7 @@ pub trait DrawerStore: Send + Sync {
     /// "drawer D was used" and calls this via GLK; the substrate flips
     /// whatever live trace rows exist for that drawer. The per-row
     /// `mark_recall_trace_used(id, now)` remains as the tested primitive;
-    /// this method is the production path. Mirrors Swift
-    /// `DrawerStore.markRecallTracesUsed(target:since:now:)`.
+    /// this method is the production path.
     fn mark_recall_traces_used(
         &self,
         _target: &str,
@@ -1931,15 +2337,13 @@ pub trait DrawerStore: Send + Sync {
     ///
     /// Returns the total row count across all targets and windows, regardless
     /// of `used` status. An empty table returns `Ok(0)`. Used by estate-status
-    /// reporting so trace-table growth is observable. Mirrors Swift
-    /// `DrawerStore.countRecallTraces()`.
+    /// reporting so trace-table growth is observable.
     ///
     /// ## Default impl — fail-loud, never silently zero
     ///
     /// A backend that does not override this returns `DatabaseUnavailable`
-    /// rather than silently appearing to have zero trace rows, which would
-    /// give false estate-status observability (math-provenance gate
-    /// FINDING-3, 2026-06-12).
+    /// rather than silently appearing to have zero trace rows, which would give
+    /// false estate-status observability.
     fn count_recall_traces(&self) -> Result<usize, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "count_recall_traces not implemented for this DrawerStore impl".to_string(),
@@ -1947,8 +2351,7 @@ pub trait DrawerStore: Send + Sync {
     }
 
     /// Write one `recall_ratings` row per rating, keyed on `drawer_id`
-    /// (insert when absent, replace when present). Mirrors Swift
-    /// `DrawerStore.upsertRecallRatings`.
+    /// (insert when absent, replace when present).
     ///
     /// ## Default impl — fail-loud
     ///
@@ -1964,7 +2367,7 @@ pub trait DrawerStore: Send + Sync {
     }
 
     /// Read the `recall_ratings` rows for `ids`; ids without a row are
-    /// absent from the result. Mirrors Swift `DrawerStore.recallRatings(ids:)`.
+    /// absent from the result.
     ///
     /// ## Default impl — fail-loud
     fn recall_ratings(
@@ -1982,8 +2385,7 @@ pub trait DrawerStore: Send + Sync {
     /// vault-export fail-loud path to distinguish "estate is genuinely empty"
     /// from "recall returned 0 because all rows are corrupt."
     ///
-    /// An estate with no captured drawers returns `Ok(0)`. Mirrors Swift
-    /// `DrawerStore.countDrawerRows()`.
+    /// An estate with no captured drawers returns `Ok(0)`.
     ///
     /// ## Default impl — fail-loud, never silently zero
     ///
@@ -1996,28 +2398,58 @@ pub trait DrawerStore: Send + Sync {
         ))
     }
 
-    /// Count all rows in the `tunnels` table using `COUNT(*)` — O(1), no
-    /// row-decode. Used by the composite topology-change signature
-    /// (`GeniusLocusKit.topologyChangeSignature`) so the autonomic governor
-    /// detects standalone tunnel writes that produce no audit event. Mirrors
-    /// Swift `DrawerStore.countTunnelRows()`.
+    /// The drawer counts an estate status reports
+    /// (`status_counts::DrawerStatusCounts`), three COUNT queries; no drawer
+    /// row is read.
+    ///
+    /// ## Default impl — fail-loud, never silently zero
+    fn count_status_drawers(&self) -> Result<crate::status_counts::DrawerStatusCounts, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "count_status_drawers not implemented for this DrawerStore impl".to_string(),
+        ))
+    }
+
+    /// The kg-fact counts an estate status reports
+    /// (`status_counts::KGFactStatusCounts`): the number `all_kg_facts()`
+    /// would return.
+    ///
+    /// ## Default impl — fail-loud, never silently zero
+    fn count_status_kg_facts(&self) -> Result<crate::status_counts::KGFactStatusCounts, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "count_status_kg_facts not implemented for this DrawerStore impl".to_string(),
+        ))
+    }
+
+    /// Count all rows in the `tunnels` table, tombstoned ones included, with
+    /// one `COUNT(*)`; no row is decoded.
     ///
     /// ## Default impl — fail-loud, never silently zero
     ///
     /// A backend that does not override this returns `DatabaseUnavailable`
-    /// rather than silently reporting zero tunnels, which would mask a
-    /// tunnel-rich estate as unchanged to the governor.
+    /// rather than silently reporting zero tunnels.
     fn count_tunnel_rows(&self) -> Result<usize, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "count_tunnel_rows not implemented for this DrawerStore impl".to_string(),
         ))
     }
 
-    /// Count all rows in the `kg_facts` table using `COUNT(*)` — O(1), no
-    /// row-decode. Used by the composite topology-change signature
+    /// The tunnel review-state counts (`status_counts::TunnelStateCounts`)
+    /// over every tunnel row, tombstoned included; withdrawn is the decoded
+    /// withdrawn (raw 3 and undeclared raws 4–7). One SQL `COUNT` each on
+    /// SQLite and PostgreSQL; InMemory counts by select-then-len. No row is
+    /// decoded.
+    ///
+    /// ## Default impl — fail-loud, never silently zero
+    fn count_tunnel_states(&self) -> Result<crate::status_counts::TunnelStateCounts, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "count_tunnel_states not implemented for this DrawerStore impl".to_string(),
+        ))
+    }
+
+    /// Count all rows in the `kg_facts` table, retired ones included, with
+    /// one `COUNT(*)`; no row is decoded. Used by the composite topology-change signature
     /// (`GeniusLocusKit.topologyChangeSignature`) so the autonomic governor
-    /// detects standalone KG-fact writes that produce no audit event. Mirrors
-    /// Swift `DrawerStore.countKGFactRows()`.
+    /// detects standalone KG-fact writes that produce no audit event.
     ///
     /// ## Default impl — fail-loud, never silently zero
     ///
@@ -2030,13 +2462,44 @@ pub trait DrawerStore: Send + Sync {
         ))
     }
 
+    /// Count all rows in the `nodes` table, tombstoned ones included, using
+    /// `COUNT(*)`, no row-decode. For the composite topology-change signature,
+    /// so the autonomic governor can see node adds.
+    ///
+    /// ## Default impl — fail-loud, never silently zero
+    ///
+    /// A backend that does not override this returns `DatabaseUnavailable`
+    /// rather than silently reporting zero nodes, which would mask a
+    /// node-rich estate as unchanged to the governor.
+    fn count_node_rows(&self) -> Result<usize, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "count_node_rows not implemented for this DrawerStore impl".to_string(),
+        ))
+    }
+
+    /// Count the `nodes` rows with lifecycle 1 (tombstoned) using `COUNT(*)`,
+    /// no row-decode. For the composite topology-change signature, so the
+    /// autonomic governor can see node tombstones, which leave the row count
+    /// unchanged.
+    ///
+    /// ## Default impl — fail-loud, never silently zero
+    ///
+    /// A backend that does not override this returns `DatabaseUnavailable`
+    /// rather than silently reporting zero tombstones, which would mask a
+    /// tombstone as unchanged to the governor.
+    fn count_tombstoned_node_rows(&self) -> Result<usize, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "count_tombstoned_node_rows not implemented for this DrawerStore impl".to_string(),
+        ))
+    }
+
     // -----------------------------------------------------------------
     // Audit reads
     // -----------------------------------------------------------------
 
-    /// The row's sealed audit events (substrate form), in append order —
-    /// the audit-log source of truth that replaces bitmap_audit reads.
-    /// `row_id` is a UUID string per UUID row identity.
+    /// The row's sealed audit events (substrate form), in append order. The audit
+    /// log is the source of truth for row history; the `bitmap_audit` table is
+    /// retired. `row_id` is a UUID string per UUID row identity.
     ///
     /// ## Default impl — fail-loud, never silently empty
     ///
@@ -2053,9 +2516,9 @@ pub trait DrawerStore: Send + Sync {
     }
 
     /// Estate-wide audit page in HLC order, strictly after `after` (None =
-    /// from the beginning), capped at `limit`. The C3/A6 timing derivation's
+    /// from the beginning), capped at `limit`. The timing derivation's
     /// watermark-paging seam. Same fail-loud default rationale as
-    /// `audit_events_for_row`. Mirrors Swift `DrawerStore.auditEvents`.
+    /// `audit_events_for_row`.
     fn audit_events(
         &self,
         _after: Option<substrate_types::hlc::HLC>,
@@ -2096,29 +2559,6 @@ pub trait DrawerStore: Send + Sync {
         Err(LocusKitError::DatabaseUnavailable(
             "tombstoned_rows_without_expunge_audit not implemented for this DrawerStore impl"
                 .to_string(),
-        ))
-    }
-
-    /// Zero the `content` column for every row in the `drawers` table.
-    ///
-    /// Called by `GLKCoordinator::destroy` to erase all drawer content blobs
-    /// from LocusKit's SQLite storage as part of the estate destruction
-    /// sequence (destruction contract, secfix/ws2-coredelete §Cluster E).
-    /// Must be called BEFORE `close()` so the storage connection is still
-    /// open when the bulk UPDATE runs.
-    ///
-    /// Does NOT delete the manifest, audit events, or other metadata tables —
-    /// those remain as a forensic record. The SQLite file itself is removed by
-    /// the application layer (moot-mgr) after the GLK destroy call returns.
-    ///
-    /// ## Default impl — fail-loud
-    ///
-    /// Backends that do not override this return `DatabaseUnavailable` rather
-    /// than silently skipping the wipe. A silent no-op would leave content
-    /// blobs in place, violating the destruction contract.
-    fn wipe_all_content(&self) -> Result<(), LocusKitError> {
-        Err(LocusKitError::DatabaseUnavailable(
-            "wipe_all_content not implemented for this DrawerStore impl".to_string(),
         ))
     }
 
@@ -2194,7 +2634,7 @@ pub trait DrawerStore: Send + Sync {
     ///
     /// All three production backends override this with a real scan.
     /// A silent-empty default would cause the MCP recall surface to
-    /// return zero proposals (math-provenance gate FINDING-3, 2026-06-12).
+    /// return zero proposals.
     fn all_proposals(&self) -> Result<Vec<Proposal>, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "all_proposals not implemented for this DrawerStore impl".to_string(),
@@ -2227,17 +2667,16 @@ pub trait DrawerStore: Send + Sync {
         ))
     }
 
-    /// All kg-facts estate-wide whose state cluster is below
-    /// `RowState::ACTIVE_CLUSTER_UPPER_BOUND_RAW` (raw 16; excludes
-    /// Cluster-B retired states and Cluster-C terminal states),
-    /// ordered by `filed_at` ascending. Mirrors `kg_facts_for_drawer`
+    /// All kg-facts estate-wide whose state is currently believed (the
+    /// declared Cluster-A raws 0-3; excludes every retired state, declared or
+    /// undeclared), ordered by `filed_at` ascending. Mirrors `kg_facts_for_drawer`
     /// but without the source-drawer predicate.
     ///
     /// ## Default impl — fail-loud, never silently empty
     ///
     /// All three production backends override this with a real scan.
     /// A silent-empty default would cause recall to return zero KG facts
-    /// from a populated estate (math-provenance gate FINDING-3, 2026-06-12).
+    /// from a populated estate.
     fn all_kg_facts(&self) -> Result<Vec<KGFact>, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "all_kg_facts not implemented for this DrawerStore impl".to_string(),
@@ -2250,22 +2689,20 @@ pub trait DrawerStore: Send + Sync {
     /// No state-cluster predicate is applied; every row ever filed is returned
     /// so callers can trace how structured knowledge evolved over time.  Each
     /// returned `KGFact` carries its `adjective_bitmap` intact; the lifecycle
-    /// state is `adjective_bitmap & 0x3F`, the raw RowState — values below
-    /// `RowState::ACTIVE_CLUSTER_UPPER_BOUND_RAW` (16) are Cluster-A active,
-    /// values at or above it are retired (see `Adjectives::State`).
+    /// state is `adjective_bitmap & 0x3F`, the raw RowState — raws 0-3 are
+    /// Cluster-A active, and every other raw, declared or undeclared, is
+    /// retired (see `Adjectives::State`).
     ///
     /// Use `all_kg_facts()` when you need only the currently-active set.
     /// Use this method only when you need the full history, e.g. to power
     /// `moot_fact_timeline`.
-    ///
-    /// Peer of the Swift `DrawerStore.allKGFactsIncludingRetired()`.
     ///
     /// ## Default impl — fail-loud, never silently empty
     ///
     /// All three production backends (InMemory, SQLite, Postgres) override this
     /// with a real implementation. The default returns an explicit error so any
     /// future backend that forgets to implement this method fails loud instead of
-    /// silently returning zero facts (math-provenance gate FINDING-3, 2026-06-12).
+    /// silently returning zero facts.
     fn all_kg_facts_including_retired(&self) -> Result<Vec<KGFact>, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "all_kg_facts_including_retired not implemented for this DrawerStore impl".to_string(),
@@ -2304,8 +2741,8 @@ pub trait DrawerStore: Send + Sync {
     ///
     /// All three production backends override this with a real indexed scan.
     /// A silent-empty default would cause MomentSummary to fold zero
-    /// fingerprints and produce a silent zero-bit result instead of a
-    /// real OR-fold (math-provenance gate FINDING-3, 2026-06-12).
+    /// fingerprints and produce a silent zero-bit result instead of a real
+    /// OR-fold.
     fn fingerprints_captured_in(
         &self,
         start_epoch: i64,
@@ -2321,8 +2758,8 @@ pub trait DrawerStore: Send + Sync {
     /// non-tombstoned drawer captured in that bucket has the given
     /// fingerprint bit set.
     ///
-    /// Feeds the FFT rhythm spectrum (substrate math §15.5). Default
-    /// returns empty — backends override.
+    /// Feeds the FFT rhythm spectrum (substrate math §15.5). The default
+    /// returns `DatabaseUnavailable`; backends override.
     ///
     /// Bucket layout (oldest first, index `i` ∈ `[0, bucket_count)`):
     ///   `lower_i = ending_at − (bucket_count − i) × bucket_seconds`
@@ -2346,8 +2783,7 @@ pub trait DrawerStore: Send + Sync {
     ///
     /// All three production backends override this with a real time-bucketed
     /// scan. A silent-empty default would cause FFT rhythm-spectrum callers
-    /// to receive an all-false series instead of a real signal
-    /// (math-provenance gate FINDING-3, 2026-06-12).
+    /// to receive an all-false series instead of a real signal.
     fn fingerprint_bit_series(
         &self,
         bit: usize,
@@ -2376,10 +2812,10 @@ pub trait DrawerStore: Send + Sync {
     /// All three production backends implement this with a real scan of the
     /// `container_fingerprints` table. A silent-empty default would cause the
     /// maintenance daemon's fingerprint-drift signal to silently see zero
-    /// containers and skip drift detection entirely
-    /// (math-provenance gate FINDING-3, 2026-06-12). Per Bob's SDK ruling, a
-    /// backend that forgets this read must fail to COMPILE rather than at
-    /// runtime — so this is a required trait method with no default.
+    /// containers and skip drift detection entirely. A backend that forgets
+    /// this read must fail to COMPILE rather than at runtime (LOCUSKIT_SPEC §
+    /// 8, Cross-version shape contract (I-11)) — so this is a required trait
+    /// method with no default.
     fn room_level_fingerprints(&self) -> Result<Vec<RoomLevelEntry>, LocusKitError>;
 
     /// OR one drawer's three bitmap fields into its room-level and
@@ -2387,14 +2823,13 @@ pub trait DrawerStore: Send + Sync {
     ///
     /// ## Add-coverage guarantee (§11.5 Option B)
     ///
-    /// Per-add coverage is now structurally guaranteed: `add_drawer` folds
-    /// the fingerprint update INSIDE itself. This method is retained for
-    /// rebuild/backfill paths (`rebuild_container_fingerprints`) and for
-    /// callers that need to OR a fingerprint in independently of an
-    /// `add_drawer` call (e.g. migration tooling, backfill sweeps). Callers
-    /// that want per-drawer coverage MUST use `add_drawer` — calling
-    /// `add_drawer` then `or_in_container_fingerprint` separately would
-    /// double-OR, which is harmless (OR is idempotent) but wasteful.
+    /// Per-add coverage is structurally guaranteed: `add_drawer` folds
+    /// the fingerprint update INSIDE itself. This method serves rebuild and
+    /// backfill paths (`rebuild_container_fingerprints`) and callers that need to
+    /// OR a fingerprint in independently of an `add_drawer` call (e.g. migration
+    /// tooling, backfill sweeps). Callers that want per-drawer coverage MUST use
+    /// `add_drawer`: calling `add_drawer` then `or_in_container_fingerprint`
+    /// separately would double-OR, which is harmless (OR is idempotent) but wasteful.
     ///
     /// The kit owns the `ContainerFingerprintStore`, so the maintenance write
     /// goes through this kit-level hook rather than the verb surface
@@ -2442,8 +2877,7 @@ pub trait DrawerStore: Send + Sync {
     /// Rebuild the entire container-fingerprint aggregate from the active
     /// drawer set so it covers every active container (spec § 11.5
     /// soundness: the aggregate must cover every active row or pruning is
-    /// unsound). Called once at estate open, mirroring Swift `Estate.open`
-    /// /`create`'s `containerFP.rebuildAll(activeDrawers:)`.
+    /// unsound). Called once at estate open.
     ///
     /// `now` is the deterministic epoch-seconds clock.
     ///
@@ -2462,10 +2896,9 @@ pub trait DrawerStore: Send + Sync {
     /// as surviving (sound: an absent aggregate must not prune, spec § 11.5).
     ///
     /// Used by `recall`'s fingerprint-pruning path to check the wing-level
-    /// rollup before scanning individual rooms, mirroring Swift's
-    /// `containerFP.get(wing:room:)` call in `Estate.liveRows`. The kit
-    /// owns the store so this goes through the trait surface rather than the
-    /// verb surface reaching around directly (B-1).
+    /// rollup before scanning individual rooms. The kit owns the store, so this
+    /// goes through the trait surface rather than the verb surface reaching
+    /// around directly (B-1).
     ///
     /// Default returns `Ok(None)` — backends without a container aggregate
     /// treat every container as surviving, which is sound (no false prunes).
@@ -2477,645 +2910,5 @@ pub trait DrawerStore: Send + Sync {
     {
         let _ = (wing, room);
         Ok(None)
-    }
-}
-
-// ── Blanket impl: Arc<dyn DrawerStore> as a DrawerStore ──────────────────────
-//
-// Allows callers that hold a type-erased `Arc<dyn DrawerStore>` to pass it
-// directly into generic functions and types that require `S: DrawerStore`.
-// The `AutonomicGovernor` in ARIA_MCP uses this: it receives the registry's
-// `Arc<dyn DrawerStore>` at construction and passes it to `EstateDreamingSink`
-// and `EstateMaintenanceSink`, both of which are generic over `S: DrawerStore`.
-// Every method delegates to the inner trait object via `self.as_ref()`.
-//
-// `DrawerStore` is object-safe (no generic methods, no `Self`-sized bounds),
-// so this blanket impl is sound. `Arc<dyn DrawerStore>` is `Send + Sync`
-// because `DrawerStore: Send + Sync` — the underlying store is the same
-// concrete object either way.
-#[allow(clippy::too_many_arguments)]
-impl DrawerStore for std::sync::Arc<dyn DrawerStore> {
-    fn storage(&self) -> Option<Arc<dyn Storage>> {
-        self.as_ref().storage()
-    }
-    fn atomic_file_conflict_proposal(
-        &self,
-        request: &AtomicConflictProposalRequest,
-        now: i64,
-    ) -> Result<AtomicConflictProposalOutcome, LocusKitError> {
-        self.as_ref().atomic_file_conflict_proposal(request, now)
-    }
-    fn resolve_node_names(
-        &self,
-        parent_node_ids: &[String],
-    ) -> Result<BTreeMap<String, (String, String)>, LocusKitError> {
-        self.as_ref().resolve_node_names(parent_node_ids)
-    }
-    fn read_manifest(&self) -> Result<ManifestValues, LocusKitError> {
-        self.as_ref().read_manifest()
-    }
-    fn set_meta(&self, key: &str, value: &str) -> Result<(), LocusKitError> {
-        self.as_ref().set_meta(key, value)
-    }
-    fn get_meta(&self, key: &str) -> Result<Option<String>, LocusKitError> {
-        self.as_ref().get_meta(key)
-    }
-    fn add_drawer(&self, drawer: &Drawer, now: i64) -> Result<(), LocusKitError> {
-        self.as_ref().add_drawer(drawer, now)
-    }
-    fn get_drawer(&self, id: &str) -> Result<Option<Drawer>, LocusKitError> {
-        self.as_ref().get_drawer(id)
-    }
-    fn drawers_in_wing(&self, wing: &str) -> Result<Vec<Drawer>, LocusKitError> {
-        self.as_ref().drawers_in_wing(wing)
-    }
-    fn drawers_in_wing_room(&self, wing: &str, room: &str) -> Result<Vec<Drawer>, LocusKitError> {
-        self.as_ref().drawers_in_wing_room(wing, room)
-    }
-    fn drawers_by_source(&self, source_file: &str) -> Result<Vec<Drawer>, LocusKitError> {
-        self.as_ref().drawers_by_source(source_file)
-    }
-    fn all_drawers(&self) -> Result<Vec<Drawer>, LocusKitError> {
-        self.as_ref().all_drawers()
-    }
-    fn all_drawers_bounded(&self, limit: Option<usize>) -> Result<Vec<Drawer>, LocusKitError> {
-        self.as_ref().all_drawers_bounded(limit)
-    }
-    fn all_drawers_bounded_projected(
-        &self,
-        limit: Option<usize>,
-    ) -> Result<Vec<Drawer>, LocusKitError> {
-        self.as_ref().all_drawers_bounded_projected(limit)
-    }
-    fn active_drawers_after(
-        &self,
-        after_id: Option<&str>,
-        limit: usize,
-    ) -> Result<Vec<Drawer>, LocusKitError> {
-        self.as_ref().active_drawers_after(after_id, limit)
-    }
-    fn active_corpus_content_ids_limited(
-        &self,
-        limit: usize,
-    ) -> Result<Vec<RowID>, LocusKitError> {
-        self.as_ref().active_corpus_content_ids_limited(limit)
-    }
-    fn all_drawers_bounded_desc(&self, limit: Option<usize>) -> Result<Vec<Drawer>, LocusKitError> {
-        self.as_ref().all_drawers_bounded_desc(limit)
-    }
-    fn all_drawers_bounded_projected_desc(
-        &self,
-        limit: Option<usize>,
-    ) -> Result<Vec<Drawer>, LocusKitError> {
-        self.as_ref().all_drawers_bounded_projected_desc(limit)
-    }
-    fn drawer_ids(&self) -> Result<Vec<RowID>, LocusKitError> {
-        self.as_ref().drawer_ids()
-    }
-    fn mutate_provenance(
-        &self,
-        drawer_id: &str,
-        new_provenance: i64,
-        changed_by: &str,
-        reason: Option<&str>,
-        now: i64,
-    ) -> Result<(), LocusKitError> {
-        self.as_ref().mutate_provenance(drawer_id, new_provenance, changed_by, reason, now)
-    }
-    fn mutate_adjective(
-        &self,
-        drawer_id: &str,
-        new_adjective: i64,
-        changed_by: &str,
-        reason: Option<&str>,
-        now: i64,
-    ) -> Result<(), LocusKitError> {
-        self.as_ref().mutate_adjective(drawer_id, new_adjective, changed_by, reason, now)
-    }
-    fn mutate_operational(
-        &self,
-        drawer_id: &str,
-        new_operational: i64,
-        changed_by: &str,
-        reason: Option<&str>,
-        now: i64,
-    ) -> Result<(), LocusKitError> {
-        self.as_ref().mutate_operational(drawer_id, new_operational, changed_by, reason, now)
-    }
-    fn mutate_state(
-        &self,
-        drawer_id: &str,
-        new_state: State,
-        via: RowVerb,
-        changed_by: &str,
-        reason: Option<&str>,
-        now: i64,
-    ) -> Result<(), LocusKitError> {
-        self.as_ref().mutate_state(drawer_id, new_state, via, changed_by, reason, now)
-    }
-    fn lineage_chain(&self, drawer_id: &str) -> Result<Vec<String>, LocusKitError> {
-        self.as_ref().lineage_chain(drawer_id)
-    }
-    fn expunge_gated(
-        &self,
-        drawer_id: &str,
-        changed_by: &str,
-        reason: Option<&str>,
-        now: i64,
-        seal_audit: bool,
-        sensitivity_ceiling: crate::adjectives::AdjectiveSensitivity,
-    ) -> Result<ExpungeOutcome, LocusKitError> {
-        self.as_ref().expunge_gated(drawer_id, changed_by, reason, now, seal_audit, sensitivity_ceiling)
-    }
-    fn set_ssc_facts(&self, drawer_id: &str, facts: Option<&str>) -> Result<usize, LocusKitError> {
-        self.as_ref().set_ssc_facts(drawer_id, facts)
-    }
-    fn set_span_indexed(&self, drawer_id: &str) -> Result<usize, LocusKitError> {
-        self.as_ref().set_span_indexed(drawer_id)
-    }
-    fn span_index_debt_batch(
-        &self,
-        limit: usize,
-        after_drawer_id: Option<&str>,
-    ) -> Result<Vec<Drawer>, LocusKitError> {
-        self.as_ref().span_index_debt_batch(limit, after_drawer_id)
-    }
-    fn count_span_index_debt(&self) -> Result<usize, LocusKitError> {
-        self.as_ref().count_span_index_debt()
-    }
-    fn set_facts_extracted(&self, drawer_id: &str) -> Result<usize, LocusKitError> {
-        self.as_ref().set_facts_extracted(drawer_id)
-    }
-    fn set_facts_extracted_if_content_matches(
-        &self, drawer_id: &str, expected_content: &str
-    ) -> Result<usize, LocusKitError> {
-        self.as_ref().set_facts_extracted_if_content_matches(drawer_id, expected_content)
-    }
-    fn publish_extracted_facts(&self, source_id: &str, expected_content: &str,
-        recipe_id: &str, facts: &[crate::kg_fact::KGFact], now: i64) -> Result<Option<usize>, LocusKitError> {
-        self.as_ref().publish_extracted_facts(source_id, expected_content, recipe_id, facts, now)
-    }
-    fn fact_extraction_debt_batch(
-        &self, limit: usize, after_drawer_id: Option<&str>
-    ) -> Result<Vec<Drawer>, LocusKitError> {
-        self.as_ref().fact_extraction_debt_batch(limit, after_drawer_id)
-    }
-    fn count_fact_extraction_debt(&self) -> Result<usize, LocusKitError> {
-        self.as_ref().count_fact_extraction_debt()
-    }
-    fn set_subject_representation(
-        &self,
-        drawer_id: &str,
-        subject: &str,
-        pipeline_version: &str,
-        generated_at: i64,
-        changed_by: &str,
-        reason: Option<&str>,
-    ) -> Result<usize, LocusKitError> {
-        self.as_ref().set_subject_representation(
-            drawer_id,
-            subject,
-            pipeline_version,
-            generated_at,
-            changed_by,
-            reason,
-        )
-    }
-
-    fn append_encode_complete_marker(
-        &self,
-        drawer_id: &str,
-        row_count: usize,
-        unit_session_id: &str,
-        completed_at: i64,
-    ) -> Result<(), LocusKitError> {
-        self.as_ref().append_encode_complete_marker(drawer_id, row_count, unit_session_id, completed_at)
-    }
-
-    fn append_dream_cycle_marker(
-        &self,
-        verb: &str,
-        unit_session_id: &str,
-        marked_at: i64,
-    ) -> Result<(), LocusKitError> {
-        self.as_ref().append_dream_cycle_marker(verb, unit_session_id, marked_at)
-    }
-
-    fn append_reindex_complete_marker(
-        &self,
-        row_count: usize,
-        unit_session_id: &str,
-        completed_at: i64,
-    ) -> Result<(), LocusKitError> {
-        self.as_ref().append_reindex_complete_marker(row_count, unit_session_id, completed_at)
-    }
-    fn count_missing_subject(&self, pipeline_version: &str) -> Result<usize, LocusKitError> {
-        self.as_ref().count_missing_subject(pipeline_version)
-    }
-    fn count_subject_debt(&self) -> Result<usize, LocusKitError> {
-        self.as_ref().count_subject_debt()
-    }
-    fn subject_debt_batch(&self, limit: usize) -> Result<Vec<Drawer>, LocusKitError> {
-        self.as_ref().subject_debt_batch(limit)
-    }
-    fn count_subject_debt_including(&self, pipelines: &[String]) -> Result<usize, LocusKitError> {
-        self.as_ref().count_subject_debt_including(pipelines)
-    }
-    fn subject_debt_batch_including(
-        &self,
-        limit: usize,
-        pipelines: &[String],
-    ) -> Result<Vec<Drawer>, LocusKitError> {
-        self.as_ref().subject_debt_batch_including(limit, pipelines)
-    }
-    fn count_subject_debt_for_producer(&self, pipelines: &[String], refused_by: Option<&str>) -> Result<usize, LocusKitError> {
-        self.as_ref().count_subject_debt_for_producer(pipelines, refused_by)
-    }
-    fn subject_debt_batch_for_producer(&self, limit: usize, pipelines: &[String], refused_by: Option<&str>) -> Result<Vec<Drawer>, LocusKitError> {
-        self.as_ref().subject_debt_batch_for_producer(limit, pipelines, refused_by)
-    }
-    fn count_subject_refused(&self, pipeline_version: &str) -> Result<usize, LocusKitError> {
-        self.as_ref().count_subject_refused(pipeline_version)
-    }
-    fn mark_subject_refused(&self, drawer_id: &str, pipeline_version: &str, reason: &str, generated_at: i64, changed_by: &str) -> Result<usize, LocusKitError> {
-        self.as_ref().mark_subject_refused(drawer_id, pipeline_version, reason, generated_at, changed_by)
-    }
-    fn seal_expunge_audit(
-        &self,
-        event: &substrate_lib::verbs::AuditEvent,
-    ) -> Result<(), LocusKitError> {
-        self.as_ref().seal_expunge_audit(event)
-    }
-    fn seal_expunge_orphan_audit(
-        &self,
-        drawer_id: &str,
-        success_event: &substrate_lib::verbs::AuditEvent,
-        changed_by: &str,
-        now: i64,
-    ) -> Result<(), LocusKitError> {
-        self.as_ref().seal_expunge_orphan_audit(drawer_id, success_event, changed_by, now)
-    }
-    fn reanchor_gated(
-        &self,
-        drawer_id: &str,
-        to_room: Option<&str>,
-        to_wing: Option<&str>,
-        to_lattice: Option<crate::estate_types::LatticeAnchor>,
-        changed_by: &str,
-        reason: Option<&str>,
-        now: i64,
-    ) -> Result<(), LocusKitError> {
-        self.as_ref().reanchor_gated(drawer_id, to_room, to_wing, to_lattice, changed_by, reason, now)
-    }
-    fn add_tunnel(&self, tunnel: &Tunnel) -> Result<(), LocusKitError> {
-        self.as_ref().add_tunnel(tunnel)
-    }
-    fn get_tunnel(&self, id: &str) -> Result<Option<Tunnel>, LocusKitError> {
-        self.as_ref().get_tunnel(id)
-    }
-    fn tunnels_from_wing(&self, wing: &str) -> Result<Vec<Tunnel>, LocusKitError> {
-        self.as_ref().tunnels_from_wing(wing)
-    }
-    fn tunnels_from_wing_room(&self, wing: &str, room: &str) -> Result<Vec<Tunnel>, LocusKitError> {
-        self.as_ref().tunnels_from_wing_room(wing, room)
-    }
-    fn tunnels_to_wing(&self, wing: &str) -> Result<Vec<Tunnel>, LocusKitError> {
-        self.as_ref().tunnels_to_wing(wing)
-    }
-    fn all_tunnels(&self) -> Result<Vec<Tunnel>, LocusKitError> {
-        self.as_ref().all_tunnels()
-    }
-    fn all_active_tunnels(&self) -> Result<Vec<Tunnel>, LocusKitError> {
-        self.as_ref().all_active_tunnels()
-    }
-    fn retire_tunnel(&self, tunnel_id: &str, changed_by: &str, now: i64) -> Result<(), LocusKitError> {
-        self.as_ref().retire_tunnel(tunnel_id, changed_by, now)
-    }
-    fn unretire_tunnel(&self, tunnel_id: &str, changed_by: &str, now: i64) -> Result<(), LocusKitError> {
-        self.as_ref().unretire_tunnel(tunnel_id, changed_by, now)
-    }
-    fn add_kg_fact(&self, fact: &KGFact) -> Result<(), LocusKitError> {
-        self.as_ref().add_kg_fact(fact)
-    }
-    fn withdraw_kg_fact(
-        &self,
-        id: &str,
-        changed_by: &str,
-        reason: Option<&str>,
-        now: i64,
-    ) -> Result<(), LocusKitError> {
-        self.as_ref().withdraw_kg_fact(id, changed_by, reason, now)
-    }
-    fn get_kg_fact(&self, id: &str) -> Result<Option<KGFact>, LocusKitError> {
-        self.as_ref().get_kg_fact(id)
-    }
-    fn kg_facts_for_drawer(&self, source_drawer_id: &str) -> Result<Vec<KGFact>, LocusKitError> {
-        self.as_ref().kg_facts_for_drawer(source_drawer_id)
-    }
-    fn add_proposal(&self, proposal: &Proposal) -> Result<(), LocusKitError> {
-        self.as_ref().add_proposal(proposal)
-    }
-    fn get_proposal(&self, id: &str) -> Result<Option<Proposal>, LocusKitError> {
-        self.as_ref().get_proposal(id)
-    }
-    fn proposals_for_target(&self, target_row_id: &str) -> Result<Vec<Proposal>, LocusKitError> {
-        self.as_ref().proposals_for_target(target_row_id)
-    }
-    fn add_association(&self, association: &Association) -> Result<(), LocusKitError> {
-        self.as_ref().add_association(association)
-    }
-    fn get_association(&self, id: &str) -> Result<Option<Association>, LocusKitError> {
-        self.as_ref().get_association(id)
-    }
-    fn associations_from(&self, wing: &str, room: &str) -> Result<Vec<Association>, LocusKitError> {
-        self.as_ref().associations_from(wing, room)
-    }
-    fn associations_to(&self, wing: &str, room: &str) -> Result<Vec<Association>, LocusKitError> {
-        self.as_ref().associations_to(wing, room)
-    }
-    fn add_learned_reference(&self, reference: &LearnedReference) -> Result<(), LocusKitError> {
-        self.as_ref().add_learned_reference(reference)
-    }
-    fn get_learned_reference(&self, id: &str) -> Result<Option<LearnedReference>, LocusKitError> {
-        self.as_ref().get_learned_reference(id)
-    }
-    fn learned_references_from_source(
-        &self,
-        source_catalog_id: &str,
-    ) -> Result<Vec<LearnedReference>, LocusKitError> {
-        self.as_ref().learned_references_from_source(source_catalog_id)
-    }
-    fn add_source_catalog_entry(
-        &self,
-        entry: &SourceCatalogEntry,
-    ) -> Result<(), LocusKitError> {
-        self.as_ref().add_source_catalog_entry(entry)
-    }
-    fn get_source_catalog_entry(
-        &self,
-        id: &str,
-    ) -> Result<Option<SourceCatalogEntry>, LocusKitError> {
-        self.as_ref().get_source_catalog_entry(id)
-    }
-    fn source_catalog_entry_for_handle(
-        &self,
-        handle: &str,
-    ) -> Result<Option<SourceCatalogEntry>, LocusKitError> {
-        self.as_ref().source_catalog_entry_for_handle(handle)
-    }
-    fn add_diary_entry(&self, entry: &DiaryEntry) -> Result<(), LocusKitError> {
-        self.as_ref().add_diary_entry(entry)
-    }
-    fn get_diary_entry(&self, id: &str) -> Result<Option<DiaryEntry>, LocusKitError> {
-        self.as_ref().get_diary_entry(id)
-    }
-    fn read_diary(
-        &self,
-        agent_name: &str,
-        last_n: usize,
-    ) -> Result<Vec<DiaryEntry>, LocusKitError> {
-        self.as_ref().read_diary(agent_name, last_n)
-    }
-    fn read_diary_in_wing(
-        &self,
-        agent_name: &str,
-        wing: &str,
-        last_n: usize,
-    ) -> Result<Vec<DiaryEntry>, LocusKitError> {
-        self.as_ref().read_diary_in_wing(agent_name, wing, last_n)
-    }
-    fn insert_recall_trace(&self, item: &RecallTraceItem) -> Result<(), LocusKitError> {
-        self.as_ref().insert_recall_trace(item)
-    }
-    fn insert_recall_traces(&self, items: &[RecallTraceItem]) -> Result<(), LocusKitError> {
-        self.as_ref().insert_recall_traces(items)
-    }
-    fn get_recall_trace(&self, id: &str) -> Result<Option<RecallTraceItem>, LocusKitError> {
-        self.as_ref().get_recall_trace(id)
-    }
-    fn recall_trace_since(&self, since: &str) -> Result<Vec<RecallTraceItem>, LocusKitError> {
-        self.as_ref().recall_trace_since(since)
-    }
-    fn recent_recall_traces(
-        &self,
-        since: &str,
-        now: &str,
-    ) -> Result<Vec<RecallTraceItem>, LocusKitError> {
-        self.as_ref().recent_recall_traces(since, now)
-    }
-    fn mark_recall_trace_used(&self, id: &str, now: i64) -> Result<(), LocusKitError> {
-        self.as_ref().mark_recall_trace_used(id, now)
-    }
-    fn prune_recall_traces(&self, cutoff: &str) -> Result<usize, LocusKitError> {
-        self.as_ref().prune_recall_traces(cutoff)
-    }
-    fn mark_recall_traces_used(
-        &self,
-        target: &str,
-        since: &str,
-        now: &str,
-    ) -> Result<usize, LocusKitError> {
-        self.as_ref().mark_recall_traces_used(target, since, now)
-    }
-    fn count_recall_traces(&self) -> Result<usize, LocusKitError> {
-        self.as_ref().count_recall_traces()
-    }
-    fn upsert_recall_ratings(
-        &self,
-        ratings: &[crate::recall_rating::RecallRating],
-    ) -> Result<(), LocusKitError> {
-        self.as_ref().upsert_recall_ratings(ratings)
-    }
-    fn recall_ratings(
-        &self,
-        ids: &[&str],
-    ) -> Result<Vec<crate::recall_rating::RecallRating>, LocusKitError> {
-        self.as_ref().recall_ratings(ids)
-    }
-    fn audit_events_for_row(
-        &self,
-        row_id: &str,
-    ) -> Result<Vec<substrate_lib::verbs::AuditEvent>, LocusKitError> {
-        self.as_ref().audit_events_for_row(row_id)
-    }
-    fn audit_events(
-        &self,
-        after: Option<substrate_types::hlc::HLC>,
-        limit: usize,
-    ) -> Result<Vec<substrate_lib::verbs::AuditEvent>, LocusKitError> {
-        self.as_ref().audit_events(after, limit)
-    }
-    fn tombstoned_rows_without_expunge_audit(&self) -> Result<Vec<crate::drawer::Drawer>, LocusKitError> {
-        self.as_ref().tombstoned_rows_without_expunge_audit()
-    }
-    fn seal_expunge_orphan_for_sweep(
-        &self,
-        drawer_id: &str,
-        changed_by: &str,
-        now: i64,
-    ) -> Result<(), LocusKitError> {
-        self.as_ref().seal_expunge_orphan_for_sweep(drawer_id, changed_by, now)
-    }
-    fn list_wings(&self) -> Result<Vec<WingSummary>, LocusKitError> {
-        self.as_ref().list_wings()
-    }
-    fn list_rooms(&self, wing: Option<&str>) -> Result<Vec<RoomSummary>, LocusKitError> {
-        self.as_ref().list_rooms(wing)
-    }
-    fn taxonomy(&self) -> Result<Vec<WingSummary>, LocusKitError> {
-        self.as_ref().taxonomy()
-    }
-    fn all_proposals(&self) -> Result<Vec<Proposal>, LocusKitError> {
-        self.as_ref().all_proposals()
-    }
-    fn all_associations(&self) -> Result<Vec<Association>, LocusKitError> {
-        self.as_ref().all_associations()
-    }
-    fn all_learned_references(&self) -> Result<Vec<LearnedReference>, LocusKitError> {
-        self.as_ref().all_learned_references()
-    }
-    fn all_kg_facts(&self) -> Result<Vec<KGFact>, LocusKitError> {
-        self.as_ref().all_kg_facts()
-    }
-    fn all_kg_facts_including_retired(&self) -> Result<Vec<KGFact>, LocusKitError> {
-        self.as_ref().all_kg_facts_including_retired()
-    }
-    fn all_diary_entries(&self) -> Result<Vec<DiaryEntry>, LocusKitError> {
-        self.as_ref().all_diary_entries()
-    }
-    fn fingerprints_captured_in(
-        &self,
-        start_epoch: i64,
-        end_epoch: i64,
-    ) -> Result<Vec<Fingerprint256>, LocusKitError> {
-        self.as_ref().fingerprints_captured_in(start_epoch, end_epoch)
-    }
-    fn fingerprint_bit_series(
-        &self,
-        bit: usize,
-        bucket_seconds: i64,
-        bucket_count: usize,
-        ending_at: i64,
-    ) -> Result<Vec<bool>, LocusKitError> {
-        self.as_ref()
-            .fingerprint_bit_series(bit, bucket_seconds, bucket_count, ending_at)
-    }
-    fn room_level_fingerprints(&self) -> Result<Vec<RoomLevelEntry>, LocusKitError> {
-        self.as_ref().room_level_fingerprints()
-    }
-    fn or_in_container_fingerprint(
-        &self,
-        wing: &str,
-        room: &str,
-        adjective: i64,
-        operational: i64,
-        provenance: i64,
-        now: i64,
-    ) -> Result<(), LocusKitError> {
-        self.as_ref()
-            .or_in_container_fingerprint(wing, room, adjective, operational, provenance, now)
-    }
-    fn rebuild_container_fingerprints(&self, now: i64) -> Result<(), LocusKitError> {
-        self.as_ref().rebuild_container_fingerprints(now)
-    }
-    fn get_container_fingerprint(
-        &self,
-        wing: &str,
-        room: &str,
-    ) -> Result<Option<crate::container_fingerprint_store::ContainerFingerprint>, LocusKitError>
-    {
-        self.as_ref().get_container_fingerprint(wing, room)
-    }
-    // P5-secfix: six methods whose trait defaults return a hard error were missing
-    // from the Arc<dyn DrawerStore> blanket impl, so callers using the Arc surface
-    // always got DatabaseUnavailable instead of delegating to the concrete backend.
-    fn living_successor_in_lineage(
-        &self,
-        lineage_id: &str,
-        excluding_id: &str,
-    ) -> Result<Option<String>, LocusKitError> {
-        self.as_ref().living_successor_in_lineage(lineage_id, excluding_id)
-    }
-    fn outline_children(&self, parent_drawer_id: &str) -> Result<Vec<Tunnel>, LocusKitError> {
-        self.as_ref().outline_children(parent_drawer_id)
-    }
-    fn outline_ancestors(&self, drawer_id: &str) -> Result<Vec<String>, LocusKitError> {
-        self.as_ref().outline_ancestors(drawer_id)
-    }
-    #[allow(clippy::too_many_arguments)]
-    fn reparent_drawer(
-        &self,
-        child_id: &str,
-        new_parent_id: Option<&str>,
-        order_key: f64,
-        wing: &str,
-        room: &str,
-        added_by: &str,
-        now: i64,
-    ) -> Result<(), LocusKitError> {
-        self.as_ref()
-            .reparent_drawer(child_id, new_parent_id, order_key, wing, room, added_by, now)
-    }
-    fn count_drawer_rows(&self) -> Result<usize, LocusKitError> {
-        self.as_ref().count_drawer_rows()
-    }
-    fn wipe_all_content(&self) -> Result<(), LocusKitError> {
-        self.as_ref().wipe_all_content()
-    }
-    // Wave-2 vague-tier delegation — forward through the trait object.
-    //
-    // These four methods have DatabaseUnavailable defaults in the trait. Without
-    // explicit forwards here, an Arc<dyn DrawerStore> wrapping a SqliteDrawerStore
-    // or PostgresDrawerStore would always hit the error path instead of the real
-    // implementation inside DrawerStoreCore. The live path in the Rust Autonomic
-    // Governor holds Arc<dyn DrawerStore>, so these forwards are required for
-    // production consolidation sweeps and vague_recall hop-2 to function.
-    fn consolidate_transactionally(
-        &self,
-        vague_drawer: &Drawer,
-        constituent_ids: &[&str],
-        added_by: &str,
-        now: i64,
-    ) -> Result<(), LocusKitError> {
-        self.as_ref().consolidate_transactionally(vague_drawer, constituent_ids, added_by, now)
-    }
-    fn drawers_eligible_for_consolidation(
-        &self,
-        older_than: i64,
-        limit: usize,
-    ) -> Result<Vec<Drawer>, LocusKitError> {
-        self.as_ref().drawers_eligible_for_consolidation(older_than, limit)
-    }
-    fn constituent_ids_for_vague_item(
-        &self,
-        vague_drawer_id: &str,
-    ) -> Result<Vec<String>, LocusKitError> {
-        self.as_ref().constituent_ids_for_vague_item(vague_drawer_id)
-    }
-    fn fold_in_transactionally(
-        &self,
-        vague_v2: &Drawer,
-        prior_vague_id: &str,
-        enlarged_constituent_ids: &[&str],
-        added_by: &str,
-        now: i64,
-    ) -> Result<(), LocusKitError> {
-        self.as_ref()
-            .fold_in_transactionally(vague_v2, prior_vague_id, enlarged_constituent_ids, added_by, now)
-    }
-    fn stamp_tunnel_adjective_bitmap(
-        &self,
-        tunnel_id: &str,
-        adj_bitmap: i64,
-    ) -> Result<(), LocusKitError> {
-        self.as_ref().stamp_tunnel_adjective_bitmap(tunnel_id, adj_bitmap)
-    }
-    fn stamp_tunnel_review(
-        &self,
-        tunnel_id: &str,
-        operational_bitmap: i64,
-        ext: Option<&str>,
-    ) -> Result<(), LocusKitError> {
-        self.as_ref().stamp_tunnel_review(tunnel_id, operational_bitmap, ext)
     }
 }

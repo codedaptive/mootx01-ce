@@ -9,19 +9,14 @@
 // a ranked antecedent list; it calls no fold primitive itself, preserving
 // I-18 (no estate touch). Owns no math (I-17). Pure, stateless (I-18, B-5).
 // Total over edge inputs (B-8, C-16).
+//
+// Over 150 lines: the inline tests, which stay in the module root so their test IDs hold.
+
+mod antecedent_rank;
 
 use substrate_ml::temporal_causality_fold::{TemporalCausalityKey, TemporalFieldCoord};
 
-/// One antecedent ranked by co-occurrence count.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AntecedentRank {
-    /// Antecedent field-value coordinate that precedes the target.
-    pub source: TemporalFieldCoord,
-    /// Log-spaced lag bucket in minutes for this pair.
-    pub lag_bucket: i32,
-    /// Observation count from the T-matrix for this (source → target, lag) triple.
-    pub count: i64,
-}
+pub use antecedent_rank::AntecedentRank;
 
 /// Ranks the strongest antecedents for a target field-value coordinate.
 ///

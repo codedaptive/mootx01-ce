@@ -13,11 +13,8 @@ import Foundation
 /// is present or will ever be added here. Any node-content need routes
 /// through CorpusKit; this seam never widens (SPEC invariant I-G4).
 ///
-/// Async/sync asymmetry (G3, sanctioned): Swift is async to be actor-friendly;
-/// the Rust mirror trait is synchronous (no async runtime in the Rust port).
-/// Conformance compares EDGE OUTPUT, not call shape. This mirrors the
-/// NeuronKit policy-store precedent where Swift and Rust surface identical
-/// value-level results despite different async shapes.
+/// Async/sync asymmetry (G3, sanctioned): Swift is async to be actor-friendly.
+/// Conformance compares EDGE OUTPUT, not call shape.
 public protocol GLKNodeTopologyProvider: Sendable {
 
     /// Return the parent node id of `nodeID`, or `nil` if `nodeID` is a root

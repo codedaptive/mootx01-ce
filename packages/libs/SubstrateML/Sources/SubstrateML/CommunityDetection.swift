@@ -1,4 +1,6 @@
 // CommunityDetection.swift
+// This file is over 150 lines because of the Louvain and property notes and the private
+// helpers `detect` and `detectFull` share (`detectCore`, `condense`, `totalEdgeWeight`, `emitCommunityAssignment`).
 //
 // Community detection on the estate graph, per cookbook § 7.3.
 //
@@ -55,8 +57,8 @@
 // already in X (excluding i if X = A) and `sigma_X` is the sum
 // of all edge weights incident to nodes in X (excluding i if
 // X = A). gamma = 1.0 reproduces classical modularity exactly
-// (1.0 * x == x in IEEE 754, so `detect` results are bit-stable
-// across this refactor). The reference recomputes these on the
+// (1.0 * x == x in IEEE 754, so `detect` results are bit-stable).
+// The reference recomputes these on the
 // fly rather than maintaining the Louvain incremental data
 // structures, which makes the algorithm O(N * E) per pass
 // instead of O(E) but keeps the reference compact.
@@ -104,9 +106,7 @@ public enum CommunityDetection {
                                ts: Double) -> [Int] {
         let n = adjacency.count
         if n == 0 { return [] }
-        // Degenerate zero-weight graph: identity labeling, no emit —
-        // mirrors the historical early-return so telemetry behavior is
-        // unchanged by the detectCore refactor.
+        // Degenerate zero-weight graph: identity labeling, no emit.
         if totalEdgeWeight(adjacency) < 1.0e-30 { return Array(0..<n) }
 
         let result = detectCore(adjacency: adjacency,
@@ -267,11 +267,9 @@ public enum CommunityDetection {
                 //
                 // We seek the candidate community maximizing gain.
                 // Candidates are evaluated in ascending community-label
-                // order so that gain TIES resolve to the lowest label in
-                // both language legs — Swift Dictionary and Rust HashMap
-                // iteration orders are arbitrary (Rust's is randomized
-                // per process), and an order-dependent tie-break would
-                // break cross-leg bit-identity.
+                // order so that gain ties resolve to the lowest label.
+                // Hash-map iteration order is arbitrary and must not reach
+                // the comparison.
 
                 let kIIntoCurrent = kIInto[currentCommunity] ?? 0.0
                 let sigmaAExcl = sigma[currentCommunity] - kI
@@ -317,7 +315,7 @@ public enum CommunityDetection {
     /// level L. Original self-loops (stored once) accumulate once.
     ///
     /// Determinism: accumulation runs in ascending node order with each
-    /// row in stored order (identical in both legs), and each supernode's
+    /// row in stored order, and each supernode's
     /// adjacency list is emitted in ascending neighbor order.
     private static func condense(_ adjacency: Adjacency,
                                  labels: [Int],
@@ -366,25 +364,6 @@ public enum CommunityDetection {
         }())
     }
 
-    /// Renumber labels so that the first node has label 0, the
-    /// next distinct label encountered is 1, and so on. This
-    /// makes the output stable across implementations regardless
-    /// of the original integer labels used internally.
-    public static func canonicalize(_ labels: [Int]) -> [Int] {
-        var renumber: [Int: Int] = [:]
-        var next = 0
-        var out = [Int](repeating: 0, count: labels.count)
-        for (i, lab) in labels.enumerated() {
-            if let r = renumber[lab] {
-                out[i] = r
-            } else {
-                renumber[lab] = next
-                out[i] = next
-                next += 1
-            }
-        }
-        return out
-    }
 }
 
 // MARK: - Properties
@@ -410,15 +389,11 @@ public enum CommunityDetection {
 //                                is reached.
 //   greedy-tie-breaking:        candidate communities are evaluated
 //                                in ascending label order; gain ties
-//                                resolve to the lowest label. This is
-//                                deterministic in both language legs —
-//                                hash-map iteration order (randomized
-//                                in Rust, arbitrary in Swift) never
-//                                reaches the comparison. Production-
-//                                grade Louvain implementations use
-//                                random tie-breaking; the reference is
-//                                deterministic for cross-language
-//                                bit-identity.
+//                                resolve to the lowest label. Hash-map
+//                                iteration order never reaches the
+//                                comparison. Ties are not broken at
+//                                random, unlike typical Louvain, so
+//                                output is bit-reproducible.
 //   deterministic-condensation: condensation accumulates in ascending
 //                                node order (each row in stored order)
 //                                and emits each supernode's adjacency
@@ -429,7 +404,7 @@ public enum CommunityDetection {
 //   resolution-neutrality:      detect == detectCore at gamma 1.0 and
 //                                detectFull(resolution: 1.0) is
 //                                classical Louvain; 1.0 * x == x in
-//                                IEEE 754, so the resolution refactor
+//                                IEEE 754, so the resolution parameter
 //                                cannot perturb classical results.
 //
 // MARK: - Cookbook references

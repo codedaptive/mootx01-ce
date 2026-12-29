@@ -1,7 +1,7 @@
 /// The recall lane a GLKRecallRequest routes through.
 ///
 /// Five modes are defined. The first four (`.locusOnly`, `.corpusOnly`,
-/// `.hybrid`, `.unionBest`) are the original scored recall lanes. The
+/// `.hybrid`, `.unionBest`) are the scored recall lanes. The
 /// fifth (`.nodeTreeNative`) routes drawer recall through `recallLocusOnly`
 /// (same path as `.locusOnly`); the structural lens path builds the
 /// StructureGraph from tree edges (via a registered `GLKNodeTopologyProvider`)

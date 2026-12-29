@@ -1,18 +1,18 @@
-//! Public selected-v2 coverage for the precise composition and shaped-preset
-//! selectors. These are behavioral contracts, not legacy recipe render tests.
-
+// codechi:test rit
+//! Public selected-v2 coverage for recall configuration and validation stages.
 use std::collections::BTreeMap;
 
-mod test_support;
+use crate::test_support;
 
-use aria_mcp::{estate_registry::EstateRegistry, jsonrpc::{JSONRPCErrorCode, JsonValue}};
+use aria_mcp::estate_registry::EstateRegistry;
+use serving_lib::{JSONRPCErrorCode, JsonValue};
 use test_support::SelectedV2Session;
 
 macro_rules! args {
     () => { BTreeMap::new() };
     ( $( $k:expr => $v:expr ),* $(,)? ) => {{
         let mut values = BTreeMap::new();
-        $( values.insert($k.to_owned(), JsonValue::from(serde_json::json!($v))); )*
+        $( values.insert($k.to_owned(), JsonValue::try_from(serde_json::json!($v)).unwrap()); )*
         values
     }};
 }
@@ -24,6 +24,7 @@ fn file_memory(session: &SelectedV2Session) {
             "content" => "Versailles indemnity was forty-six million marks.",
             "location" => "history/versailles",
             "subject" => "Versailles indemnity",
+            "impatient" => true,
         ],
     ).expect("public v2 filing must succeed");
     assert_ne!(response["isError"], serde_json::json!(true), "{response:?}");
@@ -55,8 +56,12 @@ fn selected_precise_recall_enforces_composition_and_query_contract() {
     let unknown = session.call(
         "moot_recall_precise",
         &args!["query" => "Versailles indemnity", "composition" => "no-such-composition"],
-    ).expect_err("unknown composition must fail closed");
-    assert_eq!(unknown.code, JSONRPCErrorCode::INVALID_PARAMS);
+    ).expect("unknown composition is a runner refusal, not a decoder error");
+    let fixture: serde_json::Value = serde_json::from_str(include_str!("../../Tests/Conformance/aria_v2_refusal_meta_parity.json")).unwrap();
+    let case = fixture["cases"].as_array().unwrap().iter()
+        .find(|case| case["label"] == "unknown precise composition").unwrap();
+    assert_eq!(unknown["isError"], true);
+    assert_eq!(unknown["structuredContent"]["error"], case["error"]);
 
     let missing = session.call("moot_recall_precise", &args![])
         .expect_err("precise recall requires a query");
@@ -94,8 +99,12 @@ fn selected_shaped_recall_enforces_preset_default_roster_and_query_contract() {
     let unknown = session.call(
         "moot_recall_shaped",
         &args!["query" => "Versailles indemnity", "preset" => "no-such-preset"],
-    ).expect_err("unknown preset must fail closed");
-    assert_eq!(unknown.code, JSONRPCErrorCode::INVALID_PARAMS);
+    ).expect("unknown preset is a runner refusal, not a decoder error");
+    let fixture: serde_json::Value = serde_json::from_str(include_str!("../../Tests/Conformance/aria_v2_refusal_meta_parity.json")).unwrap();
+    let case = fixture["cases"].as_array().unwrap().iter()
+        .find(|case| case["label"] == "unknown shaped preset").unwrap();
+    assert_eq!(unknown["isError"], true);
+    assert_eq!(unknown["structuredContent"]["error"], case["error"]);
 
     let missing = session.call("moot_recall_shaped", &args![])
         .expect_err("shaped recall requires a query");

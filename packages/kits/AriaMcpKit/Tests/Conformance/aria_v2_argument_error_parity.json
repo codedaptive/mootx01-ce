@@ -1,0 +1,1802 @@
+{
+  "cases": [
+    {
+      "arguments": {},
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide a non-null value for effort.",
+          "message": "Missing required argument 'effort'.",
+          "path": "$.effort"
+        },
+        "message": "Missing required argument 'effort'."
+      },
+      "label": "set tool: missing value",
+      "tool": "moot_recall_effort_set"
+    },
+    {
+      "arguments": {
+        "effort": null
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide a non-null value for effort.",
+          "message": "Missing required argument 'effort'.",
+          "path": "$.effort"
+        },
+        "message": "Missing required argument 'effort'."
+      },
+      "label": "set tool: null value",
+      "tool": "moot_recall_effort_set"
+    },
+    {
+      "arguments": {
+        "effort": 5
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide effort as a string.",
+          "message": "Argument 'effort' must be a string.",
+          "path": "$.effort"
+        },
+        "message": "Argument 'effort' must be a string."
+      },
+      "label": "set tool: wrong type",
+      "tool": "moot_recall_effort_set"
+    },
+    {
+      "arguments": {
+        "effort": "extreme"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "allowed": [
+            "high",
+            "low",
+            "medium",
+            "ultra"
+          ],
+          "code": "invalid_argument",
+          "correction": "Pass one of the allowed values; moot_recall_effort_status shows the current value.",
+          "message": "effort must be one of low, medium, high, ultra",
+          "path": "$.effort"
+        },
+        "message": "effort must be one of low, medium, high, ultra"
+      },
+      "label": "set tool: value outside the set",
+      "tool": "moot_recall_effort_set"
+    },
+    {
+      "arguments": {
+        "candidate_pick": "score"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "allowed": [
+            "effort"
+          ],
+          "code": "invalid_argument",
+          "correction": "Remove the argument or use one of the declared keys.",
+          "message": "Unknown argument 'candidate_pick'.",
+          "path": "$.candidate_pick"
+        },
+        "message": "Unknown argument 'candidate_pick'."
+      },
+      "label": "set tool: unknown key",
+      "tool": "moot_recall_effort_set"
+    },
+    {
+      "arguments": {},
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide a non-null value for candidate_pick.",
+          "message": "Missing required argument 'candidate_pick'.",
+          "path": "$.candidate_pick"
+        },
+        "message": "Missing required argument 'candidate_pick'."
+      },
+      "label": "set tool: missing value",
+      "tool": "moot_recall_candidate_pick_set"
+    },
+    {
+      "arguments": {
+        "candidate_pick": "hit_rate"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "allowed": [
+            "legacy",
+            "score"
+          ],
+          "code": "invalid_argument",
+          "correction": "Pass one of the allowed values; moot_recall_candidate_pick_status shows the current value.",
+          "message": "candidate_pick must be one of score, legacy",
+          "path": "$.candidate_pick"
+        },
+        "message": "candidate_pick must be one of score, legacy"
+      },
+      "label": "set tool: value outside the set",
+      "tool": "moot_recall_candidate_pick_set"
+    },
+    {
+      "arguments": {},
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide a non-null value for enabled.",
+          "message": "Missing required argument 'enabled'.",
+          "path": "$.enabled"
+        },
+        "message": "Missing required argument 'enabled'."
+      },
+      "label": "monitoring set: missing value",
+      "tool": "moot_monitoring_set"
+    },
+    {
+      "arguments": {
+        "enabled": null
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide a non-null value for enabled.",
+          "message": "Missing required argument 'enabled'.",
+          "path": "$.enabled"
+        },
+        "message": "Missing required argument 'enabled'."
+      },
+      "label": "monitoring set: null value",
+      "tool": "moot_monitoring_set"
+    },
+    {
+      "arguments": {
+        "enabled": "yes"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide enabled as a boolean.",
+          "message": "Argument 'enabled' must be a boolean.",
+          "path": "$.enabled"
+        },
+        "message": "Argument 'enabled' must be a boolean."
+      },
+      "label": "monitoring set: wrong type",
+      "tool": "moot_monitoring_set"
+    },
+    {
+      "arguments": {
+        "enabled": true,
+        "extra": 1
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "allowed": [
+            "enabled"
+          ],
+          "code": "invalid_argument",
+          "correction": "Remove the argument or use one of the declared keys.",
+          "message": "Unknown argument 'extra'.",
+          "path": "$.extra"
+        },
+        "message": "Unknown argument 'extra'."
+      },
+      "label": "monitoring set: unknown key",
+      "tool": "moot_monitoring_set"
+    },
+    {
+      "arguments": {
+        "since_ms": 0
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "allowed": [
+            "estate_id"
+          ],
+          "code": "invalid_argument",
+          "correction": "Remove the argument or use one of the declared keys.",
+          "message": "Unknown argument 'since_ms'.",
+          "path": "$.since_ms"
+        },
+        "message": "Unknown argument 'since_ms'."
+      },
+      "label": "unknown key: estate diagnostics",
+      "tool": "moot_estate_ping"
+    },
+    {
+      "arguments": {
+        "estate_id": "not-a-uuid"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide a valid UUID; accepted input casing is normalized on output.",
+          "message": "Argument 'estate_id' must be a UUID.",
+          "path": "$.estate_id"
+        },
+        "message": "Argument 'estate_id' must be a UUID."
+      },
+      "label": "bad uuid: estate diagnostics",
+      "tool": "moot_estate_ping"
+    },
+    {
+      "arguments": {
+        "estate_id": "5f0b8a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5b",
+        "limit": "5"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide limit as an integer.",
+          "message": "Argument 'limit' must be an integer.",
+          "path": "$.limit"
+        },
+        "message": "Argument 'limit' must be an integer."
+      },
+      "label": "uuid spelling: hyphenated lower",
+      "tool": "moot_hunt_contradictions"
+    },
+    {
+      "arguments": {
+        "estate_id": "5F0B8A4E-1C2D-4E3F-8A9B-0C1D2E3F4A5B",
+        "limit": "5"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide limit as an integer.",
+          "message": "Argument 'limit' must be an integer.",
+          "path": "$.limit"
+        },
+        "message": "Argument 'limit' must be an integer."
+      },
+      "label": "uuid spelling: hyphenated upper",
+      "tool": "moot_hunt_contradictions"
+    },
+    {
+      "arguments": {
+        "estate_id": "5f0b8a4e1c2d4e3f8a9b0c1d2e3f4a5b",
+        "limit": "5"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide a valid UUID; accepted input casing is normalized on output.",
+          "message": "Argument 'estate_id' must be a UUID.",
+          "path": "$.estate_id"
+        },
+        "message": "Argument 'estate_id' must be a UUID."
+      },
+      "label": "uuid spelling: simple",
+      "tool": "moot_hunt_contradictions"
+    },
+    {
+      "arguments": {
+        "estate_id": "{5f0b8a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5b}",
+        "limit": "5"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide a valid UUID; accepted input casing is normalized on output.",
+          "message": "Argument 'estate_id' must be a UUID.",
+          "path": "$.estate_id"
+        },
+        "message": "Argument 'estate_id' must be a UUID."
+      },
+      "label": "uuid spelling: braced",
+      "tool": "moot_hunt_contradictions"
+    },
+    {
+      "arguments": {
+        "estate_id": "urn:uuid:5f0b8a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5b",
+        "limit": "5"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide a valid UUID; accepted input casing is normalized on output.",
+          "message": "Argument 'estate_id' must be a UUID.",
+          "path": "$.estate_id"
+        },
+        "message": "Argument 'estate_id' must be a UUID."
+      },
+      "label": "uuid spelling: urn",
+      "tool": "moot_hunt_contradictions"
+    },
+    {
+      "arguments": {
+        "estate_id": "+f0b8a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5b",
+        "limit": "5"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide a valid UUID; accepted input casing is normalized on output.",
+          "message": "Argument 'estate_id' must be a UUID.",
+          "path": "$.estate_id"
+        },
+        "message": "Argument 'estate_id' must be a UUID."
+      },
+      "label": "uuid spelling: signed first group",
+      "tool": "moot_hunt_contradictions"
+    },
+    {
+      "arguments": {
+        "estate_id": " f0b8a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5b",
+        "limit": "5"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide a valid UUID; accepted input casing is normalized on output.",
+          "message": "Argument 'estate_id' must be a UUID.",
+          "path": "$.estate_id"
+        },
+        "message": "Argument 'estate_id' must be a UUID."
+      },
+      "label": "uuid spelling: leading space",
+      "tool": "moot_hunt_contradictions"
+    },
+    {
+      "arguments": {
+        "dataset_id": "not-a-uuid"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide a valid UUID; accepted input casing is normalized on output.",
+          "message": "Argument 'dataset_id' must be a UUID.",
+          "path": "$.dataset_id"
+        },
+        "message": "Argument 'dataset_id' must be a UUID."
+      },
+      "label": "bad uuid: dataset query",
+      "tool": "moot_dataset_query"
+    },
+    {
+      "arguments": {
+        "dataset_id": "not-a-uuid"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide a valid UUID; accepted input casing is normalized on output.",
+          "message": "Argument 'dataset_id' must be a UUID.",
+          "path": "$.dataset_id"
+        },
+        "message": "Argument 'dataset_id' must be a UUID."
+      },
+      "label": "bad uuid: dataset stats",
+      "tool": "moot_dataset_stats"
+    },
+    {
+      "arguments": {
+        "memory_id": "not-a-uuid",
+        "room": "r",
+        "wing": "w"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide a valid UUID; accepted input casing is normalized on output.",
+          "message": "Argument 'memory_id' must be a UUID.",
+          "path": "$.memory_id"
+        },
+        "message": "Argument 'memory_id' must be a UUID."
+      },
+      "label": "bad uuid: move memory",
+      "tool": "moot_move_memory"
+    },
+    {
+      "arguments": {
+        "extra": true,
+        "wing": "w"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "allowed": [
+            "cursor",
+            "estate_id",
+            "filter",
+            "limit",
+            "room",
+            "wing"
+          ],
+          "code": "invalid_argument",
+          "correction": "Remove the argument or use one of the declared keys.",
+          "message": "Unknown argument 'extra'.",
+          "path": "$.extra"
+        },
+        "message": "Unknown argument 'extra'."
+      },
+      "label": "unknown key: memory list",
+      "tool": "moot_memory_list"
+    },
+    {
+      "arguments": {
+        "tunnel_id": "x"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "allowed": [
+            "estate_id",
+            "limit"
+          ],
+          "code": "invalid_argument",
+          "correction": "Remove the argument or use one of the declared keys.",
+          "message": "Unknown argument 'tunnel_id'.",
+          "path": "$.tunnel_id"
+        },
+        "message": "Unknown argument 'tunnel_id'."
+      },
+      "label": "unknown key: contradiction hunt",
+      "tool": "moot_hunt_contradictions"
+    },
+    {
+      "arguments": {
+        "bogus": 1,
+        "decision": "accept",
+        "fact_id": "00000000-0000-4000-8000-000000000001",
+        "zeta": 1
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "allowed": [
+            "decision",
+            "estate_id",
+            "fact_id",
+            "note"
+          ],
+          "code": "invalid_argument",
+          "correction": "Remove the argument or use one of the declared keys.",
+          "message": "Unknown argument 'bogus'.",
+          "path": "$.bogus"
+        },
+        "message": "Unknown argument 'bogus'."
+      },
+      "label": "unknown key: fact review, first in sorted order",
+      "tool": "moot_review_fact"
+    },
+    {
+      "arguments": {
+        "query": "x",
+        "start_date": "not-a-date"
+      },
+      "label": "event window: malformed bound",
+      "refusal": {
+        "code": "invalid_argument",
+        "message": "start_date must be an ISO-8601 date (YYYY-MM-DD) or instant (YYYY-MM-DDTHH:MM:SSZ).",
+        "retryable": false
+      },
+      "tool": "moot_fact_search"
+    },
+    {
+      "arguments": {},
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Missing required argument 'query'.",
+          "path": "$.query"
+        },
+        "message": "Missing required argument 'query'."
+      },
+      "label": "missing value: recall family (its own check, no correction)",
+      "tool": "moot_recall_precise"
+    },
+    {
+      "arguments": {
+        "limit": "5"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide limit as an integer.",
+          "message": "Argument 'limit' must be an integer.",
+          "path": "$.limit"
+        },
+        "message": "Argument 'limit' must be an integer."
+      },
+      "label": "wrong type: integer article",
+      "tool": "moot_hunt_contradictions"
+    },
+    {
+      "arguments": {
+        "verbose": "yes"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide verbose as a boolean.",
+          "message": "Argument 'verbose' must be a boolean.",
+          "path": "$.verbose"
+        },
+        "message": "Argument 'verbose' must be a boolean."
+      },
+      "label": "wrong type: boolean, cognition catalog",
+      "tool": "moot_list_lenses"
+    },
+    {
+      "arguments": {
+        "apply": "yes",
+        "vaultPath": "/nonexistent/aria-parity-vault"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide apply as a boolean.",
+          "message": "Argument 'apply' must be a boolean.",
+          "path": "$.apply"
+        },
+        "message": "Argument 'apply' must be a boolean."
+      },
+      "label": "wrong type: boolean, data mobility",
+      "tool": "moot_vault_reconcile"
+    },
+    {
+      "arguments": {
+        "query": "x",
+        "wing_id": null
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide wing_id as a string.",
+          "message": "Argument 'wing_id' must be a string.",
+          "path": "$.wing_id"
+        },
+        "message": "Argument 'wing_id' must be a string."
+      },
+      "label": "present null uuid: recall family",
+      "tool": "moot_recall_shaped"
+    },
+    {
+      "arguments": {
+        "analysis_ref": "ref",
+        "candidate_ids": []
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Select at least one and at most 1000 candidate IDs.",
+          "message": "candidate_ids must contain 1...1000 entries.",
+          "path": "$.candidate_ids"
+        },
+        "message": "candidate_ids must contain 1...1000 entries."
+      },
+      "label": "family wording: contradictions, empty candidate array",
+      "tool": "moot_propose_contradictions"
+    },
+    {
+      "arguments": {
+        "memory_id": "5f0b8a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5b",
+        "memory_ids": []
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "allowed": [
+            "memory_id",
+            "memory_ids"
+          ],
+          "code": "conflicting_arguments",
+          "correction": "Remove the conflicting argument or provide one required argument.",
+          "message": "Provide exactly one of memory_id, memory_ids.",
+          "path": "$['memory_id','memory_ids']"
+        },
+        "message": "Provide exactly one of memory_id, memory_ids."
+      },
+      "label": "family wording: core memory, conflicting identity keys",
+      "tool": "moot_memory_get"
+    },
+    {
+      "arguments": {
+        "memory_id": "5f0b8a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5b",
+        "mutation": "set_subject"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "mutation 'set_subject' requires 'subject'.",
+          "path": "$.subject"
+        },
+        "message": "mutation 'set_subject' requires 'subject'."
+      },
+      "label": "family wording: memory mutations, payload field missing",
+      "tool": "moot_update_memory"
+    },
+    {
+      "arguments": {
+        "after": "2026-01-02T00:00:00Z",
+        "before": "2026-01-01T00:00:00Z"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Argument 'after' must be earlier than 'before'.",
+          "path": "$.after"
+        },
+        "message": "Argument 'after' must be earlier than 'before'."
+      },
+      "label": "family wording: knowledge journal, inverted bounds",
+      "tool": "moot_read_journal"
+    },
+    {
+      "arguments": {
+        "scope": "room"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "scope must be estate or wing.",
+          "path": "$.scope"
+        },
+        "message": "scope must be estate or wing."
+      },
+      "label": "family wording: data mobility, value outside the set",
+      "tool": "moot_reindex"
+    },
+    {
+      "arguments": {
+        "discard_branch_ids": [
+          "not-a-uuid"
+        ],
+        "winner_branch_id": "5f0b8a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5b"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Each discard branch id must be a UUID.",
+          "path": "$.discard_branch_ids[0]"
+        },
+        "message": "Each discard branch id must be a UUID."
+      },
+      "label": "family wording: orchestration, array element",
+      "tool": "moot_migration_confirm"
+    },
+    {
+      "arguments": {},
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Argument 'discard_branch_ids' must be a non-empty array of UUIDs when 'winner_branch_id' is omitted.",
+          "path": "$.discard_branch_ids"
+        },
+        "message": "Argument 'discard_branch_ids' must be a non-empty array of UUIDs when 'winner_branch_id' is omitted."
+      },
+      "label": "family wording: orchestration, discard-only confirm with no discard ids",
+      "tool": "moot_migration_confirm"
+    },
+    {
+      "arguments": {
+        "discard_branch_ids": []
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Argument 'discard_branch_ids' must be a non-empty array of UUIDs when 'winner_branch_id' is omitted.",
+          "path": "$.discard_branch_ids"
+        },
+        "message": "Argument 'discard_branch_ids' must be a non-empty array of UUIDs when 'winner_branch_id' is omitted."
+      },
+      "label": "family wording: orchestration, discard-only confirm with an empty discard list",
+      "tool": "moot_migration_confirm"
+    },
+    {
+      "arguments": {
+        "expand": "wing",
+        "query": "retry"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Expansion must be 'lexicon'.",
+          "path": "$.expand"
+        },
+        "message": "Expansion must be 'lexicon'."
+      },
+      "label": "family wording: recall, shaped expansion",
+      "tool": "moot_recall_shaped"
+    },
+    {
+      "arguments": {
+        "query": "   "
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Argument 'query' must not be empty.",
+          "path": "$.query"
+        },
+        "message": "Argument 'query' must not be empty."
+      },
+      "label": "family wording: similar recall, blank query",
+      "tool": "moot_recall_similar"
+    },
+    {
+      "arguments": {
+        "query": ""
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Argument 'query' must not be empty.",
+          "path": "$.query"
+        },
+        "message": "Argument 'query' must not be empty."
+      },
+      "label": "family wording: transcript recall, blank query",
+      "tool": "moot_memory_recall_transcript"
+    },
+    {
+      "arguments": {
+        "intent": "recall",
+        "tool": "moot_memory_get"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "allowed": [
+            "intent",
+            "tool"
+          ],
+          "code": "conflicting_arguments",
+          "correction": "Remove the conflicting argument or provide one required argument.",
+          "message": "Provide exactly one of intent, tool.",
+          "path": "$['intent','tool']"
+        },
+        "message": "Provide exactly one of intent, tool."
+      },
+      "label": "family wording: help, conflicting keys",
+      "tool": "moot_help"
+    },
+    {
+      "arguments": {
+        "from_id": "5f0b8a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5b",
+        "proposed": "yes",
+        "relationship": "bogus",
+        "to_id": "6a1c9b5f-2d3e-4f40-9b0c-1d2e3f4a5b6c"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide proposed as a boolean.",
+          "message": "Argument 'proposed' must be a boolean.",
+          "path": "$.proposed"
+        },
+        "message": "Argument 'proposed' must be a boolean."
+      },
+      "label": "check order: link memories, relationship checked last",
+      "tool": "moot_link_memories"
+    },
+    {
+      "arguments": {
+        "content": "x",
+        "location": "l",
+        "sensitivity": "bogus",
+        "subject": "s",
+        "wing": 5
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide wing as a string.",
+          "message": "Argument 'wing' must be a string.",
+          "path": "$.wing"
+        },
+        "message": "Argument 'wing' must be a string."
+      },
+      "label": "check order: file memory, wing before sensitivity",
+      "tool": "moot_file_memory"
+    },
+    {
+      "arguments": {
+        "answer": "bogus",
+        "filter": "bogus",
+        "query": "x"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Unknown answer: bogus. Valid: never, always, auto",
+          "path": "$.answer"
+        },
+        "message": "Unknown answer: bogus. Valid: never, always, auto"
+      },
+      "label": "check order: memory search, answer before filter",
+      "tool": "moot_memory_search"
+    },
+    {
+      "arguments": {
+        "content": "x",
+        "event_time": "not-a-date",
+        "location": "l",
+        "subject": "s"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Argument 'event_time' must be an ISO-8601 instant.",
+          "path": "$.event_time"
+        },
+        "message": "Argument 'event_time' must be an ISO-8601 instant."
+      },
+      "label": "decode check: file memory, malformed event_time",
+      "tool": "moot_file_memory"
+    },
+    {
+      "arguments": {
+        "a|b": 1
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "allowed": [
+            "estate_id"
+          ],
+          "code": "invalid_argument",
+          "correction": "Remove the argument or use one of the declared keys.",
+          "message": "Unknown argument 'a|b'.",
+          "path": "$['a|b']"
+        },
+        "message": "Unknown argument 'a|b'."
+      },
+      "label": "caller key path: exclusive-group character",
+      "tool": "moot_estate_ping"
+    },
+    {
+      "arguments": {
+        "$evil": 1
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "allowed": [
+            "estate_id"
+          ],
+          "code": "invalid_argument",
+          "correction": "Remove the argument or use one of the declared keys.",
+          "message": "Unknown argument '$evil'.",
+          "path": "$['$evil']"
+        },
+        "message": "Unknown argument '$evil'."
+      },
+      "label": "caller key path: leading dollar",
+      "tool": "moot_estate_ping"
+    },
+    {
+      "arguments": {
+        "arguments": 1
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "allowed": [
+            "estate_id"
+          ],
+          "code": "invalid_argument",
+          "correction": "Remove the argument or use one of the declared keys.",
+          "message": "Unknown argument 'arguments'.",
+          "path": "$.arguments"
+        },
+        "message": "Unknown argument 'arguments'."
+      },
+      "label": "caller key path: the word arguments",
+      "tool": "moot_estate_ping"
+    },
+    {
+      "arguments": {
+        "": 1
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "allowed": [
+            "estate_id"
+          ],
+          "code": "invalid_argument",
+          "correction": "Remove the argument or use one of the declared keys.",
+          "message": "Unknown argument ''.",
+          "path": "$['']"
+        },
+        "message": "Unknown argument ''."
+      },
+      "label": "caller key path: empty key",
+      "tool": "moot_estate_ping"
+    },
+    {
+      "arguments": {
+        "x'y\\z": 1
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "allowed": [
+            "estate_id"
+          ],
+          "code": "invalid_argument",
+          "correction": "Remove the argument or use one of the declared keys.",
+          "message": "Unknown argument 'x'y\\z'.",
+          "path": "$['x\\'y\\\\z']"
+        },
+        "message": "Unknown argument 'x'y\\z'."
+      },
+      "label": "caller key path: quote and backslash",
+      "tool": "moot_estate_ping"
+    },
+    {
+      "arguments": {
+        "mode": "only",
+        "query": "q",
+        "signal": {
+          "zz|yy": 1
+        }
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Unknown signal field 'zz|yy'.",
+          "path": "$.signal['zz|yy']"
+        },
+        "message": "Unknown signal field 'zz|yy'."
+      },
+      "label": "caller key path: signal field",
+      "tool": "moot_recall_shaped"
+    },
+    {
+      "arguments": {
+        "a|b": 1
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Call moot_monitoring_status with an empty arguments object.",
+          "message": "moot_monitoring_status is inspection-only in ARIA v2 and accepts no arguments",
+          "path": "$['a|b']"
+        },
+        "message": "moot_monitoring_status is inspection-only in ARIA v2 and accepts no arguments"
+      },
+      "label": "caller key path: status tool argument",
+      "tool": "moot_monitoring_status"
+    },
+    {
+      "arguments": {
+        "memory_id": "5f0b8a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5b",
+        "mutation": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "allowed": [
+            "accept",
+            "confirm",
+            "contest",
+            "correct_exportability",
+            "correct_sensitivity",
+            "reject",
+            "resolve",
+            "revive",
+            "set_subject",
+            "supersede"
+          ],
+          "code": "invalid_argument",
+          "correction": "use one of the documented mutation values",
+          "message": "Unsupported mutation 'mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm…'.",
+          "path": "$.mutation"
+        },
+        "message": "Unsupported mutation 'mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm…'."
+      },
+      "label": "echo cap: unsupported mutation value",
+      "tool": "moot_update_memory"
+    },
+    {
+      "arguments": {
+        "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": 1
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "allowed": [
+            "estate_id"
+          ],
+          "code": "invalid_argument",
+          "correction": "Remove the argument or use one of the declared keys.",
+          "message": "Unknown argument 'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk…'.",
+          "path": "$.kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+        },
+        "message": "Unknown argument 'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk…'."
+      },
+      "label": "echo cap: unknown key",
+      "tool": "moot_estate_ping"
+    },
+    {
+      "arguments": {
+        "content": "x",
+        "event_time": "2026-10-05T10:00:00",
+        "location": "l",
+        "subject": "s"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Argument 'event_time' must be an ISO-8601 instant.",
+          "path": "$.event_time"
+        },
+        "message": "Argument 'event_time' must be an ISO-8601 instant."
+      },
+      "label": "decode check: file memory, event_time without a zone",
+      "tool": "moot_file_memory"
+    },
+    {
+      "arguments": {
+        "content": "x",
+        "entry_time": "2026-01-01T00:00:00.5Z"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Argument 'entry_time' must be an ISO-8601 date-time.",
+          "path": "$.entry_time"
+        },
+        "message": "Argument 'entry_time' must be an ISO-8601 date-time."
+      },
+      "label": "decode check: journal date with fractional seconds",
+      "tool": "moot_write_journal"
+    },
+    {
+      "arguments": {},
+      "error": {
+        "code": -32601,
+        "message": "Unknown tool: moot_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+      },
+      "label": "echo cap: unknown tool name",
+      "tool": "moot_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "arguments": {
+        "query": "x",
+        "start_date": "2026-01-01T00:00:00"
+      },
+      "label": "event window: instant without a zone",
+      "refusal": {
+        "code": "invalid_argument",
+        "message": "start_date must be an ISO-8601 date (YYYY-MM-DD) or instant (YYYY-MM-DDTHH:MM:SSZ).",
+        "retryable": false
+      },
+      "tool": "moot_fact_search"
+    },
+    {
+      "arguments": {},
+      "error": {
+        "code": -32601,
+        "message": "Unknown tool: moot_no_such_tool"
+      },
+      "label": "unknown tool",
+      "tool": "moot_no_such_tool"
+    },
+    {
+      "arguments": {
+        "content": "x",
+        "event_time": "2020-02-30T00:00:00Z",
+        "location": "l",
+        "subject": "s"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Argument 'event_time' must be an ISO-8601 instant.",
+          "path": "$.event_time"
+        },
+        "message": "Argument 'event_time' must be an ISO-8601 instant."
+      },
+      "label": "accept set: file memory event_time on a day the month does not have",
+      "tool": "moot_file_memory"
+    },
+    {
+      "arguments": {
+        "content": "x",
+        "event_time": "2026-1-5T1:00:00Z",
+        "location": "l",
+        "subject": "s"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Argument 'event_time' must be an ISO-8601 instant.",
+          "path": "$.event_time"
+        },
+        "message": "Argument 'event_time' must be an ISO-8601 instant."
+      },
+      "label": "accept set: file memory event_time with single-digit fields",
+      "tool": "moot_file_memory"
+    },
+    {
+      "arguments": {
+        "content": "x",
+        "event_time": "2026-10-05T10:00:00+25:00",
+        "location": "l",
+        "subject": "s"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Argument 'event_time' must be an ISO-8601 instant.",
+          "path": "$.event_time"
+        },
+        "message": "Argument 'event_time' must be an ISO-8601 instant."
+      },
+      "label": "accept set: file memory event_time with an out-of-range offset",
+      "tool": "moot_file_memory"
+    },
+    {
+      "arguments": {
+        "query": "x",
+        "start_date": "2026-10-05T10:00:00Zjunk"
+      },
+      "label": "accept set: event-window bound with text after the zone",
+      "refusal": {
+        "code": "invalid_argument",
+        "message": "start_date must be an ISO-8601 date (YYYY-MM-DD) or instant (YYYY-MM-DDTHH:MM:SSZ).",
+        "retryable": false
+      },
+      "tool": "moot_fact_search"
+    },
+    {
+      "arguments": {
+        "query": "x",
+        "start_date": "2020-02-30"
+      },
+      "label": "accept set: event-window date-only bound on a day the month does not have",
+      "refusal": {
+        "code": "invalid_argument",
+        "message": "start_date must be an ISO-8601 date (YYYY-MM-DD) or instant (YYYY-MM-DDTHH:MM:SSZ).",
+        "retryable": false
+      },
+      "tool": "moot_fact_search"
+    },
+    {
+      "arguments": {
+        "content": "x",
+        "entry_time": "2026-10-05T10:00:00GMT"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Argument 'entry_time' must be an ISO-8601 date-time.",
+          "path": "$.entry_time"
+        },
+        "message": "Argument 'entry_time' must be an ISO-8601 date-time."
+      },
+      "label": "accept set: journal date in GMT",
+      "tool": "moot_write_journal"
+    },
+    {
+      "arguments": {
+        "event_time": "2026-10-05T10:00:00z",
+        "object": "o",
+        "predicate": "p",
+        "subject": "s"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Argument 'event_time' must be an ISO-8601 date-time.",
+          "path": "$.event_time"
+        },
+        "message": "Argument 'event_time' must be an ISO-8601 date-time."
+      },
+      "label": "accept set: fact date with lowercase z",
+      "tool": "moot_file_fact"
+    },
+    {
+      "arguments": {
+        "now": "2026-10-05T24:00:00Z"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide 'now' in the format YYYY-MM-DDTHH:MM:SSZ.",
+          "message": "Argument 'now' must be a valid ISO 8601 date-time string.",
+          "path": "$.now"
+        },
+        "message": "Argument 'now' must be a valid ISO 8601 date-time string."
+      },
+      "label": "accept set: dream now at hour 24",
+      "tool": "moot_dream"
+    },
+    {
+      "arguments": {
+        "now": "26-10-05T10:00:00Z"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide 'now' in the format YYYY-MM-DDTHH:MM:SSZ.",
+          "message": "Argument 'now' must be a valid ISO 8601 date-time string.",
+          "path": "$.now"
+        },
+        "message": "Argument 'now' must be a valid ISO 8601 date-time string."
+      },
+      "label": "accept set: dream now with a 2-digit year",
+      "tool": "moot_dream"
+    },
+    {
+      "arguments": {
+        "content": "x",
+        "location": "l",
+        "subject": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "provide at most 120 grapheme clusters",
+          "message": "exceeds the subject length contract",
+          "path": "$.subject"
+        },
+        "message": "exceeds the subject length contract"
+      },
+      "label": "file memory: subject over the length contract (count-free message)",
+      "tool": "moot_file_memory"
+    },
+    {
+      "arguments": {
+        "corpusName": "c",
+        "entries": [
+          {
+            "bogus": 1,
+            "content": "c",
+            "id": "a"
+          }
+        ],
+        "plans": []
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "allowed": [
+            "content",
+            "id",
+            "tags"
+          ],
+          "code": "invalid_argument",
+          "correction": "Remove the argument or use one of the declared keys.",
+          "message": "Unknown argument 'bogus'.",
+          "path": "$.entries[0].bogus"
+        },
+        "message": "Unknown argument 'bogus'."
+      },
+      "label": "nested: unknown key in a migration entry names its full path",
+      "tool": "moot_migration_run"
+    },
+    {
+      "arguments": {
+        "corpusName": "c",
+        "entries": [],
+        "plans": [
+          {
+            "embeddingModelID": "e",
+            "latticeCode": "l",
+            "name": "n",
+            "room": "r"
+          },
+          {
+            "embeddingModelID": "e",
+            "extra": true,
+            "latticeCode": "l",
+            "name": "n",
+            "room": "r"
+          }
+        ]
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "allowed": [
+            "embeddingModelID",
+            "latticeCode",
+            "name",
+            "room",
+            "sensitivity"
+          ],
+          "code": "invalid_argument",
+          "correction": "Remove the argument or use one of the declared keys.",
+          "message": "Unknown argument 'extra'.",
+          "path": "$.plans[1].extra"
+        },
+        "message": "Unknown argument 'extra'."
+      },
+      "label": "nested: unknown key in a migration plan names its full path",
+      "tool": "moot_migration_run"
+    },
+    {
+      "arguments": {
+        "corpusName": "c",
+        "entries": [
+          {
+            "content": "c",
+            "id": "a"
+          },
+          {
+            "content": "c"
+          }
+        ],
+        "plans": []
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide a non-null value for id.",
+          "message": "Missing required argument 'id'.",
+          "path": "$.entries[1].id"
+        },
+        "message": "Missing required argument 'id'."
+      },
+      "label": "nested: missing key in a migration entry names its full path",
+      "tool": "moot_migration_run"
+    },
+    {
+      "arguments": {
+        "corpusName": "c",
+        "entries": [
+          {
+            "content": "c",
+            "id": "a",
+            "tags": [
+              "t",
+              5
+            ]
+          }
+        ],
+        "plans": []
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Each tag must be a string.",
+          "path": "$.entries[0].tags[1]"
+        },
+        "message": "Each tag must be a string."
+      },
+      "label": "nested: a non-string tag names the entry and the tag",
+      "tool": "moot_migration_run"
+    },
+    {
+      "arguments": {
+        "corpusName": "c",
+        "entries": [
+          "x"
+        ],
+        "plans": []
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "allowed": [
+            "content",
+            "id",
+            "tags"
+          ],
+          "code": "invalid_argument",
+          "correction": "Pass an object whose keys are declared by this tool.",
+          "message": "arguments must be a JSON object",
+          "path": "$.entries[0]"
+        },
+        "message": "arguments must be a JSON object"
+      },
+      "label": "nested: a migration entry that is not an object names its path",
+      "tool": "moot_migration_run"
+    },
+    {
+      "arguments": {
+        "éx": 1,
+        "memory_id": "5f0b8a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5b",
+        "éa": 1
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "allowed": [
+            "depth",
+            "estate_id",
+            "memory_id",
+            "memory_ids"
+          ],
+          "code": "invalid_argument",
+          "correction": "Remove the argument or use one of the declared keys.",
+          "message": "Unknown argument 'éx'.",
+          "path": "$['éx']"
+        },
+        "message": "Unknown argument 'éx'."
+      },
+      "label": "unknown keys: the first in UTF-8 byte order is named (a non-NFC key sorts by its bytes)",
+      "tool": "moot_memory_get"
+    },
+    {
+      "arguments": {
+        "from": "2020-02-30",
+        "query": "x"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Argument 'from' must be an ISO-8601 date (YYYY-MM-DD) or instant (YYYY-MM-DDTHH:MM:SSZ).",
+          "path": "$.from"
+        },
+        "message": "Argument 'from' must be an ISO-8601 date (YYYY-MM-DD) or instant (YYYY-MM-DDTHH:MM:SSZ)."
+      },
+      "label": "accept set: temporal recall from on a day the month does not have",
+      "tool": "moot_recall_temporal"
+    },
+    {
+      "arguments": {
+        "query": "x",
+        "to": "2026-13-01T99:99:99Z"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Argument 'to' must be an ISO-8601 date (YYYY-MM-DD) or instant (YYYY-MM-DDTHH:MM:SSZ).",
+          "path": "$.to"
+        },
+        "message": "Argument 'to' must be an ISO-8601 date (YYYY-MM-DD) or instant (YYYY-MM-DDTHH:MM:SSZ)."
+      },
+      "label": "accept set: temporal recall to out of range",
+      "tool": "moot_recall_temporal"
+    },
+    {
+      "arguments": {
+        "from": "2026-10-05T10:00:00.5Z",
+        "query": "x"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Argument 'from' must be an ISO-8601 date (YYYY-MM-DD) or instant (YYYY-MM-DDTHH:MM:SSZ).",
+          "path": "$.from"
+        },
+        "message": "Argument 'from' must be an ISO-8601 date (YYYY-MM-DD) or instant (YYYY-MM-DDTHH:MM:SSZ)."
+      },
+      "label": "accept set: temporal recall from with a fraction (second-resolution bound)",
+      "tool": "moot_recall_temporal"
+    },
+    {
+      "arguments": {
+        "topK": 3,
+        "wing": "w"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "allowed": [
+            "estate_id",
+            "keystoneOnly",
+            "topK",
+            "wing"
+          ],
+          "code": "invalid_argument",
+          "correction": "Remove the argument or use one of the declared keys.",
+          "message": "Unknown argument 'topK'.",
+          "path": "$['topK']"
+        },
+        "message": "Unknown argument 'topK'."
+      },
+      "label": "allowlist: a canonically equivalent spelling of a declared key (KELVIN SIGN for K) is unknown",
+      "tool": "moot_lens_keystones"
+    },
+    {
+      "arguments": {
+        "from": "0000-01-01T00:30:00+01:00",
+        "query": "x"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "message": "Argument 'from' must be an ISO-8601 date (YYYY-MM-DD) or instant (YYYY-MM-DDTHH:MM:SSZ).",
+          "path": "$.from"
+        },
+        "message": "Argument 'from' must be an ISO-8601 date (YYYY-MM-DD) or instant (YYYY-MM-DDTHH:MM:SSZ)."
+      },
+      "label": "accept set: temporal recall from whose offset leaves year 0000 in UTC",
+      "tool": "moot_recall_temporal"
+    },
+    {
+      "arguments": {
+        "judge": "maybe"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Pass off; moot_jev_judge_status shows the current setting.",
+          "message": "judge must be off",
+          "path": "$.judge",
+          "allowed": [
+            "off"
+          ]
+        },
+        "message": "judge must be off"
+      },
+      "label": "Jev set: switch outside the set",
+      "tool": "moot_jev_judge_set"
+    },
+    {
+      "arguments": {
+        "judge": "on"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Run mootx01 jev-judge on (with --key-stdin to set the key) in a terminal; this tool can only turn the judge off or clear its key.",
+          "message": "turning the Jev judge on is CLI-only",
+          "path": "$.judge",
+          "allowed": [
+            "off"
+          ]
+        },
+        "message": "turning the Jev judge on is CLI-only"
+      },
+      "label": "Jev set: turning the judge on is CLI-only",
+      "tool": "moot_jev_judge_set"
+    },
+    {
+      "arguments": {
+        "key": "fixture-key-0001"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Remove the argument or use one of the declared keys.",
+          "message": "Unknown argument 'key'.",
+          "path": "$.key",
+          "allowed": [
+            "clear_key",
+            "judge"
+          ]
+        },
+        "message": "Unknown argument 'key'."
+      },
+      "label": "Jev set: a key is CLI-only, never echoed",
+      "tool": "moot_jev_judge_set"
+    },
+    {
+      "arguments": {},
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Pass judge off, clear_key true, or both.",
+          "message": "name judge off or clear_key true",
+          "path": "$"
+        },
+        "message": "name judge off or clear_key true"
+      },
+      "label": "Jev set: nothing to change",
+      "tool": "moot_jev_judge_set"
+    },
+    {
+      "arguments": {
+        "clear_key": "yes"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Provide clear_key as a boolean.",
+          "message": "Argument 'clear_key' must be a boolean.",
+          "path": "$.clear_key"
+        },
+        "message": "Argument 'clear_key' must be a boolean."
+      },
+      "label": "Jev set: clear_key wrong type",
+      "tool": "moot_jev_judge_set"
+    },
+    {
+      "arguments": {
+        "effort": "high"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Remove the argument or use one of the declared keys.",
+          "message": "Unknown argument 'effort'.",
+          "path": "$.effort",
+          "allowed": [
+            "clear_key",
+            "judge"
+          ]
+        },
+        "message": "Unknown argument 'effort'."
+      },
+      "label": "Jev set: unknown key",
+      "tool": "moot_jev_judge_set"
+    },
+    {
+      "arguments": {
+        "judge": "on"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Call moot_jev_judge_status with an empty arguments object.",
+          "message": "moot_jev_judge_status is inspection-only in ARIA v2 and accepts no arguments",
+          "path": "$.judge"
+        },
+        "message": "moot_jev_judge_status is inspection-only in ARIA v2 and accepts no arguments"
+      },
+      "label": "Jev status: any argument",
+      "tool": "moot_jev_judge_status"
+    },
+    {
+      "arguments": {
+        "kind": "not_a_kind",
+        "level": "90"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Pass one of the allowed kinds; moot_fact_quality_level_status lists every kind with its level.",
+          "message": "kind must be a fact kind",
+          "path": "$.kind",
+          "allowed": [
+            "age",
+            "assignment",
+            "assistant_info",
+            "attribute",
+            "birthday",
+            "characteristic",
+            "commitment",
+            "configuration",
+            "confirmation",
+            "contact",
+            "correction",
+            "decision",
+            "education",
+            "event",
+            "health",
+            "identifier",
+            "issue",
+            "item_state",
+            "marital_status",
+            "metric",
+            "name_link",
+            "occupation",
+            "origin",
+            "physical",
+            "possession",
+            "preference",
+            "procedure",
+            "project_status",
+            "purchase",
+            "rationale",
+            "relationship",
+            "residence",
+            "routine",
+            "rule_policy",
+            "schedule",
+            "terms",
+            "tool_behavior",
+            "work_event",
+            "work_location"
+          ]
+        },
+        "message": "kind must be a fact kind"
+      },
+      "label": "Fact quality level set: unknown kind",
+      "tool": "moot_fact_quality_level_set"
+    },
+    {
+      "arguments": {
+        "kind": "age",
+        "level": "70"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Pass one of the allowed levels as a string; moot_fact_quality_level_status shows the current levels.",
+          "message": "level must be one of 95, 90, 85, 80, 75",
+          "path": "$.level",
+          "allowed": [
+            "75",
+            "80",
+            "85",
+            "90",
+            "95"
+          ]
+        },
+        "message": "level must be one of 95, 90, 85, 80, 75"
+      },
+      "label": "Fact quality level set: level outside the set",
+      "tool": "moot_fact_quality_level_set"
+    },
+    {
+      "arguments": {
+        "kind": "age"
+      },
+      "error": {
+        "code": -32602,
+        "data": {
+          "code": "invalid_argument",
+          "correction": "Call moot_fact_quality_level_status with an empty arguments object.",
+          "message": "moot_fact_quality_level_status is inspection-only in ARIA v2 and accepts no arguments",
+          "path": "$.kind"
+        },
+        "message": "moot_fact_quality_level_status is inspection-only in ARIA v2 and accepts no arguments"
+      },
+      "label": "Fact quality level status: any argument",
+      "tool": "moot_fact_quality_level_status"
+    }
+  ],
+  "description": "Argument and unknown-tool errors that both ports answer with the same bytes. Each case is a tools/call name + arguments and either \"error\", the JSON-RPC error object (code, message, data; data absent when the port sends none), or \"refusal\", the structuredContent.error object of an isError result (an argument the operation rejects after decode). Swift is the reference. data.path is JSONPath in both ports ($.key, $ for the arguments object), as DECISION_ARIA_IDENTIFIER_CONVENTIONS_2026-09-11 rules; both ports match the fixture byte for byte. Read by Swift AriaV2ArgumentErrorParityTests and Rust aria_v2_argument_error_parity_tests."
+}

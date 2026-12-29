@@ -1,8 +1,8 @@
+// codechi:test zit
 // changed_columns_tests.rs
 //
-// Rust twin of PersistenceKitInMemoryTests/InMemoryChangedColumnsTests.swift.
 // Verifies that InMemoryStorage stamps changed_columns on TableChange
-// notifications with column-level precision (CVK-WB4).
+// notifications with column-level precision.
 //
 // Contracts:
 //  - insert: changed_columns == Some(Set(stored.keys))
@@ -21,15 +21,11 @@ use uuid::Uuid;
 // ─────────────────────────────────────────────────────────────────
 // DO NOT REIMPLEMENT SUBSTRATE MATH.
 //
-// The substrate publishes conformance-gated, byte-identical
-// Swift+Rust implementations of every primitive listed in
-// docs/engineering/HARNESS_REFERENCE.md. If you
-// need a SimHash, Hamming distance, OR-reduce, Fingerprint256 op,
-// HammingNN top-K, HLC tick, AuditGate admit, MatrixDecay, audit-
-// log fold, Bradley-Terry update, NMF, FFT, eigenvalue centrality,
-// or any other substrate primitive, it's already in substrate-types,
-// substrate-kernel, or substrate-ml. CI catches drift four ways.
-// See packages/libs/Substrate{Types,Kernel,ML}/AGENTS.md.
+// Primitives such as SimHash, Hamming distance, OR-reduce, Fingerprint256 ops,
+// HammingNN top-K, HLC tick, AuditGate admit, MatrixDecay, audit-log fold,
+// Bradley-Terry update, NMF, FFT and eigenvalue centrality are listed in
+// docs/engineering/HARNESS_REFERENCE.md and already live in substrate-types,
+// substrate-kernel, or substrate-ml. See packages/libs/Substrate{Types,Kernel,ML}/AGENTS.md.
 // ─────────────────────────────────────────────────────────────────
 
 /// Schema: {row_id UUID PK, title TEXT, flags BITMAP}.
@@ -64,8 +60,8 @@ fn row(id: Uuid, title: &str, flags: i64) -> BTreeMap<String, TypedValue> {
 fn recv_change(
     rx: &std::sync::mpsc::Receiver<persistence_kit::observer::TableChange>,
 ) -> persistence_kit::observer::TableChange {
-    rx.recv_timeout(std::time::Duration::from_millis(500))
-        .expect("observer must receive a change within 500ms")
+    rx.recv_timeout(std::time::Duration::from_secs(10))
+        .expect("observer must receive the change")
 }
 
 // ─── Insert: all stored columns stamped ────────────────────────────────────

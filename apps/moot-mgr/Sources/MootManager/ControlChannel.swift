@@ -1,16 +1,15 @@
 // ControlChannel.swift
 //
-// The gated control channel for moot-mgr (P3) over a Unix domain socket.
+// The gated control channel for moot-mgr over a Unix domain socket.
 //
 // ============================ SECURITY BOUNDARY =============================
-// Privileged state changes (monitoring on/off, set retention) travel this UDS,
-// NOT the loopback HTTP surface. The socket file is created at mode 0600
-// (owner-only read/write — enforced in POSIXSocket.listenUnix). A browser
-// cannot speak a Unix domain socket — that is the feature (concepts §1.6):
-// privileged ops stay off the loopback HTTP path by construction, and the
-// filesystem permission bits (0600) are the access gate. No token is needed on
-// the UDS because the OS already authenticates by the process's effective uid
-// via the socket-file permission bits.
+// This UDS is the preferred local channel for privileged state changes
+// (MOOT_MGR_SPEC §15, Local control channel). The socket file is bound, then
+// chmod'd to 0600 before listen() (owner-only read/write, set in
+// POSIXSocket.listenUnix). A browser cannot speak a Unix domain socket.
+// The permission bits are the access gate; no token is needed on the UDS.
+// The same verbs are also served over loopback HTTP, behind the request gate
+// and a bearer token (MOOT_MGR_SPEC §14, HTTP control plane).
 //
 // The protocol is line-oriented and tiny: a client connects, writes ONE control
 // path optionally followed by a tab and a JSON body, terminated by a newline;
@@ -23,12 +22,17 @@
 //   response: "{\"detail\":\"...\",\"ok\":true}\n"
 // ===========================================================================
 //
-// Implementation: a POSIX Unix-domain listening socket (LoopbackHTTP.POSIXSocket). NO
-// external packages. (NWListener was the mission's first choice but cannot bind
-// a server UDS at a chosen path in this environment; the POSIX path binds and
-// chmods 0600 directly — see the completion report's deviation note.) The accept
-// loop runs on a dedicated thread; each connection is served on the actor.
+// Implementation: a POSIX Unix-domain listening socket (LoopbackHTTP.POSIXSocket)
+// with no external packages. The POSIX path binds the socket path and chmods it
+// to 0600 before listening, so the owner-only mode is set on the socket file
+// itself. The accept loop runs on a dedicated thread; request reads run on GCD
+// workers with a two-second deadline from the start of the read, bounding the
+// client rather than server scheduling delay. Each read waits in poll() on the
+// remaining deadline, not on SO_RCVTIMEO: Darwin refuses setsockopt(SO_RCVTIMEO)
+// with EINVAL on a socket closed in both directions, even with a complete request
+// still buffered. Verb dispatch stays on the actor.
 
+import Dispatch
 import Foundation
 import MootProductIdentity
 import OSLog
@@ -45,21 +49,42 @@ import Darwin
 /// The UDS-backed gated control channel. One instance per resident host.
 public actor ControlChannel {
 
+    /// Total request-read window from when the GCD worker begins reading. It bounds
+    /// the client, not server scheduling delay. This is I/O timing, not engine
+    /// computation; DispatchTime supplies a monotonic clock unaffected by wall-clock changes.
+    nonisolated static let controlReadDeadline: DispatchTimeInterval = .seconds(2)
+
     /// The API whose `applyControl` implements the verbs (shared with the HTTP
     /// control surface so both behave identically).
-    private let api: HTTPReadAPI
+    let api: HTTPReadAPI
 
     /// Filesystem path of the Unix domain socket.
-    private let socketPath: String
+    let socketPath: String
 
-    private let logger = Logger(subsystem: MootProductIdentity.Logging.subsystem, category: "MootManager.ControlChannel")
+    let logger = Logger(subsystem: MootProductIdentity.Logging.subsystem, category: "MootManager.ControlChannel")
 
-    private var listenFD: Int32 = -1
-    private var acceptThread: Thread?
-    private let running = RunningFlag()
+    var listenFD: Int32 = -1
+    var acceptThread: Thread?
+    /// One group per start, retained until its accept thread and every request finish.
+    /// The accept thread enters before spawning each task, so actor enqueue order
+    /// cannot leave an accepted request outside stop's accounting.
+    var requestsInFlight: DispatchGroup?
+    let running = RunningFlag()
 
-    /// The mode the socket file is created/verified at: owner-only (0600).
-    static let socketMode: mode_t = 0o600
+    /// Test seam, nil in production. When installed, `serve` calls it on every exit
+    /// path of each connection, after `close(fd)`. On a successful request, this
+    /// observes completion of the reply write and close; failed reads also close
+    /// and notify without a reply. Installed with `setServeCompletionHook(_:)`.
+    var serveCompletionHook: (@Sendable () -> Void)?
+
+    /// Test seam, nil in production. When installed, the accept thread calls it once per
+    /// accepted descriptor, synchronously, right after `POSIXSocket.acceptOne` returns and
+    /// before the descriptor is handed to `serve`. Its probe reads the running flag when
+    /// called. The hook returns nothing, and the thread does not re-check running after it.
+    /// While the channel is alive, the hook can pause the accept
+    /// thread but cannot change whether the accepted connection is served. Installed with
+    /// `setAcceptedConnectionHook(_:)` before `start()`.
+    var acceptedConnectionHook: (@Sendable (@escaping @Sendable () -> Bool) -> Void)?
 
     // MARK: - Init
 
@@ -72,82 +97,5 @@ public actor ControlChannel {
     public init(api: HTTPReadAPI, socketPath: String) {
         self.api = api
         self.socketPath = socketPath
-    }
-
-    // MARK: - Lifecycle
-
-    /// Create the socket (bound + chmod 0600) and begin accepting connections.
-    ///
-    /// - Throws: `SocketError` if the socket cannot be created/bound/chmod'd.
-    public func start() throws {
-        let fd = try POSIXSocket.listenUnix(path: socketPath)
-        self.listenFD = fd
-        running.set(true)
-
-        let thread = Thread { [weak self, fd, running] in
-            while running.get() {
-                guard let cfd = POSIXSocket.acceptOne(fd) else {
-                    if !running.get() { break }
-                    continue
-                }
-                guard let self else { close(cfd); break }
-                Task { await self.serve(cfd) }
-            }
-        }
-        thread.name = MootProductIdentity.Queues.managerControlChannelAccept
-        thread.start()
-        self.acceptThread = thread
-        logger.info("ControlChannel listening on UDS \(self.socketPath) (0600)")
-    }
-
-    /// Stop accepting and remove the socket file. Idempotent.
-    public func stop() async {
-        running.set(false)
-        if listenFD >= 0 {
-            close(listenFD)
-            listenFD = -1
-        }
-        acceptThread = nil
-        unlink(socketPath)
-    }
-
-    // MARK: - Connection handling
-
-    /// Read one request line, dispatch the verb, write the JSON result.
-    private func serve(_ fd: Int32) async {
-        defer { close(fd) }
-        guard let line = readLine(fd) else { return }
-        // Split on the first tab: path before, optional JSON body after.
-        let (path, body): (String, Data) = {
-            if let tab = line.firstIndex(of: "\t") {
-                let p = String(line[line.startIndex..<tab])
-                let b = String(line[line.index(after: tab)...])
-                return (p.trimmingCharacters(in: .whitespacesAndNewlines), Data(b.utf8))
-            }
-            return (line.trimmingCharacters(in: .whitespacesAndNewlines), Data())
-        }()
-
-        let response = await api.applyControl(path: path, body: body)
-        var out = response.json
-        out.append(Data("\n".utf8))
-        POSIXSocket.sendAll(fd, out)
-    }
-
-    /// Read until the first newline (the request terminator), returning the line
-    /// without the newline. Caps the read to guard against an unbounded request.
-    private func readLine(_ fd: Int32) -> String? {
-        var buffer = Data()
-        let cap = 64 * 1024
-        while true {
-            if let nl = buffer.firstIndex(of: 0x0A) {
-                return String(data: buffer[buffer.startIndex..<nl], encoding: .utf8)
-            }
-            if buffer.count > cap { return nil }
-            guard let chunk = POSIXSocket.recv(fd, max: 16 * 1024), !chunk.isEmpty else {
-                // Connection closed; return whatever line we have, if any.
-                return buffer.isEmpty ? nil : String(data: buffer, encoding: .utf8)
-            }
-            buffer.append(chunk)
-        }
     }
 }

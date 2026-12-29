@@ -1,7 +1,6 @@
 // DenseRowSensitivityGateTests.swift
 //
-// MXE-DM — the S2-row hydration boundary refuses stale-tunnel endpoints
-// (Codex finding 9352f983dea081919f83885bdbf77d40).
+// The S2-row hydration boundary refuses stale-tunnel endpoints.
 //
 // A tunnel inherits its endpoints' adjective sensitivity ONCE, at capture.
 // `CorrectSensitivity` later rewrites only the drawer's adjective bitmap and
@@ -23,6 +22,9 @@ import PersistenceKit
 import PersistenceKitInMemory
 @testable import AriaMCP
 
+// Pin fixture filing independently of wall-clock dispatch and trace reads.
+private let fixtureCaptureInstant = Date(timeIntervalSince1970: 1_700_000_000)
+
 /// `.serialized`: every case opens a live in-memory estate — same
 /// discipline as LensToolsTests and RecipeToolsTests.
 @Suite("S2-row sensitivity gate", .serialized)
@@ -39,16 +41,16 @@ struct DenseRowSensitivityGateTests {
     ) async throws -> EstateHandle {
         let storage = InMemoryStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixtureCaptureInstant)
         return try await kit.open(
             storage: storage, owner: owner,
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: fixtureCaptureInstant)
     }
 
-    // MARK: - Contradiction lens: WITHHELD-ID-ONLY = a
+    // MARK: - Contradiction lens: withheld endpoints keep their id
 
     /// A contradiction tunnel keeps its endpoint ids even when one endpoint
-    /// was later restricted (stale edge). WITHHELD-ID-ONLY = a ruling: an id
+    /// was later restricted (stale edge): an id
     /// is not body-derived content, so it is always emitted for kept tunnels.
     ///
     /// Scenario: source and target both Normal at capture time, so the tunnel
@@ -69,7 +71,7 @@ struct DenseRowSensitivityGateTests {
             content: "prov-b source content", channel: .typed, room: "r",
             latticeAnchor: .udc("004"), addedBy: "prov-b",
             embeddingModelID: "test-model-v1",
-            subject: "prov-b source subject")).id
+            subject: "prov-b source subject"), now: fixtureCaptureInstant).id
         // The canary is placed in both content and subject so that any
         // accidental body leak is caught regardless of which field leaks.
         let canary = "PROV_B_STALE_EDGE_CANARY_40ef72a1"
@@ -77,18 +79,18 @@ struct DenseRowSensitivityGateTests {
             content: "prov-b target content \(canary)", channel: .typed, room: "r",
             latticeAnchor: .udc("004"), addedBy: "prov-b",
             embeddingModelID: "test-model-v1",
-            subject: "\(canary) prov-b target subject")).id
+            subject: "\(canary) prov-b target subject"), now: fixtureCaptureInstant).id
         // Both drawers are Normal at capture time, so the tunnel inherits
         // Normal adjective sensitivity.
         _ = try await kit.captureTunnel(handle, TunnelCaptureFrame(
             sourceWing: "study", sourceRoom: "r",
             targetWing: "study", targetRoom: "r",
             label: "contradicts", addedBy: "prov-b",
-            sourceDrawerId: sourceID, targetDrawerId: targetID, kind: .contradicts))
+            sourceDrawerId: sourceID, targetDrawerId: targetID, kind: .contradicts), now: fixtureCaptureInstant)
         // Stale edge: raise target to Restricted after the tunnel exists.
         // The tunnel's bitmap is not updated by correctSensitivity.
         try await kit.mutate(handle, MutateFrame(
-            rowID: targetID, kind: .correctSensitivity(.restricted)))
+            rowID: targetID, kind: .correctSensitivity(.restricted)), now: fixtureCaptureInstant)
 
         let authority = AriaV2GeniusLocusLensLowerAuthority(kit: kit, handle: handle)
         let service = AriaV2LensLowerService(
@@ -115,8 +117,7 @@ struct DenseRowSensitivityGateTests {
         let allowed: Set<String> = ["id", "lifecycle", "sourceDrawerId", "targetDrawerId"]
         #expect(Set(tunnelRow.keys).isSubset(of: allowed),
                 "tunnel row must carry only the four allowed keys")
-        // Pin id and lifecycle presence to match the strength of the Rust twin
-        // (project_data calls required_field for both at lens_lower.rs:1756-1760).
+        // Pin id and lifecycle presence.
         #expect(tunnelRow["id"] != nil, "id must be present in the tunnel row")
         #expect(tunnelRow["lifecycle"]?.stringValue == "active",
                 "lifecycle must equal \"active\"")
@@ -159,7 +160,7 @@ struct DenseRowSensitivityGateTests {
             channel: .typed, room: "r",
             latticeAnchor: .udc("004"), addedBy: "prov-b",
             embeddingModelID: "test-model-v1",
-            subject: "prov-b admissible subject")).id
+            subject: "prov-b admissible subject"), now: fixtureCaptureInstant).id
 
         // Restricted drawer: provenance sensitivity set to .restricted at capture
         // (bits 30–35, raw 32). This is the provenance axis, not the adjective axis:
@@ -174,7 +175,7 @@ struct DenseRowSensitivityGateTests {
             latticeAnchor: .udc("004"), addedBy: "prov-b",
             embeddingModelID: "test-model-v1",
             provenanceSensitivity: .restricted,
-            subject: "prov-b restricted subject")).id
+            subject: "prov-b restricted subject"), now: fixtureCaptureInstant).id
 
         let authority = AriaV2GeniusLocusLensLowerAuthority(kit: kit, handle: handle)
         let service = AriaV2LensLowerService(

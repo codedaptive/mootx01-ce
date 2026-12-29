@@ -420,6 +420,12 @@ public struct Substrate {
     ) -> Result<(), SubstrateError> {
         guard var row = rows[rowId] else { return .failure(.rowNotFound(rowId)) }
         if row.state == .tombstoned { return .failure(.alreadyTombstoned(rowId)) }
+        // S-3 (cookbook § 9.3): an accepted row is never expunged while it is
+        // accepted; one that has left accepted is expunged from its new state.
+        if row.state == .accepted {
+            return .failure(.invalidStateTransition(
+                from: .accepted, to: .tombstoned, verb: "expunge"))
+        }
         let before = (row.adjectiveBitmap, row.operationalBitmap, row.provenanceBitmap)
         let wasActive = row.state != .tombstoned
         row.state = .tombstoned
@@ -591,9 +597,9 @@ public struct Substrate {
         let exportability = Int((adjective >> 12) & 0x3F)
         let trust = Int((adjective >> 18) & 0x3F)
 
-        // (1) tombstoned must have the expunge-completed bit set;
-        // we don't model that bit explicitly in the reference, so
-        // skip in this layer (production enforces).
+        // (1) No tombstoned flag check: § 9.5 has none. The worklist
+        // marker dreaming_recalc_required (§ 2.3 bit 26) is a liveness
+        // property, not a forbidden combination.
 
         // (2) secret cannot be public.
         if sensitivity == 48 && exportability == 32 {

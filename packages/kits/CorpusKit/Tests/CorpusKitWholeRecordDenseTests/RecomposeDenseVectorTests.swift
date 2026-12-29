@@ -1,7 +1,6 @@
 // RecomposeDenseVectorTests.swift
 //
-// Unit tests for CorpusContentEngine.recomposeDenseVector(id:now:)
-// (MISSION_11X_RECALL_GAP_01 Stream F — dense-over-distillate).
+// Unit tests for CorpusContentEngine.recomposeDenseVector(id:)
 //
 // Validates:
 //   §null-fallback  nil denseCompositionText propagates; float vector reflects
@@ -11,12 +10,13 @@
 //       recomposeDenseVector updates the float vector. The new vector reflects
 //       the dense-composition text (distillate), producing a measurably
 //       different similarity for the same query.
-//   §bm25-isolation recomposeDenseVector does NOT modify BM25 postings; §9
-//       (SPEC_DISTILLATION_STORAGE): BM25 scores are byte-identical before
-//       and after recompose, because content and digest are unchanged.
+//   §bm25-isolation recomposeDenseVector does NOT modify BM25 postings: BM25
+//       scores are byte-identical before and after recompose, because content
+//       and digest are unchanged.
 //   §false-on-miss  recomposeDenseVector returns false (no throw) when the
 //       content ID has no record in the source.
 
+import CorpusKitTestSupport
 import Testing
 import Foundation
 import EngramLib
@@ -28,7 +28,7 @@ import CorpusKitProviders
 @testable import CorpusKit
 @testable import CorpusKitWholeRecordDense
 
-@Suite("RecomposeDenseVector", .serialized)
+@Suite("RecomposeDenseVector", .serialized, .scratchDirectory)
 struct RecomposeDenseVectorTests {
 
     private let now = Date(timeIntervalSince1970: 1_750_000_000)
@@ -42,7 +42,7 @@ struct RecomposeDenseVectorTests {
     {
         let storage = try makeScratchStorage()
         let config = try CorpusContentConfiguration(mode: .standalone, indexUnit: .wholeContent)
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
+        try await migrateStandaloneProfile(storage)
         let store = CorpusDocumentStore(storage: storage)
         let engine = try await CorpusContentEngine(
             storage: storage, configuration: config, source: store)
@@ -61,7 +61,7 @@ struct RecomposeDenseVectorTests {
 
     @Test("recomposeDenseVector with nil denseCompositionText is idempotent on the float lane")
     func nullDenseTextIsIdempotent() async throws {
-        try await GlobalTestLock.shared.withLock {
+        try await GlobalTestLock.shared.withSharedLock {
             let (engine, store) = try await makeEngine()
             _ = try await store.put(
                 "Lexical content without a distillate.",
@@ -76,8 +76,7 @@ struct RecomposeDenseVectorTests {
             let beforeScore = before.first(where: { $0.itemID == "item-null" })?.similarity
 
             // Recompose with nil denseCompositionText — embedding is unchanged.
-            let recomposed = try await engine.recomposeDenseVector(
-                id: "item-null", now: now)
+            let recomposed = try await engine.recomposeDenseVector(id: "item-null")
             #expect(recomposed, "must return true for a live record")
 
             let after = hitsOrEmpty(await engine.floatNearest(
@@ -96,7 +95,7 @@ struct RecomposeDenseVectorTests {
 
     @Test("recomposeDenseVector after writing denseCompositionText changes the float similarity")
     func recomposesAfterDistillateWrite() async throws {
-        try await GlobalTestLock.shared.withLock {
+        try await GlobalTestLock.shared.withSharedLock {
             let (engine, store) = try await makeEngine()
 
             // Initial index with lexical text only (no distillate).
@@ -124,10 +123,9 @@ struct RecomposeDenseVectorTests {
                 id: "item-recompose",
                 now: now)
 
-            // Recompose reads the updated record (denseCompositionText now set)
+            // Recompose reads the updated record (denseCompositionText set)
             // and writes a new float vector row using effectiveDenseText.
-            let recomposed = try await engine.recomposeDenseVector(
-                id: "item-recompose", now: now)
+            let recomposed = try await engine.recomposeDenseVector(id: "item-recompose")
             #expect(recomposed, "must return true for a live record")
 
             let after = hitsOrEmpty(await engine.floatNearest(query: query, limit: 5))
@@ -149,9 +147,9 @@ struct RecomposeDenseVectorTests {
 
     // MARK: - §bm25-isolation
 
-    @Test("recomposeDenseVector does not change BM25 scores (§9 isolation)")
+    @Test("recomposeDenseVector does not change BM25 scores (BM25 isolation)")
     func recomposeLeaveBM25Unchanged() async throws {
-        try await GlobalTestLock.shared.withLock {
+        try await GlobalTestLock.shared.withSharedLock {
             let (engine, store) = try await makeEngine()
 
             _ = try await store.put(
@@ -173,17 +171,17 @@ struct RecomposeDenseVectorTests {
                 denseCompositionText: "reactor coolant temperature exceeded safety",
                 id: "item-bm25",
                 now: now)
-            _ = try await engine.recomposeDenseVector(id: "item-bm25", now: now)
+            _ = try await engine.recomposeDenseVector(id: "item-bm25")
 
             let afterBm25 = try await engine.bm25TopK(query: query, limit: 5)
             let afterScore = try #require(
                 afterBm25.first(where: { $0.id == "item-bm25" })?.score)
 
-            // §9 (SPEC_DISTILLATION_STORAGE): the BM25 lane is anchored to
+            // BM25 isolation: the BM25 lane is anchored to
             // `text` (unchanged by distillation). recomposeDenseVector must
             // NOT touch BM25 postings — BM25 scores must be byte-identical.
             #expect(afterScore == beforeScore,
-                    "§9: BM25 score must be byte-identical before and after recompose")
+                    "BM25 isolation: BM25 score must be byte-identical before and after recompose")
         }
     }
 
@@ -191,10 +189,9 @@ struct RecomposeDenseVectorTests {
 
     @Test("recomposeDenseVector returns false when the content ID has no record")
     func returnsFalseForMissingRecord() async throws {
-        try await GlobalTestLock.shared.withLock {
+        try await GlobalTestLock.shared.withSharedLock {
             let (engine, _) = try await makeEngine()
-            let result = try await engine.recomposeDenseVector(
-                id: "nonexistent-id", now: now)
+            let result = try await engine.recomposeDenseVector(id: "nonexistent-id")
             #expect(!result,
                     "must return false (not throw) when the record does not resolve")
         }

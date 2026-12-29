@@ -3,24 +3,15 @@
 // Persistence for the bundle-algebra count-vector aggregates, one per
 // node (wing/room) per bundle kind, in the node_bundles table. The
 // per-row drawer fingerprint is never stored; only these aggregates
-// are (bundle algebra and erasure and the storage
-// discussion of 2026-05-20). The store reads and writes the count-
-// vector; the BundleMaterializer computes it.
+// are (bundle algebra and erasure). The store reads and writes the
+// count-vector; the BundleMaterializer computes it.
 
 import Foundation
 import PersistenceKit
 // ─────────────────────────────────────────────────────────────────
 // DO NOT REIMPLEMENT SUBSTRATE MATH.
-//
-// The substrate publishes conformance-gated, byte-identical
-// Swift+Rust implementations of every primitive listed in
-// docs/engineering/HARNESS_REFERENCE.md. If you
-// need SimHash, Hamming, OR-reduce, Fingerprint256 ops, HammingNN
-// top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
-// NMF, FFT, eigenvalue centrality, or any other substrate primitive,
-// it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
-// Kernel,ML}/AGENTS.md.
+// Substrate primitives are conformance-gated across both ports; a local copy drifts.
+// See packages/libs/Substrate{Types,Kernel,ML}/AGENTS.md.
 // ─────────────────────────────────────────────────────────────────
 import SubstrateLib
 import SubstrateTypes
@@ -29,7 +20,7 @@ public actor NodeBundleStore {
 
     /// Which bundle a row holds. "A" is the active centroid, the fold
     /// of the node's currently active members. "B" is the departed
-    /// accumulator, eager-folded at departure time.
+    /// accumulator. No Swift code in the repository writes it.
     public enum BundleKind: String, Sendable {
         case activeA = "A"
         case departedB = "B"
@@ -37,12 +28,9 @@ public actor NodeBundleStore {
 
     let storage: any Storage
 
-    /// Construct against a Storage and open the LocusKit schema. The
-    /// open is idempotent, so sharing one Storage with a DrawerStore is
-    /// safe.
     public init(storage: any Storage) async throws {
         self.storage = storage
-        try await storage.open(schema: LocusKitSchema.schema)
+        try await LocusKitSchema.openCurrent(storage)
     }
 
     // MARK: - Count-vector wire encoding
@@ -60,12 +48,11 @@ public actor NodeBundleStore {
 
     /// Decode 1024 little-endian UInt32 bytes plus the member count
     /// back into a count-vector. Throws `LocusKitError.invalidContent`
-    /// when the blob is the wrong size; mirrors the Rust port's
-    /// `Result<CountVector256, LocusKitError>` return rather than
-    /// trapping on a malformed/empty cell (e.g. when `blobValue`
-    /// returns `Data()` on a missing-or-mistyped row), so a corrupt
-    /// row surfaces as a recoverable error instead of taking down the
-    /// process.
+    /// when the blob is the wrong size. It mirrors the Rust port's
+    /// `Result<CountVector256, LocusKitError>` return rather than trapping on a
+    /// malformed or empty cell (for example when `blobValue` returns `Data()` on a
+    /// missing-or-mistyped row), so a corrupt row surfaces as a recoverable error
+    /// instead of taking down the process.
     static func decodeCounts(_ data: Data, n: UInt32) throws -> CountVector256 {
         guard data.count == 256 * 4 else {
             throw LocusKitError.invalidContent(
@@ -86,7 +73,7 @@ public actor NodeBundleStore {
     /// Write (insert or replace) a node's bundle. Last write wins,
     /// which is correct for Bundle A recompute and Bundle B updates.
     public func put(wing: String, room: String, kind: BundleKind,
-                    _ cv: CountVector256, now: Date = Date()) async throws {
+                    _ cv: CountVector256, now: Date) async throws {
         try await storage.rowStore.upsert(
             table: "node_bundles",
             values: [

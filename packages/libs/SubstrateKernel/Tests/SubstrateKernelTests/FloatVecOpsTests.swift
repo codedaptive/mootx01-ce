@@ -10,9 +10,8 @@
 //   3. dot: orthogonal, identical, known numeric value.
 //   4. cosine: identical, orthogonal, opposite, and equivalence with
 //      dot for normalised inputs.
-//   5. Cross-port bit-identity gate: fixed float inputs → expected
-//      bit patterns, matched against the Rust port's output. Both
-//      ports must agree on every entry in the canonical table below.
+//   5. Bit-identity gate: fixed float inputs → expected bit patterns
+//      (canonical table below), which every port must reproduce exactly.
 
 import Testing
 @testable import SubstrateKernel
@@ -75,7 +74,7 @@ struct FloatVecOpsTests {
     }
 
     @Test("l2Normalize of [3,4] gives [0.6, 0.8] (bit-exact canonical)")
-    func l2NormalizeCanonicaltThreeFour() {
+    func l2NormalizeCanonicalThreeFour() {
         // Canonical: norm = 5; inv = 1/5 = 0.2; 3*0.2=0.6, 4*0.2=0.8.
         let v: [Float] = [3.0, 4.0]
         let out = FloatVecOps.l2Normalize(v)
@@ -95,10 +94,8 @@ struct FloatVecOpsTests {
 
     // MARK: - Bit-identity canonical table
     //
-    // These are the canonical input → bit-pattern pairs the Rust port's
-    // float_vec_ops tests must also pass. Any divergence between ports
-    // is a bit-identity bug. The values are computed by the algorithm
-    // specification:
+    // Canonical input → bit-pattern pairs. Every port must pass them; any
+    // divergence is a bit-identity bug. Expected values follow the algorithm:
     //   norm_sq = sum(x*x); inv_norm = 1.0 / sqrt(norm_sq); out[i] = in[i] * inv_norm
 
     @Test("l2Normalize canonical bit-identity: [1, 2, 2] → norm 3")

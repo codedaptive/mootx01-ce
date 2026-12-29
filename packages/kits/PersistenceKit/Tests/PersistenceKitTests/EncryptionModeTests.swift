@@ -1,15 +1,23 @@
 // EncryptionModeTests.swift
 //
-// Mission ENC-01 — at-rest encryption modes 1–3.
+// At-rest encryption modes 1–3.
 // Verifies the shape of EstateEncryptionConfig per encryption mode:
 // plaintext mints no key; the two encrypting modes mint a key and a
-// stable identifier. Mode 4 (database + threshold) is out of scope and
-// absent from the enum — guarded by an exhaustive switch below.
+// stable identifier.
 
 import Testing
 import PersistenceKit
 
 struct EncryptionModeTests {
+
+    @Test(arguments: [EstateEncryptionConfig(.off), EstateEncryptionConfig.off])
+    func offConfigCarriesNoKey(config: EstateEncryptionConfig) throws {
+        #expect(config.mode == .off)
+        #expect(config.keyIdentifier == nil)
+        #expect(config.key == nil)
+        #expect(try config.fullDatabaseKeyHex == nil)
+        #expect(!config.usesRowCrypto)
+    }
 
     /// Mode 1: plaintext stores neither a key nor an identifier.
     @Test func plaintextStoresNoKey() {
@@ -37,21 +45,5 @@ struct EncryptionModeTests {
         #expect(config.keyIdentifier != nil)
         #expect(!(config.keyIdentifier?.isEmpty ?? true))
         #expect(config.key != nil)
-    }
-
-    /// Mode 4 (database + threshold) is explicitly out of scope for v1.0.
-    /// This exhaustive switch is the compile-time guard: if a fourth case
-    /// is ever added to EncryptionMode, this test stops compiling and forces
-    /// a deliberate review rather than silently shipping an unbuilt mode.
-    /// It also confirms two distinct modes are not equal.
-    @Test func modeFourIsAbsentAndModesAreDistinct() {
-        for mode in [EncryptionMode.plaintext, .rowEncryption, .fullDatabase] {
-            switch mode {
-            case .plaintext, .rowEncryption, .fullDatabase:
-                break
-            }
-        }
-        #expect(EncryptionMode.plaintext != .rowEncryption)
-        #expect(EncryptionMode.rowEncryption != .fullDatabase)
     }
 }

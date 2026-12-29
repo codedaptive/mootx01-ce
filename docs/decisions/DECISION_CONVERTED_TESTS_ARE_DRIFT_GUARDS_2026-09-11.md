@@ -7,7 +7,7 @@ relates_to:
   - docs/engineering/ARIA_INTERFACE_LANE_DECISIONS.md
 supersedes: none
 context:
-  - About 324 v1 test cases were deleted with the v1 surface (adc99bcb1) rather than converted; three independent audits found 0 unreachable capabilities and 0 defects, so the damage was evidence, not product
+  - About 324 v1 test cases were deleted with the v1 surface rather than converted; three independent audits found 0 unreachable capabilities and 0 defects, so the damage was evidence, not product
   - Batches 1 and 2 are converted; batch 3 (64-76 cases) is not dispatched; eight cases pin v1 transport or argument names
   - Every plan since 2026-09-10 assumed the push waited on all of them
 ---

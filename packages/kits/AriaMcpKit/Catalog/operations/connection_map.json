@@ -1,0 +1,70 @@
+{
+  "identity": "connection_map",
+  "name": "moot_connection_map",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Traverse the bounded authorized connection graph from one memory.",
+  "intents": [
+    "Traverse the bounded authorized connection graph from one memory."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "depth": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "memory_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "required": [
+      "memory_id"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "$fragment": "connection_edges_data_schema"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_connection_map"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

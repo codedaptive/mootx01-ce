@@ -1,8 +1,9 @@
 // StatSample.swift
 //
 // The telemetry datum. A StatSample is either a named metric with a
-// floating-point value and tag map, or a topology-worker event that
-// records a substrate lifecycle transition.
+// floating-point value and tag map, or an estate event (the
+// `Event` case, with its verb kind in `EventKind`) that records a
+// substrate lifecycle transition.
 //
 // Design notes:
 //   - Timestamps are caller-supplied (epoch seconds as Double) — never
@@ -11,25 +12,30 @@
 //     actor / task boundaries without copying overhead on the caller.
 //   - The tag map uses String keys and String values. Keeping both
 //     sides String (rather than, say, Int for nounType tag) keeps the
-//     metric variant general-purpose; the event variant uses typed
-//     fields where the types are fixed by the topology protocol.
+//     metric variant general-purpose; the `Event` case uses typed
+//     fields where the types are fixed by the case.
 
 import Foundation
 
 // MARK: - StatSample
 
 /// A single telemetry observation. Either a named floating-point
-/// metric with optional string tags, or a topology-worker event
-/// recording a substrate lifecycle transition.
+/// metric with optional string tags, or an estate event (the
+/// `Event` case) recording a substrate lifecycle transition.
 ///
 /// All instances are value types and `Sendable`. They may be
 /// forwarded across task / actor boundaries without synchronisation
 /// overhead on the construction site.
 ///
+/// Equality is by value: two samples are equal when they are the same
+/// case and every associated value is equal. Tags compare as dictionaries,
+/// so insertion order does not matter. `value` and `ts` compare with
+/// `Double` `==`, so a metric whose value is NaN is not equal to itself.
+///
 /// Timestamps (`ts`) are **caller-supplied epoch seconds** (Double).
 /// Never call a clock inside `IntellectusLib`. Pass `Date().timeIntervalSince1970`
 /// or any deterministic time source at the call site.
-public enum StatSample: Sendable {
+public enum StatSample: Sendable, Equatable {
 
     // MARK: Metric
 
@@ -49,15 +55,17 @@ public enum StatSample: Sendable {
 
     // MARK: Event
 
-    /// A topology-worker lifecycle event. Records that a substrate
-    /// verb (capture or think) was applied to a noun row in an estate.
+    /// An estate lifecycle event (the `Event` case; its verb kind is
+    /// an `EventKind`). Records one substrate verb (capture or think)
+    /// applied to a noun row in an estate.
     ///
-    /// Event samples are emitted by callers such as `LocusKit.EstateVerbs`
-    /// and `NeuronKit.EstateDreamingSink`, then retained by `RecentWindowSink`
-    /// and persisted through `ObserverSink.PersistenceStatsSink`. The
-    /// `AutonomicGovernor`'s topology-snapshot duty recomputes from estate
-    /// drawers/tunnels/facts on its own cadence; it does not consume this
-    /// event stream.
+    /// Event samples are emitted by the LocusKit capture verbs (`.capture`)
+    /// and after successful proposal writes by NeuronKit's `EstateDreamingSink`
+    /// (`.think`: `propose(_:now:)` in Swift, `propose` in Rust). `RecentWindowSink`
+    /// retains them without inspecting the variant; `ObserverSink`'s
+    /// `PersistenceStatsSink` is the reader that persists them. The
+    /// `AutonomicGovernor`'s topology-snapshot duty is a scheduled full
+    /// recompute from caller-supplied reads, and it does not read this stream.
     ///
     /// - Parameters:
     ///   - kind:      The verb kind: `.capture` or `.think`.
@@ -78,7 +86,7 @@ public enum StatSample: Sendable {
 
 // MARK: - EventKind
 
-/// The substrate verb class that triggered a topology event.
+/// The substrate verb class that triggered an estate event.
 ///
 /// `capture` corresponds to a caller-driven write (the nine-verb
 /// `capture` and its close relatives). `think` corresponds to a

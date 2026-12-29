@@ -1,21 +1,18 @@
 // FDCNoRecordTests.swift
 //
-// Tests for the secfix/fdc-pool non-recording encode-anchor path:
+// Tests for the non-recording encode-anchor path:
 //   wordClass(_:recordNovel:)          — no-tagger-choice overload
 //   FDC.encodeAnchor(_:recordNovel:)   — end-to-end encode via non-recording bag
 //
-// Prior fix #96 (ce-hmm-pool-leak) added non-recording variants of
-// wordClass(_:tagger:recordNovel:). This fix (secfix/fdc-pool) extends the
-// same pattern to the no-tagger-choice default path used by the FDC runtime —
-// the path reached when user memory content is classified at the GLK capture
-// seam before being filed.
+// The no-tagger-choice non-recording path covers the default FDC runtime
+// path, the one reached when user memory content is classified at the GLK
+// capture seam before being filed.
 //
 // Tests here are PARALLELISM-SAFE: they assert tag identity and result
 // identity only, with no assertions on the sharedNovelCache singleton count.
-// The pool non-recording guarantee is proven by the Rust single-binary
-// test `no_record_accumulation_test.rs` and is mechanically enforced by
-// the code structure: wordClass(_:recordNovel:false) never calls
-// sharedNovelCache.record (see WordClassTagger.swift tagNovelToken(_:recordNovel:)).
+// The pool non-recording guarantee is enforced by code structure:
+// wordClass(_:recordNovel:false) never calls sharedNovelCache.record (see
+// LatticeLib+NovelTokenTagging.swift tagNovelToken(_:recordNovel:)).
 //
 // Two invariants:
 //   1. Tag identity: wordClass(_:recordNovel:false) == wordClass(_:recordNovel:true)
@@ -31,6 +28,9 @@ import Testing
 
 @Suite("wordClass(_:recordNovel:) — tag identity (no tagger choice)")
 struct WordClassNoTaggerRecordNovelTagIdentityTests {
+    init() throws {
+        try LatticeTestEnvironment.prepare()
+    }
 
     /// Novel token: the no-tagger-choice non-recording path returns the same
     /// WordClass as the recording path. Only the pool side effect differs.
@@ -69,13 +69,19 @@ struct WordClassNoTaggerRecordNovelTagIdentityTests {
 
 // MARK: - FDC.encodeAnchor(_:recordNovel:) result-identity tests (parallelism-safe)
 
-@Suite("FDC.encodeAnchor(_:recordNovel:) — result identity (secfix/fdc-pool)")
+// Kept tests block on the one-time FDC build in FDCRuntime.swift (FDC.bundle).
+// Serializing this suite caps the shared test threads it can hold to one.
+@Suite("FDC.encodeAnchor(_:recordNovel:) — result identity (secfix/fdc-pool)", .serialized)
 struct FDCEncodeAnchorNoRecordResultIdentityTests {
+    init() throws {
+        try LatticeTestEnvironment.prepare()
+    }
 
     /// Result identity: the anchor returned by the non-recording variant must
     /// be byte-identical to the standard variant for the same input.
     @Test("result identity: encodeAnchor(recordNovel:false) == encodeAnchor(text)")
     func anchorResultIdentity() {
+        // slow: end-to-end product validation (FDC build)
         guard FDC.isAvailable else { return }
 
         let text = "modern diesel engine technology"
@@ -91,6 +97,7 @@ struct FDCEncodeAnchorNoRecordResultIdentityTests {
     /// recording mode).
     @Test("unresolvable text: both paths agree on code")
     func unresolvableAgreement() {
+        // slow: end-to-end product validation (FDC build)
         guard FDC.isAvailable else { return }
 
         let text = "zorbquinatefoo borbleplonk frubliqwerty"
@@ -108,6 +115,7 @@ struct FDCEncodeAnchorNoRecordResultIdentityTests {
     /// another novel-heavy text to strengthen the identity contract.
     @Test("novel-heavy text: encodeAnchor(recordNovel:false) == encodeAnchor(recordNovel:true)")
     func novelHeavyIdentity() {
+        // slow: end-to-end product validation (FDC build)
         guard FDC.isAvailable else { return }
 
         let text = "deep neural network architecture transformer attention mechanism"

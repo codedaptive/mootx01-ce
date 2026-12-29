@@ -1,0 +1,80 @@
+{
+  "identity": "write_journal",
+  "name": "moot_write_journal",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Write one durable journal entry.",
+  "intents": [
+    "Write one durable journal entry."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "content": {
+        "type": "string"
+      },
+      "entry_time": {
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "tags": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "content"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_name": {
+            "type": "string"
+          },
+          "written_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent_name"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_write_journal"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": false,
+  "open_world": false
+}

@@ -1,9 +1,7 @@
 // ColumnTests.swift
 //
-// Part 2 coverage gap: PersistenceKitCoreTypeTests covered Column's Comparable
-// ordering across two pairs, but Column equality/hashing and ColumnType's
-// rawValue + Codable round-trip had no peer suite. ColumnType is the type that
-// drives backend DDL, so its raw-string stability is worth pinning.
+// Column equality/hashing and ColumnType's rawValue + Codable round-trip.
+// ColumnType drives backend DDL, so its raw-string stability is pinned here.
 
 import Testing
 import Foundation

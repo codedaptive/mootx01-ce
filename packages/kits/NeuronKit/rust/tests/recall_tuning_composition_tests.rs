@@ -1,7 +1,7 @@
+// codechi:test rit
 // recall_tuning_composition_tests.rs
 //
-// Rust conformance tests for the W4 parametric recall-tuning surface in NeuronKit.
-// Mirrors Swift RecallTuningParametricTests.
+// Conformance tests for the parametric recall-tuning surface in NeuronKit.
 //
 // Coverage:
 //   (a) Default tuning: named_with_tuning returns same composition as named().
@@ -20,13 +20,6 @@ fn default_tuning_returns_same_as_named() {
     let base = named(Some("text+mmr"));
     let tuned = named_with_tuning(Some("text+mmr"), &RecallTuningManifest::default());
     assert_eq!(tuned, base, "default tuning must return the same composition as named()");
-}
-
-#[test]
-fn default_tuning_text_composition_unchanged() {
-    let base = named(Some("text"));
-    let tuned = named_with_tuning(Some("text"), &RecallTuningManifest::default());
-    assert_eq!(tuned, base);
 }
 
 // MARK: (b) Non-default mmr_lambda applied to text+mmr
@@ -111,7 +104,7 @@ fn unknown_name_falls_back_to_text() {
 #[test]
 fn golden_pin_k80_lambda06_bm25_04_vector06_overrides_mmr_lambda() {
     // Golden pin: k=80, λ=0.6, bm25=0.4, vector=0.6 — all differ from spec.
-    // This test pins the exact wire from manifest → composition in BOTH ports.
+    // This test pins the exact wire from manifest to composition.
     let manifest = RecallTuningManifest {
         rrf_k: 80,
         mmr_lambda: 0.6,

@@ -1,0 +1,192 @@
+{
+  "identity": "migration_run",
+  "name": "moot_migration_run",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Evaluate migration plans and return candidates for a separate confirmation.",
+  "intents": [
+    "Evaluate migration plans and return candidates for a separate confirmation."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "corpusName": {
+        "type": "string"
+      },
+      "entries": {
+        "type": "array"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "plans": {
+        "type": "array"
+      }
+    },
+    "required": [
+      "corpusName",
+      "entries",
+      "plans"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "disqualified": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "branch_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "lost_concepts": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "plan_name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "branch_id",
+                "plan_name",
+                "lost_concepts"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "rankings": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "branch_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "combined_score": {
+                  "type": "number"
+                },
+                "mean_reciprocal_rank": {
+                  "type": "number"
+                },
+                "plan_name": {
+                  "type": "string"
+                },
+                "recall_overlap": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "branch_id",
+                "plan_name",
+                "combined_score",
+                "recall_overlap",
+                "mean_reciprocal_rank"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "reports": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "branch_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "evaluated_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "mean_reciprocal_rank": {
+                  "type": "number"
+                },
+                "new_in_branch": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "not_found_in_branch": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "query_count": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "recall_overlap": {
+                  "type": "number"
+                },
+                "recall_precision": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "branch_id",
+                "query_count",
+                "recall_overlap",
+                "recall_precision",
+                "mean_reciprocal_rank",
+                "not_found_in_branch",
+                "new_in_branch",
+                "evaluated_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "winner_branch_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reports",
+          "rankings",
+          "disqualified"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_migration_run"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

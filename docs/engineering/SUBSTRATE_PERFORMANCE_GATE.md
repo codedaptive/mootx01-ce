@@ -23,16 +23,16 @@ the compiled builds," the number comes from §3 below.
 
 ## 1. What is measured, and why this shape
 
-The substrate's hot path is not linear algebra — it is the exact
+The substrate's hot path is not linear algebra: it is the exact
 integer core: hashing, fingerprinting, and SimHash block computation.
 That is what federation peers verify byte-for-byte, and that is what
 dominates filing and recall cost. So the cross-language probe measures
 two primitives, chosen as the light and heavy poles of that core:
 
-- **`fnv`** (light): FNV-1a over a fixed 43-character string — a
+- **`fnv`** (light): FNV-1a over a fixed 43-character string, a
   lower bound on per-call cost in each language.
 - **`simhash_block`** (heavy): one 256-bit SimHash block over 4 input
-  words — the most expensive exact-core primitive, dominated by
+  words, the most expensive exact-core primitive, dominated by
   SplitMix64 draws (two per bit) and bit accumulation.
 
 The same probe also emits a **libm canary** (§4), so one tool answers
@@ -41,7 +41,7 @@ byte-identical?*
 
 **Protocol.** Per language, per primitive: 30 ms warmup, 120 ms
 measurement window, 3 repeats; the metric is **minimum ns per
-operation** — best-case steady state, deliberately free of GC pauses
+operation**: best-case steady state, deliberately free of GC pauses
 and scheduler noise. Each language runs the same fixed inputs
 (`fnv` over "the quick brown fox jumps over the lazy dog";
 `simhash_block` at 256 bits / 4 words).
@@ -60,7 +60,7 @@ python3 bench_crosslang.py                    # run on this host
 python3 bench_crosslang.py --compare A.json B.json   # cross-arch diff
 ```
 
-## 3. Cross-language results — arm64, 2026-06
+## 3. Cross-language results: arm64, 2026-06
 
 Minimum ns per operation; ratio is relative to Rust on the heavy
 primitive.
@@ -83,13 +83,13 @@ Reading the table:
   (managed JIT) sits just behind at ~4×.
 - **The interpreted tier is a different regime.** JavaScript is ~92×
   off Rust; pure Python is ~494×. This is the measured basis for the
-  "two to three orders of magnitude" sentence in `EDITIONS.md` —
+  "two to three orders of magnitude" sentence in `EDITIONS.md`:
   186× against the slowest compiled build (Swift), 494× against Rust.
 - `fnv` at ~16 ns (Rust/C) is near the floor of a call into a few
   dozen integer ops; languages above it are paying call/dispatch
   overhead, which is why the heavy primitive is the honest comparison.
 
-## 4. The libm canary — perf and bit-identity in one probe
+## 4. The libm canary: perf and bit-identity in one probe
 
 Integer and IEEE correctly-rounded math is bit-identical on every
 platform; transcendentals (`exp`, `ln`, `sin`, `cos`) are **not**
@@ -101,7 +101,7 @@ everywhere.
 The canary makes that visible: each language computes a fixed
 accumulation (k = 1..200 of exp + ln + sin + cos) and emits the f64
 **bit pattern**. On this host all eight languages produced the same
-bits (`4652597234704906541`) — one platform, one libm, as expected.
+bits (`4652597234704906541`): one platform, one libm, as expected.
 The cross-architecture `--compare` run is where divergence appears,
 and the canary also distinguishes languages that ship their own math
 (Go, Julia) from those that call the platform libm (C, Rust, Swift).
@@ -117,17 +117,17 @@ CPython 3.10+. The pure-Python core remains in the package as the
 reference implementation and the fallback when the wheel is absent.
 
 The provenance point matters as much as the speed: the fast path is
-our own Rust, conformance-gated like every other build — the Python
+our own Rust, conformance-gated like every other build, the Python
 build's performance problem is solved with our code, not by widening
 its third-party surface.
 
-## 6. Own vs. borrow — the float-path tiering data
+## 6. Own vs. borrow: the float-path tiering data
 
 Separate question, separate tool: for the **non-exact float paths**
 (FFT, entropy, z-score), should the substrate run its own Rust or
 borrow numpy/scipy? `bench_own_vs_borrow.py` measures both per
 primitive and size (50 ms warmup, 200 ms window, min ns per call;
-Rust source: 2026-05-29 Apple M5 Max run, commit 88788de).
+Rust source: 2026-05-29 Apple M5 Max run).
 
 | Primitive | n | Rust (ns) | numpy (ns) | scipy (ns) | Verdict |
 |---|---:|---:|---:|---:|---|
@@ -148,10 +148,10 @@ Reading the table: our Rust wins everywhere except large-N FFT
 (≥1,024 points, where FFTW-class libraries earn their keep) and
 very-large-N z-score (100k elements, where BLAS vectorization
 overtakes). At the small-to-mid sizes the substrate actually operates
-at, OWN wins — often by an order of magnitude, and scipy's per-call
+at, OWN wins: often by an order of magnitude, and scipy's per-call
 overhead (~35 µs floor) makes it a poor fit there regardless of
 asymptotics. These verdicts drive tier decisions for float paths
-only; the federation-critical exact core is **never** borrowed —
+only; the federation-critical exact core is **never** borrowed:
 that is the provenance standard (`EDITIONS.md`, Language
 implementations).
 
@@ -198,7 +198,7 @@ room/wing hash footprint was 8,704 bytes on the measured 4,096-leaf tree.
   running the same tool there and diffing with `--compare`.
 - Min-of-runs is best-case steady state, not throughput under load.
 - Two-primitive microbenchmark of the exact core plus three float
-  primitives — not an end-to-end filing/recall benchmark.
+  primitives: not an end-to-end filing/recall benchmark.
 - Numbers are dated (2026-06). Re-run the probe before citing them in
   new documents; this file is updated when the numbers move, and
   claims elsewhere cite this file rather than carrying their own

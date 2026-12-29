@@ -1,9 +1,9 @@
 ---
 title: GeniusLocus Substrate Conformance Harness Reference
-version: 1.2.0
-description: Single-source index of the substrate's conformance-gated primitives, their Swift/Rust API surfaces, test vectors, and file locations.
+version: 1.8.0
+description: Single-source index of the substrate's conformance-gated primitives, their Swift/Rust API surfaces, test vectors, and file locations; and the runbook of the KGFact acceptance harness.
 status: implementation-grade specification
-date: 2026-08-20
+date: 2026-12-09
 author: MOOTx01 maintainers
 purpose: |
   Single-source index of the substrate's conformance-gated
@@ -32,19 +32,22 @@ update, a tier contribution, a FFT rhythm pass, a Hamming-NN top-K,
 an NMF factorization, a temporal compression, an audit-log fold,
 a Merkle/commitment digest, an anomaly z-score, an info-theoretic measure, an eigenvalue
 centrality computation, a field-presence matrix update, a partial
-state recall, a pairing handshake, or a bitwise/bitfield extraction
-— **stop and look in §2 first**. There is a fully cross-validated,
-bit-identical Swift+Rust implementation already shipped. You do not
-need to write a second one.
+state recall, a pairing handshake, or a bitwise/bitfield extraction:
+**stop and look in §2 first**. Every one of them except the
+Merkle/commitment digest has a cross-validated, bit-identical Swift+Rust
+implementation already shipped in a substrate package. You do not need
+to write a second one. The Merkle/commitment digest is harness-local:
+its reference is the harness spike code, not a substrate module (§2.1).
 
 Each of these operations is conformance-gated: the Swift and the
 Rust implementations are byte-for-byte identical on their canonical
-test vector (32 cases each, CRC-pinned). Drift between the two
-languages would be caught by CI in the next harness run.
+test vector (CRC-pinned; the case count per vector is the length of
+that vector file's `cases` array). `make harness-validate-vectors` catches drift
+between the two languages; the CI workflow runs it (§10).
 
 The gate currently holds **31** conformance-gated primitives (the
 count of record is `primitive-catalog.md`, the machine-readable
-catalog, and the Swift/Rust harness registries — all three agree at
+catalog, and the Swift/Rust harness registries: all three agree at
 31). This reference details all 31 in full below. For the canonical
 gated-primitive list and CRC source of record, treat
 `primitive-catalog.md` as authoritative.
@@ -82,7 +85,7 @@ where the cross-language-conforming implementation already lives.
 
 If a primitive is in this index, it is gated. If a primitive is
 not in this index but is in the cookbook, the cookbook-spec exists
-but no Swift/Rust pair is yet pinned by a test vector — that is a
+but no Swift/Rust pair is yet pinned by a test vector: that is a
 candidate for promotion (see §5).
 
 ---
@@ -102,7 +105,9 @@ All file paths in this document are relative to the repository root.
 Per the four-package split (§6), each gated primitive's
 reference implementation lives in one of the substrate packages below.
 Swift paths are `packages/libs/<Package>/Sources/<Package>/<file>`; Rust
-paths are `packages/libs/<Package>/rust/src/<module>`.
+paths are `packages/libs/<Package>/rust/src/<module>`. The one exception
+is `merkle_commitment`, which is harness-local: its row carries full
+repository paths.
 
 | Primitive | Package | Swift file | Rust module |
 |---|---|---|---|
@@ -115,7 +120,7 @@ paths are `packages/libs/<Package>/rust/src/<module>`.
 | `hlc` | SubstrateTypes | `HLC.swift` | `hlc.rs` |
 | `fnv` | SubstrateTypes | `FNV.swift` | `fnv.rs` |
 | `bit_field_masked_equals` | SubstrateKernel | `BitField.swift` | `bit_field.rs` |
-| `merkle_commitment` | SubstrateKernel | `MerkleCommitment.swift` | `merkle_commitment.rs` |
+| `merkle_commitment` | harness-local (no substrate package) | `docs/validation/substrate_math_performance/test-harness/swift/Sources/Harness/Primitives/MerkleCommitmentSpike.swift` | `docs/validation/substrate_math_performance/test-harness/rust/src/primitives/merkle_commitment_spike.rs` |
 | `lattice` | SubstrateML | `LatticeDistance.swift` | `lattice_distance.rs` |
 | `qid_adjacency` | SubstrateML | `LatticeDistance.swift` | `lattice_distance.rs` |
 | `info_theory` | SubstrateML | `InformationTheory.swift` | `info_theory.rs` |
@@ -139,15 +144,15 @@ paths are `packages/libs/<Package>/rust/src/<module>`.
 | `formal_concept_analysis` | SubstrateML | `FormalConceptAnalysis.swift` | `formal_concept_analysis.rs` |
 
 (`AuditGate`, `Verbs`, and `RowStateAutomaton` are the orchestration
-layer in SubstrateLib — not gated primitives, so not in this table.)
+layer in SubstrateLib: not gated primitives, so not in this table.)
 
-### §2.1. Tier 1 — atomic primitives (10 ops)
+### §2.1. Tier 1: atomic primitives (10 ops)
 
 These are the substrate's irreducible bit operations. Any kit using
-these MUST call the substrate API named below — never a reimplementation
+these MUST call the substrate API named below: never a reimplementation
 (I-25, cookbook §1.4). The package each lives in is given by the §2.0 map.
 
-#### `simhash` — §3.6 — CRC `0xddd18e12`
+#### `simhash` (§3.6) CRC `0xddd18e12`
 - **Swift:** `SimHash.computeBlock(_ v: BitVector192, family: HyperplaneFamily) -> UInt64`
   in `packages/libs/SubstrateTypes/Sources/SubstrateTypes/SimHash.swift`
 - **Rust:** `simhash::SimHash::compute_block(v: &[u64; 3], family: &HyperplaneFamily) -> u64`
@@ -160,7 +165,7 @@ these MUST call the substrate API named below — never a reimplementation
   bit vector produce a 64-bit signature. The fingerprint's four
   blocks each invoke this once.
 
-#### `hamming` — §8.2 — CRC `0xce4deb85`
+#### `hamming` (§8.2) CRC `0xce4deb85`
 - **Swift:** `Fingerprint256.hammingDistance(_ other: Fingerprint256) -> Int`
 - **Rust:** `Fingerprint256::hamming_distance(&self, other: &Self) -> u32`
 - **Harness:** `HammingPrimitive.swift` / `hamming.rs`
@@ -168,7 +173,7 @@ these MUST call the substrate API named below — never a reimplementation
 - **What:** Bit-count of XOR over two 256-bit fingerprints.
   Drives every nearest-neighbor query.
 
-#### `jaccard` — §8.21 — CRC `0x2fe8941e`
+#### `jaccard` (§8.21) CRC `0x2fe8941e`
 - **Swift:** `Jaccard.{similarity,distance}(_:_:) -> Double`
   in `packages/libs/SubstrateTypes/Sources/SubstrateTypes/Jaccard.swift`
 - **Rust:** `jaccard::{similarity,distance}(a:b:) -> f64`
@@ -183,17 +188,17 @@ these MUST call the substrate API named below — never a reimplementation
   SynapseKit `BinaryMetric.jaccard` retrieval lane and the shaped
   "jaccard" preset (W2.5 Track M1 activation).
 
-#### `or_reduce` — §8.5 — CRC `0x4ee84d73`
+#### `or_reduce` (§8.5) CRC `0x4ee84d73`
 - **Swift:** `Fingerprint256.orReduce(_ inputs: [Fingerprint256]) -> Fingerprint256`
 - **Rust:** `Fingerprint256::or_reduce(inputs: &[Self]) -> Self`
 - **Harness:** `OrReducePrimitive.swift` / `or_reduce.rs`
 - **Vector:** `vectors/or_reduce.json`
 - **What:** Bitwise OR over a set of 256-bit fingerprints.
   Commutative, associative, idempotent. The substrate's
-  "merge of evidence" primitive — moment summary, temporal
+  "merge of evidence" primitive: moment summary, temporal
   compression, and federation tier contribution all use it.
 
-#### `bitwise` — §8.6 — CRC `0x05230c95`
+#### `bitwise` (§8.6) CRC `0x05230c95`
 - **Swift:** `Fingerprint256.{intersect,difference,prototype}(...)`
 - **Rust:** `Fingerprint256::{intersect,difference,prototype}(...)`
 - **Harness:** `BitwisePrimitive.swift` / `bitwise.rs`
@@ -202,7 +207,7 @@ these MUST call the substrate API named below — never a reimplementation
   combinators on fingerprints. Composes with `recall_by_fingerprint`
   (§11.17).
 
-#### `fingerprint` — §3.6 — CRC `0x4449238e`
+#### `fingerprint` (§3.6) CRC `0x4449238e`
 - **Swift:** `Fingerprint256.compute(row: Row, manifest: Manifest) -> Fingerprint256`
 - **Rust:** `Fingerprint256::compute(row: &Row, manifest: &Manifest) -> Self`
 - **Harness:** `FingerprintPrimitive.swift` / `fingerprint.rs`
@@ -211,7 +216,7 @@ these MUST call the substrate API named below — never a reimplementation
   Composes SimHash over the four input vectors (bitmap, lattice,
   lineage+temporal, channel+source).
 
-#### `hlc` — §5.2 — CRC `0x9303e020`
+#### `hlc` (§5.2) CRC `0x9303e020`
 - **Swift:** `HLC` struct with `<`, `==`, `wireBytes`
 - **Rust:** `HLC { physical_time: i64, logical_count: i32, node_id: i32 }`
   with `wire_bytes() -> [u8; 16]` and `Ord` impl
@@ -222,7 +227,7 @@ these MUST call the substrate API named below — never a reimplementation
   16-byte LE wire format. The substrate's one ordering axis
   (cookbook §5.2, Clock Triangle decision §2).
 
-#### `fnv` — §3.3 — CRC `0x275fd2bf`
+#### `fnv` (§3.3) CRC `0x275fd2bf`
 - **Swift:** `FNV.hash64(_:) -> UInt64`, `FNV.hash32(_:) -> UInt32`,
   `FNV.hash16(_:) -> UInt16`
   in `packages/libs/SubstrateTypes/Sources/SubstrateTypes/FNV.swift`
@@ -232,7 +237,7 @@ these MUST call the substrate API named below — never a reimplementation
 - **Harness Swift:** `test-harness/swift/Sources/Harness/Primitives/FNVPrimitive.swift`
 - **Harness Rust:** `test-harness/rust/src/primitives/fnv.rs`
 - **Vector:** `test-harness/vectors/fnv.json`
-- **What:** Fowler-Noll-Vo 1a string hash family — the substrate's
+- **What:** Fowler-Noll-Vo 1a string hash family, the substrate's
   deterministic UTF-8-string-to-integer mapping. `hash64` and
   `hash32` are independent families (different offset basis +
   prime). `hash16` is the low-16 fold of `hash64` (cookbook §3.3
@@ -241,7 +246,7 @@ these MUST call the substrate API named below — never a reimplementation
   hashes, manifest-derived maker node ids, deterministic
   tokenization.
 
-#### `bit_field_masked_equals` — §2.8 — CRC `0x54f6c65f`
+#### `bit_field_masked_equals` (§2.8) CRC `0x54f6c65f`
 - **Swift:** `BitField.maskedEquals(_ bitmap: Int64, mask: Int64, expected: Int64) -> Bool`
   in `packages/libs/SubstrateKernel/Sources/SubstrateKernel/BitField.swift`
 - **Rust:** `bit_field::masked_equals(bitmap: i64, mask: i64, expected: i64) -> bool`
@@ -258,34 +263,67 @@ these MUST call the substrate API named below — never a reimplementation
   delegate to `extractField`/`popcount`. `mask` and `expected`
   share the same bit range (caller invariant); `expected` with bits
   outside `mask` yields `false` for any `bitmap`. No precondition on
-  parameter values — any Int64 inputs are well-defined; sign-bit
+  parameter values: any Int64 inputs are well-defined; sign-bit
   behavior is the standard two's-complement AND, byte-identical
   across ports.
 
-#### `merkle_commitment` — NT-P0 / I-27 — CRC `0x2476cee9`
+#### `merkle_commitment` CRC `0x2476cee9`
+- **Where it lives:** harness-local. SubstrateKernel has no
+  `MerkleCommitment` module in either port. The reference code is the
+  NT-P0 bakeoff's byte contract, held as support code inside the
+  harness. The substrate's production Merkle code is in SubstrateLib
+  (see **Production twin**).
 - **Swift:** `MerkleCommitment.{canonicalLeafPayload,leafHash,interiorRoot,tombstoneHash,keyedCommitment}(...)`
-  in `packages/libs/SubstrateKernel/Sources/SubstrateKernel/MerkleCommitment.swift`
-- **Rust:** `merkle_commitment::{canonical_leaf_payload,leaf_hash,interior_root,tombstone_hash,keyed_commitment}(...)`
-  in `packages/libs/SubstrateKernel/rust/src/merkle_commitment.rs`
-- **Types:** `ContentHash`, `MerkleRoot`, and `KeyedCommitment`
-  in `packages/libs/SubstrateTypes/Sources/SubstrateTypes/ContentHash.swift`
-  and `packages/libs/SubstrateTypes/rust/src/content_hash.rs`
+  in `docs/validation/substrate_math_performance/test-harness/swift/Sources/Harness/Primitives/MerkleCommitmentSpike.swift`
+- **Rust:** `merkle_commitment_spike::{canonical_leaf_payload,hash_leaf_payload,interior_root,tombstone_hash,empty_root,keyed_commitment_for_canonical_leaf_payload}(...)`
+  in `docs/validation/substrate_math_performance/test-harness/rust/src/primitives/merkle_commitment_spike.rs`
+- **Types:** `ContentHash` and `MerkleRoot`
+  in `packages/libs/SubstrateTypes/Sources/SubstrateTypes/{ContentHash,MerkleRoot}.swift`
+  and `packages/libs/SubstrateTypes/rust/src/{content_hash,merkle_root}.rs`;
+  the Rust spike also takes its domain tags from `MerkleDomain`
+  (`packages/libs/SubstrateTypes/rust/src/merkle_domain.rs`), while the
+  Swift spike declares its own `MerkleCommitment.DomainTag`.
+  The keyed-commitment result type `MerkleKeyedCommitment` is declared
+  inside each spike file; SubstrateTypes has no keyed-commitment type.
+- **Production twin:** SubstrateLib `MerkleHash.{leaf,interior,tombstone}`
+  and `KeyedCommitment.commit` in
+  `packages/libs/SubstrateLib/Sources/SubstrateLib/{MerkleHash,KeyedCommitment}.swift`;
+  Rust `merkle_hash::{leaf,interior,interior_roots,tombstone}` and
+  `keyed_commitment::commit` in
+  `packages/libs/SubstrateLib/rust/src/{merkle_hash,keyed_commitment}.rs`.
+  For the vector's inputs (ASCII model IDs) the leaf, interior, and
+  tombstone preimages are byte-identical between spike and production
+  (same domain tags, field order, and sort; Swift production orders
+  model IDs by String comparison and the spike by UTF-8 bytes, which
+  agree on ASCII; an
+  empty interior hashes to `MerkleRoot.empty` / `MerkleRoot::EMPTY` in
+  both). The keyed-commitment preimage differs. The spike prepends the
+  COMMITMENT tag to the whole leaf-tagged payload
+  (`0x03 ‖ 0x00 ‖ drawer ‖ …`). Production `commit` builds the leaf bytes
+  with COMMITMENT in place of the LEAF tag (`0x03 ‖ drawer ‖ …`, via
+  `canonicalLeafBytes` / `canonical_leaf_bytes` with
+  `domainTag: MerkleDomain.commitment`). The spike carries `keyVersion`
+  as `UInt32` / `u32`; production carries it as `Int` / `i64`. The vector
+  below is checked against the harness-local spike only. Its leaf,
+  interior, tombstone, and empty-root outputs are reproducible through
+  the production functions; its keyed-commitment outputs are not
+  reproducible through `KeyedCommitment.commit` / `keyed_commitment::commit`.
 - **Harness Swift:** `test-harness/swift/Sources/Harness/Primitives/MerkleCommitmentPrimitive.swift`
 - **Harness Rust:** `test-harness/rust/src/primitives/merkle_commitment.rs`
 - **Vector:** `test-harness/vectors/merkle_commitment.json`
 - **What:** Domain-separated SHA-256 Merkle leaf/interior/tombstone/
   empty-root construction plus HMAC-SHA256 keyed commitments over
   canonical drawer content and SynapseKit-sidecar vector bytes. This
-  is the NT-P0 extension of the I-27 integrity surface; it reuses
+  is the content-integrity extension of the I-27 integrity surface; it reuses
   SubstrateKernel `SHA256` and the existing `GrantHKDF`/`hkdf`
   HMAC implementation rather than adding a second HMAC primitive.
 
-### §2.2. Tier 2 — algorithmic primitives (10 ops)
+### §2.2. Tier 2: algorithmic primitives (10 ops)
 
 These compose Tier-1 primitives with substrate-state-aware
 algorithms. Higher-level than bitops but still bandwidth-bounded.
 
-#### `lattice` (aka `udc_tree_distance`) — §8.3 — CRC `0x6c4e453f`
+#### `lattice` (aka `udc_tree_distance`) (§8.3) CRC `0x6c4e453f`
 - **Swift:** `UDCTreeDistance.distance(_ a: String, _ b: String) -> Double`
 - **Rust:** `lattice_distance::udc_tree_distance(a: &str, b: &str) -> f64`
 - **Harness:** `LatticePrimitive.swift` / `lattice.rs`
@@ -295,7 +333,7 @@ algorithms. Higher-level than bitops but still bandwidth-bounded.
   distance; the Wikidata graph half is gated separately as
   `qid_adjacency` below.
 
-#### `qid_adjacency` — §8.3 — CRC `0x47efbb97`
+#### `qid_adjacency` (§8.3) CRC `0x47efbb97`
 - **Swift:** `WikidataGraphDistance.{shortestPathLength,distance}(from:to:provider:)`
   in `packages/libs/SubstrateML/Sources/SubstrateML/LatticeDistance.swift`
 - **Rust:** `lattice_distance::WikidataGraphDistance::{shortest_path_length,distance}`
@@ -311,7 +349,7 @@ algorithms. Higher-level than bitops but still bandwidth-bounded.
   `QIDClosure` P31/P279 edges (S8 wave; live on the precise/temporal
   doors).
 
-#### `info_theory` — §8.11 — CRC `0x0cc08713`
+#### `info_theory` (§8.11) CRC `0x0cc08713`
 - **Swift:** `InfoTheory.{entropy,mutualInformation,klDivergence}(...)`
 - **Rust:** `info_theory::{entropy,mutual_information,kl_divergence}(...)`
 - **Harness:** `InfoTheoryPrimitive.swift` / `info_theory.rs`
@@ -321,7 +359,7 @@ algorithms. Higher-level than bitops but still bandwidth-bounded.
   primitive's KL mode (§8.13) and the dreaming daemon's drift
   detection (§15.1 rule 4).
 
-#### `bradley_terry` — §8.12 — CRC `0x601126c7`
+#### `bradley_terry` (§8.12) CRC `0x601126c7`
 - **Swift:** `BradleyTerry.update(weights:featureA:featureB:winner:eta:) -> WeightVector`
 - **Rust:** `bradley_terry::update(...) -> WeightVector`
 - **Harness:** `BradleyTerryPrimitive.swift` / `bradley_terry.rs`
@@ -330,7 +368,7 @@ algorithms. Higher-level than bitops but still bandwidth-bounded.
   projection to the non-negative simplex. Drives W_tournament
   and W_ranking learning (cookbook §6.7).
 
-#### `sampling` — §8.17 — CRC `0xfc883023`
+#### `sampling` (§8.17) CRC `0xfc883023`
 - **Swift:** `Sampling.{sampleNormal,sampleGamma,sampleBeta}(rng:)`
   in `packages/libs/SubstrateML/Sources/SubstrateML/Sampling.swift`
 - **Rust:** `sampling::{sample_normal,sample_gamma,sample_beta}(rng:)`
@@ -342,7 +380,7 @@ algorithms. Higher-level than bitops but still bandwidth-bounded.
   Thompson-style dreaming-trigger selection; policy remains above
   the substrate.
 
-#### `shingle_similarity` — §8.20 — CRC `0x8a5d8888`
+#### `shingle_similarity` (§8.20) CRC `0x8a5d8888`
 - **Swift:** `ShingleSimilarity.similarity(_:_:) -> Float32`
   in `packages/libs/SubstrateML/Sources/SubstrateML/ShingleSimilarity.swift`
 - **Rust:** `shingle_similarity::similarity(a:b:) -> f32`
@@ -353,7 +391,7 @@ algorithms. Higher-level than bitops but still bandwidth-bounded.
   ranking diversity and MMR-style deduplication. Pure string-set
   math; no tokenizer, clock, or randomness.
 
-#### `partial_state_recall` — §8.8 — CRC `0xe8d3b221`
+#### `partial_state_recall` (§8.8) CRC `0xe8d3b221`
 - **Swift:** `PartialStateRecall.score(row:anchor:matchBlocks:differBlocks:) -> Double`
 - **Rust:** `partial_state_recall::score(...) -> f64`
 - **Harness:** `PartialStateRecallPrimitive.swift` / `partial_state_recall.rs`
@@ -362,7 +400,7 @@ algorithms. Higher-level than bitops but still bandwidth-bounded.
   fingerprint blocks AND differing on others. Used by
   `recall_partial_match` (§11.10).
 
-#### `temporal_compression` — §8.14 — CRC `0xdc3144c0`
+#### `temporal_compression` (§8.14) CRC `0xdc3144c0`
 - **Swift:** `TemporalCompression.compressToHourly(_ detail: [AmbientSample]) -> AmbientSample`
 - **Rust:** `temporal_compression::compress_to_hourly(detail: &[AmbientSample]) -> AmbientSample`
 - **Harness:** `TemporalCompressionPrimitive.swift` / `temporal_compression.rs`
@@ -371,7 +409,7 @@ algorithms. Higher-level than bitops but still bandwidth-bounded.
   hour bucket, with mode-of/union aggregation on metadata fields.
   Daily compression composes hourly the same way.
 
-#### `anomaly` — §8.13 — CRC `0x6c6fda4d`
+#### `anomaly` (§8.13) CRC `0x6c6fda4d`
 - **Swift:** `Anomaly.zscore(bucket:contextClass:) -> Double`
 - **Rust:** `anomaly::zscore(bucket: &AmbientSample, context: ContextClass) -> f64`
 - **Harness:** `AnomalyPrimitive.swift` / `anomaly.rs`
@@ -380,7 +418,7 @@ algorithms. Higher-level than bitops but still bandwidth-bounded.
   (computed via OR-reduce as a fingerprint proxy). Fires the
   anomaly standing signal at z > 3.0.
 
-#### `matrix_decay` — §6.8 — CRC `0x7b12f93d`
+#### `matrix_decay` (§6.8) CRC `0x7b12f93d`
 - **Swift:** `MatrixDecay.apply(to:nowSeconds:) -> Matrix`
 - **Rust:** `matrix_decay::MatrixDecay::apply(matrix: Matrix, now: i64) -> Matrix`
 - **Harness:** `MatrixDecayPrimitive.swift` / `matrix_decay.rs`
@@ -391,7 +429,7 @@ algorithms. Higher-level than bitops but still bandwidth-bounded.
   Cross-language bit-identity holds via Apple-libm `exp()`
   identity (empirically verified).
 
-#### `moment_summary` — §8.7 — CRC `0x6762440b`
+#### `moment_summary` (§8.7) CRC `0x6762440b`
 - **Swift:** `MomentSummary.summarize(rows:window:activeDuring:) -> Fingerprint256`
 - **Rust:** `moment_summary::MomentSummary::summarize(rows:window:active_during:) -> Fingerprint256`
 - **Harness:** `MomentSummaryPrimitive.swift` / `moment_summary.rs`
@@ -401,11 +439,11 @@ algorithms. Higher-level than bitops but still bandwidth-bounded.
   "everything observed in a time window" primitive.
   *Note:* Swift takes the full production `Row` type; Rust takes
   a minimal `RowLite { fingerprint, capture_hlc }` stub. The
-  harness bridges this asymmetry — both ports produce identical
+  harness bridges this asymmetry: both ports produce identical
   output. New code that calls `summarize` should pass whichever
   type its language exposes; results are equivalent.
 
-#### `field_presence_matrix_f` — §6.1 — CRC `0x2a051f09`
+#### `field_presence_matrix_f` (§6.1) CRC `0x2a051f09`
 - **Swift:** `MatrixF.applyRow(delta:bitPresence:)` (mutating)
 - **Rust:** `matrix_f::MatrixF::apply_row(&mut self, delta: i64, bit_presence: impl Fn(usize, usize) -> bool)`
 - **Harness:** `FieldPresenceMatrixFPrimitive.swift` / `field_presence_matrix_f.rs`
@@ -415,12 +453,12 @@ algorithms. Higher-level than bitops but still bandwidth-bounded.
   increments, expunge decrements; mutate is a paired -/+.
   The matrix has no decay (cookbook §6.8 table: half_life = None).
 
-### §2.3. Tier 3 — substrate-level operations (7 ops)
+### §2.3. Tier 3: substrate-level operations (7 ops)
 
 Pattern-discovery, federation, and graph algorithms. Mostly
 dreaming-daemon-driven; sub-linear amortized cost per row.
 
-#### `tier_contribution` — §12.3 — CRC `0x4b67bcb5`
+#### `tier_contribution` (§12.3) CRC `0x4b67bcb5`
 - **Swift:** `TierContribution.generate(rows:scope:window:sharedSeeds:) -> Fingerprint256`
 - **Rust:** `tier_contribution::generate(rows:scope:window:shared_seeds:) -> Fingerprint256`
 - **Harness:** `TierContributionPrimitive.swift` / `tier_contribution.rs`
@@ -430,7 +468,7 @@ dreaming-daemon-driven; sub-linear amortized cost per row.
   primitive (cookbook §12.3); paired estates and tier ascendant
   queries both call this.
 
-#### `pairing_handshake` — §12.2 — CRC `0x67bc56f8`
+#### `pairing_handshake` (§12.2) CRC `0x67bc56f8`
 - **Swift:** `PairingHandshake.handshake(initiator:responder:scope:) -> Result<HyperplaneFamily, Error>`
 - **Rust:** `pairing_handshake::handshake(...) -> Result<HyperplaneFamily, PairingError>`
 - **Harness:** `PairingHandshakePrimitive.swift` / `pairing_handshake.rs`
@@ -440,7 +478,7 @@ dreaming-daemon-driven; sub-linear amortized cost per row.
   Deterministic given inputs; transport is TLS/QR/AirDrop
   (cookbook §12.2).
 
-#### `fft` — §8.10 — CRC `0xeae5c063`
+#### `fft` (§8.10) CRC `0xeae5c063`
 - **Swift:** `FFT.forward(_ samples: [Double]) -> [Complex]`
 - **Rust:** `fft::forward(samples: &[f64]) -> Vec<Complex<f64>>`
 - **Harness:** `FFTPrimitive.swift` / `fft.rs`
@@ -448,17 +486,24 @@ dreaming-daemon-driven; sub-linear amortized cost per row.
 - **What:** Discrete Fourier transform for rhythm analysis
   (`recall_rhythm_analysis`, §11.14). Power-of-two windows.
 
-#### `hamming_nn` — §8.2 — CRC `0xeac615f1`
-- **Swift:** `HammingNN.topK(anchor:candidates:K:) -> [(Row, Int)]`
-- **Rust:** `hamming_nn::top_k(anchor:candidates:k:) -> Vec<(Row, u32)>`
+#### `hamming_nn` (§8.2) CRC `0xeac615f1`
+- **Swift:** `HammingNN.topK(anchor:candidates:k:blocks:) -> [HammingNNHit]`
+  (`blocks` defaults to `.all`; `HammingNNHit` carries `rowID` and `distance`)
+- **Rust:** `hamming_nn::top_k(anchor, candidates, k, blocks: u8) -> Vec<HammingNNHit>`
+  (`blocks` has no default; pass `hamming::ALL_BLOCKS` for the full distance)
 - **Harness:** `HammingNNPrimitive.swift` / `hamming_nn.rs`
 - **Vector:** `vectors/hamming_nn.json`
-- **What:** Top-K nearest neighbors by Hamming distance, with
-  branchless K-element sorted ladder. The primary hot-path
-  retrieval primitive; measured ~604 µs at K=10, N=1M on
-  apple-m5-max (cookbook §17.6).
+- **What:** Top-K nearest neighbors by Hamming distance, kept in a
+  bounded max-heap of K entries, returned ascending by
+  (distance, row ID). No product package calls it in either port; the
+  substrate math-performance harness is its only caller
+  (SUBSTRATEKERNEL_SPEC §9 item 5). The ~604 µs at K=10, N=1M on
+  apple-m5-max in cookbook §17.6.1 is the Swift kernel dispatch path's
+  `hammingTopK` on `SimdKernel` (branchless ladder), not this function;
+  the Rust `SimdKernel` is behind the `simd-nightly` feature and was not
+  measured.
 
-#### `nmf` — §6.9 — CRC `0x300bf633`
+#### `nmf` (§6.9) CRC `0x300bf633`
 - **Swift:** `NMF.factorize(O:K:) -> (W: Matrix, H: Matrix)`
 - **Rust:** `nmf::factorize(o:k:) -> (Matrix, Matrix)`
 - **Harness:** `NMFPrimitive.swift` / `nmf.rs`
@@ -468,7 +513,7 @@ dreaming-daemon-driven; sub-linear amortized cost per row.
   factors in the co-occurrence matrix; runs in the dreaming
   daemon's weekly pass.
 
-#### `eigenvalue_centrality` — §7.2 — CRC `0x1a9039ea`
+#### `eigenvalue_centrality` (§7.2) CRC `0x1a9039ea`
 - **Swift:** `EigenvalueCentrality.compute(adjacency:maxIterations:tolerance:) -> [Double]`
 - **Rust:** `eigenvalue_centrality::EigenvalueCentrality::compute(adjacency:max_iterations:tolerance:) -> Vec<f64>`
 - **Harness:** `EigenvalueCentralityPrimitive.swift` / `eigenvalue_centrality.rs`
@@ -478,7 +523,7 @@ dreaming-daemon-driven; sub-linear amortized cost per row.
   Drives keystone scoring (`recall_keystone`, §11.11) and the
   dreaming daemon's daily Rule 10.
 
-#### `audit_log_fold` — §5.3 + §8.15 — CRC `0xa747722e`
+#### `audit_log_fold` (§5.3 + §8.15) CRC `0xa747722e`
 - **Swift:** `AuditLogFold.projectStateAt(rowID:nounType:events:) -> RowState?`
 - **Rust:** `audit_log_fold::AuditLogFold::project_current_state(row_id:noun:events:) -> Option<RowState>`
 - **Harness:** `AuditLogFoldPrimitive.swift` / `audit_log_fold.rs`
@@ -488,7 +533,7 @@ dreaming-daemon-driven; sub-linear amortized cost per row.
   source-of-truth read path under the capture-genesis-event model
   (cookbook §5.3, Capture Genesis Event decision).
 
-#### `association_rule_mining` — §6.3 — CRC `0xdd61f0d0`
+#### `association_rule_mining` (§6.3) CRC `0xdd61f0d0`
 - **Swift:** `mineAssociationRules(matrix:activeRowCount:thresholds:) -> [AssociationRule]`
   in `packages/libs/SubstrateML/Sources/SubstrateML/AssociationRuleMining.swift`
 - **Rust:** `association_rule_mining::mine_association_rules(...) -> Vec<AssociationRule>`
@@ -500,7 +545,7 @@ dreaming-daemon-driven; sub-linear amortized cost per row.
   leverage, and conviction. The vector is hand-crafted and
   validates in both languages.
 
-#### `formal_concept_analysis` — §8 pure engine — CRC `0xfeb1a9e9`
+#### `formal_concept_analysis` (§8 pure engine) CRC `0xfeb1a9e9`
 - **Swift:** `FormalContext`, `BoundedConceptMiner`, `ConceptCoverDeltas`,
   and implication helpers in
   `packages/libs/SubstrateML/Sources/SubstrateML/FormalConceptAnalysis.swift`
@@ -515,8 +560,8 @@ dreaming-daemon-driven; sub-linear amortized cost per row.
 
 ### §2.4. Pending promotion (deferred, not yet gated)
 
-- `community_detection` phase 2 (Louvain phase 2 graph aggregation)
-  — cookbook §7.3. **Deferred — not yet gated.** Do NOT promote yet.
+- `community_detection` phase 2 (Louvain phase 2 graph aggregation):
+  cookbook §7.3. **Deferred: not yet gated.** Do NOT promote yet.
 
 All other primitives previously on the pending list (matrix_decay,
 eigenvalue_centrality, moment_summary, field_presence_matrix_f,
@@ -527,7 +572,7 @@ All other catalogued primitives are indexed above.
 
 ---
 
-## §3. Harness invariants — what the gate guarantees
+## §3. Harness invariants: what the gate guarantees
 
 If a primitive appears in §2, an agent or maintainer can rely on
 the following:
@@ -542,7 +587,7 @@ the following:
    for transcendental ops (`exp`, `sqrt`, `cos`, etc.) on
    IEEE-754-correctly-rounded libms (Apple platforms,
    glibc-on-x86_64). `sqrt` is mandated correctly-rounded;
-   `exp` and friends have 1-ULP wiggle room — empirically
+   `exp` and friends have 1-ULP wiggle room: empirically
    verified bit-identical across Apple's libm and Rust's
    `f64::exp` on Apple Silicon.
 
@@ -559,12 +604,12 @@ the following:
 5. **No private state.** Harness primitives test pure functions
    or stateless update operations. Anywhere the substrate
    has state (matrices, audit log), the harness takes that
-   state as input and returns the new state — there is no
+   state as input and returns the new state: there is no
    hidden side channel.
 
 ---
 
-## §4. Cross-language API correspondence — known gotchas
+## §4. Cross-language API correspondence: known gotchas
 
 These are surprises an agent will hit if they assume Swift and
 Rust APIs are 1:1. They are not. The harness bridges them; new
@@ -572,9 +617,9 @@ code should match its language's idiom.
 
 | Concept | Swift | Rust | Notes |
 |---|---|---|---|
-| Fingerprint256 construction | `Fingerprint256(block0:block1:block2:block3:)` | struct literal `Fingerprint256 { block0, block1, block2, block3 }` — no `new()` | |
+| Fingerprint256 construction | `Fingerprint256(block0:block1:block2:block3:)` | struct literal `Fingerprint256 { block0, block1, block2, block3 }`: no `new()` | |
 | Fingerprint256 bytes | `wireBytes: [UInt8]` property; `init(wireBytes:) throws` | `wire_bytes(&self) -> [u8; 32]`; `from_wire_bytes(&[u8]) -> Result<Self, FingerprintError>` | Rust uses `wire_bytes` not `to_bytes`/`from_bytes`. |
-| HLC construction | `HLC(physicalTime:logicalCount:nodeID:)` | struct literal `HLC { physical_time, logical_count, node_id }` — no `new()` | |
+| HLC construction | `HLC(physicalTime:logicalCount:nodeID:)` | struct literal `HLC { physical_time, logical_count, node_id }`: no `new()` | |
 | HLC wire bytes | `wireBytes: [UInt8]` property (16 bytes LE) | no `wire_bytes` method on HLC; harness uses local `hlc_wire_bytes()` helper | Asymmetric; if you need Rust HLC wire encoding, write the LE encode inline (8B phys + 4B log + 4B node). |
 | Row vs RowLite | `Row` full production type from `packages/libs/SubstrateTypes/Sources/SubstrateTypes/Row.swift` (no `capture_hlc` field; lives in the audit log in production) | `RowLite { fingerprint, capture_hlc }` lightweight stub for moment_summary | Harness bridges via index-counter closure in Swift. |
 | AuditEvent | `eventID: UUID` (in `SubstrateTypes/AuditEvent.swift`) | `event_id: u128` (deterministic content-ID per `audit_gate::content_id`, in `SubstrateTypes/rust/src/audit_event.rs`) | Both ports expose the field; both ports' audit-log-fold algorithms ignore it, so output is independent of it. |
@@ -582,9 +627,9 @@ code should match its language's idiom.
 
 ---
 
-## §5. Workflow — adding a new primitive to the gate
+## §5. Workflow: adding a new primitive to the gate
 
-Every gated op (29 at time of writing — see §0/§2) was promoted
+Every gated op (29 at time of writing: see §0/§2) was promoted
 through this workflow. If you are adding the next primitive, the
 steps are mechanical. The worked example lives at
 `test-harness/primitive-walkthrough-SimHash.md`.
@@ -609,7 +654,7 @@ steps are mechanical. The worked example lives at
 3. **Write the Rust harness primitive.**
    `test-harness/rust/src/primitives/<name>.rs`. Mirror the Swift
    structure, schema, and case generation function. Iteration
-   order MUST match — floating-point summation is non-associative.
+   order MUST match: floating-point summation is non-associative.
 
 4. **Register in three places.**
    `test-harness/swift/Sources/Harness/Primitives/PrimitiveRegistry.swift`
@@ -631,7 +676,7 @@ steps are mechanical. The worked example lives at
    ../rust/target/release/validate-vectors /tmp/<name>-rust.json
    ```
    All four must PASS at the same CRC. If they don't, drift
-   exists — debug before continuing.
+   exists: debug before continuing.
 
 7. **Commit the Swift-generated vector.**
    The Swift gen-vectors output at `../vectors/<name>.json` is the
@@ -650,9 +695,9 @@ steps are mechanical. The worked example lives at
     gets a dated entry explaining the new primitive, the test case
     design, why bit-identity holds, the CRC, and the four-way PASS.
 
-11. **Update the CI workflow.** `.github/workflows/geniuslocus-
-    conformance.yml` has 7 places where the primitive list is
-    iterated; append the new name to each.
+11. **No gate edit.** `make harness-validate-vectors` takes every
+    `test-harness/vectors/*.json`, so the new vector file is gated
+    as soon as it is committed.
 
 ---
 
@@ -663,11 +708,11 @@ sibling packages** under `packages/libs/`: `SubstrateTypes`,
 `SubstrateKernel`, `SubstrateML`, and the retained `SubstrateLib`
 orchestration layer (nine-verb mechanics + row-state automaton +
 AuditGate) that depends on the other three. They are **siblings on
-disk**, each its own SPM package (Swift) and Cargo crate (Rust) — not
+disk**, each its own SPM package (Swift) and Cargo crate (Rust): not
 nested inside SubstrateLib. Consumers depend on whichever combination
 they need; SubstrateLib does not re-export the sub-packages.
 
-### §6.1. SubstrateTypes — pure data, zero compute
+### §6.1. SubstrateTypes: pure data, zero compute
 
 **Swift:** `packages/libs/SubstrateTypes/Sources/SubstrateTypes/`
 **Rust:** `packages/libs/SubstrateTypes/rust/`
@@ -690,33 +735,67 @@ shape. Any kit that just wants to talk substrate-shape (e.g.
 ConvergenceKit serializing rows to CloudKit) depends only on
 SubstrateTypes.
 
-### §6.2. SubstrateKernel — bandwidth-bound bit operations
+### §6.2. SubstrateKernel: bandwidth-bound bit operations
 
 **Swift:** `packages/libs/SubstrateKernel/Sources/SubstrateKernel/`
 **Rust:** `packages/libs/SubstrateKernel/rust/`
 
-Contains the hot-path bit-tensor operations that the performance
-measurement work selected (cookbook §17.6). All of these are
-gated by §2.1 of this document:
+Contains the hot-path compute that the performance measurement work
+selected (cookbook §17.6). Two of its operations are gated primitives
+in §2.1 and §2.3: `bit_field_masked_equals` (§2.1) and `hamming_nn` (§2.3). The package holds:
 
-- `SimHash` family
-- `Fingerprint256` distance/OR/AND/XOR/prototype ops
-- `HammingNN` top-K
-- The `combinators` layer: `zip4`/`reduce4`/`map4`/`popcount`
-  over Fingerprint256
-- `SimdKernel` (Swift NEON via `import simd`; Rust `std::simd`)
-- `AuditGate` (the write-gate that admits FieldWrite sets;
-  validates against VocabularyValidator)
-- `HLCGenerator` (`open`/`tick`/`takeover`)
-- SHA-256 content-ID (`audit_gate::content_id` in Rust;
-  `ContentID.compute` in Swift)
-- Seal computation (`SHA256` over wire fields including HLC and
-  node id, per integrity-triangle decision §3)
+- The kernel dispatch surface: the `SubstrateKernel` protocol (Swift)
+  and trait (Rust), the `ScalarKernel` oracle, and the hardware
+  backends. Swift: `SimdKernel` (`import simd`), `NeonKernel`
+  (`import simd`), `MetalKernel`. Rust: `SimdKernel` (`std::simd`,
+  feature `simd-nightly` only) and `Avx512HammingKernel` (x86_64).
+- `HammingNN` top-K: Swift `HammingNN.topK(anchor:candidates:k:blocks:) -> [HammingNNHit]`;
+  Rust `hamming_nn::top_k(anchor, candidates, k, blocks) -> Vec<HammingNNHit>`
+- `BitField` (extract, write, masked-equals, flag, popcount, Hamming
+  distance, XOR fold over Int64 bitmaps)
+- `SHA256` and the HMAC/HKDF built on it (Swift `GrantHKDF`, Rust `hkdf`)
+- `FloatVecOps` (L2 norm, normalise, dot, cosine) and `Int8Vec`
+  (int8 quantisation) for embedding vectors
 
-**Rule:** Depends only on SubstrateTypes. No matrix updates here,
-no learning, no graph algorithms — those belong above.
+These live in other packages, not here:
 
-### §6.3. SubstrateML — learning + graph algorithms
+- `SimHash`, the `Fingerprint256` distance/OR/AND/XOR/prototype ops
+  (`Hamming`, `ORReduce`, `BitwiseArithmetic`), the `combinators`
+  layer (`zip4`/`reduce4`/`map4`/`popcount`, which are methods on
+  `Fingerprint256`), and `HLCGenerator` live in SubstrateTypes.
+  `ScalarKernel` is built on those SubstrateTypes methods.
+- `AuditGate` (the write gate that admits FieldWrite sets) lives in
+  SubstrateLib. It consumes this package's `BitField` and `SHA256`.
+  `admit` runs three gates in order. First the recorded-event-name gate:
+  an `event` name other than the verb's own token must be registered for
+  that verb, or the write fails with `unregisteredEventName` /
+  `UnregisteredEventName`. Second the vocabulary and value gate: each
+  written slot must be declared in the vocabulary (frozen by
+  `VocabularyValidator.freeze` in Swift, `audit_gate::freeze` in Rust),
+  and its value must be admitted by the slot (in range and, for an
+  enumerated slot, a listed value). Third the basis gate. On a capture
+  (no prior bitmaps) the verb must be `capture`, the written state must
+  be `active` or `pending`, and the forbidden-combination check runs
+  (`ForbiddenCombinations.check` / `row_state::check_forbidden_combinations`).
+  On a mutation `RowStateAutomaton.validate` / `row_state::validate` gives
+  the verb's next state, and the written state must equal it.
+- The audit-event seal is the event content ID: `AuditGate.contentID`
+  in SubstrateLib (Swift, internal) and `audit_gate::content_id` (Rust,
+  public). It is SHA-256 over the event's wire fields in this order:
+  estate UUID and row ID (16 bytes each), `hlc.wireBytes` (16 bytes,
+  which include the node ID), the recorded event name (`event` when the
+  writer passes one, otherwise the verb's own token) as UTF-8 followed by
+  a NUL byte, the three after-bitmap values (u64 big-endian each), and
+  the after lattice anchor (`udcCode`, `qidPointer`, u64 big-endian each).
+  The first 16 bytes of the digest form the ID. No separate seal function
+  exists in SubstrateKernel or SubstrateTypes.
+- `merkle_commitment` is not in this package (see §2.1).
+
+**Rule:** Depends on SubstrateTypes and IntellectusLib (the zero-dependency
+telemetry leaf, which lets kernel selection emit a metric). No matrix
+updates here, no learning, no graph algorithms: those belong above.
+
+### §6.3. SubstrateML: learning + graph algorithms
 
 **Swift:** `packages/libs/SubstrateML/Sources/SubstrateML/`
 **Rust:** `packages/libs/SubstrateML/rust/`
@@ -738,9 +817,15 @@ Contains the cold-path or dreaming-driven algorithms (§2.2 Tier 2
 - `TierContribution`
 - `PairingHandshake`
 
-**Rule:** Depends on SubstrateTypes and SubstrateKernel. Most kits
-do NOT need this package — only LocusKit, CognitionKit, and
-GeniusLocusKit consume it.
+**Rule:** Depends on SubstrateTypes, SubstrateKernel, ContextDistillLib
+and IntellectusLib (the telemetry leaf the VizGraph algorithms emit
+through), in both ports. Direct dependents under `packages/`, in both
+ports: SubstrateLib, AriaMcpKit, CognitionKit, CorpusKit (in Rust, its
+`rust-providers` crate), GeniusLocusKit, LocusKit, NeuronKit, and
+SynapseKit; LatticeLib depends on it in Swift only. Outside `packages/`,
+the moot-math-speedtest benches and the validation harness
+(`docs/validation/substrate_math_performance/test-harness`) depend on
+it in both ports, and the validation-app in Swift only.
 
 ### §6.4. Why four packages, not one
 
@@ -765,14 +850,14 @@ and the value is concrete:
    SubstrateKernel's CRC-pinned conformance vectors (the harness)
    don't need to recompile when SubstrateML changes.
 
-The cookbook's `I-25` invariant (cookbook §1.4 — one
+The cookbook's `I-25` invariant (cookbook §1.4: one
 implementation per atomic) applies across all three: atomics live
 in whichever package they belong to, and EVERY consumer (kit or
 test harness) imports them by name.
 
 ---
 
-## §7. The harness as portability contract — I-19 revisited
+## §7. The harness as portability contract: I-19 revisited
 
 Cookbook §4.4 (I-19) states that the kernel layer is portable
 across SIMD families and that **the scalar reference is the
@@ -790,14 +875,14 @@ backend, or compiler is conforming if and only if it can:
 2. `validate-vectors <name>.json` against the Swift-generated
    canonical vector and PASS.
 
-A platform that passes for all gated primitives (29 — the
+A platform that passes for all gated primitives (29: the
 `primitive-catalog.md` total) is fully substrate-conforming. A
 platform that passes for the Tier-1 subset (§2.1) is
 hot-path-conforming and can run reads but not the dreaming daemon.
 
 ---
 
-## §8. Verification — the commands
+## §8. Verification: the commands
 
 If you've changed code and want to know whether the gate still
 passes:
@@ -829,7 +914,7 @@ All four cells must report PASS at the same CRC.
 
 ---
 
-## §9. Open gaps in the harness — known but not yet closed
+## §9. Open gaps in the harness: known but not yet closed
 
 These are tracked carry-forward items that the gate does not yet
 cover, listed here so agents don't think they're missing them by
@@ -867,7 +952,11 @@ accident.
 - Catalog (machine-readable): `docs/validation/substrate_math_performance/test-harness/primitive-catalog.md`
 - Vector format spec + regen log: `docs/validation/substrate_math_performance/test-harness/test-vector-format.md`
 - Worked example: `docs/validation/substrate_math_performance/test-harness/primitive-walkthrough-SimHash.md`
-- CI: `.github/workflows/geniuslocus-conformance.yml`
+- Conformance runs: `make conformance` runs only check-lockstep.py
+  (Swift/Rust public-type parity). The committed vectors are validated in
+  both ports by `make harness-validate-vectors`. Kit tests that embed
+  individual harness vectors run in `make test-swift` / `make test-rust`.
+  Both make targets run locally; no GitHub workflow runs them.
 
 ---
 
@@ -879,39 +968,149 @@ gated, byte-identical Swift↔Rust, and the next 12 lines of code
 you don't have to write are 12 lines of bugs you don't have to
 fix.*
 
-## Changelog
+## §11. The KGFact acceptance harness (runbook)
 
-### 1.2.0 -- 2026-08-20
-Added `qid_adjacency` as the 31st conformance-gated primitive at CRC
-`0x47efbb97` — the Q-ID (Wikidata graph) half of cookbook §8.3
-lattice distance (`WikidataGraphDistance`: depth-4 BFS,
-1 − exp(−len/3) normalization, null-Q-ID/unreachable → 1.0), ruled
-canonical 2026-08-20 with the S8 QueryLatticeAnchor wave. Cases carry
-their own adjacency graphs, so the vectors gate the math independent
-of the vendored QIDClosure artifact (which stays provenance-stamped
-in LatticeLib). Tier 2 grows to 10 ops.
+The fact-extraction chain (finder router, NuExtract-tiny, judge) is gated
+end to end against a reference bundle that the model project produces from
+the same exported packages: per segment its spans, per span every finder's
+probabilities and the router's lists, per routed entry the prompt, the raw
+generation and the parser's result, per accepted fact the judge's P(true),
+the chain's scores, its per-span latency and peak memory, and 20 adversarial
+cases with the typed error each must end in. The harness runs the shipped
+chain on the bundle's segments in each port and checks every stage.
 
-### 1.1.0 -- 2026-08-20
-Added `jaccard` as the 30th conformance-gated primitive at CRC
-`0x2fe8941e` (cookbook §8.21, W2.5 Track M1 activation — the
-fingerprint set-overlap metric behind SynapseKit's
-`BinaryMetric.jaccard`). Tier 1 grows to 10 ops; §0/§2 counts and
-the §2.0 package map updated. Vector file `vectors/jaccard.json`
-(34 cases: 32 seeded pairs cycling identical/complement/subset/
-independent, plus two fixed empty-union edge cases).
+**Where.** Swift `KGFactAcceptanceTests` (apps/mootx01,
+`Tests/MootFactExtractorActivationTests`), Core AI packages. Rust
+`apps/mootx01/rust/tests/kgf_acceptance.rs`, candle packages, run in the
+release profile so its timings are the shipped binary's.
 
-### 1.0.2 -- 2026-06-20
-Added `merkle_commitment` as the 29th conformance-gated primitive
-at CRC `0x2476cee9`. The entry records the NT-P0 content-integrity
-extension, the SubstrateKernel Swift/Rust byte-contract APIs, the
-SubstrateTypes digest wrappers, and the canonical vector file.
-Closed the four remaining catalog-only §2 entries for
-`association_rule_mining`, `formal_concept_analysis`, `sampling`,
-and `shingle_similarity`; this reference now indexes all 29 gated
-primitives.
+**The variables.**
 
-### 1.0.1 -- 2026-06-14
-Reconciled the gated-primitive count against ground truth: the harness now gates 28 primitives (per `primitive-catalog.md` and both Swift/Rust harness registries), not 24. The §0 TL;DR, §2 header, §2.4, §5, and §7 count claims were updated; this reference indexes 24 in full, with four newly promoted primitives (`association_rule_mining`, `formal_concept_analysis`, `sampling`, `shingle_similarity`) gated but their per-primitive §2.x entries pending (§5 step 9). `primitive-catalog.md` is named as the authoritative count of record.
+| Variable | Meaning |
+|---|---|
+| `KGF_ACCEPTANCE_BUNDLE` | The reference bundle directory (required) |
+| `KGF_ACCEPTANCE_MANIFEST` | A `models.json` for `mootx01 models install` (required) |
+| `KGF_ACCEPTANCE_OUT` | PRODUCT_OUT; each port writes `swift-coreai/` or `rust-candle/` under it |
+| `KGF_ACCEPTANCE_PYTHON` | When set and a compare script is selected, the port runs that script with it before its own checks, and the compare must pass |
+| `KGF_ACCEPTANCE_COMPARE` | The compare script. A nonempty value wins; a missing path or a directory selects no script, with no fallback to the lab. Empty or unset, the script is the model lab's |
+| `KGF_MODEL_LAB` | The model lab directory; its `extractor/acceptance_compare.py` is the compare script when `KGF_ACCEPTANCE_COMPARE` is empty or unset |
+| `KGF_ACCEPTANCE_LIMIT` | The short case: only the first N records |
+| `KGF_ACCEPTANCE_SEGMENTS` | A single-entry check: only these bundle segment ids (a comma list) |
+| `KGF_ACCEPTANCE_CASES` | A comma list of the adversarial cases to run (all by default) |
 
-### 1.0.0 -- 2026-06-14
-Established under VERSIONING.md: version number removed from the filename; front matter normalized; baselined at 1.0.0.
+Without the two required variables each test does nothing and says which
+variable is missing, so `make test` stays model-free.
+
+**The run.** `make kgf-acceptance BUNDLE=<dir> MANIFEST=<models.json>
+[OUT=<dir>] [PYTHON=<python>] [KGF_MODEL_LAB=<dir>]` runs the Swift lane, then
+the Rust lane (one at a time: each runs the model chain under the per-process
+budget), then the compare over both ports. Make finds the compare script by
+the ports' rule: `KGF_COMPARE` when given, else
+`<KGF_MODEL_LAB>/extractor/acceptance_compare.py` when `KGF_MODEL_LAB` is set,
+else none. It passes the script and `KGF_MODEL_LAB` to both ports, and when
+the script is empty or missing it skips the standalone compare over both
+ports and prints a line saying so. Each port:
+
+1. creates a fixture estate (`mootx01 db create <dir> --no-encrypt`, with HOME,
+   the XDG data directory and, for the Swift binary, `CFFIXED_USER_HOME` (macOS
+   Foundation's home ignores HOME) pointed into the work directory, so no
+   machine estate is touched; the Swift lane checks the machine catalog is
+   unchanged);
+2. installs the chain (`mootx01 models install --defaults --manifest`);
+3. files each bundle segment as a drawer;
+4. extracts the sources first under the recipe that carried no span rule (the
+   bundle's own generations through the stub generator seam), then activates
+   the installed chain the way the products do (Swift
+   `FactExtractorBuilder.build`, Rust `build_observed_fact_extraction_settle_cycle`)
+   with the harness's observer (FACTEXTRACTIONKIT_SPEC § Observation) and pays
+   the fact-extraction duty to settlement; every source must re-extract under
+   `arctic-span-split-v2`;
+5. reads every stored fact back through the ARIA `moot_fact_search` tool in
+   process and writes `spans.jsonl`, `finders.jsonl`, `tiny.jsonl`,
+   `judge.jsonl`, `facts.jsonl`, `adversarial.jsonl` and `timing.jsonl`;
+6. runs the 20 adversarial cases (drawers through the duty; scripted
+   generations through the stub generator seam; corrupted copies of the
+   packages and the manifest through `models install`). A drawer the ARIA
+   `capture` verb refuses is recorded as the estate's own typed error: the verb
+   boundary wraps a `LocusKitError.invalidContent` as
+   `VerbError.underlyingEstateFailure` (Rust
+   `VerbDispatchError::Verb(VerbError::UnderlyingEstateFailure)`) whose reason
+   starts `InvalidContent: ` in both ports, so the row names `LocusKitError` /
+   `invalidContent`, the case the bundle expects, and keeps the wrapper under
+   `wrapped_by`;
+7. asserts the checks itself (`checks.jsonl`): span boundaries identical,
+   every finder probability within 0.01, router lists by the routing rule (a record
+   passes when its routing is identical, sends the same template set, or every
+   pass/fail vote that differs from the bundle's sits within 1 byte of its cut
+   on both sides, or, with no vote differing, every template one side alone
+   sent pairs with one the other alone sent in the same bin with a sort within
+   1; bins threshold mode), every list entry generated, identical parses for
+   the same generation, every product raw output equal to its own first
+   complete JSON object (the stop rule, checked on the real engine's output, so
+   an engine that returns text past its object fails here), judge P(true) within 0.01 (an entry the product
+   legitimately did not route under that rule, and its judged facts, are
+   counted apart, not missing), every stored fact read back with its fields, provisional bit
+   and confidence, every adversarial case in one of its typed errors, and
+   per-span latency and peak memory within 2× of the bundle's. Generation
+   agreement is reported, comparing each side's output up to the end of its
+   first complete JSON object: the engines stop there (FACTEXTRACTIONKIT_SPEC,
+   the stop rule), and the reference's decode runs on to the newline before
+   end-of-sequence, which is not content. Chain correct within 0.5 points is
+   the compare script's.
+8. the compare script's near-tie rule: every routed entry
+   whose generation differs from the lab's gets the top-2 logit gap at its
+   first differing token, measured on the reference Tiny asset
+   (`tiny_near_tie.py`), in a row of its own. The tolerance is
+   `NEAR_TIE_GAP` = 0.1 (defined once, in the selector lab's near-tie script `tiny_near_tie.py`). A gap under `NEAR_TIE_GAP` with both
+   sides' tokens the top two is a greedy near-tie: a judged fact absent, or
+   judged by the port only, on such an entry is excused and counted, and
+   chain correct outside 0.5 points passes only when the product's facts on
+   its near-tie entries, replaced by the lab's, bring it within. A
+   difference without that evidence still fails. Measuring needs the Core
+   AI venv as the compare's Python (that venv's interpreter, passed as `PYTHON=`);
+   with another Python the row says the gaps were not measured and nothing
+   is excused. The gaps are kept in the port's `near-ties.jsonl`, which the
+   compare rewrites each run with its own verdicts (recomputed from the kept
+   gaps at the tolerance in force).
+
+Both ports run the compare (with `KGF_ACCEPTANCE_PYTHON`) before their own
+checks, and their judge check excuses exactly the entries the compare
+excused: the `near-ties.jsonl` rows with `near_tie`. The harness has no
+near-tie rule of its own. The Rust lane checks a candle port against the
+candle reference files (`finders-candle.jsonl`, `tiny-candle.jsonl`,
+`judge-candle.jsonl`) when the bundle has them, as the compare does; spans,
+latency, memory and the adversarial cases stay the bundle's. So
+`make kgf-acceptance` exits 0 when the product is right.
+
+**Replay.** `KGF_ACCEPTANCE_REPLAY=<OUT>/<port>` with the bundle variables
+re-runs the compare and the in-repo checks over a recorded port directory
+without running the product (Swift `replayRecordedChecks`, filter it; Rust
+`replay_the_in_repo_checks_over_a_recorded_port`). It writes
+`checks-replay.jsonl`. The router config is the bundle's (`chain.json`
+`router.config`).
+
+**The Tiny worker's footprint** is logged after every generation in both
+ports (`tiny-footprint.jsonl`: prompt, worker pid, current and lifetime-peak
+physical footprint; the Swift lane tells the Tiny worker apart from the
+classifier worker by its subcommand) and checked in `checks.jsonl` from the floor of each
+window (a fifth of the run, 10 to 100 prompts): on a run of 200 prompts or
+more a floor rising faster than 0.25 MB per prompt fails. A rising floor is a
+shipping defect in the worker; restarting the worker is not a fix.
+
+**The classifier worker's footprint** (Swift: the Core AI
+finder members and judge run in the `coreai-classifier-worker` child) is
+logged after every finder record and judge score
+(`classifier-footprint.jsonl`: event, pid, current and lifetime-peak physical
+footprint), and its lifetime peak joins each span's `peak_resident_bytes`
+beside this process's and the Tiny worker's. The Rust lane runs its finders
+and judge in process.
+
+**Run a short case first.** A full bundle runs for hours. Run
+`KGF_ACCEPTANCE_LIMIT=4` (about 50 Tiny prompts) first, open its port
+directory, check the inputs, the numbers and the files, then run the whole
+bundle in the background with its log.
+
+**The CHOSEN re-run.** When the model project declares its chosen models, the
+re-run is the same command with only the manifest changed (and the bundle
+the model project rebuilds from the chosen packages). Nothing in the harness
+names a model.

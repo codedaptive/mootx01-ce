@@ -3,12 +3,10 @@
 // Per-type suite for the recall-result vocabulary: RecallScore,
 // DistanceBreakdown, RecallResult, RowProjection.
 //
-// SWIFT/RUST CONTRACT (verified in RecallTypes.swift):
-// Rust now has mirrors for RecallScore, DistanceBreakdown, RecallResult,
-// and RowProjection in packages/libs/SubstrateTypes/rust/src/recall_types.rs.
-// This suite asserts the Swift recall-type contract and parity surface;
-// the Rust port carries equivalent type definitions for the conformance-gated
-// wire path.
+// SWIFT/RUST CONTRACT: packages/libs/SubstrateTypes/rust/src/recall_types.rs
+// mirrors RecallScore, DistanceBreakdown, RecallResult, and RowProjection.
+// This suite asserts the Swift recall-type contract; the Rust module
+// carries its own tests (recall_types/tests.rs).
 
 import Foundation
 import Testing

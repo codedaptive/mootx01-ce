@@ -1,8 +1,6 @@
 // glk-scale-qual — the Swift shared-content scale-qualification driver.
 //
-// Standalone EXECUTABLE twin of the env-gated test drivers (Rust:
-// rust/tests/scale_qualification.rs). It exists as an executable so
-// large-estate qualification runs free of the swiftpm test harness.
+// Executable driver for large-estate qualification runs, outside the swiftpm test harness.
 //
 //   MOOT_SCF_QUAL_DB=/path/to/clone.sqlite swift run -c release glk-scale-qual
 //
@@ -14,8 +12,9 @@ import CorpusKit
 import CorpusKitWholeRecordDense
 import CorpusKitProviders
 import Foundation
+import PersistenceKitSchemaMigrations
 import GeniusLocusKit
-import GeniusLocusKitMigrations
+import GeniusLocusKitSchemaMigrations
 import LocusKit
 import PersistenceKit
 import PersistenceKitSQLite
@@ -24,50 +23,14 @@ import PersistenceKitSQLite
 
 func q(_ label: String, _ value: Any) { print("QUAL \(label)=\(value)") }
 
-/// Cross-port diagnostic over the exact ordered token stream consumed by the
-/// distributional trainers. Length prefixes make the fold unambiguous. This is
-/// deliberately independent of provider math: if it differs, investigate the
-/// content source/tokenizer before RI/LSA accumulation.
-func tokenStreamFingerprint(
-    source: any CorpusContentSource
-) async throws -> (digest: String, tokenCount: Int) {
-    var hash: UInt64 = 0xcbf29ce484222325
-    var tokenCount = 0
-    func fold(_ bytes: some Sequence<UInt8>) {
-        for byte in bytes {
-            hash ^= UInt64(byte)
-            hash &*= 0x100000001b3
-        }
-    }
-    func foldLength(_ value: Int) {
-        var length = UInt64(value).littleEndian
-        withUnsafeBytes(of: &length) { fold($0) }
-    }
-    for id in try await source.activeContentIDs().sorted() {
-        let idBytes = Array(id.utf8)
-        foldLength(idBytes.count)
-        fold(idBytes)
-        guard let record = try await source.record(for: id) else {
-            foldLength(0)
-            continue
-        }
-        let tokens = defaultKeywordTokens(record.text)
-        foldLength(tokens.count)
-        tokenCount += tokens.count
-        for token in tokens {
-            let bytes = Array(token.utf8)
-            foldLength(bytes.count)
-            fold(bytes)
-        }
-    }
-    return (String(format: "%016llx", hash), tokenCount)
-}
-
 guard let path = ProcessInfo.processInfo.environment["MOOT_SCF_QUAL_DB"] else {
     FileHandle.standardError.write(Data("MOOT_SCF_QUAL_DB not set — nothing to do\n".utf8))
     exit(2)
 }
 let ownerID = ProcessInfo.processInfo.environment["MOOT_SCF_QUAL_OWNER"] ?? "mootx01-user"
+// A fixed instant (2025-07-20 UTC), passed as the explicit `now` of every open and
+// migration call below, so the estate's stamps do not depend on when the run happens.
+// The `Date()` reads in this file only time the phases.
 let now = Date(timeIntervalSince1970: 1_753_000_000)
 
 let storage = try SQLiteStorage(configuration: EstateConfiguration(
@@ -79,12 +42,13 @@ let tOpen = Date()
 let handle = try await kit.open(
     storage: storage,
     owner: owner,
-    identityKeyStore: InMemoryEstateIdentityKeyStore())
+    identityKeyStore: InMemoryEstateIdentityKeyStore(),
+    now: now)
 q("open_secs", String(format: "%.2f", Date().timeIntervalSince(tOpen)))
 
-// Migration (idempotent + resumable; default five-signal ensemble).
 let tMig = Date()
-let report = try await kit.runSharedContentMigration(handle: handle, now: now)
+let report = try await kit.runSharedContentMigration(
+    handle: handle, admission: mintSchemaUpgradeAdmission(), now: now)
 let migSecs = Date().timeIntervalSince(tMig)
 q("migration_secs", String(format: "%.2f", migSecs))
 q("migration.state", report.state.rawValue)
@@ -99,7 +63,7 @@ if report.rebuiltContentCount > 0, migSecs > 0 {
 
 // Physical reclamation through the completion hook.
 let tRec = Date()
-let maintenance = try await kit.completeSharedContentReclaim(handle: handle, now: now)
+let maintenance = try await kit.completeSharedContentReclaim(handle: handle, admission: mintSchemaUpgradeAdmission(), now: now)
 q("reclaim_secs", String(format: "%.2f", Date().timeIntervalSince(tRec)))
 if let m = maintenance {
     q("reclaim.performed", m.performed)
@@ -125,13 +89,12 @@ let engine = try await CorpusContentEngine(
 let tokenStream = try await tokenStreamFingerprint(source: contentSource)
 q("recall.token_stream_fnv64", tokenStream.digest)
 q("recall.token_count", tokenStream.tokenCount)
-q("recall.indexed_sources", try await engine.indexedContentIDs().count)
+q("recall.indexed_sources", try await engine.count())
 q("recall.coverage_attestations", try await engine.indexCoverageAttestations().count)
 for generation in await engine.providerGenerations() {
     q("recall.coverage.\(generation.modelID)",
       try await engine.coveredCount(modelID: generation.modelID) ?? 0)
-    // Full digest is required for Swift/Rust byte-parity comparison. A short
-    // display prefix can conceal a real large-corpus trainer divergence.
+    // Full digest, not a display prefix: a short prefix can conceal a real large-corpus trainer divergence.
     q("recall.generation.\(generation.modelID)", generation.basisDigest)
 }
 let queries = ["project planning decisions",

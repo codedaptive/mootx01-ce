@@ -1,0 +1,79 @@
+{
+  "identity": "lens_drift",
+  "name": "moot_lens_drift",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Measure distribution drift across a temporal split.",
+  "intents": [
+    "Measure distribution drift across a temporal split."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "splitAt": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "splitAt"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "afterCount": {
+            "type": "integer"
+          },
+          "beforeCount": {
+            "type": "integer"
+          },
+          "drift": {
+            "$fragment": "lens_divergence_metric"
+          }
+        },
+        "required": [
+          "beforeCount",
+          "afterCount",
+          "drift"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_lens_drift"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 20
+}

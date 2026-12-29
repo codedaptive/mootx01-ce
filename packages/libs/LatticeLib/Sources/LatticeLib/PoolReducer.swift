@@ -1,4 +1,6 @@
 // PoolReducer.swift
+// Over 150 lines: `reduce` is one function, and it and its helpers read the private log
+// and the private file helpers.
 //
 // The pool reducer: consumes PoolSubmission JSON files from the pool directory
 // and merges qualifying novel tokens into the WordClassTable artifact
@@ -9,7 +11,7 @@
 // minimal-faithful design is derived from those sections and documented here):
 //
 //   1. Version gate: A submission whose `table_version` does not match the
-//      current table's `table_version` is quarantined (not crashed). Cookbook
+//      bundled table's `table_version` is quarantined (not crashed). Cookbook
 //      §2.3: "The server validates table_version against the current shipping
 //      table. Submissions against a stale table version are discarded."
 //      Quarantine (not silently delete) preserves forensic value.
@@ -29,24 +31,21 @@
 //      not expand the noun or verb set — they are already represented by the
 //      absent-from-table condition.
 //
-//   5. Frequency threshold is 1: any single qualified observation merges. The
-//      static table was produced from a large corpus with high-confidence
-//      NLTagger calls; pool entries come from individual device observations
-//      which are individually weaker. However, dedup across submissions ensures
-//      each token appears at most once even if it was observed many times across
-//      multiple drain cycles. Future quality improvement could raise the
-//      threshold, but 1 is the correct minimal-faithful floor.
+//   5. Frequency threshold is 1: any single qualified observation merges.
+//      This implements LATTICELIB_SPEC §7.2's single-observation design:
+//      qualifying tokens do not need repeat observations to enter the table.
+//      Dedup across submissions ensures each token appears at most once even
+//      if it was observed many times across multiple drain cycles.
 //
-//   6. Merge target: the table artifact JSON file (the same file that
-//      WordClassTable.loadBundled reads, or a writable copy for offline use).
-//      The reducer writes a new JSON artifact in the same schema so
-//      WordClassTable.loadBundled can parse it. The snapshot_date is advanced
-//      to `now`; min_os_version is preserved from the existing table.
+//   6. Merge target: the writable table artifact, seeded and version-reconciled
+//      from the bundled resource before merging. The reducer uses the bundled
+//      table's schema and version. The snapshot_date is advanced to `now`;
+//      min_os_version is preserved from the reconciled table.
 //
 //   7. Archive / drain: consumed (valid, processed) submission files are
 //      moved to `poolDirectory/archive/` so re-running the reducer is
 //      idempotent. Quarantined files are moved to `poolDirectory/quarantine/`.
-//      A re-run on a drained pool is a no-op (zero files → zero mutations).
+//      A drained pool merges no tokens; artifact reconciliation still runs.
 //
 // Public entry point (for the autonomic governor or an operator command):
 //
@@ -64,80 +63,23 @@ import OSLog
 
 private let log = Logger(subsystem: MootProductIdentity.Logging.subsystem, category: "LatticeLib")
 
-// ─── Result type ──────────────────────────────────────────────────────────────
-
-/// Summary of a pool reduction run.
-public struct PoolReduceResult: Equatable, Sendable {
-
-    /// Number of submission files successfully consumed and archived.
-    public let consumed: Int
-
-    /// Number of submission files quarantined (malformed JSON or version
-    /// mismatch).
-    public let quarantined: Int
-
-    /// Number of novel tokens newly merged into the noun set.
-    public let nounsAdded: Int
-
-    /// Number of novel tokens newly merged into the verb set.
-    public let verbsAdded: Int
-
-    /// Number of entries skipped because the token was already table-resident,
-    /// had an OTHER tag, or was a duplicate within this run.
-    public let skipped: Int
-
-    public init(
-        consumed: Int,
-        quarantined: Int,
-        nounsAdded: Int,
-        verbsAdded: Int,
-        skipped: Int
-    ) {
-        self.consumed = consumed
-        self.quarantined = quarantined
-        self.nounsAdded = nounsAdded
-        self.verbsAdded = verbsAdded
-        self.skipped = skipped
-    }
-
-    /// True when the pool was empty and no state changed.
-    public var isNoop: Bool {
-        consumed == 0 && quarantined == 0
-    }
-}
-
-// ─── PoolReducerError ─────────────────────────────────────────────────────────
-
-/// Errors raised by `PoolReducer.reduce`.
-public enum PoolReducerError: Error, Equatable, Sendable {
-
-    /// The table artifact file could not be read or decoded.
-    case tableReadFailed(String)
-
-    /// The updated table artifact could not be written.
-    case tableWriteFailed(String)
-
-    /// The pool directory could not be read.
-    case poolDirectoryUnreadable(String)
-}
-
 // ─── PoolReducer ──────────────────────────────────────────────────────────────
 
 /// Merges pooled novel-token observations into the WordClassTable artifact.
 ///
 /// `reduce(poolDirectory:tableArtifactURL:now:maxFiles:)` is the public entry point.
-/// It is idempotent: re-running after the pool is drained is a documented
-/// no-op.
+/// Re-running after the pool is drained merges no tokens, but still seeds a
+/// missing artifact or quarantines and reseeds a stale one.
 ///
-/// **Trigger host recommendation:** the autonomic governor (GeniusLocusKit's
-/// scheduling layer) or an operator CLI in ARIA_MCP / ARIA_MacOS. Do not invoke
+/// **Trigger host recommendation:** NeuronKit.AutonomicGovernor or an operator
+/// CLI in ARIA_MCP / ARIA_MacOS. Do not invoke
 /// from the hot wordClass classification path.
 public enum PoolReducer {
 
     // MARK: - Public entry point
 
     /// Reduces the pool: reads all `pool_*.json` files from `poolDirectory`,
-    /// validates each against `tableArtifactURL`, merges qualifying novel
+    /// validates each against the bundled table's version, merges qualifying novel
     /// tokens, writes the updated artifact, and archives/quarantines each
     /// submission file.
     ///
@@ -145,10 +87,9 @@ public enum PoolReducer {
     ///   - poolDirectory: the directory containing `pool_*.json` submission
     ///     files (the same directory configured via `LATTICE_POOL_DIR` or the
     ///     platform default in `NovelPoolSubmitter`).
-    ///   - tableArtifactURL: the `WordClassTable.json` artifact to update. Must
-    ///     be readable and writable. For the bundled read-only resource, callers
-    ///     should copy it to a writable location first. The file is overwritten
-    ///     in place.
+    ///   - tableArtifactURL: the writable `WordClassTable.json` destination.
+    ///     Seeded from the bundled resource when absent. An artifact with another
+    ///     version is quarantined and reseeded; merges overwrite the artifact.
     ///   - now: the current date, injected for determinism. Used as the new
     ///     `snapshot_date` in the updated artifact.
     ///   - maxFiles: caps how many submission files this run drains — the OLDEST
@@ -158,8 +99,8 @@ public enum PoolReducer {
     ///     the tick). Pass `Int.max` to drain the whole pool in one pass
     ///     (operator/CLI/test use).
     /// - Returns: a `PoolReduceResult` summarising the run.
-    /// - Throws: `PoolReducerError` if the artifact cannot be read or written,
-    ///   or if the pool directory is unreadable.
+    /// - Throws: `PoolReducerError` if the artifact cannot be seeded, quarantined,
+    ///   read, or written, or if the pool directory is unreadable.
     public static func reduce(
         poolDirectory: URL,
         tableArtifactURL: URL,
@@ -167,18 +108,17 @@ public enum PoolReducer {
         maxFiles: Int
     ) throws -> PoolReduceResult {
 
-        // Step 1: Ensure the writable artifact exists. When the reducer is
-        // called for the first time, no artifact has been written yet — the
-        // PoolReducer cannot write INTO the read-only app bundle. Seed the
-        // writable location by copying the bundled pristine table so that
-        // loadTable has a real target and the loop does not log tableReadFailed.
-        //
-        // The seed is idempotent: if the file already exists from a previous
-        // run (with merged novel tokens), it is left untouched. The reducer
-        // then merges on top of whatever is already there.
+        // Step 1: Seed a missing writable artifact from the read-only bundle,
+        // then reconcile its version. Matching artifacts retain their learned
+        // tokens; a mismatched artifact is quarantined and replaced by bundled
+        // bytes, because its learned tokens were accepted under another version.
         try seedWritableArtifactIfAbsent(at: tableArtifactURL)
+        try reconcileWritableArtifact(
+            at: tableArtifactURL,
+            quarantineDirectory: poolDirectory.appendingPathComponent("quarantine", isDirectory: true)
+        )
 
-        // Step 2: Load the existing table artifact (seeded or previously merged).
+        // Step 2: Load the writable table artifact.
         let existingTable = try loadTable(at: tableArtifactURL)
 
         // Build mutable working sets from the existing table. Lowercase for
@@ -194,15 +134,13 @@ public enum PoolReducer {
             throw PoolReducerError.poolDirectoryUnreadable(error.localizedDescription)
         }
 
-        // If there are no pool files, this is a no-op: return immediately
-        // without touching the artifact (idempotent contract).
+        // No pool files: no merges after the seed/reconciliation above.
         guard !poolFiles.isEmpty else {
             return PoolReduceResult(
                 consumed: 0, quarantined: 0, nounsAdded: 0, verbsAdded: 0, skipped: 0
             )
         }
 
-        // Ensure archive and quarantine subdirectories exist.
         let archiveDir = poolDirectory.appendingPathComponent("archive", isDirectory: true)
         let quarantineDir = poolDirectory.appendingPathComponent("quarantine", isDirectory: true)
         try FileManager.default.createDirectory(
@@ -212,7 +150,7 @@ public enum PoolReducer {
             at: quarantineDir, withIntermediateDirectories: true
         )
 
-        // Step 4: Process each pool file.
+        // Step 4: Process files in deterministic lastPathComponent order.
         // Dedup across the entire run: first-occurrence wins per lowercased token.
         var seenTokens = Set<String>()
         var nounsAdded = 0
@@ -222,16 +160,14 @@ public enum PoolReducer {
         var quarantined = 0
 
         // Sort pool files by name (which is chronologically ordered by the
-        // submitter's ISO8601 timestamp prefix) to make first-occurrence
-        // deterministic — the oldest observation wins in a tie.
+        // submitter's 13-digit epoch-ms prefix) to make first-occurrence
+        // deterministic — equal prefixes are ordered by the random suffix.
         let sortedFiles = poolFiles.sorted { $0.lastPathComponent < $1.lastPathComponent }
 
         // Bounded drain: process at most `maxFiles` of the OLDEST submissions
         // this run. A larger backlog drains over successive runs, so a burst that
-        // pushed the pool past the cap can never wedge the drainer (the prior
-        // "defer when over cap" behaviour deadlocked — over cap, the reduce that
-        // would shrink the pool was skipped, so it grew without bound). Files
-        // beyond the cap stay on disk, untouched, for the next run.
+        // pushed the pool past the cap cannot wedge the drainer.
+        // Files beyond the cap stay on disk, untouched, for the next run.
         let batch = sortedFiles.prefix(maxFiles)
 
         for fileURL in batch {
@@ -253,9 +189,9 @@ public enum PoolReducer {
             // Version gate: discard submissions for a different table version.
             // Cookbook §2.3: "The server discards submissions whose table_version
             // does not match the current shipping table."
-            guard submission.tableVersion == existingTable.tableVersion else {
+            guard submission.tableVersion == WordClassTable.bundledTableVersion else {
                 log.info(
-                    "pool reducer: version mismatch in \(fileURL.lastPathComponent, privacy: .public) (submission: \(submission.tableVersion, privacy: .public), table: \(existingTable.tableVersion, privacy: .public)) — quarantined"
+                    "pool reducer: version mismatch in \(fileURL.lastPathComponent, privacy: .public) (submission: \(submission.tableVersion, privacy: .public), table: \(WordClassTable.bundledTableVersion, privacy: .public)) — quarantined"
                 )
                 moveFile(fileURL, to: quarantineDir)
                 quarantined += 1
@@ -266,14 +202,12 @@ public enum PoolReducer {
             for entry in submission.entries {
                 let token = entry.token.lowercased()
 
-                // Skip duplicates within this reducer run (first-occurrence wins).
                 guard !seenTokens.contains(token) else {
                     skipped += 1
                     continue
                 }
                 seenTokens.insert(token)
 
-                // Skip tokens already in the table.
                 if verbSet.contains(token) || nounSet.contains(token) {
                     skipped += 1
                     continue
@@ -288,7 +222,7 @@ public enum PoolReducer {
                     verbSet.insert(token)
                     verbsAdded += 1
                 default:
-                    // OTHER (or any unknown tag): does not expand the table.
+                    // OTHER and unknown tags do not expand the table.
                     skipped += 1
                 }
             }
@@ -298,16 +232,15 @@ public enum PoolReducer {
             consumed += 1
         }
 
-        // Step 5: Write the updated artifact if any tokens were added.
-        // Always write when there were consumed files so the snapshot_date
-        // advances and the file reflects the final merged state.
+        // Step 5: Write whenever files were consumed, so snapshot_date advances and
+        // the file reflects the final merged state.
         if consumed > 0 {
             let dateFormatter = ISO8601DateFormatter()
             dateFormatter.formatOptions = [.withFullDate, .withDashSeparatorInDate]
             let snapshotDate = dateFormatter.string(from: now)
 
             let updatedTable = WordClassTable(
-                tableVersion: existingTable.tableVersion,
+                tableVersion: WordClassTable.bundledTableVersion,
                 minOSVersion: existingTable.minOSVersion,
                 snapshotDate: snapshotDate,
                 nouns: nounSet.sorted(),
@@ -338,10 +271,42 @@ public enum PoolReducer {
 
     // MARK: - Internal helpers
 
+    /// Quarantines a decodable artifact with a different version and replaces
+    /// it with bundled bytes, without carrying its learned tokens forward.
+    /// Absent, undecodable, and matching-version artifacts are left untouched.
+    /// Throws `PoolReducerError.tableWriteFailed` if quarantine or reseeding fails.
+    static func reconcileWritableArtifact(
+        at artifactURL: URL,
+        quarantineDirectory: URL
+    ) throws {
+        guard let existing = try? loadTable(at: artifactURL),
+              existing.tableVersion != WordClassTable.bundledTableVersion else {
+            return
+        }
+        guard let bundledURL = Bundle.module.url(
+            forResource: "WordClassTable", withExtension: "json"
+        ) else {
+            throw PoolReducerError.tableWriteFailed("bundled WordClassTable.json resource not found")
+        }
+        do {
+            // Read before moving so an unavailable bundle leaves the artifact intact.
+            let bundledData = try Data(contentsOf: bundledURL)
+            try FileManager.default.createDirectory(
+                at: quarantineDirectory, withIntermediateDirectories: true
+            )
+            guard moveFile(artifactURL, to: quarantineDirectory) else {
+                throw PoolReducerError.tableWriteFailed("cannot quarantine artifact at \(artifactURL.path)")
+            }
+            try bundledData.write(to: artifactURL, options: .atomic)
+        } catch {
+            throw PoolReducerError.tableWriteFailed(error.localizedDescription)
+        }
+    }
+
     /// Seeds the writable artifact at `url` by copying the bundled pristine
-    /// table if the file does not yet exist. Idempotent: a pre-existing file
-    /// (from a prior reduce run, possibly with merged novel tokens) is left
-    /// untouched so accumulated learning is preserved.
+    /// table if the file does not yet exist. This step leaves pre-existing files
+    /// untouched; reconciliation then retains matching-version learning or
+    /// quarantines and replaces an artifact stamped with another version.
     ///
     /// The bundled read-only resource lives in the app bundle and cannot be
     /// written to. The reducer must work on a writable copy. This method
@@ -356,12 +321,10 @@ public enum PoolReducer {
     /// missing (build-time invariant violation) or `tableWriteFailed` if the
     /// seed write fails (e.g., disk full or permissions error).
     private static func seedWritableArtifactIfAbsent(at url: URL) throws {
-        // If the writable artifact already exists, nothing to do.
         guard !FileManager.default.fileExists(atPath: url.path) else {
             return
         }
 
-        // The parent directory (…/lattice/) may not exist yet.
         let parentDir = url.deletingLastPathComponent()
         do {
             try FileManager.default.createDirectory(
@@ -374,7 +337,6 @@ public enum PoolReducer {
             )
         }
 
-        // Load the bundled pristine table bytes.
         guard let bundledURL = Bundle.module.url(
             forResource: "WordClassTable",
             withExtension: "json"
@@ -392,7 +354,6 @@ public enum PoolReducer {
             )
         }
 
-        // Write the pristine copy to the writable path.
         do {
             try bundledData.write(to: url, options: .atomic)
             log.info(
@@ -421,8 +382,8 @@ public enum PoolReducer {
     }
 
     /// Returns all `pool_*.json` files in `directory` (non-recursive).
-    /// Returns an empty array if the directory does not exist (the pool has
-    /// never been written to, so this is a valid no-op case).
+    /// Returns an empty array if the directory does not exist: there are no
+    /// submissions to consume, but the reducer still seeds/reconciles the artifact.
     private static func enumeratePoolFiles(in directory: URL) throws -> [URL] {
         guard FileManager.default.fileExists(atPath: directory.path) else {
             return []
@@ -437,9 +398,11 @@ public enum PoolReducer {
         }
     }
 
-    /// Moves `file` into `targetDir`. On failure, logs at error level and
-    /// leaves the file in place (never crashes; the pool remains safe).
-    private static func moveFile(_ file: URL, to targetDir: URL) {
+    /// Moves `file` into `targetDir`, replacing a same-named destination.
+    /// Returns false and logs on failure so artifact reconciliation can fail closed;
+    /// pool submission moves remain best-effort.
+    @discardableResult
+    private static func moveFile(_ file: URL, to targetDir: URL) -> Bool {
         let dest = targetDir.appendingPathComponent(file.lastPathComponent)
         do {
             // If a file with the same name exists in the target (e.g. from a
@@ -448,10 +411,12 @@ public enum PoolReducer {
                 try FileManager.default.removeItem(at: dest)
             }
             try FileManager.default.moveItem(at: file, to: dest)
+            return true
         } catch {
             log.error(
                 "pool reducer: could not move \(file.lastPathComponent, privacy: .public) to \(targetDir.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)"
             )
+            return false
         }
     }
 }

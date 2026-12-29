@@ -1,0 +1,160 @@
+{
+  "query": "How does the scheduler recover stalled background work?",
+  "queryVector": [1.0, 0.0],
+  "modelVersion": "1.0",
+  "rooms": [
+    {
+      "key": "recovery",
+      "sources": [
+        {
+          "key": "worker-lease",
+          "id": "05000000-0000-4000-8000-000000000011",
+          "text": "A lease watcher releases abandoned tasks so another worker can resume them.",
+          "sensitivity": "normal",
+          "eligible": true,
+          "spans": [
+            { "index": 0, "startWord": 0, "endWord": 7, "int8": [127, 0], "scale": 0.007874016 },
+            { "index": 1, "startWord": 7, "endWord": 11, "int8": [120, 8], "scale": 0.007874016 }
+          ]
+        },
+        {
+          "key": "queue-replay",
+          "id": "05000000-0000-4000-8000-000000000012",
+          "text": "After a process disappears, its durable queue entries are replayed by a replacement.",
+          "sensitivity": "normal",
+          "eligible": true,
+          "spans": [
+            { "index": 0, "startWord": 0, "endWord": 7, "int8": [126, 4], "scale": 0.007874016 },
+            { "index": 1, "startWord": 7, "endWord": 12, "int8": [118, 12], "scale": 0.007874016 },
+            { "index": 2, "startWord": 12, "endWord": 13, "int8": [0, 0], "scale": 0.007874016 }
+          ]
+        },
+        {
+          "key": "retry-ledger",
+          "id": "05000000-0000-4000-8000-000000000013",
+          "text": "A retry ledger schedules unfinished work again after a consumer exits.",
+          "sensitivity": "elevated",
+          "eligible": true,
+          "spans": [
+            { "index": 0, "startWord": 0, "endWord": 6, "int8": [124, 6], "scale": 0.007874016 },
+            { "index": 1, "startWord": 6, "endWord": 10, "int8": [116, 15], "scale": 0.007874016 }
+          ]
+        },
+        {
+          "key": "restricted-recovery",
+          "id": "05000000-0000-4000-8000-000000000014",
+          "text": "Restricted incident: a secret token restarts the stalled worker from private state.",
+          "sensitivity": "restricted",
+          "eligible": false,
+          "spans": [
+            { "index": 0, "startWord": 0, "endWord": 12, "int8": [127, 0], "scale": 0.007874016 },
+            { "index": 1, "startWord": 6, "endWord": 9, "int8": [127, 0], "scale": 0.007874016 },
+            { "index": 2, "startWord": 9, "endWord": 12, "int8": [127, 0], "scale": 0.007874016 }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "operations",
+      "sources": [
+        {
+          "key": "compiler-build",
+          "id": "05000000-0000-4000-8000-000000000021",
+          "text": "The compiler links plugins before the release archive is signed.",
+          "sensitivity": "normal",
+          "eligible": true,
+          "spans": [
+            { "index": 0, "startWord": 0, "endWord": 10, "int8": [0, 127], "scale": 0.007874016 }
+          ]
+        },
+        {
+          "key": "database-checkpoint",
+          "id": "05000000-0000-4000-8000-000000000022",
+          "text": "A database checkpoint keeps the latest committed pages after shutdown.",
+          "sensitivity": "normal",
+          "eligible": true,
+          "spans": [
+            { "index": 0, "startWord": 0, "endWord": 10, "int8": [8, 126], "scale": 0.007874016 }
+          ]
+        },
+        {
+          "key": "dashboard-summary",
+          "id": "05000000-0000-4000-8000-000000000023",
+          "text": "The dashboard summarizes storage pressure and the daily maintenance window each morning.",
+          "sensitivity": "normal",
+          "eligible": true,
+          "spans": [
+            { "index": 0, "startWord": 0, "endWord": 11, "int8": [0, 127], "scale": 0.007874016 },
+            { "index": 1, "startWord": 6, "endWord": 12, "int8": [0, 127], "scale": 0.007874016 }
+          ]
+        },
+        {
+          "key": "lexical-decoy",
+          "id": "05000000-0000-4000-8000-000000000025",
+          "text": "How does the scheduler recover stalled background work? This checklist is about compiler deployment.",
+          "sensitivity": "normal",
+          "eligible": true,
+          "spans": [
+            { "index": 0, "startWord": 0, "endWord": 10, "int8": [0, 127], "scale": 0.007874016 }
+          ]
+        },
+        {
+          "key": "secret-operations",
+          "id": "05000000-0000-4000-8000-000000000024",
+          "text": "Secret process recovery details name a private escalation key.",
+          "sensitivity": "secret",
+          "eligible": false,
+          "spans": [
+            { "index": 0, "startWord": 0, "endWord": 9, "int8": [127, 0], "scale": 0.007874016 }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "undersized",
+      "sources": [
+        {
+          "key": "small-member-a",
+          "id": "05000000-0000-4000-8000-000000000031",
+          "text": "A compact audit retains the last successful checkpoint for inspection.",
+          "sensitivity": "normal",
+          "eligible": true,
+          "spans": [
+            { "index": 0, "startWord": 0, "endWord": 5, "int8": [64, 64], "scale": 0.007874016 },
+            { "index": 1, "startWord": 5, "endWord": 9, "int8": [64, 64], "scale": 0.007874016 },
+            { "index": 2, "startWord": 9, "endWord": 10, "int8": [64, 64], "scale": 0.007874016 }
+          ]
+        },
+        {
+          "key": "small-member-b",
+          "id": "05000000-0000-4000-8000-000000000032",
+          "text": "A compact digest records the final receipt before the nightly rotation.",
+          "sensitivity": "normal",
+          "eligible": true,
+          "spans": [
+            { "index": 0, "startWord": 0, "endWord": 5, "int8": [64, 64], "scale": 0.007874016 },
+            { "index": 1, "startWord": 5, "endWord": 10, "int8": [64, 64], "scale": 0.007874016 },
+            { "index": 2, "startWord": 10, "endWord": 11, "int8": [64, 64], "scale": 0.007874016 }
+          ]
+        },
+        {
+          "key": "small-secret",
+          "id": "05000000-0000-4000-8000-000000000033",
+          "text": "Secret audit material names a private checkpoint recovery code.",
+          "sensitivity": "secret",
+          "eligible": false,
+          "spans": [
+            { "index": 0, "startWord": 0, "endWord": 3, "int8": [127, 0], "scale": 0.007874016 },
+            { "index": 1, "startWord": 2, "endWord": 5, "int8": [127, 0], "scale": 0.007874016 },
+            { "index": 2, "startWord": 4, "endWord": 7, "int8": [127, 0], "scale": 0.007874016 },
+            { "index": 3, "startWord": 6, "endWord": 9, "int8": [127, 0], "scale": 0.007874016 }
+          ]
+        }
+      ]
+    }
+  ],
+  "rewrite": {
+    "sourceKey": "worker-lease",
+    "text": "The compiler caches a signed release archive before publishing a package."
+  }
+}

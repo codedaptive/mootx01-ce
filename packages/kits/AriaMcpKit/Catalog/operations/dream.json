@@ -1,0 +1,139 @@
+{
+  "identity": "dream",
+  "name": "moot_dream",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Run one on-demand maintenance and dreaming cycle.",
+  "intents": [
+    "Run one on-demand maintenance and dreaming cycle."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "associates": {
+        "default": "recent",
+        "description": "Association sweep mode. \"recent\" probes the 50 most-recently-filed items (default, fast, mirrors the standing-signal cadence). \"all\" runs a full-estate pass (high coverage, slower). \"off\" skips the step entirely.",
+        "enum": [
+          "off",
+          "all",
+          "recent"
+        ],
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "now": {
+        "type": "string"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "associationsNonUniqueProbes": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "associationsWritten": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "belowThreshold": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "candidatesConsidered": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "contradictionCandidatesBorderline": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "contradictionsProposed": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dreamedTunnelPairs": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "sourceDrawerId": {
+                  "type": "string"
+                },
+                "targetDrawerId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "sourceDrawerId",
+                "targetDrawerId"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "proposalsEmitted": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "subjectsBackfilled": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "suppressedDuplicates": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "candidatesConsidered",
+          "proposalsEmitted",
+          "dreamedTunnelPairs",
+          "suppressedDuplicates",
+          "belowThreshold",
+          "contradictionsProposed",
+          "contradictionCandidatesBorderline"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_dream"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false,
+  "lens_lane_order": 9
+}

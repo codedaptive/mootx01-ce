@@ -1,3 +1,4 @@
+// codechi:test rit
 use std::sync::Arc;
 
 use genius_locus_kit::{EstateCoordinator, EstateHandle, GeniusLocusKitError};

@@ -4,7 +4,7 @@
 //
 // ## What is under test
 //
-// `GeniusLocusKit.wireSubstores(for:kind:backingStorage:embeddingModels:)` now
+// `GeniusLocusKit.wireSubstores(for:kind:backingStorage:embeddingModels:frozen:now:)`
 // reads the `embedding_provider` manifest key set by `provisionEmbeddingProvider`
 // and augments the model ensemble before constructing `CorpusContentEngine`.
 //
@@ -53,51 +53,14 @@ import LocusKit
 import CorpusKit
 import PersistenceKit
 import PersistenceKitSQLite
+import GeniusLocusKitTestSupport
 @testable import GeniusLocusKit
-
-// ─────────────────────────────────────────────────────────────────────────────
-// MARK: - Helpers
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Returns a unique scratch SQLite URL per call (UUID-suffixed temp file).
-/// The caller is responsible for passing the same URL to `sqliteStorageAt(_:)`
-/// when a second connection to the same database is needed.
-private func scratchURL() -> URL {
-    FileManager.default.temporaryDirectory
-        .appendingPathComponent("glk-embed-prov-cons-\(UUID().uuidString).sqlite3")
-}
-
-/// Open (or create) a SQLite-backed estate storage at `url`.
-/// Can be called multiple times on the same URL to get independent connection
-/// objects to the same on-disk database — required for close + reopen.
-private func sqliteStorageAt(_ url: URL) throws -> any Storage {
-    // EstateConfiguration.estateID is a placeholder; the authoritative
-    // estate UUID lives in the manifest table written by DrawerStore.
-    try SQLiteStorage(configuration: EstateConfiguration(
-        estateID: UUID(),
-        backend: .sqlite(url: url, busyTimeout: 5.0)))
-}
-
-/// Build the standard `.glk` provision params used across all tests.
-/// `estateName` is parameterised so each test gets a distinct manifest label.
-private func glkParams(estateName: String) -> EstateProvisionParams {
-    // lifetime: .ephemeral prevents SQLite-backed estates from writing an
-    // Ed25519 identity key to the real Keychain during test runs.
-    EstateProvisionParams(
-        estateName: estateName,
-        kind: .glk,
-        zoomWindowLow: 1,
-        zoomWindowHigh: 10,
-        frameworkProfile: "KnowledgeWork",
-        syncMode: .none,
-        lifetime: .ephemeral)
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MARK: - Consumption tests
 // ─────────────────────────────────────────────────────────────────────────────
 
-@Suite("EmbeddingProvider manifest key consumption in wireSubstores", .serialized)
+@Suite("EmbeddingProvider manifest key consumption in wireSubstores", .serialized, .scratchDirectory)
 struct EmbeddingProviderConsumptionTests {
 
     // (b) Absent key → byte-identical default five-signal ensemble
@@ -112,22 +75,26 @@ struct EmbeddingProviderConsumptionTests {
     @Test("absent embedding_provider key leaves ensemble byte-identical to five-signal default")
     func absentKeyLeavesEnsembleUnchanged() async throws {
         let kit = GeniusLocusKit()
-        let storage = try sqliteStorageAt(scratchURL())
+        let url = scratchURL(prefix: "glk-embed-prov-cons")
+        let newDatabase = try newEstateDatabase(at: url)
+        let storage = try sqliteStorageAt(url)
         let owner = OwnerCredentials(ownerIdentifier: "embed-cons-absent")
 
         // Single provision, no key written — tests the absent-key guard directly.
         let handle = try await kit.provision(
+            newDatabase: newDatabase,
             storage: storage,
             owner: owner,
-            params: glkParams(estateName: "ConsumptionAbsentKeyEstate"))
+            params: glkParams(estateName: "ConsumptionAbsentKeyEstate"), now: fixedReferenceTime)
 
         let corpus = try #require(
             await kit.corpusKits[handle],
             "provision(.glk) must register a CorpusContentEngine")
         let modelIDs = await corpus.providerGenerations().map(\.modelID)
 
-        // Absent key must yield the default ensemble: RI and LSA, both always on.
-        let expectedDefault = ["random-indexing-v1", "lsa-v1"]
+        // Absent key must yield the default ensemble: Random Indexing alone.
+        // LSA is wing-scoped (ADR-032) and is not an estate-wide default slot.
+        let expectedDefault = ["random-indexing-v1"]
         #expect(
             modelIDs == expectedDefault,
             "absent key must yield the unchanged default ensemble, got \(modelIDs)")
@@ -141,13 +108,14 @@ struct EmbeddingProviderConsumptionTests {
     @Test("unknown embedding_provider key falls back to default five-signal")
     func unknownKeyFallsBackToDefault() async throws {
         let kit = GeniusLocusKit()
-        let url = scratchURL()
+        let url = scratchURL(prefix: "glk-embed-prov-cons")
         let owner = OwnerCredentials(ownerIdentifier: "embed-cons-unknown")
         let params = glkParams(estateName: "ConsumptionUnknownKeyEstate")
 
         // First provision: no key → default five-signal.
+        let newDatabase = try newEstateDatabase(at: url)
         let storage1 = try sqliteStorageAt(url)
-        let handle1 = try await kit.provision(storage: storage1, owner: owner, params: params)
+        let handle1 = try await kit.provision(newDatabase: newDatabase, storage: storage1, owner: owner, params: params, now: fixedReferenceTime)
 
         // Write an unrecognised model ID to the manifest.
         try await kit.provisionEmbeddingProvider("unknown-provider-v99", for: handle1)
@@ -155,18 +123,18 @@ struct EmbeddingProviderConsumptionTests {
         // Close (terminates the storage1 connection).
         try await kit.close(handle1)
 
-        // Second provision: new connection to the same on-disk database.
-        // wireSubstores reads "unknown-provider-v99", logs a warning, falls back.
-        let storage2 = try sqliteStorageAt(url)
-        let handle2 = try await kit.provision(storage: storage2, owner: owner, params: params)
+        // Reopen: new connection to the same on-disk database, wired as serve
+        // wires it. wireSubstores reads "unknown-provider-v99", logs a warning,
+        // falls back.
+        let handle2 = try await reopenAndWire(kit, url: url, owner: owner)
         let corpus = try #require(
             await kit.corpusKits[handle2],
-            "second provision must register a CorpusContentEngine")
+            "the reopen must register a CorpusContentEngine")
         let modelIDs = await corpus.providerGenerations().map(\.modelID)
 
         // Unknown ID must NOT add a slot. Ensemble must equal the default ensemble.
-        // Unknown ID must fall back to the default ensemble: RI and LSA.
-        let expectedFallback = ["random-indexing-v1", "lsa-v1"]
+        // Unknown ID must fall back to the default ensemble: Random Indexing alone.
+        let expectedFallback = ["random-indexing-v1"]
         #expect(
             modelIDs == expectedFallback,
             "unknown embedding_provider ID must fall back to the default ensemble, got \(modelIDs)")
@@ -174,7 +142,7 @@ struct EmbeddingProviderConsumptionTests {
 
 #if canImport(NaturalLanguage) && APPLE_ENCODERS
     // (a) apple-nl-v1 provisioned → corpus has NL provider slot
-    // (APPLE_ENCODERS ON; off by default, plan 70BC55F3, 2026-09-05)
+    // (APPLE_ENCODERS ON; off by default)
     //
     // Setting `embedding_provider = "apple-nl-v1"` in the estate manifest causes
     // `wireSubstores` to append `.nlEmbedding(provider: AppleNLProvider())` to the
@@ -186,13 +154,14 @@ struct EmbeddingProviderConsumptionTests {
     @Test("provisioned apple-nl-v1 adds NL provider slot to corpus ensemble")
     func appleNLProvisionedAddsSlot() async throws {
         let kit = GeniusLocusKit()
-        let url = scratchURL()
+        let url = scratchURL(prefix: "glk-embed-prov-cons")
         let owner = OwnerCredentials(ownerIdentifier: "embed-cons-apple-nl")
         let params = glkParams(estateName: "ConsumptionAppleNLEstate")
 
         // First provision: no key yet → five-signal default.
+        let newDatabase = try newEstateDatabase(at: url)
         let storage1 = try sqliteStorageAt(url)
-        let handle1 = try await kit.provision(storage: storage1, owner: owner, params: params)
+        let handle1 = try await kit.provision(newDatabase: newDatabase, storage: storage1, owner: owner, params: params, now: fixedReferenceTime)
 
         // Write "apple-nl-v1" as the provisioned provider.
         // The key is persisted in the manifest table; it survives close.
@@ -201,13 +170,12 @@ struct EmbeddingProviderConsumptionTests {
         // Close (terminates the storage1 connection).
         try await kit.close(handle1)
 
-        // Second provision: new connection to the same database.
+        // Reopen: new connection to the same database, wired as serve wires it.
         // wireSubstores reads "apple-nl-v1" and appends .nlEmbedding to the ensemble.
-        let storage2 = try sqliteStorageAt(url)
-        let handle2 = try await kit.provision(storage: storage2, owner: owner, params: params)
+        let handle2 = try await reopenAndWire(kit, url: url, owner: owner)
         let corpus = try #require(
             await kit.corpusKits[handle2],
-            "second provision must register a CorpusContentEngine")
+            "the reopen must register a CorpusContentEngine")
         let modelIDs = await corpus.providerGenerations().map(\.modelID)
 
         // The NL slot must be present; default slots must be intact.
@@ -216,11 +184,7 @@ struct EmbeddingProviderConsumptionTests {
             modelIDs.contains("apple-nl-v1"),
             "provisioned apple-nl-v1 must add an NL provider slot; got \(modelIDs)")
 
-        // Total slots: default count + 1 NL.
-        // RI + LSA default → 2 slots × 2 signals;
-        // LSA (5 signals) → 6 slots.
-        let expectedCount = 6
-        let expectedPrefix: [String] = ["random-indexing-v1", "ppmi-v1", "lsa-v1", "nmf-v1", "fdc-v1"]
+        // Total slots: the RI-only default ensemble + 1 NL.
         let expectedCount = 2
         let expectedPrefix: [String] = ["random-indexing-v1"]
         #expect(

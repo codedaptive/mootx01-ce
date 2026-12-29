@@ -1,0 +1,76 @@
+{
+  "schema_version": 2,
+  "template": "item_state",
+  "parent": "Work and Projects",
+  "shape": "fact",
+  "fields": [
+    "actor",
+    "action",
+    "object",
+    "when",
+    "where",
+    "outcome",
+    "identifier",
+    "blocked_by"
+  ],
+  "field_types": {
+    "actor": "string",
+    "action": "string",
+    "object": "string",
+    "when": "string",
+    "where": "string",
+    "outcome": "string",
+    "identifier": "string",
+    "blocked_by": "string"
+  },
+  "required_fields": [
+    "action"
+  ],
+  "variants": {},
+  "model_field_aliases": {
+    "actor": "Actor",
+    "action": "Action",
+    "object": "Object",
+    "when": "When",
+    "where": "Where",
+    "outcome": "Outcome",
+    "identifier": "identifier",
+    "blocked_by": "blocked by"
+  },
+  "bit": 19,
+  "slot_map": {
+    "object": [
+      "item"
+    ],
+    "action": [
+      "state",
+      "result",
+      "check",
+      "item"
+    ],
+    "when": [
+      "date_as_written"
+    ],
+    "outcome": [
+      "result"
+    ]
+  },
+  "fixed": {},
+  "extras": [
+    "identifier",
+    "blocked_by"
+  ],
+  "projection": {
+    "subject": [
+      "actor",
+      "object",
+      "action"
+    ],
+    "predicates": [
+      {
+        "predicate": "other_fact",
+        "object": "action"
+      }
+    ]
+  }
+}

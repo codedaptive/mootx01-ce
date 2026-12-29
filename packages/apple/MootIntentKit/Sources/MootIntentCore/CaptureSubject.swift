@@ -1,56 +1,47 @@
 import Foundation
 
-// MARK: - CaptureSubject  (the derived-subject fallback for capture surfaces)
+// MARK: - CaptureSubject  (derived-subject fallback for capture surfaces)
 //
-// `moot_file_memory` requires a `subject`: one sentence, ≤120 characters,
-// stating what the memory asserts, written for the NEXT AI that will scan it
-// in a result list. It is the field the dense recall row renders — the
-// assertion beside the address — so a drawer captured without one is
-// permanently harder to recall. That is why the tool refuses a capture that
-// omits it rather than defaulting to a content prefix.
+// `moot_file_memory` requires a `subject`: one sentence, at most 120
+// characters, stating what the memory asserts. It is the field the dense
+// recall row renders, so the tool refuses a capture that omits it rather
+// than defaulting to a content prefix.
 //
-// Capture surfaces divide into two kinds:
+// Capture surfaces fall into two kinds:
 //
-//   Surfaces with real material — an App Intent parameter a Shortcut author
-//   filled in, a @Guide'd field an on-device model wrote, a shared web page's
-//   title. They pass their subject through verbatim and never come here.
+//   Surfaces with real material (a subject a person typed, a @Guide'd field
+//   an on-device model wrote, a shared web page's title) pass their subject
+//   through verbatim and never reach this type.
 //
-//   Surfaces with only an opaque body — a Share-Sheet selection is text and
-//   a room name, nothing else. They derive, and this helper is the derivation.
+//   Surfaces with only an opaque body (a Share-Sheet selection is text and a
+//   room name) derive one here.
 //
-// The derivation is deliberately SECOND-BEST and every caller that uses it
-// says so at the call site, naming the better material a future improvement
-// should reach for. A leading sentence is an extract, not an assertion: it
-// states what the content OPENS WITH, not what it CLAIMS. No amount of string
-// work closes that gap — only a caller (or model) that understands the content
-// can. Improving a call site means giving it real material, not improving this
-// function.
+// The derivation is deliberately second-best. A leading sentence states what
+// the content OPENS WITH, not what it CLAIMS, and no string work closes that
+// gap. Improving a call site means giving it real material, not changing this
+// file.
 //
 // Register authority: LocusKit's `SubjectRegister` owns the register contract
-// (length, single line, trimmed, no narrative-frame prefix) and the tool
-// boundary (`ToolDispatch.runFileMemory`) enforces non-empty-after-trim and
-// the length cap. MootIntentKit's only seam to the substrate is the ARIA tool
-// surface — it links neither LocusKit nor GeniusLocusKit — so the two
-// mechanical rules a derived subject must satisfy are re-stated here instead
-// of imported.
+// (length, single line, trimmed, no narrative-frame prefix), and the tool
+// boundary (`ToolDispatch.runFileMemory`) enforces non-empty-after-trim and the
+// length cap. This file reaches the substrate only through the ARIA tool
+// surface, so two of those rules are restated here instead of imported: the
+// length cap (`maxLength`) and the single-line rule (`normalize`).
 
 public enum CaptureSubject {
 
-    /// The store's subject length contract, mirrored from LocusKit
-    /// `DrawerStore.subjectLengthContract` (120). Mirrored rather than
-    /// imported because MootIntentKit does not link LocusKit (see the note
-    /// above); if the store contract changes, this constant must follow.
+    /// Subject length cap, mirrored from LocusKit `DrawerStore.subjectLengthContract`
+    /// (120). Mirrored rather than imported so this file depends only on the ARIA
+    /// tool surface; if the store contract changes, this constant must follow.
     public static let maxLength = 120
 
-    /// Characters that can end a sentence.
     private static let sentenceTerminators: Set<Character> = [".", "!", "?"]
 
-    /// A candidate leading sentence shorter than this is far more likely an
-    /// abbreviation or a list marker ("e.g.", "Mr.", "1.", "No.") than a real
-    /// sentence end, so scanning continues past it. Full abbreviation
-    /// handling would need a lexicon; this length floor buys most of the
-    /// benefit for none of the weight, and the worst case is only that a
-    /// subject runs to the next terminator instead of stopping early.
+    /// A candidate sentence shorter than this is more likely an abbreviation or
+    /// list marker ("e.g.", "Mr.", "1.") than a sentence end, so scanning
+    /// continues past it. A length floor is enough here; a full abbreviation
+    /// lexicon is not worth its weight, and the worst case is a subject that
+    /// runs to the next terminator.
     private static let minimumSentenceLength = 12
 
     /// Derive a register-conformant subject from an opaque body: leading
@@ -58,49 +49,44 @@ public enum CaptureSubject {
     /// at `maxLength`.
     ///
     /// Returns the empty string only when `body` has no non-whitespace
-    /// characters. That case is deliberately NOT papered over with a
-    /// placeholder: a capture with an empty body has nothing to assert, and
-    /// the substrate's own refusal names the problem precisely. Inventing a
-    /// subject there would file an empty drawer with a confident-looking
-    /// summary, which is worse than a rejected capture.
+    /// characters. No placeholder is substituted: an empty body has nothing to
+    /// assert, and an invented subject would file an empty drawer that looks
+    /// summarised, which is worse than the substrate's refusal.
     public static func derive(fromBody body: String) -> String {
         let flat = normalize(body)
         guard !flat.isEmpty else { return "" }
         return truncateOnWordBoundary(leadingSentence(of: flat))
     }
 
-    /// Bring a subject an author or model supplied into mechanical conformance:
-    /// every whitespace run (including newlines and tabs) collapsed to a single
-    /// space, ends trimmed. Length is deliberately NOT touched — see below.
+    /// Brings a supplied subject into mechanical conformance: every whitespace
+    /// run (newlines and tabs included) collapses to one space and ends are
+    /// trimmed. Length is deliberately not touched.
     ///
-    /// This is not cosmetic. The dense row is one line by contract, but the
-    /// tool boundary only checks non-empty-after-trim and the length cap, so an
-    /// interior newline passes dispatch and lands in the estate. A stored
-    /// subject containing a newline splits one dense row into two at the reply
-    /// surface, which is both a corrupt row and the exact shape a line-oriented
+    /// Not cosmetic. The dense row is one line by contract, but the tool
+    /// boundary checks only non-empty-after-trim and the length cap, so an
+    /// interior newline would pass dispatch and split one row into two at the
+    /// reply surface. That is a corrupt row, and the shape a line-oriented
     /// consumer can be fed a forged record through. Every caller-supplied
-    /// subject goes through here before it reaches the tool.
+    /// subject passes through here before it reaches the tool.
     ///
-    /// Over-length subjects are passed through unchanged so the substrate
-    /// refuses them, rather than silently truncated. A human Shortcut author or
-    /// a model can be told "compress, don't truncate" — which is what the
-    /// dispatcher's error says — and fix the wording. Quietly cutting an
-    /// author's sentence in half would file a subject they never wrote and
-    /// never see. Derived subjects truncate because there is no author to tell.
+    /// Over-length subjects pass through unchanged so the substrate refuses
+    /// them. A human author or model can be told to compress and fix the
+    /// wording; silently cutting an author's sentence would file a subject they
+    /// never wrote. Derived subjects truncate instead, because there is no
+    /// author to tell.
     public static func normalize(_ subject: String) -> String {
         subject.split(whereSeparator: { $0.isWhitespace })
             .joined(separator: " ")
     }
 
-    /// The one seam every capture surface resolves its subject through: use
-    /// what the caller supplied when there is something usable in it,
-    /// otherwise derive from the body.
+    /// The single seam every capture surface resolves its subject through: the
+    /// supplied subject when it normalizes to something, otherwise a subject
+    /// derived from the body.
     ///
-    /// A supplied subject that normalizes to nothing (absent, empty, or only
-    /// whitespace) is treated as absent rather than passed on — the tool would
-    /// refuse it, and a body is better material than a rejection. Kept here
-    /// rather than repeated at the three call sites so the precedence rule has
-    /// exactly one definition.
+    /// A supplied subject that normalizes to empty (absent, empty, or only
+    /// whitespace) counts as absent, since the tool would refuse it and a body
+    /// is better material than a rejection. Kept here, not repeated at each call
+    /// site, so the precedence rule has one definition.
     public static func resolve(supplied: String?, body: String) -> String {
         let normalized = normalize(supplied ?? "")
         return normalized.isEmpty ? derive(fromBody: body) : normalized

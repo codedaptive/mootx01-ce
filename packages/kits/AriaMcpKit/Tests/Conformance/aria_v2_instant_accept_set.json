@@ -1,0 +1,303 @@
+{
+  "accepted": [
+    {
+      "fraction": false,
+      "label": "Z",
+      "millis": 1791194400000,
+      "text": "2026-10-05T10:00:00Z"
+    },
+    {
+      "fraction": false,
+      "label": "+hh:mm offset applied",
+      "millis": 1791176400000,
+      "text": "2026-10-05T10:00:00+05:00"
+    },
+    {
+      "fraction": false,
+      "label": "+hhmm offset",
+      "millis": 1791174600000,
+      "text": "2026-10-05T10:00:00+0530"
+    },
+    {
+      "fraction": false,
+      "label": "-hh offset",
+      "millis": 1791219600000,
+      "text": "2026-10-05T10:00:00-07"
+    },
+    {
+      "fraction": false,
+      "label": "largest negative offset",
+      "millis": 1791331139000,
+      "text": "2026-10-05T23:59:59-23:59"
+    },
+    {
+      "fraction": true,
+      "label": "one fraction digit",
+      "millis": 1791194400500,
+      "text": "2026-10-05T10:00:00.5Z"
+    },
+    {
+      "fraction": true,
+      "label": "long fraction, first three digits kept",
+      "millis": 1791194400123,
+      "text": "2026-10-05T10:00:00.123456789Z"
+    },
+    {
+      "fraction": true,
+      "label": "fraction then offset",
+      "millis": 1791176400000,
+      "text": "2026-10-05T10:00:00.000+05:00"
+    },
+    {
+      "fraction": false,
+      "label": "leap day",
+      "millis": 1583020799000,
+      "text": "2020-02-29T23:59:59Z"
+    },
+    {
+      "fraction": false,
+      "label": "leap day in a 400 year",
+      "millis": 951782400000,
+      "text": "2000-02-29T00:00:00Z"
+    },
+    {
+      "fraction": false,
+      "label": "epoch",
+      "millis": 0,
+      "text": "1970-01-01T00:00:00Z"
+    },
+    {
+      "fraction": true,
+      "label": "before the epoch",
+      "millis": -1,
+      "text": "1969-12-31T23:59:59.999Z"
+    },
+    {
+      "fraction": false,
+      "label": "year 1",
+      "millis": -62135596800000,
+      "text": "0001-01-01T00:00:00Z"
+    },
+    {
+      "fraction": false,
+      "label": "year 9999",
+      "millis": 253402300799000,
+      "text": "9999-12-31T23:59:59Z"
+    },
+    {
+      "fraction": false,
+      "label": "year 0000, January (negative era branch)",
+      "millis": -62167219200000,
+      "text": "0000-01-01T00:00:00Z"
+    },
+    {
+      "fraction": false,
+      "label": "year 0000 is a leap year",
+      "millis": -62162078400000,
+      "text": "0000-02-29T12:00:00Z"
+    }
+  ],
+  "description": "The ARIA caller-instant accept set (ARIA_MCP_INTERFACE §16.1, ruling R7 A). Accepted: YYYY-MM-DDTHH:MM:SS with every field fixed-width ASCII digits, a real calendar day and clock time (hour 00-23, second 00-59), then Z, +hh:mm, +hhmm or +hh (also -; hour 00-23, minute 00-59, applied), with any number of fractional-second digits where fractions are allowed (the first three kept as milliseconds). Everything else is refused. fraction false is the journal and fact date rule. millis is epoch milliseconds, computed independently of either port. Year 0000 is accepted. Read by Swift AriaV2InstantTests and the Rust knowledge_journal unit test instant_accept_set_fixture.",
+  "refused": [
+    {
+      "fraction": true,
+      "label": "single-digit month",
+      "text": "2026-1-05T10:00:00Z"
+    },
+    {
+      "fraction": true,
+      "label": "single-digit day",
+      "text": "2026-10-5T10:00:00Z"
+    },
+    {
+      "fraction": true,
+      "label": "single-digit hour",
+      "text": "2026-10-05T1:00:00Z"
+    },
+    {
+      "fraction": true,
+      "label": "single-digit minute",
+      "text": "2026-10-05T10:0:00Z"
+    },
+    {
+      "fraction": true,
+      "label": "single-digit second",
+      "text": "2026-10-05T10:00:0Z"
+    },
+    {
+      "fraction": true,
+      "label": "2-digit year",
+      "text": "26-10-05T10:00:00Z"
+    },
+    {
+      "fraction": true,
+      "label": "5-digit year",
+      "text": "20260-10-05T10:00:00Z"
+    },
+    {
+      "fraction": true,
+      "label": "signed year",
+      "text": "+2026-10-05T10:00:00Z"
+    },
+    {
+      "fraction": true,
+      "label": "lowercase z",
+      "text": "2026-10-05T10:00:00z"
+    },
+    {
+      "fraction": true,
+      "label": "lowercase t",
+      "text": "2026-10-05t10:00:00Z"
+    },
+    {
+      "fraction": true,
+      "label": "space separator",
+      "text": "2026-10-05 10:00:00Z"
+    },
+    {
+      "fraction": true,
+      "label": "GMT",
+      "text": "2026-10-05T10:00:00GMT"
+    },
+    {
+      "fraction": true,
+      "label": "text after the zone",
+      "text": "2026-10-05T10:00:00Zjunk"
+    },
+    {
+      "fraction": true,
+      "label": "text after an offset",
+      "text": "2026-10-05T10:00:00+05:00junk"
+    },
+    {
+      "fraction": true,
+      "label": "hour 24",
+      "text": "2026-10-05T24:00:00Z"
+    },
+    {
+      "fraction": true,
+      "label": "minute 60",
+      "text": "2026-10-05T10:60:00Z"
+    },
+    {
+      "fraction": true,
+      "label": "second 60",
+      "text": "2026-10-05T10:00:60Z"
+    },
+    {
+      "fraction": true,
+      "label": "offset hour 25",
+      "text": "2026-10-05T10:00:00+25:00"
+    },
+    {
+      "fraction": true,
+      "label": "offset minute 60",
+      "text": "2026-10-05T10:00:00+05:60"
+    },
+    {
+      "fraction": true,
+      "label": "one-digit offset",
+      "text": "2026-10-05T10:00:00+5"
+    },
+    {
+      "fraction": true,
+      "label": "short offset minute",
+      "text": "2026-10-05T10:00:00+05:0"
+    },
+    {
+      "fraction": true,
+      "label": "offset with seconds",
+      "text": "2026-10-05T10:00:00+05:00:00"
+    },
+    {
+      "fraction": true,
+      "label": "non-ASCII offset",
+      "text": "2026-10-05T10:00:00+€0"
+    },
+    {
+      "fraction": true,
+      "label": "day the month does not have",
+      "text": "2020-02-30T00:00:00Z"
+    },
+    {
+      "fraction": true,
+      "label": "leap day in a common year",
+      "text": "2021-02-29T00:00:00Z"
+    },
+    {
+      "fraction": true,
+      "label": "leap day in a century year",
+      "text": "1900-02-29T00:00:00Z"
+    },
+    {
+      "fraction": true,
+      "label": "31 in a 30-day month",
+      "text": "2026-04-31T00:00:00Z"
+    },
+    {
+      "fraction": true,
+      "label": "month 13",
+      "text": "2026-13-01T00:00:00Z"
+    },
+    {
+      "fraction": true,
+      "label": "month 0",
+      "text": "2026-00-01T00:00:00Z"
+    },
+    {
+      "fraction": true,
+      "label": "day 0",
+      "text": "2026-10-00T00:00:00Z"
+    },
+    {
+      "fraction": true,
+      "label": "no zone",
+      "text": "2026-10-05T10:00:00"
+    },
+    {
+      "fraction": true,
+      "label": "date only (the event window appends the day boundary before parsing)",
+      "text": "2026-10-05"
+    },
+    {
+      "fraction": true,
+      "label": "empty",
+      "text": ""
+    },
+    {
+      "fraction": true,
+      "label": "leading space",
+      "text": " 2026-10-05T10:00:00Z"
+    },
+    {
+      "fraction": true,
+      "label": "empty fraction",
+      "text": "2026-10-05T10:00:00.Z"
+    },
+    {
+      "fraction": true,
+      "label": "two fraction points",
+      "text": "2026-10-05T10:00:00.5.5Z"
+    },
+    {
+      "fraction": true,
+      "label": "comma fraction",
+      "text": "2026-10-05T10:00:00,5Z"
+    },
+    {
+      "fraction": true,
+      "label": "no seconds",
+      "text": "2026-10-05T10:00Z"
+    },
+    {
+      "fraction": false,
+      "label": "fraction where fractions are refused (journal and fact dates)",
+      "text": "2026-10-05T10:00:00.5Z"
+    },
+    {
+      "fraction": true,
+      "label": "full-width digits",
+      "text": "２０２６-10-05T10:00:00Z"
+    }
+  ]
+}

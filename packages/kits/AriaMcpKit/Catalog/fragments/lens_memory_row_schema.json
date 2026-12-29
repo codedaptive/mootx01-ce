@@ -1,0 +1,56 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "bestSpan": {
+      "type": "string"
+    },
+    "distilled": {
+      "type": "string"
+    },
+    "eventTime": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string"
+    },
+    "representation": {
+      "const": "distilled"
+    },
+    "retrievalSource": {
+      "enum": [
+        "anchor",
+        "walk",
+        "both",
+        "hit",
+        "fact",
+        "fact-match",
+        "tunnel"
+      ],
+      "type": "string"
+    },
+    "room": {
+      "type": "string"
+    },
+    "score": {
+      "type": "number"
+    },
+    "sscFacts": {
+      "type": "string"
+    },
+    "subject": {
+      "type": "string"
+    },
+    "tier": {
+      "enum": [
+        "summary",
+        "original"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "eventTime"
+  ],
+  "type": "object"
+}

@@ -40,7 +40,7 @@ public enum BradleyTerryPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "bradley_terry",
         cookbookSection: "§8.12",
-        referenceFile: "glref-swift-BradleyTerry.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-BradleyTerry.swift",
         generate: generate,
         validate: validate
     )
@@ -145,7 +145,7 @@ public enum BradleyTerryPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-BradleyTerry.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-BradleyTerry.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

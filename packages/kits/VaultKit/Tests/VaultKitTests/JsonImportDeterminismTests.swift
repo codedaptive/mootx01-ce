@@ -1,16 +1,15 @@
-// JsonImportDeterminism — the Part 6 verification harness (Swift half).
+// JsonImportDeterminism — the verification harness (Swift half).
 //
 // Driven by `Tests/determinism/json_import_determinism.sh`, which runs this
-// suite (`swift test --filter JsonImportDeterminism`), the Rust twin
-// (`cargo test json_import_determinism`), and then byte-compares the two
-// ports' canonical inventory files. The suite itself proves:
+// suite, runs the other port's twin suite, and then byte-compares the two ports'
+// canonical inventory files. The suite itself proves:
 //   (a) a malformed seed performs ZERO writes and errors (nonzero script
 //       exit comes from the failing test if this ever regresses),
 //   (b) a lineage collision is a hard error,
 //   (c) the same seed imported twice into fresh estates produces
 //       byte-identical drawer/fact/tunnel inventories.
-// Cross-port identity (d) is the script's diff over the files this suite
-// and the Rust twin write to $JI_INVENTORY_OUT.
+// Cross-port identity (d) is the script's diff over the files both suites write
+// to $JI_INVENTORY_OUT.
 //
 // The canonical inventory format is pinned across ports: sorted lines,
 //   drawer|<lineage>|<wing>|<room>|<kind>|<sensitivity>|<exportability>|<event_ms>|<content-sha256>
@@ -32,9 +31,13 @@ import PersistenceKitInMemory
 @Suite("JsonImportDeterminism")
 struct JsonImportDeterminismTests {
 
+    /// Each test's one instant for its imports and recalls; after the
+    /// estate's open instant and every capture a test files.
+    private static let now = Date(timeIntervalSince1970: 1_790_000_000)
+
     /// The canonical determinism seed — every record carries an EXPLICIT
     /// wing so the inventory never depends on the ports' default-wing
-    /// naming. Shared verbatim with the Rust twin.
+    /// naming. Shared verbatim across ports.
     static let determinismSeed = """
         {"format_version": 1, "name": "determinism-harness", "records": [
           {"id": "d1", "content": "determinism record one", "event_time": "2026-03-01T08:00:00Z", "wing": "HarnessA", "room": "alpha/one", "kind": "prose", "sensitivity": "normal", "exportability": "private"},
@@ -54,8 +57,9 @@ struct JsonImportDeterminismTests {
         let owner = OwnerCredentials(ownerIdentifier: "jsonimport-determinism")
         let storage = InMemoryStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(
+            storage: storage, owner: owner, now: Date(timeIntervalSince1970: 1_767_225_600))
+        let handle = try await kit.open(storage: storage, owner: owner, now: Date(timeIntervalSince1970: 1_767_225_600))
         return (kit, handle)
     }
 
@@ -67,8 +71,10 @@ struct JsonImportDeterminismTests {
     }
 
     /// Canonical, sorted, port-neutral inventory of the estate's imported
-    /// drawers, facts, and tunnels.
-    private func canonicalInventory(kit: GeniusLocusKit, handle: EstateHandle) async throws -> String {
+    /// drawers, facts, and tunnels, recalled at `now`.
+    private func canonicalInventory(
+        kit: GeniusLocusKit, handle: EstateHandle, now: Date
+    ) async throws -> String {
         let drawers = try await kit.recall(
             handle,
             RecallFrame(
@@ -79,7 +85,8 @@ struct JsonImportDeterminismTests {
                     .sensitivityAtMost(.secret),
                 ],
                 hydrationLevel: .full,
-                limit: 1_000_000))
+                limit: 1_000_000),
+            now: now)
         let nodeNames = try await kit.resolveNodeNames(
             handle, parentNodeIds: drawers.map(\.parentNodeId))
         var lineageByRowID: [String: UUID] = [:]
@@ -134,15 +141,16 @@ struct JsonImportDeterminismTests {
 
         var errored = false
         do {
-            _ = try await bridge.importSeed(at: url, into: handle, now: Date())
+            _ = try await bridge.importSeed(at: url, into: handle, now: Self.now)
         } catch VaultKitError.seedFileInvalid {
             errored = true
         }
-        #expect(errored, "a malformed seed MUST error — a stub that succeeds is a mission failure")
+        #expect(errored, "a malformed seed must error; a stub that succeeds would hide missing validation")
 
         let drawers = try await kit.recall(
             handle,
-            RecallFrame(filterChain: [.unconfirmed], hydrationLevel: .structured, limit: 10))
+            RecallFrame(filterChain: [.unconfirmed], hydrationLevel: .structured, limit: 10),
+            now: Self.now)
         #expect(drawers.isEmpty, "zero writes on a malformed seed")
     }
 
@@ -158,13 +166,13 @@ struct JsonImportDeterminismTests {
             latticeAnchor: LatticeAnchor(udcCode: "000"),
             addedBy: "harness",
             embeddingModelID: "no-embedding",
-            lineageID: DrawerMapping.lineageID(forStableSourceKey: "d1")))
+            lineageID: DrawerMapping.lineageID(forStableSourceKey: "d1")), now: Date(timeIntervalSince1970: 1_750_000_000))
         let url = try tempSeedFile(Self.determinismSeed)
         defer { try? FileManager.default.removeItem(at: url) }
 
         var errored = false
         do {
-            _ = try await bridge.importSeed(at: url, into: handle, now: Date())
+            _ = try await bridge.importSeed(at: url, into: handle, now: Self.now)
         } catch let VaultKitError.adapterError(message) {
             errored = message.contains("\"d1\"") && message.contains("lineage collision")
         }
@@ -181,11 +189,11 @@ struct JsonImportDeterminismTests {
         for _ in 0..<2 {
             let (kit, handle) = try await openEstate()
             let bridge = JsonImportBridge(kit: kit)
-            let report = try await bridge.importSeed(at: url, into: handle, now: Date())
+            let report = try await bridge.importSeed(at: url, into: handle, now: Self.now)
             #expect(report.drawersWritten == 4)
             #expect(report.factsWritten == 2)
             #expect(report.tunnelsCreated == 2)
-            inventories.append(try await canonicalInventory(kit: kit, handle: handle))
+            inventories.append(try await canonicalInventory(kit: kit, handle: handle, now: Self.now))
         }
         #expect(inventories[0] == inventories[1],
                 "same seed, fresh estates → byte-identical inventories")

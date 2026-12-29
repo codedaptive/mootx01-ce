@@ -1,21 +1,6 @@
 import CryptoKit
 import Foundation
 
-/// Fixed, payload-free recovery failures.
-public enum SecretSyncRecoveryError: Error, Sendable, Equatable {
-  case invalidMnemonic
-  case invalidMasterSeed
-  case derivationExhausted
-  case roleCollision
-  case invalidPublicKey
-  case invalidConfirmation
-  case missingCeremony
-  case alreadyConsumed
-  case cancelled
-  case freshnessMismatch
-  case outputFailure
-}
-
 /// ENT256/CS8 BIP-39 representation of one 256-bit master recovery seed.
 ///
 /// This type intentionally is not Codable. It implements the mnemonic

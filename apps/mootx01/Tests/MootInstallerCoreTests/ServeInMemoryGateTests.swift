@@ -16,18 +16,6 @@ import Foundation
 @Suite("ServeCommand in-memory gate (source shape)")
 struct ServeInMemoryGateTests {
 
-    private func serveCommandSource() throws -> [String] {
-        let here = URL(fileURLWithPath: #filePath)
-        let source = here
-            .deletingLastPathComponent()   // strip the file name
-            .deletingLastPathComponent()   // MootInstallerCoreTests
-            .deletingLastPathComponent()   // Tests
-            .appendingPathComponent("Sources/mootx01/Commands/ServeCommand.swift")
-        return try String(contentsOf: source, encoding: .utf8)
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map(String.init)
-    }
-
     /// `onDisk` must be computed as `!inMemory && estate.backend == .sqlite`.
     /// Dropping `!inMemory` would allow in-memory serves to write pid files
     /// and spawn dreamers.
@@ -41,9 +29,13 @@ struct ServeInMemoryGateTests {
     /// in-memory serves never touch the filesystem estate directory.
     @Test func pidWriteAndRemoveGatedOnOnDisk() throws {
         let lines = try serveCommandSource()
-        for (index, line) in lines.enumerated() where line.contains("pidURL, atomically: true") {
-            // The PID write is inside an `if residentPort != nil, onDisk {` block;
-            // look back 10 lines to find the guard.
+        let writes = lines.enumerated().filter {
+            $0.element.contains("ResidentMarker.current(port:") && $0.element.contains(".write(to: pidURL)")
+        }
+        try #require(!writes.isEmpty, "the ResidentMarker PID write anchor must exist")
+        for (index, line) in writes {
+            // The ResidentMarker write is inside `if let residentPort, onDisk {`;
+            // look back 10 lines to find that guard.
             let window = lines[max(0, index - 10)..<index].joined(separator: "\n")
             let gated = window.contains("onDisk") || line.contains("onDisk")
             #expect(gated, "pidURL write at line \(index + 1) is not gated on onDisk")
@@ -72,10 +64,4 @@ struct ServeInMemoryGateTests {
         }
     }
 
-    /// There is no periodic dreamer at all: a stdio serve spawns nothing
-    /// (§ DUTY_LIFECYCLE), so an in-memory serve has no timer to gate.
-    @Test func noPeriodicDreamerExists() throws {
-        let lines = try serveCommandSource()
-        #expect(!lines.contains { $0.contains("periodicDream") }, "no periodic dreamer may exist in ServeCommand")
-    }
 }

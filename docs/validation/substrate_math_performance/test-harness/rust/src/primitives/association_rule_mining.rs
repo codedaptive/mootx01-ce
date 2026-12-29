@@ -41,7 +41,7 @@ impl AssociationRuleMiningPrimitive {
         PrimitiveDescriptor {
             name: "association_rule_mining",
             cookbook_section: "§6.3",
-            reference_file: "SubstrateML/Sources/SubstrateML/AssociationRuleMining.swift",
+            reference_file: "SubstrateML/rust/src/association_rule_mining.rs",
             generate: Self::generate,
             validate: Self::validate,
         }

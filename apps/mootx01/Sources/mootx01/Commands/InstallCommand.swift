@@ -1,4 +1,5 @@
 // InstallCommand.swift
+// Over 150 lines on purpose: source-text tests (InstallerTests, CensusSiteGateSourceTests, InstallStaleDeclarationKeyProviderSourceTests, UpgradeCommandSourceTests, EstatePostureCallSiteTests) read run, installDaemonBundleIfPresent, censusSentence and the stored properties in this file by path; they stay here.
 //
 // Wire mootx01 into one or more MCP clients. ARIA tool permissions are opt-in.
 // Mirrors the install surface of popular MCP server CLIs (e.g. @modelcontextprotocol).
@@ -7,7 +8,7 @@ import ArgumentParser
 import AriaMCP
 import Foundation
 import GeniusLocusKit
-import GeniusLocusKitMigrations
+import GeniusLocusKitSchemaMigrations
 import MootInstallerCore
 import MootEstateOpen
 import MootProductIdentity
@@ -30,7 +31,7 @@ struct InstallCommand: AsyncParsableCommand {
     @Flag(name: .shortAndLong, help: "Skip prompts; auto-detect and install all present clients.")
     var yes: Bool = false
 
-    @Flag(name: .long, help: "Write EVERY ARIA MCP tool to settings.json permissions.allow (full auto-approval, including destructive tools). Default is a tiered write: diagnostics allowed, reads/writes ask, destructive purges denied.")
+    @Flag(name: .long, help: "Write EVERY ARIA MCP tool to settings.json permissions.allow (full auto-approval, including destructive tools). Default is a tiered write: reads, additive writes and memory edits allowed, other changes to existing state ask, destructive purges denied.")
     var grantPermissions: Bool = false
 
     @Flag(name: .long, help: "Do not write to settings.json at all (skips the default tiered permissions).")
@@ -64,6 +65,7 @@ struct InstallCommand: AsyncParsableCommand {
     var replaceDb: Bool = false
 
     func run() async throws {
+        let now = Date()
         let home = FileManager.default.homeDirectoryForCurrentUser
         let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
         let local = location == "local"
@@ -71,116 +73,75 @@ struct InstallCommand: AsyncParsableCommand {
         guard !(reuseDb && replaceDb) else {
             throw ValidationError("--reuse-db and --replace-db are mutually exclusive.")
         }
-        // Existing-database disposition (reinstall contract): resolved BEFORE
-        // any wiring so a 'replace' that cannot proceed (daemon running,
-        // trash failure) aborts the install with nothing half-done.
-        try await handleExistingDatabase(homeDirectory: home)
+        try await handleExistingDatabase(homeDirectory: home, now: now)
 
-        // At-rest encryption posture for the DEFAULT estate.
-        //
-        // install does not create the estate file — it says so itself ("a fresh
-        // estate will be created on first serve"), and the substrate writes the
-        // SQLite file lazily on first open. So --no-encrypt cannot act now; it
-        // records the choice next to the estate, and the shared open posture
-        // (EstateOpenPosture.resolve) honors it when the file is
-        // finally created. Encrypted is the default: absent the marker, first
-        // serve provisions a key and creates a SQLCipher estate.
-        //
-        // Recorded in the estate manifest rather than only in the daemon
-        // environment because `mootx01 serve` run by hand carries no launchd
-        // environment, and the two must not disagree about the same estate.
-        //
-        // The catalog names the default estate and its files; install inspects
-        // the same database file every opener will open.
         let active = try EstateOpen.catalog(selecting: nil).active
         if noEncrypt {
             switch EstateOpenPosture.fileState(at: active.databaseURL) {
-            case .absent:
-                do {
-                    // The choice is recorded in the default estate's manifest, the
-                    // one record every opener reads.
-                    try EstateManifestRefresh.refresh(
-                        estate: active, format: .current,
-                        encryption: .plaintext, now: Date())
-                    print("Estate encryption: DISABLED (--no-encrypt). The estate will be stored unencrypted.")
-                    print("  Run `mootx01 upgrade` at any time to encrypt it.")
-                } catch {
-                    // Failing to record the choice must not silently produce the
-                    // opposite posture — the user would get an encrypted estate
-                    // after asking for a plaintext one.
-                    throw ValidationError(
-                        "could not record the --no-encrypt choice in the estate manifest: \(error)")
+            case .absent, .empty:
+                for line in try Self.recordNoEncryptChoice(estate: active, now: now) {
+                    print(line)
                 }
             case .plaintext:
                 print("Estate encryption: already unencrypted; --no-encrypt has nothing to change.")
             case .ciphertext:
-                // Refuse to imply that --no-encrypt decrypts an existing estate.
-                // It does not, and there is deliberately no path that does.
-                print("Estate encryption: the existing estate is already ENCRYPTED; --no-encrypt does not decrypt it and was ignored.")
+                if Self.estateFileCanBeRead(active.databaseURL) {
+                    print("Estate encryption: the existing estate is already ENCRYPTED; --no-encrypt does not decrypt it and was ignored.")
+                } else {
+                    print("Estate encryption: the existing estate cannot be checked; --no-encrypt was ignored and nothing was changed.")
+                }
             }
         } else {
-            // Encrypted is the default for THIS install. A plaintext declaration
-            // left in the manifest by an earlier estate at the same path (a prior
-            // opt-out install whose database was later removed outside
-            // --replace-db) must not survive to downgrade the estate this
-            // install just promised would be encrypted: EstateOpenPosture.resolve
-            // honors the declaration for an ABSENT estate, so first serve would
-            // silently create plaintext (stale-choice downgrade, Codex
-            // fe2cf887). --replace-db trashes the manifest with the estate in
-            // DataRetention.applyReplace; this branch covers every other way
-            // a manifest outlives its database. Only the absent case is touched
-            // — an existing estate's posture is a fact about the file, never
-            // the manifest.
-            if case .absent = EstateOpenPosture.fileState(at: active.databaseURL) {
-                do {
-                    // A manifest left by an earlier plaintext install must not
-                    // survive to downgrade the estate this install promised
-                    // would be encrypted: declare encrypted in the manifest.
-                    if EstateManifestRefresh.declaresPlaintext(active) {
-                        try EstateManifestRefresh.refresh(
-                            estate: active, format: .current, encryption: .encrypted, now: Date())
-                        print("Estate encryption: a stale --no-encrypt choice was cleared; the new estate will be created ENCRYPTED (the default).")
-                    }
-                } catch {
-                    // Failing to enact the default must not silently produce
-                    // the opposite posture — the same rule the opt-out branch
-                    // applies to recording the choice.
-                    throw ValidationError(
-                        "could not clear a stale --no-encrypt choice in the estate manifest: \(error). Pass --no-encrypt if plaintext was intended.")
+            #if os(macOS)
+            let provider: ((EstateRecord) throws -> (key: Data, origin: EstateOpenPosture.KeyOrigin))? = {
+                try EstateOpenPosture.provideKeyWithOrigin(for: $0)
+            }
+            #else
+            let provider: ((EstateRecord) throws -> (key: Data, origin: EstateOpenPosture.KeyOrigin))? = nil
+            #endif
+            do {
+                if let line = try Self.defaultEstatePosture(estate: active, now: now, provideKey: provider) {
+                    print(line)
                 }
+            } catch let mismatch as EstateOpenPosture.PostureMismatch {
+                #if canImport(Security)
+                let line = RequestedPosture.refusalLine(command: "install", mismatch)
+                FileHandle.standardError.write(Data((line + "\n").utf8))
+                throw ExitCode.failure
+                #else
+                throw mismatch
+                #endif
+            } catch let refusal as EstateCatalogError {
+                guard case .unreadableEstateManifest = refusal else { throw refusal }
+                FileHandle.standardError.write(Data("mootx01: \(refusal)\n".utf8))
+                throw ExitCode.failure
             }
         }
 
+        fflush(stdout)
+
         // Seed the product settings file (`config.json`) with the computed
-        // default stats-store path when the key is absent. Idempotent: a
-        // second run leaves an existing value untouched (R6, 2026-09-09).
-        // `upgrade` never calls this, so the setting is install-time only
-        // unless the operator edits the file. Placed after handleExistingDatabase
-        // so a cancelled reinstall does not overwrite a previously-set operator
-        // path (W-5).
-        let configDir = MootProductIdentity.Storage.configurationDirectory
-        let defaultStatsStorePath = MootPaths.daemonStatsStoreDefault(dataDir: configDir)
-        let seeded = MootProductIdentity.Settings.seedDefaultsIfAbsent(
-            defaultStatsStorePath: defaultStatsStorePath,
-            configurationDirectory: configDir
-        )
-        if !seeded {
-            // Non-fatal: the daemon and moot-mgr fall back to the same computed
-            // default when no setting is present. Warn so the operator can
-            // investigate permission issues (twin of Rust: "could not seed config.json").
-            fputs("mootx01: warning: could not seed config.json\n", stderr)
-        }
+        // default stats-store path when the key is absent: the install
+        // routine's first step, run here as well so an install that selects no
+        // client below still seeds it. Idempotent: the routine's own run later
+        // writes nothing (R6). Placed after handleExistingDatabase so a cancelled
+        // reinstall does not overwrite an operator path that is already set.
+        InstallConvergence.seedSettingsDefaults()
 
         // Resolve the SOURCE binary (the running executable). We never
         // write this path into a client config — instead we copy it to a
         // stable install location and write THAT path. `Bundle.main.executablePath`
-        // is the resolved absolute path of the running executable; the
-        // fallback resolves argv[0] against the current directory.
+        // is the absolute path the executable was launched by (through a link,
+        // the link's path; placeBinary and the payload lookup resolve it
+        // themselves); the fallback resolves argv[0] against the current directory.
         let sourcePath = Bundle.main.executablePath
             ?? URL(fileURLWithPath: CommandLine.arguments.first ?? "/usr/local/bin/mootx01")
                 .standardizedFileURL.path
 
-        let clients = try AgentPicker.pick(yes: yes, target: target, homeDirectory: home)
+        let clients = try AgentPicker.pick(yes: yes, target: target, purpose: .install, homeDirectory: home)
+        // An install that selects no client places nothing: it seeds the
+        // settings above and returns before the binary and the install
+        // routine (documented in INSTALLER_INTERFACE § Install routine).
         guard !clients.isEmpty else {
             print("No clients selected. Run `mootx01 install --target <id>` to install a specific client.")
             return
@@ -219,7 +180,7 @@ struct InstallCommand: AsyncParsableCommand {
         if noPlace {
             binaryPath = sourcePath
             print("Using binary at \(binaryPath) (--no-place: skipping ~/.mootx01 placement)")
-            // Proxy symlink (#3): placeBinary creates mootx01-proxy beside the
+            // Proxy symlink: placeBinary creates mootx01-proxy beside the
             // placed binary. --no-place skips placeBinary, but proxy-bridge
             // clients (Claude Desktop) still need the symlink beside the binary
             // they point at. Create it next to the running binary.
@@ -252,28 +213,17 @@ struct InstallCommand: AsyncParsableCommand {
         var installed: [String] = []
         var skipped: [String] = []
 
-        // plugins the CLI installer knows how to detect and
-        // defer to. Keyed by client id → the plugin registry id
-        // (`installed_plugins.json`'s top-level key for Claude, config.toml +
-        // package cache for Codex). Both shipped plugins own the same daemon
-        // connection and must not coexist with an installer-written direct MCP
-        // entry.
-        let pluginOwnedClients: [String: String] = [
-            "claude-code": "mootx01@mootx01",
-            "codex": "mootx01@mootx01",
-        ]
-
         for client in clients {
-            // Adams #5: gate on installed AND enabled — Claude Code tracks
+            // Gate on installed AND enabled — Claude Code tracks
             // enablement separately (~/.claude/settings.json's
             // enabledPlugins map), and an installed-but-disabled plugin
-            // does not own the connection. Skipping/removing the direct
-            // entry in that state would leave the client with nothing.
+            // does not own the connection. Codex uses its own signals
+            // (enabled in config.toml plus a cached package). Skipping or
+            // removing the direct entry in either unowned state would leave
+            // the client with nothing. The client-to-plugin table and the
+            // per-client check live in PluginDetector.
             if !noDaemon,
-               let pluginID = pluginOwnedClients[client.id],
-               (client.id == "codex"
-                    ? PluginDetector.ownsCodexConnection(pluginID: pluginID, homeDirectory: home)
-                    : PluginDetector.ownsConnection(pluginID: pluginID, homeDirectory: home)) {
+               PluginDetector.ownsConnection(clientID: client.id, homeDirectory: home) {
                 // The plugin is the preferred connection owner (§1): still
                 // place the binary/daemon (done above, unconditionally) but
                 // skip writing a competing direct entry, and clean up any
@@ -295,21 +245,10 @@ struct InstallCommand: AsyncParsableCommand {
                     print("  ✗ \(client.displayName): could not check for a competing direct entry: \(error)")
                 }
                 print("  ⓘ MOOTx01 plugin already installed — \(client.displayName) connects through it; skipping direct wiring.")
-                // Wave 6, Defect A (live 1.0.16 machine finding): the
-                // plugin-owned MCP connections ownership skip above applies ONLY to the direct
-                // mcpServers entry. Before this fix, `continue` here left
-                // `client.displayName` out of `installed` entirely, and the
-                // depth loop below filters on `installed.contains(...)` —
-                // so a plugin-owned client got NO depth pass at all: no
-                // package rematerialization, no stranded-cache refresh.
-                // The stale stdio-era package in ~/.claude/mootx01-plugin
-                // (and Claude Code's stale cached snapshot) then survived
-                // every subsequent `mootx01 install` run forever, because
-                // the client silently never reached DepthInstaller.apply.
-                // A plugin-owned connection is exactly the case where the
-                // package must stay freshest, so this client counts as
-                // "installed" (its MCP wiring succeeded — via the plugin,
-                // not a direct entry) and proceeds to the depth pass below.
+                // A plugin-owned client counts as installed: its MCP wiring succeeded
+                // through the plugin, and the depth pass below filters on `installed`.
+                // A plugin-owned connection is where the package must stay freshest,
+                // so the client is listed here and still gets its depth pass.
                 installed.append(client.displayName)
                 continue
             }
@@ -333,17 +272,13 @@ struct InstallCommand: AsyncParsableCommand {
 
         // Write tool permissions into Claude Code settings.json.
         //
-        //   default              → TIERED by verb semantics (Bob's re-tier
-        //                          ruling, 2026-07-04, PermissionsWriter.classify):
-        //                          reads and additive-unconfirmed writes allow,
-        //                          mutations of existing state ask, destructive
-        //                          purges deny. The PRIOR default put every
-        //                          non-diagnostic tool in ask — 55 ask rules on
-        //                          a real machine, including every pure read —
-        //                          which is what made moot unusable from
-        //                          permission prompts. migrateTiers converges
-        //                          an existing install onto the new default
-        //                          before mergeTiered adds anything still
+        //   default              → TIERED by verb semantics (PermissionsWriter.classify):
+        //                          reads, additive writes and memory edits
+        //                          allow, other changes to existing state ask,
+        //                          destructive purges deny. migrateTiers moves an
+        //                          existing ask entry whose default is now
+        //                          allow or deny, never an existing allow or
+        //                          deny grant, before mergeTiered adds anything still
         //                          missing; both write BOTH the direct
         //                          (mcp__mootx01__) and plugin
         //                          (mcp__plugin_mootx01_memory__) namespaces
@@ -355,8 +290,7 @@ struct InstallCommand: AsyncParsableCommand {
         //   --no-permissions     → write nothing.
         //
         // Tool names come from the linked server surface (ToolProjection), not
-        // a hardcoded table — the old static list went stale when the tool
-        // surface was renamed and granted 53 tools that no longer existed.
+        // a hardcoded table that could drift from it.
         if !noPermissions, clients.contains(where: { $0.id == "claude-code" }) {
             let settingsURL = local
                 ? MootPaths.localClaudeSettingsURL(workingDirectory: cwd)
@@ -367,20 +301,17 @@ struct InstallCommand: AsyncParsableCommand {
                     try PermissionsWriter.merge(into: settingsURL, toolNames: toolNames)
                     print("  ✓ Granted \(toolNames.count) ARIA tool permissions (allow) in \(settingsURL.path)")
                 } else {
-                    // Re-tier any entry from a PRIOR install that predates
-                    // the current classification (Bob's re-tier ruling,
-                    // 2026-07-04) before adding whatever is still missing —
-                    // otherwise a repeat `mootx01 install` run would leave
-                    // an existing install's stale tiering (e.g. every read
-                    // fossilized in `ask` under the old default) in place
-                    // forever, since mergeTiered only adds absent entries.
+                    // Move any ask entry from a prior install whose default is now
+                    // allow or deny before adding whatever is
+                    // still missing. mergeTiered only adds absent entries, so without
+                    // this step a stale ask would survive every repeat install run.
                     let moved = try PermissionsWriter.migrateTiers(at: settingsURL, toolNames: toolNames)
                     if moved > 0 {
                         print("  ✓ Re-tiered \(moved) existing ARIA tool permission(s) to the current default")
                     }
                     let added = try PermissionsWriter.mergeTiered(into: settingsURL, toolNames: toolNames)
                     if added.allow + added.ask + added.deny > 0 {
-                        print("  ✓ Claude Code tool permissions: \(added.allow) allowed (reads + new-content writes), \(added.ask) ask (mutations of existing content), \(added.deny) denied (destructive) — edit in \(settingsURL.path)")
+                        print("  ✓ Claude Code tool permissions: \(added.allow) allowed (reads, new-content writes and memory edits), \(added.ask) ask (other changes to existing state), \(added.deny) denied (destructive) — edit in \(settingsURL.path)")
                     }
                 }
             } catch {
@@ -407,10 +338,9 @@ struct InstallCommand: AsyncParsableCommand {
         // add the canonical SKILL.md / pre-generated package per client. The
         // depth is a target — each client gets the most it supports, and any
         // plugin→skills fallback is reported (the §4.4 ceiling table). Applied
-        // to every client whose MCP wiring succeeded — direct OR plugin-owned
-        // (Wave 6, Defect A: a plugin-owned client's connection ownership is
-        // NOT a reason to skip this pass; it is the reason the package must
-        // stay freshest — Claude Code is the plugin's own host).
+        // to every client whose MCP wiring succeeded, direct or plugin-owned: a
+        // plugin-owned connection is not a reason to skip this pass, since that is
+        // where the package must stay freshest.
         if depth != .server {
             print("")
             print("Integration depth: \(depth.rawValue)")
@@ -419,8 +349,8 @@ struct InstallCommand: AsyncParsableCommand {
                     // Thread the vault posture so any command/stdio-shaped
                     // entry in the plugin package (the proxy-bridge fallback
                     // for a host whose schema cannot express HTTP) inherits
-                    // MOOTX01_VAULT=0 when --vault-off was passed (sec-fix
-                    // 6b08d56b). HTTP-shaped entries are untouched — the
+                    // MOOTX01_VAULT=0 when --vault-off was passed. HTTP-shaped entries are
+                    // untouched — the
                     // resident daemon carries the vault posture in its own
                     // launchd environment (`daemonEnv` above), independent
                     // of this call.
@@ -482,6 +412,27 @@ struct InstallCommand: AsyncParsableCommand {
             }
         }
 
+        // The install routine `mootx01 upgrade` also runs (`InstallConvergence`):
+        // config defaults, the required model packages in the share slot beside
+        // the placed binary (copied from the release payload beside the source
+        // binary when its copy verifies, else fetched and verified; then the model
+        // notices file from a release payload), plugin
+        // packages of hosts that already have one (the hosts this install just
+        // wired are skipped, whatever depth was asked), and the permission tiers unless
+        // --no-permissions. It runs BEFORE the services are registered below,
+        // so the daemon starts with the models in place; no restart (the
+        // registration starts the agents).
+        await InstallConvergence.run(
+            InstallConvergence.Options(
+                restartAgents: false,
+                migratePermissions: !noPermissions,
+                // Every host this install wired is left to the choice made here
+                // (its depth pass, or no plugin work at server depth).
+                skipPluginHosts: Set(clients.filter { installed.contains($0.displayName) }.map(\.id))),
+            steps: .production(home: home, binaryURL: URL(fileURLWithPath: binaryPath),
+                               payloadDirectories: RequiredModels.payloadModelsDirectories(
+                                   besideBinary: URL(fileURLWithPath: sourcePath))))
+
         // Install + launch the moot-mgr management console as a background
         // launchd LaunchAgent. moot-mgr ships beside mootx01 in the macOS
         // release archive, so its source is the sibling of the running binary.
@@ -519,7 +470,7 @@ struct InstallCommand: AsyncParsableCommand {
                     print("  ✗ Could not start the management console via launchd: \(message)")
                     print("    Start it manually any time with:  moot-mgr serve")
                 case .installedDisabled:
-                    // install() never returns this case (it belongs to the
+                    // install never returns this case (it belongs to the
                     // daemon-bundle flow below); the vocabulary is one enum.
                     break
                 case .binaryNotFound:
@@ -539,11 +490,10 @@ struct InstallCommand: AsyncParsableCommand {
         // telemetry) as a launchd LaunchAgent so it runs at login and restarts on
         // exit — this is the headless daemon the wired clients connect to over
         // HTTP. The plist env switches `mootx01 serve` into resident mode
-        // (MOOTX01_HTTP_PORT=4242) and points telemetry at moot-mgr's stats store
-        // so the console observes it out of the box. macOS-only (launchd).
+        // (MOOTX01_HTTP_PORT=4242). macOS-only (launchd).
         #if os(macOS)
         if !noDaemon {
-            // MACD-3B3: authenticate and classify an existing provider before
+            // Authenticate and classify an existing provider before
             // making any registration decision. A healthy bundled owner makes
             // this a client-only install; a version mismatch blocks a second
             // provider. Absent or unauthenticated ownership proceeds through
@@ -585,10 +535,10 @@ struct InstallCommand: AsyncParsableCommand {
             // MOOTX01_VAULT: "0" = vault-off (--vault-off); "1" = vault-on (default).
             // The flag pair is mutually exclusive by convention: if both are set
             // (CLI parse does not block this) --vault-off wins (safer default).
-            // When neither is set, vault is on (the open 1.0 Vault posture: default = vault-on).
+            // When neither is set, vault is on the default posture.
             let vaultValue = vaultOff ? "0" : "1"
-            // MOOTX01_SUBJECT_RIDER: "0" = --subject-rider-off; "1" = on
-            // (the rider-default ruling, 2026-08-02). Availability is still
+            // MOOTX01_SUBJECT_RIDER: "0" = --subject-rider-off; "1" = on, the default.
+            // Availability is still
             // checked at serve; this only records the operator's choice.
             let subjectRiderValue = subjectRiderOff ? "0" : "1"
             // The daemon finds its estate through the catalog in the platform
@@ -596,13 +546,18 @@ struct InstallCommand: AsyncParsableCommand {
             // travels in the environment: the estate manifest is the one record
             // of the at-rest posture, and a hand-run `mootx01 serve` reads the
             // same catalog and manifest as the launchd daemon.
-            // ARIA_MCP_STATS_STORE is no longer injected here (R6): the daemon
-            // resolves its stats store path from MootPaths.daemonStatsStorePath
-            // directly, the same path moot-mgr reads. No env carry needed.
+            // The daemon resolves its stats store from MootPaths.daemonStatsStorePath (R6),
+            // the same path moot-mgr reads, so no stats value travels in the environment.
+            // MOOTX01_RESIDENCY is written out as the default, "ram"
+            // (ram-resident, 25% of physical RAM), so the daemon's residency
+            // is set where the process is defined and never implied by an
+            // absent key; a later change of default is a diff here, not a
+            // silent shift (ADR-030 D4).
             let daemonEnv = [
                 "MOOTX01_HTTP_PORT": String(MootPaths.defaultResidentPort),
                 "MOOTX01_VAULT": vaultValue,
                 "MOOTX01_SUBJECT_RIDER": subjectRiderValue,
+                "MOOTX01_RESIDENCY": "ram",
             ]
             switch LaunchAgent.installDaemon(binaryPath: binaryPath, homeDirectory: home, environment: daemonEnv) {
             case let .installed(plistPath, endpointURL):
@@ -615,7 +570,7 @@ struct InstallCommand: AsyncParsableCommand {
                 print("  ✗ Could not start the resident daemon via launchd: \(message)")
                 print("    Start it manually any time with:  mootx01 serve --http 4242")
             case .installedDisabled:
-                // installDaemon() never returns this case (it belongs to the
+                // installDaemon never returns this case (it belongs to the
                 // daemon-bundle flow below); the vocabulary is one enum.
                 break
             case .binaryNotFound:
@@ -639,7 +594,7 @@ struct InstallCommand: AsyncParsableCommand {
         var parallSkipped:   [(client: String, path: String, error: String)] = []
 
         // Scope: only the clients the user actually selected (--target or the
-        // picker). Iterating MCPClients.supported here wired every Parall
+        // picker). Iterating MCPClients.supported would wire every Parall
         // instance of every client regardless of --target.
         for client in clients {
             // Continue (YAML) has no JSON config to merge — skip it.
@@ -654,13 +609,10 @@ struct InstallCommand: AsyncParsableCommand {
                     // §4.2: same backup discipline as native configs.
                     try Installer.backupExisting(at: configURL)
                     // directStdio/vaultOff must be forwarded here exactly as the
-                    // native path forwards them to Installer.install() above.
-                    // Both parameters default to false, so omitting them meant a
-                    // `--no-daemon --vault-off` install still wrote an
-                    // http://127.0.0.1:4242 entry into every Parall clone: the
-                    // clone bypassed both postures, and with no daemon running
-                    // any same-user process could bind that fixed port and
-                    // impersonate the MCP server.
+                    // native path forwards them to Installer.install above. Both
+                    // default to false, so omitting them would write an
+                    // http://127.0.0.1:4242 entry that any same-user process could
+                    // bind and impersonate while no daemon is running.
                     try Installer.mergeIntoJSONConfig(
                         at: configURL,
                         client: client,
@@ -707,7 +659,7 @@ struct InstallCommand: AsyncParsableCommand {
         print("")
         print("Run `mootx01 status` to confirm your setup.")
 
-        // the open 1.0 Vault posture mandatory disclosure: tell the user about the Vault
+        // Vault posture disclosure, mandatory: tell the user about the Vault
         // surface so they can make an informed security choice. Disclosure
         // is always printed regardless of which Vault flag was passed, so
         // the user knows the current state and how to change it.
@@ -721,119 +673,7 @@ struct InstallCommand: AsyncParsableCommand {
         }
     }
 
-    // MARK: - Existing-database disposition (reinstall contract)
-
-    /// Reuse-or-replace flow for a pre-existing default estate. The
-    /// decision matrix lives in `DataRetention.decideExistingDb`
-    /// (unit-tested); this wrapper owns the prompts, the service stop, and
-    /// the exit codes. Mirrors `handle_existing_database` in the Rust
-    /// vertical — with one platform divergence: Rust refuses while its
-    /// daemon is alive (systemd/task platforms, where the user stops the
-    /// service), whereas here the launchd services are booted out before
-    /// the stores move and the normal install flow re-registers them.
-    ///
-    /// The existing estate is the catalog's default record. Opening the
-    /// catalog creates it on a first install, which is what install is for.
-    private func handleExistingDatabase(homeDirectory home: URL) async throws {
-        let configuration = EstateCatalog.configurationDirectory
-        #if GLK_MIGRATION_FLAT_LAYOUT_TO_CATALOG && os(macOS)
-        // Install over a 1.0.x install: the estate sits flat in the
-        // configuration directory. That is a mandatory reuse — the catalog
-        // open moves it into the record's directory; install stops the
-        // resident BEFORE that open and adopts the record after it; no
-        // prompt. Only ever true once per machine (see FlatLayoutStep).
-        let flatEstate = FlatLayoutStep.pending()
-        if flatEstate {
-            stopResidentServices(homeDirectory: home)
-            guard await FlatLayoutStep.adopt() else { throw ExitCode.failure }
-        }
-        #endif
-        var catalog: EstateCatalog
-        do {
-            catalog = try EstateOpen.catalog(selecting: nil)
-        } catch {
-            print("  ✗ \(error)")
-            throw ExitCode.failure
-        }
-        guard let record = catalog.record(named: EstateCatalog.defaultName) else { return }
-        let estateFiles = record.ownedFileURLs + [record.legacyEncryptionOptOutURL]
-
-        #if GLK_MIGRATION_FLAT_LAYOUT_TO_CATALOG && os(macOS)
-        if flatEstate {
-            do {
-                try DataRetention.applyReuse(configurationDirectory: configuration)
-                try catalog.activate(name: record.name)
-                print("  ✓ Existing estate adopted as the default estate; moot-mgr history reset.")
-            } catch {
-                print("  ✗ Could not adopt the existing estate: \(error)")
-                throw ExitCode.failure
-            }
-            return
-        }
-        #endif
-
-        guard DataRetention.estateExists(databaseURL: record.databaseURL) else { return }
-
-        let flag: DataRetention.ExistingDbChoice? =
-            reuseDb ? .reuse : (replaceDb ? .replace : nil)
-        let decision = DataRetention.decideExistingDb(
-            flag: flag,
-            yes: yes,
-            interactive: isatty(STDIN_FILENO) != 0,
-            choose: {
-                print("\nAn existing MOOTx01 estate was found at \(record.directory.path).")
-                print("Reuse it, or replace it with a fresh one? [reuse/replace] (reuse): ", terminator: "")
-                return readLine()?.trimmingCharacters(in: .whitespaces).lowercased() == "replace"
-            },
-            confirm: {
-                print("WARNING: replacing DESTROYS the current default estate and moot-mgr history.")
-                print("They will be moved to \(DataRetention.trashName) (recoverable until you empty it).")
-                print("Type 'yes' to confirm: ", terminator: "")
-                return readLine()?.trimmingCharacters(in: .whitespaces) == "yes"
-            }
-        )
-
-        switch decision {
-        case let .untouched(reason):
-            print("  ⓘ \(reason)")
-        case .aborted:
-            print("Aborted — nothing was installed or removed.")
-            throw ExitCode.failure
-        case .reuse:
-            stopResidentServices(homeDirectory: home)
-            do {
-                try DataRetention.applyReuse(configurationDirectory: configuration)
-                try catalog.activate(name: record.name)
-                print("  ✓ Existing estate adopted as the default estate; moot-mgr history reset.")
-            } catch {
-                print("  ✗ Could not adopt the existing estate: \(error)")
-                throw ExitCode.failure
-            }
-        case .replace:
-            stopResidentServices(homeDirectory: home)
-            do {
-                try DataRetention.applyReplace(estateFiles: estateFiles, configurationDirectory: configuration)
-                try catalog.activate(name: record.name)
-                print("  ✓ Previous estate moved to \(DataRetention.trashName); a fresh estate will be created on first serve.")
-            } catch {
-                print("  ✗ Could not replace the estate: \(error)")
-                throw ExitCode.failure
-            }
-        }
-    }
-
-    /// Boot the resident daemon and management console out of launchd so no
-    /// process holds the estate/stats stores open while they move to the
-    /// Trash. The install flow re-registers both later (unless --no-daemon /
-    /// --no-manager), so this is a restart, not a teardown.
-    private func stopResidentServices(homeDirectory home: URL) {
-        #if os(macOS)
-        LaunchAgent.uninstallDaemon(homeDirectory: home)
-        LaunchAgent.uninstall(homeDirectory: home)
-        #endif
-    }
-
-    // MARK: - MACD-2c2 daemon bundle (macOS)
+    // MARK: - daemon bundle (macOS)
 
     #if os(macOS)
     /// Register and start the enabled daemon provider bundle, then run its
@@ -891,7 +731,7 @@ struct InstallCommand: AsyncParsableCommand {
         // its own census and activates its estate after launchd starts it,
         // and either may decline. Give it a few seconds, then report what
         // it did rather than what launchd did.
-        let port = Int(ProcessInfo.processInfo.environment["MOOTX01_HTTP_PORT"] ?? "") ?? MootPaths.defaultResidentPort
+        let port = residentProbePort(environment: ProcessInfo.processInfo.environment)
         if ResidentPortProbe.waitUntilListening(port: port, deadlineMs: 5_000) {
             print("  Provider: port \(port) answering (unverified — not proof of readiness)")
         } else {

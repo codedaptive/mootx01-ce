@@ -1,9 +1,9 @@
 import Testing
 @testable import CognitionKit
 
-// TemporalExplicitBoundTests — pins the strict from/to shape validation
-// (codex finding 2026-08-26): the old length+delimiter check accepted
-// "2023-aa-bb", which shiftISODay force-unwrapped into a fatal trap,
+// TemporalExplicitBoundTests — pins the strict from/to shape validation:
+// a malformed bound such as "2023-aa-bb" must throw. shiftISODay force-unwraps
+// its parse, so an unchecked bound would be a fatal trap, and the bound is
 // attacker-reachable through moot_recall_temporal's public arguments.
 @Suite("Temporal explicit bound validation")
 struct TemporalExplicitBoundTests {

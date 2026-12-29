@@ -1,12 +1,8 @@
-// CKErrorTaxonomyTests.swift
+// Verifies that CKErrorClass.classify assigns each CKError code to the expected
+// transport-response posture.
 //
-// Verifies that CKErrorClass.classify correctly assigns each CKError code
-// to the expected transport-response posture (CVK-ICLOUD P1-M6 R6).
-//
-// Tests drive classify() with Foundation NSError bridging (CKError.Code has
-// an Int raw value; NSError with the matching code bridges as CKError).
-// This avoids constructing undocumented CKError internals while exercising
-// the production classification path.
+// Tests build CKError values with CKError(code, userInfo:) and pass them to
+// classify(). A non-CKError (URLError) takes the same retryable path.
 
 import Testing
 import Foundation
@@ -38,7 +34,7 @@ struct CKErrorTaxonomyTests {
     func requestRateLimited_noRetryAfter() {
         let error = CKError(.requestRateLimited)
         let cls = CKErrorClass.classify(error)
-        // suggestedDelay will be nil when the key is absent
+        // retryAfterSeconds is nil when the userInfo key is absent.
         #expect(cls == .retryableBackoff(retryAfter: nil))
     }
 

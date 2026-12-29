@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "description": "Cross-leg conformance fixture for MX-TAB-6 dataset lens entry points. Read by DatasetCohesionTests (Swift) and dataset_conformance.rs (Rust). Both legs assert the same expectedTopAnomalyRowIndex and expectedScoreRanking.",
+  "description": "Cross-leg conformance fixture for MX-TAB-6 dataset lens entry points. Read by DatasetCohesionTests (Swift); dataset_cohesion/tests.rs (Rust) builds the same rows in code (dataset_cohesion/support.rs fixture_rows). Both legs assert the same expectedTopAnomalyRowIndex and expectedScoreRanking.",
   "datasetCohesion": {
     "description": "10-row fixture. Columns: score (numeric f64), category (categorical ASCII), label (categorical non-ASCII, exercises byte-order discipline). One planted outlier at row 9.",
     "derivation": {

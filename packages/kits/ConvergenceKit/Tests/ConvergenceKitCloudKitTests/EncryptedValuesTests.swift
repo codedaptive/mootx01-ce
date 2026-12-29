@@ -1,12 +1,13 @@
 // EncryptedValuesTests.swift
 //
-// Tests for CKRecord.encryptedValues adoption (FAB5-EV).
+// Tests for CKRecord.encryptedValues adoption.
 // Covers: golden byte-identity (empty declaration), encode routing,
-// decode dual-read, type-tag round-trip via encrypted channel, and
-// SyncManifest.validateEncryptedColumns rejection rules.
+// decode dual-read, and type-tag round-trip via encrypted channel.
+// SyncManifest.validateEncryptedColumns rejection rules are in
+// ManifestValidationTests.swift.
 //
-// No live iCloud container or network — CKRecord objects are constructed
-// and read entirely in process, identical to CKRecordMappingTests.swift.
+// No live iCloud container or network; CKRecord objects are built and read in process,
+// as in CKRecordMappingTests.swift.
 
 import Testing
 import Foundation
@@ -164,51 +165,5 @@ struct EncryptedValuesTypeTagTests {
         let record = try encRecord(["meta": .json(payload)], encryptedColumns: ["meta"])
         let decoded = try CKRecordMapping.decode(record)
         #expect(decoded.values["meta"] == .json(payload))
-    }
-}
-
-// MARK: - SyncManifest validation
-
-@Suite("SyncManifest — validateEncryptedColumns")
-struct ManifestValidationTests {
-
-    private func manifest(encryptedContentColumns: [String: Set<String>]) -> SyncManifest {
-        SyncManifest(
-            kitID: "TestKit",
-            schemaVersion: 1,
-            zoneIdentifier: "TestZone",
-            tables: [SyncedTable(name: "items", primaryKeyColumn: "id")],
-            encryptedContentColumns: encryptedContentColumns
-        )
-    }
-
-    @Test("valid declaration passes validation")
-    func validDeclarationPasses() throws {
-        let m = manifest(encryptedContentColumns: ["items": ["content", "body"]])
-        #expect(throws: Never.self) { try m.validateEncryptedColumns() }
-    }
-
-    @Test("empty declaration passes validation")
-    func emptyDeclarationPasses() throws {
-        let m = manifest(encryptedContentColumns: [:])
-        #expect(throws: Never.self) { try m.validateEncryptedColumns() }
-    }
-
-    @Test("moot_sync_* column is rejected")
-    func syncPrefixColumnRejected() throws {
-        let m = manifest(encryptedContentColumns: ["items": [SyncMetadataField.hlc]])
-        #expect(throws: SyncError.self) { try m.validateEncryptedColumns() }
-    }
-
-    @Test("_ck_* table is rejected")
-    func ckPrefixTableRejected() throws {
-        let m = manifest(encryptedContentColumns: ["_ck_registry_table": ["device_uuid"]])
-        #expect(throws: SyncError.self) { try m.validateEncryptedColumns() }
-    }
-
-    @Test("registry table rejected even with valid-looking column names")
-    func registryTableAlwaysRejected() throws {
-        let m = manifest(encryptedContentColumns: ["_ck_side_table": ["epoch"]])
-        #expect(throws: SyncError.self) { try m.validateEncryptedColumns() }
     }
 }

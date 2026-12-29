@@ -34,8 +34,7 @@ extension NeuronKit {
 
         let adjacency = StructureGraph.build(nodeIDs: nodeIDs, edges: edges)
         // Thread estate and ts so the VizGraph telemetry row carries the caller's
-        // estate identifier and timestamp — not the empty defaults that caused
-        // analytics to emit with estate:"" and ts:0 before this fix.
+        // estate identifier and timestamp, not empty defaults.
         let centralities = SubstrateML.EigenvalueCentrality.compute(
             adjacency: adjacency,
             estate: estate,

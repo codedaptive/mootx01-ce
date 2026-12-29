@@ -1,0 +1,64 @@
+{
+  "identity": "confirm_memory",
+  "name": "moot_confirm_memory",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Mark one memory as user-confirmed.",
+  "intents": [
+    "mark one memory as user-confirmed"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "memory_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "required": [
+      "memory_id"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_confirm_memory"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

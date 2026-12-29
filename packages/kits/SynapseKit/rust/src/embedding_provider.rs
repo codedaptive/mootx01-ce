@@ -1,4 +1,4 @@
-//! `EmbeddingProvider` trait -- Rust mirror of the Swift protocol.
+//! `EmbeddingProvider` trait.
 //!
 //! Per spec I-4 every stored vector carries the model ID and version
 //! that produced it, so `model_id()` and `model_version()` are part
@@ -40,12 +40,10 @@ pub trait EmbeddingProvider: Send + Sync {
     /// `EmbeddingProvider` in the kit graph treats the empty
     /// string identically so empty-text rows from different
     /// providers collide on the same Hamming-distance-0 partition.
-    /// The Swift `EmbeddingProvider` protocol carries the same
-    /// rule (`Engram.zero` for empty input).
     fn embed(&self, text: &str) -> Result<Engram, SynapseKitError>;
 
-    /// Generate the pooled dense float vector for the given text — the
-    /// float lane's source (Lane D).
+    /// Generate the pooled dense float vector for the given text, the
+    /// float lane's source.
     ///
     /// This is the SAME vector `embed` already computes on the way to the
     /// SimHash projection. Providers that run a real inference pass
@@ -68,8 +66,7 @@ pub trait EmbeddingProvider: Send + Sync {
     /// float embeddings are opt-in. A provider that does not produce a
     /// dense float vector throws so callers must handle the unsupported
     /// case explicitly rather than recalling against a silently-wrong
-    /// projection of the binary fingerprint. The Swift `EmbeddingProvider`
-    /// protocol carries the identical opt-out rule.
+    /// projection of the binary fingerprint.
     fn embed_float(&self, _text: &str) -> Result<Vec<f32>, SynapseKitError> {
         Err(SynapseKitError::EmbeddingFailed(format!(
             "embed_float is not supported by this provider (model_id={}); the float lane is opt-in",
@@ -88,8 +85,7 @@ pub trait EmbeddingProvider: Send + Sync {
     ///
     /// Returns `(engram, floats)`; `floats` is `vec![]` when `embed_float`
     /// returns any error — including structural opt-out, vocab miss, or
-    /// provider inference failure. The Swift `EmbeddingProvider` protocol
-    /// carries the identical `embedPair` rule.
+    /// provider inference failure.
     fn embed_pair(&self, text: &str) -> Result<(Engram, Vec<f32>), SynapseKitError> {
         let engram = self.embed(text)?;
         let floats = self.embed_float(text).unwrap_or_default();

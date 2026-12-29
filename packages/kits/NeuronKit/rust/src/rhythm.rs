@@ -8,17 +8,14 @@
 // normalises magnitudes by total AC energy, and returns top-K periods
 // sorted by relative magnitude descending. Owns no math (I-17). Pure,
 // stateless, no estate access (I-18, B-5). Total over edge inputs (B-8, C-16).
+//
+// Over 150 lines: the inline tests, which stay in the module root so their test IDs hold.
+
+mod dominant_period;
 
 use substrate_ml::fft;
 
-/// One dominant periodic component extracted from the activity series.
-#[derive(Debug, Clone, PartialEq)]
-pub struct DominantPeriod {
-    /// Duration of the dominant cycle in seconds.
-    pub period_seconds: f64,
-    /// Fraction of total AC spectral energy in this period (0.0–1.0).
-    pub relative_magnitude: f64,
-}
+pub use dominant_period::DominantPeriod;
 
 /// Finds the top-K dominant periodic components in a boolean activity series.
 ///

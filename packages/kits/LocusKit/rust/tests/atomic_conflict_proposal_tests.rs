@@ -1,5 +1,5 @@
-//! Atomic contradiction-proposal filing over `SqliteDrawerStore`: the port of
-//! `AtomicConflictProposalTests.swift`. Same four theorems, same assertions:
+// codechi:test rit
+//! Atomic contradiction-proposal filing over `SqliteDrawerStore`. Four cases:
 //! one filing creates once and replays the stored tunnel; stale evidence,
 //! tombstoned evidence and withdrawn evidence answer `Stale` without a write;
 //! a superseded replay answers `Settled` without filing a replacement.
@@ -21,41 +21,26 @@ use persistence_kit::types::{Column, TypedValue};
 use substrate_lib::row_state::RowVerb;
 use uuid::Uuid;
 
-/// 2023-11-14T22:13:20Z in milliseconds, the instant the Swift twin uses.
+use crate::s241_proposal_filing_tests::stored_label;
+use crate::scratch::ScratchDir;
+
+/// 2023-11-14T22:13:20Z in milliseconds.
 const NOW: i64 = 1_700_000_000_000;
 
-/// Deletes the SQLite file and its WAL/SHM companions when dropped.
-struct TempDb {
-    path: String,
-}
-
-impl TempDb {
-    fn new() -> Self {
-        let name = format!("locus_atomic_conflict_{}.db", Uuid::new_v4().simple());
-        let path = std::env::temp_dir().join(name).to_string_lossy().into_owned();
-        TempDb { path }
-    }
-}
-
-impl Drop for TempDb {
-    fn drop(&mut self) {
-        for suffix in &["", "-wal", "-shm"] {
-            let _ = std::fs::remove_file(format!("{}{}", self.path, suffix));
-        }
-    }
-}
-
+/// Field order is drop order: `store` closes before `_scratch` removes the
+/// directory that holds the SQLite file and its WAL/SHM siblings.
 struct Fixture {
     store: SqliteDrawerStore,
-    _db: TempDb,
+    _scratch: ScratchDir,
     source: Drawer,
     target: Drawer,
 }
 
 /// One estate with a root → Wing → Room tree and two drawers in the room.
 fn make_fixture() -> Fixture {
-    let db = TempDb::new();
-    let store = SqliteDrawerStore::from_path(&db.path, NOW, None, 5.0).unwrap();
+    let scratch = ScratchDir::new("atomic-conflict");
+    let path = scratch.file("atomic_conflict.db");
+    let store = SqliteDrawerStore::from_path(&path, NOW, None, 5.0).unwrap();
     let storage = store.storage().expect("storage must be available");
     let nodes = NodeStore::new(storage, None);
     let root = nodes.create_root("Estate", NOW).unwrap();
@@ -68,10 +53,10 @@ fn make_fixture() -> Fixture {
     target.udc_code = "001".to_owned();
     store.add_drawer(&source, NOW).unwrap();
     store.add_drawer(&target, NOW).unwrap();
-    Fixture { store, _db: db, source, target }
+    Fixture { store, _scratch: scratch, source, target }
 }
 
-fn never_suppress(_tier: u8, _renewal: &str, _history: &[(u8, String)]) -> bool {
+fn never_suppress(_tier: u8, _renewal: &str, _history: &[(Option<u8>, String)]) -> bool {
     false
 }
 
@@ -204,12 +189,12 @@ fn superseded_replay_reports_settled_without_filing_a_replacement() {
     let fixture = make_fixture();
     let selected = request(&fixture.source, &fixture.target);
 
-    // The stored label ends with the replay identity, which is how the filer
-    // recognises the replay of this exact selection.
+    // The stored label carries the replay identity's v1 marker, which is how the
+    // filer recognises the replay of this exact selection.
     let mut superseded = Tunnel::new(
         Uuid::new_v4().to_string(),
         "Wing".to_owned(), "Room".to_owned(), "Wing".to_owned(), "Room".to_owned(),
-        format!("{} {}", selected.label, selected.replay_identity),
+        stored_label(&selected.label, &selected.replay_identity),
         "test".to_owned(), NOW,
     );
     superseded.source_drawer_id = Some(fixture.source.id.clone());

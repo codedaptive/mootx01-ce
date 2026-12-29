@@ -1,10 +1,7 @@
-// brain/signals/temporal_causality.rs — Rust mirror of
-// `TemporalCausalitySignal.swift`.
+// brain/signals/temporal_causality.rs
 //
 // Architecture spec §11.2, signal 7. Runs the T-population fold on each
-// hourly fire and surfaces the result as a diagnostic. Added 2026-06-04 per
-// hourly temporal-matrix scheduling, superseding the cookbook
-// §6.4 weekly cadence.
+// fire and surfaces the result as a diagnostic.
 //
 // The `spec` factory accepts a closure that runs the T-population fold.
 // There is no no-op variant: `default_standing_signal_specs` pushes this
@@ -19,13 +16,10 @@ use crate::brain::scheduler::api::*;
 pub struct TemporalCausalitySignal;
 
 impl TemporalCausalitySignal {
-    /// Hourly cadence in seconds (3 600 = 1 hour) per design-council
-    /// 2026-06-04 decision. Mirrors Swift's
-    /// `TemporalCausalitySignal.defaultCadenceSeconds`.
-    pub const DEFAULT_CADENCE_SECONDS: u64 = 3_600;
+    /// Default cadence in seconds.
+    pub const DEFAULT_CADENCE_SECONDS: u64 = 21_600;
 
     /// Stable name surfaced in `SignalReport.name`.
-    /// Mirrors Swift's `TemporalCausalitySignal.signalName`.
     pub const SIGNAL_NAME: &'static str = "temporal-causality-fold";
 
     /// Build a signal spec that invokes the T-population fold on each fire.

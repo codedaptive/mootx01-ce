@@ -1,7 +1,7 @@
 // src/primitives/bitwise.rs
 //
-// Mirror of Swift's BitwisePrimitive. Calls real reference at
-// glref-rust-bitwise.rs via the geniuslocus-reference crate.
+// Mirror of Swift's BitwisePrimitive. Calls the production reference
+// at substrate_types::bitwise (the substrate-types crate).
 //
 // Input schema:
 //   op : u8 (0 = intersect, 1 = difference)
@@ -34,7 +34,7 @@ impl BitwisePrimitive {
         PrimitiveDescriptor {
             name: "bitwise",
             cookbook_section: "§8.6",
-            reference_file: "glref-rust-bitwise.rs",
+            reference_file: "SubstrateTypes/rust/src/bitwise.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -89,7 +89,7 @@ impl BitwisePrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-bitwise.rs".to_string(),
+                reference_file: "SubstrateTypes/rust/src/bitwise.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

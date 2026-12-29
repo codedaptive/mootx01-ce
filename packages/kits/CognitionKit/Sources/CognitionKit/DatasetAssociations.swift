@@ -2,14 +2,14 @@ import Foundation
 import SubstrateML
 import SubstrateTypes
 
-/// Dataset column association-rules entry point — reuses the facet-matrix path
+/// Dataset column association-rules entry point. Reuses the facet-matrix path
 /// (MatrixO + SubstrateML mineAssociationRules) over user-supplied column-value rows.
 ///
-/// This entry point is the dataset-targeted twin of the `AssociationRules` lens:
-/// instead of projecting Drawer categorical facets (room, kind, channel, sensitivity)
-/// into the co-occurrence matrix, it projects dataset column values. Each column
-/// value is expressed as a "columnName:value" label — the same vocabulary pattern
-/// as AssociationRules — enabling symmetric interpretation of the mined rules.
+/// This is the dataset counterpart of the `AssociationRules` lens. Instead of
+/// projecting Drawer facets (room, kind, channel, sensitivity) into the
+/// co-occurrence matrix, it projects dataset column values. Each column value
+/// is a "columnName:value" label, the same vocabulary pattern as
+/// AssociationRules, so the mined rules read the same way.
 ///
 /// Design: columns ARE the facets. One row in the dataset maps to one transaction
 /// in the association-rule sense. Each (column, value) pair contributes a presence
@@ -24,11 +24,9 @@ import SubstrateTypes
 /// If the distinct label count exceeds 64, `labelOverflow` is set and the
 /// alphabetically-first 64 labels are kept.
 ///
-/// Support/confidence semantics: identical to AssociationRules — the engine is
-/// the same (`mineAssociationRules`). Thresholds are caller-supplied; zero
+/// Support and confidence semantics are identical to AssociationRules. The engine
+/// is the same (`mineAssociationRules`). Thresholds are caller-supplied; zero
 /// thresholds return all rules.
-///
-/// Rust peer: `run_dataset_associations` in `dataset_associations.rs`.
 public enum DatasetAssociations {
 
     /// Output of the dataset association-rule mining.
@@ -68,12 +66,11 @@ public enum DatasetAssociations {
         var seen = Set<String>()
         for row in rows {
             for (col, val) in row {
-                // Label format "columnName:value" mirrors AssociationRules' "axis:caseName"
-                // vocabulary. This makes rules symmetric with the drawer-level lens.
+                // Same "axis:value" shape as AssociationRules' labels.
                 seen.insert("\(col):\(val)")
             }
         }
-        let allLabels = seen.sorted()  // alphabetical for determinism, matching AssociationRules
+        let allLabels = seen.sorted()  // alphabetical, so the label indices are deterministic
         let labelOverflow = allLabels.count > maxFieldCount
         let labels = labelOverflow ? Array(allLabels.prefix(maxFieldCount)) : allLabels
 
@@ -83,7 +80,7 @@ public enum DatasetAssociations {
             var fieldValues: [(field: UInt8, value: UInt8)] = []
             for (col, val) in row {
                 let label = "\(col):\(val)"
-                // Linear search over ≤ 64 labels is fine (tiny set, same as AssociationRules).
+                // Linear search: at most 64 labels, so an index map is not needed.
                 if let idx = labels.firstIndex(of: label) {
                     fieldValues.append((field: UInt8(idx), value: 1))
                 }
@@ -118,6 +115,6 @@ public enum DatasetAssociations {
     // MARK: - Private constants
 
     /// Capacity constant: MatrixO requires field < 64 (6-bit field index).
-    /// Matches the cap in AssociationRules.
+    /// Same cap as AssociationRules.
     private static let maxFieldCount = 64
 }

@@ -3,12 +3,16 @@ import GeniusLocusKit
 import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
+import ServingLib
 import Testing
 @testable import AriaMCP
 
-/// Swift half of the shared v2 connected-recall vector.  Its Rust twin reads
-/// the same fixture and drives the selected public dispatcher, so the vector
-/// catches a port drift in either anchor scoping or graph-hit hydration.
+// Pin fixture filing independently of wall-clock dispatch and trace reads.
+private let fixtureCaptureInstant = Date(timeIntervalSince1970: 1_700_000_000)
+
+/// The shared v2 connected-recall vector, read by both ports through the
+/// selected public dispatcher, so it catches a port drift in either anchor
+/// scoping or graph-hit hydration.
 @Suite("ARIA v2 connected-recall cross-port parity", .serialized)
 struct AriaV2ConnectedRecallParityTests {
     private func vector() throws -> [String: JSONValue] {
@@ -32,11 +36,11 @@ struct AriaV2ConnectedRecallParityTests {
         let owner = OwnerCredentials(ownerIdentifier: "aria-v2-connected-recall-parity")
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixtureCaptureInstant)
         let handle = try await kit.open(
             storage: storage,
             owner: owner,
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: fixtureCaptureInstant)
         return (ToolDispatcher(kit: kit, handle: handle), kit, handle)
     }
 
@@ -164,7 +168,7 @@ struct AriaV2ConnectedRecallParityTests {
             targetWing: tunnelWing, targetRoom: tunnelWing,
             label: "shared v2 connected-recall parity tunnel", addedBy: "aria-mcp-tests",
             sourceDrawerId: target, targetDrawerId: anchor, kind: .references)
-        _ = try await kit.captureTunnel(handle, tunnel)
+        _ = try await kit.captureTunnel(handle, tunnel, now: fixtureCaptureInstant)
 
         func recall(_ filter: String) async throws -> JSONValue {
             try await dispatcher.dispatch(

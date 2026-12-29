@@ -2,12 +2,6 @@
 //
 // IntellectusHolder — the per-instance telemetry state container.
 //
-// Parity with Swift's `_IntellectusHolder`:
-//   - `install(sink:)`  ↔  install(&self, sink: Arc<dyn StatsSink>)
-//   - `set_enabled(_:)` ↔  set_enabled(&self, enabled: bool)
-//   - `is_enabled`      ↔  is_enabled(&self) -> bool
-//   - `report(_:)`      ↔  report(&self, make: impl FnOnce() -> StatSample)
-//
 // Threading model:
 //   - `_enabled` is an AtomicBool. Reads use Acquire ordering (both
 //     is_enabled() and the report() gate); writes use Release ordering
@@ -20,7 +14,7 @@
 //     enabled. The sink is cloned (Arc clone) under the lock and then
 //     released; `receive()` runs outside the lock.
 //
-// Off-path cost when disabled: one AtomicBool::load(Relaxed) + branch.
+// Off-path cost when disabled: one Acquire AtomicBool load + branch.
 // No Mutex acquisition, no allocation, no payload evaluation.
 
 use std::sync::{Arc, Mutex};
@@ -33,10 +27,8 @@ use crate::sample::StatSample;
 /// that need isolated state.
 pub struct IntellectusHolder {
     // The atomic enabled gate. Default false (monitoring off).
-    // Load ordering: Relaxed — we don't need a full fence for the
-    // hot disabled path. The only correctness requirement is that
-    // a set_enabled(true) call eventually becomes visible; Relaxed
-    // is sufficient for a single flag on coherent hardware.
+    // Loads are Acquire and stores are Release; the threading model above
+    // explains the pairing.
     pub(crate) _enabled: AtomicBool,
 
     // The installed sink. Mutex-protected so install() is safe to
@@ -44,13 +36,6 @@ pub struct IntellectusHolder {
     // out of the lock before calling receive().
     pub(crate) _sink: Mutex<Arc<dyn StatsSink>>,
 }
-
-// IntellectusHolder is manually Send + Sync because:
-//   - _enabled: AtomicBool is Send + Sync.
-//   - _sink: Mutex<Arc<dyn StatsSink + Send + Sync>> is Send + Sync
-//     because StatsSink: Send + Sync.
-unsafe impl Send for IntellectusHolder {}
-unsafe impl Sync for IntellectusHolder {}
 
 impl IntellectusHolder {
     /// Create a new holder with monitoring disabled and NoOpSink installed.
@@ -60,8 +45,6 @@ impl IntellectusHolder {
             _sink: Mutex::new(Arc::new(NoOpSink)),
         }
     }
-
-    // MARK: - Host API (rare, write path)
 
     /// Install a new sink. Thread-safe via Mutex. The previous sink is
     /// replaced atomically from the perspective of callers; in-flight
@@ -90,9 +73,11 @@ impl IntellectusHolder {
         self._enabled.load(Ordering::Acquire)
     }
 
-    // MARK: - Emission (hot path)
-
     /// Emit a sample if monitoring is enabled.
+    ///
+    /// This is the direct, non-macro entry point: integration tests and
+    /// callers holding an `IntellectusHolder` call it. The `report!` macro
+    /// is the gated path for the global singleton.
     ///
     /// The closure `make` is evaluated **only** when `is_enabled()`
     /// returns `true`. When disabled, this method returns after a single
@@ -100,7 +85,7 @@ impl IntellectusHolder {
     /// payload construction.
     ///
     /// `make` is `impl FnOnce() -> StatSample`: any closure that produces
-    /// a sample. The `report!` macro wraps block expressions with this.
+    /// a sample.
     ///
     /// - Off-path (disabled) cost: one Acquire atomic load + branch.
     /// - On-path cost: atomic load + Mutex acquire (brief) + Arc clone +

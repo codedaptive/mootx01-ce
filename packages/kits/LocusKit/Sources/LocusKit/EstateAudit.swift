@@ -2,27 +2,18 @@ import Foundation
 import SubstrateML
 // ─────────────────────────────────────────────────────────────────
 // DO NOT REIMPLEMENT SUBSTRATE MATH.
-//
-// The substrate publishes conformance-gated, byte-identical
-// Swift+Rust implementations of every primitive listed in
-// docs/engineering/HARNESS_REFERENCE.md. If you
-// need SimHash, Hamming, OR-reduce, Fingerprint256 ops, HammingNN
-// top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
-// NMF, FFT, eigenvalue centrality, or any other substrate primitive,
-// it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
-// Kernel,ML}/AGENTS.md.
+// Substrate primitives are conformance-gated across both ports; a local copy drifts.
+// See packages/libs/Substrate{Types,Kernel,ML}/AGENTS.md.
 // ─────────────────────────────────────────────────────────────────
 import SubstrateLib
 import SubstrateTypes
 
 /// Estate audit and history API. Per spec § 7.8.7.
 ///
-/// Three methods sit on `Estate` here: two flavours of `auditTrail`
-/// (per-row and time-range) and a historical `bitmapState`
-/// reconstruction. All three are async-throws to match the rest of
-/// the verb surface and to keep `DrawerStore` access inside the
-/// actor's isolation boundary.
+/// Two methods sit on `Estate` here: `auditTrail`, the sealed audit events of one
+/// row, and `bitmapState`, a historical bitmap reconstruction. Both are
+/// async-throws to match the rest of the verb surface and to keep `DrawerStore`
+/// access inside the actor's isolation boundary.
 ///
 /// `bitmapState` delegates to `AuditLogFold.projectStateAt`
 /// (the substrate primitive) to reconstruct the bitmap state at a
@@ -33,24 +24,16 @@ public extension Estate {
 
     // MARK: - auditTrail
 
-    /// All bitmap audit rows for a single row, ordered by timestamp
-    /// ascending. Returns an empty array when no mutations have been
-    /// recorded for that row — capture itself is an INSERT, not a
-    /// mutation, so a freshly-captured drawer's trail is empty until
-    /// its first `withdraw` / `mutateAdjective` / `mutateOperational`
-    /// call.
-    ///
-    /// The row's audit history — the sealed audit events in HLC order
-    /// (single-maker HLC and event integrity: the audit log is the source
-    /// of truth; events are snapshots, not deltas). Empty until the
-    /// row's first gated mutation.
+    /// The row's audit history: its sealed audit events in HLC order (single-maker
+    /// HLC and event integrity: the audit log is the source of truth; events are
+    /// snapshots, not deltas). The first event is the genesis capture. Each later
+    /// gated mutation, such as `withdraw`, appends one more.
     ///
     /// - Parameter rowID: the drawer's stable id (a UUID).
     /// - Returns: the row's audit events in HLC order.
     ///
-    /// The cross-row wall-clock window form (`auditTrail(since:until:)`)
-    /// was dropped in the audit-log migration: it queried a wall-clock
-    /// range, which is not a fold/ordering axis in the HLC model (§11).
+    /// There is no cross-row wall-clock window form (`auditTrail(since:until:)`):
+    /// a wall-clock range is not a fold or ordering axis in the HLC model (§11).
     func auditTrail(rowID: RowID) async throws -> [AuditEvent] {
         let rowUuid = try DrawerStore.requireUuid(rowID, label: "rowID")
         return try await store.auditEventsForRow(rowUuid)
@@ -84,9 +67,8 @@ public extension Estate {
     func bitmapState(rowID: RowID, asOf: HLC) async throws -> BitmapState {
         // State is reconstructed by folding the audit log in HLC order
         // (single-maker HLC and event integrity: state evolves in ingest-HLC
-        // order; wall-clock is not a fold axis — §11 rejected dual-clock
-        // projection). The old XOR-fold over bitmap_audit deltas is
-        // replaced by AuditLogFold.projectStateAt, the substrate primitive.
+        // order; wall-clock is not a fold axis, §11 rejected dual-clock
+        // projection). The fold is AuditLogFold.projectStateAt, the substrate primitive.
         let rowUuid = try DrawerStore.requireUuid(rowID, label: "rowID")
         let events = try await store.auditEventsForRow(rowUuid)
         guard let projected = AuditLogFold.projectStateAt(

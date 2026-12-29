@@ -43,7 +43,7 @@ public enum MatrixDecayPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "matrix_decay",
         cookbookSection: "§6.8",
-        referenceFile: "glref-swift-MatrixDecay.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-MatrixDecay.swift",
         generate: generate,
         validate: validate
     )
@@ -117,7 +117,7 @@ public enum MatrixDecayPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-MatrixDecay.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-MatrixDecay.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

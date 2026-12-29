@@ -1,13 +1,14 @@
+// chunk.rs: the module index plus the `Chunk` struct and its impl (a child file named chunk.rs would repeat the module's name).
 //! Chunk + ScoredChunk. A unit of text retrievable from a RAG
 //! bundle.
 //!
 //! The chunk id is content-addressed: a deterministic RFC 4122 v5
-//! UUID over (source_id, start_offset, text). Identical content
-//! yields an identical id, which makes re-ingestion idempotent and
+//! UUID over (source_id, start_offset, text), with the held source erasure
+//! frontier appended for a post-erasure incarnation. Identical content within
+//! one incarnation yields an identical id, which makes re-ingestion idempotent and
 //! lets the sync layer's AppendOnly conflict policy reconcile the
-//! same chunk arriving from two devices. The derivation is fixed by
-//! RFC 4122, so this matches the Swift port byte for byte (see
-//! CorpusKit/Sources/CorpusKit/Chunk.swift::deriveID and the parity test).
+//! same chunk arriving from two devices. The derivation is RFC 4122 v5 (SHA-1),
+//! so both ports derive the same id for the same input.
 //!
 //! HLC is stored as the substrate's `HLC` value directly --
 //! `substrate_types::hlc::HLC` is `Copy`, so embedding it adds no
@@ -28,10 +29,12 @@ use std::collections::BTreeMap;
 // log fold, Bradley-Terry update, NMF, FFT, eigenvalue centrality,
 // or any other substrate primitive, it's already in substrate-types,
 // substrate-kernel, or substrate-ml. CI catches drift four ways.
-// See packages/libs/Substrate{Types,Kernel,ML}/AGENTS.md.
 // ─────────────────────────────────────────────────────────────────
 use substrate_types::hlc::HLC;
 use uuid::Uuid;
+
+mod scored_chunk;
+pub use scored_chunk::ScoredChunk;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Chunk {
@@ -79,9 +82,9 @@ impl Chunk {
 
     /// Content-addressed constructor. Derives the id from
     /// (source_id, start_offset, text); identical content yields an
-    /// identical id. This is what the chunker and normal ingestion
-    /// use. `new` remains for reconstructing a chunk whose id is
-    /// already known (decoding a row, or a test needing a specific id).
+    /// identical id. The public chunker uses this three-field form; estate ingestion
+    /// re-derives it with the held frontier through `derive_id_with_erasure_frontier`.
+    /// `new` reconstructs a chunk whose id is already known.
     pub fn content_addressed(
         source_id: impl Into<String>,
         start_offset: usize,
@@ -112,14 +115,23 @@ impl Chunk {
         0x61,
     ]);
 
-    /// Derive the content-addressed v5 UUID for a chunk. The name is
-    /// the UTF-8 encoding of `source_id + US + start_offset + US +
-    /// text`, where US is the unit separator (0x1F). RFC 4122 v5
-    /// (SHA-1) makes this byte-identical to the Swift port.
+    /// Derive the content-addressed v5 UUID for a chunk. The name is the UTF-8
+    /// encoding of `source_id + US + start_offset + US + text`, where US is the unit
+    /// separator (0x1F). The fixed namespace and this separator keep the id identical
+    /// across ports.
     pub fn derive_id(source_id: &str, start_offset: usize, text: &str) -> Uuid {
-        // Unit separator (0x1F) between the three identity fields.
-        // Built outside the format literal so the escape does not
-        // collide with format!'s brace parsing.
+        Self::derive_id_with_erasure_frontier(source_id, start_offset, text, None)
+    }
+
+    /// Derive the chunk identity for the source's held erasure frontier. With no frontier,
+    /// the name is exactly the three-field name used by [`Self::derive_id`]. A held frontier
+    /// appends US followed by `erasure:physical.logical.node`, using decimal ASCII integers.
+    pub fn derive_id_with_erasure_frontier(
+        source_id: &str,
+        start_offset: usize,
+        text: &str,
+        erasure_frontier: Option<HLC>,
+    ) -> Uuid {
         const US: char = '\u{1f}';
         let mut name = String::new();
         name.push_str(source_id);
@@ -127,32 +139,10 @@ impl Chunk {
         name.push_str(&start_offset.to_string());
         name.push(US);
         name.push_str(text);
-        Uuid::new_v5(&Self::NAMESPACE, name.as_bytes())
-    }
-}
-
-/// Chunk plus its retrieval score. Returned by hybrid retrieval.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ScoredChunk {
-    pub chunk: Chunk,
-    pub score: f32,
-    pub vector_score: Option<f32>,
-    pub keyword_score: Option<f32>,
-}
-
-impl ScoredChunk {
-    pub fn new(chunk: Chunk, score: f32) -> Self {
-        ScoredChunk {
-            chunk,
-            score,
-            vector_score: None,
-            keyword_score: None,
+        if let Some(frontier) = erasure_frontier {
+            name.push(US);
+            name.push_str(&format!("erasure:{}.{}.{}", frontier.physical_time, frontier.logical_count, frontier.node_id));
         }
-    }
-
-    pub fn with_subscores(mut self, vector_score: Option<f32>, keyword_score: Option<f32>) -> Self {
-        self.vector_score = vector_score;
-        self.keyword_score = keyword_score;
-        self
+        Uuid::new_v5(&Self::NAMESPACE, name.as_bytes())
     }
 }

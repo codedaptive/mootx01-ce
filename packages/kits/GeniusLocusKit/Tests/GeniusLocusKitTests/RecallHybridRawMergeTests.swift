@@ -25,10 +25,11 @@ import Testing
 import Foundation
 import LocusKit
 import CorpusKit
-import SynapseKit
+@testable import SynapseKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import GeniusLocusKit
+import GeniusLocusKitTestSupport
 
 @Suite("Recall hybrid and corpusOnly .raw: ordered list merge, lane score as final")
 struct RecallHybridRawMergeTests {
@@ -45,12 +46,12 @@ struct RecallHybridRawMergeTests {
         let owner = OwnerCredentials(ownerIdentifier: ownerID)
         let config = EstateConfiguration(estateID: UUID(), backend: .inMemory)
         let storage = InMemoryStorage(configuration: config)
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: Self.t0)
+        let handle = try await kit.open(storage: storage, owner: owner, now: Self.t0)
         return (kit, handle)
     }
 
-    private func captureDrawer(content: String, kit: GeniusLocusKit, handle: EstateHandle) async throws -> Drawer {
+    private func captureDrawer(content: String, kit: GeniusLocusKit, handle: EstateHandle, now: Date = Self.t0) async throws -> Drawer {
         let frame = CaptureFrame(
             content: content,
             channel: .typed,
@@ -59,7 +60,7 @@ struct RecallHybridRawMergeTests {
             addedBy: "raw-merge-tests",
             embeddingModelID: "test-model-v1"
         )
-        return try await kit.capture(handle, frame)
+        return try await kit.capture(handle, frame, now: now)
     }
 
     /// Recall frame matching every currently-believed row.
@@ -67,7 +68,7 @@ struct RecallHybridRawMergeTests {
         RecallFrame(
             filterChain: [.unconfirmed],
             hydrationLevel: .structured,
-            ordering: .byCaptureTimeDesc
+            ordering: .byEventTimeDesc
         )
     }
 
@@ -95,12 +96,8 @@ struct RecallHybridRawMergeTests {
     /// fixed even when two captures share a timestamp.
     private func openTextEstate() async throws -> (kit: GeniusLocusKit, handle: EstateHandle, ids: [String], query: String) {
         let (kit, handle) = try await openEstate(owner: "owner-raw-merge-text")
-        let corpusStorage = InMemoryStorage(
-            configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        let corpus = try await CorpusContentEngine(
-            standaloneOn: corpusStorage,
-            models: [.lsa(provider: HashFloatProvider(modelID: "test-miniLM-v1"))]
-        )
+        let corpus = try await attachedCorpus(
+            kit, handle, models: [.lsa(provider: HashFloatProvider(modelID: "test-miniLM-v1"))])
         let vsStorage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
         try await vsStorage.migrate(to: VectorStore.schemaDeclaration)
@@ -110,15 +107,15 @@ struct RecallHybridRawMergeTests {
         for i in 0..<Self.textDrawerCount {
             let filler = Array(repeating: "word", count: i + 1).joined(separator: " ")
             let content = "doc\(i) queryword \(filler)"
-            let drawer = try await captureDrawer(content: content, kit: kit, handle: handle)
-            try await corpus.ingest(content, contentID: drawer.id, now: Self.t0)
+            let drawer = try await captureDrawer(content: content, kit: kit, handle: handle, now: Self.t0.addingTimeInterval(TimeInterval(i)))
+            try await corpus.indexContent(id: drawer.id, now: Self.t0)
             let engram = try await corpus.embed(content)
             try await vectorStore.addVector(
                 itemID: drawer.id, engram: engram, modelID: hammingModelID,
                 modelVersion: "1.0", filedAt: Self.t0)
             ids.append(drawer.id)
         }
-        await kit.registerCorpus(corpus, for: handle)
+        try await kit.registerCorpus(corpus, for: handle)
         await kit.registerVectorStore(vectorStore, for: handle)
         return (kit, handle, ids, "queryword")
     }
@@ -130,10 +127,10 @@ struct RecallHybridRawMergeTests {
     func hybridRawReturnsTheLocusOrderOnTextFreeEstate() async throws {
         let (kit, handle) = try await openEstate(owner: "owner-raw-merge-text-free")
         let oldest = try await captureDrawer(content: "merge-1-oldest", kit: kit, handle: handle)
-        let middle = try await captureDrawer(content: "merge-2-middle", kit: kit, handle: handle)
-        let newest = try await captureDrawer(content: "merge-3-newest", kit: kit, handle: handle)
+        let middle = try await captureDrawer(content: "merge-2-middle", kit: kit, handle: handle, now: Self.t0.addingTimeInterval(1))
+        let newest = try await captureDrawer(content: "merge-3-newest", kit: kit, handle: handle, now: Self.t0.addingTimeInterval(2))
 
-        let result = try await kit.recall(handle, rawRequest(mode: .hybrid, limit: 10))
+        let result = try await kit.recall(handle, rawRequest(mode: .hybrid, limit: 10), now: Self.t0.addingTimeInterval(3_600))
 
         #expect(result.hits.map(\.id) == [newest.id, middle.id, oldest.id],
                 "hybrid .raw is the locus order, newest first (got \(result.hits.map(\.id)))")
@@ -143,30 +140,27 @@ struct RecallHybridRawMergeTests {
         }
     }
 
-    // MARK: - 2. Text estate: hybrid .raw is the locus list first
+    // MARK: - 2. Text estate: hybrid .raw under a question is the lexical list
 
-    /// Twin of Rust `hybrid_raw_returns_the_locus_order_and_ramp_on_text_estate`.
-    @Test("hybrid .raw on a text query returns the locus order and the locus ramp as final")
-    func hybridRawReturnsTheLocusOrderAndRampOnTextEstate() async throws {
+    /// Twin of Rust `hybrid_raw_returns_the_lexical_order_and_bm25_final_on_text_estate`.
+    /// Under a question the locus lane supplies nothing:
+    /// the merge is the BM25 list, in its own order, with the BM25 score as
+    /// every final; time never orders a candidate.
+    @Test("hybrid .raw on a text query returns the lexical order with the BM25 score as final")
+    func hybridRawReturnsTheLexicalOrderAndBM25FinalOnTextEstate() async throws {
         let (kit, handle, ids, query) = try await openTextEstate()
-
-        let result = try await kit.recall(handle, rawRequest(mode: .hybrid, limit: 10, query: query))
-
-        let wantOrder = Array(ids.reversed())
-        #expect(result.hits.map(\.id) == wantOrder,
-                "hybrid .raw merges the locus list first, so the order is newest first (got \(result.hits.map(\.id)))")
-        #expect(result.hits.contains { $0.sources.contains(.corpusBM25) },
-                "the BM25 lane must have run (sources \(result.hits.map(\.sources)))")
-        for (rank, hit) in result.hits.enumerated() {
-            #expect(abs(hit.score.final - ramp(rank)) < 1e-6,
-                    "rank \(rank): final is the locus ramp \(ramp(rank)), got \(hit.score.final)")
-            #expect(hit.score.final <= 1.0, "a merged final never exceeds the lane score (got \(hit.score.final))")
-        }
-
-        // The limit truncates the merged list, never re-sorts it.
-        let three = try await kit.recall(handle, rawRequest(mode: .hybrid, limit: 3, query: query))
-        #expect(three.hits.map(\.id) == Array(wantOrder.prefix(3)),
-                "limit 3 keeps the three newest (got \(three.hits.map(\.id)))")
+        let result = try await kit.recall(handle, rawRequest(mode: .hybrid, limit: 10, query: query), now: Self.t0.addingTimeInterval(3_600))
+        #expect(Set(result.hits.map(\.id)) == Set(ids), "every drawer carries the query word (got \(result.hits.map(\.id)))")
+        #expect(result.hits.allSatisfy { $0.sources.contains(.corpusBM25) && !$0.sources.contains(.locusBitmap) },
+                "every hit entered from the BM25 lane and none from the locus lane (sources \(result.hits.map(\.sources)))")
+        let finals = result.hits.map(\.score.final)
+        #expect(finals == finals.sorted(by: >), "the lexical order is the BM25 score order (got \(finals))")
+        #expect(zip(result.hits.map(\.score.bm25), finals).allSatisfy { abs($0 - $1) < 1e-6 },
+                "the BM25 score is every final")
+        #expect(result.hits.allSatisfy { $0.score.locus == 0 }, "no locus ramp under a question")
+        let three = try await kit.recall(handle, rawRequest(mode: .hybrid, limit: 3, query: query), now: Self.t0.addingTimeInterval(3_600))
+        #expect(three.hits.map(\.id) == Array(result.hits.map(\.id).prefix(3)),
+                "limit 3 keeps the first three of the same order (got \(three.hits.map(\.id)))")
     }
 
     // MARK: - 3. Text estate: corpusOnly .raw is the BM25 list first
@@ -176,7 +170,7 @@ struct RecallHybridRawMergeTests {
     func corpusOnlyRawReturnsTheBm25OrderOnTextEstate() async throws {
         let (kit, handle, ids, query) = try await openTextEstate()
 
-        let result = try await kit.recall(handle, rawRequest(mode: .corpusOnly, limit: 10, query: query))
+        let result = try await kit.recall(handle, rawRequest(mode: .corpusOnly, limit: 10, query: query), now: Self.t0.addingTimeInterval(3_600))
 
         #expect(result.hits.count == Self.textDrawerCount, "every drawer matches the query (got \(result.hits.count))")
         #expect(Set(result.hits.map(\.id)) == Set(ids), "the same six drawers surface")

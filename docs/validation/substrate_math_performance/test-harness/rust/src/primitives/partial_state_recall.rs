@@ -1,8 +1,8 @@
 // src/primitives/partial_state_recall.rs
 //
-// Mirror of Swift's PartialStateRecallPrimitive. Calls real
-// reference at glref-rust-partial_state_recall.rs via the
-// geniuslocus-reference crate.
+// Mirror of Swift's PartialStateRecallPrimitive. Calls the
+// production reference at substrate_ml::partial_state_recall (the
+// substrate-ml crate).
 //
 // Input schema:
 //   row_fingerprint      : Fingerprint256
@@ -36,7 +36,7 @@ impl PartialStateRecallPrimitive {
         PrimitiveDescriptor {
             name: "partial_state_recall",
             cookbook_section: "§8.8",
-            reference_file: "glref-rust-partial_state_recall.rs",
+            reference_file: "SubstrateML/rust/src/partial_state_recall.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -95,7 +95,7 @@ impl PartialStateRecallPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-partial_state_recall.rs".to_string(),
+                reference_file: "SubstrateML/rust/src/partial_state_recall.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

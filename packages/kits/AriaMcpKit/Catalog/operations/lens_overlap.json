@@ -1,0 +1,80 @@
+{
+  "identity": "lens_overlap",
+  "name": "moot_lens_overlap",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Measure thematic overlap with a comparison estate.",
+  "intents": [
+    "Measure thematic overlap with a comparison estate."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "comparison_estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "required": [
+      "comparison_estate_id"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "aSufficient": {
+            "type": "boolean"
+          },
+          "bSufficient": {
+            "type": "boolean"
+          },
+          "overlap": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "overlap",
+          "aSufficient",
+          "bSufficient"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_lens_overlap"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 28
+}

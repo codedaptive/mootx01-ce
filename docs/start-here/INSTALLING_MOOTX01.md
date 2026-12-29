@@ -2,17 +2,17 @@
 title: "Installing MOOTx01"
 subtitle: "What install does, how the resident daemon works, and how to verify your setup"
 author: "MOOTx01 maintainers"
-date: "2026-06-16"
+date: "2026-09-24"
 ---
 
 > This guide covers `mootx01 install` on **macOS, Linux, and Windows**. The detailed walkthrough
 > below is written for macOS, the most full-featured path; the **[Linux and Windows](#linux-and-windows)**
-> section near the end covers what differs on those platforms. Read this before filing a bug —
-> most first-run questions are answered here.
+> section near the end covers what differs on those platforms. Please read it before filing a bug.
+> Most first-run questions are answered here.
 
 ## Before you begin
 
-- One of: **macOS 27+ on Apple silicon** (Swift build), **Linux** x86_64/arm64, or **Windows** x86_64 (both Rust builds) — all host a local estate; see [Linux and Windows](#linux-and-windows) for those paths
+- One of: **macOS 27+ on Apple silicon** (Swift build), **Linux** x86_64/arm64, or **Windows** x86_64 (both Rust builds). All three host a local estate. See [Linux and Windows](#linux-and-windows) for those paths
 - At least one supported AI client installed: **Claude Desktop**, **Claude Code**,
   **Cursor**, **Cline**, **Continue**, or **Grok CLI**
 - The `mootx01` binary built or downloaded from the release archive and
@@ -43,7 +43,7 @@ Running `mootx01 install` performs four things, in order:
    background service under `com.mootx01.mgr`. It runs a local dashboard at
    `http://127.0.0.1:4200` where you can observe what the daemon is doing.
    This requires the `moot-mgr` binary to be present alongside `mootx01` in
-   the release archive — if you built only `mootx01`, the console step is
+   the release archive. If you built only `mootx01`, the console step is
    skipped with a note.
 
 At the end, run `mootx01 status` to confirm everything came up.
@@ -53,13 +53,13 @@ At the end, run `mootx01 status` to confirm everything came up.
 ## The resident daemon
 
 The resident daemon is the part of MOOTx01 that runs continuously in the
-background. Think of it as the part that keeps your memory estate live and
-running maintenance — the "dreaming" work that rebuilds the association
-matrix, strengthens connections between memories that get used together,
-and prepares recall for the questions you'll ask tomorrow.
+background. It keeps your estate open and runs its maintenance cycle, the
+"dreaming" work. That cycle rebuilds the association matrix and strengthens
+links between memories that get recalled together, so recall is already
+ranked the next time a client asks.
 
-It listens on `http://127.0.0.1:4242` (loopback only — nothing leaves your
-machine). Supported AI clients are wired to this address so they all share
+It listens on `http://127.0.0.1:4242`. That is a loopback address, so nothing
+leaves your machine. Supported AI clients are wired to this address so they all share
 the same running daemon rather than each spawning their own instance.
 
 **Why this matters:** when you have Claude Code open in one project and
@@ -89,8 +89,8 @@ what each client's config format supports:
 
 **Claude Desktop is wired differently, but still shares the daemon.** Its config
 format can't take a raw local HTTP MCP URL, so the installer wires it through the
-native proxy bridge — `mootx01 proxy --http <daemonURL>`, a stdio↔HTTP shim —
-instead of a bare stdio entry. Claude Desktop's calls still route into the one
+native proxy bridge, `mootx01 proxy --http <daemonURL>`, a small stdio-to-HTTP
+shim, instead of a bare stdio entry. Claude Desktop's calls still route into the one
 resident daemon, so it shares the same single-writer estate and telemetry and is
 visible to `moot-mgr`, exactly like the HTTP clients. The difference is only the
 transport hop, not a separate estate instance.
@@ -106,7 +106,7 @@ The entry lands in `.mcp.json` in the current directory instead of
 
 Two flags let you skip parts of the install:
 
-**`--no-daemon`** — writes direct `mootx01 serve` stdio entries for the
+**`--no-daemon`** writes direct `mootx01 serve` stdio entries for the
 selected clients and skips registering the resident HTTP daemon. Command
 entries use explicit `args: ["serve"]`; with `--vault-off` they also carry
 `MOOTX01_VAULT=0`. They clear `MOOTX01_HTTP_PORT` so a value inherited from
@@ -119,12 +119,12 @@ This flag does not stop a resident service installed by an earlier run. When
 the stdio connection to that daemon over localhost rather than opening a
 second writer.
 
-**`--no-manager`** — skips registering the `moot-mgr` management console.
+**`--no-manager`** skips registering the `moot-mgr` management console.
 The daemon still runs; you just won't have the dashboard. The monitoring
 commands (`moot-mgr monitoring on|off`) still work when the console is
 running separately via `moot-mgr serve`.
 
-**`-y` / `--yes`** — skips the interactive client picker and installs into
+**`-y` / `--yes`** skips the interactive client picker and installs into
 all detected clients automatically. Useful for scripted installs.
 
 ---
@@ -151,7 +151,7 @@ args = ["serve"]
 env = { MOOTX01_HTTP_PORT = "", MOOTX01_VAULT = "0" }
 ```
 
-For genuinely socket-free MCP operation, stop and disable any previously
+For MCP operation with no network socket at all, stop and disable any previously
 registered resident before restarting the AI client:
 
 ```bash
@@ -179,7 +179,7 @@ independent writers from owning it at once.
 ## Turning on monitoring
 
 The management console (`moot-mgr`) observes the running daemon. By default,
-detailed monitoring is **off** — the daemon records only basic health data,
+detailed monitoring is **off**. The daemon records only basic health data,
 which keeps overhead low.
 
 To turn monitoring on:
@@ -200,8 +200,8 @@ To check the current state:
 moot-mgr monitoring status
 ```
 
-The on/off switch takes effect on the running daemon immediately — no restart
-required. When monitoring is on, the daemon's activity (including its
+The on/off switch takes effect on the running daemon immediately. No restart
+is needed. When monitoring is on, the daemon's activity (including its
 background work) appears in the dashboard at `http://127.0.0.1:4200`.
 
 Monitoring state is stored in the management console's own database, not in
@@ -235,23 +235,23 @@ shows live activity).
 
 MOOTx01 runs a full local estate on Linux and Windows too: the **Rust** build of `mootx01` hosts
 the same MCP server as the Swift build on macOS (CI smoke-tests `mootx01 serve` on Linux). The flow
-mirrors the macOS walkthrough above — only the install command, the binary set, and the
+matches the macOS walkthrough above. Only the install command, the set of binaries, and the
 background-service mechanism differ.
 
 **Install from source.**
 
-- *Linux:* build the checked-out Rust source with `cd apps/aria-mcp-server/rust && cargo build --release`, then put the resulting `mootx01` binary on your PATH.
+- *Linux:* build the checked-out Rust source with `cargo build --locked --release --manifest-path apps/mootx01/rust/Cargo.toml`, then put the resulting `mootx01` binary on your PATH.
 - *Windows:* build from the checked-out Rust source, then put `mootx01.exe` and `moot-mgr.exe` on your PATH.
 
 Do not execute mutable remote install scripts with `sh`, `bash`, PowerShell `iex`, or equivalent shell-evaluation primitives. Use prebuilt binaries only when they are pinned to a release artifact and authenticated before any installer code runs. Client wiring is the `mootx01 install` step below, exactly as on macOS and Linux.
 
 **Wire your AI clients.** `mootx01 install` detects and wires your clients from one cross-platform
-roster — the Rust CLI writes the identical MCP entries on every platform — and registers the
+roster (the Rust CLI writes the identical MCP entries on every platform) and registers the
 resident daemon (launchd on macOS, systemd-user on Linux, Task Scheduler on Windows). All three
 shell installers place the binary and then hand off to this one command; it is the single source
 of truth for which clients are supported and how each is wired.
 
-**Background service** — registered automatically by `mootx01 install`, with no admin elevation:
+**Background service.** `mootx01 install` registers it automatically, with no admin elevation:
 
 - *Linux:* a per-user **systemd** unit at `~/.config/systemd/user/mootx01.service`, enabled via
   `systemctl --user enable --now` with `loginctl enable-linger` so the daemon runs without an open
@@ -267,7 +267,7 @@ of truth for which clients are supported and how each is wired.
 **headless** server (the Rust build) that serves the same web dashboard at `http://127.0.0.1:4200`.
 It ships in the Linux x86_64/arm64 and Windows release archives, so `mootx01 install` registers its
 service automatically on every platform. Its admin control channel is a Unix-domain socket on
-Linux/macOS and a named pipe on Windows — both owner-only, never on the network.
+Linux/macOS and a named pipe on Windows. Both are owner-only and never on the network.
 
 **Verify** the same way everywhere:
 
@@ -276,7 +276,7 @@ mootx01 status
 ```
 
 plus `http://127.0.0.1:4200` when the manager is running. Everything stays on loopback
-(`127.0.0.1`) — nothing leaves your machine.
+(`127.0.0.1`), so nothing leaves your machine.
 
 ---
 
@@ -291,14 +291,14 @@ before starting a manual instance.
 **The binary is copied, not run in place.** Client configs point at
 `~/.mootx01/bin/mootx01`, not at wherever you ran the installer from.
 If you move or delete the original binary after installing, clients are
-unaffected. If you want to update the binary, re-run `mootx01 install` —
-the existing client configs are updated in place, not duplicated.
+unaffected. To update the binary, re-run `mootx01 install`. The existing client
+configs are updated in place, not duplicated.
 
 **`~/.local/bin` not on PATH.** The installer creates a symlink at
 `~/.local/bin/mootx01` so you can run `mootx01` by name in a shell.
 If this directory isn't on your PATH, you'll see a note at the end of
 install. The MCP clients use the absolute path from their configs and are
-unaffected — only shell invocations of `mootx01` by name require the PATH
+unaffected. Only shell invocations of `mootx01` by name require the PATH
 update. Add it with:
 ```
 export PATH="$HOME/.local/bin:$PATH"
@@ -318,7 +318,7 @@ If it stops for any reason (crash, explicit stop), launchd restarts it.
 
 These environment variables let you override daemon behavior when running
 `mootx01 serve` manually. The installed daemon has them pre-set via the
-launchd service definition — you do not need to set them yourself for the
+launchd service definition, so you do not need to set them yourself for the
 normal installed case.
 
 | Variable | Default | What it controls |
@@ -343,26 +343,26 @@ This removes the MCP entries from all client configs, removes the binaries from
 `~/.mootx01/bin/` and the symlinks from `~/.local/bin/`, and removes the background service for
 your platform:
 
-- **macOS** — the launchd services (`com.mootx01.daemon`, `com.mootx01.mgr`)
-- **Linux** — the systemd-user units (`mootx01.service`, and `mootx01-mgr.service` if it was installed)
-- **Windows** — the Task Scheduler logon task `mootx01` (and `mootx01-mgr` only if it was installed)
+- **macOS:** the launchd services (`com.mootx01.daemon`, `com.mootx01.mgr`)
+- **Linux:** the systemd-user units (`mootx01.service`, and `mootx01-mgr.service` if it was installed)
+- **Windows:** the Task Scheduler logon task `mootx01` (and `mootx01-mgr` only if it was installed)
 
-Your estate data is **not** deleted by default — your memory is preserved. It
+Your estate data is **not** deleted by default. Your memory is kept. It
 lives at:
 
-- **macOS** — `~/Library/Application Support/com.mootx01.ce/`
-- **Linux** — `~/.local/share/mootx01/` (or `$XDG_DATA_HOME/mootx01/`)
-- **Windows** — `%LOCALAPPDATA%\com.mootx01.ce\`
+- **macOS:** `~/Library/Application Support/com.mootx01.ce/`
+- **Linux:** `~/.local/share/mootx01/` (or `$XDG_DATA_HOME/mootx01/`)
+- **Windows:** `%LOCALAPPDATA%\com.mootx01.ce\`
 
 A full uninstall run from a terminal then **offers** to remove that data (the
 estate databases and the moot-mgr history). Removal always requires typing
 `yes`, and the data is moved to the platform trash (macOS Trash / Recycle
-Bin / XDG trash) — not hard-deleted — so it stays recoverable until you empty
+Bin / XDG trash) rather than hard-deleted, so it stays recoverable until you empty
 the trash. For scripted removal use `mootx01 uninstall --purge --yes`.
 
 Reinstalling over an existing database prompts to **reuse** it (adopt it as
 the default estate) or **replace** it (previous database moves to the trash;
 a fresh one is created on first start). With `--yes` the prompt is skipped
-and the existing database is **reused** — replacing always requires the
+and the existing database is **reused**. Replacing always requires the
 explicit `--replace-db` flag. Non-interactive installs leave an existing
 database untouched unless `--reuse-db` or `--replace-db` is passed.

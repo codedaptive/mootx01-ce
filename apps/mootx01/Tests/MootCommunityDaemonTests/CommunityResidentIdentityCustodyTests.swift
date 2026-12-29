@@ -1,3 +1,4 @@
+// One suite's tests kept whole under the 300-line test rule.
 import Foundation
 import GeniusLocusKit
 import Testing
@@ -5,6 +6,7 @@ import AriaMCP
 @testable import MootCommunityDaemon
 import LocusKit
 import PersistenceKit
+import ServingLib
 
 @Suite("Community resident identity custody")
 struct CommunityResidentIdentityCustodyTests {
@@ -13,6 +15,7 @@ struct CommunityResidentIdentityCustodyTests {
         #expect(CommunityResidentMain.dispatcherServerName == "ARIA_MCP")
     }
 
+    // slow: end-to-end product validation (live estate, FDC build)
     @Test("temporary composition uses the injected identity store")
     func injectedIdentityStoreReceivesTheOnlyIdentityKey() async throws {
         let layout = FileManager.default.temporaryDirectory
@@ -46,6 +49,7 @@ struct CommunityResidentIdentityCustodyTests {
         try await host.closeEstate()
     }
 
+    // slow: end-to-end product validation (live estate, FDC build)
     @Test("stable provider context resolves the daemon's refreshed handle after reopen")
     func stableProviderContextRefreshesHandleAfterReopen() async throws {
         let layout = FileManager.default.temporaryDirectory
@@ -125,6 +129,11 @@ private actor EstateContextRecordingProvider: FirstPartyProvider, FirstPartyProv
     }
 }
 
+/// Records the successful stores. A second store for an estate that already
+/// holds a key throws `EstateError.identityKeyExists(estateID:)`, as the real
+/// stores do; the key is left unchanged. `Estate.open` catches that error and
+/// adopts the stored key, so the open still succeeds. Only successful stores are
+/// counted in `storeCount`, so a refused second store does not increment it.
 private final class RecordingIdentityKeyStore: EstateIdentityKeyStore, @unchecked Sendable {
     private let lock = NSLock()
     private var keys: [UUID: Data] = [:]
@@ -137,7 +146,10 @@ private final class RecordingIdentityKeyStore: EstateIdentityKeyStore, @unchecke
     }
 
     func storePrivateKey(_ keyData: Data, forEstateID estateID: UUID) throws {
-        lock.withLock {
+        try lock.withLock {
+            guard keys[estateID] == nil else {
+                throw EstateError.identityKeyExists(estateID: estateID)
+            }
             stores += 1
             keys[estateID] = keyData
         }

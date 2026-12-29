@@ -31,7 +31,7 @@ impl FingerprintPrimitive {
         PrimitiveDescriptor {
             name: "fingerprint",
             cookbook_section: "§3.1",
-            reference_file: "glref-rust-fingerprint256.rs",
+            reference_file: "SubstrateTypes/rust/src/fingerprint256.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -79,7 +79,7 @@ impl FingerprintPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-fingerprint256.rs".to_string(),
+                reference_file: "SubstrateTypes/rust/src/fingerprint256.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

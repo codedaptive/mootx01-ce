@@ -29,7 +29,7 @@ public enum PartialStateRecallPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "partial_state_recall",
         cookbookSection: "§8.8",
-        referenceFile: "glref-swift-PartialStateRecall.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-PartialStateRecall.swift",
         generate: generate,
         validate: validate
     )
@@ -88,7 +88,7 @@ public enum PartialStateRecallPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-PartialStateRecall.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-PartialStateRecall.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

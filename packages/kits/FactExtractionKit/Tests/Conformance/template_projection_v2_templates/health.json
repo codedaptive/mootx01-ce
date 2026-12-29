@@ -1,0 +1,56 @@
+{
+  "schema_version": 2,
+  "template": "health",
+  "parent": "Demographics",
+  "shape": "factoid",
+  "fields": [
+    "subject",
+    "value",
+    "qualifier",
+    "when_as_written"
+  ],
+  "field_types": {
+    "subject": "string",
+    "value": "string",
+    "qualifier": "string",
+    "when_as_written": "string"
+  },
+  "required_fields": [
+    "subject",
+    "value"
+  ],
+  "variants": {},
+  "model_field_aliases": {
+    "subject": "Subject",
+    "value": "Value",
+    "qualifier": "Qualifier",
+    "when_as_written": "when as written"
+  },
+  "bit": 29,
+  "slot_map": {
+    "subject": [
+      "subject"
+    ],
+    "value": [
+      "condition"
+    ],
+    "qualifier": [
+      "state"
+    ]
+  },
+  "fixed": {},
+  "extras": [
+    "when_as_written"
+  ],
+  "projection": {
+    "subject": [
+      "subject"
+    ],
+    "predicates": [
+      {
+        "predicate": "other_fact",
+        "object": "value"
+      }
+    ]
+  }
+}

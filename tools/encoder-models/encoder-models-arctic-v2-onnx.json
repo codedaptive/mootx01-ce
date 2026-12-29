@@ -1,0 +1,65 @@
+{
+  "model_id": "arctic-embed-s-w60",
+  "model_version": "e596f507467533e48a2e17c007f0e1dacc837b33",
+  "dim": 384,
+  "pooling": "cls",
+  "query_prefix": "Represent this sentence for searching relevant passages: ",
+  "doc_prefix": "",
+  "window_words": 60,
+  "overlap_divisor": 2,
+  "max_spans": 32,
+  "max_sequence": 512,
+  "tokenizer_hash": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
+  "files": [
+    {
+      "path": "vocab.txt",
+      "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+    },
+    {
+      "path": "ArcticEmbedS",
+      "sha256": "31e0ca8f9cefec4639d1d58e9007d84193032cf0dce266c223bd8a927bd687be",
+      "type": "onnx_dir"
+    }
+  ],
+  "ext": {
+    "hf_repo": "Snowflake/snowflake-arctic-embed-s",
+    "hf_revision": "e596f507467533e48a2e17c007f0e1dacc837b33",
+    "source": "pinned-onnx-artifact",
+    "directory_hash_algorithm": "mootx01-directory-sha256-v1",
+    "onnx_source": {
+      "artifact": "VEA-arctic-s-onnx-fp16-hilo-r5",
+      "graph": {
+        "path": "VEA-arctic-s-onnx-fp16-hilo-r5-r1_l512.onnx",
+        "sha256": "be829f7af43015afdcb5471e8ea6cd978558df6be6d01b6caea24b8c869139ac"
+      },
+      "weights": {
+        "path": "VEA-arctic-s-onnx-fp16-hilo-r5.weights",
+        "sha256": "a1199fe2f32533e7e3678b38af9fcf6d38359ba5550addd4455ca0bd46a12e2e"
+      },
+      "external_tensors": 89,
+      "exporter": "torch.onnx.export, opset 18",
+      "torch": "2.9.0",
+      "transformers": "5.12.1",
+      "onnx": "1.23.1"
+    },
+    "onnx_export": {
+      "dtype": "float16",
+      "shapes": [
+        "r1_l512"
+      ],
+      "inputs": {
+        "input_high": "float16",
+        "input_mid": "float16",
+        "input_low": "float16",
+        "attention_mask": "float16"
+      },
+      "output": "pooled",
+      "weights_file": "ArcticEmbedS.weights",
+      "graph_sha256": {
+        "ArcticEmbedS-r1_l512.onnx": "b24a325b14e42475f7b8d6bd96905ad53b320c3cd299f18bbc8c11edfdd51fda"
+      },
+      "importer": "tools/encoder-models/import-onnx-source.py",
+      "onnx": "1.23.1"
+    }
+  }
+}

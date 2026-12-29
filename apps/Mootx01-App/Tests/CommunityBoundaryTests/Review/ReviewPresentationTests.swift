@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import MootCommunityUI
 
-// MARK: - Review Center presentation regression locks (MC-MOOT-REVIEW-LANGUAGE)
+// MARK: - Review Center presentation regression locks
 //
 // Human-language acceptance law applied to the Review Center's duplicate-group
 // and outcome/completion-failure presentation (census items R-C16, R-C17,
@@ -17,8 +17,8 @@ import Testing
 // CD-5 note: the test host's Bundle.main does not carry the Community strings
 // table, so dotted keys resolve to themselves here. The assertions therefore
 // pin structure (what the string contains and does not contain), not English
-// copy; CommunityLocalizationKeyGuardTests proves every dotted key resolves
-// in the shipped app bundle.
+// copy; CommunityLocalizationTableTests proves the listed dotted keys resolve
+// in the shipped strings table.
 
 @Suite("Review duplicate-group presentation (R-C16)")
 struct ReviewDuplicatePresentationTests {
@@ -79,7 +79,8 @@ struct ReviewOutcomePresentationTests {
     ]
 
     static let reasonFreeOutcomes: [ReviewActionOutcome] = [
-        .applied, .alreadyApplied, .staleSession,
+        .applied, .alreadyApplied, .partiallyApplied(keptMemoryIDs: ["k1"], skippedCount: 1),
+        .partiallyApplied(keptMemoryIDs: [], skippedCount: 2), .staleSession,
     ]
 
     @Test("no primary banner sentence interpolates the daemon's raw reason")
@@ -117,6 +118,17 @@ struct ReviewOutcomePresentationTests {
         for outcome in Self.reasonFreeOutcomes {
             #expect(ReviewOutcomePresentation.detail(for: outcome) == nil)
         }
+    }
+
+    @Test("a partial outcome that kept nothing does not claim records were kept")
+    func partialWithoutKeptRecordsHasOwnSentence() {
+        let skippedOnly = ReviewOutcomePresentation.message(
+            for: .partiallyApplied(keptMemoryIDs: [], skippedCount: 2))
+        let kept = ReviewOutcomePresentation.message(
+            for: .partiallyApplied(keptMemoryIDs: ["k1"], skippedCount: 0))
+        #expect(skippedOnly == "review.outcome.partially.applied.skipped")
+        #expect(kept == "review.outcome.partially.applied")
+        #expect(skippedOnly != kept)
     }
 
     @Test("the completion-failure body is human and the reason is labeled detail")

@@ -1,24 +1,18 @@
 #if APPLE_ENCODERS
 // Apple encoder test — compiled only when AppleEncoders trait is on.
-// Off by default; held for v1.2. See Package.swift.
+// See Package.swift for the trait.
 // NeuralEmbedProviderTests.swift
 //
-// Bare-minimum contract test for NeuralEmbedProvider — the Swift twin of
-// the Rust tools/neural-embed backend (RENAME-EMBED #72).
-//
-// One test (crash-directive minimum): the twin produces a float vector
-// of the expected dimension for a fixed string, under the engine-neutral
-// model id "neural-embed-v1".
+// Contract test for NeuralEmbedProvider: a fixed string yields a float vector
+// of the expected dimension, under the engine-neutral model id "neural-embed-v1".
 //
 // ## Graceful skip
 //
-// Guards on `NLEmbedding.wordEmbedding(for: .english) != nil` and
-// returns early when the OS model asset is absent (CI sandboxes that
-// block on-device model downloads) — the same skip pattern as
-// AppleNLProviderTests.
+// The enabled trait reports a skip when the English OS word embedding
+// model is absent.
 //
-// Gated `#if canImport(NaturalLanguage)` — compiles to an empty file on
-// Linux/Windows (sanctioned divergence; the Rust twin covers that side).
+// Gated `#if canImport(NaturalLanguage)`, so it compiles to an empty file
+// off Apple platforms.
 
 #if canImport(NaturalLanguage)
 import NaturalLanguage
@@ -33,14 +27,13 @@ struct NeuralEmbedProviderTests {
 
     /// Fixed string → non-empty vector whose dimension equals the OS
     /// word-embedding model's dimension, under model id "neural-embed-v1".
-    @Test func fixedStringProducesExpectedDimensionVector() async throws {
+    @Test(.enabled(if: NLEmbedding.wordEmbedding(for: .english) != nil,
+                   "Requires the English word embedding model"))
+    func fixedStringProducesExpectedDimensionVector() async throws {
         // Expected dimension comes from the OS model itself — the provider
         // mean-pools word vectors, so its output dimension MUST equal
         // NLEmbedding.wordEmbedding(for: .english).dimension.
-        guard let osModel = NLEmbedding.wordEmbedding(for: .english) else {
-            // OS asset absent — graceful skip (see file header).
-            return
-        }
+        let osModel = try #require(NLEmbedding.wordEmbedding(for: .english))
         let provider = NeuralEmbedProvider()
         #expect(provider.modelID == "neural-embed-v1")
 

@@ -1,0 +1,26 @@
+# postgres_migration_sql.tsv: shared fixture for the SQL the PostgreSQL backend issues for each declared
+# migration operation (PERSISTENCEKIT_SPEC I-7). Swift: PostgreSQLMigrationSQLTests (PersistenceKitPostgreSQLTests),
+# reading PostgreSQLBackend.operationSQL. Rust: postgres::migration_sql_tests (postgres/migration_sql_tests.rs), reading
+# migration_operation_sql. Both ports build the same operation for each label (see either test) and must emit these
+# statements, in order. A float default prints the same text in both ports only for a value whose shortest form
+# has a fraction and no exponent (0.5 here); see literal_sql / literalSQL.
+# Columns, tab-separated: label, statement index, statement. A newline inside a statement is written as \n.
+# '-' as the statement means the operation issues no statement; 'error' means the operation is refused.
+create_table	0	CREATE OR REPLACE FUNCTION "_storagekit_reject_mutation"()\nRETURNS trigger AS $$\nBEGIN\n  RAISE EXCEPTION 'table % is append-only', TG_TABLE_NAME;\nEND;\n$$ LANGUAGE plpgsql
+create_table	1	CREATE TABLE IF NOT EXISTS "mig_new" (\n  "id" UUID NOT NULL,\n  "label" TEXT NOT NULL DEFAULT 'it''s',\n  "score" BIGINT,\n  "flag" BOOLEAN NOT NULL DEFAULT TRUE,\n  "seen_at" TIMESTAMPTZ DEFAULT NULL,\n  PRIMARY KEY ("id")\n)
+create_table	2	DROP TRIGGER IF EXISTS "trg_mig_new_append_only" ON "mig_new"
+create_table	3	CREATE TRIGGER "trg_mig_new_append_only"\nBEFORE UPDATE OR DELETE ON "mig_new"\nFOR EACH ROW EXECUTE FUNCTION "_storagekit_reject_mutation"()
+drop_table	0	DROP TABLE IF EXISTS "mig_old"
+add_column	0	ALTER TABLE "mig_items" ADD COLUMN IF NOT EXISTS "score" BIGINT NOT NULL DEFAULT 0
+add_column_nullable	0	ALTER TABLE "mig_items" ADD COLUMN IF NOT EXISTS "tag" TEXT
+add_column_bitmap	0	ALTER TABLE "mig_items" ADD COLUMN IF NOT EXISTS "flags" BIGINT NOT NULL DEFAULT 0
+add_column_float	0	ALTER TABLE "mig_items" ADD COLUMN IF NOT EXISTS "weight" DOUBLE PRECISION NOT NULL DEFAULT 0.5
+drop_column	0	ALTER TABLE "mig_items" DROP COLUMN IF EXISTS "note"
+rename_column	0	ALTER TABLE "mig_items" RENAME COLUMN "note" TO "remark"
+add_index	0	CREATE UNIQUE INDEX IF NOT EXISTS "idx_mig_items_name_note" ON "mig_items" ("name", "note")
+drop_index	0	DROP INDEX IF EXISTS "idx_mig_old"
+custom	0	UPDATE "mig_items" SET "name" = 'pg'
+custom_sqlite_only	0	-
+rebuild_table	0	ALTER TABLE "mig_items" ALTER COLUMN "id" SET NOT NULL
+rebuild_table	1	ALTER TABLE "mig_items" ALTER COLUMN "name" SET NOT NULL
+rebuild_table_undeclared	0	error

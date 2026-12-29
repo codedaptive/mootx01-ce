@@ -8,4 +8,5 @@ models/
 
 # Build temporaries
 __pycache__/
+.pytest_cache/
 *.pyc

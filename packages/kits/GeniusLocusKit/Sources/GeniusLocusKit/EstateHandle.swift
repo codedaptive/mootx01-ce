@@ -4,7 +4,7 @@ import LocusKit
 /// Identifies one estate opened through `GeniusLocusKit`.
 ///
 /// An `EstateHandle` is a value-type ticket the kit issues when a
-/// caller opens an estate via `EstateCoordinator.open`. The caller
+/// caller opens an estate via `GeniusLocusKit.open`. The caller
 /// holds the handle to address that estate for subsequent verbs,
 /// closes, and read fan-out. The handle is opaque from the caller's
 /// perspective: it carries enough identity to look the estate up in
@@ -29,7 +29,7 @@ public struct EstateHandle: Sendable, Hashable {
     /// Zoom-window lower bound, captured from the manifest at open
     /// time. Cached on the handle so lattice-overlap routing does not
     /// have to re-read each estate's manifest on every fan-out call.
-    /// Per `SUBSTRATE_MATHEMATICS.md` § 2.
+    /// Per GENIUSLOCUSKIT_SPEC § 5 B-4.
     public let zoomWindowLow: Int
 
     /// Zoom-window upper bound, captured from the manifest at open

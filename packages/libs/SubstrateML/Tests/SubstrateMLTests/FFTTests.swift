@@ -1,16 +1,11 @@
 // FFTTests.swift
 //
-// DFT + rhythm analysis per cookbook § 8.10 / § 11.14. swift-testing
-// peer suite for Sources/SubstrateML/FFT.swift, mirroring
-// rust/src/fft.rs (6 #[test]) with the Rust tolerances.
+// DFT + rhythm analysis per cookbook § 8.10 / § 11.14. Test suite for
+// Sources/SubstrateML/FFT.swift.
 //
-// Parity note: the Rust `non_power_of_two_panics` test asserts that
-// `forward(len 3)` panics, caught with `std::panic::catch_unwind`.
-// The Swift mirror enforces the same contract via `precondition`,
-// which traps the process and is NOT catchable by swift-testing's
-// `#expect(throws:)`. That contract is exercised instead by the
-// positive power-of-two cases below; the trap itself is a documented
-// untestable-under-swift-testing divergence, not a missing assertion.
+// Non-power-of-two input is enforced with `precondition`, which traps the
+// process and is NOT catchable by swift-testing's `#expect(throws:)`. That
+// contract is exercised instead by the positive power-of-two cases below.
 
 import Foundation
 import Testing

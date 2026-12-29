@@ -1,0 +1,326 @@
+{
+  "schema": "gliclass_fgz_coreai_reference_v1",
+  "generator": {
+    "path": "packages/libs/LatticeLib/Tests/Conformance/generate_fgz_coreai_reference.py",
+    "numpy": "2.5.5"
+  },
+  "asset_sha256": "009a6367db3c486d21b216619412fc2132f16b1c95419e76342207822c24bbef",
+  "sources": [
+    {
+      "name": "inputs-main.npz",
+      "sha256": "20a88c8746cf31b697d3225ae12a5727f02a2b1c3c9f3fcdd3cd51885be98ebf"
+    },
+    {
+      "name": "engine_outputs-main.npz",
+      "sha256": "4f99b03124f2c28f54238008eb11483061cd7b12eb74a4481de68384d86a447e"
+    },
+    {
+      "name": "engine_outputs-gpu-main.npz",
+      "sha256": "99c19c17ee2802d6360aa9aec7ab0dccacf28dec4e60255e24b35cca25ea6d14"
+    },
+    {
+      "name": "gliclass_prompt_ids_v1.json",
+      "sha256": "6e90f186143d2df41cb469ef4adb6662e3ccdd685591e3b07609938b30f32cd2"
+    }
+  ],
+  "cases": [
+    {
+      "name": "plain_39",
+      "labels": 14,
+      "trimmed": true,
+      "logits": {
+        "neural_engine": [
+          1.8251953125,
+          2.32421875,
+          0.99169921875,
+          3.90234375,
+          -4.79296875,
+          -0.1171875,
+          -1.826171875,
+          -0.21875,
+          -1.75,
+          0.7353515625,
+          1.494140625,
+          -1.4345703125,
+          -1.98828125,
+          -0.9365234375
+        ],
+        "gpu": [
+          1.8671875,
+          2.3515625,
+          0.99609375,
+          3.8828125,
+          -4.8203125,
+          -0.1513671875,
+          -1.833984375,
+          -0.226806640625,
+          -1.763671875,
+          0.7197265625,
+          1.4755859375,
+          -1.4375,
+          -2.00390625,
+          -0.9443359375
+        ]
+      }
+    },
+    {
+      "name": "plain_2",
+      "labels": 2,
+      "trimmed": false,
+      "logits": {
+        "neural_engine": [
+          4.69140625,
+          -2.43359375
+        ],
+        "gpu": [
+          4.69140625,
+          -2.42578125
+        ]
+      }
+    },
+    {
+      "name": "unicode_nfc",
+      "labels": 3,
+      "trimmed": false,
+      "logits": {
+        "neural_engine": [
+          1.5048828125,
+          3.390625,
+          -0.455810546875
+        ],
+        "gpu": [
+          1.53125,
+          3.380859375,
+          -0.448974609375
+        ]
+      }
+    },
+    {
+      "name": "unicode_nfd",
+      "labels": 3,
+      "trimmed": false,
+      "logits": {
+        "neural_engine": [
+          1.5048828125,
+          3.390625,
+          -0.455810546875
+        ],
+        "gpu": [
+          1.53125,
+          3.380859375,
+          -0.448974609375
+        ]
+      }
+    },
+    {
+      "name": "unicode_mixed_scripts",
+      "labels": 2,
+      "trimmed": false,
+      "logits": {
+        "neural_engine": [
+          3.923828125,
+          1.6806640625
+        ],
+        "gpu": [
+          3.9453125,
+          1.67578125
+        ]
+      }
+    },
+    {
+      "name": "whitespace",
+      "labels": 2,
+      "trimmed": false,
+      "logits": {
+        "neural_engine": [
+          1.8154296875,
+          1.869140625
+        ],
+        "gpu": [
+          1.8359375,
+          1.876953125
+        ]
+      }
+    },
+    {
+      "name": "code_heredoc_raw",
+      "labels": 2,
+      "trimmed": false,
+      "logits": {
+        "neural_engine": [
+          1.9248046875,
+          1.0537109375
+        ],
+        "gpu": [
+          1.9501953125,
+          1.0361328125
+        ]
+      }
+    },
+    {
+      "name": "code_heredoc_rewritten",
+      "labels": 2,
+      "trimmed": false,
+      "logits": {
+        "neural_engine": [
+          1.876953125,
+          1.2421875
+        ],
+        "gpu": [
+          1.90234375,
+          1.2275390625
+        ]
+      }
+    },
+    {
+      "name": "triple_angle_raw",
+      "labels": 2,
+      "trimmed": false,
+      "logits": {
+        "neural_engine": [
+          2.521484375,
+          -0.10076904296875
+        ],
+        "gpu": [
+          2.533203125,
+          -0.1099853515625
+        ]
+      }
+    },
+    {
+      "name": "other_added_tokens",
+      "labels": 2,
+      "trimmed": false,
+      "logits": {
+        "neural_engine": [
+          0.487060546875,
+          0.498779296875
+        ],
+        "gpu": [
+          0.4736328125,
+          0.484619140625
+        ]
+      }
+    },
+    {
+      "name": "trailing_mask",
+      "labels": 2,
+      "trimmed": false,
+      "logits": {
+        "neural_engine": [
+          0.491455078125,
+          0.919921875
+        ],
+        "gpu": [
+          0.498046875,
+          0.9150390625
+        ]
+      }
+    },
+    {
+      "name": "empty_text",
+      "labels": 2,
+      "trimmed": false,
+      "logits": {
+        "neural_engine": [
+          1.271484375,
+          0.44384765625
+        ],
+        "gpu": [
+          1.2666015625,
+          0.45654296875
+        ]
+      }
+    },
+    {
+      "name": "whitespace_runs",
+      "labels": 2,
+      "trimmed": false,
+      "logits": {
+        "neural_engine": [
+          1.892578125,
+          0.487060546875
+        ],
+        "gpu": [
+          1.8935546875,
+          0.49267578125
+        ]
+      }
+    },
+    {
+      "name": "placeholder_tokens",
+      "labels": 2,
+      "trimmed": false,
+      "logits": {
+        "neural_engine": [
+          2.392578125,
+          1.29296875
+        ],
+        "gpu": [
+          2.3984375,
+          1.2255859375
+        ]
+      }
+    },
+    {
+      "name": "adjacent_added_tokens",
+      "labels": 2,
+      "trimmed": false,
+      "logits": {
+        "neural_engine": [
+          0.07525634765625,
+          1.5380859375
+        ],
+        "gpu": [
+          0.07049560546875,
+          1.548828125
+        ]
+      }
+    },
+    {
+      "name": "mask_lstrip",
+      "labels": 2,
+      "trimmed": false,
+      "logits": {
+        "neural_engine": [
+          0.76708984375,
+          0.1533203125
+        ],
+        "gpu": [
+          0.76513671875,
+          0.1484375
+        ]
+      }
+    },
+    {
+      "name": "rewritten_angles",
+      "labels": 2,
+      "trimmed": false,
+      "logits": {
+        "neural_engine": [
+          2.107421875,
+          0.708984375
+        ],
+        "gpu": [
+          2.103515625,
+          0.7041015625
+        ]
+      }
+    },
+    {
+      "name": "combining_after_added_token",
+      "labels": 2,
+      "trimmed": false,
+      "logits": {
+        "neural_engine": [
+          1.1806640625,
+          1.30859375
+        ],
+        "gpu": [
+          1.1875,
+          1.2890625
+        ]
+      }
+    }
+  ]
+}

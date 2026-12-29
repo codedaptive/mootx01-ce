@@ -1,0 +1,6 @@
+# The served /app.js is the parts app.parts lists, joined byte for byte (S-554).
+# LF in every checkout, Windows included, so rust/build.rs reads the list and both
+# ports serve the same composed bytes.
+app.parts text eol=lf
+app.js text eol=lf
+modules/*.js text eol=lf

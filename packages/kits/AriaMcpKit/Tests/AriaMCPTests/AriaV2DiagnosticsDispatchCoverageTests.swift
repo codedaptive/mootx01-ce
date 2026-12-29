@@ -1,13 +1,17 @@
+// AriaV2DiagnosticsDispatchCoverageTests.swift: the suite, its harness, and the read-path dispatch tests
+// (connection map, dataset stats, fact timeline, contradiction hunt, timing report).
+
 import Foundation
 import GeniusLocusKit
 import LocusKit
+import NeuronKit
 import PersistenceKit
 import PersistenceKitInMemory
+import ServingLib
 import Testing
 @testable import AriaMCP
 
-/// Dispatch-path coverage for eight ARIA v2 operations that were only exercised
-/// at the typed service layer before this suite.  Each test calls
+/// Dispatch-path coverage for eight ARIA v2 operations. Each test calls
 /// `ToolDispatcher.dispatch(name:arguments:)` — the production dispatcher —
 /// rather than the typed service directly.
 ///
@@ -20,25 +24,28 @@ import Testing
 @Suite("ARIA v2 diagnostics and orchestration dispatch coverage", .serialized)
 struct AriaV2DiagnosticsDispatchCoverageTests {
 
+    // Pin fixture filing independently of wall-clock dispatch and trace reads.
+    let fixtureCaptureInstant = Date(timeIntervalSince1970: 1_700_000_000)
+
     // MARK: - Harness
 
     /// Creates a fresh in-memory estate and a live ToolDispatcher backed by it.
     /// Pattern matches FdcReclassifyTests.makeDispatcher (serverIdentity variant).
-    private func makeDispatcher() async throws -> (ToolDispatcher, GeniusLocusKit, EstateHandle) {
+    func makeDispatcher() async throws -> (ToolDispatcher, GeniusLocusKit, EstateHandle) {
         let kit = GeniusLocusKit()
         let owner = OwnerCredentials(ownerIdentifier: "diag-dispatch-coverage-tests")
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixtureCaptureInstant)
         let handle = try await kit.open(
             storage: storage,
             owner: owner,
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: fixtureCaptureInstant)
         return (ToolDispatcher(kit: kit, handle: handle, serverIdentity: "diag-coverage"), kit, handle)
     }
 
     /// Extracts the typed data map from a v2 envelope response.
-    private func data(_ result: JSONValue) -> [String: JSONValue]? {
+    func data(_ result: JSONValue) -> [String: JSONValue]? {
         result.objectValue?["structuredContent"]?.objectValue?["data"]?.objectValue
     }
 
@@ -59,7 +66,7 @@ struct AriaV2DiagnosticsDispatchCoverageTests {
             latticeAnchor: .udc("004"),
             addedBy: "dispatch-coverage",
             embeddingModelID: "test-model-v1",
-            subject: "conn-src"))
+            subject: "conn-src"), now: fixtureCaptureInstant)
         let b = try await kit.capture(handle, CaptureFrame(
             content: "connection map target node",
             channel: .typed,
@@ -67,7 +74,7 @@ struct AriaV2DiagnosticsDispatchCoverageTests {
             latticeAnchor: .udc("004"),
             addedBy: "dispatch-coverage",
             embeddingModelID: "test-model-v1",
-            subject: "conn-tgt"))
+            subject: "conn-tgt"), now: fixtureCaptureInstant)
 
         _ = try await dispatcher.dispatch(name: "moot_link_memories", arguments: .object([
             "from_id": .string(a.id),
@@ -115,11 +122,6 @@ struct AriaV2DiagnosticsDispatchCoverageTests {
     }
 
     // MARK: - moot_fact_timeline
-    //
-    // GATE DISCRIMINATION TEST: this is the test used to prove gate
-    // discrimination.  Change "timeline-coverage" in the subject assertion to
-    // any other string, run the suite — this test fails.  Restore the string
-    // and the suite is green.
 
     /// Files a fact with a known subject, then proves the timeline handler
     /// returns that exact fact rather than an empty stub response.
@@ -171,33 +173,6 @@ struct AriaV2DiagnosticsDispatchCoverageTests {
                 "moot_hunt_contradictions is read-only; store changed from \(storeBefore) to \(storeAfter)")
     }
 
-    // MARK: - moot_review_tunnel
-
-    /// Proves the review_tunnel dispatch route is wired by calling it with a
-    /// tunnel_id that does not exist.  The lower layer catches the look-up
-    /// failure and returns a structured refusal (isError == true) rather than
-    /// throwing, so the test validates both the dispatch path and the refusal
-    /// code.
-    @Test("moot_review_tunnel dispatch path returns a mutation_unavailable refusal for an unknown tunnel")
-    func reviewTunnelDispatchYieldsStructuredRefusalForUnknownTunnel() async throws {
-        let (dispatcher, kit, handle) = try await makeDispatcher()
-        defer { Task { try? await kit.close(handle) } }
-
-        // A UUID that has never been registered as a tunnel.  The review handler
-        // catches the lower-kit error and wraps it in the unavailable refusal.
-        let result = try await dispatcher.dispatch(name: "moot_review_tunnel", arguments: .object([
-            "tunnel_id": .string(UUID().uuidString),
-            "decision": .string("endorse"),
-        ]))
-        // A stub returning empty success would have isError == false.
-        #expect(result.objectValue?["isError"] == .bool(true))
-        // The specific error code distinguishes this from a generic failure.
-        let code = try #require(
-            result.objectValue?["structuredContent"]?.objectValue?["error"]?
-                .objectValue?["code"]?.stringValue)
-        #expect(code == "mutation_unavailable")
-    }
-
     // MARK: - moot_timing_report
 
     /// Proves the timing_report dispatch route is wired and returns all three
@@ -217,147 +192,5 @@ struct AriaV2DiagnosticsDispatchCoverageTests {
         #expect(d["truncated"] != nil)
         // A fresh empty estate has never advanced its watermark.
         #expect(d["since_ms"] == .integer(0))
-    }
-
-    // MARK: - moot_migration_run
-
-    /// Proves the moot_migration_run dispatch route is wired through the v2
-    /// catalog.  The tool name in structuredContent must match the operation name
-    /// regardless of whether the migration itself succeeds or returns a refusal.
-    ///
-    @Test("moot_migration_run dispatch path is wired through the v2 catalog")
-    func migrationRunDispatchIsWiredThroughV2Catalog() async throws {
-        let (dispatcher, kit, handle) = try await makeDispatcher()
-        defer { Task { try? await kit.close(handle) } }
-
-        do {
-            let result = try await dispatcher.dispatch(name: "moot_migration_run", arguments: .object([
-                "corpusName": .string("coverage-corpus"),
-                "entries": .array([
-                    .object(["id": .string("e1"), "content": .string("migration coverage entry")]),
-                ]),
-                "plans": .array([
-                    .object([
-                        "name": .string("plan-a"),
-                        "room": .string("Testing"),
-                        "latticeCode": .string("000"),
-                        "embeddingModelID": .string("test-model-v1"),
-                    ]),
-                ]),
-            ]))
-            // The tool name in the envelope identifies the exact operation.
-            // A stub for a different handler or a methodNotFound stub would
-            // carry a different (or absent) tool name.
-            let tool = result.objectValue?["structuredContent"]?.objectValue?["tool"]?.stringValue
-            #expect(tool == "moot_migration_run")
-            // When the operation succeeds, winner_branch_id must be present.
-            if result.objectValue?["isError"] == .bool(false) {
-                #expect(data(result)?["winner_branch_id"]?.stringValue != nil)
-            }
-            // A structured refusal (isError == true) is also acceptable; it still
-            // proves the route reached the orchestration handler.
-        } catch let rpcError as JSONRPCError {
-            // A domain-level JSONRPCError means the handler was reached.
-            // methodNotFound would indicate the route is NOT wired.
-            #expect(rpcError.code != JSONRPCErrorCode.methodNotFound)
-        }
-    }
-
-    // MARK: - moot_migration_confirm
-
-    /// Proves the moot_migration_confirm dispatch route is wired by calling it
-    /// without the required winner_branch_id argument.  The argument decoder must
-    /// throw JSONRPCError before reaching the lower provider.
-    ///
-    @Test("moot_migration_confirm dispatch path rejects missing winner_branch_id with invalidParams")
-    func migrationConfirmDispatchThrowsOnMissingRequiredArg() async throws {
-        let (dispatcher, kit, handle) = try await makeDispatcher()
-        defer { Task { try? await kit.close(handle) } }
-
-        // winner_branch_id is required.  The decoder must throw JSONRPCError
-        // with code invalidParams (-32602) before reaching the orchestration provider.
-        // Asserting the specific error code discriminates against two failure modes
-        // that #expect(throws: JSONRPCError.self) would pass silently:
-        //   1. methodNotFound — the route was dropped from the v2 catalog entirely.
-        //   2. A stub returning success — would not throw at all.
-        do {
-            _ = try await dispatcher.dispatch(
-                name: "moot_migration_confirm", arguments: .object([:]))
-            Issue.record("missing winner_branch_id must throw JSONRPCError invalidParams")
-        } catch let error as JSONRPCError {
-            #expect(
-                error.code == JSONRPCErrorCode.invalidParams,
-                "moot_migration_confirm must produce -32602 invalidParams for missing winner_branch_id; got code: \(error.code)")
-        }
-    }
-
-    // MARK: - typed orchestration refusals
-
-    private func expectOrchestrationUnavailable(_ result: JSONValue, tool: String) throws {
-        #expect(result.objectValue?["isError"] == .bool(true), "\(tool) must refuse; got: \(result)")
-        #expect(result.objectValue?["structuredContent"]?.objectValue?["tool"] == .string(tool))
-        let error = try #require(result.objectValue?["structuredContent"]?.objectValue?["error"]?.objectValue)
-        #expect(error["code"] == .string("orchestration_unavailable"), "\(tool): \(error)")
-        #expect(error["message"] == .string("The selected typed orchestration operation is unavailable."), "\(tool): \(error)")
-        #expect(error["retryable"] == .bool(true), "\(tool): \(error)")
-    }
-
-    /// An empty plan is refused by the recipe (insufficient branches). The
-    /// refusal is the typed `orchestration_unavailable` envelope with its fixed
-    /// message — the same envelope the Rust port renders — and the recipe's own
-    /// error text never reaches the wire.
-    @Test("moot_migration_run with an empty plan is an orchestration_unavailable refusal")
-    func migrationRunEmptyPlanIsOrchestrationUnavailable() async throws {
-        let (dispatcher, kit, handle) = try await makeDispatcher()
-        defer { Task { try? await kit.close(handle) } }
-        let result = try await dispatcher.dispatch(name: "moot_migration_run", arguments: .object([
-            "corpusName": .string("catalog-exercise"),
-            "entries": .array([]),
-            "plans": .array([]),
-        ]))
-        try expectOrchestrationUnavailable(result, tool: "moot_migration_run")
-    }
-
-    /// An unknown branch id is refused with the same typed envelope.
-    @Test("moot_migration_confirm with an unknown branch is an orchestration_unavailable refusal")
-    func migrationConfirmUnknownBranchIsOrchestrationUnavailable() async throws {
-        let (dispatcher, kit, handle) = try await makeDispatcher()
-        defer { Task { try? await kit.close(handle) } }
-        let result = try await dispatcher.dispatch(name: "moot_migration_confirm", arguments: .object([
-            "winner_branch_id": .string("00000000-0000-0000-0000-000000000000"),
-        ]))
-        try expectOrchestrationUnavailable(result, tool: "moot_migration_confirm")
-    }
-
-    /// `endorse` on the link the same stdio caller just filed (an active edge;
-    /// only proposed edges take endorsements) is refused, and the refusal is the
-    /// `mutation_unavailable` envelope with the fixed message — the envelope the
-    /// Rust port renders for this situation and for an unknown tunnel, so
-    /// neither case can be told from the other. This is the release-qualification
-    /// catalog call.
-    @Test("moot_review_tunnel endorse by the stdio caller is a mutation_unavailable refusal")
-    func reviewTunnelEndorseByStdioCallerIsMutationUnavailable() async throws {
-        let (dispatcher, kit, handle) = try await makeDispatcher()
-        defer { Task { try? await kit.close(handle) } }
-        let a = try await kit.capture(handle, CaptureFrame(
-            content: "endorse source node", channel: .typed, room: "connectivity",
-            latticeAnchor: .udc("004"), addedBy: "dispatch-coverage",
-            embeddingModelID: "test-model-v1", subject: "endorse-src"))
-        let b = try await kit.capture(handle, CaptureFrame(
-            content: "endorse target node", channel: .typed, room: "connectivity",
-            latticeAnchor: .udc("004"), addedBy: "dispatch-coverage",
-            embeddingModelID: "test-model-v1", subject: "endorse-tgt"))
-        let link = try await dispatcher.dispatch(name: "moot_link_memories", arguments: .object([
-            "from_id": .string(a.id), "to_id": .string(b.id), "relationship": .string("supports"),
-        ]))
-        let tunnelID = try #require(data(link)?["tunnel_id"]?.stringValue)
-        let result = try await dispatcher.dispatch(name: "moot_review_tunnel", arguments: .object([
-            "tunnel_id": .string(tunnelID), "decision": .string("endorse"),
-        ]))
-        #expect(result.objectValue?["isError"] == .bool(true), "endorse must be refused; got: \(result)")
-        let error = try #require(result.objectValue?["structuredContent"]?.objectValue?["error"]?.objectValue)
-        #expect(error["code"] == .string("mutation_unavailable"))
-        #expect(error["message"] == .string("The requested mutation is unavailable in the selected estate."))
-        #expect(error["retryable"] == .bool(false))
     }
 }

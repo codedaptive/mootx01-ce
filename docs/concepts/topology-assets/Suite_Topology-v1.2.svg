@@ -1,0 +1,172 @@
+<svg viewBox="0 0 1180 720" xmlns="http://www.w3.org/2000/svg" font-family="JetBrains Mono, SFMono-Regular, Menlo, monospace" font-size="12" role="img" aria-labelledby="title desc">
+  <title id="title">MOOTx01 proxy topology with MOOTx01-App and Fulcrum</title>
+  <desc id="desc">The correct after-proxy topology. External MCP clients and the desktop proxy use the resident daemon. MOOTx01-App uses the authenticated first-party lane. Fulcrum attaches through ProductDock and owns its own domain storage. Only the resident daemon writes the MOOT estate.</desc>
+
+  <defs>
+    <marker id="arrow-blue" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto">
+      <path d="M0,0 L0,8 L9,4 Z" fill="#3ab4ff"/>
+    </marker>
+    <marker id="arrow-orange" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto">
+      <path d="M0,0 L0,8 L9,4 Z" fill="#ff9f43"/>
+    </marker>
+    <marker id="arrow-green" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto">
+      <path d="M0,0 L0,8 L9,4 Z" fill="#6cc28e"/>
+    </marker>
+    <marker id="arrow-purple" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto">
+      <path d="M0,0 L0,8 L9,4 Z" fill="#b28cff"/>
+    </marker>
+    <marker id="arrow-purple-start" markerWidth="9" markerHeight="9" refX="1" refY="4" orient="auto">
+      <path d="M9,0 L9,8 L0,4 Z" fill="#b28cff"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect x="10" y="10" width="1160" height="700" rx="12" fill="#0d1020" stroke="#272b36"/>
+  <text x="590" y="40" text-anchor="middle" fill="#3ab4ff" font-size="15" font-weight="700" letter-spacing="2">AFTER PROXY — APPLICATION + PRODUCT TOPOLOGY</text>
+  <text x="590" y="61" text-anchor="middle" fill="#8a8aaa" font-size="10">one resident MOOT writer • explicit client boundaries • Fulcrum retains domain authority</text>
+
+  <!-- Region labels -->
+  <text x="30" y="94" fill="#8a8aaa" font-size="10" letter-spacing="1.5">MCP CLIENTS</text>
+  <text x="350" y="94" fill="#8a8aaa" font-size="10" letter-spacing="1.5">RESIDENT SERVICE</text>
+  <text x="850" y="94" fill="#8a8aaa" font-size="10" letter-spacing="1.5">FIRST-PARTY APPLICATIONS</text>
+
+  <!-- Connections: drawn before nodes -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Network MCP clients into ARIA -->
+    <path d="M190 130 H285 Q310 130 330 154 L372 177" stroke="#3ab4ff" stroke-width="1.7" marker-end="url(#arrow-blue)"/>
+    <path d="M190 176 H292 Q312 176 330 181 L372 188" stroke="#3ab4ff" stroke-width="1.7" marker-end="url(#arrow-blue)"/>
+    <path d="M190 222 H285 Q310 222 330 207 L372 197" stroke="#3ab4ff" stroke-width="1.7" marker-end="url(#arrow-blue)"/>
+
+    <!-- Claude Desktop proxy path -->
+    <path d="M110 306 V330" stroke="#ff9f43" stroke-width="1.7" marker-end="url(#arrow-orange)"/>
+    <path d="M190 363 H278 Q315 363 337 326 L383 219" stroke="#ff9f43" stroke-width="1.7" marker-end="url(#arrow-orange)"/>
+
+    <!-- Internal daemon routing -->
+    <path d="M550 185 H590" stroke="#6cc28e" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+    <path d="M675 220 V259" stroke="#6cc28e" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+
+    <!-- MOOTx01-App first-party client -->
+    <path d="M850 163 H785 Q763 163 748 178" stroke="#ff9f43" stroke-width="1.8" marker-end="url(#arrow-orange)"/>
+
+    <!-- Fulcrum ProductDock attachment and routed calls -->
+    <path d="M760 303 H850" stroke="#b28cff" stroke-width="2" marker-start="url(#arrow-purple-start)" marker-end="url(#arrow-purple)"/>
+
+    <!-- Resident service persistence -->
+    <path d="M465 315 V528" stroke="#3ab4ff" stroke-width="1.4" marker-end="url(#arrow-blue)"/>
+    <path d="M570 418 V612" stroke="#3ab4ff" stroke-width="1.7" marker-end="url(#arrow-blue)"/>
+    <path d="M495 556 H608" stroke="#3ab4ff" stroke-width="1.2" marker-end="url(#arrow-blue)"/>
+
+    <!-- Fulcrum owns its storage -->
+    <path d="M995 424 V524" stroke="#b28cff" stroke-width="1.7" marker-end="url(#arrow-purple)"/>
+  </g>
+
+  <!-- Connection labels -->
+  <text x="260" y="146" fill="#3ab4ff" font-size="9">HTTP / MCP</text>
+  <text x="118" y="323" fill="#ff9f43" font-size="9">stdio</text>
+  <text x="255" y="352" fill="#ff9f43" font-size="9">HTTP :4242</text>
+  <text x="820" y="151" text-anchor="middle" fill="#ff9f43" font-size="9">auth HTTP</text>
+  <text x="820" y="293" text-anchor="middle" fill="#b28cff" font-size="9">UDS / auth</text>
+  <text x="820" y="317" text-anchor="middle" fill="#b28cff" font-size="9">JSON-RPC ↔</text>
+  <text x="474" y="476" fill="#3ab4ff" font-size="9">telemetry</text>
+  <text x="579" y="496" fill="#3ab4ff" font-size="9">only MOOT writer</text>
+  <text x="1003" y="478" fill="#b28cff" font-size="9">domain writes</text>
+
+  <!-- MCP clients -->
+  <rect x="30" y="112" width="160" height="36" rx="6" fill="#12162a" stroke="#3ab4ff"/>
+  <text x="110" y="134" text-anchor="middle" fill="#f0eeea" font-size="11">Claude Code</text>
+
+  <rect x="30" y="158" width="160" height="36" rx="6" fill="#12162a" stroke="#3ab4ff"/>
+  <text x="110" y="180" text-anchor="middle" fill="#f0eeea" font-size="11">Cursor</text>
+
+  <rect x="30" y="204" width="160" height="36" rx="6" fill="#12162a" stroke="#3ab4ff"/>
+  <text x="110" y="226" text-anchor="middle" fill="#f0eeea" font-size="11">Cline / Continue</text>
+
+  <rect x="30" y="270" width="160" height="36" rx="6" fill="#12162a" stroke="#3ab4ff"/>
+  <text x="110" y="292" text-anchor="middle" fill="#f0eeea" font-size="11">Claude Desktop</text>
+
+  <rect x="30" y="338" width="160" height="50" rx="6" fill="#151323" stroke="#ff9f43" stroke-width="1.5"/>
+  <text x="110" y="359" text-anchor="middle" fill="#ff9f43" font-size="11" font-weight="700">mootx01 proxy</text>
+  <text x="110" y="376" text-anchor="middle" fill="#8a8aaa" font-size="9">stdio → HTTP</text>
+
+  <!-- Resident daemon boundary -->
+  <rect x="350" y="104" width="440" height="350" rx="10" fill="#0b0e19" stroke="#ff9f43" stroke-width="1.6"/>
+  <text x="570" y="127" text-anchor="middle" fill="#ff9f43" font-size="12" font-weight="700">Resident MOOTx01 Daemon</text>
+  <text x="570" y="143" text-anchor="middle" fill="#8a8aaa" font-size="9">long-lived owner • survives app/window closure</text>
+
+  <rect x="380" y="158" width="170" height="62" rx="7" fill="#12162a" stroke="#3ab4ff"/>
+  <text x="465" y="180" text-anchor="middle" fill="#3ab4ff" font-size="11" font-weight="700">ARIA / MCP dispatcher</text>
+  <text x="465" y="198" text-anchor="middle" fill="#c8c4bc" font-size="9">public tool surface</text>
+  <text x="465" y="212" text-anchor="middle" fill="#8a8aaa" font-size="9">Swift today • Rust parity</text>
+
+  <rect x="590" y="158" width="170" height="62" rx="7" fill="#12162a" stroke="#6cc28e"/>
+  <text x="675" y="180" text-anchor="middle" fill="#6cc28e" font-size="11" font-weight="700">First-party lane</text>
+  <text x="675" y="198" text-anchor="middle" fill="#c8c4bc" font-size="9">authenticated local API</text>
+  <text x="675" y="212" text-anchor="middle" fill="#8a8aaa" font-size="9">app + product routing</text>
+
+  <rect x="380" y="260" width="170" height="70" rx="7" fill="#12162a" stroke="#3ab4ff"/>
+  <text x="465" y="282" text-anchor="middle" fill="#3ab4ff" font-size="11" font-weight="700">BrainPump + telemetry</text>
+  <text x="465" y="300" text-anchor="middle" fill="#c8c4bc" font-size="9">Intellectus sink</text>
+  <text x="465" y="315" text-anchor="middle" fill="#8a8aaa" font-size="9">events → stats.sqlite</text>
+
+  <rect x="590" y="260" width="170" height="86" rx="7" fill="#161225" stroke="#b28cff" stroke-width="1.5"/>
+  <text x="675" y="282" text-anchor="middle" fill="#b28cff" font-size="11" font-weight="700">ProductDock host</text>
+  <text x="675" y="300" text-anchor="middle" fill="#c8c4bc" font-size="9">Fulcrum v1 / v2 attach</text>
+  <text x="675" y="315" text-anchor="middle" fill="#c8c4bc" font-size="9">allowlist + forwarding</text>
+  <text x="675" y="332" text-anchor="middle" fill="#8a8aaa" font-size="9">Swift daemon path today</text>
+
+  <rect x="380" y="370" width="380" height="48" rx="7" fill="#0d1a12" stroke="#6cc28e"/>
+  <text x="570" y="390" text-anchor="middle" fill="#6cc28e" font-size="10" font-weight="700">Canonical MOOT estate host</text>
+  <text x="570" y="406" text-anchor="middle" fill="#c8c4bc" font-size="9">one process • one writer • no app-side SQLite fallback</text>
+
+  <!-- First-party application: MOOTx01-App -->
+  <rect x="850" y="112" width="300" height="112" rx="9" fill="#13151f" stroke="#ff9f43" stroke-width="1.5"/>
+  <text x="1000" y="136" text-anchor="middle" fill="#ff9f43" font-size="12" font-weight="700">MOOTx01-App</text>
+  <text x="870" y="159" fill="#c8c4bc" font-size="10">▸ human control plane</text>
+  <text x="870" y="177" fill="#c8c4bc" font-size="10">▸ MootCaller / first-party API</text>
+  <text x="870" y="195" fill="#6cc28e" font-size="10">▸ no direct MOOT estate writer</text>
+  <text x="870" y="211" fill="#8a8aaa" font-size="9">window lifecycle ≠ daemon lifecycle</text>
+
+  <!-- First-party product: Fulcrum -->
+  <rect x="850" y="260" width="300" height="164" rx="9" fill="#13121f" stroke="#b28cff" stroke-width="1.7"/>
+  <text x="1000" y="284" text-anchor="middle" fill="#b28cff" font-size="12" font-weight="700">Fulcrum</text>
+  <text x="870" y="307" fill="#c8c4bc" font-size="10">▸ deterministic FCL + leverage engine</text>
+  <text x="870" y="325" fill="#c8c4bc" font-size="10">▸ publishes fulcrum.* capabilities</text>
+  <text x="870" y="343" fill="#c8c4bc" font-size="10">▸ ProductDock v1 / admitted v2</text>
+  <text x="870" y="361" fill="#6cc28e" font-size="10">▸ sole authority for Fulcrum mutations</text>
+  <text x="870" y="379" fill="#8a8aaa" font-size="9">Foundation-only wire client; no App/ARIA import</text>
+  <text x="870" y="399" fill="#8a8aaa" font-size="9">Moot forwards calls; never opens Fulcrum storage</text>
+
+  <!-- Persistence and monitoring -->
+  <text x="350" y="510" fill="#8a8aaa" font-size="10" letter-spacing="1.5">MOOT PERSISTENCE + OBSERVABILITY</text>
+
+  <rect x="380" y="530" width="115" height="52" rx="6" fill="#090b14" stroke="#3ab4ff"/>
+  <text x="437.5" y="552" text-anchor="middle" fill="#3ab4ff" font-size="10">stats.sqlite</text>
+  <text x="437.5" y="568" text-anchor="middle" fill="#8a8aaa" font-size="9">telemetry only</text>
+
+  <rect x="610" y="530" width="120" height="52" rx="6" fill="#090b14" stroke="#ff9f43"/>
+  <text x="670" y="552" text-anchor="middle" fill="#ff9f43" font-size="10">moot-mgr</text>
+  <text x="670" y="568" text-anchor="middle" fill="#8a8aaa" font-size="9">observes stats</text>
+
+  <rect x="445" y="614" width="250" height="50" rx="7" fill="#0d1a12" stroke="#3ab4ff" stroke-width="1.5"/>
+  <text x="570" y="636" text-anchor="middle" fill="#3ab4ff" font-size="10" font-weight="700">MOOT estate.sqlite</text>
+  <text x="570" y="652" text-anchor="middle" fill="#6cc28e" font-size="9">resident daemon is the only writer ✓</text>
+
+  <text x="850" y="510" fill="#8a8aaa" font-size="10" letter-spacing="1.5">FULCRUM-OWNED DOMAIN STATE</text>
+  <rect x="850" y="530" width="300" height="86" rx="8" fill="#13121f" stroke="#b28cff" stroke-width="1.5"/>
+  <text x="1000" y="554" text-anchor="middle" fill="#b28cff" font-size="10" font-weight="700">Fulcrum stores</text>
+  <text x="870" y="575" fill="#c8c4bc" font-size="9">Spine + embedded estate + review state</text>
+  <text x="870" y="592" fill="#6cc28e" font-size="9">written through Fulcrum's semantic boundary</text>
+  <text x="870" y="608" fill="#8a8aaa" font-size="9">separate from MOOT estate.sqlite</text>
+
+  <!-- Bottom rule and legend -->
+  <line x1="30" y1="682" x2="1150" y2="682" stroke="#272b36"/>
+  <line x1="45" y1="699" x2="75" y2="699" stroke="#3ab4ff" stroke-width="1.7"/>
+  <text x="82" y="703" fill="#8a8aaa" font-size="9">MCP / monitored</text>
+  <line x1="205" y1="699" x2="235" y2="699" stroke="#ff9f43" stroke-width="1.7"/>
+  <text x="242" y="703" fill="#8a8aaa" font-size="9">first-party / proxy</text>
+  <line x1="385" y1="699" x2="415" y2="699" stroke="#b28cff" stroke-width="1.9"/>
+  <text x="422" y="703" fill="#8a8aaa" font-size="9">ProductDock / Fulcrum</text>
+  <line x1="600" y1="699" x2="630" y2="699" stroke="#6cc28e" stroke-width="1.7"/>
+  <text x="637" y="703" fill="#8a8aaa" font-size="9">authority boundary satisfied</text>
+  <text x="1140" y="703" text-anchor="end" fill="#8a8aaa" font-size="9">no shared writer • no hidden fallback</text>
+</svg>

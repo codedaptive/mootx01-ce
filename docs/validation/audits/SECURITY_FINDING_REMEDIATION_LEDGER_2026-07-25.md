@@ -2,13 +2,13 @@
 status: recorded
 created: 2026-07-25
 review_window: 2026-07-24 through 2026-07-25
-base_revision: c9f4945d (develop/1.0.x)
+base_revision: c9f4945d (1.0 line)
 findings_closed: 5
 ---
 
-# CE 1.0.35 Security Remediation Record — July 24 to 25, 2026
+# CE 1.0.35 Security Remediation Record: July 24 to 25, 2026
 
-Findings closed by the CE 1.0.35 work, prepared on `develop/1.0.x` at
+Findings closed by the CE 1.0.35 work, prepared on the 1.0 line at
 `c9f4945d`. Reported-in names the commit that introduced the condition.
 
 ## Closed
@@ -37,9 +37,9 @@ parity check.
 
 ---
 
-# Addendum — July 25, 2026 (second wave)
+# Addendum: July 25, 2026 (second wave)
 
-Findings closed on `develop/1.0.x` at `95493f61`. Reported-in names the
+Findings closed on the 1.0 line at `95493f61`. Reported-in names the
 commit that introduced the condition.
 
 ## Closed

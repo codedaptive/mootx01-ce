@@ -9,8 +9,8 @@
 #
 # Scope: user
 #   MOOTx01 installs per-user (PrivilegesRequired=lowest in the .iss —
-#   binaries under %APPDATA%\.mootx01\bin, no admin elevation). Winget must
-#   not attempt a machine-wide install.
+#   binaries under MOOTX01_INSTALL_DIR when set, else %USERPROFILE%\.mootx01\bin,
+#   no admin elevation). Winget must not attempt a machine-wide install.
 #
 # InstallerSwitches.Silent: /VERYSILENT /SUPPRESSMSGBOXES
 #   Winget always installs unattended. /VERYSILENT hides the wizard; the
@@ -19,14 +19,12 @@
 #   completes without any modal dialog blocking the winget validation VM.
 #
 # InstallerSha256:
-#   MUST be the SHA-256 of the EXACT asset at InstallerUrl. It cannot be
-#   known until the release build publishes the asset. Fill it from the
-#   published checksum before submitting — see WINGET.md. Left as a
-#   zero placeholder here so a submission that forgets the step fails
-#   loudly at winget validation rather than shipping a wrong hash.
+#   MUST be the SHA-256 of the EXACT asset at InstallerUrl. update-winget.sh
+#   computes it from the published release asset (see WINGET.md); never hash a
+#   local build.
 
 PackageIdentifier: Codedaptive.MOOTx01
-PackageVersion: 1.1.7
+PackageVersion: 1.0.40
 
 InstallerType: inno
 Scope: user
@@ -46,11 +44,11 @@ AppsAndFeaturesEntries:
 
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/codedaptive/mootx01-ce/releases/download/v1.1.7/mootx01-1.1.7-windows-x86_64-setup.exe
-    InstallerSha256: AD38964757A37DC57FD4EFC96C30A5AEC739E05D8BD6E9F38DC26DF308591C96
+    InstallerUrl: https://github.com/codedaptive/mootx01-ce/releases/download/v1.0.40/mootx01-1.0.40-windows-x86_64-setup.exe
+    InstallerSha256: 22299CED58916F0A757939E70550843266EBA3F3B0624A057D14B7E989169959
   - Architecture: arm64
-    InstallerUrl: https://github.com/codedaptive/mootx01-ce/releases/download/v1.1.7/mootx01-1.1.7-windows-arm64-setup.exe
-    InstallerSha256: 3E339FE2C6D00E8BFE2EF1A831AFC05241304E03FA7CF0930321070C10749272
+    InstallerUrl: https://github.com/codedaptive/mootx01-ce/releases/download/v1.0.40/mootx01-1.0.40-windows-arm64-setup.exe
+    InstallerSha256: 90737258E6348C4FCA3F6AAEB18136A89993C7C1F5E977DA245FBC072D6AA5FE
 
 ManifestType: installer
 ManifestVersion: 1.12.0

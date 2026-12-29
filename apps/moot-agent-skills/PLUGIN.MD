@@ -26,8 +26,8 @@ This is still useful. But the value depends entirely on you remembering to ask.
 
 A skill is a short instruction file. It tells the AI what MOOTx01 does and
 when to reach for it. Now the AI notices when you're working on something that
-might need memory — like continuing a project, checking a past decision, or
-building on earlier work — and it uses MOOTx01 on its own.
+might need memory (like continuing a project, checking a past decision, or
+building on earlier work) and it uses MOOTx01 on its own.
 
 **What's missing:** The skill is just a file sitting in a folder. Your AI
 coding tool doesn't manage it. It won't show up in a plugin list. It has no
@@ -41,7 +41,7 @@ Nobody else does.
 
 ## Mode 3: The Plugin
 
-`mootx01 install` (the default) does everything in Mode 1 and Mode 2 — and then
+`mootx01 install` (the default) does everything in Mode 1 and Mode 2: and then
 goes further.
 
 It installs MOOTx01 as a *registered plugin* inside your AI coding tool.
@@ -53,8 +53,8 @@ there with a name, a description, and a version number. You can see it. You can
 disable it. You can update it. You know exactly what's installed.
 
 **You get a slash command.** Type `/mootx01-start` in your editor and the AI
-orients itself to MOOTx01 — pings the server, reads the journal, maps the
-estate — before it starts work. One command instead of four manual tool calls.
+orients itself to MOOTx01 (pings the server, reads the journal, maps the
+estate) before it starts work. One command instead of four manual tool calls.
 
 **Team distribution works.** If you use Cursor Teams, Claude Code Enterprise,
 or Codex for a workspace, an admin can install MOOTx01 once and push it to
@@ -63,7 +63,7 @@ for everyone. Nobody has to copy files by hand.
 
 **The tool knows it's there.** When your AI coding tool manages a plugin, it
 treats it differently than a loose file. It can validate the package, handle
-updates cleanly, and respect the tool's own governance controls — like
+updates cleanly, and respect the tool's own governance controls: like
 enterprise policies about which plugins are allowed.
 
 ---
@@ -78,7 +78,7 @@ can be shared with a click. One survives a laptop wipe. One works across your
 whole team without anyone touching a config file.
 
 MOOTx01's value compounds over time. Memory you wrote three months ago becomes
-useful today. That compounding only happens if MOOTx01 is consistently active —
+useful today. That compounding only happens if MOOTx01 is consistently active:
 for you, for your team, across every session.
 
 A loose skill file can go missing. A registered plugin doesn't.

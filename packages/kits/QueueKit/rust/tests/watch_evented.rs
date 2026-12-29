@@ -1,18 +1,19 @@
+// codechi:test rit
 // watch_evented.rs — Contract tests for `FilesystemBackend::watch()` via the
 // `notify`-backed evented path, and for `poll_watch_loop` called directly as
 // the forced-fallback path.
 //
-// Compiled and run when the `watch` feature is present (now the default).
+// Compiled and run when the `watch` feature is enabled (on by default).
 // These tests cover the same four-point contract as `watch_polling.rs` but
 // drive it through the OS-event path (`notify::RecommendedWatcher`):
 //   - Linux:   inotify
 //   - macOS:   kqueue / FSEvents
 //   - Windows: ReadDirectoryChangesW
 //
-// CONTRACT UNDER TEST (QUEUEKIT_SPEC §3, §5 B-3):
+// CONTRACT UNDER TEST (QUEUEKIT_SPEC § 5 B-3):
 //   1. watch() works — it is NOT BackendUnavailable. Jobs present before watch()
 //      starts are delivered via the initial drain pass.
-//   2. Drain-first semantics: handler is called through drain_available(), not
+//   2. Drain-first semantics: handler is called through drain_available(limit), not
 //      from the wake payload. A job written AFTER watch() starts is delivered
 //      promptly via OS event notification.
 //   3. handler() errors propagate fail-closed (SPEC §5 B-3).
@@ -22,43 +23,21 @@
 //      the evented watcher succeeded.
 //
 // Watchdog bounds are expressed as multiples of WATCH_POLL_INTERVAL (200 ms,
-// filesystem.rs) so the bound is principled, not a magic number. The evented-
+// filesystem/watch_poll_interval.rs) so the bound is principled, not a magic number. The evented-
 // path watchdog is 50 × WATCH_POLL_INTERVAL (10 s) — generous enough for a
 // heavily loaded build host where the notify dispatcher thread may be starved
-// by a concurrent Swift compile. The poll-fallback watchdog is 10 × (2 s) —
+// by a concurrent compile. The poll-fallback watchdog is 10 × (2 s) —
 // the poll loop delivers within one WATCH_POLL_INTERVAL of the write; 10 ×
 // provides headroom for scheduling jitter without masking a dead watcher.
 
 #[cfg(feature = "watch")]
 mod evented_tests {
-    use std::path::PathBuf;
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
-    use queuekit::{FilesystemBackend, HLC, Job, JobId, QueueBackend, QueueError, StreamId};
-    use serde_json::Map;
+    use queuekit::{FilesystemBackend, QueueBackend, QueueError};
 
-    fn make_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir()
-            .join(format!("qk-evented-{}-{}", tag, uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    fn make_job(tag: &str) -> Job {
-        Job {
-            id: JobId(uuid::Uuid::new_v4().to_string().replace('-', "")),
-            stream_id: StreamId("evented-test".to_string()),
-            submitted_at: HLC {
-                physical_time: 1_700_000_000_000,
-                logical_count: 0,
-                node_id: 1,
-            },
-            priority: 50,
-            payload: tag.as_bytes().to_vec(),
-            extensions: Map::new(),
-        }
-    }
+    use crate::filesystem_support::{make_dir, watch_job};
 
     // --- TEST 1 ---
     // watch() is NOT BackendUnavailable with the `watch` feature enabled.
@@ -69,7 +48,7 @@ mod evented_tests {
         let dir = make_dir("notunav");
         let backend = Arc::new(FilesystemBackend::new(&dir, 1).unwrap());
 
-        backend.write(&make_job("preload-evented")).unwrap();
+        backend.write(&watch_job("preload-evented", "evented-test")).unwrap();
 
         let collected: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(vec![]));
         let collected2 = Arc::clone(&collected);
@@ -107,17 +86,17 @@ mod evented_tests {
     // promptly. The evented path (inotify on Linux, kqueue on macOS) fires within
     // milliseconds of the write.
     //
-    // The watchdog is 50 × WATCH_POLL_INTERVAL (200 ms, filesystem.rs) = 10 s.
+    // The watchdog is 50 × WATCH_POLL_INTERVAL (200 ms, filesystem/watch_poll_interval.rs) = 10 s.
     // Under normal conditions the OS event fires in < 10 ms. Under heavy build
-    // load (e.g. a concurrent Swift compile) the notify dispatcher thread can be
+    // load (e.g. a concurrent compile) the notify dispatcher thread can be
     // starved for CPU, so a wall-clock bound smaller than the polling period would
     // fail for the wrong reason. The poll fallback delivers within one
     // WATCH_POLL_INTERVAL after the write — if neither mechanism delivers within
     // 50 × WATCH_POLL_INTERVAL, the watcher is completely inactive.
     //
     // We wait 300 ms before writing so the watcher's initial drain pass completes
-    // and the watcher enters its event-wait loop — the same stagger as the poll
-    // test, still valid for the evented path.
+    // and the watcher enters its event-wait loop; the poll test uses the same
+    // stagger.
     #[test]
     fn watch_evented_delivers_job_written_after_start() {
         let dir = make_dir("after-start");
@@ -139,9 +118,9 @@ mod evented_tests {
         // Stagger: let the watcher enter its event-wait loop before the write.
         std::thread::sleep(Duration::from_millis(300));
 
-        backend.write(&make_job("evented-after-start")).unwrap();
+        backend.write(&watch_job("evented-after-start", "evented-test")).unwrap();
 
-        // 50 × WATCH_POLL_INTERVAL (200 ms, filesystem.rs) = 10 s watchdog.
+        // 50 × WATCH_POLL_INTERVAL (200 ms, filesystem/watch_poll_interval.rs) = 10 s watchdog.
         // Evented delivery is normally < 10 ms; a polled fallback delivers within
         // one WATCH_POLL_INTERVAL of the write. The large multiple prevents build-
         // load CPU starvation of the notify dispatcher thread from tripping the
@@ -171,7 +150,7 @@ mod evented_tests {
 
     // --- TEST 3 ---
     // Drain-first semantics: the job delivered to the handler is confirmed to
-    // have been moved from new/ to cur/ (claimed by drain_available()), not
+    // have been moved from new/ to cur/ (claimed by drain_available(limit)), not
     // still sitting in new/. This confirms the handler receives the job through
     // the drain path, not a separate mechanism — same check as the poll test.
     #[test]
@@ -179,7 +158,7 @@ mod evented_tests {
         let dir = make_dir("claim-check");
         let backend = Arc::new(FilesystemBackend::new(&dir, 3).unwrap());
 
-        backend.write(&make_job("evented-claim-me")).unwrap();
+        backend.write(&watch_job("evented-claim-me", "evented-test")).unwrap();
 
         assert_eq!(backend.pending_count().unwrap(), 1);
 
@@ -190,7 +169,7 @@ mod evented_tests {
             }))
         }).join().unwrap();
 
-        // Job has been moved to cur/ (claimed by drain_available()).
+        // Job has been moved to cur/ (claimed by drain_available(limit)).
         assert_eq!(backend.pending_count().unwrap(), 0,
             "job still in new/ after handler ran — drain-first semantics broken");
         let in_flight = backend.in_flight().unwrap();
@@ -206,7 +185,7 @@ mod evented_tests {
         let dir = make_dir("fail-closed");
         let backend = FilesystemBackend::new(&dir, 4).unwrap();
 
-        backend.write(&make_job("evented-fail-me")).unwrap();
+        backend.write(&watch_job("evented-fail-me", "evented-test")).unwrap();
 
         let result = backend.watch(Box::new(|_job, _session| {
             Err(QueueError::BackendUnavailable("injected-failure".to_string()))
@@ -226,7 +205,7 @@ mod evented_tests {
     // RecommendedWatcher::new() or .watch() fails at runtime (inotify
     // watch-limit exhausted, unsupported filesystem, etc.). It verifies that:
     //   - the fallback is not BackendUnavailable
-    //   - jobs are delivered via drain_available() inside the poll loop
+    //   - jobs are delivered via drain_available(limit) inside the poll loop
     //   - the poll cadence is met (delivery within 10 × WATCH_POLL_INTERVAL)
     #[test]
     fn watch_poll_loop_fallback_delivers_job() {
@@ -250,9 +229,9 @@ mod evented_tests {
         // Stagger past the initial drain pass and the first poll sleep.
         std::thread::sleep(Duration::from_millis(300));
 
-        backend.write(&make_job("poll-fallback-job")).unwrap();
+        backend.write(&watch_job("poll-fallback-job", "evented-test")).unwrap();
 
-        // 10 × WATCH_POLL_INTERVAL (200 ms, filesystem.rs) = 2 s watchdog.
+        // 10 × WATCH_POLL_INTERVAL (200 ms, filesystem/watch_poll_interval.rs) = 2 s watchdog.
         // The poll loop sleeps WATCH_POLL_INTERVAL between scans; a job written
         // after the loop enters its wait is delivered within one interval.
         // 10 × provides headroom for a loaded build host where the poll thread
@@ -285,7 +264,7 @@ mod evented_tests {
         let dir = make_dir("poll-preload");
         let backend = FilesystemBackend::new(&dir, 6).unwrap();
 
-        backend.write(&make_job("pre-existing")).unwrap();
+        backend.write(&watch_job("pre-existing", "evented-test")).unwrap();
 
         let collected: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(vec![]));
         let collected2 = Arc::clone(&collected);

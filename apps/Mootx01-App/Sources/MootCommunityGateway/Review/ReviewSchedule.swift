@@ -1,9 +1,9 @@
 import Foundation
 
-// MARK: - ReviewSchedule  (FAB5-G1 — the time arithmetic behind the four reviews)
+// MARK: - ReviewSchedule  (the time arithmetic behind the four reviews)
 //
 // Windows and next-run instants for the Review Center, and nothing else. Kept
-// out of the builders so the window math is testable on its own and so FAB5-H2's
+// out of the builders so the window math is testable on its own and so the
 // review-prep worker can ask "when is the next end-of-day review due?" without
 // building a report.
 //
@@ -12,38 +12,6 @@ import Foundation
 // injected too, because "start of day" and "seven days ago" are calendar-
 // and timezone-dependent, and a test that depends on the machine's timezone is
 // a flake waiting to happen.
-
-// MARK: - ReviewWindow
-
-/// The closed span a review covers, `start...end`.
-public struct ReviewWindow: Codable, Sendable, Equatable {
-    public let start: Date
-    public let end: Date
-
-    public init(start: Date, end: Date) {
-        self.start = start
-        self.end = end
-    }
-
-    /// The whole estate up to `end` — what the dashboard reads. `Date.distantPast`
-    /// rather than an optional start so consumers never branch on nil, and so
-    /// `contains` works uniformly for every kind of review.
-    public static func unbounded(endingAt end: Date) -> ReviewWindow {
-        ReviewWindow(start: .distantPast, end: end)
-    }
-
-    /// Inclusive on both ends: an item filed exactly at a boundary belongs to the
-    /// window. Adjacent windows (yesterday's end-of-day, today's morning) can
-    /// therefore both claim a boundary item — deliberate, since a review is a
-    /// reading surface, not a partition of the estate.
-    public func contains(_ date: Date) -> Bool {
-        date >= start && date <= end
-    }
-
-    /// Span in seconds. `Date.distantPast`-anchored windows return a huge but
-    /// finite value; callers that care use `kind == .dashboard` instead.
-    public var duration: TimeInterval { end.timeIntervalSince(start) }
-}
 
 // MARK: - ReviewSchedule
 
@@ -164,10 +132,10 @@ public struct ReviewSchedule: Sendable {
 
     // MARK: Wire formatting
 
-    /// ISO8601 rendering for lens arguments that take an instant (`splitAt`).
-    /// Plain `ISO8601DateFormatter()` — `.withInternetDateTime`, no fractional
-    /// seconds — which is exactly what the ARIA v2 lens boundary parses.
-    /// A fractional-seconds variant would be rejected.
+    /// ISO8601 rendering for lens instants (`splitAt`) and fact-search bounds.
+    /// Plain `ISO8601DateFormatter()` uses `.withInternetDateTime` without
+    /// fractional seconds. This whole-second rendering is accepted by both
+    /// ARIA v2 boundaries; lens instants also allow fractional seconds.
     public static func iso8601(_ date: Date) -> String {
         ISO8601DateFormatter().string(from: date)
     }

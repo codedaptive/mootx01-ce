@@ -10,13 +10,12 @@ import PersistenceKitInMemory
 /// Three estates with distinct zoom windows. Queries scoped to a
 /// region that overlaps two of them must return contributions from
 /// those two and only those two. A region disjoint from every window
-/// must return no contributions. This is the success criterion in
-/// `GENIUSLOCUS_IMPLEMENTATION_PLAN_v0.35.md` section 2:
+/// must return no contributions. Per GENIUSLOCUSKIT_SPEC § 5 B-4,
 /// overlapping-region queries return content from all overlapping
-/// estates; disjoint-region queries return only that estate's content
-/// (or nothing, when nothing overlaps).
+/// estates and none from non-overlapping estates.
 @Suite("Cross-estate overlap fan-out")
 struct CrossEstateOverlapTests {
+    private static let captureNow = Date(timeIntervalSince1970: 1_709_618_828)
 
     /// Open an estate at the supplied zoom window by writing the
     /// manifest fields directly through `DrawerStore.setMeta` before
@@ -32,7 +31,7 @@ struct CrossEstateOverlapTests {
         let storage = InMemoryStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .inMemory
         ))
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: fixedReferenceTime)
         try await store.setMeta(key: "zoom_window_low", value: String(low))
         try await store.setMeta(key: "zoom_window_high", value: String(high))
         return storage
@@ -49,13 +48,13 @@ struct CrossEstateOverlapTests {
         let sLow  = try await storageWithZoom(low: 0,  high: 10)
         let sMid  = try await storageWithZoom(low: 5,  high: 15)
         let sHigh = try await storageWithZoom(low: 20, high: 30)
-        _ = try await LocusKit.Estate.create(storage: sLow,  owner: owner)
-        _ = try await LocusKit.Estate.create(storage: sMid,  owner: owner)
-        _ = try await LocusKit.Estate.create(storage: sHigh, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: sLow,  owner: owner, now: fixedReferenceTime)
+        _ = try await LocusKit.Estate.create(storage: sMid,  owner: owner, now: fixedReferenceTime)
+        _ = try await LocusKit.Estate.create(storage: sHigh, owner: owner, now: fixedReferenceTime)
 
-        let hLow  = try await kit.open(storage: sLow,  owner: owner)
-        let hMid  = try await kit.open(storage: sMid,  owner: owner)
-        let hHigh = try await kit.open(storage: sHigh, owner: owner)
+        let hLow  = try await kit.open(storage: sLow,  owner: owner, now: fixedReferenceTime)
+        let hMid  = try await kit.open(storage: sMid,  owner: owner, now: fixedReferenceTime)
+        let hHigh = try await kit.open(storage: sHigh, owner: owner, now: fixedReferenceTime)
 
         // Sanity: handles report the windows the manifest carries.
         #expect(hLow.zoomWindowLow == 0); #expect(hLow.zoomWindowHigh == 10)
@@ -89,13 +88,13 @@ struct CrossEstateOverlapTests {
         let sLow  = try await storageWithZoom(low: 0,  high: 10)
         let sMid  = try await storageWithZoom(low: 5,  high: 15)
         let sHigh = try await storageWithZoom(low: 20, high: 30)
-        _ = try await LocusKit.Estate.create(storage: sLow,  owner: owner)
-        _ = try await LocusKit.Estate.create(storage: sMid,  owner: owner)
-        _ = try await LocusKit.Estate.create(storage: sHigh, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: sLow,  owner: owner, now: fixedReferenceTime)
+        _ = try await LocusKit.Estate.create(storage: sMid,  owner: owner, now: fixedReferenceTime)
+        _ = try await LocusKit.Estate.create(storage: sHigh, owner: owner, now: fixedReferenceTime)
 
-        let hLow  = try await kit.open(storage: sLow,  owner: owner)
-        let hMid  = try await kit.open(storage: sMid,  owner: owner)
-        let hHigh = try await kit.open(storage: sHigh, owner: owner)
+        let hLow  = try await kit.open(storage: sLow,  owner: owner, now: fixedReferenceTime)
+        let hMid  = try await kit.open(storage: sMid,  owner: owner, now: fixedReferenceTime)
+        let hHigh = try await kit.open(storage: sHigh, owner: owner, now: fixedReferenceTime)
 
         // Capture one drawer in each estate; tag the content so we can
         // verify routing put the right rows in the right contribution.
@@ -108,7 +107,7 @@ struct CrossEstateOverlapTests {
                 latticeAnchor: .udc("004"),
                 addedBy: "test",
                 embeddingModelID: "model-v1"
-            ))
+            ), now: Self.captureNow)
         }
         let dLow  = try await capture(into: hLow,  tag: "low")
         let dMid  = try await capture(into: hMid,  tag: "mid")
@@ -150,8 +149,8 @@ struct CrossEstateOverlapTests {
         let kit = GeniusLocusKit()
         let owner = OwnerCredentials(ownerIdentifier: "owner-disjoint")
         let storage = try await storageWithZoom(low: 0, high: 10)
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        _ = try await kit.open(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixedReferenceTime)
+        _ = try await kit.open(storage: storage, owner: owner, now: fixedReferenceTime)
 
         let frame = RecallFrame(filterChain: [.unconfirmed])
         let contributions = try await kit.fanOutRecall(
@@ -167,8 +166,8 @@ struct CrossEstateOverlapTests {
         let kit = GeniusLocusKit()
         let owner = OwnerCredentials(ownerIdentifier: "owner-inverted")
         let storage = try await storageWithZoom(low: 0, high: 10)
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        _ = try await kit.open(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixedReferenceTime)
+        _ = try await kit.open(storage: storage, owner: owner, now: fixedReferenceTime)
 
         let frame = RecallFrame(filterChain: [.unconfirmed])
         let thrown = await #expect(throws: GeniusLocusKitError.self) {

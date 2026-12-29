@@ -1,14 +1,15 @@
+// codechi:test zit
 //! Unit tests for the canonical four-noun palace pump's pure cores — Rust leg.
-//! Conformance-gated against the Swift `PalaceFourNounTests`: the SAME item
-//! vectors, the SAME expected canonical envelope bytes, so the per-noun mapping,
-//! the generic versioned envelope, the drift manifest, and the per-noun response
-//! parsing are proven byte-for-byte equivalent across the two ports.
+//! Pinned against literal expected bytes: the item vectors and the canonical
+//! envelope bytes are shared across ports, so the per-noun mapping, the generic
+//! versioned envelope, the drift manifest, and the per-noun response parsing are
+//! byte-for-byte equivalent across the two ports.
 //!
 //! The cross-implementation guard is the EXPECTED-BYTES literal: each port
 //! encodes the same `PalaceItem` and asserts the result equals the exact same
 //! string. The bitmap fields are encoded as serde_json INTEGERS (`5`, not
-//! `5.0`) to match Swift's JSONEncoder, which emits integer-valued numbers
-//! without a fractional part — the cross-language number-format anchor.
+//! `5.0`) so both ports emit integer-valued numbers without a fractional part —
+//! the cross-language number-format anchor.
 
 use std::collections::BTreeMap;
 use vault_kit::palace_drift_detector;
@@ -151,7 +152,7 @@ fn fact_with_no_envelope_sends_no_source_closet() {
         BTreeMap::new(),
     );
     let call = palace_pump_mapping::call(&bare).unwrap();
-    assert!(call.arguments.get("source_closet").is_none());
+    assert!(!call.arguments.contains_key("source_closet"));
 }
 
 #[test]
@@ -186,7 +187,7 @@ fn empty_fields_emits_no_envelope() {
     assert!(decoded.fields.is_empty());
 }
 
-// --- CROSS-IMPLEMENTATION GUARD (exact canonical bytes, twins of the Swift) ---
+// --- CROSS-IMPLEMENTATION GUARD (exact canonical bytes) ---
 
 const EXPECTED_DRAWER_ENVELOPE: &str = concat!(
     "A study of benzene.\n\n<!-- MOOT-ENVELOPE v1\n",

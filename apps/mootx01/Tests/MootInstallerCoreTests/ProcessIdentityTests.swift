@@ -2,12 +2,10 @@
 //
 // Identity-verified writer-lock liveness (ProcessIdentity.isLiveProcess).
 //
-// The regression these tests pin: a stale mootx01.pid surviving a reboot
-// points at a RECYCLED pid — a live process that is not mootx01 (field
-// report: PID 644 → mediaanalysisd). The old bare kill(pid, 0) check
-// called that "live", so `serve` refused to start (launchd crash loop)
-// and `status` reported a phantom running server. Liveness must require
-// process identity, not mere pid existence.
+// A stale mootx01.pid surviving a reboot can point at a RECYCLED pid: a live
+// process that is not mootx01. A bare pid-existence check would call it live,
+// so `serve` refuses to start and `status` reports a phantom running server.
+// Liveness therefore requires process identity, not mere pid existence.
 
 import Testing
 import Foundation

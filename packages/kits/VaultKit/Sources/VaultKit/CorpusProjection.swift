@@ -1,15 +1,12 @@
 import Foundation
 import GeniusLocusKit
 
-// VK-ADAPT-01 — corpus projection for migration verification.
+// Corpus projection for migration verification.
 //
-// data-movement privacy tiers retired GLK's flat import verb but kept the
-// substrate's recall-based migration verification (`verifyMigration`)
-// and NeuronKit's in-product fidelity benchmark, both of which consume
-// the reference-corpus type `ExternalCorpus`. This projection feeds
-// them from the adapter pipeline: adapter → `[NoteIR]` → projection →
-// `ExternalCorpus`. VaultKit already depends on GeniusLocusKit, so the
-// dependency direction is legal (no inversion).
+// GLK's flat import verb is retired, but the recall-based `verifyMigration` and
+// NeuronKit's fidelity benchmark still consume the reference-corpus type
+// `ExternalCorpus`. This projection feeds them from the adapter pipeline:
+// adapter → `[NoteIR]` → projection → `ExternalCorpus`.
 
 /// Projects canonical notes to the GLK reference-corpus type. No
 /// instances — a pure function namespace.

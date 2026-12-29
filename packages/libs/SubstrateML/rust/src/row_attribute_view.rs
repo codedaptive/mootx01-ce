@@ -1,7 +1,6 @@
 // row_attribute_view.rs
 //
 // Shared row-replay shape for multi-antecedent mining (Apriori, FCA).
-// Rust port of RowAttributeView.swift (Sources/SubstrateML/RowAttributeView.swift).
 //
 // `RowAttributeView` is a pure value type that exposes one row's
 // categorical features as a sorted Vec<(field: u8, value: u8)> list —
@@ -16,7 +15,7 @@
 // `RowAuditEntry` in SubstrateML avoids a layering inversion
 // (SubstrateML is below GeniusLocusKit; it cannot import GLK types).
 //
-// Extraction rules (cookbook §5.3 / §6.3):
+// Extraction rules (cookbook §5.3 / §6.1):
 //
 //   RowAuditValue::Bitmap(v) — each set bit at position p (0..63)
 //     becomes one attribute: field = fieldPath vocab index,
@@ -36,73 +35,22 @@
 // cross-call vocabularies should merge their entry lists before
 // calling.
 
-use std::collections::HashMap;
+//
+// This root is over 150 lines only because of its inline tests.
+
+mod build_vocab;
+mod project_attributes;
+mod row_attribute_view_impl;
+mod row_audit_entry;
+mod row_audit_entry_impl;
+mod row_audit_value;
+mod uuid_string;
+
+pub use row_audit_entry::RowAuditEntry;
+pub use row_audit_value::RowAuditValue;
+
+#[cfg(test)]
 use substrate_types::HLC;
-
-// ---------------------------------------------------------------------------
-// Input types
-// ---------------------------------------------------------------------------
-
-/// A typed value payload for a single audit-log field write.
-/// Mirrors `RowAuditValue` in Swift. The three cases are:
-/// - Bitmap: each set bit position becomes a separate attribute.
-/// - Integer: low byte is used as the attribute value.
-/// - Null: produces no attribute and the entry is dropped.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RowAuditValue {
-    /// A 64-bit bitmap. Each set bit position p becomes an attribute
-    /// (field, p) in `RowAttributeView`.
-    Bitmap(u64),
-    /// An integer value. Low byte flows through as the attribute value.
-    Integer(i64),
-    /// Absent / tombstone — produces no attribute.
-    Null,
-}
-
-/// One field write from an audit log. Used as input to
-/// `RowAttributeView::from(audit_entries)`.
-///
-/// GeniusLocusKit converts `UnifiedAuditEntry` values to `RowAuditEntry`
-/// values before calling the factory, keeping the dependency graph clean:
-/// SubstrateML never imports GeniusLocusKit types.
-#[derive(Debug, Clone)]
-pub struct RowAuditEntry {
-    /// The row this write belongs to. u128 mirrors Swift UUID (128 bits).
-    pub row_id: u128,
-
-    /// Storage tier as a raw string (e.g. "locus", "rag").
-    /// Matches `AuditTier.rawValue` from GeniusLocusKit so grouping
-    /// semantics are preserved through the conversion.
-    pub tier: String,
-
-    /// Logical name of the field being written.
-    pub field_path: String,
-
-    /// Hybrid logical clock at write time. Used for latest-wins
-    /// deduplication within a row's field history.
-    pub hlc: HLC,
-
-    /// The value written to this field.
-    pub value: RowAuditValue,
-}
-
-impl RowAuditEntry {
-    pub fn new(
-        row_id: u128,
-        tier: impl Into<String>,
-        field_path: impl Into<String>,
-        hlc: HLC,
-        value: RowAuditValue,
-    ) -> Self {
-        Self {
-            row_id,
-            tier: tier.into(),
-            field_path: field_path.into(),
-            hlc,
-            value,
-        }
-    }
-}
 
 // ---------------------------------------------------------------------------
 // RowAttributeView
@@ -116,11 +64,10 @@ impl RowAuditEntry {
 /// sources other than the audit log.
 ///
 /// Attribute ordering is sorted ascending by `(field, value)` for
-/// deterministic equality, hashing, and itemset operations across
-/// languages — identical to the Swift port.
+/// deterministic equality, hashing, and itemset operations across languages.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RowAttributeView {
-    /// The row this view describes. u128 mirrors Swift UUID.
+    /// The row this view describes (u128, UUID-sized).
     pub row_id: u128,
 
     /// The storage tier this row came from (raw string value).
@@ -134,169 +81,6 @@ pub struct RowAttributeView {
     /// `value` is either a bitmap bit-position (0..63) for
     /// `Bitmap` fields or the low byte of an `Integer` value.
     pub attributes: Vec<(u8, u8)>,
-}
-
-impl RowAttributeView {
-    /// Direct constructor — available for tests and for downstream
-    /// engines that supply their own views. Sorts attributes ascending
-    /// by (field, value) to match factory output ordering.
-    pub fn new(row_id: u128, tier: impl Into<String>, attributes: Vec<(u8, u8)>) -> Self {
-        let mut attrs = attributes;
-        attrs.sort_unstable();
-        Self {
-            row_id,
-            tier: tier.into(),
-            attributes: attrs,
-        }
-    }
-
-    /// Build a `RowAttributeView` array from a flat list of `RowAuditEntry` values.
-    ///
-    /// Algorithm (mirrors Swift `RowAttributeView.from(auditEntries:)`):
-    ///
-    /// 1. Build a shared vocabulary of all distinct `field_path` strings,
-    ///    sorted alphabetically and capped at 64 (the 6-bit field-index
-    ///    limit of `Item`).
-    ///
-    /// 2. Group entries by `(tier, row_id)`.
-    ///
-    /// 3. Within each group, take the LATEST entry per `field_path`
-    ///    (HLC ordering ascending — last write wins, matching the
-    ///    AuditLogFold projection rule).
-    ///
-    /// 4. Extract attributes from each surviving entry's `value`
-    ///    using the rules in the file header. Rows that produce
-    ///    zero attributes are dropped.
-    ///
-    /// The returned array is sorted by `(tier, row_id)` as a string pair
-    /// for deterministic output — mirrors the Swift sort by
-    /// `(tier, rowID.uuidString)`.
-    pub fn from(audit_entries: &[RowAuditEntry]) -> Vec<RowAttributeView> {
-        if audit_entries.is_empty() {
-            return Vec::new();
-        }
-
-        // Step 1 — build shared field_path vocabulary (max 64 entries).
-        let vocab = build_vocab(audit_entries);
-
-        // Step 2 — group by (tier, row_id).
-        let mut groups: HashMap<(String, u128), Vec<&RowAuditEntry>> = HashMap::new();
-        for entry in audit_entries {
-            groups
-                .entry((entry.tier.clone(), entry.row_id))
-                .or_default()
-                .push(entry);
-        }
-
-        // Steps 3+4 — project each group to a RowAttributeView.
-        let mut views: Vec<RowAttributeView> = Vec::with_capacity(groups.len());
-
-        for ((tier, row_id), entries) in groups {
-            let attrs = project_attributes(&entries, &vocab);
-            if attrs.is_empty() {
-                continue;
-            }
-            views.push(RowAttributeView {
-                row_id,
-                tier,
-                attributes: attrs,
-            });
-        }
-
-        // Deterministic output order: (tier, row_id formatted as hyphenated UUID string).
-        // row_id is a u128 representing a UUID; formatted as "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-        // for lexicographic ordering consistent with Swift's UUID.uuidString sort collation.
-        views.sort_by(|a, b| {
-            let t = a.tier.cmp(&b.tier);
-            if t != std::cmp::Ordering::Equal {
-                return t;
-            }
-            // UUID string sort: format both as hyphenated UUID strings for
-            // lexicographic ordering consistent with Swift UUIDString sort.
-            uuid_string(a.row_id).cmp(&uuid_string(b.row_id))
-        });
-
-        views
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Implementation helpers
-// ---------------------------------------------------------------------------
-
-/// Format a u128 as a hyphenated UUID string ("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx")
-/// for sort ordering that matches Swift's UUID.uuidString ordering.
-fn uuid_string(v: u128) -> String {
-    let b = v.to_be_bytes();
-    format!(
-        "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
-        b[0], b[1], b[2], b[3],
-        b[4], b[5],
-        b[6], b[7],
-        b[8], b[9],
-        b[10], b[11], b[12], b[13], b[14], b[15]
-    )
-}
-
-/// Build a sorted, capped vocabulary from all field_path strings.
-/// Maximum 64 entries (6-bit field-index limit).
-fn build_vocab(entries: &[RowAuditEntry]) -> Vec<String> {
-    let mut seen: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-    for e in entries {
-        seen.insert(e.field_path.clone());
-    }
-    // BTreeSet is already sorted; take up to 64.
-    seen.into_iter().take(64).collect()
-}
-
-/// Select the latest-HLC entry per field_path within one row group,
-/// then extract attributes.
-fn project_attributes(entries: &[&RowAuditEntry], vocab: &[String]) -> Vec<(u8, u8)> {
-    // Latest-HLC dedup per field_path within this row.
-    let mut latest: HashMap<&str, &RowAuditEntry> = HashMap::new();
-    for entry in entries {
-        let path = entry.field_path.as_str();
-        match latest.get(path) {
-            Some(existing) if existing.hlc >= entry.hlc => {
-                // existing is at least as recent; keep it
-            }
-            _ => {
-                latest.insert(path, entry);
-            }
-        }
-    }
-
-    let mut attrs: Vec<(u8, u8)> = Vec::new();
-
-    for (field_path, entry) in &latest {
-        // Find the vocabulary index for this field_path.
-        let Some(idx) = vocab.iter().position(|s| s == field_path) else {
-            continue;
-        };
-        let field = idx as u8;
-        match entry.value {
-            RowAuditValue::Bitmap(v) => {
-                // Each set bit at position p → attribute (field, p).
-                let mut remaining = v;
-                while remaining != 0 {
-                    let p = remaining.trailing_zeros() as u8;
-                    attrs.push((field, p));
-                    remaining &= remaining - 1;
-                }
-            }
-            RowAuditValue::Integer(n) => {
-                // Low byte flows through as the attribute value.
-                attrs.push((field, (n & 0xFF) as u8));
-            }
-            RowAuditValue::Null => {
-                // No attribute produced.
-            }
-        }
-    }
-
-    // Sort ascending by (field, value) for deterministic output.
-    attrs.sort_unstable();
-    attrs
 }
 
 // ---------------------------------------------------------------------------

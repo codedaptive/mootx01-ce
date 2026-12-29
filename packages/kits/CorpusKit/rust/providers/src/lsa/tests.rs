@@ -1,0 +1,170 @@
+// codechi:test rit
+use super::*;
+use crate::basis_codec::BASIS_FORMAT_VERSION;
+use engram_lib::Engram;
+
+/// Canonical mini-corpus: the same 5 documents the cross-port vectors use.
+fn canonical_corpus() -> Vec<&'static str> {
+    vec![
+        "car engine drive road vehicle",
+        "vehicle road transport car fuel",
+        "engine fuel combustion power car",
+        "dog bark run fetch animal",
+        "animal run cat dog pet",
+    ]
+}
+
+fn trained_provider() -> LsaProvider {
+    let mut p = LsaProvider::new(3, 30, LSA_PROJECTION_SEED);
+    for doc in canonical_corpus() {
+        p.train(doc);
+    }
+    p.finalize();
+    p
+}
+
+#[test]
+fn finalize_produces_svd() {
+    let p = trained_provider();
+    assert!(p.is_finalized());
+    assert!(p.effective_rank() <= 3);
+    assert!(p.effective_rank() >= 1);
+}
+
+// ── Counts codec ──
+
+#[test]
+fn counts_round_trip_preserves_anchors() {
+    let original = trained_provider();
+    let blob = original.serialize_counts();
+    let mut restored = LsaProvider::new(3, 30, LSA_PROJECTION_SEED);
+    restored.restore_counts(&blob).expect("restore counts");
+    assert_eq!(restored.vocabulary_size(), original.vocabulary_size());
+    assert_eq!(restored.document_count(), original.document_count());
+}
+
+#[test]
+fn counts_blob_header_versioned() {
+    let bytes = trained_provider().serialize_counts();
+    assert!(bytes.len() >= 5);
+    assert_eq!(&bytes[0..4], LSA_COUNTS_MAGIC);
+    assert_eq!(bytes[4], BASIS_FORMAT_VERSION);
+}
+
+#[test]
+fn counts_truncated_blob_errors() {
+    let blob = trained_provider().serialize_counts();
+    let mut fresh = LsaProvider::new(3, 30, LSA_PROJECTION_SEED);
+    assert!(fresh.restore_counts(&blob[..blob.len() / 2]).is_err());
+}
+
+#[test]
+fn embed_float_returns_unit_vector() {
+    let p = trained_provider();
+    let v = p.embed_float("car engine").expect("should produce a vector");
+    let norm2: f32 = v.iter().map(|&x| x * x).sum();
+    assert!((norm2.sqrt() - 1.0).abs() < 1e-5, "embed_float must return a unit vector; norm = {}", norm2.sqrt());
+}
+
+#[test]
+fn embed_float_oov_returns_none() {
+    let p = trained_provider();
+    // "xyz999" is not in the training corpus.
+    let v = p.embed_float("xyz999 qqq111");
+    assert!(v.is_none(), "all-OOV query must return None");
+}
+
+#[test]
+fn empty_text_returns_zero_engram() {
+    let p = trained_provider();
+    let eng: Engram = p.lsa_engram("");
+    assert_eq!(eng, Engram::ZERO);
+}
+
+#[test]
+fn determinism() {
+    let mut p1 = LsaProvider::new(3, 30, LSA_PROJECTION_SEED);
+    let mut p2 = LsaProvider::new(3, 30, LSA_PROJECTION_SEED);
+    for doc in canonical_corpus() {
+        p1.train(doc);
+        p2.train(doc);
+    }
+    p1.finalize();
+    p2.finalize();
+    let v1 = p1.embed_float("car engine");
+    let v2 = p2.embed_float("car engine");
+    assert_eq!(v1, v2, "same corpus + query must produce identical embedding");
+}
+
+#[test]
+fn document_embedding_is_unit_vector() {
+    let p = trained_provider();
+    let v = p.document_embedding(0).expect("doc 0 must have an embedding");
+    let norm2: f32 = v.iter().map(|&x| x * x).sum();
+    assert!((norm2.sqrt() - 1.0).abs() < 1e-5,
+        "document embedding must be unit vector; norm = {}", norm2.sqrt());
+}
+
+#[test]
+fn semantic_separation_vehicles_vs_animals() {
+    // "car engine" and "dog animal" should be far apart in LSA space.
+    let p = trained_provider();
+    let v_car = p.embed_float("car engine").expect("car vector");
+    let v_dog = p.embed_float("dog animal").expect("dog vector");
+    let dot: f32 = v_car.iter().zip(v_dog.iter()).map(|(&a, &b)| a * b).sum();
+    // For unit vectors, dot product = cosine similarity.
+    // Different semantic clusters should have cosine < 0.8.
+    assert!(dot < 0.8,
+        "car and dog should be semantically separated; cosine = {}", dot);
+}
+
+/// Emit canonical bit patterns for cross-port conformance.
+/// Run with: cargo test lsa::tests::emit_canonical_lsa_values -- --nocapture
+#[test]
+fn emit_canonical_lsa_values() {
+    let p = trained_provider();
+    let v = p.embed_float("car engine").expect("should produce a vector");
+    println!("=== CANONICAL LSA EMBEDDING VALUES ===");
+    println!("Query: 'car engine', corpus: 5-doc canonical, rank=3, sweeps=30");
+    for (i, &val) in v.iter().enumerate() {
+        println!("  embed_float[{}] = {} (bits: 0x{:08X})", i, val, val.to_bits());
+    }
+    let eng = p.lsa_engram("car engine");
+    println!("Engram: block0=0x{:016X} block1=0x{:016X} block2=0x{:016X} block3=0x{:016X}",
+        eng.block0, eng.block1, eng.block2, eng.block3);
+    // doc 0 embedding
+    if let Some(d0) = p.document_embedding(0) {
+        for (i, &val) in d0.iter().enumerate() {
+            println!("  doc[0][{}] = {} (bits: 0x{:08X})", i, val, val.to_bits());
+        }
+    }
+    println!("=== END CANONICAL LSA VALUES ===");
+}
+
+/// Cross-port conformance test: asserts bit-identical embedding values
+/// between Swift and Rust for the canonical mini-corpus.
+///
+/// Values are generated by running the Rust `emit_canonical_lsa_values`
+/// test and then confirmed by the Swift LSA conformance test.
+#[test]
+fn canonical_lsa_conformance_vectors() {
+    let p = trained_provider();
+
+    // Determinism self-check.
+    let v1 = p.embed_float("car engine").expect("car engine vector");
+    let mut p2 = LsaProvider::new(3, 30, LSA_PROJECTION_SEED);
+    for doc in canonical_corpus() {
+        p2.train(doc);
+    }
+    p2.finalize();
+    let v2 = p2.embed_float("car engine").expect("car engine vector 2");
+
+    // Bit-identical on the same port.
+    let bits1: Vec<u32> = v1.iter().map(|&v| v.to_bits()).collect();
+    let bits2: Vec<u32> = v2.iter().map(|&v| v.to_bits()).collect();
+    assert_eq!(bits1, bits2, "LSA embedding must be deterministic");
+
+    // Structural: unit vector.
+    let norm2: f32 = v1.iter().map(|&x| x * x).sum();
+    assert!((norm2.sqrt() - 1.0).abs() < 1e-5);
+}

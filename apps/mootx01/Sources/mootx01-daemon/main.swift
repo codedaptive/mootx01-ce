@@ -1,40 +1,41 @@
-// MACD-2c1 — the thin daemon shell.
+// The thin daemon shell, one file: its private top-level values feed the top-level run below.
 //
 // This file is deliberately as small as a shell can be: every behavior,
-// constant, and encoding lives in MootDaemonProvider, so the Developer-ID
-// direct artifact (this SPM executable, wrapped app-like at signing time)
-// and the sandboxed nested helper (Mootx01-DaemonProviderHelper-macOS in
+// constant, and encoding lives in MootDaemonProvider. The Developer-ID direct
+// artifact (this SPM executable, wrapped app-like at signing time) and the
+// sandboxed nested helper (Mootx01-DaemonProviderHelper-macOS in
 // apps/Mootx01-App/project.yml, which compiles THIS SAME FILE) differ only
-// in packaging and signature — never in substance. That is Kong K2's
-// structural digest identity: the mission's cross-shell self-report assertion
-// holds because there is exactly one module for the two shells to report.
+// in packaging and signature, never in substance. Both shells therefore
+// report exactly one module.
 //
-// Wave A1b: `residentActivate` is now wired to `CommunityResidentMain.run`
-// so the `resident` mode runs the real production loop instead of exit 4.
-// Shell substance stays here; the loop lives in MootCommunityDaemon.
+// `residentActivate` runs `CommunityResidentMain.run`, the production resident
+// loop. That loop lives in MootCommunityDaemon, not in this shell.
 //
-// MACD-3D EE composition root: MootDaemonFederation is linked only in the EE
-// edition (see Package.swift — the EE mootx01-daemon target depends on both
-// MootDaemonProvider AND MootDaemonFederation; the CE Package.community.swift
-// variant omits MootDaemonFederation). The #if canImport guard ensures the CE
-// build (which compiles this same source file via Package.community.swift) does
-// not reference the EE-only token. Kong invariant 4: SHARED module never
-// hard-codes "federation-sync"; the composition root injects it here.
+// EE composition root: MootDaemonFederation is linked only in the EE edition
+// (see Package.swift; the CE Package.community.swift variant omits it). The
+// #if canImport guard keeps the CE build, which compiles this same source
+// file, from referencing the EE-only token. The shared module must not
+// hard-code "federation-sync"; this composition root injects it.
 
 import Foundation
 import AriaMCP
 import MootDaemonProvider
 import MootCommunityDaemon
 
-// MACD-3D: Collect EE-only capability tokens from MootDaemonFederation when
-// it is linked (EE build). The CE build omits MootDaemonFederation from the
-// mootx01-daemon target, so this block compiles away — #if canImport resolves
-// at compile time based on the SPM target dependency graph.
+// Collect EE-only capability tokens from MootDaemonFederation when it is
+// linked. The CE build omits that target, so this block compiles away:
+// #if canImport resolves against the SPM target dependency graph.
 #if canImport(MootDaemonFederation)
 import MootDaemonFederation
 private let federationCapabilities: [String] = [FederationSyncCapabilities.token]
+private let syncServiceFactory: (@Sendable (CommunityEstateHost, URL) async throws -> any FirstPartyApplicationService)? = { host, directory in
+    let handle = try await host.handle()
+    let storage = try await host.residentStorage()
+    return try DaemonSyncComposition.make(kit: await host.kit, handle: handle, storage: storage, settingsDirectory: directory)
+}
 #else
 private let federationCapabilities: [String] = []
+private let syncServiceFactory: (@Sendable (CommunityEstateHost, URL) async throws -> any FirstPartyApplicationService)? = nil
 #endif
 
 #if canImport(MootProductDock)
@@ -45,7 +46,8 @@ private func runResident() async -> (code: Int32, output: String) {
     await CommunityResidentMain.run(
         additionalCapabilities: eeExtraCapabilities,
         firstPartyToolHost: ProductDock.shared,
-        firstPartyProvider: stableFirstPartyProvider
+        firstPartyProvider: stableFirstPartyProvider,
+        applicationServiceFactory: syncServiceFactory
     )
 }
 #else
@@ -54,7 +56,8 @@ private let stableFirstPartyProvider = FirstPartyProviderExecutor()
 private func runResident() async -> (code: Int32, output: String) {
     await CommunityResidentMain.run(
         additionalCapabilities: eeExtraCapabilities,
-        firstPartyProvider: stableFirstPartyProvider)
+        firstPartyProvider: stableFirstPartyProvider,
+        applicationServiceFactory: syncServiceFactory)
 }
 #endif
 

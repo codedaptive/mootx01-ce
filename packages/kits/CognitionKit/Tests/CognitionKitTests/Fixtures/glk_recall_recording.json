@@ -1,0 +1,1702 @@
+{
+  "snapshots" : [
+    {
+      "contents" : [
+        "the war indemnity imposed by the treaty was 11 million gold marks",
+        "the war indemnity imposed by the treaty was 46 million gold marks",
+        "the war indemnity imposed by the treaty was 23 million gold marks"
+      ],
+      "hydrateRequested" : [
+        "222396AC-44D4-4CA6-8C37-378AAACBBB88",
+        "2FB3049F-B3FE-47D2-BE59-55FA8F743601",
+        "AC107B98-A317-4549-872B-6F98B375E2AB"
+      ],
+      "hydrated" : {
+        "222396AC-44D4-4CA6-8C37-378AAACBBB88" : "the war indemnity imposed by the treaty was 23 million gold marks",
+        "2FB3049F-B3FE-47D2-BE59-55FA8F743601" : "the war indemnity imposed by the treaty was 11 million gold marks",
+        "AC107B98-A317-4549-872B-6F98B375E2AB" : "the war indemnity imposed by the treaty was 46 million gold marks"
+      },
+      "ids" : [
+        "2FB3049F-B3FE-47D2-BE59-55FA8F743601",
+        "AC107B98-A317-4549-872B-6F98B375E2AB",
+        "222396AC-44D4-4CA6-8C37-378AAACBBB88"
+      ],
+      "name" : "indemnity",
+      "nodeNames" : [
+        {
+          "names" : {
+            "CD8FE211-1A87-4C3A-8087-9D4C37BBCB5D" : {
+              "room" : "ledger",
+              "wing" : "Agentic Memory"
+            }
+          },
+          "parentNodeIds" : [
+            "CD8FE211-1A87-4C3A-8087-9D4C37BBCB5D"
+          ]
+        }
+      ],
+      "recalls" : [
+        {
+          "anchorQID" : "Q198",
+          "anchorUDC" : "900",
+          "hits" : [
+            {
+              "drawer" : {
+                "addedBy" : "tester",
+                "adjectiveBitmap" : 0,
+                "content" : "",
+                "embeddingModelID" : "test-model-v1",
+                "eventTime" : 1000001,
+                "filedAt" : 1000001,
+                "id" : "AC107B98-A317-4549-872B-6F98B375E2AB",
+                "lineageID" : "F0F99BD5-A4C7-4A12-9F45-E80B907AEE79",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "CD8FE211-1A87-4C3A-8087-9D4C37BBCB5D",
+                "provenance" : 0,
+                "udcCode" : "000"
+              },
+              "id" : "AC107B98-A317-4549-872B-6F98B375E2AB",
+              "score" : {
+                "bm25" : 1,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 1,
+                "fieldFit" : 0,
+                "final" : 1,
+                "graph" : 0,
+                "hammingDistance" : 112,
+                "locus" : 0,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 1
+              },
+              "sources" : [
+                "corpusBM25",
+                "vectorDense",
+                "vectorHamming"
+              ]
+            },
+            {
+              "drawer" : {
+                "addedBy" : "tester",
+                "adjectiveBitmap" : 0,
+                "content" : "",
+                "embeddingModelID" : "test-model-v1",
+                "eventTime" : 1000002,
+                "filedAt" : 1000002,
+                "id" : "222396AC-44D4-4CA6-8C37-378AAACBBB88",
+                "lineageID" : "92FEF803-5B16-4486-A9EE-6A0DD741C556",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "CD8FE211-1A87-4C3A-8087-9D4C37BBCB5D",
+                "provenance" : 0,
+                "udcCode" : "000"
+              },
+              "id" : "222396AC-44D4-4CA6-8C37-378AAACBBB88",
+              "score" : {
+                "bm25" : 0,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 0,
+                "fieldFit" : 0,
+                "final" : 0,
+                "graph" : 0,
+                "hammingDistance" : 139,
+                "locus" : 0,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 0.12903225
+              },
+              "sources" : [
+                "corpusBM25",
+                "vectorDense",
+                "vectorHamming"
+              ]
+            },
+            {
+              "drawer" : {
+                "addedBy" : "tester",
+                "adjectiveBitmap" : 0,
+                "content" : "",
+                "embeddingModelID" : "test-model-v1",
+                "eventTime" : 1000000,
+                "filedAt" : 1000000,
+                "id" : "2FB3049F-B3FE-47D2-BE59-55FA8F743601",
+                "lineageID" : "5498B34F-8A14-496D-AC45-6730EA9DB630",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "CD8FE211-1A87-4C3A-8087-9D4C37BBCB5D",
+                "provenance" : 0,
+                "udcCode" : "000"
+              },
+              "id" : "2FB3049F-B3FE-47D2-BE59-55FA8F743601",
+              "score" : {
+                "bm25" : 0,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 0.11764693,
+                "fieldFit" : 0,
+                "final" : 0,
+                "graph" : 0,
+                "hammingDistance" : 143,
+                "locus" : 0,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 0
+              },
+              "sources" : [
+                "corpusBM25",
+                "vectorDense",
+                "vectorHamming"
+              ]
+            }
+          ],
+          "request" : {
+            "door" : "recall_precise",
+            "frameLimit" : 30,
+            "hydration" : "bitmapOnly",
+            "limit" : 30,
+            "mode" : "unionBest",
+            "queryText" : "the war indemnity was 46 million marks",
+            "scoring" : "raw",
+            "traceLimit" : 10
+          }
+        }
+      ],
+      "tuning" : {
+        "mmr_lambda" : 0.7,
+        "packager_c" : 0.2,
+        "packager_k_max" : 20,
+        "packager_k_min" : 3,
+        "packager_t1" : 0.25,
+        "packager_t1_prime" : 0.05,
+        "packager_t2" : 0.5,
+        "packager_t3_prime" : 0.1,
+        "rrf_bm25_weight" : 0.3,
+        "rrf_k" : 60,
+        "rrf_vector_weight" : 0.7
+      }
+    },
+    {
+      "contents" : [
+        "quarterly revenue for the Helsinki division was 11 million euros",
+        "quarterly revenue for the Helsinki division was 46 million euros"
+      ],
+      "hydrateRequested" : [
+        "183FF7DF-B107-49A5-9951-B8FD0EB4EBF6",
+        "8DCAB564-2177-4208-BDEE-50F7D17B1264"
+      ],
+      "hydrated" : {
+        "183FF7DF-B107-49A5-9951-B8FD0EB4EBF6" : "quarterly revenue for the Helsinki division was 46 million euros",
+        "8DCAB564-2177-4208-BDEE-50F7D17B1264" : "quarterly revenue for the Helsinki division was 11 million euros"
+      },
+      "ids" : [
+        "8DCAB564-2177-4208-BDEE-50F7D17B1264",
+        "183FF7DF-B107-49A5-9951-B8FD0EB4EBF6"
+      ],
+      "name" : "revenue",
+      "nodeNames" : [
+        {
+          "names" : {
+            "802BC2B9-311F-4FF4-886E-D83191D4631F" : {
+              "room" : "ledger",
+              "wing" : "Agentic Memory"
+            }
+          },
+          "parentNodeIds" : [
+            "802BC2B9-311F-4FF4-886E-D83191D4631F"
+          ]
+        }
+      ],
+      "recalls" : [
+        {
+          "anchorQID" : "Q38526",
+          "anchorUDC" : "030",
+          "hits" : [
+            {
+              "drawer" : {
+                "addedBy" : "tester",
+                "adjectiveBitmap" : 0,
+                "content" : "",
+                "embeddingModelID" : "test-model-v1",
+                "eventTime" : 1000001,
+                "filedAt" : 1000001,
+                "id" : "183FF7DF-B107-49A5-9951-B8FD0EB4EBF6",
+                "lineageID" : "DCB6BB3B-A4FF-4479-BA21-F3EF50546750",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "802BC2B9-311F-4FF4-886E-D83191D4631F",
+                "provenance" : 0,
+                "udcCode" : "000"
+              },
+              "id" : "183FF7DF-B107-49A5-9951-B8FD0EB4EBF6",
+              "score" : {
+                "bm25" : 1,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 0,
+                "fieldFit" : 0,
+                "final" : 1,
+                "graph" : 0,
+                "hammingDistance" : 140,
+                "locus" : 0,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 1
+              },
+              "sources" : [
+                "corpusBM25",
+                "vectorDense",
+                "vectorHamming"
+              ]
+            },
+            {
+              "drawer" : {
+                "addedBy" : "tester",
+                "adjectiveBitmap" : 0,
+                "content" : "",
+                "embeddingModelID" : "test-model-v1",
+                "eventTime" : 1000000,
+                "filedAt" : 1000000,
+                "id" : "8DCAB564-2177-4208-BDEE-50F7D17B1264",
+                "lineageID" : "34F8391A-420E-4336-8A7A-E2C36CE49813",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "802BC2B9-311F-4FF4-886E-D83191D4631F",
+                "provenance" : 0,
+                "udcCode" : "000"
+              },
+              "id" : "8DCAB564-2177-4208-BDEE-50F7D17B1264",
+              "score" : {
+                "bm25" : 0,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 1,
+                "fieldFit" : 0,
+                "final" : 0,
+                "graph" : 0,
+                "hammingDistance" : 141,
+                "locus" : 0,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 0
+              },
+              "sources" : [
+                "corpusBM25",
+                "vectorDense",
+                "vectorHamming"
+              ]
+            }
+          ],
+          "request" : {
+            "door" : "recall_precise",
+            "frameLimit" : 30,
+            "hydration" : "bitmapOnly",
+            "limit" : 30,
+            "mode" : "unionBest",
+            "queryText" : "Helsinki division revenue 46 million",
+            "scoring" : "raw",
+            "traceLimit" : 1
+          }
+        },
+        {
+          "anchorQID" : "Q38526",
+          "anchorUDC" : "030",
+          "hits" : [
+            {
+              "drawer" : {
+                "addedBy" : "tester",
+                "adjectiveBitmap" : 0,
+                "content" : "",
+                "embeddingModelID" : "test-model-v1",
+                "eventTime" : 1000001,
+                "filedAt" : 1000001,
+                "id" : "183FF7DF-B107-49A5-9951-B8FD0EB4EBF6",
+                "lineageID" : "DCB6BB3B-A4FF-4479-BA21-F3EF50546750",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "802BC2B9-311F-4FF4-886E-D83191D4631F",
+                "provenance" : 0,
+                "udcCode" : "000"
+              },
+              "id" : "183FF7DF-B107-49A5-9951-B8FD0EB4EBF6",
+              "score" : {
+                "bm25" : 1,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 0,
+                "fieldFit" : 0,
+                "final" : 1,
+                "graph" : 0,
+                "hammingDistance" : 140,
+                "locus" : 0,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 1
+              },
+              "sources" : [
+                "corpusBM25",
+                "vectorDense",
+                "vectorHamming"
+              ]
+            },
+            {
+              "drawer" : {
+                "addedBy" : "tester",
+                "adjectiveBitmap" : 0,
+                "content" : "",
+                "embeddingModelID" : "test-model-v1",
+                "eventTime" : 1000000,
+                "filedAt" : 1000000,
+                "id" : "8DCAB564-2177-4208-BDEE-50F7D17B1264",
+                "lineageID" : "34F8391A-420E-4336-8A7A-E2C36CE49813",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "802BC2B9-311F-4FF4-886E-D83191D4631F",
+                "provenance" : 0,
+                "udcCode" : "000"
+              },
+              "id" : "8DCAB564-2177-4208-BDEE-50F7D17B1264",
+              "score" : {
+                "bm25" : 0,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 1,
+                "fieldFit" : 0,
+                "final" : 0,
+                "graph" : 0,
+                "hammingDistance" : 141,
+                "locus" : 0,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 0
+              },
+              "sources" : [
+                "corpusBM25",
+                "vectorDense",
+                "vectorHamming"
+              ]
+            }
+          ],
+          "request" : {
+            "door" : "recall_precise",
+            "frameLimit" : 30,
+            "hydration" : "bitmapOnly",
+            "limit" : 30,
+            "mode" : "unionBest",
+            "queryText" : "Helsinki division revenue 46 million",
+            "scoring" : "raw",
+            "traceLimit" : 10
+          }
+        }
+      ],
+      "tuning" : {
+        "mmr_lambda" : 0.7,
+        "packager_c" : 0.2,
+        "packager_k_max" : 20,
+        "packager_k_min" : 3,
+        "packager_t1" : 0.25,
+        "packager_t1_prime" : 0.05,
+        "packager_t2" : 0.5,
+        "packager_t3_prime" : 0.1,
+        "rrf_bm25_weight" : 0.3,
+        "rrf_k" : 60,
+        "rrf_vector_weight" : 0.7
+      }
+    },
+    {
+      "contents" : [
+        "the bridge over the river was 200 metres long",
+        "the bridge over the river was 350 metres long",
+        "the bridge over the river was 90 metres long"
+      ],
+      "hydrateRequested" : [
+        "ADFE8F2B-A8A2-408E-BA29-6FBF8D9813DD",
+        "E5F7E071-C74C-445C-9BB0-E88679371673",
+        "F2FF9A9A-C4AE-4309-AC1A-0EB16948EC1C"
+      ],
+      "hydrated" : {
+        "ADFE8F2B-A8A2-408E-BA29-6FBF8D9813DD" : "the bridge over the river was 90 metres long",
+        "E5F7E071-C74C-445C-9BB0-E88679371673" : "the bridge over the river was 200 metres long",
+        "F2FF9A9A-C4AE-4309-AC1A-0EB16948EC1C" : "the bridge over the river was 350 metres long"
+      },
+      "ids" : [
+        "E5F7E071-C74C-445C-9BB0-E88679371673",
+        "F2FF9A9A-C4AE-4309-AC1A-0EB16948EC1C",
+        "ADFE8F2B-A8A2-408E-BA29-6FBF8D9813DD"
+      ],
+      "name" : "bridge",
+      "nodeNames" : [
+        {
+          "names" : {
+            "4C22C87B-5CDD-454C-9BCD-6D3C478ED0D3" : {
+              "room" : "ledger",
+              "wing" : "Agentic Memory"
+            }
+          },
+          "parentNodeIds" : [
+            "4C22C87B-5CDD-454C-9BCD-6D3C478ED0D3"
+          ]
+        }
+      ],
+      "recalls" : [
+        {
+          "anchorQID" : "Q12280",
+          "anchorUDC" : "600",
+          "hits" : [
+            {
+              "drawer" : {
+                "addedBy" : "tester",
+                "adjectiveBitmap" : 0,
+                "content" : "",
+                "embeddingModelID" : "test-model-v1",
+                "eventTime" : 1000001,
+                "filedAt" : 1000001,
+                "id" : "F2FF9A9A-C4AE-4309-AC1A-0EB16948EC1C",
+                "lineageID" : "4237A5C6-77EB-4D84-B284-7BF2EF10FB7A",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "4C22C87B-5CDD-454C-9BCD-6D3C478ED0D3",
+                "provenance" : 0,
+                "udcCode" : "000"
+              },
+              "id" : "F2FF9A9A-C4AE-4309-AC1A-0EB16948EC1C",
+              "score" : {
+                "bm25" : 1,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 0,
+                "fieldFit" : 0,
+                "final" : 1,
+                "graph" : 0,
+                "hammingDistance" : 141,
+                "locus" : 0,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 0
+              },
+              "sources" : [
+                "corpusBM25",
+                "vectorDense",
+                "vectorHamming"
+              ]
+            },
+            {
+              "drawer" : {
+                "addedBy" : "tester",
+                "adjectiveBitmap" : 0,
+                "content" : "",
+                "embeddingModelID" : "test-model-v1",
+                "eventTime" : 1000002,
+                "filedAt" : 1000002,
+                "id" : "ADFE8F2B-A8A2-408E-BA29-6FBF8D9813DD",
+                "lineageID" : "09A7D503-35AA-4D2F-AF5F-B3C9C7EEB33B",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "4C22C87B-5CDD-454C-9BCD-6D3C478ED0D3",
+                "provenance" : 0,
+                "udcCode" : "000"
+              },
+              "id" : "ADFE8F2B-A8A2-408E-BA29-6FBF8D9813DD",
+              "score" : {
+                "bm25" : 0,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 0.6249999,
+                "fieldFit" : 0,
+                "final" : 0,
+                "graph" : 0,
+                "hammingDistance" : 139,
+                "locus" : 0,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 0.0952381
+              },
+              "sources" : [
+                "corpusBM25",
+                "vectorDense",
+                "vectorHamming"
+              ]
+            },
+            {
+              "drawer" : {
+                "addedBy" : "tester",
+                "adjectiveBitmap" : 0,
+                "content" : "",
+                "embeddingModelID" : "test-model-v1",
+                "eventTime" : 1000000,
+                "filedAt" : 1000000,
+                "id" : "E5F7E071-C74C-445C-9BB0-E88679371673",
+                "lineageID" : "804655EB-9E10-4CC8-8358-222DB0E5311F",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "4C22C87B-5CDD-454C-9BCD-6D3C478ED0D3",
+                "provenance" : 0,
+                "udcCode" : "000"
+              },
+              "id" : "E5F7E071-C74C-445C-9BB0-E88679371673",
+              "score" : {
+                "bm25" : 0,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 1,
+                "fieldFit" : 0,
+                "final" : 0,
+                "graph" : 0,
+                "hammingDistance" : 120,
+                "locus" : 0,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 1
+              },
+              "sources" : [
+                "corpusBM25",
+                "vectorDense",
+                "vectorHamming"
+              ]
+            }
+          ],
+          "request" : {
+            "door" : "recall_precise",
+            "frameLimit" : 5,
+            "hydration" : "bitmapOnly",
+            "limit" : 5,
+            "mode" : "unionBest",
+            "queryText" : "the bridge was 350 metres long",
+            "scoring" : "raw",
+            "traceLimit" : 5
+          }
+        }
+      ],
+      "tuning" : {
+        "mmr_lambda" : 0.7,
+        "packager_c" : 0.2,
+        "packager_k_max" : 20,
+        "packager_k_min" : 3,
+        "packager_t1" : 0.25,
+        "packager_t1_prime" : 0.05,
+        "packager_t2" : 0.5,
+        "packager_t3_prime" : 0.1,
+        "rrf_bm25_weight" : 0.3,
+        "rrf_k" : 60,
+        "rrf_vector_weight" : 0.7
+      }
+    },
+    {
+      "contents" : [
+        "revenue report for Berlin division: 42 million euros for fiscal quarter",
+        "revenue report for Berlin division: 42 million euros second quarter",
+        "revenue report for Berlin division: 42 million euros third quarter",
+        "berlin quarterly earnings totalled forty-two million"
+      ],
+      "hydrateRequested" : [
+        "41CFC648-0378-4D9D-B51A-D9DE189962D5",
+        "A6E639ED-A172-4184-900F-8CB5AA8CEAA3",
+        "AF19A011-9085-4103-95BB-AC5434948492",
+        "CCC48E2E-AC1B-4589-BD45-32B4F1E6CB12"
+      ],
+      "hydrated" : {
+        "41CFC648-0378-4D9D-B51A-D9DE189962D5" : "revenue report for Berlin division: 42 million euros third quarter",
+        "A6E639ED-A172-4184-900F-8CB5AA8CEAA3" : "revenue report for Berlin division: 42 million euros second quarter",
+        "AF19A011-9085-4103-95BB-AC5434948492" : "revenue report for Berlin division: 42 million euros for fiscal quarter",
+        "CCC48E2E-AC1B-4589-BD45-32B4F1E6CB12" : "berlin quarterly earnings totalled forty-two million"
+      },
+      "ids" : [
+        "AF19A011-9085-4103-95BB-AC5434948492",
+        "A6E639ED-A172-4184-900F-8CB5AA8CEAA3",
+        "41CFC648-0378-4D9D-B51A-D9DE189962D5",
+        "CCC48E2E-AC1B-4589-BD45-32B4F1E6CB12"
+      ],
+      "name" : "berlin-default",
+      "nodeNames" : [
+        {
+          "names" : {
+            "49871278-407C-408E-AB6B-570E9DFC03CB" : {
+              "room" : "ledger",
+              "wing" : "Agentic Memory"
+            }
+          },
+          "parentNodeIds" : [
+            "49871278-407C-408E-AB6B-570E9DFC03CB"
+          ]
+        }
+      ],
+      "recalls" : [
+        {
+          "anchorQID" : "Q38526",
+          "anchorUDC" : "030",
+          "hits" : [
+            {
+              "drawer" : {
+                "addedBy" : "tester",
+                "adjectiveBitmap" : 0,
+                "content" : "",
+                "embeddingModelID" : "test-model-v1",
+                "eventTime" : 1000002,
+                "filedAt" : 1000002,
+                "id" : "41CFC648-0378-4D9D-B51A-D9DE189962D5",
+                "lineageID" : "29731987-E437-475F-BDB2-DE56B7B864B3",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "49871278-407C-408E-AB6B-570E9DFC03CB",
+                "provenance" : 0,
+                "udcCode" : "000"
+              },
+              "id" : "41CFC648-0378-4D9D-B51A-D9DE189962D5",
+              "score" : {
+                "bm25" : 1,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 0.47058836,
+                "fieldFit" : 0,
+                "final" : 1,
+                "graph" : 0,
+                "hammingDistance" : 122,
+                "locus" : 0,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 0.2962963
+              },
+              "sources" : [
+                "corpusBM25",
+                "vectorDense",
+                "vectorHamming"
+              ]
+            },
+            {
+              "drawer" : {
+                "addedBy" : "tester",
+                "adjectiveBitmap" : 0,
+                "content" : "",
+                "embeddingModelID" : "test-model-v1",
+                "eventTime" : 1000001,
+                "filedAt" : 1000001,
+                "id" : "A6E639ED-A172-4184-900F-8CB5AA8CEAA3",
+                "lineageID" : "C7BE10EA-853E-4EC0-B135-A7F2F13C5987",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "49871278-407C-408E-AB6B-570E9DFC03CB",
+                "provenance" : 0,
+                "udcCode" : "000"
+              },
+              "id" : "A6E639ED-A172-4184-900F-8CB5AA8CEAA3",
+              "score" : {
+                "bm25" : 1,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 0,
+                "fieldFit" : 0,
+                "final" : 1,
+                "graph" : 0,
+                "hammingDistance" : 130,
+                "locus" : 0,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 0
+              },
+              "sources" : [
+                "corpusBM25",
+                "vectorDense",
+                "vectorHamming"
+              ]
+            },
+            {
+              "drawer" : {
+                "addedBy" : "tester",
+                "adjectiveBitmap" : 0,
+                "content" : "",
+                "embeddingModelID" : "test-model-v1",
+                "eventTime" : 1000000,
+                "filedAt" : 1000000,
+                "id" : "AF19A011-9085-4103-95BB-AC5434948492",
+                "lineageID" : "0087371B-7272-4766-BC4F-7B3A8330A101",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "49871278-407C-408E-AB6B-570E9DFC03CB",
+                "provenance" : 0,
+                "udcCode" : "000"
+              },
+              "id" : "AF19A011-9085-4103-95BB-AC5434948492",
+              "score" : {
+                "bm25" : 0.93939394,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 1,
+                "fieldFit" : 0,
+                "final" : 0.93939394,
+                "graph" : 0,
+                "hammingDistance" : 103,
+                "locus" : 0,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 1
+              },
+              "sources" : [
+                "corpusBM25",
+                "vectorDense",
+                "vectorHamming"
+              ]
+            },
+            {
+              "drawer" : {
+                "addedBy" : "tester",
+                "adjectiveBitmap" : 0,
+                "content" : "",
+                "embeddingModelID" : "test-model-v1",
+                "eventTime" : 1000003,
+                "filedAt" : 1000003,
+                "id" : "CCC48E2E-AC1B-4589-BD45-32B4F1E6CB12",
+                "lineageID" : "D64655D3-A11F-447F-8426-93E982FE26DA",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "49871278-407C-408E-AB6B-570E9DFC03CB",
+                "provenance" : 0,
+                "udcCode" : "000"
+              },
+              "id" : "CCC48E2E-AC1B-4589-BD45-32B4F1E6CB12",
+              "score" : {
+                "bm25" : 0,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 0.41176468,
+                "fieldFit" : 0,
+                "final" : 0,
+                "graph" : 0,
+                "hammingDistance" : 128,
+                "locus" : 0,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 0.074074075
+              },
+              "sources" : [
+                "corpusBM25",
+                "vectorDense",
+                "vectorHamming"
+              ]
+            }
+          ],
+          "request" : {
+            "door" : "recall_precise",
+            "frameLimit" : 30,
+            "hydration" : "bitmapOnly",
+            "limit" : 30,
+            "mode" : "unionBest",
+            "queryText" : "Berlin division 42 million",
+            "scoring" : "raw",
+            "traceLimit" : 4
+          }
+        }
+      ],
+      "tuning" : {
+        "mmr_lambda" : 0.7,
+        "packager_c" : 0.2,
+        "packager_k_max" : 20,
+        "packager_k_min" : 3,
+        "packager_t1" : 0.25,
+        "packager_t1_prime" : 0.05,
+        "packager_t2" : 0.5,
+        "packager_t3_prime" : 0.1,
+        "rrf_bm25_weight" : 0.3,
+        "rrf_k" : 60,
+        "rrf_vector_weight" : 0.7
+      }
+    },
+    {
+      "contents" : [
+        "revenue report for Berlin division: 42 million euros for fiscal quarter",
+        "revenue report for Berlin division: 42 million euros second quarter",
+        "revenue report for Berlin division: 42 million euros third quarter",
+        "berlin quarterly earnings totalled forty-two million"
+      ],
+      "hydrateRequested" : [
+        "41CFC648-0378-4D9D-B51A-D9DE189962D5",
+        "A6E639ED-A172-4184-900F-8CB5AA8CEAA3",
+        "AF19A011-9085-4103-95BB-AC5434948492",
+        "CCC48E2E-AC1B-4589-BD45-32B4F1E6CB12"
+      ],
+      "hydrated" : {
+        "41CFC648-0378-4D9D-B51A-D9DE189962D5" : "revenue report for Berlin division: 42 million euros third quarter",
+        "A6E639ED-A172-4184-900F-8CB5AA8CEAA3" : "revenue report for Berlin division: 42 million euros second quarter",
+        "AF19A011-9085-4103-95BB-AC5434948492" : "revenue report for Berlin division: 42 million euros for fiscal quarter",
+        "CCC48E2E-AC1B-4589-BD45-32B4F1E6CB12" : "berlin quarterly earnings totalled forty-two million"
+      },
+      "ids" : [
+        "AF19A011-9085-4103-95BB-AC5434948492",
+        "A6E639ED-A172-4184-900F-8CB5AA8CEAA3",
+        "41CFC648-0378-4D9D-B51A-D9DE189962D5",
+        "CCC48E2E-AC1B-4589-BD45-32B4F1E6CB12"
+      ],
+      "name" : "berlin-diversity",
+      "nodeNames" : [
+        {
+          "names" : {
+            "49871278-407C-408E-AB6B-570E9DFC03CB" : {
+              "room" : "ledger",
+              "wing" : "Agentic Memory"
+            }
+          },
+          "parentNodeIds" : [
+            "49871278-407C-408E-AB6B-570E9DFC03CB"
+          ]
+        }
+      ],
+      "recalls" : [
+        {
+          "anchorQID" : "Q38526",
+          "anchorUDC" : "030",
+          "hits" : [
+            {
+              "drawer" : {
+                "addedBy" : "tester",
+                "adjectiveBitmap" : 0,
+                "content" : "",
+                "embeddingModelID" : "test-model-v1",
+                "eventTime" : 1000002,
+                "filedAt" : 1000002,
+                "id" : "41CFC648-0378-4D9D-B51A-D9DE189962D5",
+                "lineageID" : "29731987-E437-475F-BDB2-DE56B7B864B3",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "49871278-407C-408E-AB6B-570E9DFC03CB",
+                "provenance" : 0,
+                "udcCode" : "000"
+              },
+              "id" : "41CFC648-0378-4D9D-B51A-D9DE189962D5",
+              "score" : {
+                "bm25" : 1,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 0.47058836,
+                "fieldFit" : 0,
+                "final" : 1,
+                "graph" : 0,
+                "hammingDistance" : 122,
+                "locus" : 0,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 0.2962963
+              },
+              "sources" : [
+                "corpusBM25",
+                "vectorDense",
+                "vectorHamming"
+              ]
+            },
+            {
+              "drawer" : {
+                "addedBy" : "tester",
+                "adjectiveBitmap" : 0,
+                "content" : "",
+                "embeddingModelID" : "test-model-v1",
+                "eventTime" : 1000001,
+                "filedAt" : 1000001,
+                "id" : "A6E639ED-A172-4184-900F-8CB5AA8CEAA3",
+                "lineageID" : "C7BE10EA-853E-4EC0-B135-A7F2F13C5987",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "49871278-407C-408E-AB6B-570E9DFC03CB",
+                "provenance" : 0,
+                "udcCode" : "000"
+              },
+              "id" : "A6E639ED-A172-4184-900F-8CB5AA8CEAA3",
+              "score" : {
+                "bm25" : 1,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 0,
+                "fieldFit" : 0,
+                "final" : 1,
+                "graph" : 0,
+                "hammingDistance" : 130,
+                "locus" : 0,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 0
+              },
+              "sources" : [
+                "corpusBM25",
+                "vectorDense",
+                "vectorHamming"
+              ]
+            },
+            {
+              "drawer" : {
+                "addedBy" : "tester",
+                "adjectiveBitmap" : 0,
+                "content" : "",
+                "embeddingModelID" : "test-model-v1",
+                "eventTime" : 1000000,
+                "filedAt" : 1000000,
+                "id" : "AF19A011-9085-4103-95BB-AC5434948492",
+                "lineageID" : "0087371B-7272-4766-BC4F-7B3A8330A101",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "49871278-407C-408E-AB6B-570E9DFC03CB",
+                "provenance" : 0,
+                "udcCode" : "000"
+              },
+              "id" : "AF19A011-9085-4103-95BB-AC5434948492",
+              "score" : {
+                "bm25" : 0.93939394,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 1,
+                "fieldFit" : 0,
+                "final" : 0.93939394,
+                "graph" : 0,
+                "hammingDistance" : 103,
+                "locus" : 0,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 1
+              },
+              "sources" : [
+                "corpusBM25",
+                "vectorDense",
+                "vectorHamming"
+              ]
+            },
+            {
+              "drawer" : {
+                "addedBy" : "tester",
+                "adjectiveBitmap" : 0,
+                "content" : "",
+                "embeddingModelID" : "test-model-v1",
+                "eventTime" : 1000003,
+                "filedAt" : 1000003,
+                "id" : "CCC48E2E-AC1B-4589-BD45-32B4F1E6CB12",
+                "lineageID" : "D64655D3-A11F-447F-8426-93E982FE26DA",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "49871278-407C-408E-AB6B-570E9DFC03CB",
+                "provenance" : 0,
+                "udcCode" : "000"
+              },
+              "id" : "CCC48E2E-AC1B-4589-BD45-32B4F1E6CB12",
+              "score" : {
+                "bm25" : 0,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 0.41176468,
+                "fieldFit" : 0,
+                "final" : 0,
+                "graph" : 0,
+                "hammingDistance" : 128,
+                "locus" : 0,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 0.074074075
+              },
+              "sources" : [
+                "corpusBM25",
+                "vectorDense",
+                "vectorHamming"
+              ]
+            }
+          ],
+          "request" : {
+            "door" : "recall_precise",
+            "frameLimit" : 30,
+            "hydration" : "bitmapOnly",
+            "limit" : 30,
+            "mode" : "unionBest",
+            "queryText" : "Berlin division 42 million",
+            "scoring" : "raw",
+            "traceLimit" : 4
+          }
+        }
+      ],
+      "tuning" : {
+        "mmr_lambda" : 0.01,
+        "packager_c" : 0.2,
+        "packager_k_max" : 20,
+        "packager_k_min" : 3,
+        "packager_t1" : 0.25,
+        "packager_t1_prime" : 0.05,
+        "packager_t2" : 0.5,
+        "packager_t3_prime" : 0.1,
+        "rrf_bm25_weight" : 0.3,
+        "rrf_k" : 60,
+        "rrf_vector_weight" : 0.7
+      }
+    },
+    {
+      "contents" : [
+        "the war indemnity imposed by the treaty was 11 million gold marks",
+        "the war indemnity imposed by the treaty was 46 million gold marks",
+        "the war indemnity imposed by the treaty was 23 million gold marks"
+      ],
+      "hydrateRequested" : [
+        "27A76B60-C8B9-4D8F-8B94-26E599BD9B7A",
+        "C8E54620-4C9D-49E4-9097-EEFFDD4E3A02",
+        "D38F541D-7112-4F95-94B0-0BAFD5D9E542"
+      ],
+      "hydrated" : {
+        "27A76B60-C8B9-4D8F-8B94-26E599BD9B7A" : "the war indemnity imposed by the treaty was 46 million gold marks",
+        "C8E54620-4C9D-49E4-9097-EEFFDD4E3A02" : "the war indemnity imposed by the treaty was 23 million gold marks",
+        "D38F541D-7112-4F95-94B0-0BAFD5D9E542" : "the war indemnity imposed by the treaty was 11 million gold marks"
+      },
+      "ids" : [
+        "D38F541D-7112-4F95-94B0-0BAFD5D9E542",
+        "27A76B60-C8B9-4D8F-8B94-26E599BD9B7A",
+        "C8E54620-4C9D-49E4-9097-EEFFDD4E3A02"
+      ],
+      "name" : "indemnity-explicit-default",
+      "nodeNames" : [
+        {
+          "names" : {
+            "CEC60640-2B8D-48E4-8664-AA78E1066E93" : {
+              "room" : "ledger",
+              "wing" : "Agentic Memory"
+            }
+          },
+          "parentNodeIds" : [
+            "CEC60640-2B8D-48E4-8664-AA78E1066E93"
+          ]
+        }
+      ],
+      "recalls" : [
+        {
+          "anchorQID" : "Q198",
+          "anchorUDC" : "900",
+          "hits" : [
+            {
+              "drawer" : {
+                "addedBy" : "tester",
+                "adjectiveBitmap" : 0,
+                "content" : "",
+                "embeddingModelID" : "test-model-v1",
+                "eventTime" : 1000001,
+                "filedAt" : 1000001,
+                "id" : "27A76B60-C8B9-4D8F-8B94-26E599BD9B7A",
+                "lineageID" : "47D5453E-1566-45E6-A7DF-5BCC514F38DE",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "CEC60640-2B8D-48E4-8664-AA78E1066E93",
+                "provenance" : 0,
+                "udcCode" : "000"
+              },
+              "id" : "27A76B60-C8B9-4D8F-8B94-26E599BD9B7A",
+              "score" : {
+                "bm25" : 1,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 1,
+                "fieldFit" : 0,
+                "final" : 1,
+                "graph" : 0,
+                "hammingDistance" : 112,
+                "locus" : 0,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 1
+              },
+              "sources" : [
+                "corpusBM25",
+                "vectorDense",
+                "vectorHamming"
+              ]
+            },
+            {
+              "drawer" : {
+                "addedBy" : "tester",
+                "adjectiveBitmap" : 0,
+                "content" : "",
+                "embeddingModelID" : "test-model-v1",
+                "eventTime" : 1000002,
+                "filedAt" : 1000002,
+                "id" : "C8E54620-4C9D-49E4-9097-EEFFDD4E3A02",
+                "lineageID" : "F5AA9B53-1710-42CF-82D3-AC99F14F5FE3",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "CEC60640-2B8D-48E4-8664-AA78E1066E93",
+                "provenance" : 0,
+                "udcCode" : "000"
+              },
+              "id" : "C8E54620-4C9D-49E4-9097-EEFFDD4E3A02",
+              "score" : {
+                "bm25" : 0,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 0,
+                "fieldFit" : 0,
+                "final" : 0,
+                "graph" : 0,
+                "hammingDistance" : 139,
+                "locus" : 0,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 0.12903225
+              },
+              "sources" : [
+                "corpusBM25",
+                "vectorDense",
+                "vectorHamming"
+              ]
+            },
+            {
+              "drawer" : {
+                "addedBy" : "tester",
+                "adjectiveBitmap" : 0,
+                "content" : "",
+                "embeddingModelID" : "test-model-v1",
+                "eventTime" : 1000000,
+                "filedAt" : 1000000,
+                "id" : "D38F541D-7112-4F95-94B0-0BAFD5D9E542",
+                "lineageID" : "4A074D75-0CB6-4EFC-8F17-22DE0846F7B6",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "CEC60640-2B8D-48E4-8664-AA78E1066E93",
+                "provenance" : 0,
+                "udcCode" : "000"
+              },
+              "id" : "D38F541D-7112-4F95-94B0-0BAFD5D9E542",
+              "score" : {
+                "bm25" : 0,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 0.11764693,
+                "fieldFit" : 0,
+                "final" : 0,
+                "graph" : 0,
+                "hammingDistance" : 143,
+                "locus" : 0,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 0
+              },
+              "sources" : [
+                "corpusBM25",
+                "vectorDense",
+                "vectorHamming"
+              ]
+            }
+          ],
+          "request" : {
+            "door" : "recall_precise",
+            "frameLimit" : 30,
+            "hydration" : "bitmapOnly",
+            "limit" : 30,
+            "mode" : "unionBest",
+            "queryText" : "the war indemnity was 46 million marks",
+            "scoring" : "raw",
+            "traceLimit" : 10
+          }
+        }
+      ],
+      "tuning" : {
+        "mmr_lambda" : 0.7,
+        "packager_c" : 0.2,
+        "packager_k_max" : 20,
+        "packager_k_min" : 3,
+        "packager_t1" : 0.25,
+        "packager_t1_prime" : 0.05,
+        "packager_t2" : 0.5,
+        "packager_t3_prime" : 0.1,
+        "rrf_bm25_weight" : 0.3,
+        "rrf_k" : 60,
+        "rrf_vector_weight" : 0.7
+      }
+    },
+    {
+      "contents" : [
+        "The economics meeting covered the quarterly forecast and revenue targets.",
+        "Infrastructure costs rose by twelve percent. The vendor adjusted rates.",
+        "Team velocity metrics improved across all product areas this quarter."
+      ],
+      "hydrateRequested" : [
+
+      ],
+      "hydrated" : {
+
+      },
+      "ids" : [
+        "6FFA37E5-EA0F-44AE-9C46-C39E6A558231",
+        "861B0FCE-D7FD-4EB9-973B-791B3B96D22C",
+        "0EC3B16E-CB68-4A4D-BFC0-23882D131259"
+      ],
+      "name" : "distilled-economics",
+      "nodeNames" : [
+
+      ],
+      "recalls" : [
+        {
+          "anchorQID" : "Q8134",
+          "anchorUDC" : "330",
+          "hits" : [
+            {
+              "drawer" : {
+                "addedBy" : "distilled-recall-tests",
+                "adjectiveBitmap" : 0,
+                "content" : "Infrastructure costs rose by twelve percent. The vendor adjusted rates.",
+                "embeddingModelID" : "test-v1",
+                "eventTime" : 771692800,
+                "filedAt" : 771692800,
+                "id" : "861B0FCE-D7FD-4EB9-973B-791B3B96D22C",
+                "lineageID" : "EBCB3192-A68B-42D9-9611-CB8DFBD3027A",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "0BBC50FB-2634-4B3A-B46E-959077CF5B31",
+                "provenance" : 0,
+                "sscFacts" : "entity: infrastructure, entity: rose, entity: twelve, entity: rates",
+                "udcCode" : "0"
+              },
+              "id" : "861B0FCE-D7FD-4EB9-973B-791B3B96D22C",
+              "score" : {
+                "bm25" : 0,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 0,
+                "fieldFit" : 0,
+                "final" : 0.01,
+                "graph" : 0,
+                "hammingDistance" : -1,
+                "locus" : 0,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 0
+              },
+              "sources" : [
+                "locusBitmap"
+              ]
+            },
+            {
+              "drawer" : {
+                "addedBy" : "distilled-recall-tests",
+                "adjectiveBitmap" : 0,
+                "content" : "Team velocity metrics improved across all product areas this quarter.",
+                "embeddingModelID" : "test-v1",
+                "eventTime" : 771692800,
+                "filedAt" : 771692800,
+                "id" : "0EC3B16E-CB68-4A4D-BFC0-23882D131259",
+                "lineageID" : "0E53E890-4A00-47B6-BDBA-D253EF24E41A",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "0BBC50FB-2634-4B3A-B46E-959077CF5B31",
+                "provenance" : 0,
+                "sscFacts" : "entity: product, entity: areas",
+                "udcCode" : "0"
+              },
+              "id" : "0EC3B16E-CB68-4A4D-BFC0-23882D131259",
+              "score" : {
+                "bm25" : 0,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 0,
+                "fieldFit" : 0,
+                "final" : 0.01,
+                "graph" : 0,
+                "hammingDistance" : -1,
+                "locus" : 0.5,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 0
+              },
+              "sources" : [
+                "locusBitmap"
+              ]
+            },
+            {
+              "drawer" : {
+                "addedBy" : "distilled-recall-tests",
+                "adjectiveBitmap" : 0,
+                "content" : "The economics meeting covered the quarterly forecast and revenue targets.",
+                "embeddingModelID" : "test-v1",
+                "eventTime" : 771692800,
+                "filedAt" : 771692800,
+                "id" : "6FFA37E5-EA0F-44AE-9C46-C39E6A558231",
+                "lineageID" : "B47A9D58-DF9B-4691-B230-043735B8E33B",
+                "operationalBitmap" : 0,
+                "parentNodeId" : "0BBC50FB-2634-4B3A-B46E-959077CF5B31",
+                "provenance" : 0,
+                "sscFacts" : "entity: economics, entity: forecast, entity: targets",
+                "udcCode" : "0"
+              },
+              "id" : "6FFA37E5-EA0F-44AE-9C46-C39E6A558231",
+              "score" : {
+                "bm25" : 0,
+                "coOccurrence" : 0,
+                "cross" : "nan",
+                "dense" : 0,
+                "fieldFit" : 0,
+                "final" : 0.01,
+                "graph" : 0,
+                "hammingDistance" : -1,
+                "locus" : 1,
+                "preference" : 0,
+                "redundancyPenalty" : 0,
+                "span" : "nan",
+                "temporal" : 0,
+                "vector" : 0
+              },
+              "sources" : [
+                "locusBitmap"
+              ]
+            }
+          ],
+          "request" : {
+            "door" : "recall_distilled",
+            "frameLimit" : 20,
+            "hydration" : "full",
+            "limit" : 20,
+            "mode" : "unionBest",
+            "queryText" : "economics quarterly",
+            "scoring" : "matrixAware"
+          }
+        }
+      ]
+    }
+  ],
+  "source" : {
+    "command" : "CK_RECORD_GLK_FIXTURES=1 make test-one DIR=packages\/kits\/CognitionKit SWIFT_TEST_ARGS=\"--filter GLKRecallRecorder\"",
+    "gitHead" : "c2d84982fdc1142816b49a085b3aaae57965ec28",
+    "glkSpecVersion" : "15.2.0",
+    "inputs" : [
+      {
+        "contents" : [
+          "the war indemnity imposed by the treaty was 11 million gold marks",
+          "the war indemnity imposed by the treaty was 46 million gold marks",
+          "the war indemnity imposed by the treaty was 23 million gold marks"
+        ],
+        "runs" : [
+          {
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "the war indemnity was 46 million marks",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "hamming+tokenExact",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "the war indemnity was 46 million marks",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "text+mmr",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "the war indemnity was 46 million marks",
+            "recipe" : "precise"
+          }
+        ],
+        "snapshot" : "indemnity"
+      },
+      {
+        "contents" : [
+          "quarterly revenue for the Helsinki division was 11 million euros",
+          "quarterly revenue for the Helsinki division was 46 million euros"
+        ],
+        "runs" : [
+          {
+            "limit" : 1,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "text",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "hamming",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "matrix",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "lattice",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "tokenExact",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "bm25",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "vector",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "hamming+tokenExact",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "hamming+text",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "text+matrix",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "lattice+hamming",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "text+tokenExact",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "text+mmr",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "temporalState",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "temporalText",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "temporal",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "text+temporal",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "text+assembly",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "tokenExact+assembly",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "matrix-weighted",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "matrix+hamming",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "dense-fused",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "weighted-all",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          },
+          {
+            "composition" : "composite",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "Helsinki division revenue 46 million",
+            "recipe" : "precise"
+          }
+        ],
+        "snapshot" : "revenue"
+      },
+      {
+        "contents" : [
+          "the bridge over the river was 200 metres long",
+          "the bridge over the river was 350 metres long",
+          "the bridge over the river was 90 metres long"
+        ],
+        "runs" : [
+          {
+            "limit" : 5,
+            "pool" : 1,
+            "query" : "the bridge was 350 metres long",
+            "recipe" : "precise"
+          }
+        ],
+        "snapshot" : "bridge"
+      },
+      {
+        "contents" : [
+          "revenue report for Berlin division: 42 million euros for fiscal quarter",
+          "revenue report for Berlin division: 42 million euros second quarter",
+          "revenue report for Berlin division: 42 million euros third quarter",
+          "berlin quarterly earnings totalled forty-two million"
+        ],
+        "runs" : [
+          {
+            "composition" : "text+mmr",
+            "limit" : 4,
+            "pool" : 30,
+            "query" : "Berlin division 42 million",
+            "recipe" : "precise"
+          }
+        ],
+        "snapshot" : "berlin-default"
+      },
+      {
+        "contents" : [
+
+        ],
+        "estateOf" : "berlin-default",
+        "provisionedTuning" : {
+          "mmr_lambda" : 0.01,
+          "packager_c" : 0.2,
+          "packager_k_max" : 20,
+          "packager_k_min" : 3,
+          "packager_t1" : 0.25,
+          "packager_t1_prime" : 0.05,
+          "packager_t2" : 0.5,
+          "packager_t3_prime" : 0.1,
+          "rrf_bm25_weight" : 0.3,
+          "rrf_k" : 60,
+          "rrf_vector_weight" : 0.7
+        },
+        "runs" : [
+          {
+            "composition" : "text+mmr",
+            "limit" : 4,
+            "pool" : 30,
+            "query" : "Berlin division 42 million",
+            "recipe" : "precise"
+          }
+        ],
+        "snapshot" : "berlin-diversity"
+      },
+      {
+        "contents" : [
+          "the war indemnity imposed by the treaty was 11 million gold marks",
+          "the war indemnity imposed by the treaty was 46 million gold marks",
+          "the war indemnity imposed by the treaty was 23 million gold marks"
+        ],
+        "provisionedTuning" : {
+          "mmr_lambda" : 0.7,
+          "packager_c" : 0.2,
+          "packager_k_max" : 20,
+          "packager_k_min" : 3,
+          "packager_t1" : 0.25,
+          "packager_t1_prime" : 0.05,
+          "packager_t2" : 0.5,
+          "packager_t3_prime" : 0.1,
+          "rrf_bm25_weight" : 0.3,
+          "rrf_k" : 60,
+          "rrf_vector_weight" : 0.7
+        },
+        "runs" : [
+          {
+            "composition" : "text+mmr",
+            "limit" : 10,
+            "pool" : 30,
+            "query" : "the war indemnity was 46 million marks",
+            "recipe" : "precise"
+          }
+        ],
+        "snapshot" : "indemnity-explicit-default"
+      },
+      {
+        "contents" : [
+          "The economics meeting covered the quarterly forecast and revenue targets.",
+          "Infrastructure costs rose by twelve percent. The vendor adjusted rates.",
+          "Team velocity metrics improved across all product areas this quarter."
+        ],
+        "runs" : [
+          {
+            "query" : "economics quarterly",
+            "recipe" : "distilled"
+          }
+        ],
+        "snapshot" : "distilled-economics"
+      }
+    ],
+    "worktree" : "clean"
+  }
+}

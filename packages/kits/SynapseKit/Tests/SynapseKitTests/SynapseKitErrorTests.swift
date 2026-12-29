@@ -7,9 +7,22 @@ import Testing
 /// and tests can match a thrown error against an expected case
 /// including its associated value. This suite covers what the existing
 /// suites only touch transitively: case-and-payload equality, the
-/// distinctness of cases, and `Error` conformance.
+/// distinctness of cases, `Error` conformance, and the
+/// `isShadowMutationBusy` predicate.
 @Suite("SynapseKitError")
 struct SynapseKitErrorTests {
+
+    @Test(arguments: [
+        (SynapseKitError.storeUnavailable("vector store is inside a shadow mutation transaction"), true),
+        (.storeUnavailable("disk full"), false),
+        (.storeUnavailable("vector store is inside a shadow mutation transaction "), false),
+        (.invalidPayload("vector store is inside a shadow mutation transaction"), false),
+        (.embeddingFailed("x"), false),
+        (.storeUnavailable(ShadowMutationAdmission.busyDetail), true),
+    ])
+    func shadowMutationBusyPredicate(error: SynapseKitError, expected: Bool) {
+        #expect(error.isShadowMutationBusy == expected)
+    }
 
     /// Same case with the same associated value compares equal — the
     /// property callers rely on when matching `catch` results.
@@ -36,13 +49,8 @@ struct SynapseKitErrorTests {
     @Test func testDifferentCasesAreNotEqual() {
         #expect(SynapseKitError.embeddingFailed("x")
                 != SynapseKitError.storeUnavailable("x"))
-        #expect(SynapseKitError.modelUnavailable("notFound")
-                != SynapseKitError.notFound)
-    }
-
-    /// The payload-free `.notFound` case is equal to itself.
-    @Test func testNotFoundEqualsItself() {
-        #expect(SynapseKitError.notFound == SynapseKitError.notFound)
+        #expect(SynapseKitError.invalidPayload("nonFiniteVector")
+                != SynapseKitError.nonFiniteVector("nonFiniteVector"))
     }
 
     /// `SynapseKitError` is a usable `Error`: it can be thrown and

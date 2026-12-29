@@ -2,9 +2,9 @@
 title: ARIA Lexicon
 status: canon
 authors: MOOTx01 maintainers
-date: 2026-06-14
-version: 1.0.0
-description: The grammar of MOOTx01 — one noun, nine verbs, four adjectives, and the verb-noun acceptance matrix that compose every ARIA call.
+date: 2026-11-11
+version: 1.1.0
+description: "The grammar of MOOTx01: one noun, nine verbs, four adjectives, and the verb-noun acceptance matrix that compose every ARIA call."
 ---
 
 # ARIA_LEXICON
@@ -70,7 +70,7 @@ An adjective describes the noun and constrains a recall. There are four categori
 | Adjective | What it describes |
 |---|---|
 | state | Where the drawer sits in the epistemic timeline: active, pending, contested, superseded, decayed, withdrawn, expired, rejected, accepted, tombstoned. |
-| trust | How the content was established: verbatim, observed, imported, proposed, derived, canonical. |
+| trust | How the content was established: verbatim, observed, imported, proposed, derived, canonical, ambient. |
 | sensitivity | How exposed the content may be: normal, elevated, restricted, secret. |
 | exportability | Whether the content may leave the access perimeter: private or public. |
 

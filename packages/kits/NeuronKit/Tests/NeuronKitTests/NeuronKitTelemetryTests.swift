@@ -1,7 +1,6 @@
 // NeuronKitTelemetryTests.swift
 //
-// Tests for NeuronKit self-report telemetry added in NEURONKIT_REPORT_001.
-// Mirrors the Rust test module in rust/tests/neuronkit_telemetry_tests.rs.
+// Tests for NeuronKit self-report telemetry.
 //
 // §1 Disabled gate: with monitoring OFF, no metric is emitted and
 //    algorithm results are unchanged.
@@ -23,16 +22,18 @@
 // Layer 1 — intra-file: The outer NeuronKitTelemetrySuite carries
 // `.serialized`, so no two tests in this file run at the same time.
 //
-// Layer 2 — cross-file: EVERY test function in this suite acquires the
-// process-wide intellectusTestMutex (actor-based cooperative mutex defined
-// in IntellectusTestLock.swift) for its full duration. Tests in other suites
-// (BradleyTerryTests, DreamingDaemonTests, HybridRecallTests, etc.) that
-// call telemetry-emitting functions also acquire the same mutex, so they
-// cannot run while a telemetry test holds the singleton in a non-default
-// state. This directly mirrors the Rust solution: a `Mutex<()>` acquired
-// at the top of every test that touches the singleton or calls an
-// emitting function, including disabled-path tests (a lock-free disabled
-// test can interleave with a lock-held enabled test and corrupt it).
+// Layer 2 — cross-file: EVERY test function in this suite holds the
+// process-wide intellectusTestMutex (actor-based cooperative lock defined
+// in IntellectusTestLock.swift) exclusively while changing monitoring state,
+// running the calls under test and inspecting their samples. Non-emitting setup
+// runs before the exclusive section. Tests in other suites that reach an
+// emit hold the same lock in shared mode: fits,
+// NMF factorizations, ALPHA and maintenance cycles, wired THETA/BETA duties,
+// and live graph lenses. Governor tick/run tests also hold shared on empty
+// estates because their THETA hook reports on the no-data path, and join
+// spawned duties before releasing it. These emitters cannot run during an
+// exclusive capture. Singleton-mutating disabled-path tests hold exclusive
+// too; monitoring being off at test entry is not cross-suite isolation.
 //
 // All test functions are declared `async` to use withIntellectusLock
 // uniformly. The mutex uses cooperative async suspension (CheckedContinuation
@@ -116,8 +117,8 @@ private actor FakeDreamingReader: DreamingSubstrateReader {
 }
 
 private actor FakeDreamingSink: DreamingProposalSink {
-    func propose(_ frame: ProposeFrame) async throws {}
-    func recordCycleDiary(_ entry: DiaryEntry) async throws {}
+    func propose(_ frame: ProposeFrame, now: Date) async throws {}
+    func recordCycleDiary(_ entry: DiaryEntry, now: Date) async throws {}
     func pruneRecallTraces(olderThan cutoff: Date) async throws -> Int { 0 }
 }
 
@@ -129,15 +130,9 @@ private actor FakeDreamingPolicyStore: DreamingPolicyStore {
 // MARK: - Top-level serialised suite
 
 // `.serialized` enforces sequential execution across all child tests and
-// nested suites. No test in this file runs concurrently with any other
-// WITHIN this suite.
-//
-// Additionally, every test function acquires the process-wide
-// intellectusTestMutex (defined in IntellectusTestLock.swift). This
-// prevents races with tests in OTHER suites (BradleyTerryTests,
-// DreamingDaemonTests, HybridRecallTests, etc.) that call emitting
-// functions and run concurrently in the default parallel runner.
-// `.serialized` alone is not sufficient across suite boundaries.
+// nested suites. Races with tests in other suites are prevented by the
+// intellectusTestMutex (see the ISOLATION STRATEGY above), because
+// `.serialized` alone does not cover suite boundaries.
 @Suite("NeuronKit Telemetry (NEURONKIT_REPORT_001)", .serialized)
 struct NeuronKitTelemetrySuite {
 
@@ -149,19 +144,20 @@ struct NeuronKitTelemetrySuite {
         /// When monitoring is OFF, bradleyTerry() emits nothing.
         @Test("bradleyTerry emits no metrics when monitoring is disabled")
         func bradleyTerryEmitsNothingWhenDisabled() async throws {
+            let sink = CapturingSink()
+            // Strongly connected circular graph so the MLE is finite.
+            let outcomes = [
+                PairwiseOutcome(winner: "A", loser: "B", count: 3),
+                PairwiseOutcome(winner: "B", loser: "C", count: 2),
+                PairwiseOutcome(winner: "C", loser: "A", count: 1),
+            ]
+
             try await withIntellectusLock {
-                let sink = CapturingSink()
                 Intellectus.install(sink: sink)
                 Intellectus.setEnabled(false)
                 defer { resetIntellectus() }
 
-                // Strongly connected circular graph so the MLE is finite.
-                let outcomes = [
-                    PairwiseOutcome(winner: "A", loser: "B", count: 3),
-                    PairwiseOutcome(winner: "B", loser: "C", count: 2),
-                    PairwiseOutcome(winner: "C", loser: "A", count: 1),
-                ]
-                _ = try bradleyTerry(outcomes: outcomes)
+                _ = try bradleyTerry(outcomes: outcomes, now: Date(timeIntervalSince1970: 1_000_000))
 
                 #expect(sink.count == 0,
                     "bradleyTerry() must not emit when monitoring is disabled")
@@ -171,17 +167,18 @@ struct NeuronKitTelemetrySuite {
         /// Results are correct when monitoring is disabled.
         @Test("bradleyTerry result is correct when monitoring is disabled")
         func bradleyTerryResultCorrectWhenDisabled() async throws {
+            // Circular graph so MLE is finite; A wins most.
+            let outcomes = [
+                PairwiseOutcome(winner: "A", loser: "B", count: 5),
+                PairwiseOutcome(winner: "B", loser: "C", count: 3),
+                PairwiseOutcome(winner: "C", loser: "A", count: 1),
+            ]
+
             try await withIntellectusLock {
                 Intellectus.setEnabled(false)
                 defer { resetIntellectus() }
 
-                // Circular graph so MLE is finite; A wins most.
-                let outcomes = [
-                    PairwiseOutcome(winner: "A", loser: "B", count: 5),
-                    PairwiseOutcome(winner: "B", loser: "C", count: 3),
-                    PairwiseOutcome(winner: "C", loser: "A", count: 1),
-                ]
-                let scores = try bradleyTerry(outcomes: outcomes)
+                let scores = try bradleyTerry(outcomes: outcomes, now: Date(timeIntervalSince1970: 1_000_000))
 
                 #expect(scores.count == 3)
                 #expect(scores[0].competitorID == "A",
@@ -198,11 +195,12 @@ struct NeuronKitTelemetrySuite {
         /// HybridRecallEngine.rerank math is identical regardless of monitoring.
         @Test("rerank math is identical regardless of monitoring state")
         func rerankMathIdenticalRegardlessOfMonitoring() async throws {
+            let drawers = (0..<5).map { i in
+                Drawer.makeForTest(content: "content item \(i)")
+            }
+            let tuning = RecallFrameTuning.default
+
             try await withIntellectusLock {
-                let drawers = (0..<5).map { i in
-                    Drawer.makeForTest(content: "content item \(i)")
-                }
-                let tuning = RecallFrameTuning.default
                 defer { resetIntellectus() }
 
                 Intellectus.setEnabled(false)
@@ -221,24 +219,48 @@ struct NeuronKitTelemetrySuite {
 
     @Suite("§3 NeuronKitTelemetry — DreamingDaemon cycle emissions")
     struct DreamingTests {
+        @Test func alphaCompleteMetricCountsDreamsNotProposals() async throws {
+            let sink = CapturingSink()
+            let policy = DreamingPolicy(minSuccessRate: 0, minConfidence: 0, minAttempts: 1)
+            let daemon = DreamingDaemon(
+                reader: FakeDreamingReader(batches: [[["a", "b"]]]),
+                sink: FakeDreamingSink(), policyStore: FakeDreamingPolicyStore(), policy: policy)
+            try await withIntellectusLock {
+                Intellectus.install(sink: sink)
+                Intellectus.setEnabled(true)
+                defer { resetIntellectus() }
+                _ = try await daemon.triggerDreamingCycle(now: Date(timeIntervalSince1970: 1_000_000), sessionID: "metric")
+                let complete = sink.metrics(named: "neuronkit.dream.cycle").first {
+                    if case let .metric(_, _, tags, _) = $0 { return tags["status"] == "complete" }
+                    return false
+                }
+                guard let complete, case let .metric(_, value, tags, _) = complete else {
+                    Issue.record("no complete metric"); return
+                }
+                #expect(value == 0)
+                #expect(tags["proposals"] == "0")
+                #expect(tags["dreamed_tunnels"] == "1")
+            }
+        }
 
         /// One triggerDreamingCycle call emits exactly two neuronkit.dream.cycle
         /// metrics: one with status "start" and one with status "complete".
         @Test("triggerDreamingCycle emits start and complete when monitoring is enabled")
         func triggerCycleEmitsStartAndComplete() async throws {
+            let sink = CapturingSink()
+            let daemon = DreamingDaemon(
+                reader: FakeDreamingReader(),
+                sink: FakeDreamingSink(),
+                policyStore: FakeDreamingPolicyStore()
+            )
+            let now = Date(timeIntervalSince1970: 1_000_000)
+
             try await withIntellectusLock {
-                let sink = CapturingSink()
                 Intellectus.install(sink: sink)
                 Intellectus.setEnabled(true)
                 defer { resetIntellectus() }
 
-                let daemon = DreamingDaemon(
-                    reader: FakeDreamingReader(),
-                    sink: FakeDreamingSink(),
-                    policyStore: FakeDreamingPolicyStore()
-                )
-                let now = Date(timeIntervalSince1970: 1_000_000)
-                _ = try await daemon.triggerDreamingCycle(now: now)
+                _ = try await daemon.triggerDreamingCycle(now: now, sessionID: "test-cycle")
 
                 let cycleMetrics = sink.metrics(named: "neuronkit.dream.cycle")
                 #expect(cycleMetrics.count == 2,
@@ -258,27 +280,29 @@ struct NeuronKitTelemetrySuite {
                     "with no observations, drawers_touched must be '0'")
                 #expect(completeTags?["proposals"] == "0",
                     "with no observations, proposals must be '0'")
+                #expect(completeTags?["dreamed_tunnels"] == "0")
             }
         }
 
         /// Two cycle calls emit exactly four neuronkit.dream.cycle metrics total.
         @Test("two cycle calls emit four neuronkit.dream.cycle metrics")
         func twoCycleCallsEmitFourMetrics() async throws {
+            let sink = CapturingSink()
+            let daemon = DreamingDaemon(
+                reader: FakeDreamingReader(),
+                sink: FakeDreamingSink(),
+                policyStore: FakeDreamingPolicyStore()
+            )
+            let now1 = Date(timeIntervalSince1970: 1_000_000)
+            let now2 = Date(timeIntervalSince1970: 1_000_100)
+
             try await withIntellectusLock {
-                let sink = CapturingSink()
                 Intellectus.install(sink: sink)
                 Intellectus.setEnabled(true)
                 defer { resetIntellectus() }
 
-                let daemon = DreamingDaemon(
-                    reader: FakeDreamingReader(),
-                    sink: FakeDreamingSink(),
-                    policyStore: FakeDreamingPolicyStore()
-                )
-                let now1 = Date(timeIntervalSince1970: 1_000_000)
-                let now2 = Date(timeIntervalSince1970: 1_000_100)
-                _ = try await daemon.triggerDreamingCycle(now: now1)
-                _ = try await daemon.triggerDreamingCycle(now: now2)
+                _ = try await daemon.triggerDreamingCycle(now: now1, sessionID: "test-cycle")
+                _ = try await daemon.triggerDreamingCycle(now: now2, sessionID: "test-cycle")
 
                 let cycleMetrics = sink.metrics(named: "neuronkit.dream.cycle")
                 #expect(cycleMetrics.count == 4,
@@ -290,19 +314,20 @@ struct NeuronKitTelemetrySuite {
         /// the cycle completes normally (conformance preserved).
         @Test("cycle emits nothing when monitoring is disabled")
         func cycleEmitsNothingWhenDisabled() async throws {
+            let sink = CapturingSink()
+            let daemon = DreamingDaemon(
+                reader: FakeDreamingReader(),
+                sink: FakeDreamingSink(),
+                policyStore: FakeDreamingPolicyStore()
+            )
+            let now = Date(timeIntervalSince1970: 1_000_000)
+
             try await withIntellectusLock {
-                let sink = CapturingSink()
                 Intellectus.install(sink: sink)
                 Intellectus.setEnabled(false)
                 defer { resetIntellectus() }
 
-                let daemon = DreamingDaemon(
-                    reader: FakeDreamingReader(),
-                    sink: FakeDreamingSink(),
-                    policyStore: FakeDreamingPolicyStore()
-                )
-                let now = Date(timeIntervalSince1970: 1_000_000)
-                let report = try await daemon.triggerDreamingCycle(now: now)
+                let report = try await daemon.triggerDreamingCycle(now: now, sessionID: "test-cycle")
 
                 #expect(sink.count == 0,
                     "dreaming cycle must not emit when monitoring is disabled")
@@ -317,19 +342,20 @@ struct NeuronKitTelemetrySuite {
         /// candidatesConsidered == 2, which maps to drawers_touched == "2".
         @Test("drawers_touched tag matches drained pair count")
         func drawersTouchedTagMatchesObservationCount() async throws {
+            let sink = CapturingSink()
+            // Two distinct pairs from one drain call → candidatesConsidered = 2.
+            let daemon = DreamingDaemon(
+                reader: FakeDreamingReader(batches: [[["a", "b"], ["c", "d"]]]),
+                sink: FakeDreamingSink(),
+                policyStore: FakeDreamingPolicyStore()
+            )
+
             try await withIntellectusLock {
-                let sink = CapturingSink()
                 Intellectus.install(sink: sink)
                 Intellectus.setEnabled(true)
                 defer { resetIntellectus() }
 
-                // Two distinct pairs from one drain call → candidatesConsidered = 2.
-                let daemon = DreamingDaemon(
-                    reader: FakeDreamingReader(batches: [[["a", "b"], ["c", "d"]]]),
-                    sink: FakeDreamingSink(),
-                    policyStore: FakeDreamingPolicyStore()
-                )
-                _ = try await daemon.triggerDreamingCycle(now: Date(timeIntervalSince1970: 1_000_000))
+                _ = try await daemon.triggerDreamingCycle(now: Date(timeIntervalSince1970: 1_000_000), sessionID: "test-cycle")
 
                 let complete = sink.metrics(named: "neuronkit.dream.cycle").first {
                     if case let .metric(_, _, tags, _) = $0 { return tags["status"] == "complete" }
@@ -362,13 +388,14 @@ struct NeuronKitTelemetrySuite {
         /// bradleyTerry emits bt_update + competitor_count when monitoring is on.
         @Test("bradleyTerry emits bt_update and competitor_count when monitoring is enabled")
         func bradleyTerryEmitsBothMetrics() async throws {
+            let sink = CapturingSink()
+
             try await withIntellectusLock {
-                let sink = CapturingSink()
                 Intellectus.install(sink: sink)
                 Intellectus.setEnabled(true)
                 defer { resetIntellectus() }
 
-                _ = try bradleyTerry(outcomes: Self.circularOutcomes)
+                _ = try bradleyTerry(outcomes: Self.circularOutcomes, now: Date(timeIntervalSince1970: 1_000_000))
 
                 #expect(sink.metrics(named: "neuronkit.tournament.bt_update").count == 1,
                     "bradleyTerry must emit exactly 1 bt_update metric; got \(sink.metrics(named: "neuronkit.tournament.bt_update").count)")
@@ -380,13 +407,14 @@ struct NeuronKitTelemetrySuite {
         /// The competitor_count metric value matches the actual competitor count.
         @Test("competitor_count metric value equals number of competitors")
         func competitorCountMetricMatchesActual() async throws {
+            let sink = CapturingSink()
+
             try await withIntellectusLock {
-                let sink = CapturingSink()
                 Intellectus.install(sink: sink)
                 Intellectus.setEnabled(true)
                 defer { resetIntellectus() }
 
-                let scores = try bradleyTerry(outcomes: Self.circularOutcomes)
+                let scores = try bradleyTerry(outcomes: Self.circularOutcomes, now: Date(timeIntervalSince1970: 1_000_000))
 
                 guard let sample = sink.metrics(named: "neuronkit.tournament.competitor_count").first,
                       case let .metric(_, value, _, _) = sample else {
@@ -401,19 +429,20 @@ struct NeuronKitTelemetrySuite {
         /// The bt_update tag carries the competitor count string.
         @Test("bt_update tag carries competitor_count string")
         func btUpdateTagCarriesCompetitorCount() async throws {
+            let sink = CapturingSink()
+            // Different circular 3-competitor set.
+            let outcomes = [
+                PairwiseOutcome(winner: "X", loser: "Y", count: 2),
+                PairwiseOutcome(winner: "Y", loser: "Z", count: 2),
+                PairwiseOutcome(winner: "Z", loser: "X", count: 1),
+            ]
+
             try await withIntellectusLock {
-                let sink = CapturingSink()
                 Intellectus.install(sink: sink)
                 Intellectus.setEnabled(true)
                 defer { resetIntellectus() }
 
-                // Different circular 3-competitor set.
-                let outcomes = [
-                    PairwiseOutcome(winner: "X", loser: "Y", count: 2),
-                    PairwiseOutcome(winner: "Y", loser: "Z", count: 2),
-                    PairwiseOutcome(winner: "Z", loser: "X", count: 1),
-                ]
-                _ = try bradleyTerry(outcomes: outcomes)
+                _ = try bradleyTerry(outcomes: outcomes, now: Date(timeIntervalSince1970: 1_000_000))
 
                 guard let sample = sink.metrics(named: "neuronkit.tournament.bt_update").first,
                       case let .metric(_, _, tags, _) = sample else {
@@ -428,14 +457,15 @@ struct NeuronKitTelemetrySuite {
         /// Two bradleyTerry calls each emit their own pair of metrics.
         @Test("each bradleyTerry call emits its own pair of metrics")
         func eachCallEmitsOwnPair() async throws {
+            let sink = CapturingSink()
+
             try await withIntellectusLock {
-                let sink = CapturingSink()
                 Intellectus.install(sink: sink)
                 Intellectus.setEnabled(true)
                 defer { resetIntellectus() }
 
-                _ = try bradleyTerry(outcomes: Self.circularOutcomes)
-                _ = try bradleyTerry(outcomes: Self.circularOutcomes)
+                _ = try bradleyTerry(outcomes: Self.circularOutcomes, now: Date(timeIntervalSince1970: 1_000_000))
+                _ = try bradleyTerry(outcomes: Self.circularOutcomes, now: Date(timeIntervalSince1970: 1_000_000))
 
                 #expect(sink.metrics(named: "neuronkit.tournament.bt_update").count == 2,
                     "two calls must produce 2 bt_update metrics; got \(sink.metrics(named: "neuronkit.tournament.bt_update").count)")
@@ -444,21 +474,6 @@ struct NeuronKitTelemetrySuite {
             }
         }
 
-        /// When monitoring is disabled, bradleyTerry emits nothing.
-        @Test("bradleyTerry emits no metrics when monitoring is disabled")
-        func bradleyTerryEmitsNothingWhenDisabled() async throws {
-            try await withIntellectusLock {
-                let sink = CapturingSink()
-                Intellectus.install(sink: sink)
-                Intellectus.setEnabled(false)
-                defer { resetIntellectus() }
-
-                _ = try bradleyTerry(outcomes: Self.circularOutcomes)
-
-                #expect(sink.count == 0,
-                    "bradleyTerry() must not emit when monitoring is disabled")
-            }
-        }
     }
 
     // MARK: - §5 Conformance gate
@@ -479,17 +494,18 @@ struct NeuronKitTelemetrySuite {
         /// bradleyTerry result is identical whether monitoring is on or off.
         @Test("bradleyTerry result identical with monitoring on vs off")
         func bradleyTerryResultIdenticalWithAndWithoutTelemetry() async throws {
+            let sink = CapturingSink()
+
             try await withIntellectusLock {
+                defer { resetIntellectus() }
                 // OFF path.
                 Intellectus.setEnabled(false)
-                let offResult = try bradleyTerry(outcomes: Self.richOutcomes)
+                let offResult = try bradleyTerry(outcomes: Self.richOutcomes, now: Date(timeIntervalSince1970: 1_000_000))
 
                 // ON path.
-                let sink = CapturingSink()
                 Intellectus.install(sink: sink)
                 Intellectus.setEnabled(true)
-                let onResult = try bradleyTerry(outcomes: Self.richOutcomes)
-                defer { resetIntellectus() }
+                let onResult = try bradleyTerry(outcomes: Self.richOutcomes, now: Date(timeIntervalSince1970: 1_000_000))
 
                 // IDs and strengths must be bit-identical.
                 #expect(offResult.map(\.competitorID) == onResult.map(\.competitorID),
@@ -506,32 +522,33 @@ struct NeuronKitTelemetrySuite {
         /// DreamingDaemon cycle report is identical regardless of monitoring.
         @Test("dreaming cycle report identical with monitoring on vs off")
         func dreamingCycleReportIdentical() async throws {
+            let sink = CapturingSink()
+            // One pair (ep-a, ep-b) drained from one window.
+            // Each daemon gets its own reader so the drain queue is
+            // independent — the actor's queue is consumed per drain call.
+            let now = Date(timeIntervalSince1970: 1_000_000)
+            let daemonOff = DreamingDaemon(
+                reader: FakeDreamingReader(batches: [[["ep-a", "ep-b"]]]),
+                sink: FakeDreamingSink(),
+                policyStore: FakeDreamingPolicyStore()
+            )
+            let daemonOn = DreamingDaemon(
+                reader: FakeDreamingReader(batches: [[["ep-a", "ep-b"]]]),
+                sink: FakeDreamingSink(),
+                policyStore: FakeDreamingPolicyStore()
+            )
+
             try await withIntellectusLock {
-                // One pair (ep-a, ep-b) drained from one window.
-                // Each daemon gets its own reader so the drain queue is
-                // independent — the actor's queue is consumed per drain call.
-                let now = Date(timeIntervalSince1970: 1_000_000)
+                defer { resetIntellectus() }
 
                 // OFF path.
                 Intellectus.setEnabled(false)
-                let daemonOff = DreamingDaemon(
-                    reader: FakeDreamingReader(batches: [[["ep-a", "ep-b"]]]),
-                    sink: FakeDreamingSink(),
-                    policyStore: FakeDreamingPolicyStore()
-                )
-                let reportOff = try await daemonOff.triggerDreamingCycle(now: now)
+                let reportOff = try await daemonOff.triggerDreamingCycle(now: now, sessionID: "test-cycle")
 
                 // ON path.
-                let sink = CapturingSink()
                 Intellectus.install(sink: sink)
                 Intellectus.setEnabled(true)
-                let daemonOn = DreamingDaemon(
-                    reader: FakeDreamingReader(batches: [[["ep-a", "ep-b"]]]),
-                    sink: FakeDreamingSink(),
-                    policyStore: FakeDreamingPolicyStore()
-                )
-                let reportOn = try await daemonOn.triggerDreamingCycle(now: now)
-                defer { resetIntellectus() }
+                let reportOn = try await daemonOn.triggerDreamingCycle(now: now, sessionID: "test-cycle")
 
                 // Cycle outcomes must be identical.
                 #expect(reportOff.tickedAt == reportOn.tickedAt)

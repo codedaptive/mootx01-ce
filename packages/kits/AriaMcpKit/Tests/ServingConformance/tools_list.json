@@ -1,0 +1,10 @@
+{
+  "format": "serving-conformance-v1",
+  "cases": [
+    {
+      "name": "tools/list returns a tools array whose input schemas are objects",
+      "request": {"jsonrpc": "2.0", "id": 4, "method": "tools/list"},
+      "expect": {"status": 200, "fields": {"jsonrpc": "2.0", "id": 4, "result.tools.0.inputSchema.type": "object"}}
+    }
+  ]
+}

@@ -1,3 +1,6 @@
+// CommunityFirstPartyProviderExecutorContext.swift
+// Resolves the Community daemon's authoritative GLK session for a stable first-party provider.
+
 import AriaMCP
 import Foundation
 

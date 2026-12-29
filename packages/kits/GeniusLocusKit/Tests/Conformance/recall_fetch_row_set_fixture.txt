@@ -1,0 +1,38 @@
+# row-set pick=legacy effort=low
+hamming 5 tag5zz:1:d8 tag6zz:2:d12 tag8zz:3:d16 tag7zz:4:d30 tag2zz:5:d70
+graph 2 tag11zz:1 tag12zz:2
+cut 3 tag0zz tag1zz tag2zz
+pool 9 tag0zz tag11zz tag12zz tag1zz tag2zz tag5zz tag6zz tag7zz tag8zz
+scored 9 tag0zz tag11zz tag12zz tag1zz tag2zz tag5zz tag6zz tag7zz tag8zz
+lanes 9 tag0zz[bm25=1] tag11zz[graph=1] tag12zz[graph=2] tag1zz[bm25=2] tag2zz[bm25=3,hamming=5] tag5zz[hamming=1] tag6zz[hamming=2] tag7zz[hamming=4] tag8zz[hamming=3]
+degraded 
+report status=applied pool=9 head=9 scored=9
+# row-set pick=legacy effort=high
+hamming 5 tag5zz:1:d8 tag6zz:2:d12 tag8zz:3:d16 tag7zz:4:d30 tag2zz:5:d70
+graph 2 tag11zz:1 tag12zz:2
+cut 3 tag0zz tag1zz tag2zz
+pool 9 tag0zz tag11zz tag12zz tag1zz tag2zz tag5zz tag6zz tag7zz tag8zz
+scored 9 tag0zz tag11zz tag12zz tag1zz tag2zz tag5zz tag6zz tag7zz tag8zz
+lanes 9 tag0zz[bm25=1] tag11zz[graph=1] tag12zz[graph=2] tag1zz[bm25=2] tag2zz[bm25=3,hamming=5] tag5zz[hamming=1] tag6zz[hamming=2] tag7zz[hamming=4] tag8zz[hamming=3]
+degraded 
+report status=applied pool=9 head=9 scored=9
+# row-set pick=score effort=low
+hamming 5 tag5zz:1:d8 tag6zz:2:d12 tag8zz:3:d16 tag7zz:4:d30 tag2zz:5:d70
+graph 2 tag11zz:1 tag12zz:2
+cut 3 tag0zz tag1zz tag2zz
+pool 9 tag0zz tag11zz tag12zz tag1zz tag2zz tag5zz tag6zz tag7zz tag8zz
+scored 9 tag0zz tag11zz tag12zz tag1zz tag2zz tag5zz tag6zz tag7zz tag8zz
+lanes 9 tag0zz[bm25=1] tag11zz[graph=1] tag12zz[graph=2] tag1zz[bm25=2] tag2zz[bm25=3,hamming=5] tag5zz[hamming=1] tag6zz[hamming=2] tag7zz[hamming=4] tag8zz[hamming=3]
+degraded 
+report status=applied pool=9 head=9 scored=9
+# row-set pick=score effort=high
+hamming 5 tag5zz:1:d8 tag6zz:2:d12 tag8zz:3:d16 tag7zz:4:d30 tag2zz:5:d70
+graph 2 tag11zz:1 tag12zz:2
+cut 3 tag0zz tag1zz tag2zz
+pool 9 tag0zz tag11zz tag12zz tag1zz tag2zz tag5zz tag6zz tag7zz tag8zz
+scored 9 tag0zz tag11zz tag12zz tag1zz tag2zz tag5zz tag6zz tag7zz tag8zz
+lanes 9 tag0zz[bm25=1] tag11zz[graph=1] tag12zz[graph=2] tag1zz[bm25=2] tag2zz[bm25=3,hamming=5] tag5zz[hamming=1] tag6zz[hamming=2] tag7zz[hamming=4] tag8zz[hamming=3]
+degraded 
+report status=applied pool=9 head=9 scored=9
+# row-set jaccard effort=low
+hamming 5 tag5zz:1:d16 tag6zz:2:d23 tag8zz:3:d30 tag7zz:4:d53 tag2zz:5:d111

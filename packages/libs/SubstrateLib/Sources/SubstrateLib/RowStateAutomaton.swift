@@ -7,68 +7,68 @@
 // states are reachable, and which combinations of bitmap fields
 // are forbidden (I-22). The cookbook proves three properties:
 //
-//   reachability: every state is reachable from the initial
-//                 state `pending` via some sequence of legal verbs.
+//   reachability: every state is reachable from `pending` (the start of
+//                 proposals; other nouns start in `active`) via legal verbs.
 //   liveness:     no state is a dead-end (every state has at
 //                 least one outgoing transition or is terminal).
 //   safety:       no legal sequence of verbs produces a forbidden
 //                 combination of bitmap fields.
 //
-// CONSTITUTIONAL: every mutation routes through this automaton.
-// v0.35 C1 (mutateAdjective bypassing the validator) is resolved
-// in v0.36 by routing ALL mutateAdjective calls through
-// transition() and rejecting any that don't have a legal
-// (from, verb) → to entry.
+// CONSTITUTIONAL: row-state changes are gated by two tables: § 9 for
+// RowVerb transitions, § 10 for Substrate.mutate/withdraw verb edges.
+// A (from, verb) pair absent from its applicable table is rejected.
 //
-// DrawerStateValidator (cookbook § 9.7) is the interface that
-// LocusKit's mutation API consults before committing. The
-// reference implementation here IS the validator.
+// LocusKit's writes (mutateAdjective among them) reach this automaton
+// through `AuditGate.admit`, which calls `RowStateAutomaton.validate`
+// before committing; validate is the cookbook § 9.9 state validator.
 
 import Foundation
 import SubstrateTypes
 
-/// The ten row states per cookbook § 9.1 / § 2.3 with explicit
-/// scale-gapped raw values per the § 2.8 verification table. The
-/// cluster boundaries at 0 / 16 / 32 are chosen so cluster
-/// membership is a single shift-and-mask:
-/// `cluster(s) = (s >> 4) & 0x3`.
-///
-///   Cluster A (active / becoming):   active=0, pending=1, contested=2, accepted=3
-///   Cluster B (superseded / historical): superseded=16, decayed=17, withdrawn=18, expired=19
-///   Cluster C (terminal):            rejected=32, tombstoned=33
-///
-// Phase 6.4 (decision 2026-05-28 §6.6): RowState, RowVerb, and
-// RowStateError moved to SubstrateTypes. They remain visible
-// here via `import SubstrateTypes`. The transition table,
-// `validate`, and `check_forbidden_combinations` (all compute)
-// stay in this file.
+// The ten row states per cookbook § 9.1 / § 2.3 have scale-gapped raw
+// values with cluster boundaries at 0 / 16 / 32, so cluster membership is
+// `cluster(s) = (s >> 4) & 0x3`.
+// Cluster A: active=0, pending=1, contested=2, accepted=3
+// Cluster B: superseded=16, decayed=17, withdrawn=18, expired=19
+// Cluster C: rejected=32, tombstoned=33
+//
+// RowState, RowVerb, and RowStateError are defined in SubstrateTypes.
+// This file keeps the § 10 verb-edge table and `ForbiddenCombinations.check`;
+// the § 9 table is in RowStateAutomaton+Transitions.swift and `validate` in
+// RowStateAutomaton+Validate.swift.
+//
+// Kept whole past 150 lines: `canTransition` shares the fileprivate `VerbKey`
+// and `verbTable`, and `ForbiddenCombinations` stays in this file because the
+// Guardian scans this path for its @guardian-pair sentinels
+// (tools/guardian/Sources/guardian/main.swift:67-68).
 
-/// The transition table. `((from, verb), to)`. Any combination
-/// not in this table is illegal and the validator rejects it.
+/// Holds both transition tables: § 9 for RowVerb transitions and
+/// § 10 for Substrate.mutate/withdraw verb edges. An entry absent
+/// from the applicable table is illegal.
 ///
-/// Source: cookbook § 9.2.
+/// Source: cookbook §§ 9.3, 10; SPEC § 5.2.
 public enum RowStateAutomaton {
 
-    // MARK: - § 10 verb-vocabulary adapter
+    // MARK: - § 10 verb-edge predicate
     //
-    // The verbs reference (`Verbs.swift`) encodes the § 10 verb
-    // vocabulary (withdraw, expunge, confirm, supersede, ...)
-    // rather than the § 9 lifecycle vocabulary (observe, promote,
-    // retract, tombstone, ...). Both vocabularies share the same
-    // state set (the canonical `RowState` enum above, F11-consolidated
-    // 2026-05-27) but apply different transition tables. This
-    // adapter exposes the § 10 transitions; new consumers should
-    // use the canonical `transition(from:on:)` below.
+    // The § 10 table is the MutationKind/withdraw verb-edge predicate,
+    // read only by Substrate.mutate and Substrate.withdraw.
+    // The § 9 `transition(from:on:)` (RowStateAutomaton+Transitions.swift) is for RowVerb transitions,
+    // read through validate by AuditGate and LocusKit's estate verbs.
+    // Both tables share RowState and agree on every shared edge.
+    // SPEC § 5.2 names the eight § 10 edges with no § 9 RowVerb key.
     //
     // S-3 enforcement: `(.accepted, "expunge")` is intentionally
-    // absent from `verbTable`. Cookbook § 9.5 S-3 forbids the
-    // accepted → tombstoned transition (audit-grade rows survive
-    // intact). The canonical enum-keyed `transitions` table below
-    // has always been correct; the verb-string table was aligned
-    // in F14.
+    // absent from `verbTable`, as `(.accepted, .tombstone)` is from the
+    // enum-keyed `transitions` table (RowStateAutomaton+Transitions.swift). Cookbook § 9.3, § 9.4 S-3: an
+    // accepted row is never expunged while it is accepted. S-3 bars
+    // only this direct edge; a row that has left accepted (for example
+    // to contested, whose `(.contested, "expunge")` edge is in the table
+    // below) is expunged from its new state.
 
-    /// Bridge for Block 2a/2b verb dispatch. Returns true iff
-    /// `(from, viaVerb) → to` is a legal § 10 transition.
+    /// Returns true iff `(from, viaVerb) → to` is a legal § 10 verb edge.
+    /// Used by Substrate.mutate and withdraw, not for § 9 RowVerb transitions.
+    /// A rejected row admits only expunge to tombstoned (S-16).
     public static func canTransition(from: RowState,
                                       to: RowState,
                                       viaVerb verb: String) -> Bool {
@@ -81,6 +81,8 @@ public enum RowStateAutomaton {
         init(_ s: RowState, _ v: String) { self.s = s; self.v = v }
     }
 
+    // § 10 MutationKind/withdraw verb edges (SPEC § 5.2).
+    // Rejected's only edge is expunge → tombstoned (S-16).
     fileprivate static let verbTable: [VerbKey: RowState] = [
         VerbKey(.active, "contest"):            .contested,
         VerbKey(.active, "supersede"):          .superseded,
@@ -99,10 +101,14 @@ public enum RowStateAutomaton {
         VerbKey(.contested, "reject"):          .rejected,
         VerbKey(.contested, "supersede"):       .superseded,
         VerbKey(.contested, "withdraw"):        .withdrawn,
+        // A contested row is expunged from contested (cookbook § 9.3
+        // δ(contested, expunge) = tombstoned); shares the § 9 edge
+        // (.contested, .tombstone). S-3 does not bar it: only accepted is closed.
+        VerbKey(.contested, "expunge"):         .tombstoned,
         VerbKey(.accepted, "contest"):          .contested,
         VerbKey(.accepted, "supersede"):        .superseded,
         VerbKey(.accepted, "withdraw"):         .withdrawn,
-                VerbKey(.accepted, "decay"):            .decayed,
+        VerbKey(.accepted, "decay"):            .decayed,
         VerbKey(.superseded, "withdraw"):       .withdrawn,
         VerbKey(.superseded, "expunge"):        .tombstoned,
         VerbKey(.superseded, "lineage_advance"):.decayed,
@@ -118,160 +124,29 @@ public enum RowStateAutomaton {
         VerbKey(.expired, "withdraw"):          .withdrawn,
         VerbKey(.expired, "expunge"):           .tombstoned,
         VerbKey(.expired, "confirm"):           .active,
-        VerbKey(.rejected, "confirm"):          .accepted,
         VerbKey(.rejected, "expunge"):          .tombstoned,
     ]
-
-    /// Legal transitions. Keys are (from, verb); values are the
-    /// resulting state. Absence from this map means "illegal".
-    public static let transitions: [TransitionKey: RowState] = [
-        // ---- from pending ----
-        TransitionKey(.pending, .observe):       .active,
-        TransitionKey(.pending, .reject):        .rejected,
-        TransitionKey(.pending, .retract):       .withdrawn,
-        TransitionKey(.pending, .expire):        .expired,
-        TransitionKey(.pending, .contest):       .contested,
-        TransitionKey(.pending, .tombstone):     .tombstoned,
-
-        // ---- from active ----
-        TransitionKey(.active, .mutate):         .active,
-        TransitionKey(.active, .promote):        .accepted,
-        TransitionKey(.active, .retract):        .withdrawn,
-        TransitionKey(.active, .supersede):      .superseded,
-        TransitionKey(.active, .decay):          .decayed,
-        TransitionKey(.active, .expire):         .expired,
-        TransitionKey(.active, .contest):        .contested,
-        TransitionKey(.active, .tombstone):      .tombstoned,
-
-        // ---- from contested ----
-        TransitionKey(.contested, .resolveContest): .active,
-        // A contested memory judged false is terminally rejectable. The
-        // verb-string table (verbTable above, §10 vocabulary) has always
-        // carried this edge; this entry aligns the canonical §9 lifecycle
-        // table to match. Cook­book §9.2: contested → reject → rejected.
-        TransitionKey(.contested, .reject):         .rejected,
-        TransitionKey(.contested, .retract):        .withdrawn,
-        TransitionKey(.contested, .tombstone):      .tombstoned,
-
-        // ---- from decayed ----
-        // revive: re-observation restores a decayed row to active
-        // (cookbook §9.3 "revived"). The four Cluster-B → active
-        // transitions below are the complete `revive` verb surface.
-        TransitionKey(.decayed, .observe):       .active,
-        TransitionKey(.decayed, .expire):        .expired,
-        TransitionKey(.decayed, .tombstone):     .tombstoned,
-
-        // ---- from superseded ----
-        // revive: superseded → active is admitted at the automaton
-        // level. The automaton is stateless on (from, verb) and cannot
-        // see lineage; the lineage-conflict domain rule (a superseded
-        // row may not revive while a living successor holds its lineage
-        // head) is enforced one layer up, at LocusKit's Estate.mutate
-        // revive guard, which has store access (cookbook §6.2 / §9.3).
-        TransitionKey(.superseded, .observe):    .active,
-        TransitionKey(.superseded, .tombstone):  .tombstoned,
-        // superseded → decayed is the lineage_advance path (cookbook
-        // §9.3); modeled in the §10 verbTable, not the lifecycle table.
-
-        // ---- from withdrawn ----
-        // revive: a withdrawn (explicitly retracted) row may be restored
-        // to active — "unwithdraw" per cookbook §9.3.
-        TransitionKey(.withdrawn, .observe):     .active,
-        TransitionKey(.withdrawn, .tombstone):   .tombstoned,
-
-        // ---- from expired ----
-        // revive: a TTL-expired row may be restored to active. The new
-        // active row carries no fresh TTL until a subsequent mutation
-        // sets one; until then it behaves as any active row.
-        TransitionKey(.expired, .observe):       .active,
-        TransitionKey(.expired, .tombstone):     .tombstoned,
-
-        // ---- from rejected ----
-        TransitionKey(.rejected, .tombstone):    .tombstoned,
-        // rejected is otherwise terminal
-
-        // ---- from accepted ----
-        // accepted is terminal (audit-grade rows survive intact)
-        // tombstone is intentionally NOT permitted from accepted;
-        // see cookbook § 9.5 safety invariant S-3.
-
-        // ---- from tombstoned ----
-        // tombstoned is absolute terminal.
-    ]
-
-    /// Computes the resulting state of a legal transition, or
-    /// returns nil if the transition is illegal.
-    public static func transition(from state: RowState,
-                                   on verb: RowVerb) -> RowState? {
-        return transitions[TransitionKey(state, verb)]
-    }
-
-    /// Validate that `(state, verb) → next` is legal and that
-    /// the resulting field combinations satisfy I-22. Throws on
-    /// any violation. This is the substrate's single mutation
-    /// gate; bypassing it is forbidden (v0.36 resolves C1).
-    public static func validate(
-        from state: RowState,
-        on verb: RowVerb,
-        targetingFields fields: BitmapFields
-    ) throws -> RowState {
-        guard let next = transition(from: state, on: verb) else {
-            throw RowStateError.illegalTransition(state, verb)
-        }
-        try ForbiddenCombinations.check(state: next, fields: fields)
-        return next
-    }
-}
-
-/// Composite key (from, verb) for the transition table.
-public struct TransitionKey: Hashable, Sendable {
-    public let from: RowState
-    public let verb: RowVerb
-
-    public init(_ from: RowState, _ verb: RowVerb) {
-        self.from = from
-        self.verb = verb
-    }
-}
-
-/// The three bitmap fields whose interactions I-22 governs.
-/// Per cookbook § 2.8/§2.9 (the bitmap-field verification table)
-/// and § 9.5 safety invariants.
-public struct BitmapFields: Sendable {
-    public let adjective: UInt64
-    public let operational: UInt64
-    public let provenance: UInt64
-
-    public init(adjective: UInt64, operational: UInt64,
-                provenance: UInt64) {
-        self.adjective = adjective
-        self.operational = operational
-        self.provenance = provenance
-    }
 }
 
 /// Forbidden combinations per I-22 (cookbook § 2.8 + § 9.5).
 ///
 /// These are the bit patterns that are mathematically reachable
-/// in the bitmap encoding but semantically incoherent. The v0.36
-/// cookbook resolves the v0.35 ambiguity by enumerating every
-/// forbidden combination here; any combination not listed is
-/// legal.
+/// in the bitmap encoding but semantically incoherent. Any combination
+/// not listed here is legal.
 public enum ForbiddenCombinations {
 
     /// Check whether the supplied (state, fields) tuple is legal.
-    /// Throws on violation. Cookbook § 9.5 (safety invariants).
+    /// Throws on violation. Cookbook § 9.5 (forbidden combinations, I-22).
     ///
-    /// F11 (2026-05-27): all field widths and raw values updated
-    /// to cookbook v0.6 §2.3 / §2.8. Adjective bitmap layout is
-    /// six 6-bit fields per Int64: state at bits 0-5, sensitivity
-    /// at 6-11, exportability at 12-17, trust at 18-23, plus the
-    /// state-extension and lineage-clustering flags at bits 24-25.
+    /// Adjective bitmap layout (cookbook §2.3): four 6-bit fields per
+    /// Int64, state at bits 0-5, sensitivity at 6-11, exportability at
+    /// 12-17 and trust at 18-23, plus a 3-bit flags field at bits 24-26
+    /// (see Vocabulary.basis).
     public static func check(state: RowState,
                               fields: BitmapFields) throws {
         // ──────────────────────────────────────────────────────────────
-        // Quis custodiet ipsos custodes? Who watches the watchmen's
-        // bitmaps? The SwiftSyntax Guardian does — tools/guardian.
+        // The Guardian checks the literals below against the enum cases they
+        // name (tools/guardian/README.md, singleton-raw mode).
         //
         // The raw integer literals below (48, 32, 3) duplicate facts
         // owned in LocusKit/Adjectives.swift (cannot import: this tier
@@ -281,17 +156,17 @@ public enum ForbiddenCombinations {
         //   32 = AdjectiveExportability.public_.rawValue  (I-22 upper bound)
         //    3 = Trust.canonical.rawValue               (S-1 floor)
         //
-        // Machine-watched: the Guardian's singleton-raw mode (GUARDIAN_002)
-        // extracts each literal below and compares it against the named
-        // enum case rawValue in LocusKit/Adjectives.swift. A mismatch
-        // is reported as a file:line warning at desk time.
-        // Test backstop: GuardianPairParityTests (CI-level pin).
+        // Singleton-raw mode extracts each literal below and compares it with
+        // the named enum case rawValue in LocusKit/Adjectives.swift. A
+        // mismatch is reported as a file:line warning at desk time.
+        // Backstop: LocusKit GuardianPairParityTests, section "Pairs 5-6",
+        // pins the three raws above (48, 32, 3) against the same enum cases.
         // ──────────────────────────────────────────────────────────────
         //
-        // I-22 (cookbook § 2.3 / federation): a secret row can never be
+        // I-22 (cookbook § 9.5, § 9.9): a secret row can never be
         // exportable. State-independent — holds for every row. Sensitivity
         // at bits 6-11 (secret = raw 48), exportability at 12-17 (public =
-        // raw 32). Centralized here (M1/I-25) so the write gate enforces it
+        // raw 32). Centralized here (I-25) so the write gate enforces it
         // on every mutation, not only where a consumer remembers to call a
         // separate validator.
         // @guardian-pair: i22-sensitivity-raw sensitivity == 48 <-> AdjectiveSensitivity.secret (rawValue ==)
@@ -303,22 +178,28 @@ public enum ForbiddenCombinations {
                 "I-22: secret row cannot be exportable (sensitivity=secret + exportability=public)")
         }
 
-        // S-1 (cookbook § 9.5.1): accepted ⇒ trust ≥ canonical.
+        // S-1 (SPEC § 5.2; extends cookbook § 9.5 accepted/verbatim; trust codes
+        // cookbook § 2.3): accepted ⇒ trust is canonical, derived or proposed.
         // Adjective bits 18-23 encode trust (6-bit per §2.3);
-        // canonical = raw 3 per the §2.8 verification table.
+        // canonical = raw 3, derived = raw 4, proposed = raw 5 per the
+        // cookbook §2.3 trust codes.
         if state == .accepted {
-            // raw 3 = Trust.canonical; LocusKit/Adjectives.swift is the
-            // source of truth (cannot import: layer below LocusKit).
+            // raw 3 = Trust.canonical. The declared trust set is AuditTrust
+            // (AuditGate.swift), which mirrors LocusKit/Adjectives.swift Trust;
+            // cannot import: layer below LocusKit. Raws 0-2 (verbatim,
+            // observed, imported) are below canonical. Ambient (6) is declared
+            // (cookbook §2.6) but refused (SPEC § 5.2). An undeclared raw (7-63,
+            // cookbook §2.3) is above proposed, so the upper bound refuses it too.
             let trust = (fields.adjective >> 18) & 0x3F
             // @guardian-pair: s1-trust-threshold trust < 3 <-> Trust.canonical (rawValue ==)
-            if trust < 3 {
+            if trust < 3 || trust > UInt64(AuditTrust.proposed.rawValue) {
                 throw RowStateError.violatesInvariant(
-                    "S-1: accepted row must have trust ≥ canonical")
+                    "S-1: accepted row must have trust canonical, derived or proposed")
             }
         }
 
-        // S-2 (cookbook § 9.5.2): withdrawn / rejected encode
-        // distinct state values; assert defensively against
+        // S-2 (SPEC § 5.2; state codes cookbook § 2.3): withdrawn / rejected
+        // encode distinct state values; assert defensively against
         // corrupted input. Adjective bits 0-5 encode state per
         // §2.3 scale-gapped layout: withdrawn=18, rejected=32.
         if state == .withdrawn || state == .rejected {
@@ -333,85 +214,32 @@ public enum ForbiddenCombinations {
             }
         }
 
-        // S-3 (cookbook § 9.5.3): accepted MUST NOT transition to
-        // tombstoned — enforced by the transition table; no
-        // field-level invariant to check. The verbTable was aligned
-        // to this constraint in F14 (see § 10 adapter comment above).
+        // S-3 (cookbook § 9.3, § 9.4): accepted MUST NOT transition to
+        // tombstoned — enforced by the § 9 lifecycle table; no
+        // field-level invariant to check.
 
-        // S-4 (cookbook § 9.5.4): sensitivity floor for accepted.
+        // S-4 (SPEC § 5.2): sensitivity ceiling for accepted.
         // Adjective bits 6-11 encode sensitivity (6-bit per §2.3);
         // accepted rows must have sensitivity ≤ elevated (raw 16
-        // per the §2.8 verification table; the "shareable" tier).
+        // per the §2.8 verification table).
         if state == .accepted {
             // raw 16 = AdjectiveSensitivity.elevated; LocusKit/Adjectives.swift
             // is the source of truth (cannot import: layer below LocusKit).
             let sens = (fields.adjective >> 6) & 0x3F
             if sens > 16 {
                 throw RowStateError.violatesInvariant(
-                    "S-4: accepted row must have sensitivity ≤ elevated")
+                    "S-4: accepted row must have sensitivity <= elevated")
             }
         }
 
-        // S-5 (cookbook §9.5): "tombstoned ⇒ expunge_completed_flag = 1".
-        // The previous implementation here invented a "tombstoned ⇒
-        // adjective and operational bitmaps zero" check that goes
-        // beyond what cookbook §9.5 specifies AND contradicts the
-        // expunge architecture (bitmaps are audit substrate; the
-        // CONTENT BLOB is what gets zeroed by the aging algorithm,
-        // not the metadata). Defused 2026-05-27 during S-1 plumbing.
-        //
-        // F17 cascade (queued) will reinstate this check correctly
-        // once cookbook locates `expunge_completed_flag` in either
-        // §2.3 (adjective bit 24, currently labeled "state_extension
-        // flag") or §2.4 (operational; reserved bits 19–23 area).
-        // See palace drawer drawer_mootx01_decisions_8687ec5d613881a13c822dad
-        // for the full expunge architecture design.
-        //
-        // Until F17 lands, tombstone transitions are gated by the
-        // transition table alone (cookbook §9.2). S-3 (accepted
-        // cannot expunge) is enforced there. The other safety
-        // invariants S-1/S-2/S-4 below remain active.
+        // S-5: cookbook § 9.5 sets no invariant on a tombstoned row's flag bits.
+        // dreaming_recalc_required (adjective bit 26, cookbook § 2.3) is a
+        // worklist marker set by LocusKit's expunge; no drain clears it
+        // (BUG K-628), so it is not checked at mutation time.
+        // Bitmaps are audit substrate and persist through tombstone; expunge sets
+        // the content blob to nil and leaves the metadata in place.
+        // The tombstone gate is a § 9 lifecycle table edge, not a field check;
+        // S-3 (SPEC § 5.2) also lives in the § 10 table and Substrate.expunge.
+        // S-1, S-2 and S-4 are applied above.
     }
 }
-
-// RowStateError moved to SubstrateTypes (Phase 6.4).
-
-// MARK: - Reachability proof (cookbook § 9.3)
-//
-// Every state is reachable from `pending` (the initial state of
-// every captured row) via some legal sequence. Proof by
-// construction:
-//
-//   pending  → ε (initial)
-//   active   → pending --observe--> active
-//   accepted → pending --observe--> active --promote--> accepted
-//   contested→ pending --contest--> contested
-//   decayed  → pending --observe--> active --decay--> decayed
-//   superseded→ pending --observe--> active --supersede--> superseded
-//   withdrawn→ pending --retract--> withdrawn
-//   expired  → pending --expire--> expired
-//   rejected → pending --reject--> rejected
-//   tombstoned→ pending --tombstone--> tombstoned   (any state can tombstone EXCEPT accepted, per S-3)
-//
-// MARK: - Liveness proof (cookbook § 9.4)
-//
-// No state is a dead-end before tombstoned. Every non-terminal
-// state has at least one outgoing transition. The Cluster-B
-// historical states (superseded, withdrawn, expired, decayed) each
-// carry a `revive` (observe → active) edge in addition to tombstone,
-// so they are recoverable, not dead-ends. The Cluster-C terminal
-// states (rejected, accepted) reach only tombstone (and accepted is
-// audit-grade: S-3 forbids even that). tombstoned is the sole
-// absolute terminal.
-//
-// MARK: - C1 resolution (cookbook § 16.3)
-//
-// In v0.35, the LocusKit `mutateAdjective` operation set the
-// adjective bitmap directly without consulting the validator,
-// allowing forbidden combinations (notably state=accepted with
-// sensitivity > shareable). In v0.36, `mutateAdjective` is
-// REQUIRED to call `RowStateAutomaton.validate(from:on:targetingFields:)`
-// before committing; the reference implementation here is that
-// validator. v0.35 audit-log entries that violate the new
-// invariants are flagged (not rejected) during migration so the
-// estate owner can resolve them manually.

@@ -14,10 +14,17 @@ import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 import SubstrateTypes
+import GeniusLocusKitTestSupport
 @testable import GeniusLocusKit
 
-@Suite("EncodeMarkerDrainTests")
+@Suite(
+    "EncodeMarkerDrainTests",
+    .enabled(
+        if: ProcessInfo.processInfo.environment["GLK_LATENCY_TESTS"] == "1",
+        "Drain-barrier suite: its wall-clock drain windows cannot hold while the full suite saturates every core; run in make test's isolated latency pass or GLK_LATENCY_TESTS=1 make test-one with --filter EncodeMarkerDrainTests"))
 struct EncodeMarkerDrainTests {
+
+    private static let writeInstant = Date(timeIntervalSince1970: 1_800_000_000)
 
     private func provisionGLKEstate() async throws -> (GeniusLocusKit, EstateHandle) {
         let kit = GeniusLocusKit()
@@ -33,8 +40,9 @@ struct EncodeMarkerDrainTests {
             syncMode: .none
         )
         let handle = try await kit.provision(
+            newDatabase: try await newEstateDatabase(storage),
             storage: storage, owner: owner, params: params,
-            embeddingModels: [.deterministic])
+            embeddingModels: [.deterministic], now: fixedReferenceTime)
         return (kit, handle)
     }
 
@@ -60,7 +68,7 @@ struct EncodeMarkerDrainTests {
         let drawer = try await kit.capture(
             handle,
             captureFrame("Encode marker end-to-end: this drawer's encode completion must be audited."),
-            mode: .regular)
+            mode: .regular, now: Self.writeInstant)
         try await kit.awaitEncodeDrain(for: handle)
 
         let rowID = try #require(UUID(uuidString: drawer.id))

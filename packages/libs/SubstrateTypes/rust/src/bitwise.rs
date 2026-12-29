@@ -1,5 +1,3 @@
-// bitwise.rs
-//
 // Fingerprint bitwise arithmetic combinators per cookbook § 8.6.
 //
 // Three operations beyond OR-reduction that the substrate supports
@@ -8,7 +6,7 @@
 //
 //   intersect(a, b)    bitwise AND      — patterns present in BOTH
 //   difference(a, b)   bitwise XOR      — patterns where they differ
-//   prototype(cohort)  weighted majority — typical exemplar
+//   prototype(cohort)  majority vote — typical exemplar
 //
 // Each enables a distinct human-natural query:
 //
@@ -22,9 +20,6 @@ use crate::fingerprint256::Fingerprint256;
 ///
 /// Cookbook § 11.17: input to `recall_by_fingerprint` for the
 /// "intersection of structural patterns" query.
-///
-/// Phase 2 (decision 2026-05-28 §6.2): delegates to
-/// `Fingerprint256::zip4` with `&`. Bit-identical.
 #[inline]
 pub fn intersect(a: &Fingerprint256, b: &Fingerprint256) -> Fingerprint256 {
     a.zip4(b, |x, y| x & y)
@@ -35,27 +30,20 @@ pub fn intersect(a: &Fingerprint256, b: &Fingerprint256) -> Fingerprint256 {
 /// Cookbook § 11.17: input to `recall_by_fingerprint` for the
 /// "symmetric difference of structural patterns" query — isolates
 /// the bits where the two fingerprints disagree.
-///
-/// Phase 2 (decision 2026-05-28 §6.2): delegates to
-/// `Fingerprint256::zip4` with `^`. Bit-identical.
 #[inline]
 pub fn difference(a: &Fingerprint256, b: &Fingerprint256) -> Fingerprint256 {
     a.zip4(b, |x, y| x ^ y)
 }
 
-/// Weighted-majority prototype across a cohort of fingerprints.
+/// Majority-vote prototype across a cohort of fingerprints.
 /// Bit `i` of the result is 1 iff strictly more than 50% of
 /// cohort fingerprints have bit `i` set.
 ///
 /// Cookbook § 11.17: input to `recall_by_fingerprint` for the
 /// "find rows closest to the prototype of this cohort" query.
 ///
-/// Phase 3.1 (decision 2026-05-28 §6.3): the open-coded per-bit
-/// count loop is deleted; this delegates to
-/// `CountVector256::fold(...).majority_vote()`, the canonical
-/// lossless cohort fold + threshold primitive. The two threshold
-/// predicates are equivalent: `counts[i] > n/2` (old) iff
-/// `2 * counts[i] > n` (new).
+/// Delegates to `CountVector256::fold(...).majority_vote()`, which applies
+/// the strict threshold `2 * counts[i] > n`.
 pub fn prototype<I>(cohort: I) -> Fingerprint256
 where
     I: IntoIterator<Item = Fingerprint256>,
@@ -71,11 +59,16 @@ where
 // materializing intermediates. The reference implementation here
 // is the small interpreter.
 
+/// Declarative fingerprint expression, evaluated by `evaluate`.
 #[derive(Debug, Clone)]
 pub enum FingerprintBuilder {
+    /// A concrete fingerprint, returned as is.
     Literal(Fingerprint256),
+    /// `intersect` of the two evaluated operands.
     Intersect(Box<FingerprintBuilder>, Box<FingerprintBuilder>),
+    /// `difference` of the two evaluated operands.
     Difference(Box<FingerprintBuilder>, Box<FingerprintBuilder>),
+    /// `prototype` (majority vote) of the cohort.
     PrototypeOf(Vec<Fingerprint256>),
 }
 
@@ -91,15 +84,14 @@ impl FingerprintBuilder {
     }
 }
 
-// Properties (verified by tests)
+// Properties exercised by the tests below
 //
 //   intersect commutative:    A & B == B & A
 //   intersect idempotent:     A & A == A
-//   intersect with zero:      A & 0 == 0
-//   difference symmetric:     A ^ B == B ^ A
 //   difference self-zero:     A ^ A == 0
 //   prototype empty cohort:   returns Fingerprint256::ZERO
 //   prototype unanimous bit:  bit i set in every fingerprint ⇒ set in prototype
+//   prototype minority bit:   bit i set in under half the cohort ⇒ clear in prototype
 
 #[cfg(test)]
 mod tests {

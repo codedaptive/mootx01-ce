@@ -1,8 +1,8 @@
 // src/primitives/anomaly.rs
 //
 // Anomaly detection (cookbook § 8.13) — rolling z-score. Mirror
-// of Swift's AnomalyPrimitive.swift. Calls the real reference at
-// glref-rust-anomaly.rs via the geniuslocus-reference crate.
+// of Swift's AnomalyPrimitive.swift. Calls the production reference
+// at substrate_ml::anomaly (the substrate-ml crate).
 //
 // Vector regeneration note: the Path 1 stub was f64-based and
 // computed the rolling z-score formula inline; the real reference
@@ -37,7 +37,7 @@ impl AnomalyPrimitive {
         PrimitiveDescriptor {
             name: "anomaly",
             cookbook_section: "§8.13",
-            reference_file: "glref-rust-anomaly.rs",
+            reference_file: "SubstrateML/rust/src/anomaly.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -89,7 +89,7 @@ impl AnomalyPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-anomaly.rs".to_string(),
+                reference_file: "SubstrateML/rust/src/anomaly.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

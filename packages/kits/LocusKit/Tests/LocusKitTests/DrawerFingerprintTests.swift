@@ -1,35 +1,24 @@
 // DrawerFingerprintTests.swift
 //
-// Tests for the drawer-to-fingerprint derivation that un-defers
-// LOCI_V035_18. The load-bearing checks are determinism (a contract the
-// whole estate coordinate system rests on), replica agreement, and
-// family independence (the blockIndex landmine: the three 64-bit blocks
-// must project through distinct hyperplanes).
+// Tests for the drawer-to-fingerprint derivation. The load-bearing checks are
+// determinism (a contract the whole estate coordinate system rests on), replica
+// agreement, and family independence (the blockIndex landmine: the three 64-bit
+// blocks must project through distinct hyperplanes).
 
 import Foundation
 import SubstrateTypes
 import Testing
-// ─────────────────────────────────────────────────────────────────
-// DO NOT REIMPLEMENT SUBSTRATE MATH.
-//
-// The substrate publishes conformance-gated, byte-identical
-// Swift+Rust implementations of every primitive listed in
-// docs/engineering/HARNESS_REFERENCE.md. If you
-// need SimHash, Hamming, OR-reduce, Fingerprint256 ops, HammingNN
-// top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
-// NMF, FFT, eigenvalue centrality, or any other substrate primitive,
-// it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
-// Kernel,ML}/AGENTS.md.
-// ─────────────────────────────────────────────────────────────────
+// DO NOT REIMPLEMENT SUBSTRATE MATH: the primitives are conformance-gated across ports,
+// so a local copy drifts. See packages/libs/Substrate{Types,Kernel,ML}/AGENTS.md.
 import SubstrateLib
 @testable import LocusKit
 
-@Suite("DrawerFingerprintTests")
+@Suite("DrawerFingerprintTests", .scratchDirectory)
 struct DrawerFingerprintTests {
 
-    private let estateA = "11111111-1111-1111-1111-111111111111"
-    private let estateB = "22222222-2222-2222-2222-222222222222"
+    // Hex letters in both, in the uppercase `uuidString` form the stores hash.
+    private let estateA = "1A2B3C4D-1111-4111-A111-11111111111A"
+    private let estateB = "2B3C4D5E-2222-4222-B222-22222222222B"
 
     private func drawer(
         content: String = "hello",
@@ -121,18 +110,16 @@ struct DrawerFingerprintTests {
                 != fam.fingerprint(of: drawer(provenance: 0x0000_0000_0000_0123)))
     }
 
-    // MARK: - Q-ID closure facet (mission #7b)
+    // MARK: - Q-ID closure facet
 
     @Test("A QID with taxonomic ancestors moves the fingerprint vs a no-ancestor QID")
     func qidClosureMovesFingerprint() {
         let fam = EstateFingerprintFamilies(estateUUID: estateA)
-        // Q146 has 518 P31/P279 ancestors in the pinned snapshot → nonzero
-        // qidClosureHash. Q42 is absent → empty closure → qidClosureHash 0. The
-        // `drawer` helper pins lineage/udc/etc., so the only moving facet is the
-        // QID (direct + closure). The fingerprints must differ — an end-to-end
-        // proof that the QID facet is routed into block 1. The closure-only
-        // isolation (sorted "|"-joined closure → stable nonzero hash) is pinned
-        // by the QIDClosure golden tests in LatticeLib.
+        // Q146 has 518 P31/P279 ancestors in the pinned snapshot, so its closure
+        // hash is nonzero. Q42 is absent, so its closure is empty and the hash is 0.
+        // The `drawer` helper pins the other facets, so a moved fingerprint proves
+        // the QID facet reaches block 1. Closure-only isolation is pinned by the
+        // QIDClosure golden tests in LatticeLib.
         let withAncestors = drawer(qid: "Q146")
         let withoutAncestors = drawer(qid: "Q42")
         #expect(fam.fingerprint(of: withAncestors)

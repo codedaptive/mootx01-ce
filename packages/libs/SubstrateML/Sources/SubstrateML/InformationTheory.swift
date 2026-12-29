@@ -16,8 +16,9 @@
 //
 // Convention: log base 2 throughout, so units are bits. All
 // inputs MUST be valid probability distributions (non-negative,
-// summing to 1.0 within float tolerance). The reference does
-// NOT validate inputs at runtime; callers are responsible.
+// summing to 1.0 within float tolerance). The reference does not check
+// that inputs are non-negative or normalized; it preconditions equal
+// lengths for paired inputs. Callers are responsible for the rest.
 //
 // Numerical care: terms where p_i or q_i is zero are skipped
 // (using the conventional 0·log(0) = 0). Division by zero in
@@ -26,9 +27,9 @@
 //
 // Used by:
 //   § 8.11   Information theory definition (this file)
-//   § 8.13   Anomaly detection (KL divergence baseline drift)
+//   § 8.13   Anomaly z-score (the alternative to KL; KL is not used there)
 //   § 8.9    NMF factor interpretation (factor entropy)
-//   § 11.16  recall_similar_moments_by_summary (window divergence)
+//   § 11.16  recall_similar_moments_by_summary
 
 import Foundation
 

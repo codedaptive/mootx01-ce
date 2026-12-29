@@ -7,36 +7,30 @@
 // lane 0 plus optional float lane 1).
 //
 // The chunk identifier is content-addressed: it is a deterministic
-// RFC 4122 v5 UUID derived from (sourceID, startOffset, text). Two
-// chunkings of the same source text with the same configuration
-// therefore produce identical ids, which is what makes re-ingestion
-// idempotent at the bundle level and what lets the sync layer's
-// .appendOnly conflict policy reconcile the same chunk arriving from
-// two devices. The derivation is fixed by RFC 4122, so the Swift and
-// Rust ports produce byte-identical ids for identical inputs (see
-// CorpusKit/rust/src/chunk.rs::derive_id and the parity test).
+// RFC 4122 v5 UUID derived from (sourceID, startOffset, text), plus the
+// held erasure frontier when present. Identical inputs within an incarnation
+// produce identical ids; a deliberate re-add after an erasure has a new key.
+// The derivation is identical on every platform and in every port.
 
 import Foundation
 import Crypto
 // ─────────────────────────────────────────────────────────────────
 // DO NOT REIMPLEMENT SUBSTRATE MATH.
 //
-// The substrate publishes conformance-gated, byte-identical
-// Swift+Rust implementations of every primitive listed in
+// The substrate publishes conformance-gated primitives listed in
 // docs/engineering/HARNESS_REFERENCE.md. If you
 // need SimHash, Hamming, OR-reduce, Fingerprint256 ops, HammingNN
 // top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
 // NMF, FFT, eigenvalue centrality, or any other substrate primitive,
 // it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
-// Kernel,ML}/AGENTS.md.
+// CI catches drift four ways.
 // ─────────────────────────────────────────────────────────────────
 import SubstrateTypes
 
 public struct Chunk: Sendable, Equatable, Codable {
-    /// Content-addressed primary key. A deterministic v5 UUID over
-    /// (sourceID, startOffset, text). Use `Chunk.deriveID` to compute
-    /// it directly; the content-addressed initializer assigns it.
+    /// Deterministic v5 key over source, offset, text and the optional held
+    /// erasure frontier. `Chunk.deriveID` computes it directly; the
+    /// content-addressed initializer assigns it.
     public let id: UUID
 
     /// Identifier of the source document this chunk belongs to.
@@ -63,19 +57,20 @@ public struct Chunk: Sendable, Equatable, Codable {
     public let metadata: [String: String]
 
     /// Content-addressed initializer. The id is derived from
-    /// (sourceID, startOffset, text); identical content yields an
-    /// identical id. This is the initializer the chunker and all
-    /// normal ingestion paths use.
+    /// (sourceID, startOffset, text, optional erasure frontier). Identical
+    /// inputs within an incarnation yield an identical id; nil preserves the
+    /// three-field identity. The chunker uses this for normal ingestion.
     public init(
         sourceID: String,
         startOffset: Int,
         length: Int,
         text: String,
         hlc: HLC,
-        metadata: [String: String] = [:]
+        metadata: [String: String] = [:],
+        erasureFrontier: HLC? = nil
     ) {
         self.id = Self.deriveID(
-            sourceID: sourceID, startOffset: startOffset, text: text)
+            sourceID: sourceID, startOffset: startOffset, text: text, erasureFrontier: erasureFrontier)
         self.sourceID = sourceID
         self.startOffset = startOffset
         self.length = length
@@ -117,22 +112,24 @@ public struct Chunk: Sendable, Equatable, Codable {
         0x9a, 0x0b, 0x1c, 0x2d, 0x3e, 0x4f, 0x50, 0x61
     ]
 
-    /// Field separator for the content-address name. A unit separator
-    /// (0x1F) cannot appear in normal source ids or text, so it keeps
-    /// the three fields unambiguous: ("a", 0, "bc") and ("a", 0, "b",
-    /// "c") cannot collide.
+    /// Wire-format field separator for the content-address name. Source ids and
+    /// text are appended verbatim; this derivation does not escape or reject U+001F.
     private static let fieldSeparator = "\u{1F}"
 
-    /// Derive the content-addressed v5 UUID for a chunk. The name is
-    /// the UTF-8 encoding of `sourceID + US + startOffset + US + text`;
-    /// the algorithm is RFC 4122 section 4.3 (namespace bytes followed
-    /// by name bytes, SHA-1, first 16 bytes, version 5, RFC variant).
+    /// Derive the RFC 4122 v5 chunk UUID. Without a held erasure frontier the
+    /// name is exactly `sourceID + US + startOffset + US + text`. A held frontier
+    /// appends `US + erasure:physical.logical.node` in base-10 ASCII, so a deliberate
+    /// re-add has a new key without overwriting a scrubbed incarnation.
     public static func deriveID(
         sourceID: String,
         startOffset: Int,
-        text: String
+        text: String,
+        erasureFrontier: HLC? = nil
     ) -> UUID {
-        let name = "\(sourceID)\(fieldSeparator)\(startOffset)\(fieldSeparator)\(text)"
+        var name = "\(sourceID)\(fieldSeparator)\(startOffset)\(fieldSeparator)\(text)"
+        if let frontier = erasureFrontier {
+            name += "\(fieldSeparator)erasure:\(frontier.physicalTime).\(frontier.logicalCount).\(frontier.nodeID)"
+        }
         var input = Data(namespaceBytes)
         input.append(contentsOf: Array(name.utf8))
         var b = Array(Insecure.SHA1.hash(data: input))   // 20 bytes
@@ -142,26 +139,5 @@ public struct Chunk: Sendable, Equatable, Codable {
             b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
             b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]
         ))
-    }
-}
-
-/// Identity of a chunk plus its retrieval score. Returned by
-/// hybrid retrieval.
-public struct ScoredChunk: Sendable, Equatable {
-    public let chunk: Chunk
-    public let score: Float
-    public let vectorScore: Float?
-    public let keywordScore: Float?
-
-    public init(
-        chunk: Chunk,
-        score: Float,
-        vectorScore: Float? = nil,
-        keywordScore: Float? = nil
-    ) {
-        self.chunk = chunk
-        self.score = score
-        self.vectorScore = vectorScore
-        self.keywordScore = keywordScore
     }
 }

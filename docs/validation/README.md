@@ -15,27 +15,27 @@ slogan but a position the project can defend on demand.
 
 ## Top-level documents
 
-**[`CLAIMS_LEDGER.md`](CLAIMS_LEDGER.md)** — the ledger of every
+**[`CLAIMS_LEDGER.md`](CLAIMS_LEDGER.md)**: the ledger of every
 load-bearing claim made about MOOTx01. Each row names the claim,
 its source document, the evidence type required (theorem,
 benchmark, audit, conformance test), and its current status
 (asserted / measured / passed / failed). Reading this answers:
 "what do we say is true, and which of those have we proven?"
 
-**[`DESIGN_CONSTRAINTS.md`](DESIGN_CONSTRAINTS.md)** — the
+**[`DESIGN_CONSTRAINTS.md`](DESIGN_CONSTRAINTS.md)**: the
 constraints the substrate must satisfy by design (the C-series:
 C-1 model independence, C-2 audit completeness, etc.). Constraints
 are propositions that cannot be empirically tested; they are
 guaranteed by the architecture or they are not.
 
-**[`VALIDATION_PLAN.md`](VALIDATION_PLAN.md)** — how the project
+**[`VALIDATION_PLAN.md`](VALIDATION_PLAN.md)**: how the project
 moves a claim from "asserted" to "proven." The procedural
 counterpart to the claims ledger: who runs what, when, and what
 counts as evidence.
 
 ## Subdirectories
 
-**[`audits/`](audits/)** — recorded audit reports. Each audit is
+**[`audits/`](audits/)**: recorded audit reports. Each audit is
 a moment-in-time investigation or bounded review record. The
 naming pattern is `AUDIT_<topic>_<date>.md`. Audits cite the
 ledger row they update and the commit they were run against, or state
@@ -47,7 +47,7 @@ with a [537-row issue-to-commit remediation ledger](audits/SECURITY_FINDING_REME
 reconciled from the pre-reset EE campaign, the CE delivery history, and the
 retained post-reset archive.
 
-**[`substrate_math_performance/`](substrate_math_performance/)** —
+**[`substrate_math_performance/`](substrate_math_performance/)**:
 the substrate mathematics performance corpus. Reference
 implementations, accelerator architecture notes, benchmark
 narratives, and the index of measured primitives. Has its own
@@ -77,6 +77,6 @@ resolved. The audit reports and the performance corpus documents
 carry date stamps because they record specific investigations or
 measurements.
 
-A failed claim does not disappear from the ledger — it is marked
+A failed claim does not disappear from the ledger: it is marked
 failed and stays there as a record. The system the project is
 building is one where falsified claims remain visible.

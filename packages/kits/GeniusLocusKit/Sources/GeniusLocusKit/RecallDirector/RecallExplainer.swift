@@ -10,18 +10,17 @@
 ///   "mode: unionBest | scoring: matrixAware"
 ///   "why: content query; BM25 and vector weighted high; MatrixO cluster preserved"
 ///
-/// The `score:` line renders EVERY scoring column, zero or not (COL-1): a
-/// column that reads 0.00 is evidence in its own right when the question is
-/// which column moved a ranking, and a reader must not have to infer absence
-/// from a missing token. `agreement` is the fixed signal-agreement bonus the
-/// hit earned in the unionBest weighted score (0 under `.raw`/`.rrf`, which
-/// never add it), and `final` is the fused ranking score. A hit the span
-/// rerank stage scored carries one more token, `span:<bestSpanIndex>:<cosine
-/// to 3 dp>` (contract sheet §8); a hit without a span hit carries no `span:`
-/// token, so its absence means "no span row under the active encoder", not a
-/// zero cosine. A hit the step 5.8 sub-span window budget left unscored
-/// carries the token `subSpan:budget`: its dense column is the stored signal
-/// alone.
+/// The `score:` line renders EVERY scoring column, zero or not: a column that
+/// reads 0.00 is evidence in its own right when the question is which column
+/// moved a ranking, and a reader must not have to infer absence from a missing
+/// token. `agreement` is the fixed signal-agreement bonus the hit earned in the
+/// unionBest weighted score (0 under `.raw`/`.rrf`, which never add it), and
+/// `final` is the Ranker's score. A hit the span column scored carries one more
+/// token, `span:<bestSpanIndex>:<cosine to 3 dp>`; a hit without a span hit
+/// carries no `span:` token, so its absence means "no span row under the active
+/// encoder", not a zero cosine. A hit the cross column scored carries
+/// `cross:<logit to 3 dp>`. A hit whose sub-span window budget ran out before
+/// scoring carries `subSpan:budget`: its dense column is the stored signal alone.
 struct RecallExplainer {
 
     /// Explain one selected recall hit.
@@ -40,8 +39,8 @@ struct RecallExplainer {
     ///     score (`0.05 × popcount(sourceMask) / 5`, scaled by the resolved
     ///     `signal:agreement` budget). Callers on paths that add no bonus pass 0.
     ///   - subSpanUnscored: True when the step 5.8 sub-span window budget ran
-    ///     out before this hit was scored (Rust `sub_span_unscored`). Callers
-    ///     on paths without step 5.8 pass false.
+    ///     out before this hit was scored. Callers on paths without step 5.8
+    ///     pass false.
     func explain(hit: RecallHit,
                  sketch: RecallQuerySketch,
                  plan: RecallPlan,
@@ -71,24 +70,25 @@ struct RecallExplainer {
             String(format: "agreement=%.2f",    agreement),
             String(format: "final=%.3f",        sv.final),
         ]
-        // Span rerank evidence (sheet §8): index of the best span and its cosine
-        // to 3 dp, only for hits the stage scored. The Rust twin renders the
-        // same `span:%u:%.3f` token.
+        // Span rerank evidence: index of the best span and its cosine to 3 dp,
+        // only for hits the stage scored.
         if let span = hit.spanHit {
             scoreTokens.append(String(format: "span:%u:%.3f", span.bestSpanIndex, span.cosine))
         }
-        // Sub-span budget evidence: the dense column of this hit is the stored
-        // signal alone because the step 5.8 window budget ran out before it.
-        // The Rust twin renders the same `subSpan:budget` token.
+        // Cross-encoder evidence: the classifier's best logit for this hit,
+        // only when the cross column scored it.
+        if !sv.cross.isNaN {
+            scoreTokens.append(String(format: "cross:%.3f", sv.cross))
+        }
+        // Sub-span budget evidence: the step 5.8 window budget ran out before this
+        // hit was scored, so its dense column is the stored signal alone.
         if subSpanUnscored {
             scoreTokens.append("subSpan:budget")
         }
         lines.append("score: \(scoreTokens.joined(separator: " "))")
 
-        // Line 3 — mode and scoring strategy.
         lines.append("mode: \(plan.effectiveMode.rawValue) | scoring: \(scoring.rawValue)")
 
-        // Line 4 — "why" sentence built from query type and active signals.
         lines.append(whyLine(hit: hit, sketch: sketch))
 
         return lines

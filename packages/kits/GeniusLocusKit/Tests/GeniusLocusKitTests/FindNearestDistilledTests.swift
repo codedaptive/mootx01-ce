@@ -19,7 +19,7 @@ import EngramLib
 import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
-import SynapseKit
+@testable import SynapseKit
 @testable import GeniusLocusKit
 
 @Suite("findNearestDistilled capability")
@@ -37,8 +37,8 @@ struct FindNearestDistilledTests {
         let owner = OwnerCredentials(ownerIdentifier: "owner-dg3-tests")
         let storage = InMemoryStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: t0)
+        let handle = try await kit.open(storage: storage, owner: owner, now: t0)
         return (kit, handle)
     }
 

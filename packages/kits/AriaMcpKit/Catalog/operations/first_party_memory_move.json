@@ -1,0 +1,127 @@
+{
+  "identity": "first_party_memory_move",
+  "name": "moot_move_memory",
+  "lanes": [
+    "first_party"
+  ],
+  "effect": "write",
+  "description": "Move one authorized memory to a location, retaining its current wing when wing is omitted.",
+  "intents": [],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "allOf": [
+      {
+        "oneOf": [
+          {
+            "not": {
+              "required": [
+                "memory_id"
+              ]
+            },
+            "required": [
+              "id"
+            ]
+          },
+          {
+            "not": {
+              "required": [
+                "id"
+              ]
+            },
+            "required": [
+              "memory_id"
+            ]
+          }
+        ]
+      },
+      {
+        "oneOf": [
+          {
+            "not": {
+              "required": [
+                "room"
+              ]
+            },
+            "required": [
+              "location"
+            ]
+          },
+          {
+            "not": {
+              "required": [
+                "location"
+              ]
+            },
+            "required": [
+              "room"
+            ]
+          }
+        ]
+      }
+    ],
+    "properties": {
+      "id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "location": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "memory_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "room": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "wing": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "meta": {
+        "additionalProperties": true,
+        "properties": {
+          "effect": {
+            "const": "write"
+          }
+        },
+        "required": [
+          "effect"
+        ],
+        "type": "object"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_move_memory"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

@@ -1,24 +1,13 @@
 // DrainCommand.swift
+// Over 150 lines on purpose: source-text tests (EncryptionPendingNoticeTests, EstatePostureCallSiteTests) read run and drain in this file by path; they stay here.
 //
-// `mootx01 drain` — the FINISHER (GENIUSLOCUSKIT_SPEC § DUTY_LIFECYCLE). Run
-// attached by an operator or a script; a stdio `serve` spawns nothing. It opens
-// the estate, mounts the corpus (whose lease-gated worker drains the persisted
-// encode queue), waits until that queue is empty, then pays the settle loop
-// for every row-debt duty — span encode, subject backfill, fact extraction —
-// until each lane owes nothing or a batch pays nothing, one progress line per
-// batch on stderr. When it exits, nothing it started is still running. The T3
-// encode lease keeps it from double-draining against a resident; each duty
-// batch runs under its own claimed queue job.
-//
-// macOS-only for the same reason as ServeCommand (AriaMCP / GeniusLocusKit /
-// SQLite are `.macOS(.v15)`); the Rust port carries the Windows/Linux drainer.
+// macOS-only for the same reason as ServeCommand (AriaMCP / GeniusLocusKit / SQLite are `.macOS(.v15)`).
 
 #if os(macOS)
 import Foundation
 import ArgumentParser
 import AriaMCP
 import GeniusLocusKit
-import GeniusLocusKitMigrations
 import LocusKit
 import PersistenceKit
 import PersistenceKitSQLite
@@ -38,14 +27,29 @@ struct DrainCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Estate to drain: a registered name, or <dir>/<name> for a transient estate. Default: the active estate.")
     var db: String?
 
-    /// Hard cap on total wait so a wedged drain can never hang forever.
-    private static let maxWait: TimeInterval = 3600
-
     func run() async throws {
         // Own session: a process-group kill aimed at the script that ran this
         // finisher does not reach it mid-batch.
         setsid()
+        try await Self.drain(db: db)
+    }
 
+    /// The finisher's whole body, apart from the session detach, so a test
+    /// can drive it on a temporary estate in-process. `db` is the `--db`
+    /// value. Returns once the estate is closed.
+    ///
+    /// - Parameter settled: Called with the estate record at the instant the
+    ///   last line ("duties settled for …") is written. A script stops the
+    ///   finisher on that line rather than waiting for the process to exit,
+    ///   so the estate must already be closed then; a test observes the
+    ///   estate directory at that same instant. `run` passes nil.
+    /// - Parameter opened: Called once with the kit right after the estate opens; `run` passes nil.
+    static func drain(
+        db: String?, settled: (@Sendable (EstateRecord) -> Void)? = nil,
+        refreshManifest: (EstateRecord, EstateManifest.Encryption, EstateManifest.Encryption?, Date) throws -> Bool = Self.refreshManifest,
+        opened: (@Sendable (GeniusLocusKit) -> Void)? = nil
+    ) async throws {
+        let now = Date()
         // The catalog resolves `--db` exactly as serve did when it launched us:
         // a registered name, or a transient estate by its directory.
         let estate: EstateRecord
@@ -55,22 +59,28 @@ struct DrainCommand: AsyncParsableCommand {
             Logging.stderr.log("mootx01 drain fatal: \(error)")
             throw ExitCode.failure
         }
-        let estateName = estate.name
         let estateURL = estate.databaseURL
         // Nothing to drain if the estate file does not exist.
         guard FileManager.default.fileExists(atPath: estateURL.path) else { return }
 
-        // At-rest posture — the SAME shared decision serve and dream use, so the
-        // three commands cannot drift. drain reaches here only when the estate
-        // file already exists (guarded above), so in practice this resolves to
-        // either the existing-ciphertext or the existing-plaintext branch.
         let encryption: EstateEncryptionConfig
+        let declaration: EstateManifest.Encryption?
         do {
-            let resolved = try EstateOpenPosture.resolve(for: estate)
+            let resolved = try EstateOpenPosture.resolveWithKeyOrigin(for: estate)
+            if let declaration = resolved.declaration {
+                _ = try EstateOpenPosture.requireRequestedPosture(
+                    declared: declaration, for: estate, custody: KeychainEstateKeyCustody())
+            }
             encryption = resolved.encryption
+            declaration = resolved.declaration
         } catch {
-            Logging.stderr.log("mootx01 drain fatal: estate encryption key unavailable: \(error)")
+            Logging.stderr.log(RequestedPosture.failureLine(
+                command: "drain", error, otherwise: "mootx01 drain fatal: estate encryption key unavailable: \(error)"))
             throw ExitCode.failure
+        }
+        // Encryption-pending notice (MOOTX01_CLI_SPEC § 5.9): a key exists for this plaintext estate, and it is named before the open.
+        for line in EncryptionPendingNotice.commandLines(command: "drain", for: estate) {
+            Logging.stderr.log(line)
         }
 
         let configuration = EstateConfiguration(
@@ -78,6 +88,16 @@ struct DrainCommand: AsyncParsableCommand {
             backend: .sqlite(url: estateURL, busyTimeout: 5.0),
             encryptionConfig: encryption
         )
+        // Read before anything opens the file: a zero-length file is a new
+        // database, and the token minted for it is what lets the catalog give it
+        // the current layout. A non-empty file mints nil and is prepared.
+        let newDatabase: NewEstateDatabase?
+        do {
+            newDatabase = try EstateDatabaseClassifier.sqliteFile(at: estateURL)
+        } catch {
+            Logging.stderr.log("mootx01 drain fatal: \(error)")
+            throw ExitCode.failure
+        }
         let storage: SQLiteStorage
         do {
             storage = try SQLiteStorage(configuration: configuration)
@@ -88,6 +108,18 @@ struct DrainCommand: AsyncParsableCommand {
 
         let owner = OwnerCredentials(ownerIdentifier: MootPaths.defaultOwnerIdentifier)
         let kit = GeniusLocusKit()
+        // The production model-directory resolver, installed before the estate
+        // is opened and wired, exactly as `serve` does: `wireGLKSubstores` acts
+        // on the manifest's `embedding_provider = "encoder"` by building the
+        // span encoder from the active registry row, and it can only find the
+        // bundled model through this resolver. Without it the kit's default
+        // answers nil for every model id, no span encoder activates, and the
+        // span-encode duty below settles at zero paid with its whole debt
+        // still owed.
+        await ProductRuntimeAccounting.install(on: kit)
+        await EncoderSettings.install(on: kit, settingsDirectory: EncoderSettings.settingsDirectory(of: estate))
+        await kit.setModelDirectoryResolver(
+            BundledModelDirectoryResolver(dataDirectory: EstateCatalog.configurationDirectory))
         let handle: EstateHandle
         do {
             // A transient estate never touches the Keychain: identity in memory,
@@ -95,91 +127,32 @@ struct DrainCommand: AsyncParsableCommand {
             handle = try await kit.open(
                 storage: storage, owner: owner,
                 identityKeyStore: estate.kind == .registered ? nil : InMemoryEstateIdentityKeyStore(),
-                federate: estate.kind == .registered)
-            let preparation = try await GLKMigrationCatalog.prepare(
-                kit: kit, handle: handle, now: Date())
-            // The manifest must say what is on disk: after a migration, or for an
-            // estate that predates manifests, rewrite estate.json.
-            if try EstateManifestRefresh.afterPrepare(
-                preparation, estate: estate, encryption: encryption, now: Date()) {
-                Logging.stderr.log("mootx01 drain: estate manifest refreshed (format \(preparation.format), schema \(GeniusLocusKitSchema.version))")
-            }
-            // Wire the semantic layer so the corpus + its lease-gated drain worker
-            // mount; the worker drains the persisted queue (taking the T3 lease
-            // unless a resident holds it). Idempotent on reopen.
-            try await kit.wireGLKSubstores(for: handle, backingStorage: storage)
+                federate: estate.kind == .registered, now: now)
         } catch {
-            Logging.stderr.log("mootx01 drain fatal: estate open/wiring failed: \(error)")
+            Logging.stderr.log("mootx01 drain fatal: estate open failed: \(error)")
+            await storage.close()
             throw ExitCode.failure
         }
-
-        // The finisher pays every row-debt duty to settlement, so it activates
-        // what the resident and the coordinator activate: the batch limits, the
-        // estate's selected fact extractor, and the subject rider. A provider
-        // that cannot be activated leaves its lane owed and says so.
-        let factSettingsDirectory = estate.kind == .registered
-            ? EstateCatalog.configurationDirectory : estate.directory
-        await kit.configureDutyLimits(
-            DutyLimits(settings: MootProductIdentity.Settings.load(configurationDirectory: factSettingsDirectory)),
-            for: handle)
+        opened?(kit)
+        let rootsOwed: Bool
         do {
-            let factExtractionSetting = try await kit.provisionedPreference(.factExtraction, for: handle)
-            let factExtractorSetting = try await kit.provisionedPreference(.factExtractor, for: handle)
-            if let workerExecutableURL = ServeCommand.resolvedCurrentExecutableURL(),
-               let extractor = FactExtractorBuilder.build(
-                   masterSetting: factExtractionSetting, extractorSetting: factExtractorSetting,
-                   settingsDirectory: factSettingsDirectory, workerExecutableURL: workerExecutableURL) {
-                let spec = extractor.spec
-                _ = try await kit.activateFactExtractor(
-                    extractor, recipeID: "\(spec.providerID):\(spec.modelID):\(spec.modelVersion)", for: handle)
-            }
+            try await settle(
+                kit: kit, handle: handle, storage: storage, newDatabase: newDatabase,
+                estate: estate, encryption: EstateOpenPosture.declaredEncryption(for: encryption),
+                declaration: declaration, now: now, refreshManifest: refreshManifest)
+            rootsOwed = await DrainRootsCheck.stillOwed(
+                kit: kit, handle: handle, clock: { Date() }, log: { Logging.stderr.log($0) })
         } catch {
-            Logging.stderr.log("mootx01 drain: fact extraction not activated — \(error); its lane stays owed")
+            await closeEstate(kit: kit, handle: handle, estate: estate)
+            throw error
         }
-        if ToolProjection.subjectRiderEnabled {
-            do {
-                try await kit.enableAppleSubjectRider(for: handle)
-            } catch {
-                Logging.stderr.log("mootx01 drain: subject rider unavailable — continuing without it (\(error))")
-            }
+        await closeEstate(kit: kit, handle: handle, estate: estate)
+        if rootsOwed {
+            Logging.stderr.log("mootx01 drain: roots still owed for \(estate.name)")
+            throw ExitCode.failure
         }
-
-        // Poll the drain status (the same surface as `moot_drain_status`) until
-        // the ENCODE drain is idle — the queue is empty whether this process
-        // drained it (held the lease) or a resident did. Capped so a wedged
-        // drain cannot hang forever.
-        //
-        // Keyed on the encode drain only via `DrainStatus.encodeSettled`
-        // (PERF_W1_DRAIN_RIDER Finding 3): the "distillation" entry can only
-        // settle via a `moot_distill` sweep or the hourly standing signal —
-        // neither of which this command runs — so polling ALL drains would
-        // spin to `maxWait` holding the encode DrainLease and wedge the next
-        // serve session's encode queue. This finisher's contract is the
-        // encode queue and its lease; it exits as soon as that is settled.
-        let deadline = Date().addingTimeInterval(Self.maxWait)
-        while Date() < deadline {
-            let drains = (try? await kit.drainStatuses(handle)) ?? []
-            if DrainStatus.encodeSettled(drains) { break }
-            try? await Task.sleep(for: .seconds(1))
-        }
-        Logging.stderr.log("mootx01 drain: encode queue settled for estate '\(estateName)'")
-
-        // The settle loop per row-debt duty (§ DUTY_LIFECYCLE): enqueue and
-        // drain until the lane owes nothing or a batch pays nothing. One
-        // progress line per batch so a script can watch it move.
-        // The re-bin settles before the sweep so no container the sweep
-        // would skip (at or above capacity) is left standing (ADR-026).
-        for kind in [DutyKind.spanEncode, .subjectBackfill, .chestRebin, .anomalySweep, .factExtraction] {
-            do {
-                _ = try await kit.payDutyUntilSettled(kind, in: handle, now: Date()) { report in
-                    Logging.stderr.log(
-                        "mootx01 drain: \(kind.rawValue) — \(report.unitsPaid) paid, \(report.remainingDebt) remaining")
-                }
-            } catch {
-                Logging.stderr.log("mootx01 drain warning: \(kind.rawValue) settle error: \(error) — continuing")
-            }
-        }
-        Logging.stderr.log("mootx01 drain: duties settled for estate '\(estateName)' — exiting")
+        Logging.stderr.log("mootx01 drain: duties settled for estate '\(estate.name)' — estate closed, exiting")
+        settled?(estate)
     }
 }
 #endif

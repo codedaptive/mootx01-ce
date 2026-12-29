@@ -1,15 +1,46 @@
 [package]
+# autotests is off so no file becomes its own program: tests/main.rs includes the unit-group
+# files and tests/integration/main.rs the integration-group files.
+autotests = false
 name = "observer-sink"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.75"
-description = "ObserverSink — reusable PersistenceKit-backed StatsSink + stats-store schema + retention for the MOOTx01 manager pipeline (Phase 0.5)."
+# tests/integration/conformance.rs uses std::sync::LazyLock, stable since Rust 1.80.
+rust-version = "1.80"
+description = "ObserverSink — reusable PersistenceKit-backed StatsSink + stats-store schema + retention for the MOOTx01 manager pipeline."
 license = "MIT OR Apache-2.0"
 publish = false
+
+# `make test-one` uses scripts/moot-test to pass this test-features list to every
+# test run of the crate.
+[package.metadata.moot-test]
+test-features = ["test-seams"]
+
+[features]
+# test-seams compiles in the store's seed-race hook setter (`StatsStore::set_seed_hook`)
+# and the sink's refusal counters (`not_open_refusals`, `not_open_refusal_logs`). Only the
+# integration test program needs it; no default build turns it on.
+test-seams = []
 
 [lib]
 name = "observer_sink"
 path = "src/lib.rs"
+
+# The unit-group program is tests/main.rs; integration-group tests live in tests/integration/main.rs.
+# Unit modules share one binary. Run one file's tests with a name filter:
+# `CARGO_TEST_ARGS="--test main <module>::"`.
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# Integration-group program, run with GROUP=integration. Plain cargo test leaves it out;
+# moot-test exits 4 without test = false. It reads the test-seams accessors, so it is
+# built only with that feature, which the moot-test metadata above passes.
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
+required-features = ["test-seams"]
 
 [dependencies]
 # IntellectusLib: StatsSink trait and StatSample datum.
@@ -21,9 +52,7 @@ intellectus-lib = { path = "../../../libs/IntellectusLib/rust" }
 persistence-kit = { path = "../../../kits/PersistenceKit/rust" }
 
 # JSON encoding for the tag map (flat string-string map).
-serde_json = "1"
-# BTreeMap for deterministic JSON key ordering (matches Swift's .sortedKeys).
-# Also used for the tag map type.
+serde_json = { workspace = true }
 
 # UUID generation for synthetic row primary keys.
 uuid = { version = "1", features = ["v4"] }
@@ -33,9 +62,5 @@ uuid = { version = "1", features = ["v4"] }
 chrono = "0.4"
 
 [dev-dependencies]
-# rusqlite: migration test seeds a v3-state DB via the raw Connection API to
-# verify idx_metric_samples_dropbox_id after v3→v4 migration.
-# Must match the exact version + features in persistence-kit so Cargo
-# deduplicates to one compiled C library — preventing duplicate sqlite3_*
-# symbol errors at link time.
-rusqlite = { version = "0.31", features = ["bundled-sqlcipher-vendored-openssl"] }
+rusqlite = { workspace = true }
+sqlcipher = { path = "../../../libs/SQLCipher/rust", features = ["test-support"] }

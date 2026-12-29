@@ -1,31 +1,31 @@
 // MaintenanceDaemon.swift
+// Over 150 lines: the actor's methods read and write its private stored state, so they stay in the actor's file (S-551 item 4).
 //
-// The maintenance daemon (NEURONKIT_SPEC § 3.2). An always-on autonomic
+// The maintenance daemon (NEURONKIT_SPEC § 5 B-4a). An always-on autonomic
 // process that scans substrate state for health violations and PROPOSES
 // remediation, never remediating directly. It sits alongside the
-// dreaming daemon (§ 3.1) as a second background `actor` and is built on
+// dreaming daemon (NEURONKIT_SPEC § 12) as a second background `actor` and is built on
 // the exact same seam architecture: injected reader / sink / policy-store
 // seams, actor-isolated mutable state, an injectable clock (`now` passed
 // in, never read from the system clock), and idempotent proposal emission
 // across cycles.
 //
-// ── What one cycle does (§ 3.2 + § 3.5) ──────────────────────────────
+// ── What one cycle does (§ 4 I-3, § 5 B-4a) ──────────────────────────
 //   0. Audit-chain monitor: re-verify the unified audit log on its own
 //      cadence via the live `AuditChainVerifier`; on a break, propose an
 //      audit-integrity remediation.
-//   1. Decay-candidate scan.
-//   2. Tombstone/expunge-candidate scan.
-//   3. byReference-validity scan.
-//   4. Write exactly one cycle diary entry.
-//
-// The secret+public forbidden combination is refused at the write gate,
-// and fingerprint drift is covered by the startup integrity sweep, so
-// neither is re-scanned here.
+//   1. Forbidden-combination scan (invariant I-3): every live Cluster-A
+//      drawer in the estate that is secret AND public is proposed as a
+//      discipline violation.
+//   2. Decay-candidate scan.
+//   3. Tombstone/expunge-candidate scan.
+//   4. byReference-validity scan.
+//   5. Write exactly one cycle diary entry.
 //
 // ── Why this daemon talks to seams, not to GLK verbs ─────────────────
 // B-1: NeuronKit never executes SQL and never calls LocusKit / SynapseKit
-// / CorpusKit directly. Even with `propose` now live (Brain layer landed
-// in GLK-02), no estate verb reads drawers, reads a `UnifiedAuditLog`,
+// / CorpusKit directly. Even with `propose` live (Brain layer),
+// no estate verb reads drawers, reads a `UnifiedAuditLog`,
 // or writes a `DiaryEntry`. So the daemon depends on the NeuronKit-owned
 // seams in `MaintenanceSeams.swift`. It references
 // substrate VALUE types and calls the pure `AuditChainVerifier.verify`,
@@ -40,8 +40,10 @@
 // sleeps anywhere.
 
 import Foundation
+import EideticLib
 import GeniusLocusKit
 import IntellectusLib
+import SubstrateTypes
 
 /// The maintenance daemon — a background actor so it never blocks the
 /// caller (§ 3 autonomic contract). Idempotent across cycles (B-4):
@@ -55,11 +57,13 @@ public actor MaintenanceDaemon {
     private let reader: MaintenanceSubstrateReader
     private let sink: MaintenanceProposalSink
     private let policyStore: MaintenancePolicyStore
-    /// Optional hook for the daily timing-derivation performance-health duty (A7).
+    private let anchorLookup: @Sendable (String) -> Anchor
+    /// Optional hook for the daily timing-derivation performance-health duty.
     /// When non-nil, the daemon calls `PerformanceHealthDuty.runHealthDuty(watermarkMs:now:)`
     /// once per 24 h so INGEST/CYCLE latency trends are captured in the stats store.
     /// Nil safely disables the duty (test daemons, LocusOnly estates without timing markers).
-    /// Failures are caught and logged — they do not abort the maintenance cycle.
+    /// Failures are caught and reported as the `neuronkit.perf_health.duty_error`
+    /// metric; they do not abort the maintenance cycle.
     private let performanceHealthDuty: (any PerformanceHealthDuty)?
 
     // MARK: - Mutable state (actor-isolated)
@@ -83,7 +87,7 @@ public actor MaintenanceDaemon {
     private var cycleCount: Int = 0
 
     /// When the daily timing-derivation health duty last ran. Nil = never run.
-    /// Gating field for the 24 h cadence in `runCycle` (A7). Persisted in
+    /// Gating field for the 24 h cadence in `runCycle`. Persisted in
     /// `MaintenanceDaemonState.lastPerformanceHealthAt` via the manifest-backed
     /// state path so the cadence survives daemon restarts.
     private var lastPerformanceHealthAt: Date? = nil
@@ -97,7 +101,7 @@ public actor MaintenanceDaemon {
     // MARK: - Constants
 
     /// 24 h cadence for the daily timing-derivation health duty, matching the
-    /// DreamingDaemon's THETA cadence constant (D5a, `thetaCadenceSecs = 86400`).
+    /// DreamingDaemon's THETA cadence constant (`thetaCadenceSecs = 86400`).
     private static let healthDutyCadenceSecs: Double = 86_400
 
     // MARK: - Init
@@ -122,17 +126,38 @@ public actor MaintenanceDaemon {
         policy: MaintenancePolicy = .default,
         performanceHealthDuty: (any PerformanceHealthDuty)? = nil
     ) {
+        self.init(
+            reader: reader,
+            sink: sink,
+            policyStore: policyStore,
+            policy: policy,
+            performanceHealthDuty: performanceHealthDuty,
+            anchorLookup: { EideticLib.lookup($0) }
+        )
+    }
+
+    /// Constructs a daemon with an injected anchor lookup so retry decisions
+    /// can be exercised independently of the FDC artifacts.
+    init(
+        reader: MaintenanceSubstrateReader,
+        sink: MaintenanceProposalSink,
+        policyStore: MaintenancePolicyStore,
+        policy: MaintenancePolicy = .default,
+        performanceHealthDuty: (any PerformanceHealthDuty)? = nil,
+        anchorLookup: @escaping @Sendable (String) -> Anchor
+    ) {
         self.reader = reader
         self.sink = sink
         self.policyStore = policyStore
         self.policy = policy
         self.performanceHealthDuty = performanceHealthDuty
+        self.anchorLookup = anchorLookup
     }
 
-    // MARK: - Policy registration (§ 3.2 registration API)
+    // MARK: - Policy registration
 
     /// Register the maintenance health-scan parameters and persist them
-    /// to the manifest seam. Spec defaults match NEURONKIT_SPEC § 3.2.
+    /// to the manifest seam. Defaults match `MaintenancePolicy`'s.
     public func registerMaintenancePolicy(
         tickIntervalMs: Int = 300_000,
         auditCheckIntervalMs: Int = 300_000,
@@ -192,7 +217,7 @@ public actor MaintenanceDaemon {
     // MARK: - Tick driving
 
     /// Run one cycle iff the configured tick interval has elapsed since
-    /// the last cycle (the autonomic timer path, § 3.2). Returns the
+    /// the last cycle (the autonomic timer path, § 5 B-4a). Returns the
     /// cycle report when it fires, or `nil` when the interval has not yet
     /// elapsed. The caller advances `now` from its own clock; the daemon
     /// performs no sleeping. The first pump (no prior tick) always fires.
@@ -200,7 +225,7 @@ public actor MaintenanceDaemon {
     /// governor SKIP building the EstateMaintenanceReader snapshot on ticks where
     /// the interval has not elapsed (maintenance fires every 5 min by default but
     /// the governor ticks sub-second). Mirrors the gate inside `pump`; does NOT
-    /// mutate state. Rust twin: `MaintenanceDaemon::due`.
+    /// mutate state.
     public func due(now: Date) -> Bool {
         guard let last = lastTickAt else { return true }
         return now.timeIntervalSince(last) * 1000.0 >= Double(policy.tickIntervalMs)
@@ -215,9 +240,9 @@ public actor MaintenanceDaemon {
     }
 
     /// Run one maintenance cycle on demand, regardless of the timer
-    /// (§ 3.2 `triggerMaintenanceCycle()`). `now` is explicit for
-    /// determinism per CLAUDE.md; the spec's no-argument signature cannot
-    /// satisfy the rule against reading the system clock inside an engine.
+    /// (§ 5 B-4a `triggerMaintenanceCycle`). `now` is explicit for
+    /// determinism. The spec's no-argument signature cannot satisfy the rule
+    /// against reading the system clock inside an engine.
     @discardableResult
     public func triggerMaintenanceCycle(now: Date) async throws -> MaintenanceCycleReport {
         try await triggerMaintenanceCycle(now: now, categories: .all)
@@ -227,10 +252,11 @@ public actor MaintenanceDaemon {
     /// categories only. The standing signals call this with one category
     /// each (`maintenance-daemon` → `.tombstone`, `decay-sweep` → `.decay`,
     /// `by-reference-validity` → `.byReference`) so every category runs on
-    /// its own signal cadence. An unselected category reads no seam and
-    /// contributes no candidates; the audit-chain monitor, the QID-pending
-    /// retry and the diary entry run on every call. Rust twin:
-    /// `MaintenanceDaemon::run_cycle_scoped`.
+    /// its own signal cadence. An unselected category contributes no
+    /// candidates, and the tombstone and byReference seams are read only
+    /// when selected; the audit-chain monitor, the forbidden-combination
+    /// scan (invariant I-3), the QID-pending retry, the diary entry and the
+    /// two active-drawer reads run on every call.
     @discardableResult
     public func triggerMaintenanceCycle(
         now: Date, categories: MaintenanceCategories
@@ -238,12 +264,12 @@ public actor MaintenanceDaemon {
         try await runCycle(now: now, categories: categories)
     }
 
-    // MARK: - The cycle (§ 3.2 + § 3.5)
+    // MARK: - The cycle (§ 4 I-3, § 5 B-4a)
 
     private func runCycle(
         now: Date, categories: MaintenanceCategories
     ) async throws -> MaintenanceCycleReport {
-        // ── Step 0: audit-chain integrity monitor (§ 3.5) ──────────────
+        // ── Step 0: audit-chain integrity monitor (§ 9 C-4) ────────────
         // Verify on the audit-check cadence, tracked independently of the
         // scan tick so a slow full-chain verification need not run every
         // tick. First run always checks (lastAuditCheckAt == nil). The
@@ -268,25 +294,26 @@ public actor MaintenanceDaemon {
             // the stable break identity so re-detecting the SAME break
             // re-derives the SAME key and is idempotently suppressed.
             let brokenMillis = report.firstBrokenAt.map {
-                Int64($0.timeIntervalSince1970 * 1000.0)
+                EpochMillis.from($0)
             }
             auditVerdict = MaintenanceDecision.AuditVerdict(
                 valid: report.valid, firstBrokenAtMillis: brokenMillis,
                 rejectedEntryCount: log.rejectedEntryCount)
         }
 
-        // ── Steps 1–3 input gathering: read the seams and project each
-        // scan into the pure core's identity-free shape. The `now`-relative
-        // age subtractions stay here; the THRESHOLDS, KEY FORMATS, SCAN
-        // ORDER, and B-4 dedup all live in the core.
-        // Only the selected categories read their seam; an unselected
-        // category hands the core an empty input so it neither scans nor
-        // emits (each maintenance-family standing signal selects exactly one).
+        // Two active-corpus reads (all of Cluster A, accepted included) run on
+        // every call: the I-3 scan reads the whole estate (B-4a); the bounded
+        // `active` read feeds the decay scan and the Step 5.9 check.
+        let forbiddenDrawerIDs = try await reader.allActiveDrawers()
+            .filter(Self.isForbiddenCombination).map(\.id)
+        let active = try await reader.activeDrawers()
+        // An unselected category hands the core an empty input so it neither
+        // scans nor emits; the tombstone and byReference seams are read only
+        // when selected (each maintenance-family standing signal selects one).
         let agedActive: [MaintenanceDecision.AgedRow]
         if categories.contains(.decay) {
-            let active = try await reader.activeDrawers()
-            agedActive = active.map {
-                MaintenanceDecision.AgedRow(id: $0.id, ageSeconds: now.timeIntervalSince($0.filedAt))
+            agedActive = active.filter { $0.state != .accepted }.map {
+                MaintenanceDecision.AgedRow(id: $0.id, ageSeconds: Self.ageSeconds(now: now, since: $0.filedAt))
             }
         } else {
             agedActive = []
@@ -294,12 +321,10 @@ public actor MaintenanceDaemon {
         let agedTombstoned: [MaintenanceDecision.AgedRow]
         if categories.contains(.tombstone) {
             let tombstoned = try await reader.tombstonedDrawers()
-            // `tombstonedAt` is always set on a tombstoned row, but guard nil
-            // defensively (a malformed row is simply skipped, not crashed).
             agedTombstoned = tombstoned.compactMap { drawer -> MaintenanceDecision.AgedRow? in
                 guard let tombstonedAt = drawer.tombstonedAt else { return nil }
                 return MaintenanceDecision.AgedRow(
-                    id: drawer.id, ageSeconds: now.timeIntervalSince(tombstonedAt))
+                    id: drawer.id, ageSeconds: Self.ageSeconds(now: now, since: tombstonedAt))
             }
         } else {
             agedTombstoned = []
@@ -314,11 +339,11 @@ public actor MaintenanceDaemon {
             referenceDrift = []
         }
 
-        // ── Delegate every DECISION to the pure core (steps 0–3) ───────
-        // Conformance-gated against the Rust version
-        // (NeuronKit/rust/src/maintenance_decision.rs). See MaintenanceDecision.swift.
+        // ── Delegate every DECISION to the pure core (steps 0–4) ───────
+        // Conformance-gated. See MaintenanceDecision.swift.
         let outcome = MaintenanceDecision.decide(
             audit: auditVerdict,
+            forbiddenDrawerIDs: forbiddenDrawerIDs,
             agedActive: agedActive,
             decayWindowSeconds: policy.decayWindowSeconds,
             agedTombstoned: agedTombstoned,
@@ -327,13 +352,8 @@ public actor MaintenanceDaemon {
             byReferenceDriftThreshold: policy.byReferenceDriftThreshold,
             alreadyProposedKeys: proposedKeys
         )
-        // B-4 idempotency: a key must enter the "already proposed" memory
-        // ONLY after its proposal is durably written. The previous code
-        // committed outcome.updatedProposedKeys wholesale here, before the
-        // async throwing propose loop below — so a transient sink failure on
-        // any frame left every key marked proposed while none (or only some)
-        // were persisted, permanently suppressing those findings on every
-        // later cycle. Each key is now inserted after ITS propose succeeds.
+        // B-4 idempotency: a key enters the "already proposed" memory only after
+        // its proposal is durably written (see the propose loop below).
 
         // Enact the decisions: build one ProposeFrame per emitted decision
         // (in the core's scan order), choosing the ProposalKind and
@@ -344,7 +364,7 @@ public actor MaintenanceDaemon {
         var emitted: [ProposeFrame] = []
         for decision in outcome.emitted {
             let frame = frame(for: decision, auditReport: auditReport)
-            try await sink.propose(frame)
+            try await sink.propose(frame, now: now)
             proposedKeys.insert(decision.key)
             emitted.append(frame)
         }
@@ -353,8 +373,8 @@ public actor MaintenanceDaemon {
         let tombstoneCandidates = outcome.tombstoneCandidates
         let byReferenceDrifts = outcome.byReferenceDrifts
 
-        // ── Step 3.5: QID-pending enrichment retry + completion (Board item
-        // 14 + Q-ID-completion terminal workflow) ─────────────────────────
+        // ── Step 4.5: QID-pending enrichment retry + completion (
+        // Q-ID-completion terminal workflow) ─────────────────────────
         // Pick up drawers with enrichment-status `qid_pending` (provenance
         // bits 36-41 == 1, cookbook §2.5) and re-run lattice-anchor inference
         // (`NeuronKit.inferLatticeAnchor`) on each. Two terminal outcomes —
@@ -364,9 +384,9 @@ public actor MaintenanceDaemon {
         //     canon/table is now in effect). Flip enrichment-status bits to
         //     `qid_completed` (== 2) via `updateEnrichmentStatus`.
         //
-        //   • UNRESOLVED: deterministic re-inference returned no Q-ID. Because
-        //     inference is deterministic against the pinned FDC artifacts, the
-        //     SAME input re-inferred next cycle yields the SAME nil — so
+        //   • UNRESOLVED: re-inference returned no Q-ID. With the public init's
+        //     lookup against pinned FDC artifacts, the same input re-inferred
+        //     next cycle yields the same nil — so
         //     leaving the row at `qid_pending` would be DURABLE pending state,
         //     which the beta gate forbids. Instead the daemon files a real
         //     enrichment PROPOSAL (kind `.enrichment`, carrying the drawer
@@ -385,10 +405,10 @@ public actor MaintenanceDaemon {
         // B-10a: the `qidPendingDrawers` read is internal — no trace_limit,
         // no recall-trace rows written.
         //
-        // Determinism: `now` is the daemon's injected clock. Inference is
-        // deterministic per `NeuronKit.inferLatticeAnchor` contract (EideticLib
-        // calls no clock; the FDC canon is pinned).
-        let qidPendingDrawers = try await reader.qidPendingDrawers(limit: Self.qidRetryScanCap)
+        // Determinism: `now` is supplied by the caller. The public initializer
+        // uses EideticLib's clock-independent lookup against pinned FDC artifacts;
+        // an injected lookup controls inference for the internal initializer.
+        let qidPendingDrawers = try await reader.qidPendingDrawers(limit: QID_RETRY_SCAN_CAP)
         let qidRetried = qidPendingDrawers.count
         var qidResolved = 0
         var qidProposed = 0
@@ -407,7 +427,7 @@ public actor MaintenanceDaemon {
         // The 6-bit enrichment-status mask at shift 36 (cookbook §2.5).
         let statusMask: Int64 = 0x3F << 36
         for drawer in qidPendingDrawers {
-            let inference = NeuronKit.inferLatticeAnchor(drawer.content)
+            let inference = NeuronKit.inferLatticeAnchor(drawer.content, anchorLookup: anchorLookup)
             if inference.wikidataQID != nil {
                 // RESOLVED: Q-ID resolved on this retry — flip enrichment-status
                 // to qid_completed (value 2). Preserve all other provenance bits
@@ -450,7 +470,7 @@ public actor MaintenanceDaemon {
                 let newProvenance = (drawer.provenance & ~statusMask)
                     | (Int64(EnrichmentStatus.qidProposed.rawValue) << 36)
                 do {
-                    try await sink.propose(proposalFrame)
+                    try await sink.propose(proposalFrame, now: now)
                     try await sink.updateEnrichmentStatus(
                         rowID: drawer.id,
                         newProvenance: newProvenance,
@@ -460,9 +480,8 @@ public actor MaintenanceDaemon {
                 } catch {
                     // Real runtime failure writing the proposal or the status
                     // flip: the row legitimately stays qid_pending and is retried
-                    // next cycle. Doctrine-permitted failure state (the proposal
-                    // workflow implementation exists; this is a write failure,
-                    // not unimplemented pending).
+                    // next cycle. Doctrine-permitted failure state: this is a write
+                    // failure, not an unimplemented pending state.
                     qidStillPending += 1
                 }
             }
@@ -485,7 +504,7 @@ public actor MaintenanceDaemon {
             tags: ["cycle": "\(cycleCount + 1)"],
             ts: cycleTs
         ))
-        // qid_still_pending now counts ONLY drawers whose substrate write
+        // qid_still_pending counts ONLY drawers whose substrate write
         // failed this cycle (a real runtime failure) — never a deterministic
         // re-inference miss, which now terminates as qid_proposed.
         Intellectus.report(.metric(
@@ -496,16 +515,14 @@ public actor MaintenanceDaemon {
         ))
 
         // ── Step 5.9: node-tree invariant verification ────────────────
-        // Verify a subset of node-tree containment invariants over
-        // the active drawer corpus. Full invariant verification
-        // (I-NT-1 through I-NT-6) requires node-table access not yet
-        // exposed through the GLK public surface; the subset below uses
-        // only drawer-level data.
+        // Checks one node-tree containment invariant, I-NT-3 (partial), over
+        // the active drawer corpus, from drawer-level data only. I-NT-1 through
+        // I-NT-6 in full need node-table access, which the GLK public surface
+        // does not expose, so they are not checked in this step.
         //
         //   I-NT-3 (partial): every drawer must have a non-empty parentNodeId.
         var nodeInvariantViolations = 0
-        // Step 5.9 reads the active corpus for the parent-node check.
-        let active = try await reader.activeDrawers()
+        // Step 5.9 uses the cycle's bounded `active` read (above the core call).
         for drawer in active {
             if drawer.parentNodeId.isEmpty {
                 nodeInvariantViolations += 1
@@ -524,7 +541,7 @@ public actor MaintenanceDaemon {
             ts: cycleTs
         ))
 
-        // ── Step 4: write exactly one diary entry recording the cycle ──
+        // ── Step 5: write exactly one diary entry recording the cycle ──
         cycleCount += 1
         let entry = DiaryEntry(
             agentName: Self.agentName,
@@ -542,20 +559,20 @@ public actor MaintenanceDaemon {
             filedAt: now,
             embeddingModelID: ""
         )
-        try await sink.recordCycleDiary(entry)
+        try await sink.recordCycleDiary(entry, now: now)
 
         lastTickAt = now
 
-        // ── Step 6.5: daily timing-derivation health duty (A7) ───────────
+        // ── Step 6.5: daily timing-derivation health duty ───────────
         // Fires once per 24 h on the same cadence family as the DreamingDaemon's
         // THETA gate (`healthDutyCadenceSecs = 86_400`). The duty pages audit
         // events from the persisted watermark, derives INGEST and CYCLE timing
         // samples via `NeuronKit.deriveTimings`, and emits them via Intellectus
         // into the existing PersistenceStatsSink write path. Best-effort: a
-        // failure is logged and swallowed — the proposal + diary functions have
+        // failure is reported as a metric and swallowed — the proposal + diary functions have
         // already succeeded by this point.
         //
-        // The gate mirrors THETA's pattern (D5a): `now >= lastPerformanceHealthAt + 24h`,
+        // The gate follows the THETA pattern: `now >= lastPerformanceHealthAt + 24h`,
         // OR never run (nil). Nil hook safely disables the duty in test daemons.
         if let duty = performanceHealthDuty {
             let healthDue: Bool = {
@@ -574,7 +591,7 @@ public actor MaintenanceDaemon {
                     // Best-effort: a derivation failure never breaks the daemon cycle.
                     // The watermark and last-run timestamp are NOT advanced on failure
                     // so the next due cycle retries the same window.
-                    // Log at error level so the operator can diagnose store/GLK issues.
+                    // Report a metric so the operator sees store/GLK failures.
                     Intellectus.report(.metric(
                         name: "neuronkit.perf_health.duty_error",
                         value: 1.0,
@@ -609,21 +626,12 @@ public actor MaintenanceDaemon {
         )
     }
 
-    // MARK: - QID retry scan cap
-
-    /// Maximum number of qid-pending drawers the daemon picks up per retry
-    /// batch. Mirrors `QID_RETRY_SCAN_CAP` in GLK's `EnrichmentRetryReads.swift`
-    /// (64 rows). Declared as a private constant on the daemon so the daemon's
-    /// own scan-cap is explicit at the call site in `runCycle`.
-    private static let qidRetryScanCap = 64
-
     // MARK: - Proposal frame construction
 
     /// Build the `ProposeFrame` for one core decision, choosing the
     /// `ProposalKind` and the human-facing justification from the decision's
-    /// category. The justification text is Swift-side (not part of the
-    /// portable conformance contract — the same boundary the dreaming port
-    /// drew); its variable parts come from the decision's `target` /
+    /// category. The justification text is not part of the conformance contract;
+    /// its variable parts come from the decision's `target` /
     /// `detailValue` and, for the audit category, the in-scope
     /// `auditReport`.
     private func frame(
@@ -635,7 +643,7 @@ public actor MaintenanceDaemon {
             // The tag is the suffix of the audit key after the "|". Two key
             // prefixes share this category: "audit_integrity|<brokenTag>"
             // (a broken chain walk) and "audit_integrity_rejected|<count>"
-            // (AUDIT-ALERT-RESTORE, 2026-07-09: entries dropped at ingress
+            // (entries dropped at ingress
             // before the walk ever saw them) — distinguish on the prefix so
             // each gets a justification that names its own failure mode.
             let tag = decision.key.split(separator: "|", maxSplits: 1).last.map(String.init) ?? "unknown"
@@ -662,6 +670,12 @@ public actor MaintenanceDaemon {
                     "maintenance: audit chain integrity violation; "
                     + "first broken entry at \(tag) "
                     + "(entries \(auditReport?.entryCount ?? 0))")
+        case .disciplineViolation:
+            return ProposeFrame(
+                target: decision.target,
+                kind: .disciplineViolation,
+                justification:
+                    "maintenance: forbidden combination (secret AND public) on drawer \(decision.target)")
         case .decay:
             return ProposeFrame(
                 target: decision.target,
@@ -683,13 +697,4 @@ public actor MaintenanceDaemon {
                     + "on reference \(decision.target)")
         }
     }
-
-    // MARK: - Pure helpers (deterministic; Rust version matches)
-
-    /// The agent name the cycle diary entries are filed under.
-    static let agentName = "maintenance-daemon"
-
-    /// The wing the cycle diary entries are filed under, following the
-    /// `wing_<agentName>` convention DiaryEntry documents.
-    static let diaryWing = "wing_maintenance-daemon"
 }

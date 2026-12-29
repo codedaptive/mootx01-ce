@@ -1,0 +1,17 @@
+{
+  "extra-test-traits": [
+    [
+      "StandalonePassages"
+    ],
+    {
+      "traits": [
+        "AppleEncoders"
+      ],
+      "group": "unit",
+      "filter": "AppleNLProviderTests|NeuralEmbedProviderTests|NLContextualEmbeddingProviderTests|NLEmbeddingProviderTests|EmbeddingModelNLCasesTests"
+    }
+  ],
+  "known-off": [
+    "AppleEncoders"
+  ]
+}

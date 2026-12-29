@@ -1,6 +1,6 @@
 // AuditChainVerifier.swift
 //
-// Pure integrity check over a UnifiedAuditLog (mission GLK-03).
+// Pure integrity check over a UnifiedAuditLog.
 //
 // The unified log has no prevHash link between entries — each entry is
 // content-addressed by a SHA-256 over its own fields (see
@@ -18,7 +18,7 @@
 //      documents the invariant and catches a future ordering bug at
 //      the source rather than downstream in the projection.
 //
-// Output is an AuditChainReport per NEURONKIT_SPEC §3.5 / invariant
+// Output is an AuditChainReport per NEURONKIT_SPEC § 9 C-4 / invariant
 // C-12: on the first violation, `valid == false` and `firstBrokenAt`
 // is the offending entry's HLC timestamp.
 
@@ -33,8 +33,8 @@ import Foundation
 // top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
 // NMF, FFT, eigenvalue centrality, or any other substrate primitive,
 // it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
-// Kernel,ML}/AGENTS.md.
+// Specs: SUBSTRATETYPES_SPEC, SUBSTRATEKERNEL_SPEC and SUBSTRATEML_SPEC.
+// Drift is caught by `make harness-validate-vectors`.
 // ─────────────────────────────────────────────────────────────────
 import SubstrateTypes
 
@@ -74,8 +74,6 @@ public enum AuditChainVerifier {
 
         var previousHLC: HLC? = nil
         for entry in entries {
-            // (2) HLC monotonicity — no reversal relative to the prior
-            // entry in HLC order.
             if let prev = previousHLC, entry.hlc < prev {
                 return AuditChainReport(
                     valid: false, entryCount: entries.count,
@@ -85,11 +83,9 @@ public enum AuditChainVerifier {
             }
             previousHLC = entry.hlc
 
-            // (1) Content-hash fidelity — recompute the id from the
-            // entry's fields via the computing initializer and compare
-            // to the stored id. The computing init is the same path
-            // that minted the original id, so an intact entry round-trips
-            // to an identical hash.
+            // (1) Content-hash fidelity. The computing init is the same path
+            // that minted the original id, so an intact entry round-trips to
+            // an identical hash.
             let recomputed = UnifiedAuditEntry(
                 tier: entry.tier,
                 hlc: entry.hlc,

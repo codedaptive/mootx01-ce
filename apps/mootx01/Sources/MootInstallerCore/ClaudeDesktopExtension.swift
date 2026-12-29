@@ -16,15 +16,14 @@
 // real installed binary path, resolved at install time, so nothing is
 // hardcoded and the same code works on any machine.
 //
-// macOS only. This is the Swift install vertical (macOS/Linux); Windows ships
-// the Rust vertical and registers the Desktop extension in the Rust installer.
-// Linux has no Claude Desktop, so the whole file is gated to macOS.
+// macOS only. Linux has no Claude Desktop, so the whole file is gated to macOS.
 
 import Foundation
 
 #if os(macOS)
-// CryptoKit (system framework), not swift-crypto: this file also builds inside
-// the Mootx01-Setup package, whose dependency tree does not carry swift-crypto.
+// CryptoKit is a system framework, so this macOS-only file needs no package
+// dependency of MootInstallerCore's own. The Setup build reaches swift-crypto
+// transitively through AriaMCP, GeniusLocusKit and CorpusKit; this file does not rely on it.
 import CryptoKit
 
 public enum ClaudeDesktopExtension {
@@ -37,7 +36,7 @@ public enum ClaudeDesktopExtension {
     /// `local.mcpb.<sanitized author.name>.<sanitized manifest.name>` and its
     /// install-from-file path rejects a mismatch — so the manifest's
     /// author/name below must never change without re-deriving this id
-    /// (verified against the Desktop app's own install code, 2026-07-03).
+    /// (verified against the Desktop app's own install code).
     public static let id = "local.mcpb.codedaptive.mootx01"
 
     /// Install (or refresh) the Desktop extension in the main Claude data dir

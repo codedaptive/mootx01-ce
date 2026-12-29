@@ -2,7 +2,7 @@
 //
 // Verifies RetryPolicy.delay(forAttempt:suggestedRetryAfter:jitterSource:)
 // for determinism, exponential growth, cap enforcement, jitter, and
-// server-suggested delay as hard floor (CVK-ICLOUD P1-M6 R6).
+// server-suggested delay as a hard floor.
 //
 // All tests inject a deterministic jitterSource closure so results are exact
 // and not subject to random variation. The production path uses the default

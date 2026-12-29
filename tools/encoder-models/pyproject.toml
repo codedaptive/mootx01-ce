@@ -1,0 +1,4 @@
+[tool.pytest.ini_options]
+# scripts/moot-test owns this folder through this file (find_owner).
+# A unit run collects tests/.
+testpaths = ["tests"]

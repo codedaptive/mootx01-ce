@@ -1,0 +1,71 @@
+{
+  "fixture_set": "swift_same_batch_5.0.1",
+  "purpose": "Old-code (5.0.1) valid sidecar and authoritative SQLite pair from one batch [v1, v2] at one logical position. Input to the S-110 stop-gate reopen control oldCodeSameBatchSidecarRebuildsOnReopen in Tests/SynapseKitTests/BulkIngestTests.swift.",
+  "producer": {
+    "head": "00010a26c530266b4029eeb780ca86a9e0a2ccf9",
+    "head_role": "BASE of the order synapse-logical-position-writes; production sources in the worktree were unchanged from this HEAD when the pair was captured.",
+    "branch": "isolated capture branch (name omitted)",
+    "worktree": "isolated capture checkout anchored by producer.head"
+  },
+  "capture": {
+    "test": "captureOldCodeSameBatchFixture, a temporary Swift Testing function in BulkIngestTests.swift. Removed from the file after the capture; its sequence is recorded here.",
+    "command": "make test-one DIR=packages/kits/SynapseKit SWIFT_TEST_ARGS='--filter captureOldCodeSameBatchFixture'",
+    "runs": 1,
+    "result": "passed: Test run with 1 test in 1 suite passed; TEST EXECUTE SUCCEEDED",
+    "xcresult": "DerivedData/moot-swift/Logs/Test/Test-MootTest-SynapseKit-2026.10.25_12-56-23--0500.xcresult",
+    "sequence": [
+      "Delete any prior swift_same_batch_5.0.1 pair at the two fixture paths.",
+      "Create SQLiteStorage at the fixture .sqlite3 path with EstateConfiguration(estateID: UUID(), backend: .sqlite(busyTimeout: 5.0)) and open VectorStore.schemaDeclaration.",
+      "Create VectorStore(storage:, sidecarURL:) at the fixture .vec path. No other configuration.",
+      "addPayloads with two records at one logical position: itemID 'versioned', vectorIndex 0, modelID 'test-model'. Record 1: modelVersion '1', Engram(blocks: 0, 0, 0, 0). Record 2: modelVersion '2', Engram(blocks: 7, 0, 0, 0). Both filedAt Date(timeIntervalSince1970: 1_700_000_000).",
+      "storage.close(). Assert no -wal or -shm sibling remains and the sidecar exists.",
+      "No bytes were hand-encoded, patched or edited after the write. The pair was not migrated."
+    ]
+  },
+  "files": [
+    {
+      "name": "swift_same_batch_5.0.1.sqlite3",
+      "bytes": 86016,
+      "sha256": "be47acd43e5a27a6190c7ed64973721168175365511b1aedda31f82a8375cc46"
+    },
+    {
+      "name": "swift_same_batch_5.0.1.vec",
+      "bytes": 197,
+      "sha256": "230847f33d1b90728b717bbbf486aaaa539ac78a23cf07de2451797c0d46734d"
+    }
+  ],
+  "sqlite_state": {
+    "checked_on": "a scratch copy of the fixture, byte-identical (sha256 matches); the fixture itself was not opened",
+    "vectors_rows": 1,
+    "vectors_row": {
+      "item_id": "versioned",
+      "vector_index": 0,
+      "model_id": "test-model",
+      "model_version": "2",
+      "kind": 0,
+      "dim": 256,
+      "generation": 0,
+      "payload_word0_blocks": 7
+    },
+    "vector_generations_rows": 0
+  },
+  "sidecar_header": {
+    "magic": "VEC1",
+    "format_version": 4,
+    "kind": 0,
+    "stride": 32,
+    "count": 2,
+    "live_count": 2,
+    "generation_stamp_entries": 0,
+    "tombstone_words": 1,
+    "tombstone_word0": "0x0000000000000000"
+  },
+  "expected_reopen_control": {
+    "test": "oldCodeSameBatchSidecarRebuildsOnReopen",
+    "expected_before_fix": "PASS",
+    "preopen": "sidecar live count 2, table row count 1",
+    "lazy_open": "first findNearest rebuilds the sidecar from the table exactly once",
+    "after_open": "one final live slot at (versioned, 0, test-model) holding modelVersion 2; probe blocks 7 hits at distance 0; probe blocks 0 hits the same slot at distance 3, with no distance-0 ghost"
+  },
+  "note": "This fixture is the 5.0.1 output and is immutable. A sidecar written by post-fix code does not prove recovery from this state."
+}

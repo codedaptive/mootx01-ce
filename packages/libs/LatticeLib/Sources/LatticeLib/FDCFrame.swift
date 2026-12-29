@@ -2,7 +2,7 @@
 //
 // The FDC classification frame model and its decimal-string ancestry.
 //
-// Schema (FDC_ENCODER_COOKBOOK_v1.0 §1.1):
+// Schema (docs/engineering/FDC_ENCODER_COOKBOOK.md §1.1):
 //
 //   { "frame_version": "1.0.0",
 //     "codes": [ { "code": "006.6", "label": "Computer graphics" }, ... ] }
@@ -12,21 +12,6 @@
 // and cookbook §6.2 / §7.1.
 
 import Foundation
-
-/// One FDC code and its label, as stored in `FDCFrame.json`.
-public struct FDCEntry: Codable, Equatable, Sendable {
-    /// The decimal classification code, e.g. "000", "006", "006.6".
-    public let code: String
-    /// The heading text carried by this artifact. Maintainer build frames keep
-    /// the lossless `fdc.txt` syntax for signature construction; bundled runtime
-    /// frames use the corresponding clean user-facing display label.
-    public let label: String
-
-    public init(code: String, label: String) {
-        self.code = code
-        self.label = label
-    }
-}
 
 /// The FDC frame: a versioned list of codes. Ancestry is computed from
 /// the decimal strings, not stored.
@@ -53,7 +38,7 @@ public struct FDCFrame: Codable, Equatable, Sendable {
     // The obvious approach — "split the code on '.', a child is the node
     // plus one more dot-segment" — is WRONG for FDC, and the canonical
     // contract proves it: ancestors("006.6") MUST equal ["000","006"]
-    // (cookbook §1.1, mission Part 2 verify). Under a pure dot-split the
+    // (cookbook §1.1). Under a pure dot-split the
     // only ancestor of "006.6" would be "006" — "000" would never appear,
     // because "006" does not contain a '.' to split on.
     //

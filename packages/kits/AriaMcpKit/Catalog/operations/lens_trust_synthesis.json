@@ -1,0 +1,161 @@
+{
+  "identity": "lens_trust_synthesis",
+  "name": "moot_lens_trust_synthesis",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Recall and rank memories by trust signals.",
+  "intents": [
+    "Recall and rank memories by trust signals."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "calibratedConfidences": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "calibrated": {
+                  "type": "number"
+                },
+                "claimed": {
+                  "type": "number"
+                },
+                "isCalibrated": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "claimed",
+                "calibrated",
+                "isCalibrated"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "context": {
+            "additionalProperties": false,
+            "properties": {
+              "averageReward": {
+                "type": "number"
+              },
+              "keyInsights": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "patterns": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "recommendations": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "successRate": {
+                "type": "number"
+              },
+              "summary": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "summary",
+              "patterns",
+              "successRate",
+              "averageReward",
+              "recommendations",
+              "keyInsights"
+            ],
+            "type": "object"
+          },
+          "highTrustCount": {
+            "type": "integer"
+          },
+          "rankedIDs": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "bestSpan": {
+                  "type": "string"
+                },
+                "eventTime": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "context",
+          "rankedIDs",
+          "highTrustCount"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_lens_trust_synthesis"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 24
+}

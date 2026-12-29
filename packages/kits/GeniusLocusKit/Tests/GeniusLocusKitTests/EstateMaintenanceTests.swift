@@ -7,6 +7,7 @@ import Testing
 
 @Suite("Estate maintenance SPI")
 struct EstateMaintenanceTests {
+    private static let captureNow = Date(timeIntervalSince1970: 1_709_618_828)
 
     /// Verifies deduplication and idempotency of `recordPhysicalRemovalEvents`.
     ///
@@ -20,10 +21,10 @@ struct EstateMaintenanceTests {
         let storage = InMemoryStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .inMemory))
         let owner = OwnerCredentials(ownerIdentifier: "estate-maintenance-tests")
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixedReferenceTime)
 
         let kit = GeniusLocusKit()
-        let handle = try await kit.open(storage: storage, owner: owner)
+        let handle = try await kit.open(storage: storage, owner: owner, now: fixedReferenceTime)
         defer { Task { try? await kit.close(handle) } }
 
         let estate = try await kit.estate(for: handle)
@@ -33,7 +34,7 @@ struct EstateMaintenanceTests {
             room: "maintenance-room",
             latticeAnchor: .udc("004"),
             addedBy: "estate-maintenance-tests",
-            embeddingModelID: "test-model-v1"))
+            embeddingModelID: "test-model-v1"), now: Self.captureNow)
 
         // Two IDs but the same drawer → deduplicated to one unique → one event.
         let first = try await kit.recordPhysicalRemovalEvents(

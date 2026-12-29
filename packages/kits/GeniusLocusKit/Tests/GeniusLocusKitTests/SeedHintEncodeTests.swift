@@ -11,7 +11,7 @@
 //   • a seeded hint is recallable via BM25 (the EstateVerbs.seedWing
 //     "recallable like any other drawer" promise, defect 2).
 //
-// Rust twin: coordinator.rs `seed_hint_*` tests.
+// Rust twin: rust/tests/seed_hint_encode_parity.rs `seed_hint_*` tests.
 
 import Testing
 import Foundation
@@ -21,6 +21,7 @@ import PersistenceKit
 import PersistenceKitInMemory
 import SynapseKit
 import SubstrateTypes
+import GeniusLocusKitTestSupport
 @testable import SubstrateML
 @testable import GeniusLocusKit
 
@@ -62,8 +63,9 @@ struct SeedHintEncodeTests {
             syncMode: .none
         )
         let handle = try await kit.provision(
+            newDatabase: try await newEstateDatabase(storage),
             storage: storage, owner: owner, params: params,
-            embeddingModels: [.deterministic])
+            embeddingModels: [.deterministic], now: fixedReferenceTime)
         return (kit, handle)
     }
 
@@ -94,21 +96,20 @@ struct SeedHintEncodeTests {
         #expect(try await unindexedHintCount(kit, handle) == 0,
                 "the 7 seeded hints must stay indexed after the drain")
         // The encode drain itself is also settled.
-        let statuses = try await kit.drainStatuses(handle)
+        let statuses = try await kit.drainStatuses(handle, now: fixedReferenceTime)
         #expect(DrainStatus.encodeSettled(statuses))
-        // The seeded hints are drawers with content and bits 27 and 28 clear,
-        // so the span_encode and fact_extraction row-debt lanes are owed by
-        // construction until a dreaming cycle pays them; every queue-side
-        // lane settles. The span lane is rendered even though no encoder is
-        // loaded (the fixture has no model directory), so a settle loop sees
-        // the debt rather than an idle estate.
-        let rowDebtLanes: Set<String> = [DrainStatus.factExtractionName, DrainStatus.spanEncodeName]
+        let rowDebtLanes: Set<String> = [
+            DrainStatus.factExtractionName, DrainStatus.spanEncodeName, DrainStatus.wingLexiconName,
+            DrainStatus.retrainBasisName,
+        ]
         #expect(statuses.filter { !rowDebtLanes.contains($0.name) }
                     .allSatisfy { !$0.isDraining },
                 "every queue-side drain lane settles on a fresh drained estate: \(statuses)")
         let span = try #require(statuses.first { $0.name == DrainStatus.spanEncodeName })
         #expect(span.detail == "encoder not loaded")
         #expect(span.pending > 0)
+        let basis = try #require(statuses.first { $0.name == DrainStatus.retrainBasisName })
+        #expect(basis.pending == 1)
     }
 
     @Test("a registered span encoder exposes true row debt without changing the corpus finisher gate")
@@ -120,13 +121,13 @@ struct SeedHintEncodeTests {
         #expect(expectedDebt > 0)
         // The encoder preference is provisioned but no encoder is loaded: the
         // lane is already present, carrying the true debt, and says so.
-        let before = try await kit.drainStatuses(handle)
+        let before = try await kit.drainStatuses(handle, now: fixedReferenceTime)
         let unloaded = try #require(before.first { $0.name == DrainStatus.spanEncodeName })
         #expect(unloaded.pending == expectedDebt)
         #expect(unloaded.detail == "encoder not loaded")
         await kit.registerSpanEncoder(DrainSpanEncoder(), for: handle)
 
-        let statuses = try await kit.drainStatuses(handle)
+        let statuses = try await kit.drainStatuses(handle, now: fixedReferenceTime)
         let span = try #require(statuses.first { $0.name == DrainStatus.spanEncodeName })
         #expect(span.pending == expectedDebt)
         #expect(span.inFlight == 0)

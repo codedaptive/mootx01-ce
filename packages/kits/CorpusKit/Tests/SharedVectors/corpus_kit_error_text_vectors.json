@@ -1,0 +1,19 @@
+[
+  {"case":"encodingFailure","message":"bad input","text":"encoding failure: bad input"},
+  {"case":"decodingFailure","message":"bad data","text":"decoding failure: bad data"},
+  {"case":"tokenizerUnavailable","message":"missing tokenizer","text":"tokenizer unavailable: missing tokenizer"},
+  {"case":"modelUnavailable","message":"missing model","text":"model unavailable: missing model"},
+  {"case":"embeddingFailed","message":"bad embedding","text":"embedding failed: bad embedding"},
+  {"case":"storeUnavailable","message":"database down","text":"store unavailable: database down"},
+  {"case":"storeUnavailable","message":"quote \" slash \\ newline\ncafé","text":"store unavailable: quote \" slash \\ newline\ncafé"},
+  {"case":"drainTimeout","pending":3,"in_flight":1,"text":"encode drain made no progress: 3 pending, 1 in flight"},
+  {"case":"notTrainable","message":"fixed model","text":"not trainable: fixed model"},
+  {"case":"attachedModeViolation","message":"cannot mutate","text":"attached-mode violation: cannot mutate"},
+  {"case":"invalidConfiguration","message":"bad config","text":"invalid configuration: bad config"},
+  {"case":"staleRevision","message":"old revision","text":"stale revision: old revision"},
+  {"case":"counterExhausted","text":"HLC counter exhausted"},
+  {"case":"ingestAccountingMaintenanceRequired","text":"ingest accounting maintenance required"},
+  {"case":"retrainingSkipped","reason":"documentLimit","actual":5,"limit":4,"text":"retraining skipped: DocumentLimit { actual: 5, limit: 4 }"},
+  {"case":"retrainingSkipped","reason":"cancelled","text":"retraining skipped: Cancelled"},
+  {"case":"retrainingSkipped","reason":"deadlineExceeded","text":"retraining skipped: DeadlineExceeded"}
+]

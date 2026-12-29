@@ -1,18 +1,17 @@
 import Foundation
+import ServingLib
 import Testing
 @testable import AriaMCP
 
 /// Verifies that first-party validation refusals carry the structured `data`
-/// payload introduced by the v2 lane: path, allowed, and (where applicable)
-/// correction.  Before this change every first-party refusal was produced by
-/// `invalid(_:)`, which called `JSONRPCError(code:message:)` with no `data`
-/// argument, so any assertion on `error.data` would have failed immediately at
-/// the `try #require` step.
+/// payload: path, allowed, and (where applicable) correction. A refusal built
+/// with `JSONRPCError(code:message:)` and no `data` argument fails these
+/// assertions at the `try #require` step.
 @Suite("FirstPartyProvider refusal structured data")
 struct FirstPartyRefusalStructuredDataTests {
 
     /// A bad enum value on `moot_update_memory` must produce a `data.allowed`
-    /// field containing the declared enum list and `data.path == "mutation"`.
+    /// field containing the declared enum list and `data.path == "$.mutation"`.
     ///
     /// The expected list is read from the live registry descriptor — not typed
     /// from this file — so the assertion proves the production code and the
@@ -48,10 +47,10 @@ struct FirstPartyRefusalStructuredDataTests {
         let data = try #require(error.data?.objectValue, "refusal must carry a structured data object")
 
         // path must identify the specific argument that failed.
-        #expect(data["path"] == .string("mutation"))
+        #expect(data["path"] == .string("$.mutation"))
 
         // allowed must carry every declared enum value; jsonRPCError sorts the
-        // list before encoding (AriaV2ArgumentDecoder.swift:33), so compare sorted.
+        // list before encoding (AriaV2ArgumentDecoder), so compare sorted.
         let actualAllowed = try #require(
             data["allowed"]?.arrayValue,
             "refusal must carry an allowed list for an enum argument"

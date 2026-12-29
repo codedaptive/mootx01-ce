@@ -1,0 +1,32 @@
+[package]
+name = "sqlcipher"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "SQLCipher 4.21.0 on SQLite 3.54.1, compiled from the vendored amalgamation in packages/libs/SQLCipher. Linked by rusqlite's sqlcipher feature so the Rust ports run the same engine as the Swift port."
+publish = false
+
+[lib]
+name = "sqlcipher"
+path = "src/lib.rs"
+
+[dependencies]
+# The codec in the amalgamation calls libcrypto. openssl-sys with `vendored`
+# builds OpenSSL from source, so the build needs no system OpenSSL, and
+# DEP_OPENSSL_INCLUDE points build.rs at the headers of that same OpenSSL.
+openssl-sys = { version = "0.9", features = ["vendored"] }
+
+[build-dependencies]
+# Compiles sqlite3.c.
+cc = "1"
+
+[features]
+test-support = []
+
+[package.metadata.moot-test]
+test-features = ["test-support"]
+
+[[test]]
+name = "vendored_engine_version_tests"
+path = "tests/vendored_engine_version_tests.rs"
+required-features = ["test-support"]

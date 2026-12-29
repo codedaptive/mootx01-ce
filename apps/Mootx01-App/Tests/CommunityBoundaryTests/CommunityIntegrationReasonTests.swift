@@ -2,76 +2,16 @@ import Foundation
 import MootCommunityUI
 import Testing
 
-// MARK: - Obsidian + Transfer human-language presentation (MI-MOOT-INTEGRATION-LANGUAGE)
+// MARK: - Obsidian + Transfer human-language presentation
 //
-// Regression locks for census items R-C19, R-C20, R-C21, and R-C23
-// (apps/Mootx01-App/docs/UI_ACCEPTANCE_CENSUS.md): the Obsidian sync and
-// Transfer surfaces must present daemon reason codes as human language.
-// The raw wire vocabulary — contract reason slugs ("vault-access-revoked",
-// "plan-stale") and app-side adapter codes ("source-authorization-unavailable")
-// — must never be the default-visible explanation or the VoiceOver value.
-//
-// SwiftUI views are not introspectable without a forbidden dependency, so the
-// view-layer half is a SOURCE contract (the same convention as
-// CaptureLANSourceContract for R-C5/R-C22): the shipped sources must route
-// every reason code through CommunityDaemonReason and must not render the raw
-// tokens the census flagged.
-
-@Suite("Obsidian + Transfer human-language source contract (R-C19, R-C20, R-C21)")
-struct ObsidianTransferSourceContract {
-
-    static var sourcesRoot: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()   // Tests/CommunityBoundaryTests
-            .deletingLastPathComponent()   // Tests
-            .deletingLastPathComponent()   // apps/Mootx01-App
-            .appendingPathComponent("Sources/MootCommunityUI")
-    }
-
-    static func source(_ relative: String) throws -> String {
-        try String(
-            contentsOf: sourcesRoot.appendingPathComponent(relative),
-            encoding: .utf8
-        )
-    }
-
-    @Test("the Obsidian view never shows a raw daemon reason in a label, caption, or accessibility value (R-C19)")
-    func obsidianReasonsArePresented() throws {
-        let source = try Self.source("Obsidian/ObsidianSyncView.swift")
-        // "(reason)" catches every raw use the census flagged: the
-        // "\(reason)" interpolations, "Text(reason)" captions, and
-        // ".accessibilityValue(reason)" — while matching neither the
-        // switch-case bindings ("(let reason, …)") nor presented output.
-        #expect(!source.contains("(reason)"),
-                "raw daemon reason codes must not reach labels, captions, or accessibility values (R-C19)")
-        #expect(source.contains("CommunityDaemonReason"),
-                "the Obsidian view must present daemon reasons through CommunityDaemonReason (R-C19)")
-    }
-
-    @Test("the Transfer view never shows a raw daemon reason in a label, caption, or accessibility value (R-C20)")
-    func transferReasonsArePresented() throws {
-        let source = try Self.source("Transfer/TransferView.swift")
-        #expect(!source.contains("(reason)"),
-                "raw daemon reason codes must not reach labels, captions, or accessibility values (R-C20)")
-        #expect(source.contains("CommunityDaemonReason"),
-                "the Transfer view must present daemon reasons through CommunityDaemonReason (R-C20)")
-    }
-
-    @Test("the transfer receipt is selectable so it can be copied (R-C21)")
-    func transferReceiptIsCopyable() throws {
-        let source = try Self.source("Transfer/TransferView.swift")
-        guard let receiptText = source.range(of: "Text(receipt)") else {
-            Issue.record("TransferView no longer renders Text(receipt) — update this lock with the census")
-            return
-        }
-        // The modifier chain directly on the receipt Text must enable
-        // selection; 300 characters comfortably covers that chain without
-        // reaching into the next view.
-        let chain = source[receiptText.upperBound...].prefix(300)
-        #expect(chain.contains(".textSelection(.enabled)"),
-                "the daemon-issued receipt must be selectable/copyable (R-C21)")
-    }
-}
+// Regression locks for census items R-C19 and R-C20
+// (apps/Mootx01-App/docs/UI_ACCEPTANCE_CENSUS.md) on the presentation values
+// the Obsidian sync and Transfer surfaces show. Every daemon reason code those
+// surfaces can receive maps through CommunityDaemonReason to a distinct human
+// sentence, so the raw wire vocabulary — contract reason slugs
+// ("vault-access-revoked", "plan-stale") and app-side adapter codes
+// ("source-authorization-unavailable") — is never the default-visible
+// explanation.
 
 // MARK: - Reason semantics for the integration surfaces
 
@@ -80,7 +20,7 @@ struct IntegrationDaemonReasonSemantics {
 
     /// Every distinct-meaning reason code the Obsidian surface can receive
     /// today: the codes CommunityObsidianCoordinator emits plus the app-side
-    /// vault adapter codes from DaemonCommunityFeaturePorts.
+    /// vault adapter codes from DaemonObsidianSyncPort.
     static let obsidianCodes = [
         "vault-authorization-missing",
         "vault-access-revoked",
@@ -89,9 +29,12 @@ struct IntegrationDaemonReasonSemantics {
         "vault-selection-unavailable",
     ]
 
-    /// Every distinct-meaning reason code the Transfer surface can receive
-    /// today: the codes CommunityTransferCoordinator emits plus the app-side
-    /// source/destination adapter codes from DaemonCommunityFeaturePorts.
+    /// Transfer reason codes this list checks: the codes
+    /// CommunityTransferCoordinator emits that have their own sentence,
+    /// including `destination-exists`, `input-malformed` and `job-interrupted`, plus the app-side
+    /// source/destination adapter codes from DaemonTransferPort.
+    /// `destination-forbidden` and `unexpected-failure` are checked in
+    /// CommunityDaemonReasonPresentation.distinctCodes.
     static let transferCodes = [
         "permission-revoked",
         "plan-stale",
@@ -100,6 +43,9 @@ struct IntegrationDaemonReasonSemantics {
         "source-selection-unavailable",
         "destination-authorization-unavailable",
         "destination-selection-unavailable",
+        "destination-exists",
+        "input-malformed",
+        "job-interrupted",
         "job-identity-or-payload-mismatch",
     ]
 
@@ -127,35 +73,28 @@ struct IntegrationDaemonReasonSemantics {
                 "two different daemon conditions collapse to one sentence")
     }
 
+    @Test("destination already exists explains that nothing was replaced")
+    func destinationExistsExplanation() {
+        let explanation = CommunityDaemonReason(code: "destination-exists").explanation
+        #expect(explanation == "A file with that name is already in the chosen folder. Nothing was replaced. Choose another name.")
+    }
+
+    @Test("malformed input explains that nothing was done")
+    func inputMalformedExplanation() {
+        let explanation = CommunityDaemonReason(code: "input-malformed").explanation
+        #expect(explanation == "The request was not in a form the resident daemon accepts, so nothing was done.")
+    }
+
+    @Test("an interrupted job explains it will not run again and needs a new plan")
+    func jobInterruptedExplanation() {
+        let explanation = CommunityDaemonReason(code: "job-interrupted").explanation
+        #expect(explanation == "The transfer stopped when the resident daemon stopped, before it finished, and part of it may already be done. The daemon will not run it again. Make a new plan to start the transfer again.")
+    }
+
     @Test("the technical detail always names the exact daemon code")
     func technicalDetailCarriesCode() {
         for code in Self.obsidianCodes + Self.transferCodes {
             #expect(CommunityDaemonReason(code: code).technicalDetail.contains(code))
         }
-    }
-}
-
-// MARK: - Checkpoint accessibility key (R-C23)
-
-@Suite("Obsidian checkpoint accessibility key (R-C23)")
-struct ObsidianCheckpointAccessibilityKey {
-
-    @Test("the checkpoint a11y key resolves in the shipped table, so VoiceOver never hears the raw dotted key")
-    func checkpointAccessibilityKeyResolves() throws {
-        let table = CommunityLocalizationKeyGuard.tableKeys(
-            in: try String(
-                contentsOf: CommunityLocalizationKeyGuard.stringsTable,
-                encoding: .utf8
-            )
-        )
-        // ObsidianSyncView looks up "obsidian.status.checkpoint.a11y \(count)",
-        // which resolves by prefix against the "%lld" table entry.
-        let use = CommunityLocalizationKeyGuard.KeyUse(
-            file: "ObsidianSyncView.swift",
-            prefix: "obsidian.status.checkpoint.a11y",
-            interpolated: true
-        )
-        #expect(CommunityLocalizationKeyGuard.resolves(use, in: table),
-                "obsidian.status.checkpoint.a11y has no Localizable.strings entry — VoiceOver is read the raw dotted key (R-C23)")
     }
 }

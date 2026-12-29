@@ -34,6 +34,7 @@ public enum AsOfCoordinate: Hashable, Sendable, Codable {
         case asOf
     }
 
+    /// Decodes the `kind` discriminator, plus `hlc` when `kind` is `asOf`.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let kind = try container.decode(Kind.self, forKey: .kind)
@@ -46,6 +47,7 @@ public enum AsOfCoordinate: Hashable, Sendable, Codable {
         }
     }
 
+    /// Encodes the `kind` discriminator, plus `hlc` when the value is `asOf`.
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         switch self {

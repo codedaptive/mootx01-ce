@@ -1,16 +1,16 @@
-// lattice_conformance_test.rs — Swift↔Rust agreement for the deterministic
+// codechi:test zit
+// lattice_conformance_test.rs — cross-port agreement for the deterministic
 // language layer: the compatibility-fold normalizer and the HMM/Viterbi
 // novel-token tagger.
 //
-// Both fixtures are SHARED with the Swift leg (Tests/LatticeLibTests/
-// LatticeLanguageConformanceTests.swift reads the same JSON files via a
-// #filePath anchor). Byte-identity across the two ports is the contract:
-//   * normalize_conformance.json — Normalizer::normalize == Normalizer.normalize
-//   * tag_conformance.json       — word_class::hmm_tag == HMMTagger.tag
+// Both fixtures are shared with the other port, which reads the same JSON
+// files. Byte-identity across the two ports is the contract:
+//   * normalize_conformance.json — normalize == the cross-port fold
+//   * tag_conformance.json       — hmm_tag == the cross-port HMM tagger
 //
 // The HMM tagger is the default on ALL platforms, including Apple (NLTagger
 // is opt-in only via explicit estate configuration). The guarantee here is
-// cross-platform bit-identity: Swift HMM == Rust HMM. See HMMTagger.swift.
+// cross-platform bit-identity of the HMM path.
 
 use lattice_lib::normalizer::normalize;
 use lattice_lib::word_class::{hmm_tag, WordClass};

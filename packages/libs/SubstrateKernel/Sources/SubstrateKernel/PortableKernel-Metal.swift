@@ -1,28 +1,22 @@
 // PortableKernel-Metal.swift
 //
-// Metal-backed kernel implementation per Phase 2.β-2(c) of the
-// kernel-learned-dispatch protocol. Tests the existing
-// glref-metal-hamming_nn.metal compute shader against the
-// CPU-side SimdKernel for hammingDistanceBatch.
-//
-// The shader file header claims: "this kernel becomes preferable
-// to AMX/NEON CPU backends at roughly 100K candidate rows."
-// Phase 2.β-2(c) tests this empirically at the batch sizes the
-// stress-test sweep covers (1..256), then extrapolates the
-// slope to predict the crossover.
+// Metal-backed kernel implementation. hammingDistanceBatch dispatches the
+// `hamming_distance_kernel` compute shader (source embedded below). The
+// canonical shader source is
+// docs/validation/substrate_math_performance/metal/glref-metal-hamming_nn.metal.
+// Conformance is checked by the Swift conformance harness in
+// docs/validation/substrate_math_performance/test-harness/swift/
+// (validate-vectors --kernel metal).
 //
 // Cost model per call:
-//   - Buffer allocation: anchor (32 B), candidates (32N B),
-//     distances (4N B). Uses MTLStorageModeShared which is
-//     zero-copy on unified-memory Apple Silicon (M-series).
-//   - Encode pass: 32 bytes per candidate. Each Fingerprint256
-//     is laid out as two uint4 per the shader convention.
-//   - MTLComputeCommandEncoder setup, pipeline state binding,
-//     dispatch encoding: ~10-30 µs of fixed cost per call.
-//   - GPU execution: linear in N, very high throughput.
-//   - waitUntilCompleted: blocks until the GPU finishes.
-//   - Decode: read N uint32 distances back. Zero-copy on
-//     unified memory.
+//   - Pooled path (N <= maxN): anchor, candidates, mask, count, and distance
+//     buffers are preallocated. Per call, only the command buffer and encoder
+//     are created.
+//   - Fresh path (N > maxN): all buffers are allocated per call.
+//   - Buffers use MTLStorageModeShared.
+//   - Each dispatch has a fixed overhead (command buffer, encoder, pipeline
+//     binding, waitUntilCompleted), so per-pair dispatch is not used. See
+//     hammingDistance256.
 //
 // One-time setup costs are paid at kernel construction:
 //   - MTLDevice (the default GPU)
@@ -30,13 +24,13 @@
 //   - MTLLibrary (compiled from the embedded shader source)
 //   - MTLComputePipelineState (compiled from the kernel function)
 //
-// These are cached in the kernel instance alongside a
-// `MetalBufferPool`. Calls with N ≤ maxN reuse preallocated
-// anchor/candidate/mask/count/distance buffers from the pool;
-// only command-buffer and encoder work is allocated fresh per call.
+// These are cached in the kernel instance alongside a `MetalBufferPool`.
+// Calls with N <= maxN reuse the pool's buffers.
 //
-// Apple-only. The harness skips this kernel on non-Apple
-// platforms via the kernel registry's #if predicates.
+// The file is compiled only under `#if canImport(Metal)`.
+//
+// Kept whole (over 150 lines): the dispatch paths read the fileprivate `MetalBufferPool` and the private
+// device, queue and pipeline, and the embedded shader source stays in this file as written.
 
 import Foundation
 #if canImport(Metal)
@@ -47,24 +41,23 @@ import SubstrateTypes
 #if canImport(Metal)
 
 /// Persistent buffer pool for MetalKernel. Allocates anchor,
-/// candidate, mask, count, and distance buffers ONCE at
-/// construction up to `maxN` candidates; subsequent calls
-/// memcpy into these buffers instead of allocating new ones.
+/// candidate, mask, count, and distance buffers once, at
+/// construction, sized for up to `maxN` candidates. Calls with
+/// N <= maxN copy their inputs into these buffers.
 ///
-/// Phase 2.δ-2: cuts per-call dispatch cost by eliminating
-/// `MTLDevice.makeBuffer` allocations from the critical path.
-/// The Phase 2.β-2(c) measurement showed ~70 µs per call;
-/// hypothesis is that buffer allocation is the dominant
-/// per-call cost.
+/// All buffers use `MTLStorageModeShared`.
 ///
-/// All buffers use `MTLStorageModeShared` which is zero-copy on
-/// unified-memory Apple Silicon. The class is reference-type and
-/// marked `@unchecked Sendable`: `MetalKernel` holds it by
-/// reference and the harness is single-threaded; production
-/// callers wrap their own synchronization. The mutable region is
-/// the buffer contents during a call; per-call atomicity is
-/// enforced by the caller, not by this class.
+/// Thread safety: the buffers are shared mutable state. Each pooled call
+/// writes the anchor, candidate, and count buffers, dispatches, and reads the
+/// distance buffer back. Every one of those steps runs while `lock` is held,
+/// taken by `MetalKernel.dispatchWithPool` for the whole call. That lock is
+/// what makes `@unchecked Sendable` true: without it, two concurrent calls
+/// overwrite each other's inputs and read each other's distances. Any new use
+/// of these buffers must also hold `lock`.
 fileprivate final class MetalBufferPool: @unchecked Sendable {
+    /// Serializes every use of the buffers below. Held across encode, commit,
+    /// wait, and readback, so pooled calls on one `MetalKernel` run one at a time.
+    let lock = NSLock()
     let anchorBuf: MTLBuffer
     let candBuf:   MTLBuffer
     let maskBuf:   MTLBuffer
@@ -103,10 +96,10 @@ fileprivate final class MetalBufferPool: @unchecked Sendable {
     }
 }
 
-/// Metal-backed kernel candidate for Hamming. Specializes only
-/// hammingDistanceBatch (and hammingTopK which delegates to it);
-/// inherits scalar for hammingDistance256 since per-pair Metal
-/// dispatch is dominated by command-buffer overhead.
+/// Metal-backed kernel for Hamming. Explicit overrides in this file:
+/// popcount64, hammingDistanceBatch, hammingTopK (CPU heap over the batch
+/// result), orReduce256, orReduceBatch, and simhashCompute.
+/// hammingDistance256 is a CPU loop; a GPU dispatch per pair is not used.
 public struct MetalKernel: SubstrateKernel {
 
     // MARK: - Cached Metal state (one-time setup per kernel instance)
@@ -119,18 +112,18 @@ public struct MetalKernel: SubstrateKernel {
     /// pool. Calls with N <= maxN reuse the pool's buffers.
     fileprivate let pool: MetalBufferPool
 
-    /// Default max-N for the persistent buffer pool. Sized for
-    /// the dreaming-daemon batch index-build pass at the
-    /// medium-estate scale (~100K rows). The pool's RAM cost at
-    /// this size is 100K * 32 B (candidates) + 100K * 4 B
-    /// (distances) + ~80 B (other) = ~3.6 MB. Trivial overhead
-    /// for the kernel instance.
+    /// Default max-N for the persistent buffer pool. 100K is a sizing
+    /// default, not a measured workload; the dreaming-daemon batch
+    /// index-build pass is the expected consumer (SUBSTRATEKERNEL_SPEC
+    /// § 5.4). The pool's RAM cost at this size is 100K * 32 B
+    /// (candidates) + 100K * 4 B (distances) + ~80 B (other) = ~3.6 MB.
     public static let defaultMaxN: Int = 100_000
 
-    /// Initialize the Metal pipeline. Returns nil if Metal is
-    /// unavailable on this system (headless CI without GPU,
-    /// virtualized environment, etc.). The kernel registry
-    /// checks this and skips registration when nil.
+    /// Initialize the Metal pipeline. Returns nil on any setup failure:
+    /// no default device (headless CI without GPU, virtualized environment),
+    /// no command queue, shader compile or function lookup, pipeline
+    /// creation, or pool allocation. The selector in
+    /// `PortableKernel.kernel(of:)` falls back to ScalarKernel on nil.
     public init?(maxN: Int = MetalKernel.defaultMaxN) {
         guard let dev = MTLCreateSystemDefaultDevice() else {
             return nil
@@ -166,18 +159,18 @@ public struct MetalKernel: SubstrateKernel {
 
     public var kind: KernelKind { .metal }
 
-    // MARK: - popcount64 (inherited semantics)
+    // MARK: - popcount64 (same semantics as ScalarKernel)
 
     @inlinable
     public func popcount64(_ x: UInt64) -> Int {
         return x.nonzeroBitCount
     }
 
-    // MARK: - hammingDistance256 (inherited semantics)
+    // MARK: - hammingDistance256 (same semantics as ScalarKernel)
     //
-    // Per-pair Metal dispatch would cost ~10-30 µs of overhead
-    // for a sub-nanosecond computation. The scalar path runs in
-    // ~2 ns. Use scalar.
+    // Per-pair Metal dispatch costs ~10-30 µs of overhead (estimate, not
+    // measured here), against a scalar pair that takes ~2 ns (estimate, not
+    // measured here). Use the CPU loop.
 
     public func hammingDistance256(_ a: Fingerprint256, _ b: Fingerprint256) -> Int {
         var total = 0
@@ -187,7 +180,7 @@ public struct MetalKernel: SubstrateKernel {
         return total
     }
 
-    // MARK: - hammingDistanceBatch via Metal compute (Phase 2.β-2(c))
+    // MARK: - hammingDistanceBatch via Metal compute
 
     /// Batched Hamming distance via the
     /// `hamming_distance_kernel` Metal compute shader.
@@ -197,9 +190,10 @@ public struct MetalKernel: SubstrateKernel {
     /// buffer is readable on CPU with zero copy after
     /// `waitUntilCompleted`.
     ///
-    /// On any Metal failure (buffer alloc, command-buffer
-    /// creation, encoder setup), falls through to the scalar
-    /// pair-at-a-time loop to preserve correctness.
+    /// On any Metal failure (buffer allocation, command-buffer or
+    /// encoder creation, or a command buffer that completes with an
+    /// error), falls through to the scalar pair-at-a-time loop to
+    /// preserve correctness.
     public func hammingDistanceBatch(probe: Fingerprint256,
                                      candidates: [Fingerprint256]) -> [Int] {
         let n = candidates.count
@@ -215,34 +209,36 @@ public struct MetalKernel: SubstrateKernel {
     }
 
     /// Fast path: persistent buffer pool, no per-call allocation.
-    /// Allocates only the command buffer + encoder. Phase 2.δ-2's
-    /// hypothesis: this is the path that should cut the ~70 µs
-    /// per-call floor measured in Phase 2.β-2(c).
+    /// Allocates only the command buffer and encoder. Serialized by
+    /// `pool.lock`, which is held from the first write to the shared buffers
+    /// until the distance buffer is read back.
     private func dispatchWithPool(probe: Fingerprint256,
                                   candidates: [Fingerprint256]) -> [Int] {
         let n = candidates.count
         let fpSize = MemoryLayout<Fingerprint256>.size
 
-        // Write anchor.
+        // Released on every return path. The scalar fallbacks below run under
+        // the lock as well; they touch no shared buffer, so this costs time only
+        // on the failure path.
+        pool.lock.lock()
+        defer { pool.lock.unlock() }
+
         var localProbe = probe
         withUnsafeBytes(of: &localProbe) { src in
             pool.anchorBuf.contents().copyMemory(
                 from: src.baseAddress!, byteCount: fpSize)
         }
 
-        // Write candidates.
         let candDst = pool.candBuf.contents().assumingMemoryBound(to: Fingerprint256.self)
         for i in 0..<n {
             candDst[i] = candidates[i]
         }
 
-        // Write count.
         let countPtr = pool.countBuf.contents().assumingMemoryBound(to: UInt32.self)
         countPtr[0] = UInt32(n)
 
         // Note: mask was written once at pool construction (0xF).
 
-        // Encode and dispatch using pooled buffers.
         guard let cmdBuf = queue.makeCommandBuffer(),
               let encoder = cmdBuf.makeComputeCommandEncoder() else {
             return scalarFallback(probe: probe, candidates: candidates)
@@ -278,8 +274,8 @@ public struct MetalKernel: SubstrateKernel {
     }
 
     /// Slow path: candidate count exceeds the persistent pool's
-    /// maxN. Allocate fresh buffers for this call. Caller pays
-    /// the full ~70 µs dispatch floor measured in Phase 2.β-2(c).
+    /// maxN. Allocates fresh buffers for this call, so each call also
+    /// pays the buffer-allocation cost.
     private func dispatchWithFreshBuffers(probe: Fingerprint256,
                                           candidates: [Fingerprint256]) -> [Int] {
         let n = candidates.count
@@ -364,11 +360,7 @@ public struct MetalKernel: SubstrateKernel {
     public func hammingTopK(probe: Fingerprint256,
                             candidates: [Fingerprint256],
                             k: Int) -> [(index: Int, distance: Int)] {
-        // Metal-backed: GPU-batched distance computation, then
-        // CPU heap-of-K selection. Eliminates the prior
-        // allocate-N-then-sort anti-pattern. Output ordering
-        // matches ScalarKernel exactly so hamming_nn conformance
-        // PASSes.
+        // Output ordering matches ScalarKernel exactly so the hamming_nn conformance gate passes.
         guard k > 0 else { return [] }
         let distances = hammingDistanceBatch(probe: probe, candidates: candidates)
         var heap = ScalarKernelMaxHeap()
@@ -390,7 +382,7 @@ public struct MetalKernel: SubstrateKernel {
         return result
     }
 
-    // MARK: - Inherited: OR-reduce and SimHash use scalar default
+    // MARK: - OR-reduce and SimHash (same semantics as ScalarKernel)
 
     public func orReduce256(_ fingerprints: [Fingerprint256]) -> Fingerprint256 {
         var acc = Fingerprint256.zero
@@ -427,17 +419,18 @@ public struct MetalKernel: SubstrateKernel {
 
     // MARK: - Embedded Metal shader source
 
-    /// The `hamming_distance_kernel` compute function. This is
-    /// a verbatim copy of the relevant portion of
-    /// `glref-metal-hamming_nn.metal`. Embedded as a string so
-    /// the SwiftPM build doesn't need a custom Metal-compilation
-    /// step.
+    /// The `hamming_distance_kernel` compute function and its constants.
+    /// Every line here appears in `glref-metal-hamming_nn.metal`, but the
+    /// canonical file's header, `top_k_partial_kernel`, and
+    /// `kMaxKPerThreadgroup` (used only by `top_k_partial_kernel`) are omitted.
+    /// Embedded as a string so the SwiftPM build doesn't need a custom
+    /// Metal-compilation step.
     ///
-    /// If the canonical .metal file is updated, this string must
-    /// be updated to match; the conformance gate
-    /// (`validate-vectors --kernel metal`) catches divergence
-    /// because the CRC will not match the scalar reference.
-    private static let shaderSource = """
+    /// The copy is maintained by hand. If the canonical .metal file
+    /// changes, update this string to match; the conformance harness
+    /// (`validate-vectors --kernel metal`) compares this kernel's output
+    /// with the scalar reference.
+    static let shaderSource = """
     #include <metal_stdlib>
     using namespace metal;
 

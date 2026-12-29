@@ -1,0 +1,2216 @@
+{
+  "description": "Pure write confirmation projections shared by both ports.",
+  "cases": [
+    {
+      "tool": "moot_confirm_memory",
+      "case": "confirm_memory.default",
+      "arguments": {
+        "memory_id": "d3700000-0000-4000-8000-000000007f3a"
+      },
+      "server": {
+        "memory_id": "d3700000-0000-4000-8000-000000007f3a",
+        "mutation": "confirm"
+      },
+      "data": {},
+      "text": "Confirmed memory.",
+      "no_echo": [
+        "memory_id"
+      ]
+    },
+    {
+      "tool": "moot_dream",
+      "case": "dream.completed",
+      "arguments": {},
+      "server": {
+        "candidatesConsidered": 2,
+        "proposalsEmitted": [],
+        "dreamedTunnelPairs": [],
+        "suppressedDuplicates": 0,
+        "belowThreshold": 2,
+        "contradictionsProposed": 0,
+        "contradictionCandidatesBorderline": 0
+      },
+      "data": {
+        "candidatesConsidered": 2,
+        "proposalsEmitted": [],
+        "dreamedTunnelPairs": [],
+        "suppressedDuplicates": 0,
+        "belowThreshold": 2,
+        "contradictionsProposed": 0,
+        "contradictionCandidatesBorderline": 0
+      },
+      "text": "Dreaming cycle completed.",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_erase_memory",
+      "case": "erase_memory.tombstoned",
+      "arguments": {
+        "memory_id": "d3700000-0000-4000-8000-000000007f3a",
+        "confirmation": true
+      },
+      "server": {
+        "memory_id": "d3700000-0000-4000-8000-000000007f3a",
+        "outcome": "tombstoned",
+        "refused_sibling_memory_ids": []
+      },
+      "data": {
+        "outcome": "tombstoned",
+        "refused_sibling_memory_ids": []
+      },
+      "text": "Tombstoned memory.",
+      "no_echo": [
+        "memory_id"
+      ]
+    },
+    {
+      "tool": "moot_fact_quality_level_set",
+      "case": "fact_quality_level_set.setting",
+      "arguments": {
+        "kind": "age",
+        "level": "95"
+      },
+      "server": {
+        "kind": "age",
+        "level": "95",
+        "origin": "setting"
+      },
+      "data": {
+        "origin": "setting"
+      },
+      "text": "Fact quality level saved (setting). A level takes effect when the server next builds its fact extractor (at its start, or when fact extraction is turned on).",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_fact_quality_level_set",
+      "case": "fact_quality_level_set.default",
+      "arguments": {
+        "kind": "age",
+        "level": "95"
+      },
+      "server": {
+        "kind": "age",
+        "level": "90",
+        "origin": "default"
+      },
+      "data": {
+        "origin": "default",
+        "level": "90"
+      },
+      "text": "Fact quality level saved (default). Level in force: 90. A level takes effect when the server next builds its fact extractor (at its start, or when fact extraction is turned on).",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_file_fact",
+      "case": "file_fact.event_time_omitted",
+      "arguments": {
+        "subject": "r370-subject-7f3a",
+        "predicate": "r370-predicate-7f3a",
+        "object": "r370-object-7f3a"
+      },
+      "server": {
+        "subject": "r370-subject-7f3a",
+        "predicate": "r370-predicate-7f3a",
+        "object": "r370-object-7f3a",
+        "fact_id": "b3700000-0000-4000-8000-000000007f3a",
+        "state": "active",
+        "event_time": "2026-11-16T12:00:00Z"
+      },
+      "data": {
+        "fact_id": "b3700000-0000-4000-8000-000000007f3a",
+        "state": "active",
+        "event_time": "2026-11-16T12:00:00Z"
+      },
+      "text": "Filed fact.",
+      "no_echo": [
+        "subject",
+        "predicate",
+        "object"
+      ]
+    },
+    {
+      "tool": "moot_file_fact",
+      "case": "file_fact.event_time_sent",
+      "arguments": {
+        "subject": "r370-subject-7f3a",
+        "predicate": "r370-predicate-7f3a",
+        "object": "r370-object-7f3a",
+        "event_time": "2003-07-19T12:34:56Z"
+      },
+      "server": {
+        "subject": "r370-subject-7f3a",
+        "predicate": "r370-predicate-7f3a",
+        "object": "r370-object-7f3a",
+        "fact_id": "b3700000-0000-4000-8000-000000007f3a",
+        "state": "active",
+        "event_time": "2003-07-19T12:34:56Z"
+      },
+      "data": {
+        "fact_id": "b3700000-0000-4000-8000-000000007f3a",
+        "state": "active"
+      },
+      "text": "Filed fact.",
+      "no_echo": [
+        "subject",
+        "predicate",
+        "object",
+        "event_time"
+      ]
+    },
+    {
+      "tool": "moot_file_memory",
+      "case": "file_memory.defaults_omitted",
+      "arguments": {
+        "subject": "r370-subject-7f3a",
+        "content": "r370-content-7f3a",
+        "location": "r370-room-7f3a"
+      },
+      "server": {
+        "memory_id": "b3700000-0000-4000-8000-000000007f3a",
+        "wing": "Agentic Memory",
+        "room": "r370-room-7f3a",
+        "sensitivity": "normal",
+        "event_time": "2026-11-16T12:00:00Z"
+      },
+      "data": {
+        "memory_id": "b3700000-0000-4000-8000-000000007f3a",
+        "placement": {
+          "wing": "Agentic Memory"
+        },
+        "sensitivity": "normal",
+        "event_time": "2026-11-16T12:00:00Z"
+      },
+      "text": "filed memory b3700000-0000-4000-8000-000000007f3a",
+      "no_echo": [
+        "subject",
+        "content",
+        "location"
+      ]
+    },
+    {
+      "tool": "moot_file_memory",
+      "case": "file_memory.defaults_sent",
+      "arguments": {
+        "subject": "r370-subject-7f3a",
+        "content": "r370-content-7f3a",
+        "location": "r370-room-7f3a",
+        "wing": "r370-wing-7f3a",
+        "event_time": "2003-07-19T12:34:56Z",
+        "sensitivity": "elevated"
+      },
+      "server": {
+        "memory_id": "b3700000-0000-4000-8000-000000007f3a",
+        "wing": "r370-wing-7f3a",
+        "room": "r370-room-7f3a",
+        "sensitivity": "elevated",
+        "event_time": "2003-07-19T12:34:56Z"
+      },
+      "data": {
+        "memory_id": "b3700000-0000-4000-8000-000000007f3a"
+      },
+      "text": "filed memory b3700000-0000-4000-8000-000000007f3a",
+      "no_echo": [
+        "subject",
+        "content",
+        "location",
+        "wing",
+        "event_time"
+      ]
+    },
+    {
+      "tool": "moot_file_memory",
+      "case": "file_memory.grant_sensitivity_omitted",
+      "arguments": {
+        "subject": "r370-subject-7f3a",
+        "content": "r370-content-7f3a",
+        "location": "r370-room-7f3a"
+      },
+      "server": {
+        "memory_id": "b3700000-0000-4000-8000-000000007f3a",
+        "wing": "Agentic Memory",
+        "room": "r370-room-7f3a",
+        "sensitivity": "normal",
+        "event_time": "2026-11-16T12:00:00Z"
+      },
+      "data": {
+        "memory_id": "b3700000-0000-4000-8000-000000007f3a",
+        "placement": {
+          "wing": "Agentic Memory"
+        },
+        "sensitivity": "normal",
+        "event_time": "2026-11-16T12:00:00Z"
+      },
+      "text": "filed memory b3700000-0000-4000-8000-000000007f3a",
+      "no_echo": [
+        "subject",
+        "content",
+        "location"
+      ]
+    },
+    {
+      "tool": "moot_file_dataset",
+      "case": "file_dataset.sensitivity_omitted",
+      "arguments": {
+        "name": "r370-dataset-7f3a",
+        "location": "r370-room-7f3a",
+        "columns": [
+          {
+            "name": "value",
+            "type": "int"
+          }
+        ],
+        "rows": [
+          {
+            "value": 1
+          }
+        ]
+      },
+      "server": {
+        "dataset_id": "b3700000-0000-4000-8000-000000007f3a",
+        "handle_memory_id": "b3700000-0000-4000-8000-000000007f3b",
+        "columns": 1,
+        "rows": 1,
+        "signatures": "computed",
+        "name": "r370-dataset-7f3a",
+        "location": "r370-room-7f3a",
+        "sensitivity": "normal",
+        "source": "inline_rows:r370-dataset-7f3a"
+      },
+      "data": {
+        "dataset_id": "b3700000-0000-4000-8000-000000007f3a",
+        "handle_memory_id": "b3700000-0000-4000-8000-000000007f3b",
+        "columns": 1,
+        "rows": 1,
+        "signatures": "computed",
+        "sensitivity": "normal"
+      },
+      "text": "Dataset filed.",
+      "no_echo": [
+        "name",
+        "location"
+      ]
+    },
+    {
+      "tool": "moot_file_dataset",
+      "case": "file_dataset.sensitivity_sent",
+      "arguments": {
+        "name": "r370-dataset-7f3a",
+        "location": "r370-room-7f3a",
+        "sensitivity": "normal",
+        "columns": [
+          {
+            "name": "value",
+            "type": "int"
+          }
+        ],
+        "rows": [
+          {
+            "value": 1
+          }
+        ]
+      },
+      "server": {
+        "dataset_id": "b3700000-0000-4000-8000-000000007f3a",
+        "handle_memory_id": "b3700000-0000-4000-8000-000000007f3b",
+        "columns": 1,
+        "rows": 1,
+        "signatures": "computed",
+        "name": "r370-dataset-7f3a",
+        "location": "r370-room-7f3a",
+        "sensitivity": "normal",
+        "source": "inline_rows:r370-dataset-7f3a"
+      },
+      "data": {
+        "dataset_id": "b3700000-0000-4000-8000-000000007f3a",
+        "handle_memory_id": "b3700000-0000-4000-8000-000000007f3b",
+        "columns": 1,
+        "rows": 1,
+        "signatures": "computed"
+      },
+      "text": "Dataset filed.",
+      "no_echo": [
+        "name",
+        "location"
+      ]
+    },
+    {
+      "tool": "moot_hunt_contradictions",
+      "case": "hunt_contradictions.empty",
+      "arguments": {},
+      "server": {
+        "analysis_ref": "b3700000-0000-4000-8000-000000007f3a",
+        "expires_at": "2026-11-16T12:00:00Z",
+        "candidates": []
+      },
+      "data": {
+        "analysis_ref": "b3700000-0000-4000-8000-000000007f3a",
+        "expires_at": "2026-11-16T12:00:00Z",
+        "candidates": []
+      },
+      "text": "Found 0 contradiction candidates.",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_propose_contradictions",
+      "case": "propose_contradictions.created",
+      "arguments": {
+        "analysis_ref": "d3700000-0000-4000-8000-000000007f3a",
+        "candidate_ids": [
+          "d3700000-0000-4000-8000-000000007f3b"
+        ]
+      },
+      "server": {
+        "analysis_ref": "d3700000-0000-4000-8000-000000007f3a",
+        "expires_at": "2026-11-16T12:00:00Z",
+        "candidates": [
+          {
+            "candidate_id": "d3700000-0000-4000-8000-000000007f3b",
+            "status": "created",
+            "tunnel_id": "b3700000-0000-4000-8000-000000007f3a",
+            "lifecycle": "proposed"
+          }
+        ]
+      },
+      "data": {
+        "expires_at": "2026-11-16T12:00:00Z",
+        "candidates": [
+          {
+            "status": "created",
+            "tunnel_id": "b3700000-0000-4000-8000-000000007f3a",
+            "lifecycle": "proposed"
+          }
+        ]
+      },
+      "text": "Recorded selected contradiction proposals.",
+      "no_echo": [
+        "analysis_ref",
+        "candidate_ids"
+      ]
+    },
+    {
+      "tool": "moot_jev_judge_set",
+      "case": "jev_judge_set.judge_and_clear_key_omitted",
+      "arguments": {},
+      "server": {
+        "judge": "off",
+        "origin": "default",
+        "key_set": false
+      },
+      "data": {
+        "judge": "off",
+        "origin": "default",
+        "key_set": false
+      },
+      "text": "Jev judge saved (default). Jev judge is off. No key is set. Turning the judge off or clearing the key stops it at once in a running server; turning it on takes effect when the server next builds its fact extractor (at its start, or when fact extraction is turned on).",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_jev_judge_set",
+      "case": "jev_judge_set.judge_and_clear_key_sent",
+      "arguments": {
+        "judge": "off",
+        "clear_key": true
+      },
+      "server": {
+        "judge": "off",
+        "origin": "setting",
+        "key_set": false
+      },
+      "data": {
+        "origin": "setting"
+      },
+      "text": "Jev judge saved (setting). Turning the judge off or clearing the key stops it at once in a running server; turning it on takes effect when the server next builds its fact extractor (at its start, or when fact extraction is turned on).",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_jev_judge_set",
+      "case": "jev_judge_set.judge_sent_key_omitted",
+      "arguments": {
+        "judge": "off"
+      },
+      "server": {
+        "judge": "off",
+        "origin": "setting",
+        "key_set": true
+      },
+      "data": {
+        "origin": "setting",
+        "key_set": true
+      },
+      "text": "Jev judge saved (setting). A key is set. Turning the judge off or clearing the key stops it at once in a running server; turning it on takes effect when the server next builds its fact extractor (at its start, or when fact extraction is turned on).",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_jev_judge_set",
+      "case": "jev_judge_set.judge_omitted_clear_key_sent",
+      "arguments": {
+        "clear_key": true
+      },
+      "server": {
+        "judge": "off",
+        "origin": "default",
+        "key_set": false
+      },
+      "data": {
+        "origin": "default",
+        "judge": "off"
+      },
+      "text": "Jev judge saved (default). Jev judge is off. Turning the judge off or clearing the key stops it at once in a running server; turning it on takes effect when the server next builds its fact extractor (at its start, or when fact extraction is turned on).",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_link_memories",
+      "case": "link_memories.proposed_omitted",
+      "arguments": {
+        "from_id": "d3700000-0000-4000-8000-000000007f3a",
+        "to_id": "d3700000-0000-4000-8000-000000007f3b",
+        "relationship": "references"
+      },
+      "server": {
+        "tunnel_id": "b3700000-0000-4000-8000-000000007f3a",
+        "from_id": "d3700000-0000-4000-8000-000000007f3a",
+        "to_id": "d3700000-0000-4000-8000-000000007f3b",
+        "kind": "references",
+        "lifecycle": "active"
+      },
+      "data": {
+        "tunnel_id": "b3700000-0000-4000-8000-000000007f3a",
+        "lifecycle": "active"
+      },
+      "text": "Linked memories with tunnel b3700000-0000-4000-8000-000000007f3a.",
+      "no_echo": [
+        "from_id",
+        "to_id"
+      ]
+    },
+    {
+      "tool": "moot_link_memories",
+      "case": "link_memories.proposed_false",
+      "arguments": {
+        "from_id": "d3700000-0000-4000-8000-000000007f3a",
+        "to_id": "d3700000-0000-4000-8000-000000007f3b",
+        "relationship": "references",
+        "proposed": false
+      },
+      "server": {
+        "tunnel_id": "b3700000-0000-4000-8000-000000007f3a",
+        "from_id": "d3700000-0000-4000-8000-000000007f3a",
+        "to_id": "d3700000-0000-4000-8000-000000007f3b",
+        "kind": "references",
+        "lifecycle": "active"
+      },
+      "data": {
+        "tunnel_id": "b3700000-0000-4000-8000-000000007f3a"
+      },
+      "text": "Linked memories with tunnel b3700000-0000-4000-8000-000000007f3a.",
+      "no_echo": [
+        "from_id",
+        "to_id"
+      ]
+    },
+    {
+      "tool": "moot_link_memories",
+      "case": "link_memories.proposed_true",
+      "arguments": {
+        "from_id": "d3700000-0000-4000-8000-000000007f3a",
+        "to_id": "d3700000-0000-4000-8000-000000007f3b",
+        "relationship": "references",
+        "proposed": true
+      },
+      "server": {
+        "tunnel_id": "b3700000-0000-4000-8000-000000007f3a",
+        "from_id": "d3700000-0000-4000-8000-000000007f3a",
+        "to_id": "d3700000-0000-4000-8000-000000007f3b",
+        "kind": "references",
+        "lifecycle": "proposed"
+      },
+      "data": {
+        "tunnel_id": "b3700000-0000-4000-8000-000000007f3a"
+      },
+      "text": "Proposed tunnel b3700000-0000-4000-8000-000000007f3a; review it with moot_review_tunnel.",
+      "no_echo": [
+        "from_id",
+        "to_id"
+      ]
+    },
+    {
+      "tool": "moot_migration_confirm",
+      "case": "migration_confirm.discard_outcomes",
+      "arguments": {
+        "winner_branch_id": "d3700000-0000-4000-8000-000000007f3a",
+        "discard_branch_ids": [
+          "d3700000-0000-4000-8000-000000007f3b"
+        ]
+      },
+      "server": {
+        "status": "promoted",
+        "promoted_branch_id": "d3700000-0000-4000-8000-000000007f3a",
+        "discarded_branch_ids": [
+          "d3700000-0000-4000-8000-000000007f3b"
+        ],
+        "discard_outcomes": [
+          {
+            "branch_id": "d3700000-0000-4000-8000-000000007f3b",
+            "status": "discarded"
+          }
+        ]
+      },
+      "data": {
+        "status": "promoted",
+        "discard_outcomes": [
+          {
+            "branch_id": "d3700000-0000-4000-8000-000000007f3b",
+            "status": "discarded"
+          }
+        ]
+      },
+      "text": "moot_migration_confirm completed.",
+      "no_echo": [
+        "winner_branch_id"
+      ]
+    },
+    {
+      "tool": "moot_migration_run",
+      "case": "migration_run.winner",
+      "arguments": {
+        "corpusName": "r370-corpus-7f3a",
+        "entries": [
+          {
+            "id": "entry-1",
+            "content": "source"
+          }
+        ],
+        "plans": [
+          {
+            "name": "r370-plan-7f3a",
+            "room": "Planning",
+            "latticeCode": "001",
+            "embeddingModelID": "fixture"
+          }
+        ]
+      },
+      "server": {
+        "reports": [],
+        "winner_branch_id": "b3700000-0000-4000-8000-000000007f3a",
+        "winner_plan_name": "r370-plan-7f3a",
+        "rankings": [],
+        "disqualified": []
+      },
+      "data": {
+        "reports": [],
+        "winner_branch_id": "b3700000-0000-4000-8000-000000007f3a",
+        "rankings": [],
+        "disqualified": []
+      },
+      "text": "moot_migration_run completed.",
+      "no_echo": [
+        "corpusName"
+      ]
+    },
+    {
+      "tool": "moot_monitoring_set",
+      "case": "monitoring_set.enabled",
+      "arguments": {
+        "enabled": true
+      },
+      "server": {
+        "monitoring": "enabled"
+      },
+      "data": {},
+      "text": "Monitoring saved.",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_monitoring_set",
+      "case": "monitoring_set.disabled",
+      "arguments": {
+        "enabled": false
+      },
+      "server": {
+        "monitoring": "disabled"
+      },
+      "data": {},
+      "text": "Monitoring saved.",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_move_memory",
+      "case": "move_memory.default",
+      "arguments": {
+        "memory_id": "d3700000-0000-4000-8000-000000007f3a",
+        "wing": "r370-wing-7f3a",
+        "room": "r370-room-7f3a"
+      },
+      "server": {
+        "memory_id": "d3700000-0000-4000-8000-000000007f3a",
+        "placement": {
+          "wing": "r370-wing-7f3a",
+          "room": "r370-room-7f3a"
+        }
+      },
+      "data": {},
+      "text": "Moved memory.",
+      "no_echo": [
+        "memory_id",
+        "wing",
+        "room"
+      ]
+    },
+    {
+      "tool": "moot_json_import",
+      "case": "json_import.id_map_and_topics_omitted",
+      "arguments": {
+        "path": "/r370-seed-7f3a.json"
+      },
+      "server": {
+        "seed_name": "seed-file-name",
+        "drawers_written": 1,
+        "facts_written": 0,
+        "tunnels_created": 0,
+        "enqueued_for_encode": 1,
+        "subjects_provided": 1,
+        "subjects_debt": 0,
+        "seed_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "id_map": {
+          "r370-source-record": "b3700000-0000-4000-8000-000000007f3a"
+        },
+        "maintenance": {
+          "completed": true,
+          "touched_wings": [],
+          "touched_wing_count": 0,
+          "rebuilt_wings": [],
+          "rebuilt_wing_count": 0,
+          "lexicon_wings": [],
+          "lexicon_wing_count": 0,
+          "topic_rooms": [],
+          "topic_room_count": 0,
+          "owed_topic_rooms": [],
+          "owed_topic_room_count": 0,
+          "owed_signals": [],
+          "owed_signal_count": 0,
+          "lsa_lane": "disabled",
+          "scope": "import",
+          "lanes": "all",
+          "topics": "cycle"
+        }
+      },
+      "data": {
+        "seed_name": "seed-file-name",
+        "drawers_written": 1,
+        "facts_written": 0,
+        "tunnels_created": 0,
+        "enqueued_for_encode": 1,
+        "subjects_provided": 1,
+        "subjects_debt": 0,
+        "seed_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "maintenance": {
+          "completed": true,
+          "touched_wings": [],
+          "touched_wing_count": 0,
+          "rebuilt_wings": [],
+          "rebuilt_wing_count": 0,
+          "lexicon_wings": [],
+          "lexicon_wing_count": 0,
+          "topic_rooms": [],
+          "topic_room_count": 0,
+          "owed_topic_rooms": [],
+          "owed_topic_room_count": 0,
+          "owed_signals": [],
+          "owed_signal_count": 0,
+          "lsa_lane": "disabled",
+          "scope": "import",
+          "lanes": "all",
+          "topics": "cycle"
+        }
+      },
+      "text": "JSON seed import complete. Rebuilt 0 dense wings and 0 lexicons; topics rebuilt in 0 rooms, owed in 0. Wing LSA is disabled.",
+      "no_echo": [
+        "path"
+      ]
+    },
+    {
+      "tool": "moot_json_import",
+      "case": "json_import.id_map_true_topics_sent",
+      "arguments": {
+        "path": "/r370-seed-7f3a.json",
+        "return_id_map": true,
+        "topics": "now"
+      },
+      "server": {
+        "seed_name": "seed-file-name",
+        "drawers_written": 1,
+        "facts_written": 0,
+        "tunnels_created": 0,
+        "enqueued_for_encode": 1,
+        "subjects_provided": 1,
+        "subjects_debt": 0,
+        "seed_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "id_map": {
+          "r370-source-record": "b3700000-0000-4000-8000-000000007f3a"
+        },
+        "maintenance": {
+          "completed": true,
+          "touched_wings": [],
+          "touched_wing_count": 0,
+          "rebuilt_wings": [],
+          "rebuilt_wing_count": 0,
+          "lexicon_wings": [],
+          "lexicon_wing_count": 0,
+          "topic_rooms": [],
+          "topic_room_count": 0,
+          "owed_topic_rooms": [],
+          "owed_topic_room_count": 0,
+          "owed_signals": [],
+          "owed_signal_count": 0,
+          "lsa_lane": "disabled",
+          "scope": "import",
+          "lanes": "all",
+          "topics": "now"
+        }
+      },
+      "data": {
+        "seed_name": "seed-file-name",
+        "drawers_written": 1,
+        "facts_written": 0,
+        "tunnels_created": 0,
+        "enqueued_for_encode": 1,
+        "subjects_provided": 1,
+        "subjects_debt": 0,
+        "seed_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "id_map": {
+          "r370-source-record": "b3700000-0000-4000-8000-000000007f3a"
+        },
+        "maintenance": {
+          "completed": true,
+          "touched_wings": [],
+          "touched_wing_count": 0,
+          "rebuilt_wings": [],
+          "rebuilt_wing_count": 0,
+          "lexicon_wings": [],
+          "lexicon_wing_count": 0,
+          "topic_rooms": [],
+          "topic_room_count": 0,
+          "owed_topic_rooms": [],
+          "owed_topic_room_count": 0,
+          "owed_signals": [],
+          "owed_signal_count": 0,
+          "lsa_lane": "disabled",
+          "scope": "import",
+          "lanes": "all"
+        }
+      },
+      "text": "JSON seed import complete. Rebuilt 0 dense wings and 0 lexicons; topics rebuilt in 0 rooms, owed in 0. Wing LSA is disabled.",
+      "no_echo": [
+        "path"
+      ]
+    },
+    {
+      "tool": "moot_json_import",
+      "case": "json_import.id_map_false",
+      "arguments": {
+        "path": "/r370-seed-7f3a.json",
+        "return_id_map": false
+      },
+      "server": {
+        "seed_name": "seed-file-name",
+        "drawers_written": 1,
+        "facts_written": 0,
+        "tunnels_created": 0,
+        "enqueued_for_encode": 1,
+        "subjects_provided": 1,
+        "subjects_debt": 0,
+        "seed_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "id_map": {
+          "r370-source-record": "b3700000-0000-4000-8000-000000007f3a"
+        },
+        "maintenance": {
+          "completed": true,
+          "touched_wings": [],
+          "touched_wing_count": 0,
+          "rebuilt_wings": [],
+          "rebuilt_wing_count": 0,
+          "lexicon_wings": [],
+          "lexicon_wing_count": 0,
+          "topic_rooms": [],
+          "topic_room_count": 0,
+          "owed_topic_rooms": [],
+          "owed_topic_room_count": 0,
+          "owed_signals": [],
+          "owed_signal_count": 0,
+          "lsa_lane": "disabled",
+          "scope": "import",
+          "lanes": "all",
+          "topics": "cycle"
+        }
+      },
+      "data": {
+        "seed_name": "seed-file-name",
+        "drawers_written": 1,
+        "facts_written": 0,
+        "tunnels_created": 0,
+        "enqueued_for_encode": 1,
+        "subjects_provided": 1,
+        "subjects_debt": 0,
+        "seed_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "maintenance": {
+          "completed": true,
+          "touched_wings": [],
+          "touched_wing_count": 0,
+          "rebuilt_wings": [],
+          "rebuilt_wing_count": 0,
+          "lexicon_wings": [],
+          "lexicon_wing_count": 0,
+          "topic_rooms": [],
+          "topic_room_count": 0,
+          "owed_topic_rooms": [],
+          "owed_topic_room_count": 0,
+          "owed_signals": [],
+          "owed_signal_count": 0,
+          "lsa_lane": "disabled",
+          "scope": "import",
+          "lanes": "all",
+          "topics": "cycle"
+        }
+      },
+      "text": "JSON seed import complete. Rebuilt 0 dense wings and 0 lexicons; topics rebuilt in 0 rooms, owed in 0. Wing LSA is disabled.",
+      "no_echo": [
+        "path"
+      ]
+    },
+    {
+      "tool": "moot_palace_import",
+      "case": "palace_import.topics_omitted",
+      "arguments": {
+        "palace_path": "/r370-palace-7f3a"
+      },
+      "server": {
+        "drawers_written": 0,
+        "drawers_updated": 0,
+        "drawers_skipped_unchanged": 0,
+        "drawers_skipped_tombstoned": 0,
+        "drawers_skipped_partial_write": 0,
+        "tunnels_created": 0,
+        "items_skipped": 0,
+        "fdc_classified": 0,
+        "fdc_unclassified": 0,
+        "enqueued_for_encode": 0,
+        "fields_dropped": {},
+        "maintenance": {
+          "completed": true,
+          "touched_wings": [],
+          "touched_wing_count": 0,
+          "rebuilt_wings": [],
+          "rebuilt_wing_count": 0,
+          "lexicon_wings": [],
+          "lexicon_wing_count": 0,
+          "topic_rooms": [],
+          "topic_room_count": 0,
+          "owed_topic_rooms": [],
+          "owed_topic_room_count": 0,
+          "owed_signals": [],
+          "owed_signal_count": 0,
+          "lsa_lane": "disabled",
+          "scope": "import",
+          "lanes": "all",
+          "topics": "cycle"
+        }
+      },
+      "data": {
+        "drawers_written": 0,
+        "drawers_updated": 0,
+        "drawers_skipped_unchanged": 0,
+        "drawers_skipped_tombstoned": 0,
+        "drawers_skipped_partial_write": 0,
+        "tunnels_created": 0,
+        "items_skipped": 0,
+        "fdc_classified": 0,
+        "fdc_unclassified": 0,
+        "enqueued_for_encode": 0,
+        "fields_dropped": {},
+        "maintenance": {
+          "completed": true,
+          "touched_wings": [],
+          "touched_wing_count": 0,
+          "rebuilt_wings": [],
+          "rebuilt_wing_count": 0,
+          "lexicon_wings": [],
+          "lexicon_wing_count": 0,
+          "topic_rooms": [],
+          "topic_room_count": 0,
+          "owed_topic_rooms": [],
+          "owed_topic_room_count": 0,
+          "owed_signals": [],
+          "owed_signal_count": 0,
+          "lsa_lane": "disabled",
+          "scope": "import",
+          "lanes": "all",
+          "topics": "cycle"
+        }
+      },
+      "text": "Palace import complete. Rebuilt 0 dense wings and 0 lexicons; topics rebuilt in 0 rooms, owed in 0. Wing LSA is disabled.",
+      "no_echo": [
+        "palace_path"
+      ]
+    },
+    {
+      "tool": "moot_palace_import",
+      "case": "palace_import.topics_sent",
+      "arguments": {
+        "palace_path": "/r370-palace-7f3a",
+        "topics": "now"
+      },
+      "server": {
+        "drawers_written": 0,
+        "drawers_updated": 0,
+        "drawers_skipped_unchanged": 0,
+        "drawers_skipped_tombstoned": 0,
+        "drawers_skipped_partial_write": 0,
+        "tunnels_created": 0,
+        "items_skipped": 0,
+        "fdc_classified": 0,
+        "fdc_unclassified": 0,
+        "enqueued_for_encode": 0,
+        "fields_dropped": {},
+        "maintenance": {
+          "completed": true,
+          "touched_wings": [],
+          "touched_wing_count": 0,
+          "rebuilt_wings": [],
+          "rebuilt_wing_count": 0,
+          "lexicon_wings": [],
+          "lexicon_wing_count": 0,
+          "topic_rooms": [],
+          "topic_room_count": 0,
+          "owed_topic_rooms": [],
+          "owed_topic_room_count": 0,
+          "owed_signals": [],
+          "owed_signal_count": 0,
+          "lsa_lane": "disabled",
+          "scope": "import",
+          "lanes": "all",
+          "topics": "now"
+        }
+      },
+      "data": {
+        "drawers_written": 0,
+        "drawers_updated": 0,
+        "drawers_skipped_unchanged": 0,
+        "drawers_skipped_tombstoned": 0,
+        "drawers_skipped_partial_write": 0,
+        "tunnels_created": 0,
+        "items_skipped": 0,
+        "fdc_classified": 0,
+        "fdc_unclassified": 0,
+        "enqueued_for_encode": 0,
+        "fields_dropped": {},
+        "maintenance": {
+          "completed": true,
+          "touched_wings": [],
+          "touched_wing_count": 0,
+          "rebuilt_wings": [],
+          "rebuilt_wing_count": 0,
+          "lexicon_wings": [],
+          "lexicon_wing_count": 0,
+          "topic_rooms": [],
+          "topic_room_count": 0,
+          "owed_topic_rooms": [],
+          "owed_topic_room_count": 0,
+          "owed_signals": [],
+          "owed_signal_count": 0,
+          "lsa_lane": "disabled",
+          "scope": "import",
+          "lanes": "all"
+        }
+      },
+      "text": "Palace import complete. Rebuilt 0 dense wings and 0 lexicons; topics rebuilt in 0 rooms, owed in 0. Wing LSA is disabled.",
+      "no_echo": [
+        "palace_path"
+      ]
+    },
+    {
+      "tool": "moot_reindex",
+      "case": "reindex.scope_lanes_omitted",
+      "arguments": {},
+      "server": {
+        "state": "completed",
+        "maintenance": {
+          "completed": true,
+          "touched_wings": [],
+          "touched_wing_count": 0,
+          "rebuilt_wings": [],
+          "rebuilt_wing_count": 0,
+          "lexicon_wings": [],
+          "lexicon_wing_count": 0,
+          "topic_rooms": [],
+          "topic_room_count": 0,
+          "owed_topic_rooms": [],
+          "owed_topic_room_count": 0,
+          "owed_signals": [],
+          "owed_signal_count": 0,
+          "lsa_lane": "disabled",
+          "topics": "cycle",
+          "scope": "estate",
+          "lanes": "all"
+        }
+      },
+      "data": {
+        "state": "completed",
+        "maintenance": {
+          "completed": true,
+          "touched_wings": [],
+          "touched_wing_count": 0,
+          "rebuilt_wings": [],
+          "rebuilt_wing_count": 0,
+          "lexicon_wings": [],
+          "lexicon_wing_count": 0,
+          "topic_rooms": [],
+          "topic_room_count": 0,
+          "owed_topic_rooms": [],
+          "owed_topic_room_count": 0,
+          "owed_signals": [],
+          "owed_signal_count": 0,
+          "lsa_lane": "disabled",
+          "topics": "cycle",
+          "scope": "estate",
+          "lanes": "all"
+        }
+      },
+      "text": "Rebuilt 0 dense wings and 0 lexicons; topics rebuilt in 0 rooms, owed in 0. Wing LSA is disabled.",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_reindex",
+      "case": "reindex.scope_lanes_sent",
+      "arguments": {
+        "scope": "estate",
+        "lanes": "dense"
+      },
+      "server": {
+        "state": "completed",
+        "maintenance": {
+          "completed": true,
+          "touched_wings": [],
+          "touched_wing_count": 0,
+          "rebuilt_wings": [],
+          "rebuilt_wing_count": 0,
+          "lexicon_wings": [],
+          "lexicon_wing_count": 0,
+          "topic_rooms": [],
+          "topic_room_count": 0,
+          "owed_topic_rooms": [],
+          "owed_topic_room_count": 0,
+          "owed_signals": [],
+          "owed_signal_count": 0,
+          "lsa_lane": "disabled",
+          "topics": "cycle",
+          "scope": "estate",
+          "lanes": "dense"
+        }
+      },
+      "data": {
+        "state": "completed",
+        "maintenance": {
+          "completed": true,
+          "touched_wings": [],
+          "touched_wing_count": 0,
+          "rebuilt_wings": [],
+          "rebuilt_wing_count": 0,
+          "lexicon_wings": [],
+          "lexicon_wing_count": 0,
+          "topic_rooms": [],
+          "topic_room_count": 0,
+          "owed_topic_rooms": [],
+          "owed_topic_room_count": 0,
+          "owed_signals": [],
+          "owed_signal_count": 0,
+          "lsa_lane": "disabled",
+          "topics": "cycle"
+        }
+      },
+      "text": "Rebuilt 0 dense wings and 0 lexicons; topics rebuilt in 0 rooms, owed in 0. Wing LSA is disabled.",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_reindex",
+      "case": "reindex.scope_sent",
+      "arguments": {
+        "scope": "estate"
+      },
+      "server": {
+        "state": "completed",
+        "maintenance": {
+          "completed": true,
+          "touched_wings": [],
+          "touched_wing_count": 0,
+          "rebuilt_wings": [],
+          "rebuilt_wing_count": 0,
+          "lexicon_wings": [],
+          "lexicon_wing_count": 0,
+          "topic_rooms": [],
+          "topic_room_count": 0,
+          "owed_topic_rooms": [],
+          "owed_topic_room_count": 0,
+          "owed_signals": [],
+          "owed_signal_count": 0,
+          "lsa_lane": "disabled",
+          "topics": "cycle",
+          "scope": "estate",
+          "lanes": "all"
+        }
+      },
+      "data": {
+        "state": "completed",
+        "maintenance": {
+          "completed": true,
+          "touched_wings": [],
+          "touched_wing_count": 0,
+          "rebuilt_wings": [],
+          "rebuilt_wing_count": 0,
+          "lexicon_wings": [],
+          "lexicon_wing_count": 0,
+          "topic_rooms": [],
+          "topic_room_count": 0,
+          "owed_topic_rooms": [],
+          "owed_topic_room_count": 0,
+          "owed_signals": [],
+          "owed_signal_count": 0,
+          "lsa_lane": "disabled",
+          "topics": "cycle",
+          "lanes": "all"
+        }
+      },
+      "text": "Rebuilt 0 dense wings and 0 lexicons; topics rebuilt in 0 rooms, owed in 0. Wing LSA is disabled.",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_reindex",
+      "case": "reindex.lanes_sent",
+      "arguments": {
+        "lanes": "dense"
+      },
+      "server": {
+        "state": "completed",
+        "maintenance": {
+          "completed": true,
+          "touched_wings": [],
+          "touched_wing_count": 0,
+          "rebuilt_wings": [],
+          "rebuilt_wing_count": 0,
+          "lexicon_wings": [],
+          "lexicon_wing_count": 0,
+          "topic_rooms": [],
+          "topic_room_count": 0,
+          "owed_topic_rooms": [],
+          "owed_topic_room_count": 0,
+          "owed_signals": [],
+          "owed_signal_count": 0,
+          "lsa_lane": "disabled",
+          "topics": "cycle",
+          "scope": "estate",
+          "lanes": "dense"
+        }
+      },
+      "data": {
+        "state": "completed",
+        "maintenance": {
+          "completed": true,
+          "touched_wings": [],
+          "touched_wing_count": 0,
+          "rebuilt_wings": [],
+          "rebuilt_wing_count": 0,
+          "lexicon_wings": [],
+          "lexicon_wing_count": 0,
+          "topic_rooms": [],
+          "topic_room_count": 0,
+          "owed_topic_rooms": [],
+          "owed_topic_room_count": 0,
+          "owed_signals": [],
+          "owed_signal_count": 0,
+          "lsa_lane": "disabled",
+          "topics": "cycle",
+          "scope": "estate"
+        }
+      },
+      "text": "Rebuilt 0 dense wings and 0 lexicons; topics rebuilt in 0 rooms, owed in 0. Wing LSA is disabled.",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_recall_candidate_pick_set",
+      "case": "recall_candidate_pick_set.persisted_absent",
+      "arguments": {
+        "candidate_pick": "legacy"
+      },
+      "server": {
+        "candidate_pick": "legacy",
+        "origin": "setting"
+      },
+      "data": {
+        "origin": "setting"
+      },
+      "text": "Candidate pick saved (setting).",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_recall_effort_set",
+      "case": "recall_effort_set.persisted_absent",
+      "arguments": {
+        "effort": "high"
+      },
+      "server": {
+        "effort": "high",
+        "origin": "setting"
+      },
+      "data": {
+        "origin": "setting"
+      },
+      "text": "Recall effort saved (setting).",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_recall_candidate_pick_set",
+      "case": "recall_candidate_pick_set.persisted_present",
+      "arguments": {
+        "candidate_pick": "legacy"
+      },
+      "server": {
+        "candidate_pick": "legacy",
+        "origin": "setting",
+        "persisted": "refused"
+      },
+      "data": {
+        "origin": "setting",
+        "persisted": "refused"
+      },
+      "text": "Candidate pick saved (setting). The estate preferences are refused; this server keeps the value above.",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_recall_effort_set",
+      "case": "recall_effort_set.persisted_present",
+      "arguments": {
+        "effort": "high"
+      },
+      "server": {
+        "effort": "high",
+        "origin": "setting",
+        "persisted": "refused"
+      },
+      "data": {
+        "origin": "setting",
+        "persisted": "refused"
+      },
+      "text": "Recall effort saved (setting). The estate preferences are refused; this server keeps the value above.",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_reclassify_fdc",
+      "case": "reclassify_fdc.scorer",
+      "arguments": {
+        "mode": "scorer",
+        "apply": false
+      },
+      "server": {
+        "applied": false,
+        "mode": "scorer",
+        "estate_id": "d3700000-0000-4000-8000-000000007f3a",
+        "fdc_data_version": "learned-fdc-v1",
+        "fdc_recalculation_version": "learned-fdc-v1",
+        "scanned": 2,
+        "unchanged": 0,
+        "empty_content": 0,
+        "candidates": 1,
+        "updated": 0,
+        "would_update": 1,
+        "unclassified_after": 0,
+        "skipped_non_candidate_changes": 0,
+        "floor_stamp": "skipped: learned scorer does not set deterministic floor",
+        "changes": [
+          {
+            "id": "d3700000-0000-4000-8000-000000007f3b",
+            "old_code": "000",
+            "new_code": "004",
+            "result_id": "r370-result-7f3a",
+            "source_revision_digest": "r370-revision-7f3a",
+            "raw_score": 0.75,
+            "package_id": "r370-package-7f3a",
+            "policy_profile_id": "r370-policy-7f3a"
+          }
+        ],
+        "changes_omitted": 0
+      },
+      "data": {
+        "fdc_data_version": "learned-fdc-v1",
+        "fdc_recalculation_version": "learned-fdc-v1",
+        "scanned": 2,
+        "unchanged": 0,
+        "empty_content": 0,
+        "candidates": 1,
+        "updated": 0,
+        "would_update": 1,
+        "unclassified_after": 0,
+        "skipped_non_candidate_changes": 0,
+        "floor_stamp": "skipped: learned scorer does not set deterministic floor",
+        "changes": [
+          {
+            "id": "d3700000-0000-4000-8000-000000007f3b",
+            "old_code": "000",
+            "new_code": "004",
+            "result_id": "r370-result-7f3a",
+            "source_revision_digest": "r370-revision-7f3a",
+            "raw_score": 0.75,
+            "package_id": "r370-package-7f3a",
+            "policy_profile_id": "r370-policy-7f3a"
+          }
+        ],
+        "changes_omitted": 0
+      },
+      "text": "Learned FDC suggestions: 1; applied: 0.",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_reclassify_fdc",
+      "case": "reclassify_fdc.scorer_apply_selections",
+      "arguments": {
+        "mode": "scorer",
+        "apply": true,
+        "selections": [
+          {
+            "source_id": "d3700000-0000-4000-8000-000000007f3b",
+            "result_id": "r370-result-9c1e",
+            "source_revision_digest": "r370-digest-4b7d"
+          }
+        ]
+      },
+      "server": {
+        "applied": true,
+        "mode": "scorer",
+        "estate_id": "d3700000-0000-4000-8000-000000007f3a",
+        "fdc_data_version": "learned-fdc-v1",
+        "fdc_recalculation_version": "learned-fdc-v1",
+        "scanned": 2,
+        "unchanged": 0,
+        "empty_content": 0,
+        "candidates": 1,
+        "updated": 1,
+        "would_update": 0,
+        "unclassified_after": 0,
+        "skipped_non_candidate_changes": 0,
+        "floor_stamp": "skipped: learned scorer does not set deterministic floor",
+        "changes": [
+          {
+            "id": "d3700000-0000-4000-8000-000000007f3b",
+            "old_code": "000",
+            "new_code": "004",
+            "result_id": "r370-result-9c1e",
+            "source_revision_digest": "r370-digest-4b7d",
+            "raw_score": 0.75,
+            "package_id": "r370-package-7f3a",
+            "policy_profile_id": "r370-policy-7f3a"
+          }
+        ],
+        "changes_omitted": 0
+      },
+      "data": {
+        "fdc_data_version": "learned-fdc-v1",
+        "fdc_recalculation_version": "learned-fdc-v1",
+        "scanned": 2,
+        "unchanged": 0,
+        "empty_content": 0,
+        "candidates": 1,
+        "updated": 1,
+        "would_update": 0,
+        "unclassified_after": 0,
+        "skipped_non_candidate_changes": 0,
+        "floor_stamp": "skipped: learned scorer does not set deterministic floor",
+        "changes": [
+          {
+            "id": "d3700000-0000-4000-8000-000000007f3b",
+            "old_code": "000",
+            "new_code": "004",
+            "raw_score": 0.75,
+            "package_id": "r370-package-7f3a",
+            "policy_profile_id": "r370-policy-7f3a"
+          }
+        ],
+        "changes_omitted": 0
+      },
+      "text": "Learned FDC suggestions: 1; applied: 1.",
+      "no_echo": [
+        "selections[].result_id",
+        "selections[].source_revision_digest"
+      ]
+    },
+    {
+      "tool": "moot_reclassify_fdc",
+      "case": "reclassify_fdc.mode_omitted",
+      "arguments": {},
+      "server": {
+        "fdc_data_version": "v1",
+        "fdc_recalculation_version": "v2",
+        "scanned": 0,
+        "unchanged": 0,
+        "empty_content": 0,
+        "candidates": 0,
+        "updated": 0,
+        "would_update": 0,
+        "unclassified_after": 0,
+        "skipped_non_candidate_changes": 0,
+        "floor_stamp": "unchanged",
+        "changes": [],
+        "changes_omitted": 0,
+        "applied": false,
+        "mode": "suspectOnly",
+        "estate_id": "d3700000-0000-4000-8000-000000007f3a"
+      },
+      "data": {
+        "fdc_data_version": "v1",
+        "fdc_recalculation_version": "v2",
+        "scanned": 0,
+        "unchanged": 0,
+        "empty_content": 0,
+        "candidates": 0,
+        "updated": 0,
+        "would_update": 0,
+        "unclassified_after": 0,
+        "skipped_non_candidate_changes": 0,
+        "floor_stamp": "unchanged",
+        "changes": [],
+        "changes_omitted": 0,
+        "mode": "suspectOnly"
+      },
+      "text": "fdc_reclassify complete.\nmode: suspectOnly\nfdc_data_version: v1\nfdc_recalculation_version: v2\nestate_recalced_data_version_before: none\nscanned: 0 active drawer(s)\nunchanged: 0\nempty_content: 0\ncandidates: 0\nwould_update: 0\nunclassified_after: 0\nskipped_non_candidate_changes: 0\nestate_recalced_data_version_after: none\nfloor_stamp: unchanged\ndry_run: pass apply=true to write candidate anchor changes",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_reclassify_fdc",
+      "case": "reclassify_fdc.mode_sent",
+      "arguments": {
+        "mode": "all",
+        "limit": 7
+      },
+      "server": {
+        "fdc_data_version": "v1",
+        "fdc_recalculation_version": "v2",
+        "scanned": 0,
+        "unchanged": 0,
+        "empty_content": 0,
+        "candidates": 0,
+        "updated": 0,
+        "would_update": 0,
+        "unclassified_after": 0,
+        "skipped_non_candidate_changes": 0,
+        "floor_stamp": "unchanged",
+        "changes": [],
+        "changes_omitted": 0,
+        "applied": false,
+        "mode": "all",
+        "estate_id": "d3700000-0000-4000-8000-000000007f3a"
+      },
+      "data": {
+        "fdc_data_version": "v1",
+        "fdc_recalculation_version": "v2",
+        "scanned": 0,
+        "unchanged": 0,
+        "empty_content": 0,
+        "candidates": 0,
+        "updated": 0,
+        "would_update": 0,
+        "unclassified_after": 0,
+        "skipped_non_candidate_changes": 0,
+        "floor_stamp": "unchanged",
+        "changes": [],
+        "changes_omitted": 0
+      },
+      "text": "fdc_reclassify complete.\nfdc_data_version: v1\nfdc_recalculation_version: v2\nestate_recalced_data_version_before: none\nscanned: 0 active drawer(s)\nunchanged: 0\nempty_content: 0\ncandidates: 0\nwould_update: 0\nunclassified_after: 0\nskipped_non_candidate_changes: 0\nestate_recalced_data_version_after: none\nfloor_stamp: unchanged\ndry_run: pass apply=true to write candidate anchor changes",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_reclassify_fdc",
+      "case": "reclassify_fdc.mode_omitted_note",
+      "arguments": {},
+      "server": {
+        "fdc_data_version": "v1",
+        "fdc_recalculation_version": "v2",
+        "scanned": 0,
+        "unchanged": 0,
+        "empty_content": 0,
+        "candidates": 0,
+        "updated": 0,
+        "would_update": 0,
+        "unclassified_after": 0,
+        "skipped_non_candidate_changes": 2,
+        "floor_stamp": "unchanged",
+        "changes": [],
+        "changes_omitted": 0,
+        "applied": false,
+        "mode": "suspectOnly",
+        "estate_id": "d3700000-0000-4000-8000-000000007f3a"
+      },
+      "data": {
+        "fdc_data_version": "v1",
+        "fdc_recalculation_version": "v2",
+        "scanned": 0,
+        "unchanged": 0,
+        "empty_content": 0,
+        "candidates": 0,
+        "updated": 0,
+        "would_update": 0,
+        "unclassified_after": 0,
+        "skipped_non_candidate_changes": 2,
+        "floor_stamp": "unchanged",
+        "changes": [],
+        "changes_omitted": 0,
+        "mode": "suspectOnly"
+      },
+      "text": "fdc_reclassify complete.\nmode: suspectOnly\nfdc_data_version: v1\nfdc_recalculation_version: v2\nestate_recalced_data_version_before: none\nscanned: 0 active drawer(s)\nunchanged: 0\nempty_content: 0\ncandidates: 0\nwould_update: 0\nunclassified_after: 0\nskipped_non_candidate_changes: 2\nestate_recalced_data_version_after: none\nfloor_stamp: unchanged\ndry_run: pass apply=true to write candidate anchor changes\nnote: mode=suspectOnly left 2 changed non-suspect anchor(s) untouched; rerun with mode=all to reset every changed active drawer from content",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_reclassify_fdc",
+      "case": "reclassify_fdc.mode_sent_note",
+      "arguments": {
+        "mode": "suspectOnly"
+      },
+      "server": {
+        "fdc_data_version": "v1",
+        "fdc_recalculation_version": "v2",
+        "scanned": 0,
+        "unchanged": 0,
+        "empty_content": 0,
+        "candidates": 0,
+        "updated": 0,
+        "would_update": 0,
+        "unclassified_after": 0,
+        "skipped_non_candidate_changes": 2,
+        "floor_stamp": "unchanged",
+        "changes": [],
+        "changes_omitted": 0,
+        "applied": false,
+        "mode": "suspectOnly",
+        "estate_id": "d3700000-0000-4000-8000-000000007f3a"
+      },
+      "data": {
+        "fdc_data_version": "v1",
+        "fdc_recalculation_version": "v2",
+        "scanned": 0,
+        "unchanged": 0,
+        "empty_content": 0,
+        "candidates": 0,
+        "updated": 0,
+        "would_update": 0,
+        "unclassified_after": 0,
+        "skipped_non_candidate_changes": 2,
+        "floor_stamp": "unchanged",
+        "changes": [],
+        "changes_omitted": 0
+      },
+      "text": "fdc_reclassify complete.\nfdc_data_version: v1\nfdc_recalculation_version: v2\nestate_recalced_data_version_before: none\nscanned: 0 active drawer(s)\nunchanged: 0\nempty_content: 0\ncandidates: 0\nwould_update: 0\nunclassified_after: 0\nskipped_non_candidate_changes: 2\nestate_recalced_data_version_after: none\nfloor_stamp: unchanged\ndry_run: pass apply=true to write candidate anchor changes\nnote: 2 changed non-suspect anchor(s) left untouched; rerun with mode=all to reset every changed active drawer from content",
+      "no_echo": [
+        "mode"
+      ]
+    },
+    {
+      "tool": "moot_retire_fact",
+      "case": "retire_fact.default",
+      "arguments": {
+        "fact_id": "d3700000-0000-4000-8000-000000007f3a"
+      },
+      "server": {
+        "fact_id": "d3700000-0000-4000-8000-000000007f3a"
+      },
+      "data": {},
+      "text": "Retired fact.",
+      "no_echo": [
+        "fact_id"
+      ]
+    },
+    {
+      "tool": "moot_review_fact",
+      "case": "review_fact.accept",
+      "arguments": {
+        "fact_id": "d3700000-0000-4000-8000-000000007f3a",
+        "decision": "accept"
+      },
+      "server": {
+        "fact_id": "d3700000-0000-4000-8000-000000007f3a",
+        "decision": "accept"
+      },
+      "data": {},
+      "text": "Accepted fact.",
+      "no_echo": [
+        "fact_id"
+      ]
+    },
+    {
+      "tool": "moot_review_fact",
+      "case": "review_fact.decline",
+      "arguments": {
+        "fact_id": "d3700000-0000-4000-8000-000000007f3a",
+        "decision": "decline"
+      },
+      "server": {
+        "fact_id": "d3700000-0000-4000-8000-000000007f3a",
+        "decision": "decline"
+      },
+      "data": {},
+      "text": "Declined and retired fact.",
+      "no_echo": [
+        "fact_id"
+      ]
+    },
+    {
+      "tool": "moot_review_tunnel",
+      "case": "review_tunnel.endorse",
+      "arguments": {
+        "tunnel_id": "d3700000-0000-4000-8000-000000007f3a",
+        "decision": "endorse"
+      },
+      "server": {
+        "tunnel_id": "d3700000-0000-4000-8000-000000007f3a",
+        "new_endorser": true,
+        "distinct_endorsers": 2,
+        "contested": false
+      },
+      "data": {
+        "new_endorser": true,
+        "distinct_endorsers": 2,
+        "contested": false
+      },
+      "text": "Endorsed tunnel.",
+      "no_echo": [
+        "tunnel_id"
+      ]
+    },
+    {
+      "tool": "moot_review_tunnel",
+      "case": "review_tunnel.object",
+      "arguments": {
+        "tunnel_id": "d3700000-0000-4000-8000-000000007f3a",
+        "decision": "reject"
+      },
+      "server": {
+        "tunnel_id": "d3700000-0000-4000-8000-000000007f3a",
+        "withdrawn": false,
+        "contested": true,
+        "reviewer": "agent"
+      },
+      "data": {
+        "withdrawn": false,
+        "contested": true
+      },
+      "text": "Recorded an objection to the tunnel.",
+      "no_echo": [
+        "tunnel_id"
+      ]
+    },
+    {
+      "tool": "moot_review_tunnel",
+      "case": "review_tunnel.accept",
+      "arguments": {
+        "tunnel_id": "d3700000-0000-4000-8000-000000007f3a",
+        "decision": "accept"
+      },
+      "server": {
+        "tunnel_id": "d3700000-0000-4000-8000-000000007f3a",
+        "withdrawn": false,
+        "contested": false,
+        "reviewer": "user"
+      },
+      "data": {},
+      "text": "Reviewed tunnel.",
+      "no_echo": [
+        "tunnel_id"
+      ]
+    },
+    {
+      "tool": "moot_update_memory",
+      "case": "update_memory.default",
+      "arguments": {
+        "memory_id": "d3700000-0000-4000-8000-000000007f3a",
+        "mutation": "set_subject",
+        "subject": "r370-subject-7f3a"
+      },
+      "server": {
+        "memory_id": "d3700000-0000-4000-8000-000000007f3a",
+        "mutation": "set_subject"
+      },
+      "data": {},
+      "text": "Updated memory.",
+      "no_echo": [
+        "memory_id",
+        "subject"
+      ]
+    },
+    {
+      "tool": "moot_withdraw_memory",
+      "case": "withdraw_memory.default",
+      "arguments": {
+        "memory_id": "d3700000-0000-4000-8000-000000007f3a"
+      },
+      "server": {
+        "memory_id": "d3700000-0000-4000-8000-000000007f3a"
+      },
+      "data": {},
+      "text": "Withdrew memory.",
+      "no_echo": [
+        "memory_id"
+      ]
+    },
+    {
+      "tool": "moot_vault_export",
+      "case": "vault_export.scope_omitted",
+      "arguments": {
+        "vaultPath": "/r370-vault-7f3a"
+      },
+      "server": {
+        "job_id": "b3700000-0000-4000-8000-000000007f3a",
+        "kind": "export",
+        "vault_path": "/r370-vault-7f3a",
+        "status": "running",
+        "scope": "exportable"
+      },
+      "data": {
+        "job_id": "b3700000-0000-4000-8000-000000007f3a",
+        "status": "running",
+        "scope": "exportable"
+      },
+      "text": "Vault export job b3700000-0000-4000-8000-000000007f3a is running.",
+      "no_echo": [
+        "vaultPath"
+      ]
+    },
+    {
+      "tool": "moot_vault_export",
+      "case": "vault_export.scope_sent",
+      "arguments": {
+        "vaultPath": "/r370-vault-7f3a",
+        "scope": "exportable"
+      },
+      "server": {
+        "job_id": "b3700000-0000-4000-8000-000000007f3a",
+        "kind": "export",
+        "vault_path": "/r370-vault-7f3a",
+        "status": "running",
+        "scope": "exportable"
+      },
+      "data": {
+        "job_id": "b3700000-0000-4000-8000-000000007f3a",
+        "status": "running"
+      },
+      "text": "Vault export job b3700000-0000-4000-8000-000000007f3a is running.",
+      "no_echo": [
+        "vaultPath"
+      ]
+    },
+    {
+      "tool": "moot_vault_import",
+      "case": "vault_import.default",
+      "arguments": {
+        "vaultPath": "/r370-vault-7f3a"
+      },
+      "server": {
+        "job_id": "b3700000-0000-4000-8000-000000007f3a",
+        "kind": "import",
+        "vault_path": "/r370-vault-7f3a",
+        "status": "running",
+        "note_count": 3
+      },
+      "data": {
+        "job_id": "b3700000-0000-4000-8000-000000007f3a",
+        "status": "running",
+        "note_count": 3
+      },
+      "text": "Vault import job b3700000-0000-4000-8000-000000007f3a is running.",
+      "no_echo": [
+        "vaultPath"
+      ]
+    },
+    {
+      "tool": "moot_vault_reconcile",
+      "case": "vault_reconcile.ready",
+      "arguments": {
+        "vaultPath": "/r370-vault-7f3a",
+        "apply": false
+      },
+      "server": {
+        "added": [],
+        "modified": [],
+        "deleted": [],
+        "missing": [],
+        "candidates": [],
+        "import_set_count": 0,
+        "candidate_count": 0,
+        "missing_count": 0,
+        "applied": false
+      },
+      "data": {
+        "added": [],
+        "modified": [],
+        "deleted": [],
+        "missing": [],
+        "candidates": [],
+        "import_set_count": 0,
+        "candidate_count": 0,
+        "missing_count": 0
+      },
+      "text": "Vault reconciliation complete.",
+      "no_echo": [
+        "vaultPath"
+      ]
+    },
+    {
+      "tool": "moot_vault_reconcile",
+      "case": "vault_reconcile.applied",
+      "arguments": {
+        "vaultPath": "/r370-vault-7f3a",
+        "apply": true
+      },
+      "server": {
+        "added": [],
+        "modified": [],
+        "deleted": [],
+        "missing": [],
+        "candidates": [],
+        "import_set_count": 0,
+        "candidate_count": 0,
+        "missing_count": 0,
+        "applied": true,
+        "import_report": {
+          "drawers_written": 0,
+          "drawers_updated": 0,
+          "items_skipped": 0,
+          "tunnels_created": 0,
+          "fdc_classified": 0,
+          "fdc_unclassified": 0,
+          "drawers_skipped_unchanged": 0,
+          "drawers_skipped_tombstoned": 0
+        }
+      },
+      "data": {
+        "added": [],
+        "modified": [],
+        "deleted": [],
+        "missing": [],
+        "candidates": [],
+        "import_set_count": 0,
+        "candidate_count": 0,
+        "missing_count": 0,
+        "import_report": {
+          "drawers_written": 0,
+          "drawers_updated": 0,
+          "items_skipped": 0,
+          "tunnels_created": 0,
+          "fdc_classified": 0,
+          "fdc_unclassified": 0,
+          "drawers_skipped_unchanged": 0,
+          "drawers_skipped_tombstoned": 0
+        }
+      },
+      "text": "Vault reconciliation complete.",
+      "no_echo": [
+        "vaultPath"
+      ]
+    },
+    {
+      "tool": "moot_write_journal",
+      "case": "write_journal.entry_time_omitted",
+      "arguments": {
+        "content": "r370-journal-7f3a"
+      },
+      "server": {
+        "agent_name": "mcp-agent",
+        "entry": "r370-journal-7f3a",
+        "written_at": "2026-11-16T12:00:00Z"
+      },
+      "data": {
+        "agent_name": "mcp-agent",
+        "written_at": "2026-11-16T12:00:00Z"
+      },
+      "text": "Wrote journal entry.",
+      "no_echo": [
+        "content"
+      ]
+    },
+    {
+      "tool": "moot_write_journal",
+      "case": "write_journal.entry_time_sent",
+      "arguments": {
+        "content": "r370-journal-7f3a",
+        "entry_time": "2003-07-19T12:34:56Z"
+      },
+      "server": {
+        "agent_name": "mcp-agent",
+        "entry": "r370-journal-7f3a",
+        "written_at": "2003-07-19T12:34:56Z"
+      },
+      "data": {
+        "agent_name": "mcp-agent"
+      },
+      "text": "Wrote journal entry.",
+      "no_echo": [
+        "content",
+        "entry_time"
+      ]
+    },
+    {
+      "tool": "moot_file_memory",
+      "case": "file_memory.wing_sent",
+      "arguments": {
+        "subject": "r370-subject-7f3a",
+        "content": "r370-content-7f3a",
+        "location": "r370-room-7f3a",
+        "wing": "r370-wing-7f3a"
+      },
+      "server": {
+        "memory_id": "b3700000-0000-4000-8000-000000007f3a",
+        "wing": "r370-wing-7f3a",
+        "room": "r370-room-7f3a",
+        "sensitivity": "normal",
+        "event_time": "2026-11-16T12:00:00Z"
+      },
+      "data": {
+        "memory_id": "b3700000-0000-4000-8000-000000007f3a",
+        "sensitivity": "normal",
+        "event_time": "2026-11-16T12:00:00Z"
+      },
+      "text": "filed memory b3700000-0000-4000-8000-000000007f3a",
+      "no_echo": [
+        "subject",
+        "content",
+        "location",
+        "wing"
+      ]
+    },
+    {
+      "tool": "moot_file_memory",
+      "case": "file_memory.sensitivity_sent",
+      "arguments": {
+        "subject": "r370-subject-7f3a",
+        "content": "r370-content-7f3a",
+        "location": "r370-room-7f3a",
+        "sensitivity": "elevated"
+      },
+      "server": {
+        "memory_id": "b3700000-0000-4000-8000-000000007f3a",
+        "wing": "Agentic Memory",
+        "room": "r370-room-7f3a",
+        "sensitivity": "elevated",
+        "event_time": "2026-11-16T12:00:00Z"
+      },
+      "data": {
+        "memory_id": "b3700000-0000-4000-8000-000000007f3a",
+        "placement": {
+          "wing": "Agentic Memory"
+        },
+        "event_time": "2026-11-16T12:00:00Z"
+      },
+      "text": "filed memory b3700000-0000-4000-8000-000000007f3a",
+      "no_echo": [
+        "subject",
+        "content",
+        "location"
+      ]
+    },
+    {
+      "tool": "moot_file_memory",
+      "case": "file_memory.event_time_sent",
+      "arguments": {
+        "subject": "r370-subject-7f3a",
+        "content": "r370-content-7f3a",
+        "location": "r370-room-7f3a",
+        "event_time": "2003-07-19T12:34:56Z"
+      },
+      "server": {
+        "memory_id": "b3700000-0000-4000-8000-000000007f3a",
+        "wing": "Agentic Memory",
+        "room": "r370-room-7f3a",
+        "sensitivity": "normal",
+        "event_time": "2003-07-19T12:34:56Z"
+      },
+      "data": {
+        "memory_id": "b3700000-0000-4000-8000-000000007f3a",
+        "placement": {
+          "wing": "Agentic Memory"
+        },
+        "sensitivity": "normal"
+      },
+      "text": "filed memory b3700000-0000-4000-8000-000000007f3a",
+      "no_echo": [
+        "subject",
+        "content",
+        "location",
+        "event_time"
+      ]
+    },
+    {
+      "tool": "moot_erase_memory",
+      "case": "erase_memory.partial",
+      "arguments": {
+        "memory_id": "d3700000-0000-4000-8000-000000007f3a",
+        "confirmation": true
+      },
+      "server": {
+        "memory_id": "d3700000-0000-4000-8000-000000007f3a",
+        "outcome": "tombstoned_partially",
+        "refused_sibling_memory_ids": [],
+        "not_exportable": 1,
+        "tombstoned": 1
+      },
+      "data": {
+        "outcome": "tombstoned_partially",
+        "refused_sibling_memory_ids": []
+      },
+      "text": "Partially tombstoned memory; 1 record(s) that are not public skipped.",
+      "no_echo": [
+        "memory_id"
+      ]
+    },
+    {
+      "tool": "moot_erase_memory",
+      "case": "erase_memory.partial_refused_and_skipped",
+      "arguments": {
+        "memory_id": "d3700000-0000-4000-8000-000000007f3a",
+        "confirmation": true
+      },
+      "server": {
+        "memory_id": "d3700000-0000-4000-8000-000000007f3a",
+        "outcome": "tombstoned_partially",
+        "refused_sibling_memory_ids": [
+          "d3700000-0000-4000-8000-000000007f3b",
+          "d3700000-0000-4000-8000-000000007f3c"
+        ],
+        "skipped": 3,
+        "not_exportable": 4,
+        "tombstoned": 1
+      },
+      "data": {
+        "outcome": "tombstoned_partially",
+        "refused_sibling_memory_ids": [
+          "d3700000-0000-4000-8000-000000007f3b",
+          "d3700000-0000-4000-8000-000000007f3c"
+        ]
+      },
+      "text": "Partially tombstoned memory; 2 sibling(s) kept: ever accepted, an id that is not a UUID, or refused by the audit gate; 3 record(s) above the caller's unlock skipped; 4 record(s) that are not public skipped.",
+      "no_echo": [
+        "memory_id"
+      ]
+    },
+    {
+      "tool": "moot_erase_memory",
+      "case": "erase_memory.nothing",
+      "arguments": {
+        "memory_id": "d3700000-0000-4000-8000-000000007f3a",
+        "confirmation": true
+      },
+      "server": {
+        "memory_id": "d3700000-0000-4000-8000-000000007f3a",
+        "outcome": "nothing_tombstoned",
+        "refused_sibling_memory_ids": [],
+        "not_exportable": 1,
+        "tombstoned": 0
+      },
+      "data": {
+        "outcome": "nothing_tombstoned",
+        "refused_sibling_memory_ids": []
+      },
+      "text": "Tombstoned nothing for memory; 1 record(s) that are not public skipped.",
+      "no_echo": [
+        "memory_id"
+      ]
+    },
+    {
+      "tool": "moot_file_memory",
+      "case": "file_memory.grant_sensitivity_sent",
+      "arguments": {
+        "subject": "r370-subject-7f3a",
+        "content": "r370-content-7f3a",
+        "location": "r370-room-7f3a",
+        "sensitivity": "elevated"
+      },
+      "server": {
+        "memory_id": "b3700000-0000-4000-8000-000000007f3a",
+        "wing": "Agentic Memory",
+        "room": "r370-room-7f3a",
+        "sensitivity": "elevated",
+        "event_time": "2026-11-16T12:00:00Z"
+      },
+      "data": {
+        "memory_id": "b3700000-0000-4000-8000-000000007f3a",
+        "placement": {
+          "wing": "Agentic Memory"
+        },
+        "event_time": "2026-11-16T12:00:00Z"
+      },
+      "text": "filed memory b3700000-0000-4000-8000-000000007f3a",
+      "no_echo": [
+        "subject",
+        "content",
+        "location"
+      ]
+    },
+    {
+      "tool": "moot_dream",
+      "case": "dream.optional_counts",
+      "arguments": {},
+      "server": {
+        "candidatesConsidered": 2,
+        "proposalsEmitted": [],
+        "dreamedTunnelPairs": [],
+        "suppressedDuplicates": 0,
+        "belowThreshold": 2,
+        "contradictionsProposed": 0,
+        "contradictionCandidatesBorderline": 0,
+        "subjectsBackfilled": 2,
+        "associationsWritten": 1,
+        "associationsNonUniqueProbes": 0
+      },
+      "data": {
+        "candidatesConsidered": 2,
+        "proposalsEmitted": [],
+        "dreamedTunnelPairs": [],
+        "suppressedDuplicates": 0,
+        "belowThreshold": 2,
+        "contradictionsProposed": 0,
+        "contradictionCandidatesBorderline": 0,
+        "subjectsBackfilled": 2,
+        "associationsWritten": 1,
+        "associationsNonUniqueProbes": 0
+      },
+      "text": "Dreaming cycle completed.",
+      "no_echo": []
+    },
+    {
+      "tool": "moot_propose_contradictions",
+      "case": "propose_contradictions.settled",
+      "arguments": {
+        "analysis_ref": "d3700000-0000-4000-8000-000000007f3a",
+        "candidate_ids": [
+          "d3700000-0000-4000-8000-000000007f3b"
+        ]
+      },
+      "server": {
+        "analysis_ref": "d3700000-0000-4000-8000-000000007f3a",
+        "expires_at": "2026-11-16T12:00:00Z",
+        "candidates": [
+          {
+            "candidate_id": "d3700000-0000-4000-8000-000000007f3b",
+            "status": "settled"
+          }
+        ]
+      },
+      "data": {
+        "expires_at": "2026-11-16T12:00:00Z",
+        "candidates": [
+          {
+            "status": "settled"
+          }
+        ]
+      },
+      "text": "Recorded selected contradiction proposals.",
+      "no_echo": [
+        "analysis_ref",
+        "candidate_ids"
+      ]
+    }
+  ]
+}

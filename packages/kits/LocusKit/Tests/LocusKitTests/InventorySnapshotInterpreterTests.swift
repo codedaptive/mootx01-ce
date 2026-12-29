@@ -4,7 +4,7 @@ import SubstrateTypes
 import Testing
 @testable import LocusKit
 
-@Suite("Locus inventory snapshot interpreter")
+@Suite("Locus inventory snapshot interpreter", .scratchDirectory)
 struct InventorySnapshotInterpreterTests {
     private let rootID = UUID(uuidString: "11111111-1111-4111-8111-111111111111")!
     private let wingID = UUID(uuidString: "22222222-2222-4222-8222-222222222222")!
@@ -27,6 +27,22 @@ struct InventorySnapshotInterpreterTests {
         #expect(decoded.drawers[0].ancestry.map(\.id) == [rootID, wingID, roomID])
     }
 
+    @Test("an unset (empty) lineage decodes to the drawer's own row key on every snapshot")
+    func emptyLineageDecodesToTheRowKey() throws {
+        let snapshot = InventorySnapshot(
+            drawers: [drawer(parent: roomID)],
+            nodes: [
+                node(id: rootID, parent: nil, name: "Estate", depth: 0),
+                node(id: wingID, parent: rootID, name: "Memory", depth: 1),
+                node(id: roomID, parent: wingID, name: "Inbox", depth: 2),
+            ]
+        )
+        let first = try LocusInventorySnapshotInterpreter.decode(snapshot)
+        let second = try LocusInventorySnapshotInterpreter.decode(snapshot)
+        #expect(first.drawers[0].drawer.lineageID == drawerID, "the drawer's own id, a UUID, is its row key")
+        #expect(first.drawers[0].drawer.lineageID == second.drawers[0].drawer.lineageID, "the same on every snapshot")
+    }
+
     @Test("a drawer in a chest reports root, wing, room ancestry; chests stay internal (ADR-026)")
     func decodesChestParentToItsRoom() throws {
         let chestID = UUID(uuidString: "55555555-5555-4555-8555-555555555555")!
@@ -46,7 +62,6 @@ struct InventorySnapshotInterpreterTests {
     @Test("decodes node UUID text returned by the SQLite inventory snapshot")
     func decodesSQLiteNodeUUIDText() async throws {
         let url = TestStorage.tempURL()
-        defer { TestStorage.cleanup(url) }
         let storage = TestStorage.sqlite(url)
         try await storage.open(schema: LocusKitSchema.schema)
         let nodes = NodeStore(storage: storage)
@@ -103,8 +118,9 @@ struct InventorySnapshotInterpreterTests {
 
     @Test("accepts omitted optional fields but rejects a present wrong optional type")
     func handlesSparseOptionalFieldsStrictly() throws {
+        // eventTime is not optional: the schema makes it NOT NULL and the decoder requires it.
         let optionalDrawerColumns = [
-            "sourceFile", "chunkIndex", "eventTime", "tombstonedAt", "removedByBatch",
+            "sourceFile", "chunkIndex", "tombstonedAt", "removedByBatch",
             "udcFacets", "wikidataQID", "wikidataQidsSecondary", "ext", "keyID",
             "content_hash", "content_fingerprint", "ssc_facts", "subject",
             "subject_pipeline_version", "subject_at",
@@ -131,6 +147,79 @@ struct InventorySnapshotInterpreterTests {
             try LocusInventorySnapshotInterpreter.decode(
                 .init(drawers: [.init(values: sparseDrawer)], nodes: malformedNodes)
             )
+        }
+    }
+
+    @Test("snapshot required date cells")
+    func requiredDateCells() {
+        let date = Date(timeIntervalSince1970: 1_767_323_045.678)
+        let rows: [(String, TypedValue?, Bool)] = [
+            ("timestamp", .timestamp(date), true),
+            ("iso", .text("2026-01-02T03:04:05.678Z"), true),
+            ("empty", .text(""), false),
+            ("nonIso", .text("not-a-date"), false),
+            ("null", .null, false),
+            ("absent", nil, false),
+        ]
+        for column in ["filedAt", "eventTime"] {
+            for (name, cell, succeeds) in rows {
+                var values = drawer(parent: roomID).values
+                values[column] = cell
+                let result = Result {
+                    try LocusInventorySnapshotInterpreter.decode(.init(drawers: [.init(values: values)], nodes: validNodes()))
+                }
+                switch result {
+                case .success(let snapshot):
+                    let decoded = snapshot.drawers.first?.drawer
+                    let value = column == "filedAt" ? decoded?.filedAt : decoded?.eventTime
+                    #expect(succeeds && value.map { ($0.timeIntervalSince1970 * 1000).rounded() } == 1_767_323_045_678, "\(column) \(name)")
+                case .failure(let error):
+                    #expect(!succeeds && error is LocusInventorySnapshotError, "\(column) \(name): \(error)")
+                }
+            }
+        }
+    }
+
+    @Test("snapshot optional date cells")
+    func optionalDateCells() {
+        let date = Date(timeIntervalSince1970: 1_767_323_045.678)
+        let rows: [(String, TypedValue?, Double?)] = [
+            ("absent", nil, nil),
+            ("null", .null, nil),
+            ("timestamp", .timestamp(date), 1_767_323_045_678),
+            ("iso", .text("2026-01-02T03:04:05.678Z"), 1_767_323_045_678),
+            ("empty", .text(""), nil),
+            ("nonIso", .text("not-a-date"), nil),
+        ]
+        for column in ["tombstonedAt", "tombstoned_at"] {
+            for (name, cell, expected) in rows {
+                var drawerValues = drawer(parent: roomID).values
+                var nodes = validNodes()
+                if column == "tombstonedAt" {
+                    drawerValues[column] = cell
+                } else {
+                    drawerValues["tombstonedAt"] = .timestamp(date)
+                    var room = nodes[2].values
+                    room[column] = cell
+                    room["lifecycle"] = .int(expected == nil ? 0 : 1)
+                    room["tombstoned_hlc"] = expected == nil ? .null : .hlc(.zero)
+                    nodes[2] = .init(values: room)
+                }
+                let result = Result {
+                    try LocusInventorySnapshotInterpreter.decode(.init(drawers: [.init(values: drawerValues)], nodes: nodes))
+                }
+                switch result {
+                case .success(let snapshot):
+                    guard let decoded = snapshot.drawers.first, decoded.ancestry.count == 3 else {
+                        #expect(Bool(false), "\(column) \(name): missing drawer or ancestry")
+                        continue
+                    }
+                    let value = column == "tombstonedAt" ? decoded.drawer.tombstonedAt : decoded.ancestry[2].tombstonedAt
+                    #expect(value.map { ($0.timeIntervalSince1970 * 1000).rounded() } == expected, "\(column) \(name)")
+                case .failure(let error):
+                    #expect(Bool(false), "\(column) \(name): \(error)")
+                }
+            }
         }
     }
 
@@ -169,7 +258,7 @@ struct InventorySnapshotInterpreterTests {
             "chunkIndex": .null,
             "addedBy": .text("test"),
             "filedAt": .timestamp(Date(timeIntervalSince1970: 1)),
-            "eventTime": .null,
+            "eventTime": .timestamp(Date(timeIntervalSince1970: 1)),
             "embeddingModelID": .text("test-model"),
             "tombstonedAt": .null,
             "removedByBatch": .null,

@@ -1,8 +1,7 @@
 // src/primitives/hamming.rs
 //
-// Mirror of the Swift HammingPrimitive.swift. Calls the real
-// reference at glref-rust-hamming.rs via the geniuslocus-reference
-// crate dependency.
+// Mirror of the Swift HammingPrimitive.swift. Calls the production
+// reference at substrate_types::hamming (the substrate-types crate).
 //
 // Input schema (pair-at-a-time cases, 32 of them):
 //   a              : Fingerprint256 (32-byte hex, LE)
@@ -51,7 +50,7 @@ impl HammingPrimitive {
         PrimitiveDescriptor {
             name: "hamming",
             cookbook_section: "§8.2",
-            reference_file: "glref-rust-hamming.rs",
+            reference_file: "SubstrateTypes/rust/src/hamming.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -171,7 +170,7 @@ impl HammingPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-hamming.rs".to_string(),
+                reference_file: "SubstrateTypes/rust/src/hamming.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

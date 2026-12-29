@@ -62,7 +62,6 @@ struct RhythmLensTests {
                 "alternating signal dominant period should be ~2 s")
     }
 
-    // Result is sorted by relative magnitude descending.
     @Test("rhythm: result sorted by relative magnitude descending")
     func sortedDescending() {
         let buckets = [true, false, true, false, true, false, true, false,
@@ -72,7 +71,6 @@ struct RhythmLensTests {
         #expect(mags == mags.sorted(by: >), "magnitudes must be descending")
     }
 
-    // topK caps the result length.
     @Test("rhythm: result capped to topK")
     func cappedToTopK() {
         let buckets = [true, false, true, false, true, false, true, false]

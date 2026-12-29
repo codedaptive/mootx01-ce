@@ -25,8 +25,8 @@ struct EstateStorageBackendTests {
         let kit = GeniusLocusKit()
         let owner = OwnerCredentials(ownerIdentifier: "backend-test")
         let storage = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        _ = try await Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        _ = try await Estate.create(storage: storage, owner: owner, now: fixedReferenceTime)
+        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(), now: fixedReferenceTime)
         #expect(await kit.storageBackend(for: handle) == .inMemory)
         #expect(EstateStorageBackend.inMemory.rawValue == "InMemory")
         try await kit.close(handle)
@@ -43,8 +43,8 @@ struct EstateStorageBackendTests {
         let storage = try SQLiteStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .sqlite(url: dir.appendingPathComponent("estate.sqlite")),
             encryptionConfig: .plaintext))
-        _ = try await Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        _ = try await Estate.create(storage: storage, owner: owner, now: fixedReferenceTime)
+        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(), now: fixedReferenceTime)
         #expect(await kit.storageBackend(for: handle) == .sqlite)
         #expect(EstateStorageBackend.sqlite.rawValue == "SQLite")
         #expect(EstateStorageBackend.postgresql.rawValue == "PostgreSQL")

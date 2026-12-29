@@ -6,6 +6,7 @@ import NeuronKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import CognitionKit
+import CognitionKitTestSupport
 
 /// ComplexityTests — Shannon entropy recipe (Lens 4, Topics).
 /// Verifies the recipe result equals the lens result on the same shaped
@@ -13,29 +14,8 @@ import PersistenceKitInMemory
 @Suite("ComplexityTests")
 struct ComplexityTests {
 
-    private func openEstate() async throws -> (GeniusLocusKit, EstateHandle) {
-        let kit = GeniusLocusKit()
-        let storage = InMemoryStorage(
-            configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        let handle = try await kit.open(
-            storage: storage,
-            owner: OwnerCredentials(ownerIdentifier: "complexity-test"))
-        return (kit, handle)
-    }
-
-    private func capture(
-        _ kit: GeniusLocusKit, _ handle: EstateHandle,
-        content: String, room: String = "study", modelID: String = "test-v1"
-    ) async throws {
-        let frame = CaptureFrame(
-            content: content,
-            channel: .typed,
-            room: room,
-            latticeAnchor: .udc("0"),
-            addedBy: "test",
-            embeddingModelID: modelID)
-        _ = try await kit.capture(handle, frame)
-    }
+    /// Shared capture and window anchor keeps temporal comparisons independent of the wall clock.
+    private let fixedNow = Date(timeIntervalSince1970: 1_700_000_000)
 
     private var unconfirmed: LocusKit.RecallFrame {
         LocusKit.RecallFrame(filterChain: [.unconfirmed])
@@ -46,17 +26,17 @@ struct ComplexityTests {
     // directly, and asserts output equality.
     @Test("recipe result matches direct lens call on same shaped input")
     func recipeResultMatchesDirectLensCall() async throws {
-        let (kit, handle) = try await openEstate()
-        let now = Date()
-
+        let handle = makeTestHandle()
+        let now = fixedNow
         // Three drawers: two in "research", one in "reading".
-        for _ in 0..<2 {
-            _ = try await capture(kit, handle, content: "r\(UUID())", room: "research")
-        }
-        _ = try await capture(kit, handle, content: "reading-note", room: "reading")
+        let drawers = [
+            makeTestDrawer(content: "r1", parentNodeId: "research", filedAt: now),
+            makeTestDrawer(content: "r2", parentNodeId: "research", filedAt: now),
+            makeTestDrawer(content: "reading-note", parentNodeId: "reading", filedAt: now),
+        ]
+        let fake = RecipeEstateReadsFake(recallFrame: { _, _ in drawers })
 
         // Manually replicate what Complexity.run does for fieldA = "room".
-        let drawers = try await kit.recall(handle, unconfirmed)
         var freq: [String: Int] = [:]
         for d in drawers { freq[d.parentNodeId, default: 0] += 1 }
         let keys = freq.keys.sorted()
@@ -65,7 +45,7 @@ struct ComplexityTests {
 
         // Run the recipe.
         let out = try await Complexity.run(
-            kit: kit, handle: handle,
+            reads: fake, handle: handle,
             frame: unconfirmed,
             fieldA: "room",
             now: now)
@@ -80,17 +60,20 @@ struct ComplexityTests {
     // at capture time.
     @Test("mutual information is present when both fields supplied")
     func mutualInformationIsPresentWithTwoFields() async throws {
-        let (kit, handle) = try await openEstate()
-        let now = Date()
+        let handle = makeTestHandle()
+        let now = fixedNow
 
         // Four drawers spanning two rooms × two embedding model IDs.
-        _ = try await capture(kit, handle, content: "a", room: "lab",    modelID: "model-a")
-        _ = try await capture(kit, handle, content: "b", room: "lab",    modelID: "model-b")
-        _ = try await capture(kit, handle, content: "c", room: "office", modelID: "model-a")
-        _ = try await capture(kit, handle, content: "d", room: "office", modelID: "model-b")
+        let drawers = [
+            makeTestDrawer(content: "a", parentNodeId: "lab", filedAt: now, embeddingModelID: "model-a"),
+            makeTestDrawer(content: "b", parentNodeId: "lab", filedAt: now, embeddingModelID: "model-b"),
+            makeTestDrawer(content: "c", parentNodeId: "office", filedAt: now, embeddingModelID: "model-a"),
+            makeTestDrawer(content: "d", parentNodeId: "office", filedAt: now, embeddingModelID: "model-b"),
+        ]
+        let fake = RecipeEstateReadsFake(recallFrame: { _, _ in drawers })
 
         let out = try await Complexity.run(
-            kit: kit, handle: handle,
+            reads: fake, handle: handle,
             frame: unconfirmed,
             fieldA: "room",
             fieldB: "embeddingModelID",
@@ -105,11 +88,12 @@ struct ComplexityTests {
     // CK-CM-3: empty estate yields zero entropy (B-8).
     @Test("empty estate is guarded")
     func emptyEstateIsGuarded() async throws {
-        let (kit, handle) = try await openEstate()
-        let now = Date()
+        let handle = makeTestHandle()
+        let fake = RecipeEstateReadsFake(recallFrame: { _, _ in [] })
+        let now = fixedNow
 
         let out = try await Complexity.run(
-            kit: kit, handle: handle,
+            reads: fake, handle: handle,
             frame: unconfirmed,
             fieldA: "room",
             now: now)

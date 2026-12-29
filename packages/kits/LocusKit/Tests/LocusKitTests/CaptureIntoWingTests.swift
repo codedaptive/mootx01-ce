@@ -11,7 +11,7 @@ import Foundation
 ///   - Omitting `wing` (nil) falls through to the estate default
 ///     ("Agentic Memory"), preserving byte-identical behaviour for all
 ///     existing callers.
-@Suite("Capture-into-wing — CaptureFrame.wing slot")
+@Suite("Capture-into-wing — CaptureFrame.wing slot", .scratchDirectory)
 struct CaptureIntoWingTests {
 
     /// Build a fresh estate on a unique temp SQLite file.
@@ -20,7 +20,8 @@ struct CaptureIntoWingTests {
         let storage = TestStorage.sqlite(url)
         let estate = try await Estate.create(
             storage: storage,
-            owner: OwnerCredentials(ownerIdentifier: "wing-test-owner")
+            owner: OwnerCredentials(ownerIdentifier: "wing-test-owner"),
+            now: TestInstant.now
         )
         return (estate, url)
     }
@@ -39,7 +40,8 @@ struct CaptureIntoWingTests {
             embeddingModelID: "minilm-v6",
             wing: "User Canon"
         )
-        _ = try await estate.capture(frame)
+        let drawer = try await estate.capture(frame, now: Date(timeIntervalSince1970: 1_700_000_000))
+        #expect(try await estate.resolveNodeNames(parentNodeIds: [drawer.parentNodeId])[drawer.parentNodeId]?.wing == "User Canon")
     }
 
     @Test("capture with explicit wing 'Personal' stores drawer in Personal wing")
@@ -54,7 +56,8 @@ struct CaptureIntoWingTests {
             embeddingModelID: "minilm-v6",
             wing: "Personal"
         )
-        _ = try await estate.capture(frame)
+        let drawer = try await estate.capture(frame, now: Date(timeIntervalSince1970: 1_700_000_000))
+        #expect(try await estate.resolveNodeNames(parentNodeIds: [drawer.parentNodeId])[drawer.parentNodeId]?.wing == "Personal")
     }
 
     // MARK: - Default wing (nil)
@@ -71,15 +74,15 @@ struct CaptureIntoWingTests {
             embeddingModelID: "minilm-v6"
             // wing intentionally omitted — should default to "Agentic Memory"
         )
-        _ = try await estate.capture(frame)
+        let drawer = try await estate.capture(frame, now: Date(timeIntervalSince1970: 1_700_000_000))
+        #expect(try await estate.resolveNodeNames(parentNodeIds: [drawer.parentNodeId])[drawer.parentNodeId]?.wing == defaultWingName)
     }
 
     @Test("capture without wing field produces same wing as before (backward compat)")
     func capture_noWingField_defaultWingUnchanged() async throws {
         let (estate, _) = try await makeEstate()
-        // Construct the frame the exact same way ALL existing callers do —
-        // with no `wing:` argument. The stored drawer must land in the same
-        // default wing as before this slot existed.
+        // Construct the frame the same way existing callers do, with no `wing:` argument.
+        // The stored drawer must land in the default wing.
         let frame = CaptureFrame(
             content: "backward compat content",
             channel: .voiced,
@@ -88,7 +91,9 @@ struct CaptureIntoWingTests {
             addedBy: "legacy-caller",
             embeddingModelID: "minilm-v6"
         )
-        _ = try await estate.capture(frame)
+        #expect(frame.wing == nil)
+        let drawer = try await estate.capture(frame, now: Date(timeIntervalSince1970: 1_700_000_000))
+        #expect(try await estate.resolveNodeNames(parentNodeIds: [drawer.parentNodeId])[drawer.parentNodeId]?.wing == "Agentic Memory")
     }
 
     // MARK: - Multiple wings, same estate
@@ -116,12 +121,12 @@ struct CaptureIntoWingTests {
             // nil wing → "Agentic Memory"
         )
 
-        let canon = try await estate.capture(canonFrame)
-        let agentic = try await estate.capture(agenticFrame)
+        let canon = try await estate.capture(canonFrame, now: Date(timeIntervalSince1970: 1_700_000_000))
+        let agentic = try await estate.capture(agenticFrame, now: Date(timeIntervalSince1970: 1_700_000_000))
 
         // Both drawers must be present in an unfiltered recall.
         // Empty filterChain = no restrictions applied; returns all drawers.
-        let stream = await estate.recall(RecallFrame(filterChain: []))
+        let stream = await estate.recall(RecallFrame(filterChain: []), now: TestInstant.now)
         var allDrawers: [Drawer] = []
         for await page in stream { allDrawers.append(contentsOf: page.rows) }
         let drawerIDs = allDrawers.map(\.id)

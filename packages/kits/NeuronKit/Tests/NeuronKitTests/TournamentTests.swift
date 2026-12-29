@@ -1,30 +1,17 @@
 import Testing
 import Foundation
 import LocusKit
-import PersistenceKit
-import PersistenceKitInMemory
 import GeniusLocusKit
 @testable import NeuronKit
 
-/// Tournament scoring, gate, ranking, and I-16 tests — NK-TOUR-01.
+/// Tournament scoring, gate, ranking, and I-16 tests.
 ///
-/// Two test layers, by necessity:
-///
-/// - Multi-branch ranking / tie-break / all-disqualified are unit-tested
-///   against the pure `NeuronKit.rankTournament` core with fabricated
-///   `BenchmarkReport` fixtures (built via the public initializer). The
-///   benchmark compares origin-corpus IDs against the per-branch minted
-///   drawer IDs, so a single shared corpus can yield a non-disqualified
-///   report for at most one branch — fabricated reports are the only way
-///   to exercise several survivors with controlled scores. This is the
-///   "in-test fixture path for benchmark() results" the mission calls
-///   for, not a new mock layer: the reports are real `BenchmarkReport`
-///   values and the branches are real handles.
-///
-/// - Single-branch survive, empty input, and the I-16 read-only property
-///   are integration-tested end-to-end through the public
-///   `runTournament`, which calls the real NK-BR-01 `benchmark`. Estate
-///   setup mirrors `NK_BR_01_BranchBenchmarkTests`.
+/// - Gate, multi-branch ranking, tie-break and all-disqualified cases use
+///   `NeuronKit.rankTournament` with controlled `BenchmarkReport` values
+///   and fake handles carrying fixed branch IDs.
+/// - Single-branch survival and the I-16 read-only property use the public
+///   `runTournament` and real `benchmark` with scripted recall results.
+///   Empty input exercises `runTournament` without any branch recall.
 @Suite("Tournament scoring, gate, ranking, and I-16")
 struct TournamentTests {
 
@@ -37,55 +24,13 @@ struct TournamentTests {
         DateInterval(start: fixedNow, duration: 60)
     }
 
-    // MARK: - Estate / branch helpers (mirror NK_BR_01_BranchBenchmarkTests)
+    // MARK: - Branch / report fixtures
 
-    /// Open a fresh estate through GeniusLocusKit backed by in-memory
-    /// storage.
-    private func openEstate(owner: String = "nk-tour-01-owner") async throws -> (GeniusLocusKit, EstateHandle) {
-        let kit = GeniusLocusKit()
-        let storage = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        let credentials = OwnerCredentials(ownerIdentifier: owner)
-        _ = try await LocusKit.Estate.create(storage: storage, owner: credentials)
-        let handle = try await kit.open(storage: storage, owner: credentials)
-        return (kit, handle)
-    }
-
-    /// Derive `count` active branches from one fresh estate. Used by the
-    /// unit-layer tests, which only need real handles (for `branchID`)
-    /// and pair them with fabricated reports.
-    private func deriveBranches(_ count: Int) async throws -> [any BranchHandle] {
-        let (kit, handle) = try await openEstate()
-        var branches: [any BranchHandle] = []
-        for index in 0..<count {
-            branches.append(try await NeuronKit.deriveBranch(name: "branch-\(index)", from: handle, in: kit))
+    /// Fixed IDs start out of order so a tie must sort rather than preserve input.
+    private func fakeBranches(_ count: Int) -> [FakeBranchHandle] {
+        [UInt8(3), 1, 2].prefix(count).map {
+            FakeBranchHandle(branchID: UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, $0)))
         }
-        return branches
-    }
-
-    /// Capture one drawer into a branch and return the stored `Drawer`
-    /// (whose generated `id` the corpus fixtures correlate against).
-    @discardableResult
-    private func captureIntoBranch(_ branch: any BranchHandle, content: String) async throws -> Drawer {
-        let frame = CaptureFrame(
-            content: content,
-            channel: .typed,
-            room: "nk-tour-01",
-            latticeAnchor: .udc("000"),
-            addedBy: "nk-tour-01",
-            embeddingModelID: "test-model-v1"
-        )
-        return try await branch.capture(frame)
-    }
-
-    /// Count rows currently recall-able from a branch via a bare
-    /// content-agnostic chain — used by the I-16 read-only test.
-    private func branchRowCount(_ branch: any BranchHandle) async throws -> Int {
-        let frame = RecallFrame(
-            filterChain: [.unconfirmed],
-            hydrationLevel: .structured,
-            ordering: .byCaptureTimeDesc
-        )
-        return try await branch.recall(frame).count
     }
 
     /// Build a fabricated `BenchmarkReport` with controlled ranking
@@ -110,26 +55,22 @@ struct TournamentTests {
         )
     }
 
-    /// A clean corpus whose entry IDs equal a branch's own captured
-    /// drawer IDs, so the branch recalls every concept with no silent
-    /// loss. Distinct contents avoid substring collisions so each query
-    /// resolves to exactly one drawer.
-    private func cleanCorpusForBranch(_ branch: any BranchHandle) async throws -> ExternalCorpus {
-        let a = try await captureIntoBranch(branch, content: "nk-tour-alpha-concept")
-        let b = try await captureIntoBranch(branch, content: "nk-tour-bravo-concept")
-        let c = try await captureIntoBranch(branch, content: "nk-tour-charlie-concept")
-        return ExternalCorpus(name: "clean", entries: [
-            ExternalEntry(id: a.id, content: a.content, tags: []),
-            ExternalEntry(id: b.id, content: b.content, tags: []),
-            ExternalEntry(id: c.id, content: c.content, tags: []),
-        ])
+    /// Each corpus query recalls its corresponding drawer at rank one.
+    private func cleanBranch() -> (FakeBranchHandle, ExternalCorpus) {
+        let drawers = ["alpha", "bravo", "charlie"].map {
+            FakeBranchHandle.drawer(id: "nk-tour-\($0)-id", content: "nk-tour-\($0)-concept", now: fixedNow)
+        }
+        return (
+            FakeBranchHandle(drawers: drawers, recallResults: drawers.map { (query: $0.content, result: [$0]) }),
+            ExternalCorpus(name: "clean", entries: drawers.map {
+                ExternalEntry(id: $0.id, content: $0.content, tags: [])
+            })
+        )
     }
-
-    // MARK: - Test 1: disqualification gate excludes a silent-loss branch
 
     @Test("disqualification gate excludes a silent-loss branch")
     func disqualificationGateExcludesSilentLossBranch() async throws {
-        let branch = try await deriveBranches(1)[0]
+        let branch = fakeBranches(1)[0]
         let report = makeReport(branchID: branch.branchID, overlap: 0.9, mrr: 0.9, notFound: ["lost-concept"])
 
         let result = NeuronKit.rankTournament(
@@ -146,14 +87,10 @@ struct TournamentTests {
         #expect(result.winner == nil)
     }
 
-    // MARK: - Test 2: a zero-silent-loss branch survives and is ranked
-
     @Test("a zero-silent-loss branch survives and is ranked")
     func zeroSilentLossBranchSurvivesAndRanks() async throws {
-        // End-to-end through the real benchmark: one clean branch whose
-        // corpus IDs equal its own drawer IDs recalls everything.
-        let branch = try await deriveBranches(1)[0]
-        let corpus = try await cleanCorpusForBranch(branch)
+        // The real benchmark sees every expected ID at rank one.
+        let (branch, corpus) = cleanBranch()
 
         let result = try await NeuronKit.runTournament(
             branches: [branch],
@@ -169,11 +106,9 @@ struct TournamentTests {
         #expect(result.winner?.branch.branchID == branch.branchID)
     }
 
-    // MARK: - Test 3: survivors rank descending by combined score
-
     @Test("survivors rank descending by combined score")
     func rankingIsDescendingByCombinedScore() async throws {
-        let branches = try await deriveBranches(3)
+        let branches = fakeBranches(3)
         let high = branches[0]   // 1.0 * 1.0 = 1.00
         let mid = branches[1]    // 0.8 * 0.5 = 0.40
         let low = branches[2]    // 0.6 * 0.5 = 0.30
@@ -195,11 +130,9 @@ struct TournamentTests {
         #expect(result.winner?.branch.branchID == high.branchID)
     }
 
-    // MARK: - Test 4: ties break on branch identifier, deterministically
-
     @Test("ties break on branch identifier, deterministically")
     func tieBreakIsStableAndDeterministic() async throws {
-        let branches = try await deriveBranches(2)
+        let branches = fakeBranches(2)
         // Equal combined scores (1.0 * 1.0 each) force the tie-break path.
         let scored: [(branch: any BranchHandle, report: BenchmarkReport)] = [
             (branch: branches[0], report: makeReport(branchID: branches[0].branchID, overlap: 1.0, mrr: 1.0)),
@@ -215,15 +148,12 @@ struct TournamentTests {
         let secondRun = NeuronKit.rankTournament(scored: scored, evaluatedAt: fixedNow, interval: fixedInterval)
 
         #expect(firstRun.ranking.map { $0.branch.branchID } == expectedOrder)
-        // Identical across two runs on the same input.
         #expect(firstRun == secondRun)
     }
 
-    // MARK: - Test 5: every branch disqualified yields no winner
-
     @Test("every branch disqualified yields no winner")
     func allDisqualifiedYieldsNoWinner() async throws {
-        let branches = try await deriveBranches(2)
+        let branches = fakeBranches(2)
         let scored: [(branch: any BranchHandle, report: BenchmarkReport)] = [
             (branch: branches[0], report: makeReport(branchID: branches[0].branchID, overlap: 0.5, mrr: 0.5, notFound: ["x"])),
             (branch: branches[1], report: makeReport(branchID: branches[1].branchID, overlap: 0.5, mrr: 0.5, notFound: ["y", "z"])),
@@ -236,8 +166,6 @@ struct TournamentTests {
         #expect(result.disqualified.count == 2)
         #expect(result.disqualified[1].reason == .silentLoss(notFoundCount: 2))
     }
-
-    // MARK: - Test 6: empty input yields an empty advisory report
 
     @Test("empty input yields an empty advisory report")
     func emptyInputYieldsEmptyReport() async throws {
@@ -260,22 +188,15 @@ struct TournamentTests {
         #expect(result.interval == fixedInterval)
     }
 
-    // MARK: - Test 7: I-16 — the tournament is advisory and mutates nothing
-
     @Test("I-16 — the tournament is advisory and mutates nothing")
     func tournamentIsAdvisoryAndPerformsNoMutation() async throws {
-        // Structural I-16 assertion. runTournament's only substrate touch
-        // is the read-only benchmark (which drives only recall). The
-        // promotion verb lives on the GeniusLocusKit surface
-        // (glkPromoteBranch) and is neither imported nor reachable here —
-        // there is nothing on BranchHandle to promote with. We confirm
-        // the branch is left untouched: status and drawer count are
-        // unchanged after the tournament runs.
-        let branch = try await deriveBranches(1)[0]
-        let corpus = try await cleanCorpusForBranch(branch)
+        // I-16: a winner is advisory. Capture is counted, other branch
+        // operations throw, and the stored drawers must remain unchanged.
+        let (branch, corpus) = cleanBranch()
 
         let statusBefore = branch.status
-        let countBefore = try await branchRowCount(branch)
+        let drawersBefore = branch.drawers
+        let countBefore = drawersBefore.count
 
         _ = try await NeuronKit.runTournament(
             branches: [branch],
@@ -287,8 +208,10 @@ struct TournamentTests {
         #expect(branch.status == statusBefore,
             "runTournament must not transition branch status — winner is advisory (I-16)")
         #expect(branch.status == .active)
-        let countAfter = try await branchRowCount(branch)
+        let countAfter = branch.drawers.count
         #expect(countBefore == countAfter,
             "runTournament must issue no write verbs — branch drawer count must be unchanged")
+        #expect(branch.captureCount == 0)
+        #expect(branch.drawers == drawersBefore)
     }
 }

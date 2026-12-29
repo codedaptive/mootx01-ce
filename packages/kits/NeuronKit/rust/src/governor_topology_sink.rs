@@ -14,11 +14,6 @@
 //! GovernorTopologySink>>` and calls `write_topology_snapshot` through it.
 //! AriaMcpKit provides `StatsStoreTopologySink` (wrapping `Arc<StatsStore>`) and
 //! passes it at governor construction. Tests pass `None` (no write needed).
-//!
-//! This mirrors the Swift pattern: `topologyHandler: (@Sendable (String, Date, Data)
-//! async -> Void)?` injected into `NeuronKit.AutonomicGovernor` so AriaMcpKit's
-//! `AriaResident` calls `StatsStore.writeTopologySnapshot` without NeuronKit ever
-//! importing `ObserverSink`.
 
 /// Abstracts topology snapshot persistence for the Autonomic Governor.
 ///
@@ -33,12 +28,12 @@
 pub trait GovernorTopologySink: Send + Sync {
     /// Persist a topology snapshot for `estate_id`.
     ///
-    /// - `estate_id`: the estate UUID string identifying the snapshot row.
+    /// - `estate_id`: the uppercase hyphenated estate UUID identifying the snapshot row.
     /// - `now_epoch_secs`: generation timestamp as floating-point Unix epoch
     ///   seconds. Matches the `generatedTs` field embedded in `payload`.
     /// - `payload`: UTF-8 JSON snapshot bytes (the same wire shape moot-mgr
     ///   decodes as `GraphNodePayload` / `GraphEdgePayload`).
-    /// - `fingerprint`: the stable topology-inputs fingerprint (F5). The
+    /// - `fingerprint`: the stable topology-inputs fingerprint. The
     ///   implementation persists it beside the snapshot so a restarting governor
     ///   can skip graph projection, encoding, and rewriting when inputs are unchanged.
     ///
@@ -52,19 +47,19 @@ pub trait GovernorTopologySink: Send + Sync {
         fingerprint: &str,
     ) -> Result<(), String>;
 
-    /// Load the persisted topology fingerprint for `estate_id`, if any (F5).
+    /// Load the persisted topology fingerprint for `estate_id`, if any.
     ///
+    /// `estate_id` is the uppercase hyphenated estate UUID identifying the snapshot row.
     /// The governor calls this once on its first topology duty so it can compare
     /// the persisted fingerprint against freshly-computed inputs and skip graph
     /// projection, encoding, and rewriting when they match. Returns `None` when no
     /// snapshot/fingerprint has been persisted yet. A read failure should map to
     /// `None` (the governor then recomputes once, as if nothing was persisted).
-    ///
-    /// Mirrors Swift's `topologyFingerprintLoader` closure.
     fn load_topology_fingerprint(&self, estate_id: &str) -> Option<String>;
 
     /// Load the previous snapshot payload for overlap matching and coordinate
-    /// continuity. Implementations predating topology V3 may keep the default.
+    /// continuity. `estate_id` is the uppercase hyphenated estate UUID identifying
+    /// the snapshot row. Implementations may keep the default (`None`).
     fn load_topology_snapshot(&self, _estate_id: &str) -> Option<String> {
         None
     }

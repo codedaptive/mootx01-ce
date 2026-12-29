@@ -1,21 +1,21 @@
 // RetryPolicy.swift
 //
 // Deterministic exponential backoff with cap + jitter for push retry scheduling.
-// Used by the CloudKit push path (PushCycle.swift) to compute the delay before
-// the next attempt after a retryable error (CVK-ICLOUD P1-M6 R6).
+// Used by the outbox drain debouncer in CloudKitStateActor and by the poll
+// backoff in AdaptivePollScheduler to compute the delay before the next attempt
+// after a retryable error.
 //
-// DESIGN: all inputs come from the struct's stored properties; `delay(...)` is
-// a pure function over its explicit parameters. No inline Date() calls, no
-// SystemRandomNumberGenerator in the production path — both are injected so
-// the function is unit-testable without mocking system clocks.
+// DESIGN: `delay(...)` is a pure function of its parameters. It reads no clock.
+// The jitter source is a parameter: production uses the default, which draws
+// from the system random generator, and tests pass a fixed closure.
 //
 // JITTER: signed ±jitterFraction prevents retry storms when many entries fail
 // simultaneously. A retry storm occurs when every failed entry wakes at the
 // exact same backoff moment; jitter spreads the load across the interval.
 //
 // SERVER-SUGGESTED DELAY: when CKError.retryAfterSeconds is non-nil, the
-// returned delay is at least that value. We never under-shoot the server's
-// rate-limit instruction.
+// returned delay is at least that value. The server's rate-limit instruction
+// is a floor.
 
 import Foundation
 
@@ -55,8 +55,8 @@ public struct RetryPolicy: Sendable {
     /// Compute the delay before the next attempt.
     ///
     /// - Parameters:
-    ///   - attempt: Number of retries already attempted (0-based). Attempt 0
-    ///     produces `baseDelay`; each subsequent attempt doubles the delay until
+    ///   - attempt: Number of retries already attempted (0-based). Before jitter,
+    ///     attempt 0 gives `baseDelay`; each later attempt doubles the delay until
     ///     `maxDelay` is reached.
     ///   - suggestedRetryAfter: Server-supplied minimum wait, if any (from
     ///     `CKError.retryAfterSeconds`). When non-nil, the returned value is at
@@ -74,14 +74,13 @@ public struct RetryPolicy: Sendable {
         let capped = min(expo, maxDelay)
 
         // Jitter: map the [0,1) source to (-1, +1), scale by jitterFraction × delay.
-        // Signed jitter means some retries arrive slightly BEFORE the nominal schedule,
-        // which smooths burst recovery without ever exceeding the cap downward by more
-        // than jitterFraction.
+        // The signed jitter can fire a retry slightly before the nominal delay. The
+        // result stays within ±jitterFraction of the capped delay.
         let jitter = capped * jitterFraction * (2.0 * jitterSource() - 1.0)
         let jittered = max(0, capped + jitter)
 
-        // Server-suggested delay is a hard floor: if the server says wait 30 s and
-        // the exponential schedule says 5 s, we wait 30 s.
+        // The server-suggested delay is a floor: if the server says wait 30 s and
+        // the schedule says 5 s, the result is 30 s.
         if let suggested = suggestedRetryAfter {
             return max(jittered, suggested)
         }

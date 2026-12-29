@@ -1,0 +1,117 @@
+{
+  "identity": "review_tunnel",
+  "name": "moot_review_tunnel",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Review a proposed connection and record its settled lifecycle.",
+  "intents": [
+    "review a proposed connection and record its settled lifecycle"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "decision": {
+        "enum": [
+          "accept",
+          "endorse",
+          "reject"
+        ],
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "note": {
+        "type": "string"
+      },
+      "tunnel_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "required": [
+      "tunnel_id",
+      "decision"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "contested": {
+                "type": "boolean"
+              },
+              "distinct_endorsers": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "new_endorser": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "new_endorser",
+              "distinct_endorsers",
+              "contested"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "contested": {
+                "type": "boolean"
+              },
+              "withdrawn": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "withdrawn",
+              "contested"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {},
+            "type": "object"
+          }
+        ]
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_review_tunnel"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

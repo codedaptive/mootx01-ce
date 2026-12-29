@@ -26,14 +26,15 @@
 // Zero score in either factor zeros the product, so a row that
 // matches perfectly on match_blocks but is identical on
 // differ_blocks scores zero, and a row that differs maximally
-// on differ_blocks but is unrelated on match_blocks also scores
-// zero. Only rows satisfying both constraints score high.
+// on differ_blocks but has every match-block bit inverted relative
+// to the anchor, also scores zero. Only rows satisfying both
+// constraints score high.
 //
 // Used by CognitionKit § 11.10 (recall_partial_match), which
 // scores all rows under the predicate-based candidate filter and
 // returns the top-K by descending score.
 //
-// Input validation convention (MX-Tidy, 2026-06-05):
+// Input validation convention:
 //
 //   Block IDs must be in the domain {0, 1, 2, 3}. An out-of-domain
 //   block ID is a programmer error: `hammingBlocks` ignores the
@@ -90,34 +91,6 @@ public enum PartialStateRecall {
         let matchScore  = 1.0 - Double(matchD)  / Double(matchTotalBits)
         let differScore = Double(differD) / Double(differTotalBits)
         return matchScore * differScore
-    }
-
-    /// Top-K rows by descending partial-match score.
-    ///
-    /// Production code consults the bit-slice tensor and computes
-    /// partial scores in batched SIMD; this reference is a
-    /// straightforward scan over `rows`.
-    ///
-    /// Precondition: `k >= 0`. Negative k is a programmer error;
-    /// `prefix` would crash — the precondition makes the contract
-    /// explicit, matching `HammingNN.topK`'s `k > 0` style.
-    public static func topK(
-        anchor: Fingerprint256,
-        rows: [(rowId: UUID, fingerprint: Fingerprint256)],
-        matchBlocks: Set<Int>,
-        differBlocks: Set<Int>,
-        k: Int
-    ) -> [(rowId: UUID, score: Double)] {
-        precondition(k >= 0, "k must be non-negative")
-        var scored: [(UUID, Double)] = []
-        scored.reserveCapacity(rows.count)
-        for row in rows {
-            let s = score(rowFingerprint: row.fingerprint, anchor: anchor,
-                           matchBlocks: matchBlocks, differBlocks: differBlocks)
-            scored.append((row.rowId, s))
-        }
-        scored.sort { $0.1 > $1.1 }
-        return Array(scored.prefix(k))
     }
 
     // MARK: - Helper: Hamming distance over a block subset

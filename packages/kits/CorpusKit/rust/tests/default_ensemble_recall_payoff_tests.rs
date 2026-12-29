@@ -1,26 +1,5 @@
-//! Mission 6a-iii-wire — end-to-end PAYOFF proof (Rust parity leg).
-//!
-//! The default recall ensemble (`corpus_kit_providers::default_ensemble()`:
-//! RI then LSA) un-pins recall. This is the Rust mirror of the Swift
-//! `DefaultEnsembleRecallPayoffTests`: the Corpus built here is exactly the one
-//! the Rust GLK provision path (via the moot-mgr / ARIA_MCP app callers) and
-//! `estate_registry` now construct (all thread `default_ensemble()` into
-//! `Corpus::open_many`), so proving the un-pinning here proves it for every Rust
-//! production provision site.
-//!
-//! What "un-pinning" means and why it is the payoff
-//! ------------------------------------------------
-//! A single fake/hash lane (the old `Deterministic` default) collapses recall
-//! onto a handful of lexically-overlapping documents and misses
-//! semantically-related-but-lexically-different content. The two-signal
-//! ensemble — both signals trained on the estate's own corpus — produces
-//! distributional structure, so:
-//!   (a) varied queries return DIVERSE top hits (not pinned to one cluster),
-//!   (b) every hit carries MULTI-SIGNAL dense provenance (multiple model_ids vote),
-//!   (c) a semantically-related-but-lexically-different document is recalled.
-//!
-//! Real SQLite (file-backed), never InMemory: the same primitive-form read-back
-//! discipline as the other corpus integration tests.
+// codechi:test rit
+//! Estate defaults retain RI; standalone multi-provider fixtures explicitly opt into LSA.
 
 // The payoff under proof is the default dense ensemble: RI and LSA, both always-on.
 
@@ -28,22 +7,16 @@ use corpus_kit::{Corpus, EmbeddingModelConfig, FloatLaneOutcome};
 use corpus_kit_providers::default_ensemble;
 use persistence_kit::{BackendConfiguration, EstateConfiguration, SqliteStorage, Storage};
 use std::collections::HashSet;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::Arc;
 use uuid::Uuid;
 
-// Process-wide lock: Corpus.ingest / reindex emit IntellectusLib telemetry and
-// the SQLite scratch files must not race. Shared discipline with corpus_tests.
-static GLOBAL_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-fn global_lock() -> std::sync::MutexGuard<'static, ()> {
-    match GLOBAL_LOCK.get_or_init(|| Mutex::new(())).lock() {
-        Ok(g) => g,
-        Err(p) => p.into_inner(),
-    }
-}
+use crate::scratch;
+use scratch::ScratchDir;
+
+use crate::serial::shared_lock;
 
 /// A diverse multi-topic corpus spanning four clearly separated topical clusters
-/// (space / cooking / finance / gardening), identical to the Swift
-/// `DefaultEnsembleRecallPayoffTests.docs`. Each doc is one chunk.
+/// (space / cooking / finance / gardening). Each doc is one chunk.
 const DOCS: [(&str, &str); 12] = [
     ("space-1", "rocket launch orbit satellite spacecraft mission"),
     ("space-2", "astronaut spacecraft orbit station module docking"),
@@ -61,8 +34,7 @@ const DOCS: [(&str, &str); 12] = [
 
 const NOW_MILLIS: i64 = 1_700_000_000_000;
 
-/// Both default signals carry the 1.1.0 basis version, so a persisted 1.0
-/// basis is invalidated and retrained rather than restored.
+/// The default provider reports basis version 1.1.0.
 #[test]
 fn default_ensemble_invalidates_trainable_1_0_bases() {
     let models = default_ensemble();
@@ -74,14 +46,14 @@ fn default_ensemble_invalidates_trainable_1_0_bases() {
             _ => panic!("unexpected model in the default ensemble"),
         })
         .collect();
-    assert_eq!(versions, ["1.1.0", "1.1.0"]);
+    assert_eq!(versions, ["1.1.0"]);
 }
 
-fn scratch_path() -> String {
-    std::env::temp_dir()
-        .join(format!("corpuskit-payoff-rust-{}.sqlite3", Uuid::new_v4()))
-        .to_string_lossy()
-        .into_owned()
+/// A unique on-disk SQLite path inside a scratch directory. The directory,
+/// with the file and its `-wal` / `-shm` siblings, goes when the guard drops.
+fn scratch_path() -> (String, ScratchDir) {
+    let scratch = ScratchDir::new("payoff");
+    (scratch.file("estate.sqlite3"), scratch)
 }
 
 fn storage_at(path: &str) -> Arc<dyn Storage> {
@@ -96,16 +68,22 @@ fn storage_at(path: &str) -> Arc<dyn Storage> {
 }
 
 /// Build a Corpus on the canonical default ensemble, ingest the diverse
-/// corpus, and reindex (trains both signals). The call under test:
-/// `default_ensemble()` — the exact set the Rust production provision sites thread.
-fn make_trained_ensemble_corpus() -> Corpus {
+/// corpus, and reindex (trains both signals). Explicit RI and LSA
+/// configurations exercise standalone provider conformance. The returned
+/// guard owns the estate's scratch directory.
+fn make_trained_ensemble_corpus() -> (Corpus, ScratchDir) {
+    let (path, scratch) = scratch_path();
     let corpus =
-        Corpus::open_many(storage_at(&scratch_path()), default_ensemble()).expect("open_many");
-    for (id, text) in DOCS.iter() {
-        corpus.ingest(text, id, NOW_MILLIS).expect("ingest");
-    }
+        Corpus::open_many(storage_at(&path), explicit_test_ensemble()).expect("open_many");
+    // Recall needs the full trained corpus, not the young-basis retrains on its prefixes.
+    corpus.ingest_batch(
+        &DOCS.iter()
+            .map(|(id, text)| (text.to_string(), id.to_string(), NOW_MILLIS))
+            .collect::<Vec<_>>(),
+    ).expect("ingest_batch");
     corpus.reindex(NOW_MILLIS).expect("reindex");
-    corpus
+    // The guard travels with the corpus so the estate lives as long as the test.
+    (corpus, scratch)
 }
 
 /// Pull ranked item ids out of a FloatLaneOutcome (default / per-signal).
@@ -119,8 +97,8 @@ fn ranked_ids(outcome: &FloatLaneOutcome) -> Vec<String> {
 // (a) varied queries return DIVERSE hits (recall is NOT pinned)
 #[test]
 fn varied_queries_are_not_pinned() {
-    let _guard = global_lock();
-    let corpus = make_trained_ensemble_corpus();
+    let _guard = shared_lock();
+    let (corpus, _scratch) = make_trained_ensemble_corpus();
 
     // Four queries, one per topical cluster; the top hit must differ across them.
     let queries: [(&str, &str); 4] = [
@@ -155,8 +133,8 @@ fn varied_queries_are_not_pinned() {
 // (b) hits carry MULTI-SIGNAL dense provenance (multiple model_ids vote)
 #[test]
 fn hits_carry_multi_signal_provenance() {
-    let _guard = global_lock();
-    let corpus = make_trained_ensemble_corpus();
+    let _guard = shared_lock();
+    let (corpus, _scratch) = make_trained_ensemble_corpus();
 
     let per_signal = corpus.float_nearest_per_signal("orbit spacecraft mission", 3);
 
@@ -194,8 +172,8 @@ fn hits_carry_multi_signal_provenance() {
 // (c) semantically-related-but-lexically-different recall (BM25 misses)
 #[test]
 fn semantic_not_lexical_recall() {
-    let _guard = global_lock();
-    let corpus = make_trained_ensemble_corpus();
+    let _guard = shared_lock();
+    let (corpus, _scratch) = make_trained_ensemble_corpus();
 
     // Probe = cook-1's baking vocabulary only. cook-3 shares ZERO tokens with the
     // probe, so a lexical (BM25) match scores it at zero. The trained ensemble
@@ -221,20 +199,13 @@ fn semantic_not_lexical_recall() {
 
 // MARK: - Gate proofs: default ensemble composition and LSA lane
 
-/// Gate proof 1 — `default_ensemble()` must return exactly two configs: RI then LSA.
+/// Production defaults retain RI; scoped wing LSA is owned by GLK.
 /// Validates the always-on ensemble contract (DENSE_LANE_TRIM ruling).
 #[test]
-fn default_ensemble_is_ri_and_lsa() {
+fn default_ensemble_is_ri_only_with_wing_lsa_owned_by_glk() {
     let ensemble = default_ensemble();
-    assert_eq!(ensemble.len(), 2, "default ensemble must contain exactly two signals");
-    assert!(
-        matches!(ensemble[0], EmbeddingModelConfig::RandomIndexing { .. }),
-        "first config must be RandomIndexing (RI)"
-    );
-    assert!(
-        matches!(ensemble[1], EmbeddingModelConfig::Lsa { .. }),
-        "second config must be Lsa"
-    );
+    assert_eq!(ensemble.len(), 1);
+    assert!(matches!(ensemble[0], EmbeddingModelConfig::RandomIndexing { .. }));
 }
 
 /// Gate proof 2 — the LSA lane encodes two drawers with disjoint vocabulary
@@ -244,9 +215,10 @@ fn default_ensemble_is_ri_and_lsa() {
 /// and not the default (RI) slot that `float_nearest` serves.
 #[test]
 fn lsa_lane_float_nearest_returns_hits_on_scratch_estate() {
-    let _guard = global_lock();
-    let storage = storage_at(&scratch_path());
-    let corpus = Corpus::open_many(storage, default_ensemble())
+    let _guard = shared_lock();
+    let (path, _scratch) = scratch_path();
+    let storage = storage_at(&path);
+    let corpus = Corpus::open_many(storage, explicit_test_ensemble())
         .expect("Corpus::open_many must succeed with default ensemble");
 
     corpus.ingest("rocket launch orbit satellite spacecraft mission", "doc-space", NOW_MILLIS)
@@ -279,4 +251,10 @@ fn lsa_lane_float_nearest_returns_hits_on_scratch_estate() {
         }
         other => panic!("expected Hits from the LSA lane on the scratch estate, got {other:?}"),
     }
+}
+
+// Preserve the independent low-level multi-provider conformance proofs.
+fn explicit_test_ensemble() -> Vec<EmbeddingModelConfig> {
+    vec![EmbeddingModelConfig::RandomIndexing { provider: Box::new(corpus_kit_providers::RandomIndexingProvider::new()) },
+        EmbeddingModelConfig::Lsa { provider: Box::new(corpus_kit_providers::LsaProvider::default_new()) }]
 }

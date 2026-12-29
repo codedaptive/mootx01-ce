@@ -12,13 +12,13 @@
   "tokenizer_hash": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
   "files": [
     {
-      "path": "ArcticEmbedS.aimodel",
-      "sha256": "813b34cf567a3c7771d6b14659a34de551b4da8b57b40023644a597aa10876a6",
-      "type": "aimodel_dir"
-    },
-    {
       "path": "vocab.txt",
       "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+    },
+    {
+      "path": "ArcticEmbedS.aimodel",
+      "sha256": "83659ba310316f9ea85140f108100684260afd692b6c33611b98aca5eb2540cd",
+      "type": "aimodel_dir"
     }
   ],
   "ext": {
@@ -67,14 +67,14 @@
       }
     },
     "coreai_export": {
-      "dtype": "float32",
-      "batch": [
-        1,
-        64
-      ],
-      "sequence": [
-        1,
-        512
+      "dtype": "float16",
+      "shapes": [
+        "r1_l32",
+        "r1_l64",
+        "r1_l512",
+        "r16_l128",
+        "r16_l256",
+        "r64_l128"
       ],
       "output": "pooled",
       "coreai_torch": "0.4.2",

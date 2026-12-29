@@ -23,7 +23,7 @@ public enum FingerprintPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "fingerprint",
         cookbookSection: "§3.1",
-        referenceFile: "glref-swift-Fingerprint256.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-Fingerprint256.swift",
         generate: generate,
         validate: validate
     )
@@ -75,7 +75,7 @@ public enum FingerprintPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-Fingerprint256.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-Fingerprint256.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

@@ -1,7 +1,7 @@
 // src/primitives/or_reduce.rs
 //
-// Mirror of Swift's ORReducePrimitive. Calls real reference at
-// glref-rust-or_reduce.rs via the geniuslocus-reference crate.
+// Mirror of Swift's ORReducePrimitive. Calls the production reference
+// at substrate_types::or_reduce (the substrate-types crate).
 //
 // Input schema (pair-at-a-time cases, 32 of them):
 //   count        : u32
@@ -53,7 +53,7 @@ impl ORReducePrimitive {
         PrimitiveDescriptor {
             name: "or_reduce",
             cookbook_section: "§8.5",
-            reference_file: "glref-rust-or_reduce.rs",
+            reference_file: "SubstrateTypes/rust/src/or_reduce.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -165,7 +165,7 @@ impl ORReducePrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-or_reduce.rs".to_string(),
+                reference_file: "SubstrateTypes/rust/src/or_reduce.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

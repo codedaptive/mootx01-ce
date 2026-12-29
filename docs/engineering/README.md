@@ -26,10 +26,10 @@ recorded explicitly so an old proposal cannot be mistaken for shipped behavior.
 | Cross-cutting architecture, data, persistence, recall, federation, Vault, runtime, and security | `SYSTEM_ENGINEERING_REFERENCE.md` |
 | Substrate data model, algorithms, state machine, matrix tier, audit fold, and mathematical invariants | `GENIUSLOCUS_ENGINEERING_COOKBOOK.md` |
 | FDC encoder pipeline, artifacts, ownership, and conformance | `FDC_ENCODER_COOKBOOK.md` |
+| Where each embedded model runs: runtime, chip and number format per platform | `MODEL_ENGINE_TARGETS.md` |
 | Cross-language primitive catalog and conformance workflow | `HARNESS_REFERENCE.md` |
 | Performance measurements and backend-selection gates | `SUBSTRATE_PERFORMANCE_GATE.md` |
 | Package authoring, Swift/Rust parity, dependency, test, and comment rules | `STANDARD_CODE_AUTHORING_PRACTICE.md` |
-| CE/EE publication and release flow | `RELEASE_RUNBOOK.md` |
 | ARIA interface lanes: error contract, egress presentation, advisory lines, multi-estate lenses, identifier conventions | `ARIA_INTERFACE_LANE_DECISIONS.md` |
 
 Reference specifications remain the detailed API contracts. These engineering

@@ -119,29 +119,6 @@ struct SecretSyncProofOfPossessionTests {
   }
 }
 
-private func fixtureTranscript(
-  generation: SecretSyncTestOnlyCustodyProvider.Generation,
-  expiresAt: Date = Date(timeIntervalSince1970: 200)
-) throws -> SecretSyncProofOfPossessionTranscript {
-  try SecretSyncProofOfPossessionTranscript(
-    challengeID: fixtureUUID(20),
-    sessionID: fixtureUUID(21),
-    issuedAt: Date(timeIntervalSince1970: 100),
-    expiresAt: expiresAt,
-    deviceID: generation.deviceID,
-    credentialID: generation.credentialID,
-    signingPublicKey: generation.signingPublicKey,
-    agreementPublicKey: generation.agreementPublicKey,
-    authorityCredentialID: DeviceCredentialID(fixtureUUID(22)),
-    freshnessCommitment: try SecretBootstrapFreshnessCommitment(
-      scopeID: SecretScopeID(fixtureUUID(23)),
-      latestPolicyEpoch: 7,
-      headCommitDigest: fixtureDigest(0x71),
-      policyDigest: fixtureDigest(0x72)
-    )
-  )
-}
-
 private func mutatedTranscripts(
   _ original: SecretSyncProofOfPossessionTranscript,
   generation: SecretSyncTestOnlyCustodyProvider.Generation
@@ -158,15 +135,4 @@ private func mutatedTranscripts(
     try original.replacing(credentialID: DeviceCredentialID(fixtureUUID(24))),
     try original.replacing(challengeID: fixtureUUID(25)),
   ]
-}
-
-private func fixtureDigest(_ byte: UInt8) throws -> SecretRecordDigest {
-  try SecretRecordDigest(bytes: Data(repeating: byte, count: 32))
-}
-
-private func fixtureUUID(_ byte: UInt8) -> UUID {
-  UUID(uuid: (
-    byte, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, byte
-  ))
 }

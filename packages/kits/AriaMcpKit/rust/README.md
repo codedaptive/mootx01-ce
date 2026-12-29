@@ -11,7 +11,7 @@ direction, ever. The corollary, per
 `docs/engineering/LENS_DISCOVERABILITY_DECISION_v2.0_2026-06-02.md` consequence
 4, is that each language stack must be a **complete vertical**: kits, catalog,
 and its own MCP server. The Swift vertical is whole (packages/kits/AriaMcpKit). Until this
-server shipped, the Rust vertical's kits executed only under `cargo test` — a
+server shipped, the Rust vertical's kits executed only under `cargo test`: a
 tracked shortfall, not doctrine.
 
 ## Running
@@ -30,7 +30,7 @@ cargo run
 ```
 
 The binary reads newline-delimited JSON from stdin and writes newline-delimited
-JSON to stdout — the de-facto MCP stdio convention every MCP host (Claude Desktop,
+JSON to stdout: the de-facto MCP stdio convention every MCP host (Claude Desktop,
 Claude Code) expects. Diagnostics go to stderr; stdout is reserved for JSON-RPC
 frames.
 
@@ -48,7 +48,7 @@ The server implements JSON-RPC 2.0 over newline-delimited stdio:
 Tool names and descriptions are **byte-identical** to the Swift server for
 every tool. Input schemas are byte-identical for every tool with a live Swift
 handler; where Swift still projects an empty default schema (the non-drawer
-recall tools — a known Swift-side reconciliation item), this server grounds
+recall tools: a known Swift-side reconciliation item), this server grounds
 the schema in the actual coordinator interface, the precedent set by
 moot_tunnel_recall. Internal architecture is idiomatic Rust; this is not a
 transliteration of the Swift code.
@@ -66,7 +66,7 @@ transliteration of the Swift code.
 
 ### 14 reasoning-lens tools
 
-All 14 lens recipes cataloged in `CognitionKit/catalog.rs` ship with hard-bound
+The lens recipes cataloged in `packages/kits/CognitionKit/rust/src/catalog/recipe_catalog.rs` ship with hard-bound
 tool dispatch. One tool per recipe; tool names are `moot_<catalog_name>`:
 
 `moot_keystones`, `moot_constellation`, `moot_free_association`,
@@ -75,9 +75,9 @@ tool dispatch. One tool per recipe; tool names are `moot_<catalog_name>`:
 `moot_anticipate`, `moot_tunnel_successor`, `moot_mind_overlap`,
 `moot_estate_divergence`.
 
-Tool descriptions are sourced directly from `recipe_catalog()` — byte-identical
-to the Swift server's catalog strings, guaranteed by the conformance anchor in
-`catalog.rs`.
+Tool descriptions are sourced directly from `recipe_catalog()`: byte-identical
+to the Swift server's catalog strings, guaranteed by the descriptor-string tests in
+`CognitionKit/rust/src/catalog/tests.rs`.
 
 ### v1 lexicon minimum
 
@@ -107,12 +107,12 @@ read-out:
 
 Error discipline for lifecycle verbs: domain refusals (NotSupportedByEstate,
 ExpungeNotConfirmed, EmptyReanchor) surface as `isError: true` tool results, NOT
-JSONRPCError transport faults — matching the Swift ToolDispatcher's VerbError
+JSONRPCError transport faults: matching the Swift ToolDispatcher's VerbError
 discipline. Out-of-band faults (missing required args, unknown estate) remain
 JSONRPCError INVALID_PARAMS.
 
 Note on `moot_tunnel_recall`: the Swift server advertises this tool (via the
-AriaLexicon acceptance matrix) but has no live handler — calling it returns
+AriaLexicon acceptance matrix) but has no live handler: calling it returns
 methodNotFound on the Swift side. The Rust server is ahead here: the coordinator's
 `recall_tunnels(handle, wing)` executes against the live estate.
 
@@ -126,13 +126,13 @@ environment. The host resolves the estate through the estate catalog
 | Selection | Estate | Notes |
 |---|---|---|
 | `--db <name>` | The registered estate of that name | Federates; charters seeded; created encrypted unless its manifest declares plaintext |
-| `--db <dir>/<name>` | A transient estate at `<dir>/<name>/` | Plaintext, identity in memory, no charters; never written to the catalog |
+| `--db <dir>/<name>` | The registered estate whose directory that path names; any other path attaches a transient estate at `<dir>/<name>/`, this process only | Registered: as `--db <name>`. Transient: plaintext, identity in memory, no charters; never written to the catalog |
 | (neither) | The catalog's active estate | |
 | `--in-memory` | Record resolved for validation; estate starts empty | Served transient: no federation, no charters; discarded on exit |
 
 A record whose catalog entry names a PostgreSQL backend opens at the record's
 connection string. The record's kind decides federation and charter seeding on
-SQLite and PostgreSQL backends; `--in-memory` overrides this — the estate starts
+SQLite and PostgreSQL backends; `--in-memory` overrides this: the estate starts
 **empty** (zero drawers), whatever the record says. A transient PostgreSQL estate
 holds exactly what was imported into it.
 
@@ -158,7 +158,7 @@ estate surfaces any connection error.
 **SQLite:** parent directories of the SQLite path are created automatically if
 missing.
 
-Persistence is **server-internal only** — the JSON-RPC wire surface (tools,
+Persistence is **server-internal only**: the JSON-RPC wire surface (tools,
 schemas, methods) is completely unchanged for all backends. Clients do not need
 to know or care which backend is in use.
 
@@ -171,7 +171,7 @@ CloudKit and live federation fan-out remain future work.
 the stateless run→confirm boundary. The server's in-memory coordinator retains all
 minted branches; the run result text carries the branch ids the caller needs.
 Required: `winnerBranchID` (UUID). Optional: `discardBranchIDs`,
-`discardBranchIDs` (an array of UUID strings); the C-5 disqualification verdict is enforced server-side — disqualified branches are discarded by the run and cannot be promoted.
+`discardBranchIDs` (an array of UUID strings); the C-5 disqualification verdict is enforced server-side: disqualified branches are discarded by the run and cannot be promoted.
 
 **Federation tool (moot_cross_estate_recall) is out of scope.** The federated
 recall surface requires the grant model and the federation authorization layer.
@@ -180,7 +180,7 @@ recall surface requires the grant model and the federation authorization layer.
 
 ```
 stdin (newline-delimited JSON)
-  └─► server::run_stdio_loop
+  └─► server::run_stdio_loop (the runtime serves stdio with runtime::serve_stdio)
         └─► dispatcher::Dispatcher::handle
               ├─► initialize / ping / tools/list
               └─► tools/call
@@ -214,5 +214,5 @@ Tests cover:
 - The full lib unit tests in the constituent modules
 
 All tests run in `cargo test`; the kit tests (CognitionKit, NeuronKit) are not
-re-run from here — run `cargo test` in their respective crate directories to
+re-run from here: run `cargo test` in their respective crate directories to
 verify the kits are untouched.

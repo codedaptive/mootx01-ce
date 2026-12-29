@@ -3,26 +3,35 @@ import Foundation
 // MARK: - WidgetSnapshot / WidgetSnapshotStore  (recall widget projection)
 //
 // The recall widget runs in its own process and must never open the estate
-// (one estate, one host). Like Core Spotlight donation, the widget
-// renders a DERIVED PROJECTION, never canonical storage: the app writes this
-// snapshot from a publicOnly recall (`filter:exportable` — the same §6.2
-// export gate Spotlight uses), so only explicitly public drawers can appear
-// on the home screen / desktop. The widget's TimelineProvider only reads.
+// (one estate, one host). The widget renders a DERIVED PROJECTION, never
+// canonical storage. The app writes this snapshot from drawers it has already
+// passed through the §6.2 export gate, the same gate every public projection
+// uses. `WidgetSnapshot.from(drawers:)` filters nothing and projects the drawers
+// it is given, so the gate sits with the caller. The widget's TimelineProvider
+// only reads.
 //
 // One JSON file in the app-group container, written atomically. A corrupt or
-// absent file reads as nil — the widget then shows its empty state; it never
-// crashes and never falls back to touching the estate.
+// absent file reads as nil: the widget shows its empty state, never crashes,
+// and never touches the estate.
 
-/// What the recall widget renders: the most recent public drawers.
+/// What the recall widget renders: the export-gated drawers the app projected
+/// into the snapshot, in the order it gave them.
 public struct WidgetSnapshot: Codable, Sendable, Equatable {
 
     public struct Entry: Codable, Sendable, Equatable, Identifiable {
-        /// Drawer id — stable, same id recall/Spotlight/Shortcuts use.
+        /// Drawer id — stable, the same id recall and every other surface use.
         public let id: String
-        /// Content preview (recall returns up to 120 chars; the widget view
-        /// truncates further as the family size requires).
+        /// Content preview: `RecalledDrawer.excerpt`, which is the body when the
+        /// drawer carries one, else the search excerpt, else the subject. A search
+        /// row carries an excerpt when the rerank picked one, capped at 512 unicode
+        /// scalars (`AriaV2Envelope.compactTextScalarLimit`). A list row carries no
+        /// excerpt, so a drawer taken from a list previews as its subject. The
+        /// widget view truncates further as the family size requires.
         public let content: String
-        /// The drawer's room, shown as the entry's caption.
+        /// The drawer's room, shown as the entry's caption. `from(drawers:)` writes
+        /// `RecalledDrawer.room`, or `""` when it is absent. Search and list rows
+        /// carry no placement, so a drawer taken from a recall gets `""`; only a
+        /// drawer hydrated at memory-get depth `full` carries its room.
         public let room: String
 
         public init(id: String, content: String, room: String) {

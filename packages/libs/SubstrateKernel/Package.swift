@@ -3,20 +3,22 @@
 // Package.swift — SubstrateKernel
 //
 // SubstrateKernel is layer 2 of the four-package substrate split
-// (I-30, cookbook v1.0 §20). Bandwidth-bound bit operations plus the
-// content/seal hashing and bitmap-field primitives.
+// (I-30, cookbook v1.0 §20). Bandwidth-bound bit operations, the kernel
+// dispatch surface, and the SHA-256 and HKDF-SHA256 primitives.
 //
-// What lives here (Tier 1 of HARNESS_REFERENCE §2.1):
-//   SimHash family
-//   Fingerprint256 distance / OR / AND / XOR / prototype ops
-//   HammingNN top-K (bounded max-heap, cookbook §17.6)
-//   The combinators layer: zip4 / reduce4 / map4 / popcount over
-//     Fingerprint256
-//   PortableKernel backends: SIMD (`import simd`), NEON (direct ARM
-//     intrinsics), and Metal (GPU compute)
+// What lives here (HARNESS_REFERENCE §6.2 SubstrateKernel placement):
+//   PortableKernel backends: ScalarKernel (reference), SimdKernel
+//     (`import simd`, SIMD4<UInt64>), NeonKernel (`import simd`,
+//     SIMD32<UInt8>), and MetalKernel (GPU compute, explicit selection)
+//   SimHash dispatch through the kernel protocol (the math is in
+//     SubstrateTypes)
+//   HammingNN top-K (bounded max-heap; HARNESS_REFERENCE §2.3 hamming_nn)
+//   FloatVecOps (float-vector norm, normalise, dot, cosine) and
+//     Int8Vec (symmetric int8 quantisation)
 //   BitField (bitmap field extraction / masked-equals)
-//   SHA-256 content-ID and seal computation (the I-27 integrity
-//                                            triangle's binding leg)
+//   SHA-256 hash primitive (`SHA256`), consumed by SubstrateLib's AuditGate,
+//     and HKDF-SHA256 (GrantHKDF)
+//   Backend-selection telemetry through IntellectusLib
 //
 // What does NOT live here:
 //   Pure types (those are in SubstrateTypes — incl. HLC + HLCGenerator)
@@ -24,11 +26,13 @@
 //   SubstrateML)
 //   The AuditGate write gate (it validates against RowStateAutomaton,
 //   so it lives in SubstrateLib, the orchestration layer; it *consumes*
-//   this package's BitField + SHA256). See the 2026-05-29 addendum.
+//   this package's BitField + SHA256).
 //
-// Consumers that depend on this package:
-//   Hot-path consumers — LocusKit, CorpusKit, GeniusLocusKit, EngramLib,
-//   and SubstrateLib (its AuditGate consumes BitField + SHA256).
+// Packages that depend on this one (see each Package.swift):
+//   EngramLib, SubstrateLib (its AuditGate consumes BitField + SHA256),
+//   SubstrateML, LatticeLib, LocusKit, SynapseKit, GeniusLocusKit, and
+//   CorpusKit. The apps/mootx01 app target and the validation harness
+//   packages also depend on it.
 //
 
 import PackageDescription
@@ -50,8 +54,8 @@ let package = Package(
         // IntellectusLib is the substrate's zero-dep telemetry leaf.
         // Adding it here lets kernelForCurrentPlatform() emit the
         // backend_selected metric at the selection site.
-        // Authority: in-repository dependency direction +
-        //            MANAGER_1.0_PLAN.md §2 (SubstrateLib bullet).
+        // Authority: in-repository dependency direction (a lib depends
+        //            only on libs below it).
         // Layering: IntellectusLib has zero repo deps; this is strictly
         // downstream→upstream, no cycle.
         .package(path: "../IntellectusLib"),
@@ -66,6 +70,12 @@ let package = Package(
             name: "SubstrateKernelTests",
             dependencies: ["SubstrateKernel", "SubstrateTypes", "IntellectusLib"],
             path: "Tests/SubstrateKernelTests"
+        ),
+        // Integration group: the runner groups a test target by its path under Tests/Integration/.
+        .testTarget(
+            name: "SubstrateKernelIntegrationTests",
+            dependencies: ["SubstrateKernel"],
+            path: "Tests/Integration/SubstrateKernelIntegrationTests"
         ),
     ]
 )

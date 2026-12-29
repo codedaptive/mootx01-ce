@@ -1,3 +1,4 @@
+// codechi:test rit
 // frame_faithful_recall_drop_parity.rs
 //
 // Rust parity of the Swift FrameFaithfulRecallDropTests. The Rust recall path is
@@ -8,13 +9,14 @@
 // ports assert the SAME A/B/C outcomes.
 //
 // A (WITHDRAWN DROP) is also covered at the ARIA dispatch level by
-//   packages/kits/AriaMcpKit/rust/tests/dispatch_tests.rs::withdraw_memory_removes_from_unconfirmed_set.
+//   packages/kits/AriaMcpKit/rust/tests/dispatch_tests/memory_mutations.rs::withdraw_memory_removes_from_unconfirmed_set.
 //   It is reasserted here at the GLK level for symmetry with Swift.
 // B (FRAME OVERRIDE SURFACES) proves the drop honors the frame, not a hardcode.
 // C (BURST 100%) proves the join drops zero valid active drawers.
 
 use std::sync::Arc;
 
+use crate::attached_corpus::{attached_corpus, register_attached};
 use corpus_kit::{CorpusContentEngine, EmbeddingModelConfig};
 use genius_locus_kit::coordinator::EstateCoordinator;
 use genius_locus_kit::recall::{GLKRecallMode, GLKRecallRequest, GLKRecallScoring, RecallEvidencePath, RecallFallbackPolicy, RecallOrigin};
@@ -25,8 +27,6 @@ use locus_kit::filter::{Filter, RecallFrame};
 use locus_kit::frames::CaptureFrame;
 use locus_kit::drawer_operational::CaptureChannel;
 use locus_kit::estate_types::LatticeAnchor;
-use persistence_kit::inmemory::InMemoryStorage;
-use persistence_kit::{BackendConfiguration, EstateConfiguration, Storage};
 
 const NOW: i64 = 1_700_000_000;
 
@@ -51,10 +51,9 @@ fn cap_frame(content: &str, room: &str) -> CaptureFrame {
     )
 }
 
-fn make_corpus() -> Arc<CorpusContentEngine> {
-    let config = EstateConfiguration::new(uuid::Uuid::new_v4(), BackendConfiguration::InMemory);
-    let storage: Arc<dyn Storage> = Arc::new(InMemoryStorage::new(config));
-    Arc::new(CorpusContentEngine::standalone_on(storage, vec![EmbeddingModelConfig::Deterministic]).expect("Corpus::open"))
+/// The estate's attached corpus (deterministic embedding).
+fn make_corpus(coord: &EstateCoordinator, h: &genius_locus_kit::handle::EstateHandle) -> Arc<CorpusContentEngine> {
+    attached_corpus(coord, h, vec![EmbeddingModelConfig::Deterministic])
 }
 
 /// corpusOnly request with an optional state-axis override appended to the chain.
@@ -82,10 +81,10 @@ fn a_withdrawn_drawer_dropped_under_default_frame() {
         .capture(&h, cap_frame("marmalade quasar threnody withdrawn drop probe", "lab"), NOW)
         .expect("capture");
 
-    // Inline corpus ingest (deterministic; mirrors Swift impatient).
-    let corpus = make_corpus();
-    corpus.ingest(&drawer.content, &drawer.id, NOW).expect("ingest");
-    coord.register_corpus(&h, corpus);
+    // Inline corpus index (deterministic; mirrors Swift impatient).
+    let corpus = make_corpus(&coord, &h);
+    assert!(corpus.index_content(&drawer.id, NOW).expect("index"), "captured drawer must index");
+    register_attached(&mut coord, &h, corpus);
 
     // Precondition: active drawer is recallable.
     let pre = coord
@@ -117,9 +116,9 @@ fn b_used_to_believe_frame_surfaces_withdrawn_drawer() {
     let drawer = coord
         .capture(&h, cap_frame("marmalade quasar threnody frame override probe", "lab"), NOW)
         .expect("capture");
-    let corpus = make_corpus();
-    corpus.ingest(&drawer.content, &drawer.id, NOW).expect("ingest");
-    coord.register_corpus(&h, corpus);
+    let corpus = make_corpus(&coord, &h);
+    assert!(corpus.index_content(&drawer.id, NOW).expect("index"), "captured drawer must index");
+    register_attached(&mut coord, &h, corpus);
 
     coord.withdraw(&h, &drawer.id, Some("obsolete"), NOW + 1).expect("withdraw");
 
@@ -155,9 +154,10 @@ fn b_used_to_believe_frame_surfaces_withdrawn_drawer() {
 
 // C: a burst of 120 active drawers is 100% recallable — the join drops nothing.
 #[test]
+// slow: the required n = 120 burst matrix captures and queries every distinct token, asserting 100% recall without sampling.
 fn c_burst_of_120_active_drawers_all_recallable() {
     let (mut coord, h) = open_one();
-    let corpus = make_corpus();
+    let corpus = make_corpus(&coord, &h);
 
     // Unique, collision-free, high-IDF token per doc (fixed-width alpha).
     fn unique_token(i: usize) -> String {
@@ -174,11 +174,11 @@ fn c_burst_of_120_active_drawers_all_recallable() {
     for i in 0..n {
         let token = unique_token(i);
         let d = coord.capture(&h, cap_frame(&token, "burst"), NOW + i as i64).expect("capture");
-        // Inline ingest (deterministic, isolates the recall JOIN from any drain path).
-        corpus.ingest(&d.content, &d.id, NOW + i as i64).expect("ingest");
+        // Inline index (deterministic, isolates the recall JOIN from any drain path).
+        assert!(corpus.index_content(&d.id, NOW + i as i64).expect("index"), "captured drawer {} must index", d.id);
         id_by_index.push(d.id);
     }
-    coord.register_corpus(&h, corpus);
+    register_attached(&mut coord, &h, corpus);
 
     let mut recalled = 0usize;
     let mut missing: Vec<usize> = Vec::new();

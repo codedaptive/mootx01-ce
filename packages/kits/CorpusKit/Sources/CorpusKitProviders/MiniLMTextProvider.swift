@@ -1,23 +1,16 @@
 // MiniLMTextProvider.swift
 //
-// MiniLM-L6 v2 text embedding provider. Pulls tokenization from
-// the DeterministicTokenizer (the BERT WordPiece tokenizer ships
-// in the v1.1 model-bundle mission per
-// selectable embedding providers). Projection uses
-// SubstrateML.FloatSimHash
-// with a stable projection seed owned here in CorpusKitProviders so
-// the two providers produce bit-identical engrams for the same
-// pooled float vector.
+// MiniLM-L6 v2 text embedding provider. Tokenization defaults to the
+// DeterministicTokenizer. Projection uses SubstrateML.FloatSimHash with a
+// stable projection seed owned here, so the same pooled float vector always
+// projects to the same engram.
 //
-// Model loading is the host app's responsibility; this
-// provider takes the loaded MLModel handle and an embedding
-// closure so the kit stays testable without a model bundle.
+// Model loading is the host app's responsibility. This provider takes an
+// inference closure, so the kit stays testable without a model bundle.
 //
-// Conforms to SynapseKit.EmbeddingProvider (the canonical embedding-
-// provider abstraction). The tokenizer property is public, exposed
-// for injection and testing; tokenization stays out of SynapseKit's contract per the
-// kit-graph design (port-maintenance isolation: SynapseKit is pure
-// compute, text/weights/tokenizer live outside it).
+// Conforms to SynapseKit.EmbeddingProvider. The tokenizer is public for
+// injection and testing; tokenization stays out of SynapseKit, which is
+// pure compute.
 
 import Foundation
 import SubstrateTypes
@@ -27,15 +20,13 @@ import SynapseKit
 // ─────────────────────────────────────────────────────────────────
 // DO NOT REIMPLEMENT SUBSTRATE MATH.
 //
-// The substrate publishes conformance-gated, byte-identical
-// Swift+Rust implementations of every primitive listed in
+// The substrate publishes conformance-gated primitives listed in
 // docs/engineering/HARNESS_REFERENCE.md. If you
 // need SimHash, Hamming, OR-reduce, Fingerprint256 ops, HammingNN
 // top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
 // NMF, FFT, eigenvalue centrality, or any other substrate primitive,
 // it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
-// Kernel,ML}/AGENTS.md.
+// CI catches drift four ways.
 // ─────────────────────────────────────────────────────────────────
 import SubstrateML
 
@@ -71,29 +62,24 @@ public struct MiniLMTextProvider: EmbeddingProvider {
         return FloatSimHash.project(vector: pooled, seed: projectionSeed)
     }
 
-    /// Float lane source (Lane D): the pooled 384-d vector this provider's
-    /// `embed(_:)` already computes before throwing it away inside
-    /// `FloatSimHash.project`. Returning it here lets the dense float lane
-    /// rank by cosine over the true embedding — the answer-vs-question-echo
-    /// case the 256-bit SimHash projection cannot separate. Empty input
+    /// Float lane source: the pooled 384-d vector that `embed(_:)`
+    /// computes before `FloatSimHash.project` reduces it to bits. The dense
+    /// float lane ranks by cosine over this true embedding, which separates
+    /// answer from question echo where the 256-bit SimHash cannot. Empty input
     /// returns `[]` (no dense direction for the empty string), matching the
-    /// `EmbeddingProvider.embedFloat` contract. One inference pass feeds both
-    /// the binary engram and this float vector.
+    /// `EmbeddingProvider.embedFloat` contract.
     public func embedFloat(_ text: String) async throws -> [Float] {
         guard !text.isEmpty else { return [] }
         let tokens = tokenizer.tokenize(text)
         return try await inference(tokens)
     }
 
-    /// Single-pass override: run model inference ONCE, then derive BOTH outputs
-    /// from the one pooled vector — the projected engram and the float-lane
-    /// vector. This replaces the two independent `inference(_:)` calls that
-    /// `embed` and `embedFloat` would each make (Corpus ingest needs both per
-    /// chunk; for a real NN model that is the most expensive double-pass).
-    /// Outputs are byte-identical to calling `embed` and `embedFloat`
-    /// separately: empty input short-circuits before the seam returning
-    /// `(.zero, [])`, the engram is `FloatSimHash.project(pooled)`, and the
-    /// float row is `pooled`.
+    /// Single-pass override: runs inference once and derives both outputs from
+    /// the pooled vector, the projected engram and the float-lane vector.
+    /// Calling `embed` and `embedFloat` separately would run inference twice,
+    /// which is the most expensive double pass for a real NN model. Outputs are
+    /// byte-identical to the separate calls: empty input returns `(.zero, [])`,
+    /// the engram is `FloatSimHash.project(pooled)`, and the float row is `pooled`.
     public func embedPair(_ text: String) async throws -> (engram: Engram, floats: [Float]) {
         guard !text.isEmpty else { return (.zero, []) }
         let tokens = tokenizer.tokenize(text)

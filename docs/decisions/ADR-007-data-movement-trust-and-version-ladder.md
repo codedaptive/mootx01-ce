@@ -12,7 +12,7 @@ context:
   - Consolidates four linked decisions into a single roadmap-bearing record.
 ---
 
-# ADR-007 — Data Movement, Privacy Tiers, and the Version-Gated Commitment Ladder
+# ADR-007: Data Movement, Privacy Tiers, and the Version-Gated Commitment Ladder
 
 ## Summary
 
@@ -21,9 +21,9 @@ lives in VaultKit behind a single adapter + intermediate-representation
 pattern; (2) entity privacy is a three-tier model whose controls scale with
 volume × sensitivity, not absolute secrecy; (3) the open-core split never
 paywalls trust or exit; (4) releases follow a version-gated commitment
-ladder — named deliverables gate the next paid version's launch.
+ladder: named deliverables gate the next paid version's launch.
 
-## Decision 1 — Data movement consolidates in VaultKit
+## Decision 1: Data movement consolidates in VaultKit
 
 VaultKit is the home of mass import ("arrive faithfully") and mass export
 ("leave freely"), for both human-freeform vaults (Markdown trees) and
@@ -35,7 +35,7 @@ programmatic external memory tools that speak MCP.
   adapters.
 - **NoteIR is the single interchange representation**, extended to full
   fidelity: facts, hierarchy, and link relations as first-class. Its
-  serialized form is a versioned canonical JSON document — the JSON is the
+  serialized form is a versioned canonical JSON document: the JSON is the
   payload, never a per-tool mapping DSL.
 - **Transport lives at the access surface** (resident daemon), consistent
   with spec invariant I-13 (cross-boundary access is an access-surface
@@ -53,7 +53,7 @@ programmatic external memory tools that speak MCP.
   remains a separate standalone tool sharing no code with the product
   pipeline and shipping in no product binary.
 
-## Decision 2 — Privacy tiers and the proportional-friction security model
+## Decision 2: Privacy tiers and the proportional-friction security model
 
 Three tiers, stored as entity bitmap bits (per the no-Bool-fields rule):
 
@@ -65,7 +65,7 @@ Three tiers, stored as entity bitmap bits (per the no-Bool-fields rule):
 
 Threat-model rationale:
 
-- The AI read path is unclosable by design — a knowledge engine's content
+- The AI read path is unclosable by design: a knowledge engine's content
   is readable by the AI serving it, so trickle egress through the token
   layer cannot be prevented, only **metered and observed**. The protected
   asset is the *fidelity, speed, and silence* of bulk egress.
@@ -82,7 +82,7 @@ Threat-model rationale:
   leaving is also attributable.
 - Application-level gates defend the *legitimate install* against the
   confused deputy (injected agent, bad config, careless automation). They
-  do not — and no application control can — defend against an attacker who
+  do not (and no application control can) defend against an attacker who
   executes code on the machine. That boundary is honest in the docs:
   OS file permissions and full-disk encryption are the floor.
 - **Secret tier must additionally survive a hostile local process**: its
@@ -101,7 +101,7 @@ Threat-model rationale:
   treat externally-originated content at a lower trust tier than
   user-confirmed content.
 
-## Decision 3 — Open-core split: never paywall trust, never paywall the exit
+## Decision 3: Open-core split: never paywall trust, never paywall the exit
 
 The dividing line: **anything that protects the individual owner or lets
 them arrive/leave is open core; anything that protects an organization or
@@ -123,16 +123,16 @@ The on-ramp (import) and the exit (export) are deliberately free: an
 open-core memory product's most credible trust claim is that leaving is
 easy.
 
-## Decision 4 — The version-gated commitment ladder
+## Decision 4: The version-gated commitment ladder
 
 Releases carry **named deliverable commitments, version-gated**: "by v2"
 means *delivered before v2 launches*, not "scheduled for v2." The rationale
-is commercial integrity: **the paid upgrade event is v2** — customers are
+is commercial integrity: **the paid upgrade event is v2**, customers are
 asked to pay again at v2, and the v2 launch is therefore gated on a clean
 v1 ledger. Features promised under the v1 purchase ship as free v1.x
 updates and are never withheld as v2 selling points.
 
-**v0.9 beta — shapes frozen** (everything user data accumulates against):
+**v0.9 beta: shapes frozen** (everything user data accumulates against):
 1. Privacy tier bits in entity bitmaps, settable via the ARIA surface
 2. NoteIR full-fidelity extension + versioned canonical JSON serialization
 3. Adapter protocol final; first programmatic import adapter working
@@ -140,7 +140,7 @@ updates and are never withheld as v2 selling points.
 4. Bulk-operation receipt format, written from day one
 5. Mapping/transport split in place; CE loopback-only transport
 
-**v1.0 gold — trust behavior delivered:**
+**v1.0 gold: trust behavior delivered:**
 6. Owner-key gate on private-tier bulk operations
 7. Programmatic export-my-data (exit promise real in both forms)
 8. External-tool registration consent surface (identity shown, then pinned)
@@ -149,7 +149,7 @@ updates and are never withheld as v2 selling points.
 10. Documentation states the security floor honestly, with release
     signature-verification instructions
 
-**v1.x — committed deliverables, free to v1 owners, ALL complete before
+**v1.x: committed deliverables, free to v1 owners, ALL complete before
 any v2 launch:**
 11. Secret-tier encryption at rest under a user-held key, including the
     recovery story and the search-over-encrypted-content decision
@@ -157,10 +157,10 @@ any v2 launch:**
     signed tools; trust-on-first-use hash pinning with change notices for
     unsigned tools)
 13. Recall-volume metering surfaced on the daemon status/dashboard surface
-14. Second programmatic adapter (proves the adapter protocol generalizes —
+14. Second programmatic adapter (proves the adapter protocol generalizes:
     a schema claim made at beta)
 
-**v2 — the paid upgrade:** new commercial territory (remote, federation,
+**v2: the paid upgrade:** new commercial territory (remote, federation,
 org policy) on a clean ledger. The launch gate is checkable: four named
 deliverables, not a judgment call.
 
@@ -169,7 +169,7 @@ deliverables, not a judgment call.
 - v0.9 planning reduces to three schema-and-plumbing waves:
   tier bits + IR extension; adapter/bridge consolidation + verb
   retirement; receipts.
-- The composition-kit public API loses the legacy import verb — tracked
+- The composition-kit public API loses the legacy import verb: tracked
   through specs, interface docs, and the MCP tool surface as a single
   change set.
 - New security-sensitive surfaces (registration consent, key gate,

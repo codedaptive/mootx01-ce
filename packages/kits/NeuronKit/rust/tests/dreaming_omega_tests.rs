@@ -1,6 +1,5 @@
+// codechi:test zit
 //! dreaming_omega_tests.rs — REM-OMEGA retire cycle.
-//!
-//! Rust parity of `NeuronKitTests/DreamingOmegaTests.swift`.
 //!
 //! Covers:
 //!   §12.6 OMEGA row — dreamed tunnels unreinforced in the 14-day window are
@@ -293,21 +292,17 @@ fn omega_early_exit_no_dreamed_tunnels() {
     );
 }
 
-// ─── Recall-trace prune ──────────────────────────────────────────────────────
-
 #[test]
 fn omega_prunes_recall_traces_after_sweep() {
+    const CYCLE_SECS: f64 = 1_700_000_000.5;
     let reader = OmegaFakeReader::new(
         vec![],
         vec![dt("t-prune", "p1", "p2")],
     );
     let mut sink = OmegaRecordingSink::default();
     let mut daemon = DreamingDaemon::new(policy());
-    daemon.run_omega_cycle(T0, &reader, &mut sink);
-    assert!(
-        !sink.prune_calls.is_empty(),
-        "OMEGA must call prune_recall_traces after the retire sweep"
-    );
+    daemon.run_omega_cycle(CYCLE_SECS, &reader, &mut sink);
+    assert_eq!(sink.prune_calls, ["2023-10-31T22:13:20.500Z"]);
 }
 
 // ─── Multi-tunnel mixed reinforcement ────────────────────────────────────────

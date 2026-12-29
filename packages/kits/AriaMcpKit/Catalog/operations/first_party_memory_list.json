@@ -1,0 +1,81 @@
+{
+  "identity": "first_party_memory_list",
+  "name": "moot_memory_list",
+  "lanes": [
+    "first_party"
+  ],
+  "effect": "read",
+  "description": "List authorized memory structure in the authenticated caller's selected estate.",
+  "intents": [],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "cursor": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "filter": {
+        "enum": [
+          "missing_subject",
+          "exportable"
+        ],
+        "type": "string"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "room": {
+        "type": "string"
+      },
+      "wing": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "wing"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "meta": {
+        "additionalProperties": true,
+        "properties": {
+          "effect": {
+            "const": "read"
+          }
+        },
+        "required": [
+          "effect"
+        ],
+        "type": "object"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_memory_list"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

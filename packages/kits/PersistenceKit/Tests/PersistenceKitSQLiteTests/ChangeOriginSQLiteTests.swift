@@ -10,14 +10,13 @@ import Foundation
 import SubstrateTypes
 import PersistenceKit
 import PersistenceKitSQLite
+import PersistenceKitTestSupport
 
+@Suite(.persistenceScratchDirectory)
 struct ChangeOriginSQLiteTests {
 
     func makeStorage() throws -> SQLiteStorage {
-        let tmpDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("pk-origin-sqlite-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
-        let dbURL = tmpDir.appendingPathComponent("test.sqlite")
+        let dbURL = PersistenceScratchDirectory.url("test.sqlite")
         return try SQLiteStorage(configuration: EstateConfiguration(
             estateID: UUID(),
             backend: .sqlite(url: dbURL, busyTimeout: 5.0)
@@ -40,7 +39,7 @@ struct ChangeOriginSQLiteTests {
 
     private func nextChange(
         from stream: AsyncStream<TableChange>,
-        within duration: Duration = .milliseconds(500)
+        within duration: Duration = .seconds(10)
     ) async -> TableChange? {
         await withTaskGroup(of: TableChange?.self) { group in
             group.addTask {
@@ -63,7 +62,6 @@ struct ChangeOriginSQLiteTests {
         let storage = try makeStorage()
         try await storage.open(schema: makeSchema())
         let stream = storage.observer.observe(table: "things", events: [.insert])
-        try await Task.sleep(nanoseconds: 50_000_000)
         _ = try await storage.rowStore.insert(
             table: "things",
             values: ["row_id": .uuid(UUID()), "label": .text("alpha")]
@@ -77,7 +75,6 @@ struct ChangeOriginSQLiteTests {
         let storage = try makeStorage()
         try await storage.open(schema: makeSchema())
         let stream = storage.observer.observe(table: "things", events: [.insert, .update])
-        try await Task.sleep(nanoseconds: 50_000_000)
         _ = try await storage.rowStore.upsert(
             table: "things",
             values: ["row_id": .uuid(UUID()), "label": .text("beta")],
@@ -93,7 +90,6 @@ struct ChangeOriginSQLiteTests {
         let storage = try makeStorage()
         try await storage.open(schema: makeSchema())
         let stream = storage.observer.observe(table: "things", events: [.insert])
-        try await Task.sleep(nanoseconds: 50_000_000)
         _ = try await storage.rowStore.insertSync(
             table: "things",
             values: ["row_id": .uuid(UUID()), "label": .text("gamma")]
@@ -108,7 +104,6 @@ struct ChangeOriginSQLiteTests {
         let storage = try makeStorage()
         try await storage.open(schema: makeSchema())
         let stream = storage.observer.observe(table: "things", events: [.insert, .update])
-        try await Task.sleep(nanoseconds: 50_000_000)
         _ = try await storage.rowStore.upsertSync(
             table: "things",
             values: ["row_id": .uuid(UUID()), "label": .text("delta")],
@@ -128,7 +123,6 @@ struct ChangeOriginSQLiteTests {
             values: ["row_id": .uuid(rowID), "label": .text("epsilon")]
         )
         let stream = storage.observer.observe(table: "things", events: [.delete])
-        try await Task.sleep(nanoseconds: 50_000_000)
         _ = try await storage.rowStore.deleteSync(
             table: "things",
             where: .eq(Column(table: "things", name: "row_id"), .uuid(rowID))

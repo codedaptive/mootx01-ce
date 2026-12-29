@@ -20,8 +20,7 @@ struct StoredVectorTests {
                         engram: Engram = Engram(blocks: 0xAA, 0xBB, 0xCC, 0xDD),
                         filedAt: Date = Date(timeIntervalSince1970: 1_700_000_000))
     -> StoredVector {
-        // Pass generation: 0 explicitly — StoredVector.init has no default for generation
-        // (F-5: unexplained defaults removed so callers must be deliberate).
+        // Pass generation: 0 explicitly; StoredVector.init has no default for it.
         StoredVector(id: id, itemID: itemID, vectorIndex: vectorIndex,
                      modelID: modelID, modelVersion: modelVersion,
                      engram: engram, filedAt: filedAt, generation: 0)

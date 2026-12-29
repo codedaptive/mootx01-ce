@@ -1,8 +1,7 @@
 // MerkleHashTests.swift
 //
 // Conformance tests for the Merkle content-integrity hash pipeline.
-// These vectors are shared with the Rust port; both must produce
-// byte-identical output.
+// The pinned vectors must stay byte-identical.
 
 import Testing
 import Foundation
@@ -23,13 +22,6 @@ struct MerkleHashLeafTests {
         #expect(hash == hash2, "leaf hash must be deterministic")
     }
 
-    @Test("domain separation: leaf vs tombstone")
-    func leafVsTombstone() {
-        let leafHash = MerkleHash.leaf(drawerId: testUUID, content: [], vectors: [])
-        let tombstoneHash = MerkleHash.tombstone(drawerId: testUUID)
-        #expect(leafHash != tombstoneHash,
-                "leaf and tombstone must differ (domain separation)")
-    }
 
     @Test("different content produces different hash")
     func differentContent() {
@@ -84,10 +76,12 @@ struct MerkleHashLeafTests {
         #expect(noVecs != withVecs, "adding vectors must change the hash")
     }
 
-    // WS2-F4 security regression tests — v2 identity binding.
-    // These tests verify that the v2 canonical leaf encoding binds vector
-    // identity (modelID + vectorIndex) into the preimage, so swapping a
-    // vector from a different model or slot changes the leaf hash.
+    // Vector-substitution regression tests exercise the canonical leaf encoding.
+    // "v2" in the test names and messages below names the encoding that writes
+    // each vector's identity (modelID + vectorIndex) into the preimage ahead of
+    // its floats. The tests check that different identities change the sample
+    // hashes; distinct preimages do not guarantee distinct hash outputs.
+    // The vectors also pin the cross-port encoding.
 
     @Test("v2 binding: different modelID produces different hash")
     func v2BindingModelIDChangesHash() {
@@ -125,12 +119,12 @@ struct MerkleHashLeafTests {
 
     @Test("v2 binding: cross-port conformance vector (pinned)")
     func v2CrossPortConformanceVector() {
-        // Pinned SHA-256 of v2 canonical leaf encoding for the shared
-        // cross-port conformance vector. Both Swift and Rust must produce
-        // this exact value. Seed: drawer 12345678-1234-1234-1234-123456789ABC,
-        // content "hello", one vector model-a/idx=0/[1.0, 2.0].
+        // Pinned SHA-256 of the canonical leaf encoding for this conformance
+        // vector; the value must not change. Seed: drawer
+        // 12345678-1234-1234-1234-123456789ABC, content "hello", one vector
+        // model-a/idx=0/[1.0, 2.0].
         //
-        // Derivation (v2 layout):
+        // Derivation:
         //   domain tag: 0x00
         //   drawer id: 12 34 56 78 12 34 12 34 12 34 12 34 56 78 9a bc
         //   content len: 00 00 00 00 00 00 00 05
@@ -143,11 +137,9 @@ struct MerkleHashLeafTests {
         //   float[0] 1.0f: 00 00 80 3f (LE)
         //   float[1] 2.0f: 00 00 00 40 (LE)
         //
-        // The expected hex is computed by sha256(above preimage).
-        // Run `swift test --filter v2CrossPortConformanceVector -- dump` to capture.
-        // Pinned hash value: SHA-256 of v2 preimage described above.
-        // Identical to Rust test v2_cross_port_conformance_vector — byte-identical
-        // across ports is the conformance gate.
+        // The expected hex is the SHA-256 of the preimage above. If the encoding
+        // changes, the hash changes and this assertion fails; recompute the value
+        // with any SHA-256 tool and re-pin it.
         let expectedHex = "cb18e8a5dcff4eb955f731bf75c078b9390a175ff225cc67a1ff0f1d3fa192dc"
         let hash = MerkleHash.leaf(
             drawerId: UUID(uuidString: "12345678-1234-1234-1234-123456789ABC")!,
@@ -157,6 +149,78 @@ struct MerkleHashLeafTests {
         let hex = hash.bytes.map { String(format: "%02x", $0) }.joined()
         #expect(hex == expectedHex,
                 "v2 cross-port conformance vector mismatch — Swift and Rust must agree byte-for-byte")
+    }
+
+    @Test("non-NFC model IDs sort by UTF-8 bytes (cross-port pinned)")
+    func nonNFCModelIDByteOrderVector() {
+        // Pinned SHA-256 of the canonical leaf encoding for this conformance
+        // vector; the value must not change. Seed: drawer
+        // 12345678-1234-1234-1234-123456789ABC, content "hello", two vectors
+        // whose model IDs are the same text in two Unicode normalization forms:
+        //   nfcID  "\u{E9}"    UTF-8 c3 a9        vectorIndex 0, floats [1.0]
+        //   nfdID  "e\u{301}"  UTF-8 65 cc 81     vectorIndex 1, floats [2.0]
+        // The vectors are passed in that order.
+        //
+        // Derivation:
+        //   Sort key: the model ID's UTF-8 bytes, then vectorIndex. The two IDs
+        //   are canonically equivalent but their bytes differ, and byte order
+        //   puts nfdID first because 0x65 < 0xC3. Sorted order:
+        //     [nfdID idx=1 floats [2.0], nfcID idx=0 floats [1.0]]
+        //   Preimage, domain tag 0x00 then the leaf encoding:
+        //     00
+        //     12 34 56 78 12 34 12 34 12 34 12 34 56 78 9a bc   drawer id
+        //     00 00 00 00 00 00 00 05                           content len
+        //     68 65 6c 6c 6f                                    content "hello"
+        //     00 00 00 02                                       vector count
+        //     00 00 00 03 65 cc 81                              model_id len, nfdID
+        //     00 00 00 01                                       vector_index 1
+        //     00 00 00 01                                       float count
+        //     00 00 00 40                                       float[0] 2.0f (LE)
+        //     00 00 00 02 c3 a9                                 model_id len, nfcID
+        //     00 00 00 00                                       vector_index 0
+        //     00 00 00 01                                       float count
+        //     00 00 80 3f                                       float[0] 1.0f (LE)
+        //   Hex: 0012345678123412341234123456789abc000000000000000568656c6c6f000000020000000365cc8100000001000000010000004000000002c3a900000000000000010000803f
+        //   SHA-256 of that preimage: b11ca69f9e163f47a78915b9ab26bbf9abdba749b7fb264dcfe3fd91877d6ac1
+        //
+        // A sort on String `<` treats the two IDs as equal (canonical
+        // equivalence), falls through to vectorIndex, and puts nfcID first. That
+        // order hashes to 8d5adbbd4de486b0473fc08be2a1539f48970814e020d15d72db8033cd298915,
+        // so this vector fails for any port that sorts model IDs by String
+        // comparison. Rust twin: non_nfc_model_id_byte_order_vector in
+        // rust/src/merkle_hash/merkle_hash_tests.rs.
+        //
+        // The byte assertions come first. If the literals are edited so that the
+        // two IDs share UTF-8 bytes, this vector stops testing byte order.
+        let nfcID = "\u{E9}"
+        let nfdID = "e\u{301}"
+        #expect(Array(nfcID.utf8) == [0xC3, 0xA9],
+                "NFC model ID must encode as c3 a9")
+        #expect(Array(nfdID.utf8) == [0x65, 0xCC, 0x81],
+                "NFD model ID must encode as 65 cc 81")
+
+        let expectedHex = "b11ca69f9e163f47a78915b9ab26bbf9abdba749b7fb264dcfe3fd91877d6ac1"
+        let hash = MerkleHash.leaf(
+            drawerId: UUID(uuidString: "12345678-1234-1234-1234-123456789ABC")!,
+            content: Array("hello".utf8),
+            vectors: [
+                MerkleVectorInput(modelID: nfcID, vectorIndex: 0, floats: [1.0]),
+                MerkleVectorInput(modelID: nfdID, vectorIndex: 1, floats: [2.0]),
+            ])
+        let hex = hash.bytes.map { String(format: "%02x", $0) }.joined()
+        #expect(hex == expectedHex,
+                "non-NFC model ID byte-order vector mismatch — Swift and Rust must agree byte-for-byte; actual hex \(hex)")
+
+        // Input order must not affect the leaf: the same two vectors passed
+        // in reverse give the same hash, because the leaf sorts by model ID bytes.
+        let reversed = MerkleHash.leaf(
+            drawerId: UUID(uuidString: "12345678-1234-1234-1234-123456789ABC")!,
+            content: Array("hello".utf8),
+            vectors: [
+                MerkleVectorInput(modelID: nfdID, vectorIndex: 1, floats: [2.0]),
+                MerkleVectorInput(modelID: nfcID, vectorIndex: 0, floats: [1.0]),
+            ])
+        #expect(reversed.bytes == hash.bytes, "vector input order must not affect the leaf hash")
     }
 }
 
@@ -253,13 +317,6 @@ struct MerkleHashTombstoneTests {
 @Suite("MerkleHash — domain separation")
 struct MerkleHashDomainSeparationTests {
 
-    @Test("leaf vs interior always different")
-    func leafVsInterior() {
-        let leafHash = MerkleHash.leaf(drawerId: testUUID, content: [], vectors: [])
-        let root = MerkleHash.interior(childHashes: [(testUUID, leafHash)])
-        #expect(leafHash.bytes != root.bytes,
-                "leaf hash and interior root must differ")
-    }
 
     @Test("all three functions produce distinct hashes for same input")
     func allThreeDistinct() {

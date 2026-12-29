@@ -1,9 +1,10 @@
 {
   "binary": "rust port, debug build",
-  "count": 81,
+  "count": 93,
   "names": [
     "moot_confirm_memory",
     "moot_connection_map",
+    "moot_connection_proposals",
     "moot_connection_search",
     "moot_dataset_query",
     "moot_dataset_stats",
@@ -13,6 +14,8 @@
     "moot_estate_map",
     "moot_estate_ping",
     "moot_estate_status",
+    "moot_fact_quality_level_set",
+    "moot_fact_quality_level_status",
     "moot_fact_search",
     "moot_fact_timeline",
     "moot_federated_recall",
@@ -21,6 +24,8 @@
     "moot_file_memory",
     "moot_help",
     "moot_hunt_contradictions",
+    "moot_jev_judge_set",
+    "moot_jev_judge_status",
     "moot_json_import",
     "moot_lens_anticipate",
     "moot_lens_apriori",
@@ -61,9 +66,15 @@
     "moot_propose_contradictions",
     "moot_read_journal",
     "moot_rebuild_status",
+    "moot_recall_candidate_pick_set",
+    "moot_recall_candidate_pick_status",
+    "moot_recall_composed",
     "moot_recall_connected",
     "moot_recall_distilled",
+    "moot_recall_effort_set",
+    "moot_recall_effort_status",
     "moot_recall_precise",
+    "moot_recall_scoped",
     "moot_recall_shaped",
     "moot_recall_similar",
     "moot_recall_temporal",
@@ -72,6 +83,7 @@
     "moot_reclassify_fdc",
     "moot_reindex",
     "moot_retire_fact",
+    "moot_review_fact",
     "moot_review_tunnel",
     "moot_synthesize",
     "moot_timing_report",
@@ -119,19 +131,7 @@
         "properties": {
           "data": {
             "additionalProperties": false,
-            "properties": {
-              "memory_id": {
-                "format": "uuid",
-                "type": "string"
-              },
-              "mutation": {
-                "const": "confirm"
-              }
-            },
-            "required": [
-              "memory_id",
-              "mutation"
-            ],
+            "properties": {},
             "type": "object"
           },
           "hint": {
@@ -276,6 +276,113 @@
           },
           "tool": {
             "const": "moot_connection_map"
+          }
+        },
+        "required": [
+          "surface_version",
+          "tool",
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List authorized proposed connections awaiting review.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "estate_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "limit": {
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "moot_connection_proposals",
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "additionalProperties": false,
+            "properties": {
+              "edges": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "from_id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "lifecycle": {
+                      "enum": [
+                        "active",
+                        "proposed",
+                        "superseded",
+                        "withdrawn"
+                      ],
+                      "type": "string"
+                    },
+                    "to_id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "tunnel_id": {
+                      "format": "uuid",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "tunnel_id",
+                    "kind",
+                    "lifecycle"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "edges"
+            ],
+            "type": "object"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": true,
+            "properties": {
+              "completeness": {
+                "const": "incomplete"
+              },
+              "effect": {
+                "const": "read"
+              }
+            },
+            "required": [
+              "completeness",
+              "effect"
+            ],
+            "type": "object"
+          },
+          "surface_version": {
+            "const": "v2"
+          },
+          "tool": {
+            "const": "moot_connection_proposals"
           }
         },
         "required": [
@@ -1778,6 +1885,25 @@
                 "minimum": 0,
                 "type": "integer"
               },
+              "dreamedTunnelPairs": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "sourceDrawerId": {
+                      "type": "string"
+                    },
+                    "targetDrawerId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "sourceDrawerId",
+                    "targetDrawerId"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
               "proposalsEmitted": {
                 "items": {
                   "type": "string"
@@ -1796,6 +1922,7 @@
             "required": [
               "candidatesConsidered",
               "proposalsEmitted",
+              "dreamedTunnelPairs",
               "suppressedDuplicates",
               "belowThreshold",
               "contradictionsProposed",
@@ -1877,14 +2004,11 @@
           "data": {
             "additionalProperties": false,
             "properties": {
-              "memory_id": {
-                "format": "uuid",
-                "type": "string"
-              },
               "outcome": {
                 "enum": [
-                  "erased",
-                  "erased_partially"
+                  "tombstoned",
+                  "tombstoned_partially",
+                  "nothing_tombstoned"
                 ],
                 "type": "string"
               },
@@ -1897,7 +2021,6 @@
               }
             },
             "required": [
-              "memory_id",
               "outcome",
               "refused_sibling_memory_ids"
             ],
@@ -2193,6 +2316,59 @@
                 },
                 "type": "array"
               },
+              "encoders": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "fallback_reason": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "span",
+                        "cross"
+                      ],
+                      "type": "string"
+                    },
+                    "lane": {
+                      "enum": [
+                        "recall",
+                        "bulk"
+                      ],
+                      "type": "string"
+                    },
+                    "model_id": {
+                      "type": "string"
+                    },
+                    "requested_unit": {
+                      "enum": [
+                        "neural-engine",
+                        "gpu",
+                        "cpu"
+                      ],
+                      "type": "string"
+                    },
+                    "unit": {
+                      "enum": [
+                        "neural-engine",
+                        "gpu",
+                        "cpu",
+                        "not-loaded"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "lane",
+                    "model_id",
+                    "requested_unit",
+                    "unit"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
               "estate_id": {
                 "format": "uuid",
                 "type": "string"
@@ -2200,9 +2376,50 @@
               "estate_name": {
                 "type": "string"
               },
+              "fact_confidence_floor": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
               "fact_count": {
                 "minimum": 0,
                 "type": "integer"
+              },
+              "fact_models": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "fallback_reason": {
+                      "type": "string"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "requested_unit": {
+                      "enum": [
+                        "neural-engine",
+                        "gpu",
+                        "cpu"
+                      ],
+                      "type": "string"
+                    },
+                    "unit": {
+                      "enum": [
+                        "neural-engine",
+                        "gpu",
+                        "cpu"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "model",
+                    "requested_unit",
+                    "unit"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
               },
               "fdc_recalculation": {
                 "enum": [
@@ -2240,6 +2457,65 @@
                 ],
                 "type": "object"
               },
+              "signals": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "availability": {
+                      "enum": [
+                        "available",
+                        "missing",
+                        "dirty",
+                        "unsupported",
+                        "blocked"
+                      ],
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "dense",
+                        "centroid",
+                        "topic",
+                        "lexicon"
+                      ],
+                      "type": "string"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "resolvedModelID": {
+                      "type": "string"
+                    },
+                    "resultKind": {
+                      "enum": [
+                        "sources",
+                        "containers",
+                        "terms"
+                      ],
+                      "type": "string"
+                    },
+                    "supportedScopes": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "availability",
+                    "kind",
+                    "model",
+                    "resolvedModelID",
+                    "resultKind",
+                    "supportedScopes"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
               "subjects_bearing": {
                 "minimum": 0,
                 "type": "integer"
@@ -2260,11 +2536,15 @@
             },
             "required": [
               "drains",
+              "encoders",
               "estate_id",
               "estate_name",
+              "fact_confidence_floor",
               "fact_count",
+              "fact_models",
               "fdc_recalculation",
               "memory_count",
+              "signals",
               "subjects_bearing",
               "subjects_eligible",
               "sync_state"
@@ -2308,6 +2588,279 @@
     },
     {
       "annotations": {
+        "destructiveHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Set one fact kind's quality level: a Jev confidence level, 95 (fewest, most accurate facts) to 75 (more facts, less accurate). The installed finder package turns the level into that kind's accept rule; a level it has no rule for falls back to the next looser level, then to the kind's bins cut. Saves the level for the next fact extractor build (the server's next start, or fact extraction turned on) and reports it read back. A frozen server refuses it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "age",
+              "assignment",
+              "assistant_info",
+              "attribute",
+              "birthday",
+              "characteristic",
+              "commitment",
+              "configuration",
+              "confirmation",
+              "contact",
+              "correction",
+              "decision",
+              "education",
+              "event",
+              "health",
+              "identifier",
+              "issue",
+              "item_state",
+              "marital_status",
+              "metric",
+              "name_link",
+              "occupation",
+              "origin",
+              "physical",
+              "possession",
+              "preference",
+              "procedure",
+              "project_status",
+              "purchase",
+              "rationale",
+              "relationship",
+              "residence",
+              "routine",
+              "rule_policy",
+              "schedule",
+              "terms",
+              "tool_behavior",
+              "work_event",
+              "work_location"
+            ],
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "95",
+              "90",
+              "85",
+              "80",
+              "75"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "level"
+        ],
+        "type": "object"
+      },
+      "name": "moot_fact_quality_level_set",
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "additionalProperties": false,
+            "properties": {
+              "level": {
+                "enum": [
+                  "95",
+                  "90",
+                  "85",
+                  "80",
+                  "75"
+                ],
+                "type": "string"
+              },
+              "origin": {
+                "enum": [
+                  "setting",
+                  "default",
+                  "refused"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "origin"
+            ],
+            "type": "object"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": true,
+            "properties": {
+              "completeness": {
+                "const": "incomplete"
+              },
+              "effect": {
+                "const": "write"
+              }
+            },
+            "required": [
+              "completeness",
+              "effect"
+            ],
+            "type": "object"
+          },
+          "surface_version": {
+            "const": "v2"
+          },
+          "tool": {
+            "const": "moot_fact_quality_level_set"
+          }
+        },
+        "required": [
+          "surface_version",
+          "tool",
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Show every fact kind's quality level (a Jev confidence level from 95 to 75; unset means 90) and where it came from.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "moot_fact_quality_level_status",
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "additionalProperties": false,
+            "properties": {
+              "levels": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "age",
+                        "assignment",
+                        "assistant_info",
+                        "attribute",
+                        "birthday",
+                        "characteristic",
+                        "commitment",
+                        "configuration",
+                        "confirmation",
+                        "contact",
+                        "correction",
+                        "decision",
+                        "education",
+                        "event",
+                        "health",
+                        "identifier",
+                        "issue",
+                        "item_state",
+                        "marital_status",
+                        "metric",
+                        "name_link",
+                        "occupation",
+                        "origin",
+                        "physical",
+                        "possession",
+                        "preference",
+                        "procedure",
+                        "project_status",
+                        "purchase",
+                        "rationale",
+                        "relationship",
+                        "residence",
+                        "routine",
+                        "rule_policy",
+                        "schedule",
+                        "terms",
+                        "tool_behavior",
+                        "work_event",
+                        "work_location"
+                      ],
+                      "type": "string"
+                    },
+                    "level": {
+                      "enum": [
+                        "95",
+                        "90",
+                        "85",
+                        "80",
+                        "75"
+                      ],
+                      "type": "string"
+                    },
+                    "origin": {
+                      "enum": [
+                        "setting",
+                        "default",
+                        "refused"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "level",
+                    "origin"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "levels"
+            ],
+            "type": "object"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": true,
+            "properties": {
+              "completeness": {
+                "const": "incomplete"
+              },
+              "effect": {
+                "const": "read"
+              }
+            },
+            "required": [
+              "completeness",
+              "effect"
+            ],
+            "type": "object"
+          },
+          "surface_version": {
+            "const": "v2"
+          },
+          "tool": {
+            "const": "moot_fact_quality_level_status"
+          }
+        },
+        "required": [
+          "surface_version",
+          "tool",
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
         "destructiveHint": false,
         "openWorldHint": false,
         "readOnlyHint": true
@@ -2316,22 +2869,74 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "assertion_kinds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "catalog_id": {
+            "type": "string"
+          },
+          "cursor": {
+            "type": "string"
+          },
           "estate_id": {
             "format": "uuid",
+            "type": "string"
+          },
+          "filter": {
+            "enum": [
+              "provisional",
+              "accepted"
+            ],
             "type": "string"
           },
           "limit": {
             "minimum": 1,
             "type": "integer"
           },
+          "modalities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "object": {
             "type": "string"
+          },
+          "polarities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "predicate": {
             "type": "string"
           },
+          "predicates": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "query": {
             "type": "string"
+          },
+          "shape_id": {
+            "type": "string"
+          },
+          "source_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "source_states": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "subject": {
             "type": "string"
@@ -2346,12 +2951,30 @@
           "data": {
             "additionalProperties": false,
             "properties": {
+              "coverage": {
+                "type": "object"
+              },
+              "enumerationComplete": {
+                "type": "boolean"
+              },
               "facts": {
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "canonicalValue": {
+                      "type": "object"
+                    },
+                    "canonical_value": {
+                      "type": "object"
+                    },
                     "event_time": {
                       "format": "date-time",
+                      "type": "string"
+                    },
+                    "evidence": {
+                      "type": "object"
+                    },
+                    "evidence_quote": {
                       "type": "string"
                     },
                     "fact_id": {
@@ -2364,9 +2987,33 @@
                     "predicate": {
                       "type": "string"
                     },
+                    "provisional": {
+                      "type": "boolean"
+                    },
+                    "sourceContext": {
+                      "type": "object"
+                    },
+                    "source_event_time": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "source_filed_at": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
                     "source_memory_id": {
                       "format": "uuid",
                       "type": "string"
+                    },
+                    "source_state": {
+                      "type": "string"
+                    },
+                    "source_superseded_by": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
                     },
                     "state": {
                       "type": "string"
@@ -2379,11 +3026,21 @@
                     "fact_id",
                     "subject",
                     "predicate",
-                    "object"
+                    "object",
+                    "provisional"
                   ],
                   "type": "object"
                 },
                 "type": "array"
+              },
+              "nextCursor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "snapshotRevision": {
+                "type": "string"
               }
             },
             "required": [
@@ -2436,6 +3093,18 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "assertion_kinds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "catalog_id": {
+            "type": "string"
+          },
+          "cursor": {
+            "type": "string"
+          },
           "estate_id": {
             "format": "uuid",
             "type": "string"
@@ -2444,8 +3113,41 @@
             "minimum": 1,
             "type": "integer"
           },
+          "modalities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "polarities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "predicate": {
             "type": "string"
+          },
+          "predicates": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "shape_id": {
+            "type": "string"
+          },
+          "source_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "source_states": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "subject": {
             "type": "string"
@@ -2463,12 +3165,30 @@
           "data": {
             "additionalProperties": false,
             "properties": {
+              "coverage": {
+                "type": "object"
+              },
+              "enumerationComplete": {
+                "type": "boolean"
+              },
               "facts": {
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "canonicalValue": {
+                      "type": "object"
+                    },
+                    "canonical_value": {
+                      "type": "object"
+                    },
                     "event_time": {
                       "format": "date-time",
+                      "type": "string"
+                    },
+                    "evidence": {
+                      "type": "object"
+                    },
+                    "evidence_quote": {
                       "type": "string"
                     },
                     "fact_id": {
@@ -2481,9 +3201,33 @@
                     "predicate": {
                       "type": "string"
                     },
+                    "provisional": {
+                      "type": "boolean"
+                    },
+                    "sourceContext": {
+                      "type": "object"
+                    },
+                    "source_event_time": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "source_filed_at": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
                     "source_memory_id": {
                       "format": "uuid",
                       "type": "string"
+                    },
+                    "source_state": {
+                      "type": "string"
+                    },
+                    "source_superseded_by": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
                     },
                     "state": {
                       "type": "string"
@@ -2496,11 +3240,21 @@
                     "fact_id",
                     "subject",
                     "predicate",
-                    "object"
+                    "object",
+                    "provisional"
                   ],
                   "type": "object"
                 },
                 "type": "array"
+              },
+              "nextCursor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "snapshotRevision": {
+                "type": "string"
               }
             },
             "required": [
@@ -2596,6 +3350,10 @@
                     "context": {
                       "type": "string"
                     },
+                    "event_time": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
                     "excerpt": {
                       "maxLength": 512,
                       "type": "string"
@@ -2642,6 +3400,7 @@
                   },
                   "required": [
                     "memory_id",
+                    "event_time",
                     "fetch"
                   ],
                   "type": "object"
@@ -2785,12 +3544,6 @@
                 "format": "uuid",
                 "type": "string"
               },
-              "location": {
-                "type": "string"
-              },
-              "name": {
-                "type": "string"
-              },
               "rows": {
                 "minimum": 0,
                 "type": "integer"
@@ -2806,23 +3559,13 @@
               },
               "signatures": {
                 "type": "string"
-              },
-              "source": {
-                "type": "string"
-              },
-              "wing": {
-                "type": "string"
               }
             },
             "required": [
               "dataset_id",
               "handle_memory_id",
-              "name",
-              "location",
               "columns",
               "rows",
-              "source",
-              "sensitivity",
               "signatures"
             ],
             "type": "object"
@@ -2916,28 +3659,13 @@
                 "format": "uuid",
                 "type": "string"
               },
-              "object": {
-                "type": "string"
-              },
-              "predicate": {
-                "type": "string"
-              },
-              "source_memory_id": {
-                "format": "uuid",
-                "type": "string"
-              },
               "state": {
-                "type": "string"
-              },
-              "subject": {
                 "type": "string"
               }
             },
             "required": [
               "fact_id",
-              "subject",
-              "predicate",
-              "object"
+              "state"
             ],
             "type": "object"
           },
@@ -3051,31 +3779,9 @@
           "data": {
             "additionalProperties": false,
             "properties": {
-              "fetch": {
-                "additionalProperties": false,
-                "properties": {
-                  "arguments": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "memory_id": {
-                        "format": "uuid",
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "memory_id"
-                    ],
-                    "type": "object"
-                  },
-                  "tool": {
-                    "const": "moot_memory_get"
-                  }
-                },
-                "required": [
-                  "tool",
-                  "arguments"
-                ],
-                "type": "object"
+              "event_time": {
+                "format": "date-time",
+                "type": "string"
               },
               "memory_id": {
                 "format": "uuid",
@@ -3084,24 +3790,27 @@
               "placement": {
                 "additionalProperties": false,
                 "properties": {
-                  "room": {
-                    "type": "string"
-                  },
                   "wing": {
                     "type": "string"
                   }
                 },
                 "required": [
-                  "wing",
-                  "room"
+                  "wing"
                 ],
                 "type": "object"
+              },
+              "sensitivity": {
+                "enum": [
+                  "normal",
+                  "elevated",
+                  "restricted",
+                  "secret"
+                ],
+                "type": "string"
               }
             },
             "required": [
-              "memory_id",
-              "placement",
-              "fetch"
+              "memory_id"
             ],
             "type": "object"
           },
@@ -3401,9 +4110,9 @@
     },
     {
       "annotations": {
-        "destructiveHint": false,
+        "destructiveHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": false
       },
       "description": "Analyze authorized memories for contradiction candidates without filing links.",
       "inputSchema": {
@@ -3447,6 +4156,10 @@
                     "source": {
                       "additionalProperties": false,
                       "properties": {
+                        "event_time": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
                         "excerpt": {
                           "type": "string"
                         },
@@ -3484,6 +4197,7 @@
                       "required": [
                         "memory_id",
                         "excerpt",
+                        "event_time",
                         "fetch"
                       ],
                       "type": "object"
@@ -3491,6 +4205,10 @@
                     "target": {
                       "additionalProperties": false,
                       "properties": {
+                        "event_time": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
                         "excerpt": {
                           "type": "string"
                         },
@@ -3528,6 +4246,7 @@
                       "required": [
                         "memory_id",
                         "excerpt",
+                        "event_time",
                         "fetch"
                       ],
                       "type": "object"
@@ -3565,7 +4284,7 @@
                 "const": "incomplete"
               },
               "effect": {
-                "const": "read"
+                "const": "write"
               }
             },
             "required": [
@@ -3579,6 +4298,174 @@
           },
           "tool": {
             "const": "moot_hunt_contradictions"
+          }
+        },
+        "required": [
+          "surface_version",
+          "tool",
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Turn the optional cloud fact judge (TypeSafe's Jev) off, clear its TypeSafe API key, or both. Turning it on and setting the key are CLI-only (mootx01 jev-judge), so no key passes through an AI client. When a key is set and the judge is on, each extracted fact's span text, the fact and its template's meaning are sent to Jev, except from a private, secret, non-exportable or vault-imported source; any failure leaves the fact to the on-device judge. Off by default. Reports the setting read back, never the key. A frozen server refuses it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "clear_key": {
+            "type": "boolean"
+          },
+          "judge": {
+            "enum": [
+              "off"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "moot_jev_judge_set",
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "additionalProperties": false,
+            "properties": {
+              "judge": {
+                "enum": [
+                  "on",
+                  "off"
+                ],
+                "type": "string"
+              },
+              "key_set": {
+                "type": "boolean"
+              },
+              "origin": {
+                "enum": [
+                  "setting",
+                  "default",
+                  "refused"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "origin"
+            ],
+            "type": "object"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": true,
+            "properties": {
+              "completeness": {
+                "const": "incomplete"
+              },
+              "effect": {
+                "const": "write"
+              }
+            },
+            "required": [
+              "completeness",
+              "effect"
+            ],
+            "type": "object"
+          },
+          "surface_version": {
+            "const": "v2"
+          },
+          "tool": {
+            "const": "moot_jev_judge_set"
+          }
+        },
+        "required": [
+          "surface_version",
+          "tool",
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Show whether the optional cloud fact judge (TypeSafe's Jev) is on and whether its API key is set; never shows the key.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "moot_jev_judge_status",
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "additionalProperties": false,
+            "properties": {
+              "judge": {
+                "enum": [
+                  "on",
+                  "off"
+                ],
+                "type": "string"
+              },
+              "key_set": {
+                "type": "boolean"
+              },
+              "origin": {
+                "enum": [
+                  "setting",
+                  "default",
+                  "refused"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "judge",
+              "origin",
+              "key_set"
+            ],
+            "type": "object"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": true,
+            "properties": {
+              "completeness": {
+                "const": "incomplete"
+              },
+              "effect": {
+                "const": "read"
+              }
+            },
+            "required": [
+              "completeness",
+              "effect"
+            ],
+            "type": "object"
+          },
+          "surface_version": {
+            "const": "v2"
+          },
+          "tool": {
+            "const": "moot_jev_judge_status"
           }
         },
         "required": [
@@ -3609,6 +4496,13 @@
           },
           "return_id_map": {
             "type": "boolean"
+          },
+          "topics": {
+            "enum": [
+              "cycle",
+              "now"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -3640,6 +4534,143 @@
                   "format": "uuid",
                   "type": "string"
                 },
+                "type": "object"
+              },
+              "maintenance": {
+                "additionalProperties": false,
+                "properties": {
+                  "completed": {
+                    "type": "boolean"
+                  },
+                  "failure": {
+                    "type": "string"
+                  },
+                  "lanes": {
+                    "enum": [
+                      "all",
+                      "dense"
+                    ],
+                    "type": "string"
+                  },
+                  "lexicon_wing_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "lexicon_wings": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "lsa_lane": {
+                    "enum": [
+                      "disabled"
+                    ],
+                    "type": "string"
+                  },
+                  "owed_signal_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "owed_signals": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "lane": {
+                          "enum": [
+                            "lsa",
+                            "lexicon",
+                            "topics"
+                          ],
+                          "type": "string"
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "scope_id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "lane",
+                        "reason",
+                        "scope_id"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "owed_topic_room_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "owed_topic_rooms": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "rebuilt_wing_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "rebuilt_wings": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "scope": {
+                    "enum": [
+                      "estate",
+                      "wing",
+                      "import"
+                    ],
+                    "type": "string"
+                  },
+                  "topic_room_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "topic_rooms": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "topics": {
+                    "enum": [
+                      "cycle",
+                      "now"
+                    ],
+                    "type": "string"
+                  },
+                  "touched_wing_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "touched_wings": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "completed",
+                  "lanes",
+                  "lexicon_wing_count",
+                  "lexicon_wings",
+                  "owed_topic_room_count",
+                  "owed_topic_rooms",
+                  "rebuilt_wing_count",
+                  "rebuilt_wings",
+                  "scope",
+                  "topic_room_count",
+                  "topic_rooms",
+                  "touched_wing_count",
+                  "touched_wings"
+                ],
                 "type": "object"
               },
               "seed_name": {
@@ -5051,6 +6082,10 @@
                     },
                     "drawerID": {
                       "type": "string"
+                    },
+                    "eventTime": {
+                      "format": "date-time",
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -5725,7 +6760,11 @@
                       "enum": [
                         "anchor",
                         "walk",
-                        "both"
+                        "both",
+                        "hit",
+                        "fact",
+                        "fact-match",
+                        "tunnel"
                       ],
                       "type": "string"
                     },
@@ -6070,6 +7109,10 @@
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "eventTime": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
                     "id": {
                       "type": "string"
                     },
@@ -6441,13 +7484,6 @@
           "data": {
             "additionalProperties": false,
             "properties": {
-              "from_id": {
-                "format": "uuid",
-                "type": "string"
-              },
-              "kind": {
-                "type": "string"
-              },
               "lifecycle": {
                 "enum": [
                   "active",
@@ -6457,19 +7493,13 @@
                 ],
                 "type": "string"
               },
-              "to_id": {
-                "format": "uuid",
-                "type": "string"
-              },
               "tunnel_id": {
                 "format": "uuid",
                 "type": "string"
               }
             },
             "required": [
-              "tunnel_id",
-              "kind",
-              "lifecycle"
+              "tunnel_id"
             ],
             "type": "object"
           },
@@ -6658,10 +7688,70 @@
                   "type": "object"
                 },
                 "type": "array"
+              },
+              "signals": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "availability": {
+                      "enum": [
+                        "available",
+                        "missing",
+                        "dirty",
+                        "unsupported",
+                        "blocked"
+                      ],
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "dense",
+                        "centroid",
+                        "topic",
+                        "lexicon"
+                      ],
+                      "type": "string"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "resolvedModelID": {
+                      "type": "string"
+                    },
+                    "resultKind": {
+                      "enum": [
+                        "sources",
+                        "containers",
+                        "terms"
+                      ],
+                      "type": "string"
+                    },
+                    "supportedScopes": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "availability",
+                    "kind",
+                    "model",
+                    "resolvedModelID",
+                    "resultKind",
+                    "supportedScopes"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
               }
             },
             "required": [
-              "recipes"
+              "recipes",
+              "signals"
             ],
             "type": "object"
           },
@@ -6978,7 +8068,8 @@
           },
           "filter": {
             "enum": [
-              "missing_subject"
+              "missing_subject",
+              "exportable"
             ],
             "type": "string"
           },
@@ -7015,6 +8106,10 @@
                   "additionalProperties": false,
                   "properties": {
                     "context": {
+                      "type": "string"
+                    },
+                    "event_time": {
+                      "format": "date-time",
                       "type": "string"
                     },
                     "fetch": {
@@ -7059,6 +8154,7 @@
                   },
                   "required": [
                     "memory_id",
+                    "event_time",
                     "fetch"
                   ],
                   "type": "object"
@@ -7149,6 +8245,10 @@
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "event_time": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
                     "excerpt": {
                       "type": "string"
                     },
@@ -7386,6 +8486,12 @@
             ],
             "type": "string"
           },
+          "formula": {
+            "type": "string"
+          },
+          "formula_params": {
+            "type": "object"
+          },
           "frontier_k": {
             "minimum": 1,
             "type": "integer"
@@ -7407,10 +8513,10 @@
             "type": "string"
           },
           "ordering": {
-            "description": "Result ordering. 'byRelevanceDesc' routes through the scored recall pipeline (results are relevance-ordered by score). 'byCaptureTimeDesc' (default), 'byCaptureTimeAsc', 'byRoomAsc' use the LocusKit ordering field.",
+            "description": "Result ordering. 'byRelevanceDesc' routes through the scored recall pipeline (results are relevance-ordered by score). 'byEventTimeDesc' (default), 'byEventTimeAsc', 'byRoomAsc' use the LocusKit ordering field.",
             "enum": [
-              "byCaptureTimeDesc",
-              "byCaptureTimeAsc",
+              "byEventTimeDesc",
+              "byEventTimeAsc",
               "byRoomAsc",
               "byRelevanceDesc"
             ],
@@ -7501,6 +8607,10 @@
                     "context": {
                       "type": "string"
                     },
+                    "event_time": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
                     "excerpt": {
                       "maxLength": 512,
                       "type": "string"
@@ -7547,6 +8657,7 @@
                   },
                   "required": [
                     "memory_id",
+                    "event_time",
                     "fetch"
                   ],
                   "type": "object"
@@ -7600,7 +8711,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Confirm one previously returned migration candidate.",
+      "description": "Confirm one previously returned migration candidate, or discard disqualified candidates when no winner is named.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -7620,9 +8731,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "winner_branch_id"
-        ],
         "type": "object"
       },
       "name": "moot_migration_confirm",
@@ -7659,25 +8767,16 @@
                 },
                 "type": "array"
               },
-              "discarded_branch_ids": {
-                "items": {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              "promoted_branch_id": {
-                "format": "uuid",
-                "type": "string"
-              },
               "status": {
-                "const": "promoted"
+                "enum": [
+                  "promoted",
+                  "discarded"
+                ],
+                "type": "string"
               }
             },
             "required": [
               "status",
-              "promoted_branch_id",
-              "discarded_branch_ids",
               "discard_outcomes"
             ],
             "type": "object"
@@ -7719,9 +8818,9 @@
     },
     {
       "annotations": {
-        "destructiveHint": false,
+        "destructiveHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": false
       },
       "description": "Evaluate migration plans and return candidates for a separate confirmation.",
       "inputSchema": {
@@ -7869,9 +8968,6 @@
               "winner_branch_id": {
                 "format": "uuid",
                 "type": "string"
-              },
-              "winner_plan_name": {
-                "type": "string"
               }
             },
             "required": [
@@ -7891,7 +8987,7 @@
                 "const": "incomplete"
               },
               "effect": {
-                "const": "read"
+                "const": "write"
               }
             },
             "required": [
@@ -7941,18 +9037,7 @@
         "properties": {
           "data": {
             "additionalProperties": false,
-            "properties": {
-              "monitoring": {
-                "enum": [
-                  "enabled",
-                  "disabled"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "monitoring"
-            ],
+            "properties": {},
             "type": "object"
           },
           "hint": {
@@ -8096,32 +9181,7 @@
         "properties": {
           "data": {
             "additionalProperties": false,
-            "properties": {
-              "memory_id": {
-                "format": "uuid",
-                "type": "string"
-              },
-              "placement": {
-                "additionalProperties": false,
-                "properties": {
-                  "room": {
-                    "type": "string"
-                  },
-                  "wing": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "wing",
-                  "room"
-                ],
-                "type": "object"
-              }
-            },
-            "required": [
-              "memory_id",
-              "placement"
-            ],
+            "properties": {},
             "type": "object"
           },
           "hint": {
@@ -8182,6 +9242,13 @@
           },
           "palace_path": {
             "type": "string"
+          },
+          "topics": {
+            "enum": [
+              "cycle",
+              "now"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -8238,6 +9305,143 @@
               "items_skipped": {
                 "minimum": 0,
                 "type": "integer"
+              },
+              "maintenance": {
+                "additionalProperties": false,
+                "properties": {
+                  "completed": {
+                    "type": "boolean"
+                  },
+                  "failure": {
+                    "type": "string"
+                  },
+                  "lanes": {
+                    "enum": [
+                      "all",
+                      "dense"
+                    ],
+                    "type": "string"
+                  },
+                  "lexicon_wing_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "lexicon_wings": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "lsa_lane": {
+                    "enum": [
+                      "disabled"
+                    ],
+                    "type": "string"
+                  },
+                  "owed_signal_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "owed_signals": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "lane": {
+                          "enum": [
+                            "lsa",
+                            "lexicon",
+                            "topics"
+                          ],
+                          "type": "string"
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "scope_id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "lane",
+                        "reason",
+                        "scope_id"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "owed_topic_room_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "owed_topic_rooms": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "rebuilt_wing_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "rebuilt_wings": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "scope": {
+                    "enum": [
+                      "estate",
+                      "wing",
+                      "import"
+                    ],
+                    "type": "string"
+                  },
+                  "topic_room_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "topic_rooms": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "topics": {
+                    "enum": [
+                      "cycle",
+                      "now"
+                    ],
+                    "type": "string"
+                  },
+                  "touched_wing_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "touched_wings": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "completed",
+                  "lanes",
+                  "lexicon_wing_count",
+                  "lexicon_wings",
+                  "owed_topic_room_count",
+                  "owed_topic_rooms",
+                  "rebuilt_wing_count",
+                  "rebuilt_wings",
+                  "scope",
+                  "topic_room_count",
+                  "topic_rooms",
+                  "touched_wing_count",
+                  "touched_wings"
+                ],
+                "type": "object"
               },
               "tunnels_created": {
                 "minimum": 0,
@@ -8336,18 +9540,10 @@
           "data": {
             "additionalProperties": false,
             "properties": {
-              "analysis_ref": {
-                "minLength": 1,
-                "type": "string"
-              },
               "candidates": {
                 "items": {
                   "additionalProperties": false,
                   "properties": {
-                    "candidate_id": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
                     "lifecycle": {
                       "type": "string"
                     },
@@ -8365,7 +9561,6 @@
                     }
                   },
                   "required": [
-                    "candidate_id",
                     "status"
                   ],
                   "type": "object"
@@ -8378,7 +9573,6 @@
               }
             },
             "required": [
-              "analysis_ref",
               "expires_at",
               "candidates"
             ],
@@ -8542,6 +9736,144 @@
           "data": {
             "additionalProperties": false,
             "properties": {
+              "last_maintenance": {
+                "additionalProperties": false,
+                "properties": {
+                  "completed": {
+                    "type": "boolean"
+                  },
+                  "failure": {
+                    "type": "string"
+                  },
+                  "lanes": {
+                    "enum": [
+                      "all",
+                      "dense"
+                    ],
+                    "type": "string"
+                  },
+                  "lexicon_wing_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "lexicon_wings": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "lsa_lane": {
+                    "enum": [
+                      "disabled"
+                    ],
+                    "type": "string"
+                  },
+                  "owed_signal_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "owed_signals": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "lane": {
+                          "enum": [
+                            "lsa",
+                            "lexicon",
+                            "topics"
+                          ],
+                          "type": "string"
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "scope_id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "lane",
+                        "reason",
+                        "scope_id"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "owed_topic_room_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "owed_topic_rooms": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "rebuilt_wing_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "rebuilt_wings": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "scope": {
+                    "enum": [
+                      "estate",
+                      "wing",
+                      "import"
+                    ],
+                    "type": "string"
+                  },
+                  "topic_room_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "topic_rooms": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "topics": {
+                    "enum": [
+                      "cycle",
+                      "now"
+                    ],
+                    "type": "string"
+                  },
+                  "touched_wing_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "touched_wings": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "completed",
+                  "lanes",
+                  "lexicon_wing_count",
+                  "lexicon_wings",
+                  "owed_topic_room_count",
+                  "owed_topic_rooms",
+                  "rebuilt_wing_count",
+                  "rebuilt_wings",
+                  "scope",
+                  "topic_room_count",
+                  "topic_rooms",
+                  "topics",
+                  "touched_wing_count",
+                  "touched_wings"
+                ],
+                "type": "object"
+              },
               "matrix": {
                 "additionalProperties": false,
                 "properties": {
@@ -8585,6 +9917,37 @@
                   "reason",
                   "reclaimed_bytes",
                   "watermark"
+                ],
+                "type": "object"
+              },
+              "progress": {
+                "additionalProperties": false,
+                "properties": {
+                  "done": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "model_id": {
+                    "type": "string"
+                  },
+                  "phase": {
+                    "enum": [
+                      "training",
+                      "re-embedding",
+                      "publishing"
+                    ],
+                    "type": "string"
+                  },
+                  "total": {
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "done",
+                  "model_id",
+                  "phase",
+                  "total"
                 ],
                 "type": "object"
               },
@@ -8638,11 +10001,696 @@
     },
     {
       "annotations": {
+        "destructiveHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Set how the server's cross-encoder re-ranker picks its candidates: `score` takes them by their retrieval score, `legacy` by their best rank in any lane (the round robin). Saves the pick for every later recall on this server and reports it read back. A frozen server refuses it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "candidate_pick": {
+            "enum": [
+              "score",
+              "legacy"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "candidate_pick"
+        ],
+        "type": "object"
+      },
+      "name": "moot_recall_candidate_pick_set",
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "additionalProperties": false,
+            "properties": {
+              "origin": {
+                "enum": [
+                  "setting",
+                  "default"
+                ],
+                "type": "string"
+              },
+              "persisted": {
+                "enum": [
+                  "score",
+                  "legacy",
+                  "refused"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "origin"
+            ],
+            "type": "object"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": true,
+            "properties": {
+              "completeness": {
+                "const": "incomplete"
+              },
+              "effect": {
+                "const": "write"
+              }
+            },
+            "required": [
+              "completeness",
+              "effect"
+            ],
+            "type": "object"
+          },
+          "surface_version": {
+            "const": "v2"
+          },
+          "tool": {
+            "const": "moot_recall_candidate_pick_set"
+          }
+        },
+        "required": [
+          "surface_version",
+          "tool",
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
         "destructiveHint": false,
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Recall memories through bounded graph connections.",
+      "description": "Show how the server's cross-encoder re-ranker picks its candidates in force (score or legacy; unset means score) and, when the estate's preferences hold another pick, that pick, which the server takes at its next start.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "moot_recall_candidate_pick_status",
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "additionalProperties": false,
+            "properties": {
+              "candidate_pick": {
+                "enum": [
+                  "score",
+                  "legacy"
+                ],
+                "type": "string"
+              },
+              "origin": {
+                "enum": [
+                  "setting",
+                  "default"
+                ],
+                "type": "string"
+              },
+              "persisted": {
+                "enum": [
+                  "score",
+                  "legacy",
+                  "refused"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "candidate_pick",
+              "origin"
+            ],
+            "type": "object"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": true,
+            "properties": {
+              "completeness": {
+                "const": "incomplete"
+              },
+              "effect": {
+                "const": "read"
+              }
+            },
+            "required": [
+              "completeness",
+              "effect"
+            ],
+            "type": "object"
+          },
+          "surface_version": {
+            "const": "v2"
+          },
+          "tool": {
+            "const": "moot_recall_candidate_pick_status"
+          }
+        },
+        "required": [
+          "surface_version",
+          "tool",
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Composed recall: one call names the operator for each step, with no presets. `gather` collects memory sets: `{search: {door, query?, limit}}` runs an existing recall door, `{chain: {anchor_memory_id | anchor_memory_ids, kinds, direction, depth}}` walks tunnels of the named kinds out of anchor memories; the sets combine by `union`, `intersect` or `feed` (each source scoped to the previous set). `sequence` orders the bounded rows by `event_time` or `{chain_position: kind}`, splits them into units (`whole`, `room_change`, `{time_gap: seconds}`, `{chain_break: kind}`) and orders the units by `first_time` or `last_time`. `select` scores each unit per signal (`bm25`, `span`, `fact`; one column each, never fused), keeps units by `thresholds` (`floor`, `top_n`, `top_band`, `time_window`, `last_units`; membership only, the order stays the sequence's), applies explicit `supersedes` revisions when `revisions` is true, and picks `latest`, `trace` or `change`. The picked units return whole and in order, each within `unit_budget_chars` (10000 when omitted); `limit` is the number of units (1 when omitted). `end_date` is the as-of bound. Each row is one returned member with its `unit` index, the unit's `scores` and the unit that revises it (`replacedBy`); `meta.composed` carries the per-stage counts. `gather`, `sequence.key` and `select.pick` are required.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "combine": {
+            "enum": [
+              "union",
+              "intersect",
+              "feed"
+            ],
+            "type": "string"
+          },
+          "estate_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "gather": {
+            "items": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "search": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "door": {
+                          "minLength": 1,
+                          "pattern": "\\S",
+                          "type": "string"
+                        },
+                        "limit": {
+                          "maximum": 500,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "query": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "door",
+                        "limit"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "search"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "chain": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "anchor_memory_id": {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        "anchor_memory_ids": {
+                          "items": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "type": "array"
+                        },
+                        "depth": {
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "direction": {
+                          "enum": [
+                            "outgoing",
+                            "incoming",
+                            "both"
+                          ],
+                          "type": "string"
+                        },
+                        "kinds": {
+                          "items": {
+                            "enum": [
+                              "supersedes",
+                              "references",
+                              "blocks",
+                              "validates",
+                              "contradicts",
+                              "derives_from",
+                              "covers",
+                              "elaborates",
+                              "responds_to",
+                              "parent"
+                            ],
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "kinds",
+                        "direction",
+                        "depth"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "chain"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "limit": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "type": "string"
+          },
+          "select": {
+            "additionalProperties": false,
+            "properties": {
+              "aggregate": {
+                "enum": [
+                  "max",
+                  "sum",
+                  "mean"
+                ],
+                "type": "string"
+              },
+              "pick": {
+                "enum": [
+                  "latest",
+                  "trace",
+                  "change"
+                ],
+                "type": "string"
+              },
+              "revisions": {
+                "type": "boolean"
+              },
+              "score": {
+                "items": {
+                  "enum": [
+                    "bm25",
+                    "span",
+                    "fact"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "thresholds": {
+                "items": {
+                  "oneOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "floor": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "signal": {
+                              "enum": [
+                                "bm25",
+                                "span",
+                                "fact"
+                              ],
+                              "type": "string"
+                            },
+                            "value": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "signal",
+                            "value"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "floor"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "top_n": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "n": {
+                              "minimum": 1,
+                              "type": "integer"
+                            },
+                            "signal": {
+                              "enum": [
+                                "bm25",
+                                "span",
+                                "fact"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "signal",
+                            "n"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "top_n"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "top_band": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "fraction": {
+                              "maximum": 1,
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            "signal": {
+                              "enum": [
+                                "bm25",
+                                "span",
+                                "fact"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "signal",
+                            "fraction"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "top_band"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "time_window": {
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "time_window"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "last_units": {
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "last_units"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "pick"
+            ],
+            "type": "object"
+          },
+          "sequence": {
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "oneOf": [
+                  {
+                    "enum": [
+                      "event_time"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "chain_position": {
+                        "enum": [
+                          "supersedes",
+                          "references",
+                          "blocks",
+                          "validates",
+                          "contradicts",
+                          "derives_from",
+                          "covers",
+                          "elaborates",
+                          "responds_to",
+                          "parent"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "chain_position"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "newest_first": {
+                "type": "boolean"
+              },
+              "split": {
+                "oneOf": [
+                  {
+                    "enum": [
+                      "whole",
+                      "room_change"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "time_gap": {
+                        "minimum": 1,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "time_gap"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "chain_break": {
+                        "enum": [
+                          "supersedes",
+                          "references",
+                          "blocks",
+                          "validates",
+                          "contradicts",
+                          "derives_from",
+                          "covers",
+                          "elaborates",
+                          "responds_to",
+                          "parent"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "chain_break"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "unit_order": {
+                "enum": [
+                  "first_time",
+                  "last_time"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "key"
+            ],
+            "type": "object"
+          },
+          "unit_budget_chars": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "wing": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query",
+          "gather",
+          "sequence",
+          "select"
+        ],
+        "type": "object"
+      },
+      "name": "moot_recall_composed",
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "additionalProperties": false,
+            "properties": {
+              "results": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bestSpan": {
+                      "type": "string"
+                    },
+                    "eventTime": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "replacedBy": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "retrievalSource": {
+                      "enum": [
+                        "composed"
+                      ],
+                      "type": "string"
+                    },
+                    "room": {
+                      "type": "string"
+                    },
+                    "scores": {
+                      "additionalProperties": {
+                        "type": "number"
+                      },
+                      "type": "object"
+                    },
+                    "sscFacts": {
+                      "type": "string"
+                    },
+                    "subject": {
+                      "type": "string"
+                    },
+                    "unit": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "eventTime",
+                    "retrievalSource",
+                    "unit",
+                    "scores"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "results"
+            ],
+            "type": "object"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": true,
+            "properties": {
+              "completeness": {
+                "const": "incomplete"
+              },
+              "effect": {
+                "const": "read"
+              }
+            },
+            "required": [
+              "completeness",
+              "effect"
+            ],
+            "type": "object"
+          },
+          "surface_version": {
+            "const": "v2"
+          },
+          "tool": {
+            "const": "moot_recall_composed"
+          }
+        },
+        "required": [
+          "surface_version",
+          "tool",
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Recall through the connection graph: an ordinary search for the query finds anchor memories, a random walk with restart follows tunnels and associations out from the top three anchors, and the memories the walk keeps reaching are fused with the anchors by rank. Walked memories rank by how often the walk reached them, not by their text; each row says whether it came from the anchor search, the walk, or both. `wing` scopes the walk only; `depth` is the walk length per anchor in steps, 4000 when omitted, at most 50000.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -8776,7 +10824,11 @@
                       "enum": [
                         "anchor",
                         "walk",
-                        "both"
+                        "both",
+                        "hit",
+                        "fact",
+                        "fact-match",
+                        "tunnel"
                       ],
                       "type": "string"
                     },
@@ -8859,6 +10911,21 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "compression": {
+            "enum": [
+              "deterministic",
+              "learned_preferred",
+              "learned_required"
+            ],
+            "type": "string"
+          },
+          "compression_work_limit": {
+            "default": 16384,
+            "description": "Maximum input words examined by learned compression; model context limits also apply.",
+            "maximum": 16384,
+            "minimum": 1,
+            "type": "integer"
+          },
           "echo_query": {
             "type": "boolean"
           },
@@ -8873,8 +10940,19 @@
             "minimum": 1,
             "type": "integer"
           },
+          "preservation": {
+            "enum": [
+              "bounded",
+              "complete_source_on_failure"
+            ],
+            "type": "string"
+          },
           "query": {
             "type": "string"
+          },
+          "target_tokens": {
+            "minimum": 1,
+            "type": "integer"
           },
           "wing": {
             "type": "string"
@@ -8895,6 +10973,89 @@
               "capabilities": {
                 "additionalProperties": false,
                 "properties": {
+                  "compression": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "actualTokens": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "attribution": {
+                          "type": "string"
+                        },
+                        "providerIdentity": {
+                          "type": "string"
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "requestedTokens": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "retainedSpans": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "endScalar": {
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "endUTF8Byte": {
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "startScalar": {
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "startUTF8Byte": {
+                                "minimum": 0,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "startScalar",
+                              "endScalar",
+                              "startUTF8Byte",
+                              "endUTF8Byte"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "sourceID": {
+                          "type": "string"
+                        },
+                        "sourceRevision": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "strategyApplied": {
+                          "type": "string"
+                        },
+                        "tokenizerBudgetID": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "sourceID",
+                        "sourceRevision",
+                        "attribution",
+                        "status",
+                        "strategyApplied",
+                        "tokenizerBudgetID",
+                        "requestedTokens",
+                        "actualTokens",
+                        "retainedSpans"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
                   "discrimination": {
                     "enum": [
                       "low",
@@ -8982,7 +11143,11 @@
                       "enum": [
                         "anchor",
                         "walk",
-                        "both"
+                        "both",
+                        "hit",
+                        "fact",
+                        "fact-match",
+                        "tunnel"
                       ],
                       "type": "string"
                     },
@@ -9045,6 +11210,183 @@
           },
           "tool": {
             "const": "moot_recall_distilled"
+          }
+        },
+        "required": [
+          "surface_version",
+          "tool",
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Set the server's recall effort: how many candidates the cross-encoder re-ranker takes, how many it scores, and how deep the keyword lane reaches (low 50 / 30 and 64, medium 100 / 60 and 128, high 150 / 100 and 256, ultra 512 / 300 and 512). Saves the level for every later recall on this server and reports it read back. A frozen server refuses it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "effort": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "ultra"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "effort"
+        ],
+        "type": "object"
+      },
+      "name": "moot_recall_effort_set",
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "additionalProperties": false,
+            "properties": {
+              "origin": {
+                "enum": [
+                  "setting",
+                  "default"
+                ],
+                "type": "string"
+              },
+              "persisted": {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "ultra",
+                  "refused"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "origin"
+            ],
+            "type": "object"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": true,
+            "properties": {
+              "completeness": {
+                "const": "incomplete"
+              },
+              "effect": {
+                "const": "write"
+              }
+            },
+            "required": [
+              "completeness",
+              "effect"
+            ],
+            "type": "object"
+          },
+          "surface_version": {
+            "const": "v2"
+          },
+          "tool": {
+            "const": "moot_recall_effort_set"
+          }
+        },
+        "required": [
+          "surface_version",
+          "tool",
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Show the server's recall effort in force (low, medium, high or ultra; unset means low) and, when the estate's preferences hold another level, that level, which the server takes at its next start.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "moot_recall_effort_status",
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "additionalProperties": false,
+            "properties": {
+              "effort": {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "ultra"
+                ],
+                "type": "string"
+              },
+              "origin": {
+                "enum": [
+                  "setting",
+                  "default"
+                ],
+                "type": "string"
+              },
+              "persisted": {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "ultra",
+                  "refused"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "effort",
+              "origin"
+            ],
+            "type": "object"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": true,
+            "properties": {
+              "completeness": {
+                "const": "incomplete"
+              },
+              "effect": {
+                "const": "read"
+              }
+            },
+            "required": [
+              "completeness",
+              "effect"
+            ],
+            "type": "object"
+          },
+          "surface_version": {
+            "const": "v2"
+          },
+          "tool": {
+            "const": "moot_recall_effort_status"
           }
         },
         "required": [
@@ -9200,7 +11542,11 @@
                       "enum": [
                         "anchor",
                         "walk",
-                        "both"
+                        "both",
+                        "hit",
+                        "fact",
+                        "fact-match",
+                        "tunnel"
                       ],
                       "type": "string"
                     },
@@ -9279,10 +11625,13 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Recall memories with the selected shaped-retrieval composition.",
+      "description": "Recall inside a neighbourhood named by a cue: an ordinary search for `cue` (a short lead such as a person, place or thing) takes its top hits; the facts nearest the cue, by fact vector and by keyword, add the memories they came from; the memories whose text states one of those facts join as fact matches, even when they share no word with the cue; and every memory a tunnel links to a hit or a fact's source joins too. That set is the scope, and the full `query` is then searched inside it alone, with the same lexical and span ranking every search uses. A row must belong to the cue's neighbourhood and answer the question; each row says whether it entered the scope as a cue hit, as the source of a fact, as a memory stating a fact, or through a tunnel. `wing` confines both stages.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "cue": {
+            "type": "string"
+          },
           "estate_id": {
             "format": "uuid",
             "type": "string"
@@ -9290,16 +11639,9 @@
           "filter": {
             "type": "string"
           },
-          "frontier_k": {
-            "minimum": 1,
-            "type": "integer"
-          },
           "limit": {
             "minimum": 1,
             "type": "integer"
-          },
-          "preset": {
-            "type": "string"
           },
           "query": {
             "type": "string"
@@ -9309,11 +11651,12 @@
           }
         },
         "required": [
+          "cue",
           "query"
         ],
         "type": "object"
       },
-      "name": "moot_recall_shaped",
+      "name": "moot_recall_scoped",
       "outputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -9416,7 +11759,11 @@
                       "enum": [
                         "anchor",
                         "walk",
-                        "both"
+                        "both",
+                        "hit",
+                        "fact",
+                        "fact-match",
+                        "tunnel"
                       ],
                       "type": "string"
                     },
@@ -9453,6 +11800,1155 @@
               "results"
             ],
             "type": "object"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": true,
+            "properties": {
+              "completeness": {
+                "const": "incomplete"
+              },
+              "effect": {
+                "const": "read"
+              }
+            },
+            "required": [
+              "completeness",
+              "effect"
+            ],
+            "type": "object"
+          },
+          "surface_version": {
+            "const": "v2"
+          },
+          "tool": {
+            "const": "moot_recall_scoped"
+          }
+        },
+        "required": [
+          "surface_version",
+          "tool",
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Recall memories with a named composition, or independently query a stored signal using signal plus mode only. `room` (a room name) narrows the recall to that room of `wing` and requires `wing`, since room names repeat across wings.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "signal"
+                  ]
+                },
+                {
+                  "required": [
+                    "mode"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "preset"
+              ]
+            },
+            "properties": {
+              "frontier_k": {
+                "maximum": 256,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "limit": {
+                "maximum": 256,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "query": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              }
+            },
+            "required": [
+              "signal",
+              "mode"
+            ]
+          }
+        ],
+        "properties": {
+          "estate_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "expand": {
+            "enum": [
+              "lexicon"
+            ],
+            "type": "string"
+          },
+          "filter": {
+            "type": "string"
+          },
+          "frontier_k": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "limit": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "only"
+            ],
+            "type": "string"
+          },
+          "preset": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "room": {
+            "type": "string"
+          },
+          "room_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "signal": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dense",
+                  "centroid",
+                  "topic",
+                  "lexicon"
+                ],
+                "type": "string"
+              },
+              "model": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "scope": {
+                "oneOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "estate": {
+                        "const": true
+                      }
+                    },
+                    "required": [
+                      "estate"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "wing": {
+                        "minLength": 1,
+                        "pattern": "\\S",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "wing"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "room": {
+                        "minLength": 1,
+                        "pattern": "\\S",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "room"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "model",
+              "scope"
+            ],
+            "type": "object"
+          },
+          "wing": {
+            "type": "string"
+          },
+          "wing_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "moot_recall_shaped",
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "capabilities": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "discrimination": {
+                        "enum": [
+                          "low",
+                          "medium"
+                        ],
+                        "type": "string"
+                      },
+                      "routing": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "fallback": {
+                            "enum": [
+                              "none",
+                              "balanced"
+                            ],
+                            "type": "string"
+                          },
+                          "preset": {
+                            "enum": [
+                              "routed",
+                              "topic_routed",
+                              "lexicon_expanded"
+                            ],
+                            "type": "string"
+                          },
+                          "readReceipt": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "actualBudget": {
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "appliedSignal": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "kind": {
+                                    "enum": [
+                                      "dense",
+                                      "centroid",
+                                      "topic",
+                                      "lexicon"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "model": {
+                                    "minLength": 1,
+                                    "pattern": "\\S",
+                                    "type": "string"
+                                  },
+                                  "scope": {
+                                    "oneOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "estate": {
+                                            "const": true
+                                          }
+                                        },
+                                        "required": [
+                                          "estate"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "wing": {
+                                            "minLength": 1,
+                                            "pattern": "\\S",
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "wing"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "room": {
+                                            "minLength": 1,
+                                            "pattern": "\\S",
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "room"
+                                        ],
+                                        "type": "object"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "model",
+                                  "scope"
+                                ],
+                                "type": "object"
+                              },
+                              "availability": {
+                                "enum": [
+                                  "available",
+                                  "missing",
+                                  "dirty",
+                                  "unsupported",
+                                  "blocked"
+                                ],
+                                "type": "string"
+                              },
+                              "candidateOrigin": {
+                                "enum": [
+                                  "selected_signal"
+                                ],
+                                "type": "string"
+                              },
+                              "coverage": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "complete": {
+                                    "type": "boolean"
+                                  },
+                                  "eligible": {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "indexed": {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "returned": {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "returned"
+                                ],
+                                "type": "object"
+                              },
+                              "elapsedMilliseconds": {
+                                "type": "number"
+                              },
+                              "fallback": {
+                                "enum": [
+                                  "none"
+                                ],
+                                "type": "string"
+                              },
+                              "generation": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "type": "string"
+                              },
+                              "representation": {
+                                "type": "string"
+                              },
+                              "requestedSignal": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "kind": {
+                                    "enum": [
+                                      "dense",
+                                      "centroid",
+                                      "topic",
+                                      "lexicon"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "model": {
+                                    "minLength": 1,
+                                    "pattern": "\\S",
+                                    "type": "string"
+                                  },
+                                  "scope": {
+                                    "oneOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "estate": {
+                                            "const": true
+                                          }
+                                        },
+                                        "required": [
+                                          "estate"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "wing": {
+                                            "minLength": 1,
+                                            "pattern": "\\S",
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "wing"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "room": {
+                                            "minLength": 1,
+                                            "pattern": "\\S",
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "room"
+                                        ],
+                                        "type": "object"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "model",
+                                  "scope"
+                                ],
+                                "type": "object"
+                              },
+                              "resolvedModelID": {
+                                "type": "string"
+                              },
+                              "scope": {
+                                "oneOf": [
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "estate": {
+                                        "const": true
+                                      }
+                                    },
+                                    "required": [
+                                      "estate"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "wing": {
+                                        "minLength": 1,
+                                        "pattern": "\\S",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "wing"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "room": {
+                                        "minLength": 1,
+                                        "pattern": "\\S",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "room"
+                                    ],
+                                    "type": "object"
+                                  }
+                                ]
+                              },
+                              "scopeGenerations": {
+                                "additionalProperties": {
+                                  "type": "string"
+                                },
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "actualBudget",
+                              "availability",
+                              "candidateOrigin",
+                              "coverage",
+                              "elapsedMilliseconds",
+                              "fallback",
+                              "requestedSignal",
+                              "scope"
+                            ],
+                            "type": "object"
+                          },
+                          "status": {
+                            "enum": [
+                              "applied",
+                              "unavailable"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "preset",
+                          "status",
+                          "fallback"
+                        ],
+                        "type": "object"
+                      },
+                      "temporal": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "from": {
+                            "type": "string"
+                          },
+                          "grab": {
+                            "enum": [
+                              "pool",
+                              "dated"
+                            ],
+                            "type": "string"
+                          },
+                          "mode": {
+                            "enum": [
+                              "loose",
+                              "tight"
+                            ],
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "to": {
+                            "type": "string"
+                          },
+                          "widenedDays": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "mode",
+                          "source",
+                          "grab",
+                          "from",
+                          "to"
+                        ],
+                        "type": "object"
+                      },
+                      "walk": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "stage": {
+                            "enum": [
+                              "stage1_session_hybrid",
+                              "stage2_precise_hamming"
+                            ],
+                            "type": "string"
+                          },
+                          "stoppedEarly": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "stage",
+                          "stoppedEarly"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "results": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "bestSpan": {
+                          "type": "string"
+                        },
+                        "distilled": {
+                          "type": "string"
+                        },
+                        "eventTime": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "representation": {
+                          "const": "distilled"
+                        },
+                        "retrievalSource": {
+                          "enum": [
+                            "anchor",
+                            "walk",
+                            "both",
+                            "hit",
+                            "fact",
+                            "fact-match",
+                            "tunnel"
+                          ],
+                          "type": "string"
+                        },
+                        "room": {
+                          "type": "string"
+                        },
+                        "score": {
+                          "type": "number"
+                        },
+                        "sscFacts": {
+                          "type": "string"
+                        },
+                        "subject": {
+                          "type": "string"
+                        },
+                        "tier": {
+                          "enum": [
+                            "summary",
+                            "original"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "eventTime"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "results"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "items": {
+                    "items": {
+                      "oneOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "bestSpan": {
+                              "type": "string"
+                            },
+                            "distilled": {
+                              "type": "string"
+                            },
+                            "eventTime": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "representation": {
+                              "const": "distilled"
+                            },
+                            "retrievalSource": {
+                              "enum": [
+                                "anchor",
+                                "walk",
+                                "both",
+                                "hit",
+                                "fact",
+                                "fact-match",
+                                "tunnel"
+                              ],
+                              "type": "string"
+                            },
+                            "room": {
+                              "type": "string"
+                            },
+                            "score": {
+                              "type": "number"
+                            },
+                            "sscFacts": {
+                              "type": "string"
+                            },
+                            "subject": {
+                              "type": "string"
+                            },
+                            "tier": {
+                              "enum": [
+                                "summary",
+                                "original"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "eventTime"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "evidence": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "bestSpan": {
+                                    "type": "string"
+                                  },
+                                  "distilled": {
+                                    "type": "string"
+                                  },
+                                  "eventTime": {
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "representation": {
+                                    "const": "distilled"
+                                  },
+                                  "retrievalSource": {
+                                    "enum": [
+                                      "anchor",
+                                      "walk",
+                                      "both",
+                                      "hit",
+                                      "fact",
+                                      "fact-match",
+                                      "tunnel"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "room": {
+                                    "type": "string"
+                                  },
+                                  "score": {
+                                    "type": "number"
+                                  },
+                                  "sscFacts": {
+                                    "type": "string"
+                                  },
+                                  "subject": {
+                                    "type": "string"
+                                  },
+                                  "tier": {
+                                    "enum": [
+                                      "summary",
+                                      "original"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "eventTime"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            },
+                            "scopeID": {
+                              "type": "string"
+                            },
+                            "score": {
+                              "type": "number"
+                            },
+                            "topic": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "labels": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                "memberSourceIDs": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                "topicSpace": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "labels",
+                                "memberSourceIDs",
+                                "topicSpace"
+                              ],
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "label",
+                            "scopeID",
+                            "score",
+                            "evidence"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "score": {
+                              "type": "number"
+                            },
+                            "term": {
+                              "type": "string"
+                            },
+                            "wingID": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "score",
+                            "term",
+                            "wingID"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "type": "array"
+                  },
+                  "readReceipt": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "actualBudget": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "appliedSignal": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "kind": {
+                            "enum": [
+                              "dense",
+                              "centroid",
+                              "topic",
+                              "lexicon"
+                            ],
+                            "type": "string"
+                          },
+                          "model": {
+                            "minLength": 1,
+                            "pattern": "\\S",
+                            "type": "string"
+                          },
+                          "scope": {
+                            "oneOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "estate": {
+                                    "const": true
+                                  }
+                                },
+                                "required": [
+                                  "estate"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "wing": {
+                                    "minLength": 1,
+                                    "pattern": "\\S",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "wing"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "room": {
+                                    "minLength": 1,
+                                    "pattern": "\\S",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "room"
+                                ],
+                                "type": "object"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "model",
+                          "scope"
+                        ],
+                        "type": "object"
+                      },
+                      "availability": {
+                        "enum": [
+                          "available",
+                          "missing",
+                          "dirty",
+                          "unsupported",
+                          "blocked"
+                        ],
+                        "type": "string"
+                      },
+                      "candidateOrigin": {
+                        "enum": [
+                          "selected_signal"
+                        ],
+                        "type": "string"
+                      },
+                      "coverage": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "complete": {
+                            "type": "boolean"
+                          },
+                          "eligible": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "indexed": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "returned": {
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "returned"
+                        ],
+                        "type": "object"
+                      },
+                      "elapsedMilliseconds": {
+                        "type": "number"
+                      },
+                      "fallback": {
+                        "enum": [
+                          "none"
+                        ],
+                        "type": "string"
+                      },
+                      "generation": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
+                      "representation": {
+                        "type": "string"
+                      },
+                      "requestedSignal": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "kind": {
+                            "enum": [
+                              "dense",
+                              "centroid",
+                              "topic",
+                              "lexicon"
+                            ],
+                            "type": "string"
+                          },
+                          "model": {
+                            "minLength": 1,
+                            "pattern": "\\S",
+                            "type": "string"
+                          },
+                          "scope": {
+                            "oneOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "estate": {
+                                    "const": true
+                                  }
+                                },
+                                "required": [
+                                  "estate"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "wing": {
+                                    "minLength": 1,
+                                    "pattern": "\\S",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "wing"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "room": {
+                                    "minLength": 1,
+                                    "pattern": "\\S",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "room"
+                                ],
+                                "type": "object"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "model",
+                          "scope"
+                        ],
+                        "type": "object"
+                      },
+                      "resolvedModelID": {
+                        "type": "string"
+                      },
+                      "scope": {
+                        "oneOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "estate": {
+                                "const": true
+                              }
+                            },
+                            "required": [
+                              "estate"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "wing": {
+                                "minLength": 1,
+                                "pattern": "\\S",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "wing"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "room": {
+                                "minLength": 1,
+                                "pattern": "\\S",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "room"
+                            ],
+                            "type": "object"
+                          }
+                        ]
+                      },
+                      "scopeGenerations": {
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "actualBudget",
+                      "availability",
+                      "candidateOrigin",
+                      "coverage",
+                      "elapsedMilliseconds",
+                      "fallback",
+                      "requestedSignal",
+                      "scope"
+                    ],
+                    "type": "object"
+                  },
+                  "resultKind": {
+                    "enum": [
+                      "sources",
+                      "containers",
+                      "terms"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "items",
+                  "readReceipt",
+                  "resultKind"
+                ],
+                "type": "object"
+              }
+            ]
           },
           "hint": {
             "type": "string"
@@ -9530,6 +13026,10 @@
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "event_time": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
                     "excerpt": {
                       "type": "string"
                     },
@@ -9783,7 +13283,11 @@
                       "enum": [
                         "anchor",
                         "walk",
-                        "both"
+                        "both",
+                        "hit",
+                        "fact",
+                        "fact-match",
+                        "tunnel"
                       ],
                       "type": "string"
                     },
@@ -9995,7 +13499,11 @@
                       "enum": [
                         "anchor",
                         "walk",
-                        "both"
+                        "both",
+                        "hit",
+                        "fact",
+                        "fact-match",
+                        "tunnel"
                       ],
                       "type": "string"
                     },
@@ -10207,7 +13715,11 @@
                       "enum": [
                         "anchor",
                         "walk",
-                        "both"
+                        "both",
+                        "hit",
+                        "fact",
+                        "fact-match",
+                        "tunnel"
                       ],
                       "type": "string"
                     },
@@ -10305,9 +13817,37 @@
           "mode": {
             "enum": [
               "suspectOnly",
-              "all"
+              "all",
+              "scorer"
             ],
             "type": "string"
+          },
+          "selections": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "result_id": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "source_id": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "source_revision_digest": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "source_id",
+                "result_id",
+                "source_revision_digest"
+              ],
+              "type": "object"
+            },
+            "maxItems": 25,
+            "type": "array"
           }
         },
         "required": [],
@@ -10320,9 +13860,6 @@
           "data": {
             "additionalProperties": false,
             "properties": {
-              "applied": {
-                "type": "boolean"
-              },
               "candidates": {
                 "minimum": 0,
                 "type": "integer"
@@ -10348,6 +13885,27 @@
                     },
                     "old_qid": {
                       "type": "string"
+                    },
+                    "package_id": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "policy_profile_id": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "raw_score": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "result_id": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "source_revision_digest": {
+                      "minLength": 1,
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -10366,10 +13924,6 @@
               "empty_content": {
                 "minimum": 0,
                 "type": "integer"
-              },
-              "estate_id": {
-                "format": "uuid",
-                "type": "string"
               },
               "estate_recalced_data_version_after": {
                 "type": "string"
@@ -10391,7 +13945,8 @@
               "mode": {
                 "enum": [
                   "suspectOnly",
-                  "all"
+                  "all",
+                  "scorer"
                 ],
                 "type": "string"
               },
@@ -10421,9 +13976,6 @@
               }
             },
             "required": [
-              "applied",
-              "mode",
-              "estate_id",
               "fdc_data_version",
               "fdc_recalculation_version",
               "scanned",
@@ -10481,11 +14033,29 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Request a bounded index backfill for the selected estate.",
+      "description": "Rebuild dense wing indexes and optional lexicons for an authorized wing or estate.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "estate_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lanes": {
+            "enum": [
+              "all",
+              "dense"
+            ],
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "estate",
+              "wing"
+            ],
+            "type": "string"
+          },
+          "wing_id": {
             "format": "uuid",
             "type": "string"
           }
@@ -10500,10 +14070,148 @@
           "data": {
             "additionalProperties": false,
             "properties": {
+              "maintenance": {
+                "additionalProperties": false,
+                "properties": {
+                  "completed": {
+                    "type": "boolean"
+                  },
+                  "failure": {
+                    "type": "string"
+                  },
+                  "lanes": {
+                    "enum": [
+                      "all",
+                      "dense"
+                    ],
+                    "type": "string"
+                  },
+                  "lexicon_wing_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "lexicon_wings": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "lsa_lane": {
+                    "enum": [
+                      "disabled"
+                    ],
+                    "type": "string"
+                  },
+                  "owed_signal_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "owed_signals": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "lane": {
+                          "enum": [
+                            "lsa",
+                            "lexicon",
+                            "topics"
+                          ],
+                          "type": "string"
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "scope_id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "lane",
+                        "reason",
+                        "scope_id"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "owed_topic_room_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "owed_topic_rooms": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "rebuilt_wing_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "rebuilt_wings": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "scope": {
+                    "enum": [
+                      "estate",
+                      "wing",
+                      "import"
+                    ],
+                    "type": "string"
+                  },
+                  "topic_room_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "topic_rooms": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "topics": {
+                    "enum": [
+                      "cycle",
+                      "now"
+                    ],
+                    "type": "string"
+                  },
+                  "touched_wing_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "touched_wings": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "completed",
+                  "lexicon_wing_count",
+                  "lexicon_wings",
+                  "owed_topic_room_count",
+                  "owed_topic_rooms",
+                  "rebuilt_wing_count",
+                  "rebuilt_wings",
+                  "topic_room_count",
+                  "topic_rooms",
+                  "topics",
+                  "touched_wing_count",
+                  "touched_wings"
+                ],
+                "type": "object"
+              },
               "state": {
                 "enum": [
                   "running",
-                  "already_running"
+                  "already_running",
+                  "completed",
+                  "incomplete"
                 ],
                 "type": "string"
               }
@@ -10581,15 +14289,7 @@
         "properties": {
           "data": {
             "additionalProperties": false,
-            "properties": {
-              "fact_id": {
-                "format": "uuid",
-                "type": "string"
-              }
-            },
-            "required": [
-              "fact_id"
-            ],
+            "properties": {},
             "type": "object"
           },
           "hint": {
@@ -10616,6 +14316,85 @@
           },
           "tool": {
             "const": "moot_retire_fact"
+          }
+        },
+        "required": [
+          "surface_version",
+          "tool",
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Accept or decline one provisional extracted fact.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "enum": [
+              "accept",
+              "decline"
+            ],
+            "type": "string"
+          },
+          "estate_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "fact_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact_id",
+          "decision"
+        ],
+        "type": "object"
+      },
+      "name": "moot_review_fact",
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "additionalProperties": false,
+            "properties": {},
+            "type": "object"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": true,
+            "properties": {
+              "completeness": {
+                "const": "incomplete"
+              },
+              "effect": {
+                "const": "write"
+              }
+            },
+            "required": [
+              "completeness",
+              "effect"
+            ],
+            "type": "object"
+          },
+          "surface_version": {
+            "const": "v2"
+          },
+          "tool": {
+            "const": "moot_review_fact"
           }
         },
         "required": [
@@ -10681,14 +14460,9 @@
                   },
                   "new_endorser": {
                     "type": "boolean"
-                  },
-                  "tunnel_id": {
-                    "format": "uuid",
-                    "type": "string"
                   }
                 },
                 "required": [
-                  "tunnel_id",
                   "new_endorser",
                   "distinct_endorsers",
                   "contested"
@@ -10701,19 +14475,19 @@
                   "contested": {
                     "type": "boolean"
                   },
-                  "tunnel_id": {
-                    "format": "uuid",
-                    "type": "string"
-                  },
                   "withdrawn": {
                     "type": "boolean"
                   }
                 },
                 "required": [
-                  "tunnel_id",
                   "withdrawn",
                   "contested"
                 ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {},
                 "type": "object"
               }
             ]
@@ -10777,6 +14551,10 @@
           },
           "query": {
             "type": "string"
+          },
+          "wing": {
+            "description": "Scope the candidate pool to one wing by name; absent means the whole estate. Composable with query and filter.",
+            "type": "string"
           }
         },
         "required": [],
@@ -10800,6 +14578,10 @@
                   "additionalProperties": false,
                   "properties": {
                     "context": {
+                      "type": "string"
+                    },
+                    "event_time": {
+                      "format": "date-time",
                       "type": "string"
                     },
                     "excerpt": {
@@ -10848,6 +14630,7 @@
                   },
                   "required": [
                     "memory_id",
+                    "event_time",
                     "fetch"
                   ],
                   "type": "object"
@@ -11138,19 +14921,7 @@
         "properties": {
           "data": {
             "additionalProperties": false,
-            "properties": {
-              "memory_id": {
-                "format": "uuid",
-                "type": "string"
-              },
-              "mutation": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "memory_id",
-              "mutation"
-            ],
+            "properties": {},
             "type": "object"
           },
           "hint": {
@@ -11190,9 +14961,9 @@
     },
     {
       "annotations": {
-        "destructiveHint": false,
+        "destructiveHint": true,
         "openWorldHint": true,
-        "readOnlyHint": true
+        "readOnlyHint": false
       },
       "description": "Export the authorized selected estate scope to a local vault.",
       "inputSchema": {
@@ -11225,31 +14996,19 @@
                 "format": "uuid",
                 "type": "string"
               },
-              "kind": {
-                "enum": [
-                  "export",
-                  "import"
-                ],
-                "type": "string"
-              },
-              "note_count": {
-                "minimum": 0,
-                "type": "integer"
-              },
               "scope": {
                 "type": "string"
               },
               "status": {
-                "const": "running"
-              },
-              "vault_path": {
+                "enum": [
+                  "running",
+                  "complete"
+                ],
                 "type": "string"
               }
             },
             "required": [
               "job_id",
-              "kind",
-              "vault_path",
               "status"
             ],
             "type": "object"
@@ -11264,7 +15023,7 @@
                 "const": "incomplete"
               },
               "effect": {
-                "const": "read"
+                "const": "write"
               }
             },
             "required": [
@@ -11326,32 +15085,22 @@
                 "format": "uuid",
                 "type": "string"
               },
-              "kind": {
-                "enum": [
-                  "export",
-                  "import"
-                ],
-                "type": "string"
-              },
               "note_count": {
                 "minimum": 0,
                 "type": "integer"
               },
-              "scope": {
-                "type": "string"
-              },
               "status": {
-                "const": "running"
-              },
-              "vault_path": {
+                "enum": [
+                  "running",
+                  "complete"
+                ],
                 "type": "string"
               }
             },
             "required": [
               "job_id",
-              "kind",
-              "vault_path",
-              "status"
+              "status",
+              "note_count"
             ],
             "type": "object"
           },
@@ -11589,9 +15338,6 @@
                 },
                 "type": "array"
               },
-              "applied": {
-                "type": "boolean"
-              },
               "candidate_count": {
                 "minimum": 0,
                 "type": "integer"
@@ -11701,8 +15447,7 @@
               "missing",
               "import_set_count",
               "candidate_count",
-              "missing_count",
-              "applied"
+              "missing_count"
             ],
             "type": "object"
           },
@@ -11856,15 +15601,7 @@
         "properties": {
           "data": {
             "additionalProperties": false,
-            "properties": {
-              "memory_id": {
-                "format": "uuid",
-                "type": "string"
-              }
-            },
-            "required": [
-              "memory_id"
-            ],
+            "properties": {},
             "type": "object"
           },
           "hint": {
@@ -11941,18 +15678,13 @@
               "agent_name": {
                 "type": "string"
               },
-              "entry": {
-                "type": "string"
-              },
               "written_at": {
                 "format": "date-time",
                 "type": "string"
               }
             },
             "required": [
-              "agent_name",
-              "entry",
-              "written_at"
+              "agent_name"
             ],
             "type": "object"
           },

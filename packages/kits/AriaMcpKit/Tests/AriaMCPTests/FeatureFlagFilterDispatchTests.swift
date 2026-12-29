@@ -1,15 +1,15 @@
 // FeatureFlagFilterDispatchTests.swift
 //
-// Tests for the four feature-flag filter adoptions (items 2-5):
+// Tests for the four feature-flag filter adoptions:
 //   isPinned  — filter:pinned on moot_memory_search
 //   hasLinks  — filter:hasLinks on moot_synthesize_grounded
 //   isKeystone — keystoneOnly on moot_lens_keystones
 //   hasVoice/hasImage — media_type:voice/image on moot_memory_search
 //
 // These tests prove:
-//   A. The new filter values are accepted (not invalidParams).
+//   A. The filter values are accepted (not invalidParams).
 //   B. Unknown filter/media_type values still throw invalidParams.
-//   C. The tool schema descriptions advertise the new args.
+//   C. The tool schema descriptions advertise the args.
 
 import Testing
 import Foundation
@@ -18,6 +18,8 @@ import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import AriaMCP
+import AriaMCPTestSupport
+import ServingLib
 
 @Suite("FeatureFlagFilterDispatch", .serialized)
 struct FeatureFlagFilterDispatchTests {
@@ -29,18 +31,17 @@ struct FeatureFlagFilterDispatchTests {
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)
         )
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
         let handle = try await kit.open(
             storage: storage, owner: owner,
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: pinnedCaptureInstant)
         return ToolDispatcher(kit: kit, handle: handle)
     }
 
     // MARK: - A: filter:pinned accepted on moot_memory_search
 
     /// filter:pinned on moot_memory_search must be accepted and dispatch without error.
-    /// Before this change, filter:pinned threw "Argument is not available in the
-    /// incomplete v2 memory service." Now it routes to .hasFeatureFlag(.isPinned).
+    /// It routes to .hasFeatureFlag(.isPinned).
     @Test func pinnedFilterIsAcceptedByMemorySearch() async throws {
         let dispatcher = try await makeDispatcher()
         let result = try await dispatcher.dispatch(
@@ -137,7 +138,7 @@ struct FeatureFlagFilterDispatchTests {
         }
     }
 
-    // MARK: - E: schema documents the new args
+    // MARK: - E: schema documents the args
 
     /// moot_memory_search schema must include the filter property with 'pinned' in its
     /// description, and must expose the media_type property.

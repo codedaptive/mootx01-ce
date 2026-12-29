@@ -6,23 +6,21 @@ import Foundation
 // ## Why a loosely-typed value here, when the rest of VaultKit is typed
 //
 // `NoteIR` and `CorpusDocument` are strongly typed because they are the
-// long-lived IR contract. The palace envelope is different: it must carry the
-// FULL metadata surface of FOUR substrate nouns (drawer, tunnel, KG fact,
-// diary entry) — lineage ids, bitmaps, UDC facets, event-vs-filed time,
-// Wikidata QIDs, tombstone state — whatever MemPalace's per-noun tool cannot
-// accept as a native argument. A closed Swift struct per noun would have to
-// enumerate every column of every noun and re-enumerate on every schema
-// growth. The carrier is therefore a JSON value map keyed by the substrate
-// field name, decided by the caller's per-noun projection (which knows the
-// noun's schema). The mapper folds this map into the envelope without per-
-// field knowledge, so adding a column to a noun never touches the mapper.
+// long-lived IR contract. The palace envelope carries the full metadata surface
+// of four substrate nouns (drawer, tunnel, KG fact, diary entry): lineage ids,
+// bitmaps, UDC facets, event and filed time, Wikidata QIDs, tombstone state, and
+// whatever MemPalace's per-noun tool cannot take as a native argument. A closed
+// struct per noun would enumerate every column and need re-enumerating on each
+// schema change. The carrier is therefore a JSON value map keyed by the
+// substrate field name, built by the caller's per-noun projection, which knows
+// the schema. The mapper folds the map into the envelope without per-field
+// knowledge, so adding a column never touches the mapper.
 //
 // ## Determinism
 //
-// Canonical encoding (sorted keys, slashes unescaped) is required so the Swift
-// and Rust ports emit byte-identical envelopes for identical input — the
-// cross-language conformance anchor for the four-noun pump. See
-// ``PalacePayloadEnvelope`` for the codec that uses it.
+// Canonical encoding (sorted keys, unescaped slashes) makes both ports emit
+// byte-identical envelopes for identical input. See ``PalacePayloadEnvelope``
+// for the codec that uses it.
 
 /// A loosely-typed JSON value carrying one envelope field. `Codable` with
 /// standard JSON encoding; `Equatable` so round-trip vectors assert

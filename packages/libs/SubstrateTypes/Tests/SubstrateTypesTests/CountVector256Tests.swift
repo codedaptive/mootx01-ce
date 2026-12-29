@@ -1,16 +1,79 @@
 // CountVector256Tests.swift
 //
 // Per-type suite for CountVector256, the lossless bundle-algebra fold.
-// Mirrors the Rust `count_vector.rs` inline #[test] set:
+// Mirrors the Rust `count_vector/tests.rs` set:
 //   accumulate_counts_set_bits, empty_vector_is_identity,
 //   tree_fold_equals_direct_accumulation, merge_is_commutative_and_associative,
-//   majority_vote_strict_threshold, profile_is_count_over_n.
+//   majority_vote_strict_threshold, profile_is_count_over_n,
+//   count_vector_wire_shape, merge_with_zero_is_identity,
+//   majority_vote_differs_from_or_reduce,
+//   count_vector_decode_refuses_wrong_counts_length.
 
+import Foundation
 import Testing
 @testable import SubstrateTypes
 
 @Suite("CountVector256 bundle fold")
 struct CountVector256Tests {
+
+    /// Twin of `count_vector_wire_shape` in the Rust count_vector/tests.rs.
+    @Test func countVectorWireShape() throws {
+        let vector = CountVector256.fold([withBits([0, 5]), withBits([0, 255])])
+        let json = try JSONEncoder().encode(vector)
+        let wire = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any])
+        #expect(Set(wire.keys) == Set(["counts", "n"]))
+        #expect(wire["n"] as? Int == 2)
+        let counts = try #require(wire["counts"] as? [Int])
+        #expect(counts.count == 256)
+        var expected = [Int](repeating: 0, count: 256)
+        expected[0] = 2
+        expected[5] = 1
+        expected[255] = 1
+        #expect(counts == expected)
+        #expect(try JSONDecoder().decode(CountVector256.self, from: json) == vector)
+    }
+
+    /// Twin of `count_vector_decode_refuses_wrong_counts_length` in the Rust count_vector/tests.rs.
+    @Test func countVectorDecodeRefusesWrongCountsLength() throws {
+        for length in [255, 257] {
+            let json = try JSONSerialization.data(withJSONObject: [
+                "counts": [Int](repeating: 0, count: length), "n": 0,
+            ])
+            do {
+                _ = try JSONDecoder().decode(CountVector256.self, from: json)
+                Issue.record("Expected dataCorrupted for \(length) counts")
+            } catch {
+                guard case DecodingError.dataCorrupted(let context) = error else {
+                    Issue.record("Expected dataCorrupted, got \(error)")
+                    continue
+                }
+                #expect(context.debugDescription.contains("counts must have exactly 256 entries"))
+            }
+        }
+    }
+
+    /// Twin of `merge_with_zero_is_identity` in the Rust count_vector/tests.rs.
+    @Test func mergeWithZeroIsIdentity() {
+        let vector = CountVector256.fold([withBits([0, 5]), withBits([0, 255])])
+        var right = vector
+        right.merge(.zero)
+        #expect(right == vector)
+        #expect(right.n == 2)
+        #expect(right.counts[0] == 2)
+        var left = CountVector256.zero
+        left.merge(vector)
+        #expect(left == vector)
+        #expect(vector + .zero == vector)
+    }
+
+    /// Twin of `majority_vote_differs_from_or_reduce` in the Rust count_vector/tests.rs.
+    @Test func majorityVoteDiffersFromOrReduce() {
+        let members = [withBits([0, 1]), withBits([0, 2]), withBits([0, 3])]
+        let majority = Fingerprint256(block0: 0x1, block1: 0, block2: 0, block3: 0)
+        let union = Fingerprint256(block0: 0xF, block1: 0, block2: 0, block3: 0)
+        #expect(CountVector256.fold(members).majorityVote() == majority)
+        #expect(ORReduce.reduce(members) == union)
+    }
 
     /// Deterministic fingerprint generator mirroring the Rust test's
     /// xorshift stream so the two legs fold the same inputs.

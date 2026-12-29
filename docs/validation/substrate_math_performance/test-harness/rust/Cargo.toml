@@ -30,11 +30,12 @@ chrono = { version = "0.4", default-features = false, features = ["std", "clock"
 #
 # Substrate sub-crates (four-package split, 2026-05-29). The harness
 # exercises the whole substrate: types + kernel + ML primitives, plus
-# the verb orchestration in substrate-lib (substrate-kit). The
-# `simd-nightly` feature is passed through to substrate-kernel so
-# `KernelKind::Simd` resolves to `kernel_simd::SimdKernel` instead of
-# falling back to `ScalarKernel`. This requires a nightly toolchain;
-# see `rust-toolchain.toml` in this directory.
+# the verb orchestration in substrate-lib (substrate-kit). When this
+# crate is built with `--features simd-nightly` (opt-in, see
+# [features]), the feature passes through to substrate-kernel so
+# `KernelKind::Simd` resolves to `kernel_simd::SimdKernel`; otherwise
+# it falls back to `ScalarKernel`. The opt-in build needs the pinned
+# nightly toolchain in `rust-toolchain.toml` in this directory.
 substrate-kit = { path = "../../../../../packages/libs/SubstrateLib/rust", package = "substrate-lib" }
 substrate-types = { path = "../../../../../packages/libs/SubstrateTypes/rust" }
 substrate-kernel = { path = "../../../../../packages/libs/SubstrateKernel/rust" }

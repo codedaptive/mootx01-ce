@@ -1,0 +1,103 @@
+{
+  "description": "Integer fields of a template definition (`schema_version`, `bit`), contract 2.0.0 C1. Swift's JSONDecoder reads an integral number written with a fraction or an exponent (2.0, 4e0) as an Int, and refuses a non-integral one or one outside Int's range; the Rust port decodes the same way. Each case applies `replace` (old, new text pairs) to `template`, loads the one-template directory under digest `integer-fields`, and expects the decoded values or the named refusal. Both ports read this file.",
+  "template": "{\n  \"schema_version\": 2,\n  \"template\": \"age\",\n  \"parent\": \"Demographics\",\n  \"shape\": \"factoid\",\n  \"fields\": [\n    \"subject\",\n    \"value\",\n    \"qualifier\"\n  ],\n  \"field_types\": {\n    \"subject\": \"string\",\n    \"value\": \"string\",\n    \"qualifier\": \"string\"\n  },\n  \"required_fields\": [\n    \"subject\",\n    \"value\"\n  ],\n  \"variants\": {},\n  \"model_list_alias\": \"People with explicitly stated ages\",\n  \"model_field_aliases\": {\n    \"subject\": \"Person whose age is stated\",\n    \"value\": \"Age in years\",\n    \"qualifier\": \"Qualifier\"\n  },\n  \"bit\": 0,\n  \"slot_map\": {\n    \"subject\": [\n      \"subject\"\n    ],\n    \"value\": [\n      \"age\"\n    ]\n  },\n  \"fixed\": {},\n  \"extras\": [],\n  \"projection\": {\n    \"subject\": [\n      \"subject\"\n    ],\n    \"predicates\": [\n      {\n        \"predicate\": \"other_fact\",\n        \"object\": \"value\"\n      }\n    ]\n  }\n}\n",
+  "cases": [
+    {
+      "name": "integers_as_written",
+      "replace": [],
+      "expected": {
+        "schema_version": 2,
+        "bit": 0
+      }
+    },
+    {
+      "name": "schema_version_integral_float",
+      "replace": [
+        [
+          "\"schema_version\": 2,",
+          "\"schema_version\": 2.0,"
+        ]
+      ],
+      "expected": {
+        "schema_version": 2,
+        "bit": 0
+      }
+    },
+    {
+      "name": "bit_integral_float",
+      "replace": [
+        [
+          "\"bit\": 0,",
+          "\"bit\": 3.0,"
+        ]
+      ],
+      "expected": {
+        "schema_version": 2,
+        "bit": 3
+      }
+    },
+    {
+      "name": "bit_integral_exponent",
+      "replace": [
+        [
+          "\"bit\": 0,",
+          "\"bit\": 4e0,"
+        ]
+      ],
+      "expected": {
+        "schema_version": 2,
+        "bit": 4
+      }
+    },
+    {
+      "name": "schema_version_1_as_float_is_named",
+      "replace": [
+        [
+          "\"schema_version\": 2,",
+          "\"schema_version\": 1.0,"
+        ]
+      ],
+      "error": {
+        "case": "unsupportedSchemaVersion",
+        "template": "age",
+        "version": 1
+      }
+    },
+    {
+      "name": "schema_version_non_integral",
+      "replace": [
+        [
+          "\"schema_version\": 2,",
+          "\"schema_version\": 2.5,"
+        ]
+      ],
+      "error": {
+        "case": "invalidLibrary"
+      }
+    },
+    {
+      "name": "bit_non_integral",
+      "replace": [
+        [
+          "\"bit\": 0,",
+          "\"bit\": 0.5,"
+        ]
+      ],
+      "error": {
+        "case": "invalidLibrary"
+      }
+    },
+    {
+      "name": "bit_beyond_the_integer_range",
+      "replace": [
+        [
+          "\"bit\": 0,",
+          "\"bit\": 1e20,"
+        ]
+      ],
+      "error": {
+        "case": "invalidLibrary"
+      }
+    }
+  ]
+}

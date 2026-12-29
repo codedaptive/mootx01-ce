@@ -388,11 +388,11 @@
   ],
   "cookbook_section": "§12.2",
   "format_version": "1",
-  "generated_at": "2026-05-17T15:57:28Z",
+  "generated_at": "2026-10-18T11:22:32Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "glref-swift-PairingHandshake.swift"
+    "reference_file": "GeniusLocusReference/glref-swift-PairingHandshake.swift"
   },
   "output_crc32": "0x67bc56f8",
   "primitive": "pairing_handshake",

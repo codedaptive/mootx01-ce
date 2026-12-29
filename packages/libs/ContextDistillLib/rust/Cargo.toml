@@ -1,5 +1,8 @@
 [package]
 name = "context-distill-lib"
+# autotests is off so no file in tests/ becomes its own program: tests/main.rs (the unit
+# program) includes the files directly in tests/, tests/validation/main.rs the validation files.
+autotests = false
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.75"
@@ -13,9 +16,23 @@ path = "src/lib.rs"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { workspace = true }
 substrate-kernel = { path = "../../SubstrateKernel/rust" }
 moot-product-identity = { path = "../../MootProductIdentity/rust" }
 
 [dev-dependencies]
-serde_json = "1"
+serde_json = { workspace = true }
+
+# The unit program for the files directly in tests/. tests/main.rs declares each file
+# as a module, so the crate links one unit test executable instead of one per file.
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# The validation program: whole-bed oracle conformance and the trailer-search time bounds
+# (GROUP=validation). test = false keeps plain cargo test, and so the unit run, from
+# building or running it (S-456).
+[[test]]
+name = "validation"
+path = "tests/validation/main.rs"
+test = false

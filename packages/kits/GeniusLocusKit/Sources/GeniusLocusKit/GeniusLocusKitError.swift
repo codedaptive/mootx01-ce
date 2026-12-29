@@ -1,22 +1,12 @@
-import Foundation
+// Over 150 lines: the GeniusLocusKitError enum's cases are one declaration; its description sits in GeniusLocusKitError+description.swift.
 
-/// Identifies a recall lane that is not yet available in this version.
-///
-/// Carried by `GeniusLocusKitError.recallLaneUnavailable` so callers can
-/// branch on the specific missing lane without string matching.
-public enum RecallLane: String, Sendable, Equatable {
-    /// The CorpusKit BM25 + vector lane.
-    case corpus
-    /// The standalone vector similarity lane.
-    case vector
-    /// The matrix co-occurrence / temporal signal lane. Used by the `.matrixAware`
-    /// scoring pipeline's step 5.6 (RecallDirector) and requires a registered MatrixTier.
-    case matrix
-}
+import Foundation
+import CorpusKit
+import FactExtractionKit
 
 /// Errors raised by the GeniusLocusKit composition surface.
 ///
-/// Per CLAUDE.md, every kit owns an enum-typed error and never falls
+/// Every kit owns an enum-typed error and never falls
 /// back to optionals-plus-logging. Cases span lifecycle, manifest
 /// validation, read fan-out, signal scheduling, branch management,
 /// and cross-estate federation.
@@ -42,9 +32,10 @@ public enum GeniusLocusKitError: Error, Sendable, Equatable, CustomStringConvert
     case sourceDrawerNotFound(drawerID: String)
 
     /// An attempt to open an estate whose UUID matches one already in
-    /// the registry. Per spec § 7.7, estate UUIDs are immutable, so a
+    /// the registry, or one whose `close` is still running (SPEC C-1). A
     /// duplicate open is almost certainly the same database file being
-    /// opened twice — refuse rather than risk shadowing the live entry.
+    /// opened twice: refuse rather than risk shadowing the live entry, or
+    /// letting a running close clear the new open's state.
     case duplicateEstate(estateUUID: UUID)
 
     /// The underlying LocusKit `Estate.open` call failed. The associated
@@ -97,13 +88,26 @@ public enum GeniusLocusKitError: Error, Sendable, Equatable, CustomStringConvert
     /// Terminal branches are read-only history: promoting a discarded
     /// branch would resurrect content a prior decision rejected — the
     /// migration benchmark relies on this to keep disqualified branches
-    /// unpromotable across the stateless MCP boundary (C-5).
+    /// unpromotable across the stateless MCP boundary (CognitionKit C-5).
+    /// `BranchHandle.disqualify(reason:)` refuses a terminal branch with
+    /// this case too.
     case branchNotActive(branchID: BranchID, status: BranchStatus)
+
+    /// A `glkPromoteBranch` or `glkMergeDrawers` call addressed an active
+    /// branch that carries a disqualification marker. The marker is set by
+    /// `BranchHandle.disqualify(reason:)` and cleared only by `discard(now:)`, so
+    /// a disqualified branch can only be discarded. `reason` is the text the
+    /// marker was set with, so the caller can show why.
+    case branchDisqualified(branchID: BranchID, reason: String)
+
+    /// `BranchHandle.disqualify(reason:)` was given an empty or whitespace-only
+    /// reason. A disqualification must say why, so the reason needs at least
+    /// one non-whitespace character. The branch is left unchanged.
+    case emptyDisqualificationReason(branchID: BranchID)
 
     /// The kit already holds `maxActiveBranches` active branches. Each active
     /// branch retains a full row copy, so admitting more without bound is a
-    /// memory-exhaustion vector. Terminal branches free their rows and don't
-    /// count. Mirrors Rust `BranchError::ActiveBranchQuotaExceeded`.
+    /// memory-exhaustion vector. Terminal branches free their rows and don't count.
     case activeBranchQuotaExceeded(active: Int, maximum: Int)
 
     /// A cross-estate federated read was refused because the source
@@ -117,9 +121,10 @@ public enum GeniusLocusKitError: Error, Sendable, Equatable, CustomStringConvert
     /// The caller requested a recall lane that is not available in this version.
     ///
     /// Raised when a lane is requested before its required kit is registered
-    /// (e.g. `corpusOnly` with no corpus registered and `failClosed`). The
-    /// `matrix` lane requires a registered MatrixTier; absence raises this error
-    /// when the caller requests matrix-dependent scoring with `failClosed`.
+    /// (`corpusOnly` with no corpus registered and `failClosed` throws
+    /// `.recallLaneUnavailable(.corpus)`). No code path raises it for `.vector`
+    /// or `.matrix`; the `matrix` lane without a registered MatrixTier does
+    /// not throw.
     case recallLaneUnavailable(RecallLane)
 
     /// A verb was called on an estate whose mount state is `.quiesced` or
@@ -128,47 +133,36 @@ public enum GeniusLocusKitError: Error, Sendable, Equatable, CustomStringConvert
     /// work, then reopen or destroy it. The carried UUID is the estate's UUID.
     case estateQuiesced(estateUUID: UUID)
 
-    /// `destroy(storage:corpusStorage:handle:)` was called on a handle that
-    /// is still in the `.mounted` or `.draining` state. The caller must call
-    /// `close(_:)` (or `quiesce` → `drain` → `close`) before destroying the
-    /// backing stores, so that in-flight work flushes cleanly and the audit
-    /// trail is consistent. The estate can be force-destroyed after close.
-    case destroyRequiresClose(estateUUID: UUID)
+    /// `activateFactExtractor` refused an extractor whose template library
+    /// contradicts the template bits this estate has recorded (ADR-037): a
+    /// recorded template moved to another bit, or a recorded bit passed to
+    /// another template. Nothing was registered or activated.
+    case templateLibraryRefused(FactTemplateLibraryError)
 
-    public var description: String {
-        switch self {
-        case let .invalidManifest(key, detail):
-            return "invalid manifest field '\(key)': \(detail)"
-        case let .estateNotOpen(uuid):
-            return "estate \(uuid) is not open in this kit"
-        case let .sourceDrawerNotFound(drawerID):
-            return "sourceDrawerID '\(drawerID)' names no drawer in this estate"
-        case let .duplicateEstate(uuid):
-            return "estate \(uuid) is already open"
-        case let .underlyingEstateFailure(reason):
-            return "underlying LocusKit.Estate failure: \(reason)"
-        case let .invalidLatticeRegion(low, high):
-            return "invalid lattice region: low \(low) > high \(high)"
-        case let .schedulerSignalNotRegistered(id):
-            return "signal \(id.rawValue) is not registered with the addressed estate's scheduler"
-        case let .schedulerNotStarted(uuid):
-            return "estate \(uuid) has no standing-signal scheduler — register a signal first"
-        case let .branchNotTracked(id):
-            return "branch \(id) is not tracked in this kit instance"
-        case let .invalidPromotionTarget(id, expected, actual):
-            return "branch \(id) cannot be promoted into estate \(actual): its parent estate is \(expected)"
-        case let .branchNotActive(id, status):
-            return "branch \(id) is \(status.rawValue), not active — terminal branches cannot be promoted or merged"
-        case let .activeBranchQuotaExceeded(active, maximum):
-            return "active branch quota exceeded: \(active) active branches (maximum \(maximum)); discard or promote a branch before deriving another"
-        case let .crossEstateReadRefused(source, requester, reason):
-            return "cross-estate read of \(source) by \(requester) refused: \(reason)"
-        case let .recallLaneUnavailable(lane):
-            return "recall lane '\(lane.rawValue)' is not available in this version"
-        case let .estateQuiesced(uuid):
-            return "estate \(uuid) is quiesced and not accepting new work"
-        case let .destroyRequiresClose(uuid):
-            return "destroy requires the estate \(uuid) to be closed first — call close() before destroy()"
-        }
-    }
+    /// `acceptKGFact` or `declineKGFact` named a fact that is not
+    /// provisional (contract 2.0.0 C17): a manually filed fact, one already
+    /// accepted, or one stored before review existed. Nothing was written.
+    case factNotProvisional(factID: String)
+
+    /// `registerCorpus` was given an engine that is not attached with the
+    /// `.wholeContent` index unit. GeniusLocusKit's recall keys corpus hits by
+    /// Drawer ID, which only that mode guarantees. Nothing was registered; a
+    /// corpus already registered for the handle stays registered.
+    case corpusModeViolation(mode: CorpusOperatingMode, indexUnit: CorpusIndexUnitPolicy)
+
+    /// The kit's HLC generator refused a stamp: it stands at the top of its
+    /// range, (Int64.max, Int32.max), with no representable successor. No stamp
+    /// was minted and the generator is unchanged; the write that needed it was
+    /// not made.
+    case counterExhausted
+
+    /// `recordSensitivityReadUnderGrant` was given a drawer id that is not a
+    /// hyphenated UUID (8-4-4-4-12 hex, either case). The read-under-grant
+    /// audit entry names its drawer, so an unparseable id cannot be recorded;
+    /// nothing was written.
+    case malformedDrawerID(drawerID: String)
+
+    /// `enqueueDuty` was given `.retrainBasis`, which only `enqueueRetrainBasis` queues, with
+    /// a reason. Nothing was queued.
+    case retrainBasisReasonRequired
 }

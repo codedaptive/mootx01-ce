@@ -1,4 +1,5 @@
 //! Self-report telemetry layer for PersistenceKit's `StorageIntrospection` surface.
+//! Kept whole past 150 lines: one function emitting one metric per stats field, read top to bottom.
 //!
 //! This module owns `report_storage_stats`, which calls
 //! `StorageIntrospection::stats(now_secs)` and emits the resulting fields
@@ -45,8 +46,6 @@
 //!    `report_storage_stats` does not modify the stats returned by
 //!    `stats(now_secs)`, does not alter backend state, and does not affect
 //!    any returned value. StorageStats is unchanged by telemetry.
-//!
-//! Mirror of Swift `PersistenceKitTelemetry.swift`.
 
 use crate::introspection::StorageIntrospection;
 use intellectus_lib::{Intellectus, StatSample, report};
@@ -79,7 +78,6 @@ pub fn report_storage_stats(
 ) {
     // OFF-path gate: single atomic load. If monitoring is disabled, return
     // immediately — do not call stats(now_secs), do not build any samples.
-    // This mirrors the Swift guard Intellectus.isEnabled else { return } pattern.
     if !Intellectus::is_enabled() {
         return;
     }
@@ -160,7 +158,7 @@ pub fn report_storage_stats(
 
     // WAL field: SQLite only (WAL mode).
     // wal_frame_count is the number of frames in the WAL file since the last
-    // full checkpoint. Derived from the WAL file size (see introspection.rs).
+    // full checkpoint. Derived from the WAL file size (see introspection/storage_stats.rs).
     if let Some(wal_frames) = stats.wal_frame_count {
         report!({
             StatSample::metric(

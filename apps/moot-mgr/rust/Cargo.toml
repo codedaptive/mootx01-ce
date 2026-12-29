@@ -1,9 +1,13 @@
 [package]
 name = "moot-mgr"
+# autotests is off so no file becomes its own program: tests/main.rs includes the unit test
+# files, tests/integration/main.rs the integration ones and tests/validation/main.rs the
+# validation ones.
+autotests = false
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.75"
-description = "moot-mgr Rust twin — the Rust vertical's counterpart to the Swift moot-mgr observer/manager + resident multi-plane host. A cross-platform (Windows AND Linux, desktop AND server) host that owns the central ObserverSink stats store (the global monitoring switch + retention window), serves the loopback HTTP read-API dashboard, exposes a gated local-IPC control channel (Unix-domain socket on Unix, named pipe on Windows), and provisions/tears down estates through GeniusLocusKit (admin plane). Wire-contract peer of the Swift host; internal architecture is idiomatic Rust. Per the no-FFI law this binary is a COMPLETE Rust vertical — it never calls Swift, Swift never calls it. The macOS SwiftUI GUI is NOT ported; the host serves the same language-neutral web dashboard assets on every platform."
+rust-version = "1.80"
+description = "moot-mgr Rust twin — the Rust vertical's counterpart to the Swift moot-mgr observer/manager + resident multi-plane host. A cross-platform (Windows AND Linux, desktop AND server) host that owns the central ObserverSink stats store (the global monitoring switch + retention window), serves the loopback HTTP read-API dashboard, exposes a gated local-IPC control channel (Unix-domain socket on Unix, named pipe on Windows), and provisions estates and drives their lifecycle through GeniusLocusKit (admin plane). Wire-contract peer of the Swift host; internal architecture is idiomatic Rust. Per the no-FFI law this binary is a COMPLETE Rust vertical — it never calls Swift, Swift never calls it. The macOS SwiftUI GUI is NOT ported; the host serves the same language-neutral web dashboard assets on every platform."
 license = "MIT OR Apache-2.0"
 publish = false
 
@@ -18,6 +22,28 @@ path = "src/lib.rs"
 name = "moot-mgr"
 path = "src/main.rs"
 
+# The unit-group program is tests/main.rs; integration-group tests live in tests/integration/main.rs
+# and validation-group tests in tests/validation/main.rs.
+# Unit modules share one binary. Run one file's tests with a name filter:
+# `CARGO_TEST_ARGS="--test main <module>::"`.
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# Integration-group program, run with GROUP=integration. Plain cargo test leaves it out;
+# moot-test exits 4 without test = false.
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
+
+# Validation-group program, run with GROUP=validation. Plain cargo test leaves it out;
+# moot-test exits 4 without test = false.
+[[test]]
+name = "validation"
+path = "tests/validation/main.rs"
+test = false
+
 [target.'cfg(windows)'.dependencies]
 # Same native event sink as the CLI; no logging framework.
 windows-sys = { version = "0.61.2", features = ["Win32_System_EventLog", "Win32_System_Registry", "Win32_Security"] }
@@ -29,49 +55,49 @@ windows-sys = { version = "0.61.2", features = ["Win32_System_EventLog", "Win32_
 # the same byte-stable wire shape. Already the accepted JSON dep across the
 # Rust app tree (ARIA_MCP, moot-bridge).
 serde      = { version = "1", features = ["derive"] }
-serde_json = { version = "1" }
+serde_json = { workspace = true }
 # UUID generation for estate ids in the admin plane. Already accepted across
 # the kit + app tree (ARIA_MCP, GeniusLocusKit).
 uuid       = { version = "1", features = ["v4"] }
 # interprocess: cross-platform local IPC for the gated admin control channel —
 # a Unix-domain socket (chmod 0600) on Linux/macOS, a named pipe (owner-only
-# ACL) on Windows. Approved per Bob (2026-06-15) so the Rust moot-mgr satisfies
-# the platform law (Rust targets Windows AND Linux); the std::os::unix UDS it
-# replaced compiled on Unix only. App-binary dependency, not a kit dep — the
+# ACL) on Windows. Required by the platform law: the Rust moot-mgr targets
+# Windows AND Linux, and Unix-only socket APIs do not compile on Windows.
+# App-binary dependency, not a kit dep — the
 # C-1 zero-external-deps law governs kits, and this is the host layer.
 interprocess = { version = "2" }
 
 # In-repo kit path deps. From apps/moot-mgr/rust/, the repo root is ../../../
 # Permitted per in-repository dependency direction — the host composes
-# these kits (it is the composition/host layer, not a primitive). Recorded as
-# CONSUMED in the mission blast-radius report.
+# these kits (it is the composition/host layer, not a primitive).
 #
 # moot-product-identity: settings::load() reads config.json for the
-# daemon.stats_store R6 setting used by resolve_store_path in manager_config.rs.
+# daemon.stats_store R6 (docs/reference/MOOT_MGR_SPEC.md) setting used by resolve_store_path in manager_config/manager_config_constructors.rs.
 # Per in-repository dependency direction (host → lib); no inversion.
 moot-product-identity = { path = "../../../packages/libs/MootProductIdentity/rust" }
 # observer-sink: the central StatsStore (SQLite) the manager owns — the global
 # monitoring switch, the retention window, and the read/status surface.
 observer-sink    = { path = "../../../packages/libs/ObserverSink/rust" }
 # persistence-kit: EstateCacheConfig + EstateConfiguration + InMemoryStorage for
-# the cache-on estate-construction path (DEBT-1), and CachingRowStore identity
+# the cache-on estate-construction path, and CachingRowStore identity
 # for the cache proof. StatsStore is built on SqliteStorage from this crate.
+# Key custody is reached through PersistenceKit's re-exports
+# (`load_install_key`, `create_install_key`, `InstallKeyBackup`), never the
+# estate-encryption crate directly.
 persistence-kit  = { path = "../../../packages/kits/PersistenceKit/rust" }
 # libc: mlockall/setrlimit at resident-host startup to keep the process's memory
-# (including decrypted estate content) out of swap. C-1 per-crate exception
-# (approved 2026-06-18); std has no mlockall. Best-effort, non-fatal.
+# (including decrypted estate content) out of swap. C-1 per-crate exception;
+# std has no mlockall. Best-effort, non-fatal.
 libc             = { version = "0.2" }
 # locus-kit: InMemoryDrawerStore (the DrawerStore the estate opens over) +
 # OwnerCredentials/CaptureFrame/RecallFrame/Filter/Drawer for the admin plane.
 locus-kit        = { path = "../../../packages/kits/LocusKit/rust" }
-# corpus-kit-providers: the five-signal ensemble (default_ensemble()) moot-mgr
-# threads into provision (the provision-with-corpus path that lights Lane D —
-# DEBT-2). moot-mgr is the production caller that owns the 1.0 recall default.
-# Permitted per in-repository dependency direction; recorded in the
-# 6a-iii-wire blast-radius report. Downstream of providers — no inversion.
-corpus-kit-providers = { path = "../../../packages/kits/CorpusKit/rust-providers" }
-# genius-locus-kit: EstateCoordinator::provision (provision-with-corpus, DEBT-2)
-# + lifecycle (quiesce/drain/destroy) + capture_with_mode/recall_scored for the
+# corpus-kit-providers: the untrained RandomIndexing-only default ensemble
+# that moot-mgr threads into provision to enable Lane D recall.
+# Permitted per in-repository dependency direction; downstream of providers, no inversion.
+corpus-kit-providers = { path = "../../../packages/kits/CorpusKit/rust/providers" }
+# genius-locus-kit: EstateCoordinator::provision (provision-with-corpus)
+# + lifecycle (quiesce/drain) + capture_with_mode/recall_scored for the
 # BM25 proof. This is the composition surface the admin plane drives.
 genius-locus-kit = { path = "../../../packages/kits/GeniusLocusKit/rust" }
 # aria-lexicon-lib: the ARIA grammar vocabulary (Noun, Verb, Adjective, accepted_verbs)
@@ -85,8 +111,48 @@ aria-lexicon-lib = { path = "../../../packages/libs/AriaLexiconLib/rust" }
 lattice-lib      = { path = "../../../packages/libs/LatticeLib/rust" }
 # cognition-kit: shipped_capabilities() compile-time constant — the set of
 # NeuronKit capabilities shipped in this build, sourced the same way the Swift
-# host sources shippedNeuronKitCapabilities. Replaces the dead metrics-read path
-# (collect_capabilities), closing the Swift/Rust divergence (Finding #3).
+# host sources shippedNeuronKitCapabilities. No metrics are read: the
+# shipped-capability set is a compile-time constant.
 # Permitted per in-repository dependency direction; host layer dep,
 # not a kit-to-kit inversion. cognition-kit has no runtime external deps (serde only).
 cognition-kit    = { path = "../../../packages/kits/CognitionKit/rust" }
+# The manager-lane client's SCRAM-SHA-256 (S-527; MOOTX01_CLI_INTERFACE §5.6). Every
+# version below is already in the workspace Cargo.lock.
+# hmac + sha2: HMAC-SHA256 and SHA-256 for ClientKey, StoredKey, ServerKey, proofs and
+# signatures; both on digest 0.11, so they compose. The lane's PBKDF2 comes from
+# substrate-kernel below.
+hmac             = "0.13"
+sha2             = "0.11"
+# substrate-kernel: pbkdf2::derive_key, the in-repo PBKDF2-HMAC-SHA256 for the lane's SaltedPassword.
+substrate-kernel = { path = "../../../packages/libs/SubstrateKernel/rust" }
+# base64: the lane's wire encodes salt, keys, nonce, proof and signature as base64, and a
+# bookmark is base64 of its file: URL (S-530).
+base64           = "0.22"
+# unicode-normalization: the lane's Normalize(password) is the NFC form (§5.6).
+unicode-normalization = "0.1"
+# unicode-segmentation: the 12-character minimum counts grapheme clusters, as Swift's
+# String.count does.
+unicode-segmentation = "1"
+# getrandom: the OS CSPRNG for the client nonce and the setup salt; std has none.
+getrandom        = "0.2"
+
+# test-support: compiles EstateAdmin::with_lifetime (and the
+# new_sqlite_database_for_test seam) so this crate's own test
+# programs (tests/main.rs, tests/integration/main.rs and tests/validation/main.rs) provision
+# ephemeral estates (R-326/S-359).
+# Off by default; enable it only in [dev-dependencies].
+[features]
+test-support = []
+
+[dev-dependencies]
+# This crate's test programs (tests/main.rs, tests/integration/main.rs,
+# tests/validation/main.rs and the modules they include) build the library without cfg(test), so they reach with_lifetime and new_sqlite_database_for_test through the
+# crate's own test-support feature, enabled here for test builds only.
+moot-mgr = { path = ".", features = ["test-support"] }
+# genius-locus-kit with test-seams enables EstateCatalog::set_configuration_directory_override,
+# the seam the new_estate_posture tests use to point the estate catalog at a scratch directory.
+# Same pattern as apps/aria-mcp-server/rust/Cargo.toml. A dev-dependency, and the features it
+# turns on, apply only to the targets that use dev-dependencies: tests, examples and benchmarks.
+# Under edition 2021's feature resolver (version 2) those features are not unified into a
+# normal (non-test) build, which compiles the library and the moot-mgr binary without test-seams.
+genius-locus-kit = { path = "../../../packages/kits/GeniusLocusKit/rust", features = ["test-seams"] }

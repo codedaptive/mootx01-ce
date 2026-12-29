@@ -5,109 +5,26 @@ import GeniusLocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import VaultKit
+import VaultKitTestSupport
 
-// VaultResidentServiceTests.swift
-//
-// Tests for VaultWatcher, ResidentReconcilePolicy, and VaultResidentService.
-// Uses in-memory estate + temp vault directories so no on-disk state persists.
-
-// Thread-safe collector for async @Sendable closures in tests.
-private actor ChangeCollector {
-    var changed: [[String]] = []
-    var deleted: [[String]] = []
-    func appendChanged(_ c: [String]) { changed.append(c) }
-    func appendDeleted(_ d: [String]) { deleted.append(d) }
-    func allChanged() -> [String] { changed.flatMap { $0 } }
-    func allDeleted() -> [String] { deleted.flatMap { $0 } }
-}
+// Tests for VaultResidentService: the fence predicate, the inbound privacy gate, the label
+// screen and the lineage-lookup abort. The suite's other tests are in the
+// VaultResidentServiceTests+*.swift extensions beside this file; shared helpers are in
+// VaultResidentServiceSupport.swift.
+// Uses an in-memory estate and an in-memory vault (MemoryResidentVaultFiles), so no
+// test touches a real file. The tests that need the real disk or the real clock are
+// in Tests/Integration/VaultKitIntegrationTests/VaultResidentDisk*Tests.swift.
 
 @Suite("VaultResidentService")
 struct VaultResidentServiceTests {
 
     // MARK: - Helpers
 
-    private func openEstate() async throws -> (GeniusLocusKit, EstateHandle) {
-        let kit = GeniusLocusKit()
-        let owner = OwnerCredentials(ownerIdentifier: "resident-tests-\(UUID())")
-        let storage = InMemoryStorage(configuration: EstateConfiguration(
-            estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner)
-        return (kit, handle)
-    }
+    /// This test's vault. Swift Testing makes a new suite instance for each test, so
+    /// every test starts with an empty vault of its own.
+    let files = MemoryResidentVaultFiles()
 
-    private func makeTempVault(suffix: String = "") -> URL {
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("resident-test-\(UUID().uuidString)\(suffix)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
-    // MARK: - VaultWatcher: poll detects new and modified files
-
-    @Test("VaultWatcher detects a new .md file on next poll")
-    func watcherDetectsNewFile() async throws {
-        let vault = makeTempVault()
-        defer { try? FileManager.default.removeItem(at: vault) }
-
-        let watcher = VaultWatcher(vaultURL: vault, pollIntervalSeconds: 1)
-        let collector = ChangeCollector()
-
-        await watcher.start { changed, _ in
-            await collector.appendChanged(changed)
-        }
-
-        // Write a file after the first snapshot was taken.
-        let note = vault.appendingPathComponent("TestNote.md")
-        try "# Hello".write(to: note, atomically: true, encoding: .utf8)
-
-        // Poll for up to 8 s (8 × 1-second poll cycles). A fixed sleep is
-        // unreliable under parallel test load where executor threads are saturated.
-        let deadline = Date().addingTimeInterval(8.0)
-        while Date() < deadline {
-            let got = await collector.allChanged()
-            if !got.isEmpty { break }
-            try await Task.sleep(nanoseconds: 300_000_000)  // 300 ms check interval
-        }
-        await watcher.stop()
-
-        let allChanged = await collector.allChanged()
-        #expect(!allChanged.isEmpty, "Expected at least one change callback")
-        #expect(allChanged.contains("TestNote.md"))
-    }
-
-    @Test("VaultWatcher detects deleted .md file")
-    func watcherDetectsDeletion() async throws {
-        let vault = makeTempVault()
-        defer { try? FileManager.default.removeItem(at: vault) }
-
-        // Write file before watcher starts so it's in the initial snapshot.
-        let note = vault.appendingPathComponent("Gone.md")
-        try "# Gone".write(to: note, atomically: true, encoding: .utf8)
-
-        let watcher = VaultWatcher(vaultURL: vault, pollIntervalSeconds: 1)
-        let collector = ChangeCollector()
-
-        await watcher.start { _, deleted in
-            await collector.appendDeleted(deleted)
-        }
-
-        try? FileManager.default.removeItem(at: note)
-        // Poll for up to 8 s — resilient to parallel test executor saturation.
-        let deadline = Date().addingTimeInterval(8.0)
-        while Date() < deadline {
-            let got = await collector.allDeleted()
-            if !got.isEmpty { break }
-            try await Task.sleep(nanoseconds: 300_000_000)  // 300 ms check interval
-        }
-        await watcher.stop()
-
-        let allDeleted = await collector.allDeleted()
-        #expect(!allDeleted.isEmpty, "Expected at least one deletion callback")
-        #expect(allDeleted.contains("Gone.md"))
-    }
-
-    // MARK: - ResidentReconcilePolicy: fence predicate
+    // MARK: - isVaultFenced: fence predicate
 
     @Test("isVaultFenced blocks non-public exportability")
     func fenceBlocksNonPublic() {
@@ -119,144 +36,203 @@ struct VaultResidentServiceTests {
         #expect(!isVaultFenced(exportability: .public_))
     }
 
-    // MARK: - VaultResidentService: startup resync (vault→estate)
+    // MARK: - Resident inbound privacy gate (K-240)
 
-    @Test("Service startup resync imports pre-existing vault notes into estate")
-    func startupResyncImportsVaultNotes() async throws {
-        let vault = makeTempVault()
-        defer { try? FileManager.default.removeItem(at: vault) }
-
-        // Write a note before starting the service — simulates missed change.
-        let note = vault.appendingPathComponent("Existing.md")
-        try "# Existing note\nThis was here before the service started.".write(
-            to: note, atomically: true, encoding: .utf8)
-
+    private func assertMarkedNoteRejected(_ marker: String, changedPath: Bool = false) async throws {
+        let vault = files.vaultURL
+        let publicBody = "# Public gate control\nOrdinary public content."
+        let protectedBody = "# Protected gate content\nMust not cross the resident inbound gate."
+        files.write(publicBody, to: vault.appendingPathComponent("public.md"))
+        let protectedURL = vault.appendingPathComponent("protected.md")
+        let markedNote = "---\n\(marker)\n---\n\(protectedBody)"
+        if !changedPath {
+            files.write(markedNote, to: protectedURL)
+        }
         let (kit, handle) = try await openEstate()
-        let service = VaultResidentService(
-            kit: kit,
-            handle: handle,
-            vaultURL: vault,
-            pollIntervalSeconds: 60,   // long poll so test controls timing
-            estatePollSeconds: 600
-        )
-
-        // Start performs startup resync; vault note should be imported.
+        let service = VaultResidentService(kit: kit, handle: handle, files: files,
+                                           pollIntervalSeconds: 3600, estatePollSeconds: 3600, now: { Self.residentNow })
         try await service.start()
+        if changedPath {
+            files.write(markedNote, to: protectedURL)
+            await service.checkVaultNow()
+        }
         await service.stop()
-
-        // Verify at least one drawer landed in the estate from the import.
-        // We check unconfirmed drawers (importVault captures as unconfirmed by default).
-        let drawers = try await kit.recall(handle, RecallFrame(
-            filterChain: [.any([.unconfirmed, .userConfirmed, .automatedConfirmedOnly]), .currentlyBelieve],
-            hydrationLevel: .structured,
-            limit: 100
-        ))
-        #expect(!drawers.isEmpty,
-                "Startup resync should have imported at least one drawer from the pre-existing vault note")
+        let rows = try await kit.drawers(in: handle, carryingLineages: [
+            DrawerMapping.lineageID(forStableSourceKey: "public"),
+            DrawerMapping.lineageID(forStableSourceKey: "protected")
+        ])
+        #expect(rows.contains { $0.content == publicBody }, "Public control must still import")
+        #expect(!rows.contains { $0.content.contains("Protected gate content") },
+                "Protected content imported despite \(marker)")
     }
 
-    // MARK: - VaultResidentService: vault deletion blocked
-
-    @Test("Service reports blocked vault deletions without erasing estate drawers")
-    func vaultDeletionBlocked() async throws {
-        let vault = makeTempVault()
-        defer { try? FileManager.default.removeItem(at: vault) }
-
-        let note = vault.appendingPathComponent("ToDelete.md")
-        try "# Delete me".write(to: note, atomically: true, encoding: .utf8)
-
-        let (kit, handle) = try await openEstate()
-        let service = VaultResidentService(
-            kit: kit,
-            handle: handle,
-            vaultURL: vault,
-            pollIntervalSeconds: 1,    // fast poll for test
-            estatePollSeconds: 600
-        )
-        try await service.start()
-
-        // Delete the vault note.
-        try FileManager.default.removeItem(at: note)
-
-        // Wait for watcher poll to fire.
-        try await Task.sleep(nanoseconds: 1_600_000_000)
-        await service.stop()
-
-        let blocked = await service.blockedDeletions
-        #expect(!blocked.isEmpty, "Vault deletion should be reported as blocked")
-        #expect(blocked.contains(where: { $0.vaultPath.hasSuffix("ToDelete.md") }))
+    @Test func residentRejectsPrivateMarkedNote() async throws {
+        try await assertMarkedNoteRejected("exportability: private")
     }
 
-    // MARK: - VaultResidentService: vault not found throws
+    @Test func residentRejectsRestrictedMarkedNote() async throws {
+        try await assertMarkedNoteRejected("sensitivity: restricted")
+    }
 
-    @Test("Service start throws VaultResidentError.vaultNotFound for non-existent vault")
-    func startThrowsForMissingVault() async throws {
+    @Test func residentRejectsSecretMarkedNote() async throws {
+        try await assertMarkedNoteRejected("sensitivity: secret")
+    }
+
+    @Test func residentRejectsMarkedNoteOnVaultChange() async throws {
+        try await assertMarkedNoteRejected("sensitivity: restricted", changedPath: true)
+    }
+
+    @Test func residentImportsPublicNoteUnchanged() async throws {
+        let vault = files.vaultURL
+        let body = "# Public unchanged\nOrdinary unmarked note."
+        files.write(body, to: vault.appendingPathComponent("public.md"))
         let (kit, handle) = try await openEstate()
-        let noVault = FileManager.default.temporaryDirectory
-            .appendingPathComponent("no-such-vault-\(UUID().uuidString)", isDirectory: true)
-        let service = VaultResidentService(kit: kit, handle: handle, vaultURL: noVault)
+        let service = VaultResidentService(kit: kit, handle: handle, files: files,
+                                           pollIntervalSeconds: 3600, estatePollSeconds: 3600, now: { Self.residentNow })
+        try await service.start()
+        await service.stop()
+        let rows = try await kit.drawers(in: handle, carryingLineages: [
+            DrawerMapping.lineageID(forStableSourceKey: "public")
+        ])
+        #expect(rows.count == 1)
+        #expect(rows.first?.content == body)
+    }
 
-        await #expect(throws: VaultResidentError.self) {
-            try await service.start()
+    // MARK: - Resident inbound label screen (K-261)
+    //
+    // A present, non-empty `sensitivity` or `exportability` label that DrawerMapping
+    // does not recognise rejects the note. Absent or empty labels, and recognised
+    // labels, import unchanged. Every case drives the real startup resync.
+
+    /// A note the resident gate must still import. Its file stem is its stable source key.
+    private struct GateControl: Sendable {
+        let key: String
+        /// The frontmatter block's lines, or nil for a note with no frontmatter block.
+        let frontmatter: String?
+
+        var body: String { "# Gate control \(key)\nOrdinary content." }
+
+        var fileContents: String {
+            guard let frontmatter else { return body }
+            return "---\n\(frontmatter)\n---\n\(body)"
         }
     }
 
-    // MARK: - Fence property test (Part 2)
-    //
-    // Proves that non-exportable content is NEVER written to the vault
-    // regardless of event ordering. Perkins gate: GREEN.
-    //
-    // Property: for any estate drawer whose AdjectiveExportability != .public_,
-    // the resident service's startup export produces NO corresponding .md file.
-
-    @Test("Fence property: non-exportable drawers never written to vault on startup export")
-    func fencePropertyNonExportableNeverCrossesToVault() async throws {
-        let vault = makeTempVault()
-        defer { try? FileManager.default.removeItem(at: vault) }
-
+    /// Writes `protected.md` with `marker` in its frontmatter and writes each control.
+    /// Runs the real startup resync: the protected body must not import, and every
+    /// control must import with its body intact.
+    private func assertUnrecognisedLabelRejected(
+        _ marker: String, controls: [GateControl]
+    ) async throws {
+        let vault = files.vaultURL
+        let protectedBody = "# Protected gate content\nMust not cross the resident inbound gate."
+        files.write("---\n\(marker)\n---\n\(protectedBody)", to: vault.appendingPathComponent("protected.md"))
+        for control in controls {
+            files.write(control.fileContents, to: vault.appendingPathComponent("\(control.key).md"))
+        }
         let (kit, handle) = try await openEstate()
-
-        // Capture a drawer with default exportability (private_ — not .public_).
-        // The resident service should never write this to the vault.
-        let frame = CaptureFrame(
-            content: "Confidential drawer — must never appear in vault",
-            channel: .typed,
-            room: "fence-test",
-            latticeAnchor: LatticeAnchor(udcCode: "000"),
-            addedBy: "fence-test",
-            embeddingModelID: "test-v1"
-            // exportability defaults to .private_ — the fence case
-        )
-        _ = try await kit.capture(handle, frame)
-
-        // Confirm that isVaultFenced correctly blocks this drawer.
-        let drawers = try await kit.recall(handle, RecallFrame(
-            filterChain: [.unconfirmed, .currentlyBelieve],
-            hydrationLevel: .structured,
-            limit: 100
-        ))
-        let blocked = drawers.filter { isVaultFenced(exportability: $0.exportability) }
-        #expect(!blocked.isEmpty, "Test setup: expected at least one non-exportable drawer")
-
-        // Start service (triggers startup resync → export with .exportable scope).
-        let service = VaultResidentService(
-            kit: kit,
-            handle: handle,
-            vaultURL: vault,
-            pollIntervalSeconds: 600,
-            estatePollSeconds: 600
-        )
+        let service = VaultResidentService(kit: kit, handle: handle, files: files,
+                                           pollIntervalSeconds: 3600, estatePollSeconds: 3600, now: { Self.residentNow })
         try await service.start()
         await service.stop()
+        let keys = ["protected"] + controls.map(\.key)
+        let rows = try await kit.drawers(in: handle, carryingLineages: keys.map {
+            DrawerMapping.lineageID(forStableSourceKey: $0)
+        })
+        for control in controls {
+            #expect(rows.contains { $0.content == control.body },
+                    "Control \(control.key) must still import")
+        }
+        #expect(!rows.contains { $0.content.contains("Protected gate content") },
+                "Protected content imported despite \(marker)")
+    }
 
-        // Assert: no .md files in vault (no exportable drawers exist).
-        let vaultContents = (try? FileManager.default.contentsOfDirectory(
-            at: vault,
-            includingPropertiesForKeys: nil,
-            options: [.skipsHiddenFiles]
-        )) ?? []
-        let mdFiles = vaultContents.filter { $0.pathExtension == "md" }
-        #expect(mdFiles.isEmpty,
-                "Privacy fence violated: non-exportable drawer was written to vault. Files found: \(mdFiles.map(\.lastPathComponent))")
+    @Test(arguments: [
+        "sensitivity: Secret",
+        "sensitivity: RESTRICTED",
+        "sensitivity: 'secret'",
+        "sensitivity: secret # keep out",
+        "sensitivity: [secret]",
+    ])
+    func residentRejectsUnrecognisedSensitivityLabel(_ marker: String) async throws {
+        try await assertUnrecognisedLabelRejected(marker, controls: [
+            GateControl(key: "normal", frontmatter: "sensitivity: normal"),
+            GateControl(key: "elevated", frontmatter: "sensitivity: elevated"),
+            GateControl(key: "unlabelled", frontmatter: nil),
+            GateControl(key: "emptylabel", frontmatter: "sensitivity:"),
+        ])
+    }
+
+    @Test(arguments: ["exportability: Private", "exportability: PUBLIC"])
+    func residentRejectsUnrecognisedExportabilityLabel(_ marker: String) async throws {
+        try await assertUnrecognisedLabelRejected(marker, controls: [
+            GateControl(key: "public", frontmatter: "exportability: public"),
+            GateControl(key: "quotedempty", frontmatter: "exportability: \"\""),
+            GateControl(key: "bareempty", frontmatter: "exportability:"),
+            GateControl(key: "unlabelled", frontmatter: nil),
+        ])
+    }
+
+    // MARK: - K-292 (R-230): mis-cased label keys
+    //
+    // The screen matches the exact lowercase keys `sensitivity` and `exportability`.
+    // A key that differs from them only in case (`Sensitivity`, `EXPORTABILITY`) names
+    // the same label to a reader, so R-230 rejects the note whatever its value, and
+    // also when the exact lowercase key sits beside it. Exact lowercase keys are unchanged.
+
+    @Test(arguments: [
+        "Sensitivity: secret",
+        "EXPORTABILITY: private",
+        "Sensitivity: normal",
+        "sensitivity: normal\nSensitivity: secret",
+    ])
+    func residentRejectsMisCasedLabelKey(_ marker: String) async throws {
+        try await assertUnrecognisedLabelRejected(marker, controls: [
+            GateControl(key: "unlabelled", frontmatter: nil),
+            GateControl(key: "normal", frontmatter: "sensitivity: normal"),
+            GateControl(key: "public", frontmatter: "exportability: public"),
+        ])
+    }
+
+    @Test func residentRejectsWhitespaceOnlySensitivityLabel() async throws {
+        try await assertUnrecognisedLabelRejected("sensitivity: \"  \"", controls: [
+            GateControl(key: "normal", frontmatter: "sensitivity: normal"),
+            GateControl(key: "unlabelled", frontmatter: nil),
+        ])
+    }
+
+    // The lineage lookup is a fault point. When `drawers(in:carryingLineages:)` throws,
+    // the import aborts before any note of the batch is written. This is green on the
+    // current code: the abort is the `try await` inside the import's `do`. The
+    // forwarding storage makes the failure real, rather than a stale or closed handle.
+
+    @Test func residentAbortsBatchWhenLineageLookupFails() async throws {
+        let vault = files.vaultURL
+        let owner = OwnerCredentials(ownerIdentifier: "resident-tests-\(UUID())")
+        let raw = InMemoryStorage(configuration: EstateConfiguration(
+            estateID: UUID(), backend: .inMemory))
+        _ = try await LocusKit.Estate.create(
+            storage: raw, owner: owner, now: Date(timeIntervalSince1970: 1_767_225_600))
+        let fault = LineageLookupFault()
+        let kit = GeniusLocusKit()
+        let handle = try await kit.open(
+            storage: LineageFaultStorage(base: raw, fault: fault), owner: owner,
+            now: Date(timeIntervalSince1970: 1_767_225_600))
+        let service = VaultResidentService(kit: kit, handle: handle, files: files,
+                                           pollIntervalSeconds: 3600, estatePollSeconds: 3600, now: { Self.residentNow })
+        try await service.start()   // disarmed: the vault is still empty
+        files.write("# Batch public\nOrdinary public content.", to: vault.appendingPathComponent("public.md"))
+        files.write("# Batch second\nOrdinary second content.", to: vault.appendingPathComponent("second.md"))
+        await fault.arm()
+        await service.checkVaultNow()
+        let thrown = await fault.thrownCount
+        await fault.disarm()
+        await service.stop()
+        #expect(thrown == 1, "The armed fault must hit the batch's lineage lookup exactly once")
+        let rows = try await kit.drawers(in: handle, carryingLineages: [
+            DrawerMapping.lineageID(forStableSourceKey: "public"),
+            DrawerMapping.lineageID(forStableSourceKey: "second")
+        ])
+        #expect(rows.isEmpty, "A failed lineage lookup must abort the batch: no note imported")
     }
 }

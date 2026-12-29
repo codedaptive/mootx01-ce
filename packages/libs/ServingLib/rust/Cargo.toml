@@ -1,0 +1,27 @@
+[package]
+name = "serving-lib"
+autotests = false
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+description = "Rust twin of the Swift ServingLib: JSON-RPC 2.0 and MCP framing, Host and Origin guards, the shedding gate and its liveness monitor, the stdio-to-HTTP bridge core, the signed first-party lane protocol under a host profile, and a conformance harness."
+license = "Apache-2.0"
+publish = false
+
+[lib]
+name = "serving_lib"
+path = "src/lib.rs"
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
+
+[dependencies]
+loopback-http = { path = "../../LoopbackHTTP/rust" }
+serde_json = { workspace = true }
+substrate-kernel = { path = "../../SubstrateKernel/rust" }

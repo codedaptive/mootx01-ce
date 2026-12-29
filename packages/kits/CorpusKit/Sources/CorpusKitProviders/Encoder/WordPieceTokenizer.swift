@@ -4,42 +4,44 @@
 // MiniLM family (and every other BERT-vocabulary encoder) expects. Emits
 // `[CLS] … [SEP]` and truncates to the model's maximum sequence.
 //
-// Behaviour follows the reference BasicTokenizer + WordpieceTokenizer pair:
-// clean control characters, lowercase, strip accents (NFD then drop
-// combining marks), isolate CJK ideographs and punctuation as their own
-// pieces, then greedy longest-match with the `##` continuation prefix and
-// `[UNK]` for any word that does not decompose or is longer than
-// `maxWordLength`.
+// Behaviour matches the reference BERT pipeline, the HF `tokenizers` crate's
+// BertNormalizer + BertPreTokenizer + WordPiece that the models were trained
+// with, step for step and in the crate's order:
+//   1. clean: drop U+0000, U+FFFD and every control scalar (general category
+//      Cc, Cf or Co, except tab, newline and carriage return); map every
+//      whitespace scalar (tab, newline, CR, and White_Space) to a space.
+//      Control is tested first, so a Cc scalar that is also White_Space
+//      (U+000B, U+000C, U+0085) is dropped, not split on.
+//   2. surround each CJK ideograph with spaces;
+//   3. strip accents: NFD, then drop nonspacing marks (Mn);
+//   4. lowercase with the full per-scalar mapping (no final-sigma context);
+//   5. split on whitespace and isolate each punctuation scalar (ASCII
+//      punctuation, or general category P*) as its own token;
+//   6. WordPiece: greedy longest match with the `##` continuation prefix,
+//      `[UNK]` for any word that does not decompose or is longer than
+//      `maxWordLength` scalars.
+// The crate reads the Cc/Cf/Co, Mn and P* categories from Unicode 9.0 tables
+// (`unicode_categories` 0.1.1), so a scalar assigned after Unicode 9.0 is in
+// none of them there; `referenceCategory` applies the same cut here. Pinned
+// against the crate by Tests/Conformance/wordpiece_reference_v1.json, which the
+// Swift and Rust tests both assert.
 //
-// The Rust port reaches the same behaviour through the `tokenizers` crate's
-// `tokenizer.json` (candle provider); both ports hash the same `vocab.txt`
-// for `EncoderModelSpec.tokenizerHash`, so a vocabulary swap is caught on
-// either side before a single span is encoded.
+// There is no added-token matching: a literal special token in the raw text
+// ("[CLS]", "[SEP]", "[MASK]", "[PAD]", "[UNK]") is ordinary input and
+// tokenizes as `[`, the word, `]`, so user text can never inject a special id
+// (a `[SEP]` inside a cross-encoder query, say). The crate would lift such text
+// out as its special id; the reference vector and the Rust product loaders run
+// it with `encode_special_tokens` on, so it reads the text the same way.
+//
+// Both ports check the same `vocab.txt` digest (`EncoderModelSpec.tokenizerHash`),
+// so a vocabulary swap is caught before any span is encoded.
 //
 // `tokenizePair` is the cross-encoder form: `[CLS] query [SEP] span [SEP]`
 // with segment ids 0 / 1 and longest-first truncation, the shape a BERT
-// sequence classifier was trained on. The Rust twin is the `tokenizers`
-// crate's pair encode with `TruncationStrategy::LongestFirst`.
+// sequence classifier was trained on.
 
 import Foundation
 import CorpusKit
-
-/// One tokenized (query, span) pair for a cross encoder.
-///
-/// `ids` and `tokenTypeIDs` have the same count; every position is a real
-/// token (no padding here, the inference runtime pads to its own shape).
-public struct PairTokens: Sendable, Equatable {
-    /// `[CLS] q… [SEP] s… [SEP]`.
-    public let ids: [Int32]
-    /// `0` for `[CLS] q… [SEP]`, `1` for `s… [SEP]`.
-    public let tokenTypeIDs: [Int32]
-
-    /// Memberwise.
-    public init(ids: [Int32], tokenTypeIDs: [Int32]) {
-        self.ids = ids
-        self.tokenTypeIDs = tokenTypeIDs
-    }
-}
 
 /// BERT uncased WordPiece tokenizer over a `vocab.txt` vocabulary.
 public struct WordPieceTokenizer: Tokenizer {
@@ -96,114 +98,6 @@ public struct WordPieceTokenizer: Tokenizer {
         try self.init(
             vocabularyLines: text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init),
             vocabID: vocabID, maxTokens: maxTokens)
-    }
-
-    /// `[CLS]` + word pieces + `[SEP]`, truncated so the whole sequence is at
-    /// most `maxTokens` ids (`[SEP]` always survives truncation).
-    public func tokenize(_ text: String) -> [Int32] {
-        let budget = max(0, maxTokens - 2)
-        var ids: [Int32] = [classTokenID]
-        ids.reserveCapacity(min(maxTokens, 64))
-        var used = 0
-        outer: for word in Self.basicTokens(text) {
-            for id in wordPieces(word) {
-                if used >= budget { break outer }
-                ids.append(id)
-                used += 1
-            }
-        }
-        ids.append(separatorTokenID)
-        return ids
-    }
-
-    /// `[CLS]` + query pieces + `[SEP]` + span pieces + `[SEP]`, with
-    /// segment ids, truncated longest-first so the whole pair is at most
-    /// `maxTokens` ids.
-    ///
-    /// Longest-first is the reference `truncation="longest_first"`: while
-    /// the two piece lists together exceed `maxTokens - 3`, drop the last
-    /// piece of the LONGER list; on a tie drop from the query (the first
-    /// sequence). Pinned against the reference tokenizer in
-    /// `PairTokenizerTests`.
-    public func tokenizePair(_ query: String, _ span: String) -> PairTokens {
-        let budget = max(0, maxTokens - 3)
-        var q = Self.basicTokens(query).flatMap(wordPieces)
-        var s = Self.basicTokens(span).flatMap(wordPieces)
-        while q.count + s.count > budget {
-            if s.count > q.count {
-                s.removeLast()
-            } else {
-                q.removeLast()
-            }
-        }
-        var ids: [Int32] = [classTokenID]
-        ids.reserveCapacity(q.count + s.count + 3)
-        ids += q
-        ids.append(separatorTokenID)
-        ids += s
-        ids.append(separatorTokenID)
-        let tokenTypeIDs = [Int32](repeating: 0, count: q.count + 2) + [Int32](repeating: 1, count: s.count + 1)
-        return PairTokens(ids: ids, tokenTypeIDs: tokenTypeIDs)
-    }
-
-    // MARK: - Basic tokenisation
-
-    /// Clean, lowercase, strip accents, then split on whitespace with
-    /// punctuation and CJK ideographs isolated as single-scalar tokens.
-    static func basicTokens(_ text: String) -> [String] {
-        var tokens: [String] = []
-        var current = ""
-        func flush() {
-            if !current.isEmpty { tokens.append(current); current = "" }
-        }
-        // NFD so combining marks become separate scalars we can drop.
-        for scalar in text.lowercased().decomposedStringWithCanonicalMapping.unicodeScalars {
-            let category = scalar.properties.generalCategory
-            if scalar.value == 0 || scalar.value == 0xFFFD || category == .control || category == .format {
-                continue    // reference _clean_text drops control/format scalars
-            }
-            if category == .nonspacingMark {
-                continue    // accent stripping (reference _run_strip_accents)
-            }
-            if scalar.properties.isWhitespace {
-                flush()
-                continue
-            }
-            if isPunctuation(scalar) || isCJK(scalar) {
-                flush()
-                tokens.append(String(scalar))
-                continue
-            }
-            current.unicodeScalars.append(scalar)
-        }
-        flush()
-        return tokens
-    }
-
-    /// Reference `_is_punctuation`: the four ASCII symbol ranges count as
-    /// punctuation even though Unicode classes some of them as symbols.
-    static func isPunctuation(_ scalar: Unicode.Scalar) -> Bool {
-        let v = scalar.value
-        if (33...47).contains(v) || (58...64).contains(v) || (91...96).contains(v) || (123...126).contains(v) {
-            return true
-        }
-        switch scalar.properties.generalCategory {
-        case .connectorPunctuation, .dashPunctuation, .openPunctuation, .closePunctuation,
-             .initialPunctuation, .finalPunctuation, .otherPunctuation:
-            return true
-        default:
-            return false
-        }
-    }
-
-    /// Reference `_is_chinese_char` ranges (CJK Unified Ideographs and
-    /// extensions, compatibility ideographs).
-    static func isCJK(_ scalar: Unicode.Scalar) -> Bool {
-        let v = scalar.value
-        return (0x4E00...0x9FFF).contains(v) || (0x3400...0x4DBF).contains(v)
-            || (0x20000...0x2A6DF).contains(v) || (0x2A700...0x2B73F).contains(v)
-            || (0x2B740...0x2B81F).contains(v) || (0x2B820...0x2CEAF).contains(v)
-            || (0xF900...0xFAFF).contains(v) || (0x2F800...0x2FA1F).contains(v)
     }
 
     // MARK: - WordPiece

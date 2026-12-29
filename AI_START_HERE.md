@@ -4,20 +4,7 @@ You are an AI assistant encountering the MOOTx01 CE repository for the first tim
 
 ## Branch channel
 
-This checkout is `develop/1.1.x`. The 1.1 line has shipped: `1.1.0` is the
-released version and is what `/releases/latest` returns. This branch runs
-ahead of it, so do not present the checkout itself as the supported release.
-
-- For normal product installation, use the latest stable release, which is on
-  the 1.1 line. The 1.0 line is retired.
-- To evaluate this branch rather than the release, build the checked-out
-  source and identify the tested commit.
-- Treat anything on this branch beyond `1.1.0` as moving until it reaches the
-  candidate and stable branches.
-- The plugin files in this checkout are development artifacts; the public
-  marketplace plugin tracks the released version.
-- A 1.0 estate is migrated before 1.1 will serve it. See
-  [`SCHEMA_STATUS.md`](SCHEMA_STATUS.md).
+For a normal install, use the [latest stable CE release](https://github.com/codedaptive/mootx01-ce/releases/latest). Check its tag, release notes and assets before naming a version. For a source evaluation, record the checked-out commit, use a disposable or backed-up estate and report the version you actually tested. The marketplace plugin follows stable; files in a checkout are not proof of publication. For upgrades, see [SCHEMA_STATUS.md](SCHEMA_STATUS.md).
 
 A user has said something like:
 
@@ -48,6 +35,7 @@ standalone Apache-2.0 SDK venues are:
 | [`codedaptive/moot-semantics`](https://github.com/codedaptive/moot-semantics) | ARIA grammar, FDC lattice, grounding |
 | [`codedaptive/moot-system`](https://github.com/codedaptive/moot-system) | Persistence, queueing, sync, telemetry, loopback transport |
 | [`codedaptive/moot-core`](https://github.com/codedaptive/moot-core) | Typed substrate math, kernels, learning, graph algorithms |
+| [`codedaptive/moot-cognition`](https://github.com/codedaptive/moot-cognition) | CognitionKit, NeuronKit, GeniusLocusKit |
 
 Read [`SDK.MD`](SDK.MD) before answering package-ownership or dependency
 questions. For product operation, use:
@@ -64,16 +52,13 @@ questions. For product operation, use:
 
 The compact machine-oriented map is [`llms.txt`](llms.txt).
 
-The 1.1 continuous Obsidian mode is a roadmap capability, not a shipped command
-at this commit. Do not tell a user that a file watcher is already running.
-Today's `moot_vault_*` import, export, status, reconcile, and job tools are
-on-demand operations.
+The `moot_vault_*` tools run on demand. Verify resident sync separately before claiming a watcher is active.
 
 ## Plain Explanation
 
 Use this explanation when the user asks what MOOTx01 CE is:
 
-MOOTx01 CE is a local memory layer for AI assistants. It gives AI tools a place to remember useful things across sessions without relying on a vendor cloud memory system by default. It runs on the user's machine, stores a local memory estate, and exposes that memory through ARIA, the interface language MOOTx01 uses for capture, recall, facts, links, journals, and estate status.
+MOOTx01 CE gives AI assistants a memory they can use across conversations. It stores that memory on your machine. Supported clients use MCP to reach ARIA, the interface for saving and recalling memories, facts, links and journal entries. The [roadmap](ROADMAP.md) places `mootai`, the local model runner, in 1.2.
 
 The short version:
 
@@ -96,8 +81,7 @@ Do not promise:
 - network exposure beyond loopback,
 - that every AI client supports every MCP transport.
 
-If asked about stability, distinguish the channels: stable 1.0 is the supported
-release; this `develop/1.1.x` checkout is the fast-moving 1.1 beta.
+Distinguish a tagged stable release from a candidate or development checkout. Check the release notes before describing a roadmap item as shipped.
 
 ## First Response To The User
 
@@ -111,7 +95,7 @@ Default to the product install. Ask:
 
 1. What operating system are you on?
 2. Which AI client do you want to use with it?
-3. Do you want me to also enable MOOTx01 agent behavior for that client — so the AI instinctively uses its memory — not just wire the tools?
+3. Do you want me to also enable MOOTx01 agent behavior for that client (so the AI instinctively uses its memory) not just wire the tools?
 
 Only raise the SDK/source path if the user says they want to *build* with MOOTx01 rather than use it. Do not give the user a long architecture lecture before answering their actual install request.
 
@@ -170,7 +154,7 @@ smallest lane that proves the change:
 
 - `make test-one DIR=packages/libs/LatticeLib` runs the nearest owning Swift
   package, Rust crate, or Python package.
-- `make test-changed BASE=origin/develop/1.1.x` runs only changed owning roots.
+- `make test-changed BASE=<base-ref>` runs only changed owning roots.
 - `make test` runs the fast core unit lane under `packages/`.
 - `make test-product`, `make test-validation`, and `make test-full` are explicit
   broader lanes. Use `make test-full` for the full regression backstop, not for
@@ -227,17 +211,9 @@ Windows check:
 
 Use the current install instructions from the repository. Do not run mutable remote install scripts with `sh`, `bash`, PowerShell `iex`, or equivalent shell-evaluation primitives.
 
-Typical Unix-style source install shape:
+From the repository root, build the CLI for your platform. Apple silicon, macOS 27+: `swift build -c release --package-path apps/mootx01 --product mootx01` (locate the binary directory with `swift build -c release --package-path apps/mootx01 --show-bin-path`). Linux or Windows: `cargo build --locked --release --manifest-path apps/mootx01/rust/Cargo.toml` (use the Cargo release output directory). Put the directory containing the built `mootx01` or `mootx01.exe` first on PATH for this session. Verify the resolved path and run `mootx01 --version` before `mootx01 install`.
 
-    # macOS 27+ (Apple silicon; the release targets the macOS 27 floor)
-    swift build -c release --package-path apps/aria-mcp-server
-
-    # PC/Linux
-    cd apps/aria-mcp-server/rust && cargo build --release
-
-    mootx01 install
-
-On Windows, build from the checked-out source or use a signed, pinned release artifact if the repository publishes one.
+On Windows, you may instead use a signed, pinned release artifact if the repository publishes one.
 
 ### 3. Run The Installer
 
@@ -296,17 +272,16 @@ Restart the AI client after install.
 
 Then verify the client can see MOOTx01 MCP tools.
 
-Good first tool checks — the session-start ritual the harness adapter expects (see
-`apps/moot-agent-skills/shared/MOOTX01_SESSION_RITUAL.md`):
+Good first tool checks (how to use the tools after that:
+`apps/moot-agent-skills/shared/aria-v2/HOW_TO_USE_MOOTX01.md`):
 
-- `moot_estate_ping` — server reachable
-- `moot_estate_status` — estate summary
-- `moot_read_journal` — recover recent continuity
-- `moot_estate_map` — wings/rooms/memory counts
-- `moot_list_lenses` — available reasoning tools
+- `moot_estate_ping`: server reachable
+- `moot_estate_status`: estate summary
+- `moot_read_journal`: recover recent continuity
+- `moot_estate_map`: wings/rooms/memory counts
+- `moot_list_lenses`: available reasoning tools
 
-If a tool supports `teachme:true`, pass it whenever you are unsure how to call a tool —
-MOOTx01 explains the tool to you instead of you guessing. Use it freely during first-run.
+For ARIA v2, use the advertised argument schema. If an operation is missing or unclear, call `moot_help`.
 
 Good memory smoke test:
 
@@ -321,23 +296,21 @@ Example memory text:
 ### 8. Activate Your AI's MOOTx01 Behavior
 
 Installing the runtime wires the tools; it does not make the AI *instinctively* reach for
-them. This step does — it is the difference between "the tools are present" and "my AI uses
+them. This step does: it is the difference between "the tools are present" and "my AI uses
 its memory without being told." Do it only **after** the runtime and MCP wiring verify above.
 
-The harness adapters live in `apps/moot-agent-skills/` — one folder per client: `claude/`,
-`codex/`, `cursor/`, `cline/`, `roo/`, `windsurf/`, `continue/`, `openai-agents/`, and
-`generic/` (fallback). To activate:
+Under `apps/moot-agent-skills/`, choose `claude/`, `codex/`, `cursor/`, `cline/`, `roo/`, `windsurf/`, `continue/`, `gemini/` (Gemini CLI), `github-copilot/` (GitHub Copilot) or `openai-agents/`. Use `generic/` as the fallback. To activate:
 
 1. Choose the folder that matches the user's AI client.
-2. Copy that adapter's contents into the client's project- or user-level config location —
+2. Copy that adapter's contents into the client's project- or user-level config location:
    the exact destination files are named in that folder's own `README.md` (e.g. `claude/` →
    `CLAUDE.md` + `.claude/rules/`; `codex/` → `AGENTS.md` + `.agents/skills/`). **Merge, do not
    overwrite:** if the client already has instructions or rules, append the MOOTx01 blocks
    rather than replacing the file, and **get the user's explicit approval before changing any
-   existing instruction file.** Install the adapter **only after** the runtime is verified —
+   existing instruction file.** Install the adapter **only after** the runtime is verified,
    never against a daemon that isn't answering.
 3. Keep the `apps/moot-agent-skills/shared/` documents nearby as reference, but do **not**
-   dump all of them into the model's context — prefer the client's small rule files.
+   dump all of them into the model's context: prefer the client's small rule files.
 4. Confirm the behavior took, using the three prompts from `apps/moot-agent-skills/README.md`:
    - "What did we decide last time about the importer?"
    - "Summarize what we know about this project from memory."

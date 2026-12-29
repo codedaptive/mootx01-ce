@@ -41,7 +41,7 @@ public enum HammingPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "hamming",
         cookbookSection: "§8.2",
-        referenceFile: "glref-swift-Hamming.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-Hamming.swift",
         generate: generate,
         validate: validate
     )
@@ -131,7 +131,7 @@ public enum HammingPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-Hamming.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-Hamming.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

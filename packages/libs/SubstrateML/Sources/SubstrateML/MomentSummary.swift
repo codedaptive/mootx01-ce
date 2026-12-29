@@ -25,8 +25,7 @@
 // The reference takes a predicate `(Row) -> Bool` so callers can
 // compose any combination. Production code consults the bit-slice
 // tensor on the relevant columns (capture_time bit-slice plus the
-// state field bit-slice) for sub-millisecond scans on million-row
-// estates.
+// state field bit-slice).
 //
 // Used by CognitionKit § 11.15 (recall_moment_summary) and
 // § 11.16 (recall_similar_moments_by_summary, which first computes
@@ -42,12 +41,8 @@
 import Foundation
 import SubstrateTypes
 
-// Phase 6.8 (decision 2026-05-28 §6.6): TimeRange moved to
-// SubstrateTypes. Visible here via `import SubstrateTypes`.
-
 /// Lightweight row companion for moment-summary and other
-/// fingerprint-only operations. Mirrors Rust's `RowLite`
-/// (substrate-ml/src/moment_summary.rs); 40 bytes vs the full
+/// fingerprint-only operations: 40 bytes per row versus the full
 /// production `Row` at 180+ bytes. Used by the dreaming daemon
 /// and the test harness where the OR-reduce only needs the
 /// fingerprint and the active-during predicate only needs the
@@ -78,15 +73,12 @@ public enum MomentSummary {
     }
 
     /// Lightweight overload — `[RowLite]` carries only the
-    /// fingerprint + capture HLC, mirroring Rust's `RowLite`
-    /// (decision 2026-05-28 §6.6). Use this when the caller
+    /// fingerprint + capture HLC. Use this when the caller
     /// already has the fingerprint and capture HLC in hand and
-    /// doesn't need the full production `Row`: ~4-5× faster on
-    /// 100k+ row windows because the inner loop walks 40 bytes
-    /// per row instead of 180+. Output is byte-identical to the
-    /// `[Row]` overload because the OR-reduce only consumes
-    /// `fingerprint` either way; the moment_summary conformance
-    /// vector (CRC 0x6762440b) PASSes through both call paths.
+    /// doesn't need the full production `Row`. The inner loop walks 40
+    /// bytes per row instead of 180+. Output matches the `[Row]` overload
+    /// because the OR-reduce consumes only `fingerprint`. The zone has no
+    /// test that compares the two overloads.
     public static func summarize(
         rows: [RowLite],
         window: TimeRange,
@@ -97,7 +89,6 @@ public enum MomentSummary {
     }
 
     /// Convenience predicate: row captured within the window.
-    /// Matches Rust's `MomentSummary::captured_during`.
     public static func capturedDuring(_ row: RowLite, _ window: TimeRange) -> Bool {
         return window.contains(row.captureHLC)
     }

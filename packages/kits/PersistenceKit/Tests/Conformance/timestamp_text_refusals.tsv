@@ -1,0 +1,48 @@
+# timestamp_text_refusals.tsv: shared fixture of timestamp texts both ports' readers refuse.
+# Sibling of timestamp_text_edges.tsv (accepted instants). Columns: the text, a label.
+# Rust parse_iso8601 and Swift ISO8601.date(from:) return no instant for every row. Both read one accept set
+# (PERSISTENCEKIT_SPEC I-3): YYYY-MM-DDTHH:MM:SS, an optional '.' and digits, then Z or +hh:mm / -hh:mm, with a
+# real proleptic Gregorian day, hour 00-23, minute 00-59, second 00-59 (60 only before Z), offset hour 00-23 and
+# offset minute 00-59, and nothing after the zone. No writer emits any of these rows.
+# Lines starting with # are comments.
+2026-10-05t17:22:00.500Z	lowercase-t
+2026-10-05T17:22:00.500z	lowercase-z
+2026-10-05t17:22:00.500z	lowercase-t-and-z
+2026-10-05t17:22:00Z	lowercase-t-whole-second
+2026-10-05T17:22:00z	lowercase-z-whole-second
+2026-10-05t17:22:00+02:00	lowercase-t-offset
+2026-10-05 17:22:00.500Z	space-separator
+2026-10-05 17:22:00Z	space-separator-whole-second
+2026-10-05 17:22:00+02:00	space-separator-offset
+2026-10-05T24:00:00Z	hour-24-midnight
+2026-10-05T24:00:00.000Z	hour-24-midnight-fraction
+2026-10-05T24:00:00+00:00	hour-24-offset
+2026-12-31T24:00:00Z	hour-24-year-end
+2026-10-05T17:22:00.500ZXYZ	text-after-z
+2026-10-05T17:22:00Z0	text-after-z-digit
+2026-10-05T17:22:00.500+02:00X	text-after-offset
+2026-10-05T17:22:00.500+0200	offset-without-colon
+2026-10-05T17:22:00+0200	offset-without-colon-whole-second
+2026-10-05T17:22:00.500+02	offset-hour-only
+2026-10-05T17:22:00.500+2:00	offset-single-digit-hour
+2026-10-05T17:22:00.500+24:00	offset-hour-24
+2026-10-05T17:22:00.500-24:00	offset-hour-24-negative
+2026-10-05T17:22:00.500+02:60	offset-minute-60
+2026-10-05T23:59:60+00:00	leap-second-with-offset
+2026-10-05T23:59:60.500-05:00	leap-second-with-offset-fraction
+2026-10-05T17:22:00.500−02:00	offset-u2212-minus-sign
+2026-10-05T17:22:00,500Z	comma-fraction
+2026-10-05T17:22:61Z	second-61
+2026-10-05T17:22Z	no-seconds
+1500-02-29T00:00:00Z	julian-only-leap-day
+1500-02-29T00:00:00+00:00	julian-only-leap-day-offset
+2023-02-29T12:00:00Z	day-past-month-end-feb-29-non-leap
+2026-06-31T00:00:00-05:00	day-past-month-end-offset
+2026/06/12T18:02:48Z	slash-date-separators
+2026-10-05T17:22:00.Z	dot-without-digits
+2026-10-05T17:22:00	no-zone
+2026-10-05T17:60:00Z	minute-60
+2026-00-05T17:22:00Z	month-00
+2026-13-05T17:22:00Z	month-13
+2026-10-00T17:22:00Z	day-00
+2026-10-0５T17:22:00Z	non-ascii-digit

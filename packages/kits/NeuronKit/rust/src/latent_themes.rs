@@ -9,32 +9,19 @@
 //! ThemeLoading.loadings and LatentThemes.reconstruction_error are f64 for
 //! API stability; f32 values are widened to f64 at this boundary. Widening
 //! preserves the substrate's bit-exact values with no additional rounding.
+//
+// Over 150 lines: the inline tests, which stay in the module root so their test IDs hold.
+
+mod theme_loading;
+mod latent_themes_type;
+mod max_latent_theme_labels;
 
 use std::collections::HashMap;
-
 use genius_locus_kit::MatrixNMF;
 
-/// One label's soft membership across the latent themes.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ThemeLoading {
-    pub label: String,
-    pub loadings: Vec<f64>,   // widened from f32 at the NeuronKit boundary
-    pub dominant_theme: usize,
-}
-
-/// The latent-theme factorization of a label co-occurrence.
-#[derive(Clone, Debug, PartialEq)]
-pub struct LatentThemes {
-    pub k: usize,
-    pub loadings: Vec<ThemeLoading>,
-    pub reconstruction_error: f64,  // widened from f32 at the NeuronKit boundary
-}
-
-/// Upper bound on distinct labels the dense n×n factorization will accept.
-/// n=4096 ⇒ a 4096² × 8B ≈ 128 MB matrix worst case; beyond this the O(n²)
-/// allocation becomes a local-DoS vector, so an over-cap input degrades to an
-/// empty factorization. Mirrors the Swift `maxLatentThemeLabels`.
-pub const MAX_LATENT_THEME_LABELS: usize = 4096;
+pub use theme_loading::ThemeLoading;
+pub use latent_themes_type::LatentThemes;
+pub use max_latent_theme_labels::MAX_LATENT_THEME_LABELS;
 
 /// Factor the symmetric co-occurrence over `labels` into `k` latent themes.
 /// `cooccurrence` is sparse — `(label_a, label_b, weight)` — and treated as
@@ -101,7 +88,6 @@ pub fn latent_themes(
         .iter()
         .enumerate()
         .map(|(row, label)| {
-            // Widen f32 loadings to f64 at the NeuronKit boundary.
             let vector: Vec<f64> = factorization
                 .loadings_for_row(row)
                 .iter()
@@ -124,7 +110,6 @@ pub fn latent_themes(
     LatentThemes {
         k: effective_k,
         loadings,
-        // Widen f32 RMS error to f64 at the NeuronKit boundary.
         reconstruction_error: factorization.reconstruction_error as f64,
     }
 }

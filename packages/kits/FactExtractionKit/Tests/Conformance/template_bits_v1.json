@@ -1,0 +1,516 @@
+{
+  "description": "ADR-037 template mask conformance. `templates` pins the taxonomy-v2 template-to-bit table (bits 0-33); `masks` pins KGFact template_bitmap encode/decode; `library_cases` pins load-time bit validation; `recorded_cases` pins the check against an estate's recorded bits. Both ports read this file.",
+  "version": 1,
+  "templates": [
+    {
+      "template": "age",
+      "bit": 0
+    },
+    {
+      "template": "assistant_info",
+      "bit": 1
+    },
+    {
+      "template": "birthday",
+      "bit": 2
+    },
+    {
+      "template": "characteristic",
+      "bit": 3
+    },
+    {
+      "template": "commitment",
+      "bit": 4
+    },
+    {
+      "template": "contact",
+      "bit": 5
+    },
+    {
+      "template": "education",
+      "bit": 6
+    },
+    {
+      "template": "event",
+      "bit": 7
+    },
+    {
+      "template": "marital_status",
+      "bit": 8
+    },
+    {
+      "template": "occupation",
+      "bit": 9
+    },
+    {
+      "template": "origin",
+      "bit": 10
+    },
+    {
+      "template": "physical",
+      "bit": 11
+    },
+    {
+      "template": "possession",
+      "bit": 12
+    },
+    {
+      "template": "preference",
+      "bit": 13
+    },
+    {
+      "template": "relationship",
+      "bit": 14
+    },
+    {
+      "template": "residence",
+      "bit": 15
+    },
+    {
+      "template": "routine",
+      "bit": 16
+    },
+    {
+      "template": "work_location",
+      "bit": 17
+    },
+    {
+      "template": "decision",
+      "bit": 18
+    },
+    {
+      "template": "item_state",
+      "bit": 19
+    },
+    {
+      "template": "assignment",
+      "bit": 20
+    },
+    {
+      "template": "rule_policy",
+      "bit": 21
+    },
+    {
+      "template": "metric",
+      "bit": 22
+    },
+    {
+      "template": "configuration",
+      "bit": 23
+    },
+    {
+      "template": "identifier",
+      "bit": 24
+    },
+    {
+      "template": "attribute",
+      "bit": 25
+    },
+    {
+      "template": "schedule",
+      "bit": 26
+    },
+    {
+      "template": "confirmation",
+      "bit": 27
+    },
+    {
+      "template": "purchase",
+      "bit": 28
+    },
+    {
+      "template": "health",
+      "bit": 29
+    },
+    {
+      "template": "terms",
+      "bit": 30
+    },
+    {
+      "template": "issue",
+      "bit": 31
+    },
+    {
+      "template": "name_link",
+      "bit": 32
+    },
+    {
+      "template": "correction",
+      "bit": 33
+    }
+  ],
+  "masks": [
+    {
+      "bits": [],
+      "mask": 0
+    },
+    {
+      "bits": [
+        0
+      ],
+      "mask": 1
+    },
+    {
+      "bits": [
+        13
+      ],
+      "mask": 8192
+    },
+    {
+      "bits": [
+        33
+      ],
+      "mask": 8589934592
+    },
+    {
+      "bits": [
+        62
+      ],
+      "mask": 4611686018427387904
+    },
+    {
+      "bits": [
+        0,
+        2,
+        9
+      ],
+      "mask": 517
+    },
+    {
+      "bits": [
+        0,
+        62
+      ],
+      "mask": 4611686018427387905
+    }
+  ],
+  "invalid_bits": [
+    -1,
+    63,
+    64
+  ],
+  "library_cases": [
+    {
+      "name": "taxonomy_v2_table_loads",
+      "definitions": [
+        [
+          "age",
+          0
+        ],
+        [
+          "assistant_info",
+          1
+        ],
+        [
+          "birthday",
+          2
+        ],
+        [
+          "characteristic",
+          3
+        ],
+        [
+          "commitment",
+          4
+        ],
+        [
+          "contact",
+          5
+        ],
+        [
+          "education",
+          6
+        ],
+        [
+          "event",
+          7
+        ],
+        [
+          "marital_status",
+          8
+        ],
+        [
+          "occupation",
+          9
+        ],
+        [
+          "origin",
+          10
+        ],
+        [
+          "physical",
+          11
+        ],
+        [
+          "possession",
+          12
+        ],
+        [
+          "preference",
+          13
+        ],
+        [
+          "relationship",
+          14
+        ],
+        [
+          "residence",
+          15
+        ],
+        [
+          "routine",
+          16
+        ],
+        [
+          "work_location",
+          17
+        ],
+        [
+          "decision",
+          18
+        ],
+        [
+          "item_state",
+          19
+        ],
+        [
+          "assignment",
+          20
+        ],
+        [
+          "rule_policy",
+          21
+        ],
+        [
+          "metric",
+          22
+        ],
+        [
+          "configuration",
+          23
+        ],
+        [
+          "identifier",
+          24
+        ],
+        [
+          "attribute",
+          25
+        ],
+        [
+          "schedule",
+          26
+        ],
+        [
+          "confirmation",
+          27
+        ],
+        [
+          "purchase",
+          28
+        ],
+        [
+          "health",
+          29
+        ],
+        [
+          "terms",
+          30
+        ],
+        [
+          "issue",
+          31
+        ],
+        [
+          "name_link",
+          32
+        ],
+        [
+          "correction",
+          33
+        ]
+      ],
+      "error": null
+    },
+    {
+      "name": "sparse_bits_load",
+      "definitions": [
+        [
+          "age",
+          0
+        ],
+        [
+          "birthday",
+          40
+        ]
+      ],
+      "error": null
+    },
+    {
+      "name": "bit_62_loads",
+      "definitions": [
+        [
+          "age",
+          62
+        ]
+      ],
+      "error": null
+    },
+    {
+      "name": "bit_63_refused",
+      "definitions": [
+        [
+          "age",
+          63
+        ]
+      ],
+      "error": {
+        "case": "invalidBit",
+        "template": "age",
+        "bit": 63
+      }
+    },
+    {
+      "name": "negative_bit_refused",
+      "definitions": [
+        [
+          "age",
+          -1
+        ]
+      ],
+      "error": {
+        "case": "invalidBit",
+        "template": "age",
+        "bit": -1
+      }
+    },
+    {
+      "name": "shared_bit_refused",
+      "definitions": [
+        [
+          "birthday",
+          2
+        ],
+        [
+          "age",
+          2
+        ]
+      ],
+      "error": {
+        "case": "duplicateBit",
+        "bit": 2,
+        "templates": [
+          "age",
+          "birthday"
+        ]
+      }
+    }
+  ],
+  "recorded_cases": [
+    {
+      "name": "nothing_recorded",
+      "recorded": {},
+      "library": [
+        [
+          "age",
+          0
+        ],
+        [
+          "birthday",
+          2
+        ]
+      ],
+      "error": null
+    },
+    {
+      "name": "same_table",
+      "recorded": {
+        "age": 0,
+        "birthday": 2
+      },
+      "library": [
+        [
+          "age",
+          0
+        ],
+        [
+          "birthday",
+          2
+        ]
+      ],
+      "error": null
+    },
+    {
+      "name": "new_template_on_free_bit",
+      "recorded": {
+        "age": 0
+      },
+      "library": [
+        [
+          "age",
+          0
+        ],
+        [
+          "health",
+          29
+        ]
+      ],
+      "error": null
+    },
+    {
+      "name": "retired_template_keeps_bit",
+      "recorded": {
+        "age": 0,
+        "birthday": 2
+      },
+      "library": [
+        [
+          "age",
+          0
+        ]
+      ],
+      "error": null
+    },
+    {
+      "name": "template_moved_to_new_bit",
+      "recorded": {
+        "age": 0
+      },
+      "library": [
+        [
+          "age",
+          5
+        ]
+      ],
+      "error": {
+        "case": "reassignedBit",
+        "template": "age",
+        "recordedBit": 0,
+        "libraryBit": 5
+      }
+    },
+    {
+      "name": "retired_bit_reused",
+      "recorded": {
+        "age": 0,
+        "birthday": 2
+      },
+      "library": [
+        [
+          "age",
+          0
+        ],
+        [
+          "education",
+          2
+        ]
+      ],
+      "error": {
+        "case": "bitHeldByAnotherTemplate",
+        "bit": 2,
+        "recordedTemplate": "birthday",
+        "libraryTemplate": "education"
+      }
+    }
+  ]
+}

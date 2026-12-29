@@ -1,66 +1,99 @@
 // RowCryptoTests.swift
 //
-// At-rest row crypto tests (PAR-4-PK seam design + original ENC-01 coverage).
+// At-rest row crypto tests.
 //
 // Sections:
-//   1. Original ENC-01 round-trip / key-isolation / tamper / format tests —
+//   1. Round-trip / key-isolation / tamper / format tests —
 //      unchanged behavior through the CryptoKitAeadProvider default.
 //   2. NIST AES-GCM-256 Known-Answer Test (KAT) — proves both Swift and
 //      the default provider implement standard AES-GCM-256 correctly so
 //      persisted rows are cross-decryptable. Vector source: NIST CAVP
 //      GCM Test Vectors (gcmEncryptExtIV256.rsp), Test Case 0.
-//   3. AeadProvider swap-proof test — injects a TestDoubleAeadProvider
+//   3. (RowCryptoTests+ProviderSwap.swift) AeadProvider swap-proof test — injects XorTestDoubleAeadProvider
 //      through RowCrypto WITHOUT changing any RowCrypto or storage call
 //      site, proving a future FedRAMP provider is drop-in.
 
 import Testing
 import Foundation
 import CryptoKit
+import SubstrateTypes
 import PersistenceKit
 @testable import PersistenceKitSQLite
-
-// MARK: – Test double provider (used only in the swap-proof test)
-
-/// A minimal AeadProvider that XORs with a fixed byte pattern — not
-/// cryptographically secure, but sufficient to prove the seam works:
-/// the test double round-trips and RowCrypto never hard-codes the
-/// algorithm. Injected via the `provider:` parameter; the storage call
-/// sites (SQLiteBackend) are not touched.
-private struct XorTestDoubleAeadProvider: AeadProvider {
-    // 1-byte "nonce" prefix (simulates the mandatory nonce header).
-    private let nonceByte: UInt8 = 0xAA
-    // 1-byte "tag" (authentication tag simulation).
-    private let tagByte: UInt8 = 0xBB
-
-    func encrypt(_ plaintext: Data, key: Data) throws -> Data {
-        // Layout: [1-byte nonce][1-byte tag][XOR-encrypted payload]
-        var out = Data([nonceByte, tagByte])
-        let keyByte = key.first ?? 0x00
-        for byte in plaintext {
-            out.append(byte ^ keyByte)
-        }
-        return out
-    }
-
-    func decrypt(_ ciphertext: Data, key: Data) throws -> Data {
-        guard ciphertext.count >= 2 else {
-            throw StorageError.backendError(underlying: "XorDoubleProvider: envelope too short")
-        }
-        // Strip the 2-byte header (nonce + tag), XOR-decrypt the rest.
-        let payload = ciphertext.dropFirst(2)
-        let keyByte = key.first ?? 0x00
-        return Data(payload.map { $0 ^ keyByte })
-    }
-}
 
 // MARK: – Tests
 
 struct RowCryptoTests {
 
-    private let key = SymmetricKey(size: .bits256)
+    let key = SymmetricKey(size: .bits256)
+
+    @Test func hexTextSealedValueOpensBackToPlaintext() throws {
+        let config = EstateEncryptionConfig(.rowEncryption)
+        var row = try encryptedForWrite(
+            ["content": .text("original literal")], table: "drawers", config: config)
+        guard case .blob(let envelope) = row["content"] else {
+            Issue.record("encryptedForWrite did not produce a blob")
+            return
+        }
+        row["content"] = .text("\\x" + envelope.map { String(format: "%02x", $0) }.joined())
+        let opened = try decryptedForRead(row, table: "drawers", config: config)
+        #expect(opened["content"] == .text("original literal"))
+    }
+
+    @Test func hexTextThatLooksSealedButFailsToOpenIsAnError() throws {
+        let config = EstateEncryptionConfig(.rowEncryption)
+        let keyID = try #require(config.keyIdentifier)
+        let row: [String: TypedValue] = [
+            "content": .text("\\x" + String(repeating: "0", count: 56)),
+            "keyID": .text(keyID)
+        ]
+        #expect(throws: (any Error).self) {
+            try decryptedForRead(row, table: "drawers", config: config)
+        }
+    }
+
+    @Test func hexTextNotInTheSealedFormPassesThrough() throws {
+        let config = EstateEncryptionConfig(.rowEncryption)
+        let keyID = try #require(config.keyIdentifier)
+        let values = [
+            String(repeating: "0", count: 56),
+            "\\x" + String(repeating: "AB", count: 28),
+            "\\X" + String(repeating: "0", count: 56),
+            "\\x" + String(repeating: "0", count: 57),
+            "\\x" + String(repeating: "0", count: 55) + "g",
+            "\\x" + String(repeating: "0", count: 54),
+            ""
+        ]
+        for value in values {
+            let row: [String: TypedValue] = ["content": .text(value), "keyID": .text(keyID)]
+            #expect(try decryptedForRead(row, table: "drawers", config: config) == row)
+        }
+    }
+
+    @Test func hexTextWithAMismatchedKeyIDPassesThrough() throws {
+        let config = EstateEncryptionConfig(.rowEncryption)
+        let keyID = try #require(config.keyIdentifier)
+        let row: [String: TypedValue] = [
+            "content": .text("\\x" + String(repeating: "0", count: 56)),
+            "keyID": .text(keyID + "-different")
+        ]
+        #expect(try decryptedForRead(row, table: "drawers", config: config) == row)
+    }
+
+    @Test func hexTextOutsideRowEncryptionPassesThrough() throws {
+        for config in [EstateEncryptionConfig.plaintext, EstateEncryptionConfig(.fullDatabase)] {
+            // Under .fullDatabase the row carries the estate's own keyID, so only the mode gate
+            // keeps it unopened; .plaintext has no key or keyID, so its "key-id" row is also
+            // refused by the key and keyID checks.
+            let row: [String: TypedValue] = [
+                "content": .text("\\x" + String(repeating: "0", count: 56)),
+                "keyID": .text(config.keyIdentifier ?? "key-id")
+            ]
+            #expect(try decryptedForRead(row, table: "drawers", config: config) == row)
+        }
+    }
 
     // ───────────────────────────────────────────────────────────────
-    // Section 1 — Original ENC-01 tests (CryptoKitAeadProvider default)
+    // Section 1 — CryptoKitAeadProvider default
     // ───────────────────────────────────────────────────────────────
 
     /// Encrypt then decrypt returns the original bytes, and the ciphertext
@@ -176,69 +209,5 @@ struct RowCryptoTests {
         let box   = try AES.GCM.SealedBox(nonce: nonce, ciphertext: expectedCT, tag: expectedTag)
         let plain = try AES.GCM.open(box, using: symKey)
         #expect(plain == pt, "KAT: decrypt of fixed vector did not yield original plaintext")
-    }
-
-    // ───────────────────────────────────────────────────────────────
-    // Section 3 — AeadProvider swap-proof test
-    //
-    // This test demonstrates that a future FedRAMP/FIPS-validated AEAD
-    // provider is drop-in: it conforms to AeadProvider, is injected at the
-    // `provider:` parameter of RowCrypto.encrypt/decrypt, and the storage
-    // call sites (SQLiteBackend.encryptedForWrite / decryptedForRead) are
-    // NOT touched. The test double is XorTestDoubleAeadProvider (above).
-    // ───────────────────────────────────────────────────────────────
-
-    /// Injecting an alternate AeadProvider through RowCrypto proves the swap
-    /// seam: encrypt and decrypt delegate to the provider without any change
-    /// to RowCrypto's interface or to storage call sites.
-    @Test func aeadProviderSwapProofRoundTrip() throws {
-        let altProvider = XorTestDoubleAeadProvider()
-        let plaintext = Data("FedRAMP swap-ready".utf8)
-
-        // Encrypt through RowCrypto with the test-double provider.
-        let ciphertext = try RowCrypto.encrypt(plaintext, key: key, provider: altProvider)
-
-        // Ciphertext is not the plaintext.
-        #expect(ciphertext != plaintext)
-
-        // Decrypt through RowCrypto with the same provider round-trips correctly.
-        let recovered = try RowCrypto.decrypt(ciphertext, key: key, provider: altProvider)
-        #expect(recovered == plaintext)
-    }
-
-    /// Ciphertext produced by the test-double provider cannot be decrypted
-    /// by the default CryptoKit provider — providers are not interchangeable
-    /// on the same ciphertext (correct: different algorithm, different layout).
-    @Test func aeadProviderSwapCiphertextIsProviderSpecific() throws {
-        let altProvider = XorTestDoubleAeadProvider()
-        let plaintext = Data("provider isolation".utf8)
-        let ciphertext = try RowCrypto.encrypt(plaintext, key: key, provider: altProvider)
-
-        // The default provider (CryptoKit) cannot decrypt the test-double's
-        // output — the layout is different (2-byte header vs 28-byte header).
-        #expect(throws: (any Error).self) {
-            // Default provider = CryptoKit; the XOR payload looks like a
-            // truncated nonce+tag to CryptoKit and throws.
-            try RowCrypto.decrypt(ciphertext, key: key)
-        }
-    }
-}
-
-// MARK: - Data hex helpers (test utilities only)
-
-private extension Data {
-    /// Decode a lowercase hex string to Data. Returns nil for invalid input.
-    init?(hexString: String) {
-        let hex = hexString.replacingOccurrences(of: " ", with: "")
-        guard hex.count % 2 == 0 else { return nil }
-        var data = Data(capacity: hex.count / 2)
-        var index = hex.startIndex
-        while index < hex.endIndex {
-            let next = hex.index(index, offsetBy: 2)
-            guard let byte = UInt8(hex[index..<next], radix: 16) else { return nil }
-            data.append(byte)
-            index = next
-        }
-        self = data
     }
 }

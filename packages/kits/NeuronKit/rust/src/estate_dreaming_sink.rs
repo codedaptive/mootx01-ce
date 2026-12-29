@@ -1,191 +1,75 @@
-// estate_dreaming_sink.rs — Rust parity of
-// `NeuronKit/Sources/NeuronKit/Dreaming/EstateDreamingSink.swift`.
-//
 // Production adapter that implements `DreamingProposalSink` by routing all
 // writes through the GLK `EstateCoordinator` verb surface (B-1 compliant).
-// The three write methods correspond to NEURONKIT_SPEC § 3.1 steps 6 and 7:
+// The write seam follows NEURONKIT_SPEC § 4 I-1 and § 5 B-1:
 //
-//   6. `propose` — delegates to `EstateCoordinator::propose`, which maps
-//      the Brain-layer `ProposalKind` to the substrate's LocusKit kind and
-//      dispatches to `Estate::propose`. The coordinator stamps the canonical
-//      dreaming-daemon provenance (DreamingDaemon / Null confidence).
+//   `propose` — delegates to `EstateCoordinator::propose`, which maps
+//   the Brain-layer `ProposalKind` to the substrate's LocusKit kind and
+//   dispatches to `Estate::propose`. The coordinator stamps the canonical
+//   dreaming-daemon provenance (DreamingDaemon / Null confidence). After a
+//   successful write, the sink emits a Think event with the stored proposal
+//   id and `self.now as f64 / 1000.0` epoch seconds. THETA is the daemon's
+//   proposing cycle; REM-ALPHA files no proposals, so it emits no Think.
 //
-//   7. `record_cycle_diary` — delegates to `EstateCoordinator::add_diary_entry`,
-//      which resolves the handle and writes to the estate's DrawerStore.
+//   `write_dreamed_tunnels` — delegates to
+//   `EstateCoordinator::write_dreamed_tunnels` (GLK's R-284 dream sink) for
+//   the pairs that cleared REM-ALPHA's § 12.5 gate: it creates a dreamed
+//   tunnel, revives the pair's retired dreamed tunnel, or writes nothing when
+//   the pair already has an active or declared tunnel.
 //
-//   post-7. `prune_recall_traces` — delegates to
-//      `EstateCoordinator::prune_recall_traces` (reward-sweep cleanup).
+//   `record_cycle_diary` — delegates to `EstateCoordinator::add_diary_entry`,
+//   which resolves the handle and writes to the estate's DrawerStore.
+//
+//   `prune_recall_traces` — delegates to
+//   `EstateCoordinator::prune_recall_traces` (reward-sweep cleanup).
+//
+//   `retire_tunnel` — delegates to `EstateCoordinator::retire_tunnel`
+//   for unreinforced dreamed tunnels (REM-OMEGA, § 12.8).
+//
+//   `dream_cycle_will_start` / `dream_cycle_did_end` — delegate to
+//   `EstateCoordinator::append_dream_cycle_marker` for cycle audit markers.
 //
 // ── Write error handling ─────────────────────────────────────────────
 // The `DreamingProposalSink` trait methods are infallible (no `Result`
-// return), matching the sync Rust port's convention. Write failures are
+// return). Write failures are
 // captured in the `write_errors` field so callers can inspect them after
-// a cycle — consistent with the daemon's autonomic contract (a cycle's
-// write failure does not abort the cycle, it is logged and the daemon
-// continues). Tests assert `write_errors.is_empty()`.
+// a cycle. Write failures do not abort the cycle; cycle-marker failures also
+// log to stderr. Tests assert `write_errors.is_empty()`.
 //
 // ── Architecture note ────────────────────────────────────────────────
 // Same layering rationale as `EstateDreamingReader`: lives in NeuronKit
 // because it implements a NeuronKit trait. All writes route through the
-// GLK coordinator, matching the Swift `EstateDreamingSink` which delegates
-// to `GeniusLocusKit.propose(_:_:)`, `GeniusLocusKit.addDiaryEntry(in:_:)`,
-// and `GeniusLocusKit.pruneRecallTraces(in:olderThan:)`.
+// GLK coordinator.
+//
+// Over 150 lines: the inline tests, which stay in the module root so their test IDs hold.
+
+mod dreaming_kind_to_glk;
+mod estate_dreaming_sink_impl;
+mod dreaming_proposal_sink_for_estate_dreaming_sink;
 
 use genius_locus_kit::coordinator::EstateCoordinator;
 use genius_locus_kit::handle::EstateHandle;
-use genius_locus_kit::verbs::frames::ProposeFrame as GlkProposeFrame;
 
+#[cfg(test)]
 use crate::dreaming_cycle::{DreamingDiaryEntry, DreamingProposalSink, ProposeFrameOut};
-
-/// Map a dreaming-cycle proposal `kind` label to the GLK Brain-layer
-/// `ProposalKind`. The dreaming decision emits camelCase labels; the GLK
-/// enum uses snake_case wire values. This mapping bridges the two.
-fn dreaming_kind_to_glk(kind: &str) -> genius_locus_kit::brain::scheduler::api::ProposalKind {
-    use genius_locus_kit::brain::scheduler::api::ProposalKind;
-    match kind {
-        "miningPattern" | "miningPatternAdjustment" => ProposalKind::MiningPattern,
-        "mutateCandidate" | "mutateDrawer" => ProposalKind::MutateCandidate,
-        "enrichment" => ProposalKind::Enrichment,
-        "newTunnel" => ProposalKind::Other("newTunnel".to_string()),
-        "associationPromotion" => ProposalKind::Other("associationPromotion".to_string()),
-        "recordObservation" => ProposalKind::DisciplineViolation,
-        other => ProposalKind::Other(other.to_string()),
-    }
-}
 
 /// Production adapter that binds `DreamingProposalSink` to a live estate
 /// through the GLK `EstateCoordinator` verb surface.
 ///
-/// Mirrors `EstateDreamingSink.swift`. Holds a coordinator reference and
-/// estate handle, routing all writes through GLK (B-1 compliance).
+/// Holds a coordinator reference and estate handle, routing all writes through GLK (B-1 compliance):
+/// THETA proposals through `propose`, REM-ALPHA's dreamed tunnels through
+/// `write_dreamed_tunnels`, diaries, trace prunes, OMEGA retirements and cycle markers.
 /// Accumulates any write errors in `write_errors` — the trait methods are
 /// infallible, but callers should inspect this field after a cycle to detect
 /// failures.
 pub struct EstateDreamingSink<'a> {
     coordinator: &'a EstateCoordinator,
     handle: EstateHandle,
-    /// Deterministic timestamp for all rows written this cycle (epoch
-    /// seconds). Passed at construction; not derived from the system clock.
+    /// Deterministic epoch-millisecond timestamp for proposal and diary rows.
+    /// Successful `propose` calls emit Think events at `now as f64 / 1000.0`
+    /// epoch seconds; callers supply this instant instead of reading a clock.
     now: i64,
     /// Accumulated write errors from GLK coordinator calls. Empty on success.
     pub write_errors: Vec<String>,
-}
-
-impl<'a> EstateDreamingSink<'a> {
-    /// Construct a sink over `coordinator` and `handle` with timestamps at `now`.
-    ///
-    /// `now` is explicit for determinism per the fleet rule; callers supply
-    /// the epoch-seconds timestamp that the cycle should use for all rows.
-    pub fn new(coordinator: &'a EstateCoordinator, handle: EstateHandle, now: i64) -> Self {
-        Self {
-            coordinator,
-            handle,
-            now,
-            write_errors: Vec::new(),
-        }
-    }
-}
-
-impl<'a> DreamingProposalSink for EstateDreamingSink<'a> {
-    /// Emit a proposal row (step 6). Constructs a GLK `ProposeFrame` and
-    /// delegates to `EstateCoordinator::propose`, which maps the Brain-layer
-    /// kind to the substrate kind and stamps the canonical dreaming-daemon
-    /// provenance. Write failures are appended to `self.write_errors`.
-    fn propose(&mut self, frame: ProposeFrameOut) {
-        let glk_frame = GlkProposeFrame {
-            target: frame.target,
-            kind: dreaming_kind_to_glk(&frame.kind),
-            justification: Some(frame.justification),
-        };
-        if let Err(e) = self.coordinator.propose(&self.handle, glk_frame, self.now) {
-            self.write_errors.push(format!("propose: {e:?}"));
-        }
-    }
-
-    /// Record exactly one diary entry per cycle (step 7). Delegates to
-    /// `EstateCoordinator::add_diary_entry`. Write failures are appended
-    /// to `self.write_errors`.
-    fn record_cycle_diary(&mut self, entry: DreamingDiaryEntry) {
-        if let Err(e) = self.coordinator.add_diary_entry(
-            &self.handle,
-            &entry.agent_name,
-            &entry.entry,
-            &entry.topic,
-            "no-embedding",
-            self.now,
-        ) {
-            self.write_errors.push(format!("record_cycle_diary: {e:?}"));
-        }
-    }
-
-    /// Delete recall-trace rows older than `cutoff_iso` (the post-reward-sweep
-    /// prune). Delegates to `EstateCoordinator::prune_recall_traces`. Write
-    /// failures are appended to `self.write_errors` — the trait method is
-    /// infallible, so a storage fault must not abort the cycle. Mirrors the
-    /// Swift `EstateDreamingSink.pruneRecallTraces(olderThan:)`.
-    fn prune_recall_traces(&mut self, cutoff_iso: &str) {
-        if let Err(e) = self.coordinator.prune_recall_traces(&self.handle, cutoff_iso) {
-            self.write_errors.push(format!("prune_recall_traces: {e:?}"));
-        }
-    }
-
-    /// Retire a tunnel by flipping bit 13 of its `operational_bitmap`.
-    ///
-    /// Called by `run_omega_cycle` for each unreinforced dreamed tunnel. Delegates to
-    /// `EstateCoordinator::retire_tunnel`, which delegates to `Estate::retire_tunnel`
-    /// (B-1: NeuronKit never touches the substrate directly). Infallible — write
-    /// failures are appended to `self.write_errors` so a single retire failure does
-    /// not abort the OMEGA sweep.
-    ///
-    /// `changed_by` is the agent tag ("dreaming-daemon") for audit logs.
-    /// `now_epoch_secs` is the deterministic cycle timestamp (i64 for SQLite TEXT rows).
-    ///
-    /// Mirrors Swift `EstateDreamingSink.retireTunnel(id:changedBy:now:)`.
-    fn retire_tunnel(&mut self, tunnel_id: &str, changed_by: &str, now_epoch_secs: i64) {
-        if let Err(e) = self.coordinator.retire_tunnel(
-            &self.handle,
-            tunnel_id,
-            changed_by,
-            now_epoch_secs,
-        ) {
-            self.write_errors.push(format!("retire_tunnel({tunnel_id}): {e:?}"));
-        }
-    }
-
-    /// A3 dream-cycle bracket, start side: `dreamStart` marker through the
-    /// GLK seam. Errors accumulate in `write_errors` (a marker failure must
-    /// never fail the cycle). `now_epoch_secs` converts to the HLC
-    /// boundary's epoch-milliseconds here, at the I/O edge.
-    fn dream_cycle_will_start(&mut self, session_id: &str, now_epoch_secs: f64) {
-        if let Err(e) = self.coordinator.append_dream_cycle_marker(
-            &self.handle,
-            "dreamStart",
-            session_id,
-            (now_epoch_secs * 1000.0) as i64,
-        ) {
-            // Best-effort, but LOGGED to stderr as well as write_errors — the
-            // accumulator is not read on the production path, and a silently
-            // failing marker facility defeats the audit purpose.
-            eprintln!("[neuronkit] dream_cycle_will_start marker failed: {e:?}");
-            self.write_errors.push(format!("dream_cycle_will_start: {e:?}"));
-        }
-    }
-
-    /// A3 end bracket — same session id as the start.
-    fn dream_cycle_did_end(&mut self, session_id: &str, now_epoch_secs: f64) {
-        if let Err(e) = self.coordinator.append_dream_cycle_marker(
-            &self.handle,
-            "dreamEnd",
-            session_id,
-            (now_epoch_secs * 1000.0) as i64,
-        ) {
-            // Best-effort, but LOGGED to stderr as well as write_errors — the
-            // accumulator is not read on the production path, and a silently
-            // failing marker facility defeats the audit purpose.
-            eprintln!("[neuronkit] dream_cycle_did_end marker failed: {e:?}");
-            self.write_errors.push(format!("dream_cycle_did_end: {e:?}"));
-        }
-    }
 }
 
 #[cfg(test)]
@@ -198,6 +82,10 @@ mod tests {
     use locus_kit::drawer_store::DrawerStore as LocusDrawerStore;
     use locus_kit::drawer_store_inmemory::InMemoryDrawerStore;
     use locus_kit::estate_types::OwnerCredentials;
+
+    /// The sink instant for these tests, in epoch milliseconds, sub-second part included:
+    /// 2026-03-14T15:09:26.535Z (R-221). The sink stores it as given.
+    const SINK_NOW_MS: i64 = 1_773_500_966_535;
 
     fn make_coordinator_and_handle() -> (EstateCoordinator, EstateHandle) {
         let store: Arc<dyn LocusDrawerStore> =
@@ -225,12 +113,104 @@ mod tests {
         coord.capture(handle, frame, now).expect("capture").id
     }
 
+    fn dream_pair(a: &str, b: &str) -> crate::dreaming_cycle::DreamTunnelPair {
+        crate::dreaming_cycle::DreamTunnelPair { source_drawer_id: a.into(), target_drawer_id: b.into() }
+    }
+
+    #[test]
+    fn dream_sink_creates_dreamed_tunnel_for_passing_pair() {
+        let (coord, handle) = make_coordinator_and_handle();
+        let a = capture_drawer(&coord, &handle, "alpha", SINK_NOW_MS);
+        let b = capture_drawer(&coord, &handle, "beta", SINK_NOW_MS);
+        let mut sink = EstateDreamingSink::new(&coord, handle.clone(), SINK_NOW_MS);
+        sink.write_dreamed_tunnels(&[dream_pair(&a, &b)], "dreaming-daemon", 1_773_500_966.535);
+        assert!(sink.write_errors.is_empty());
+        let tunnels = coord.all_tunnels(&handle).unwrap();
+        assert_eq!(tunnels.len(), 1);
+        assert_eq!(tunnels[0].source_drawer_id.as_deref(), Some(a.as_str()));
+        assert_eq!(tunnels[0].target_drawer_id.as_deref(), Some(b.as_str()));
+        assert!(tunnels[0].is_dreamed());
+        assert!(!tunnels[0].is_retired());
+        assert!(coord.recall_proposals(&handle).unwrap().is_empty());
+    }
+
+    #[test]
+    fn dream_sink_revives_retired_dreamed_pair() {
+        let (coord, handle) = make_coordinator_and_handle();
+        let a = capture_drawer(&coord, &handle, "alpha", SINK_NOW_MS);
+        let b = capture_drawer(&coord, &handle, "beta", SINK_NOW_MS);
+        let mut sink = EstateDreamingSink::new(&coord, handle.clone(), SINK_NOW_MS);
+        sink.write_dreamed_tunnels(&[dream_pair(&a, &b)], "dreaming-daemon", 1_773_500_966.535);
+        let id = coord.all_tunnels(&handle).unwrap()[0].id.clone();
+        sink.retire_tunnel(&id, "dreaming-daemon", 1_773_500_967);
+        assert!(coord.all_tunnels(&handle).unwrap()[0].is_retired());
+        sink.write_dreamed_tunnels(&[dream_pair(&a, &b)], "dreaming-daemon", 1_773_501_026.535);
+        assert!(sink.write_errors.is_empty());
+        let tunnels = coord.all_tunnels(&handle).unwrap();
+        assert_eq!(tunnels.len(), 1);
+        assert_eq!(tunnels[0].id, id);
+        assert!(tunnels[0].is_dreamed());
+        assert!(!tunnels[0].is_retired());
+    }
+
+    #[test]
+    fn dream_sink_error_surfaces_as_documented() {
+        let store: Arc<dyn LocusDrawerStore> = Arc::new(InMemoryDrawerStore::new(0, None).unwrap());
+        let mut coord = EstateCoordinator::new();
+        let handle = coord.open(Arc::clone(&store), OwnerCredentials::new("owner"), 0, 100).unwrap();
+        let a = capture_drawer(&coord, &handle, "alpha", SINK_NOW_MS);
+        let b = capture_drawer(&coord, &handle, "beta", SINK_NOW_MS);
+        assert!(coord.all_tunnels(&handle).unwrap().is_empty());
+        coord.close(&handle).unwrap();
+        let mut sink = EstateDreamingSink::new(&coord, handle.clone(), SINK_NOW_MS);
+        sink.write_dreamed_tunnels(&[dream_pair(&a, &b)], "dreaming-daemon", 1_773_500_966.535);
+        assert_eq!(sink.write_errors.len(), 1);
+        assert!(sink.write_errors[0].starts_with("write_dreamed_tunnels:"));
+        assert!(sink.write_errors[0].contains("EstateNotOpen"));
+        drop(sink);
+        let reopened = coord.open(store, OwnerCredentials::new("owner"), 0, 100).unwrap();
+        assert!(coord.all_tunnels(&reopened).unwrap().is_empty());
+        assert!(coord.recall_proposals(&reopened).unwrap().is_empty());
+    }
+
+    #[test]
+    fn dream_sink_declared_pair_blocks_creation() {
+        use locus_kit::frames::TunnelCaptureFrame;
+        let (coord, handle) = make_coordinator_and_handle();
+        let a = capture_drawer(&coord, &handle, "alpha", SINK_NOW_MS);
+        let b = capture_drawer(&coord, &handle, "beta", SINK_NOW_MS);
+        let mut frame = TunnelCaptureFrame::new("w", "test-room", "w", "test-room", "declared", "user");
+        frame.source_drawer_id = Some(b.clone());
+        frame.target_drawer_id = Some(a.clone());
+        coord.capture_tunnel(&handle, frame, SINK_NOW_MS).unwrap();
+        let before = coord.all_tunnels(&handle).unwrap();
+        assert_eq!(before.len(), 1);
+        assert!(!before[0].is_dreamed());
+        let mut sink = EstateDreamingSink::new(&coord, handle.clone(), SINK_NOW_MS);
+        sink.write_dreamed_tunnels(&[dream_pair(&a, &b)], "dreaming-daemon", 1_773_500_966.535);
+        assert!(sink.write_errors.is_empty());
+        assert_eq!(coord.all_tunnels(&handle).unwrap(), before);
+    }
+
+    #[test]
+    fn non_tunnel_proposal_still_goes_to_propose() {
+        let (coord, handle) = make_coordinator_and_handle();
+        let a = capture_drawer(&coord, &handle, "alpha", SINK_NOW_MS);
+        let mut sink = EstateDreamingSink::new(&coord, handle.clone(), SINK_NOW_MS);
+        sink.propose(ProposeFrameOut { target: a.clone(), kind: "miningPattern".into(), justification: "adjust".into() });
+        assert!(sink.write_errors.is_empty());
+        let proposals = coord.recall_proposals(&handle).unwrap();
+        assert_eq!(proposals.len(), 1);
+        assert_eq!(proposals[0].target_row_id, a);
+        assert!(coord.all_tunnels(&handle).unwrap().is_empty());
+    }
+
     #[test]
     fn propose_writes_proposal_through_glk() {
         let (coord, handle) = make_coordinator_and_handle();
         // GLK propose requires the target drawer to exist.
-        let row_id = capture_drawer(&coord, &handle, "test content abc", 999_999);
-        let mut sink = EstateDreamingSink::new(&coord, handle.clone(), 1_000_000);
+        let row_id = capture_drawer(&coord, &handle, "test content abc", SINK_NOW_MS - 1);
+        let mut sink = EstateDreamingSink::new(&coord, handle.clone(), SINK_NOW_MS);
         let frame = ProposeFrameOut {
             target: row_id.clone(),
             kind: "miningPattern".into(),
@@ -246,13 +226,13 @@ mod tests {
             proposals[0].justification.as_deref(),
             Some("dreaming: latent alignment")
         );
-        assert_eq!(proposals[0].filed_at, 1_000_000);
+        assert_eq!(proposals[0].filed_at, SINK_NOW_MS, "proposal filed_at must be the sink's epoch-ms instant");
     }
 
     #[test]
     fn record_cycle_diary_writes_entry_through_glk() {
         let (coord, handle) = make_coordinator_and_handle();
-        let mut sink = EstateDreamingSink::new(&coord, handle.clone(), 2_000_000);
+        let mut sink = EstateDreamingSink::new(&coord, handle.clone(), SINK_NOW_MS);
         let entry = DreamingDiaryEntry {
             agent_name: "dreaming-daemon".into(),
             entry: "dreaming cycle 1: considered 3, proposed 2, suppressed 0, below-threshold 1"
@@ -270,11 +250,11 @@ mod tests {
         assert_eq!(entries.len(), 1, "expected one diary entry");
         assert_eq!(entries[0].agent_name, "dreaming-daemon");
         assert_eq!(entries[0].topic, "dreaming-cycle");
-        assert_eq!(entries[0].filed_at, 2_000_000);
+        assert_eq!(entries[0].filed_at, SINK_NOW_MS);
     }
 
     #[test]
-    fn round_trip_daemon_cycle_writes_proposal_and_diary() {
+    fn round_trip_daemon_cycle_writes_dreamed_tunnel_and_diary() {
         use crate::dreaming_cycle::{
             DreamingDaemon, DreamingPolicy, DreamingSubstrateReader,
             RecallTraceItem, RecallTraceRewardSource, TunnelLink,
@@ -284,8 +264,8 @@ mod tests {
         // Capture drawers so the dreaming cycle's proposals can target
         // real estate rows. The stub reader returns these ids as recall
         // trace targets and co-occurrence endpoints.
-        let id_a = capture_drawer(&coord, &handle, "content a", 2_999_000);
-        let id_b = capture_drawer(&coord, &handle, "content b", 2_999_001);
+        let id_a = capture_drawer(&coord, &handle, "content a", SINK_NOW_MS - 1_000);
+        let id_b = capture_drawer(&coord, &handle, "content b", SINK_NOW_MS - 999);
 
         struct IdReader { a: String, b: String }
         impl DreamingSubstrateReader for IdReader {
@@ -308,7 +288,7 @@ mod tests {
             }
         }
 
-        let mut sink = EstateDreamingSink::new(&coord, handle.clone(), 3_000_000);
+        let mut sink = EstateDreamingSink::new(&coord, handle.clone(), SINK_NOW_MS);
         let reader = IdReader { a: id_a, b: id_b };
         let reward = RecallTraceRewardSource;
         let policy = DreamingPolicy {
@@ -317,18 +297,23 @@ mod tests {
             min_attempts: 1,
             tick_interval_ms: 30_000,
             event_observation_threshold: 1,
+            ..DreamingPolicy::default()
         };
         let mut daemon = DreamingDaemon::new(policy);
 
-        let report = daemon.run_cycle(3_000_000.0, &reader, &reward, &mut sink);
+        // run_cycle takes epoch seconds; SINK_NOW_MS is the same instant in milliseconds.
+        let report = daemon.run_cycle(SINK_NOW_MS as f64 / 1_000.0, "test-cycle", &reader, &reward, &mut sink);
 
         assert!(sink.write_errors.is_empty(), "write errors: {:?}", sink.write_errors);
-        assert!(!report.proposals_emitted.is_empty(), "daemon should emit proposals");
+        assert!(report.proposals_emitted.is_empty());
+        assert_eq!(report.dreamed_tunnel_pairs.len(), 1);
+        let tunnels = coord.all_tunnels(&handle).unwrap();
+        assert_eq!(tunnels.len(), 1);
+        assert!(tunnels[0].is_dreamed());
         // One diary entry per cycle, readable through GLK.
         let diary = coord.diary_entries(&handle, "dreaming-daemon", 10).expect("diary");
         assert_eq!(diary.len(), 1);
-        // Proposals readable through GLK.
-        let proposals = coord.recall_proposals(&handle).expect("proposals");
-        assert!(!proposals.is_empty());
+        assert!(diary[0].entry.contains("proposed 0"));
+        assert!(coord.recall_proposals(&handle).unwrap().is_empty());
     }
 }

@@ -2,13 +2,12 @@
 //
 // The shared-vector conformance gate for the reasoning-lens surface
 // (SPEC § 7, § 9). One artifact — Fixtures/lens_vectors.json — holds
-// the inputs AND the expected outputs for every pure lens operation;
-// this suite and the Rust `rust/tests/lens_conformance.rs` both read
-// it, so the two versions are gated against the SAME vectors instead
-// of mirrored-by-copy literals. Floats are carried as bit-pattern hex
-// strings ("0x3f800000") so equality is exact and JSON-precision-safe.
+// the inputs AND the expected outputs for the covered lens operations,
+// so the gate reads shared vectors instead of embedded literals.
+// Floats are carried as bit-pattern hex strings ("0x3f800000") so
+// equality is exact and JSON-precision-safe.
 //
-// Families covered (as of TASK-MXE-N4):
+// Families covered:
 //   NeuronKit: drift, anomalies, keystones, constellations,
 //     spreadingActivation, themeWeather, latentThemes,
 //     representationBias, learnedPreference, anticipate,
@@ -16,13 +15,11 @@
 //     benchmarkScoring, mmrRank, hybridRecall, scenarioProfile,
 //     contextSynthesizer, bradleyTerry,
 //     momentSignature, rhythm, precedence, complexity, calibration
-//   SubstrateML: formalConceptAnalysis, associationRuleMining
 //
 // Regenerate (after a DELIBERATE behavioral change only):
 //   RECORD_LENS_VECTORS=1 swift test --filter LensVectorConformance
-// then re-run both legs in verify mode. A mismatch in verify mode is a
-// cross-version drift signal, never something to silence by
-// re-recording.
+// then re-run in verify mode (variable unset). A mismatch is a drift
+// signal, never something to silence by re-recording.
 
 import Testing
 import Foundation
@@ -49,7 +46,7 @@ private func blocks(_ fp: Fingerprint256) -> [String] {
     [hex(fp.block0), hex(fp.block1), hex(fp.block2), hex(fp.block3)]
 }
 
-// MARK: - Vector schema (mirrored by rust/tests/lens_conformance.rs)
+// MARK: - Vector schema
 
 private struct LensVectors: Codable {
     struct DriftCase: Codable {
@@ -130,8 +127,6 @@ private struct LensVectors: Codable {
         var similarity: String
     }
 
-    // MARK: — Families migrated by BYCOPY_MIGRATION_001
-
     // benchmark_scoring: BS-1..5 cases from BenchmarkScoringTests.swift.
     // Inputs: string id arrays; outputs: 4 scalar floats (hex) + 2 string arrays.
     struct BenchmarkScoringCase: Codable {
@@ -147,9 +142,8 @@ private struct LensVectors: Codable {
 
     // mmr_rank: Engram inputs encoded as bit-set counts (lowBits).
     // Each candidate has an id (for ordering) and a set-bit count
-    // per 256-bit block so both legs reconstruct the same fingerprint.
-    // Expected: selection order as ids (Swift) + as input-position
-    // indices (Rust). Both legs carry the same cases.
+    // per 256-bit block so the fingerprint is reconstructed exactly.
+    // Expected: selection order as ids and as input-position indices.
     struct MMRRankCase: Codable {
         struct Candidate: Codable {
             let id: String
@@ -160,28 +154,8 @@ private struct LensVectors: Codable {
         let candidates: [Candidate]
         let lambda: Float
         let k: Int
-        var expectedIDs: [String]      // Swift selection order by id
-        var expectedIndices: [Int]     // Rust selection order by input index
-    }
-
-    // formal_concept_analysis: rows of FormalAttribute triples,
-    // miner params, expected concepts. Ordering is deterministic per
-    // BoundedConceptMiner: support desc, then intent size asc, then
-    // lexicographic intent (as documented in FormalConceptAnalysisTests).
-    struct FCACase: Codable {
-        struct Attr: Codable {
-            let namespace: String; let key: String; let value: String
-        }
-        struct Concept: Codable {
-            let extent: [Int]                 // sorted row indices
-            let intent: [Attr]               // sorted attributes
-            let support: Int
-        }
-        let rows: [[Attr]]
-        let minSupport: Int
-        let maxIntentSize: Int
-        let maxConcepts: Int
-        var concepts: [Concept]
+        var expectedIDs: [String]      // selection order by id
+        var expectedIndices: [Int]     // selection order by input index
     }
 
     // hybrid_recall: rerank cases + paging cases.
@@ -207,50 +181,26 @@ private struct LensVectors: Codable {
         var pagingCases: [PagingCase]
     }
 
-    // association_rule_mining: rows as [(field: UInt8, value: UInt8)] pairs,
-    // activeRowCount N, thresholds (minSupport, minConfidence), expected rules
-    // in ascending packed-key order. 5 metrics as f64 hex. Infinite conviction
-    // encoded as the sentinel string "inf".
-    struct AssocRuleCase: Codable {
-        struct ItemPair: Codable { let field: UInt8; let value: UInt8 }
-        struct Rule: Codable {
-            let antecedentField: UInt8; let antecedentValue: UInt8
-            let consequentField: UInt8; let consequentValue: UInt8
-            var support: String          // f64 hex
-            var confidence: String       // f64 hex
-            var lift: String             // f64 hex
-            var leverage: String         // f64 hex
-            var conviction: String       // f64 hex or "inf"
-        }
-        let rows: [[ItemPair]]           // each row is the field-value pairs for that row
-        let activeRowCount: Int
-        let minSupport: Double
-        let minConfidence: Double
-        var rules: [Rule]
-    }
-
     // scenario_profile: inputs = plain field values; canonicalJson is the
-    // Swift sorted-keys encoding and BOTH legs must reproduce it byte-for-byte
-    // (SCENARIO_WIRE_PARITY_001: shared camelCase wire vocabulary via serde
-    // renames; Double/f64 values — the shortest-roundtrip f64 text is the
-    // Swift/Rust/Go three-leg fixed point).
+    // sorted-keys encoding and must reproduce byte-for-byte. Doubles use
+    // shortest-roundtrip f64 text.
     struct ScenarioProfileCase: Codable {
         let profileID: String
         let name: String
         let framingParameters: [String: String]
-        let scoringBreakdown: [String: Double]   // f64 — the three-leg wire fixed point
-        let preferenceWeights: [String: Double]  // (Swift/Rust/Go shortest-roundtrip agree)
+        let scoringBreakdown: [String: Double]   // f64, shortest-roundtrip text
+        let preferenceWeights: [String: Double]  // f64, shortest-roundtrip text
         let createdAt: String                  // ISO8601 string
         let trainingEligible: Bool
         var canonicalJson: String              // sorted-keys JSON, set by RECORD mode
     }
 
     // context_synthesizer: rows with content + wing + room + adjectiveBitmap.
-    // The Rust loader derives is_currently_believed from adjectiveBitmap bits 0-5
-    // (LocusKit State enum, bits 0-5). Cluster A (currently believed) =
-    // (state_raw >> 4) & 0x3 == 0, covering raws 0-15: active=0, pending=1,
-    // contested=2, accepted=3. Cluster B (raws 16-31) and C (32+) are NOT
-    // currently believed. This matches Drawer.isCurrentlyBelieved exactly.
+    // Believed-ness is read from adjectiveBitmap bits 0-5 (LocusKit State enum):
+    // cluster A (currently believed) = (state_raw >> 4) & 0x3 == 0, covering
+    // raws 0-15 (active=0, pending=1, contested=2, accepted=3). Clusters B
+    // (raws 16-31) and C (32+) are NOT currently believed, matching
+    // Drawer.isCurrentlyBelieved exactly.
     // Expected: summary (deterministic string), patterns, keyInsights (deterministic),
     // successRate (f32 hex), recommendationsCount (Int — content non-deterministic).
     struct ContextSynthesizerCase: Codable {
@@ -260,9 +210,8 @@ private struct LensVectors: Codable {
             let room: String
             let adjectiveBitmap: Int64    // bits 0-5 = State; believed = (raw >> 4) & 0x3 == 0 (cluster A)
             // Parent node id — the node-tree anchor the summary names ("dominant
-            // node {id}"). Optional for back-compat decode of pre-node fixtures;
-            // the builder normalises a nil to the canonical test node so the
-            // emitted fixture always carries it (and the Rust leg can read it).
+            // node {id}"). Optional on decode; the builder normalises a nil to the
+            // canonical test node so the emitted fixture always carries it.
             var parentNodeId: String?
         }
         var rows: [RowInput]
@@ -275,9 +224,8 @@ private struct LensVectors: Codable {
 
     // bradley_terry: PairwiseOutcome inputs + per-case tolerance field.
     // Expected strength/confidenceLow/confidenceHigh per competitor as f64 hex.
-    // Contract: tolerance-based (NOT bit-equality) — documented C-6-adjacent
-    // contract; the tolerance string "1e-6" is included in the artifact so both
-    // legs can assert within the same documented bound.
+    // Contract: tolerance-based (NOT bit-equality), documented as C-6-adjacent.
+    // The tolerance string "1e-6" is stored in the artifact as that bound.
     struct BradleyTerryCase: Codable {
         struct Outcome: Codable {
             let winner: String; let loser: String; let count: Int
@@ -293,7 +241,7 @@ private struct LensVectors: Codable {
         var scores: [Score]
     }
 
-    // MARK: — Five-Lenses families (TASK-MXE-N4)
+    // MARK: — Five-Lenses families
 
     // moment_signature: rows as 4-block fingerprint hex arrays; candidates same.
     // Output: signature blocks + ranked [{candidate blocks, hammingDistance}].
@@ -370,12 +318,9 @@ private struct LensVectors: Codable {
     var partialRecall: [PartialRecallCase]
     var mindOverlap: [MindOverlapCase]
     var shingleSimilarity: [ShingleCase]
-    // Families migrated by BYCOPY_MIGRATION_001:
     var benchmarkScoring: [BenchmarkScoringCase]
     var mmrRank: [MMRRankCase]
-    var formalConceptAnalysis: [FCACase]
     var hybridRecall: HybridRecallCase
-    var associationRuleMining: [AssocRuleCase]
     var scenarioProfile: [ScenarioProfileCase]
     var contextSynthesizer: [ContextSynthesizerCase]
     var bradleyTerry: [BradleyTerryCase]
@@ -391,8 +336,7 @@ private struct LensVectors: Codable {
 @Suite("Lens vector conformance (shared artifact, SPEC § 9)", .serialized)
 struct LensVectorConformanceTests {
 
-    /// In-repo path (record mode writes here; the committed copy is the
-    /// artifact both legs read).
+    /// In-repo path: record mode writes here, and the committed copy is the artifact the gate reads.
     private static var fixtureURL: URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -404,7 +348,7 @@ struct LensVectorConformanceTests {
         return try JSONDecoder().decode(LensVectors.self, from: data)
     }
 
-    /// Compute every case's outputs with the live Swift lenses.
+    /// Compute every case's outputs with the live lenses.
     private func computed(from vectors: LensVectors) -> LensVectors {
         var v = vectors
         v.drift = vectors.drift.map { c in
@@ -485,7 +429,7 @@ struct LensVectorConformanceTests {
         v.learnedPreference = vectors.learnedPreference.map { c in
             var c = c
             c.strengths = try! NeuronKit.learnedPreference(
-                records: c.records.map { ($0.label, $0.endorsements, $0.dismissals) })
+                records: c.records.map { ($0.label, $0.endorsements, $0.dismissals) }, now: Date(timeIntervalSince1970: 1_000_000))
                 .map {
                     .init(label: $0.label, strength: hex($0.strength),
                           confidenceLow: hex($0.confidenceLow),
@@ -506,8 +450,7 @@ struct LensVectorConformanceTests {
         }
         v.partialRecall = vectors.partialRecall.map { c in
             var c = c
-            // Rows are index-keyed in the artifact; each leg maps the
-            // index through its own row-id type.
+            // Rows are index-keyed in the artifact; each index maps to a row UUID here.
             let rowIDs = c.rows.indices.map { _ in UUID() }
             let rows = zip(rowIDs, c.rows).map { (rowID: $0, fingerprint: fingerprint($1)) }
             let indexOf = Dictionary(uniqueKeysWithValues: zip(rowIDs, c.rows.indices))
@@ -537,8 +480,6 @@ struct LensVectorConformanceTests {
             c.similarity = hex(NeuronKit.shingleSimilarity(c.a, c.b))
             return c
         }
-
-        // MARK: — BYCOPY_MIGRATION_001 families
 
         // benchmark_scoring: call BenchmarkScoring.score; encode 4 float
         // metrics as f32 hex for bit-identical cross-version comparison.
@@ -600,32 +541,6 @@ struct LensVectorConformanceTests {
                 zip(c.candidates.indices.map { $0 }, c.candidates.map(\.id))
                     .map { ($0.1, $0.0) })
             c.expectedIndices = result.map { inputIndex[$0.id] ?? -1 }
-            return c
-        }
-
-        // formal_concept_analysis: reconstruct FormalContext from rows
-        // of FormalAttribute triples; run BoundedConceptMiner with
-        // the artifact's params.
-        v.formalConceptAnalysis = vectors.formalConceptAnalysis.map { c in
-            var c = c
-            func toAttr(_ a: LensVectors.FCACase.Attr) -> FormalAttribute {
-                FormalAttribute(namespace: a.namespace, key: a.key, value: a.value)
-            }
-            let ctx = FormalContext(rows: c.rows.map { $0.map(toAttr) })
-            let miner = BoundedConceptMiner(
-                minSupport: c.minSupport,
-                maxIntentSize: c.maxIntentSize,
-                maxConcepts: c.maxConcepts)
-            c.concepts = miner.mine(context: ctx).map { concept in
-                LensVectors.FCACase.Concept(
-                    // FormalContext.RowID is UInt32; serialize as Int for JSON portability.
-                    extent: concept.extent.map { Int($0) },
-                    intent: concept.intent.map { a in
-                        LensVectors.FCACase.Attr(
-                            namespace: a.namespace, key: a.key, value: a.value)
-                    },
-                    support: concept.support)
-            }
             return c
         }
 
@@ -701,44 +616,10 @@ struct LensVectorConformanceTests {
             v.hybridRecall = hr
         }
 
-        // association_rule_mining: rebuild MatrixO from rows via applyRow,
-        // run mineAssociationRules with the artifact's thresholds.
-        // Infinite conviction → sentinel "inf" (both legs use this convention).
-        v.associationRuleMining = vectors.associationRuleMining.map { c in
-            var c = c
-            var matrix = MatrixO()
-            for row in c.rows {
-                let fieldValues = row.map { (field: $0.field, value: $0.value) }
-                matrix.applyRow(delta: 1, fieldValues: fieldValues)
-            }
-            let thresholds = MiningThresholds(
-                minSupport: c.minSupport,
-                minConfidence: c.minConfidence)
-            c.rules = mineAssociationRules(
-                matrix: matrix,
-                activeRowCount: Int64(c.activeRowCount),
-                thresholds: thresholds
-            ).map { rule in
-                LensVectors.AssocRuleCase.Rule(
-                    antecedentField: rule.antecedent.field,
-                    antecedentValue: rule.antecedent.value,
-                    consequentField: rule.consequent.field,
-                    consequentValue: rule.consequent.value,
-                    support: hex(rule.support),
-                    confidence: hex(rule.confidence),
-                    lift: hex(rule.lift),
-                    leverage: hex(rule.leverage),
-                    conviction: rule.conviction.isInfinite ? "inf" : hex(rule.conviction))
-            }
-            return c
-        }
-
         // scenario_profile: build ScenarioProfile, encode with .sortedKeys and
-        // .iso8601 date strategy. The ISO8601 date strategy encodes Date as a
-        // string rather than a Unix timestamp Double, matching the Rust
-        // ScenarioProfile.created_at: String field. The recorded canonicalJson
-        // is the Swift sorted-keys encoding, which the Rust leg byte-compares
-        // against (shared camelCase wire vocabulary since wire parity landed).
+        // .iso8601 date strategy so Date serializes as a string, not a Unix
+        // timestamp Double. The recorded canonicalJson is the sorted-keys
+        // encoding that the gate compares byte-for-byte.
         v.scenarioProfile = vectors.scenarioProfile.map { c in
             var c = c
             let profile = ScenarioProfile(
@@ -752,9 +633,8 @@ struct LensVectorConformanceTests {
                 trainingEligible: c.trainingEligible)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
-            // Use ISO8601 date encoding so Date serializes as a string,
-            // matching the Rust side's String field; keys and values are
-            // byte-identical across legs (see the section comment above).
+            // ISO8601 date encoding, so Date serializes as a string. Keys and
+            // values are byte-identical to the recorded canonicalJson.
             encoder.dateEncodingStrategy = .iso8601
             let data = try! encoder.encode(profile)
             c.canonicalJson = String(data: data, encoding: .utf8) ?? ""
@@ -802,15 +682,14 @@ struct LensVectorConformanceTests {
         }
 
         // bradley_terry: fit the MLE; record strength + CI per competitor
-        // as f64 hex. Tolerance-based (not bit-exact) — the "tolerance"
-        // field carries the documented bound "1e-6" so the Rust leg can
-        // assert within the same bound.
+        // as f64 hex. Tolerance-based (not bit-exact): the "tolerance"
+        // field carries the documented bound "1e-6" used by the assertion.
         v.bradleyTerry = vectors.bradleyTerry.map { c in
             var c = c
             let outcomes = c.outcomes.map {
                 PairwiseOutcome(winner: $0.winner, loser: $0.loser, count: $0.count)
             }
-            let fitted = try! bradleyTerry(outcomes: outcomes)
+            let fitted = try! bradleyTerry(outcomes: outcomes, now: Date(timeIntervalSince1970: 1_000_000))
             c.scores = fitted.map { score in
                 LensVectors.BradleyTerryCase.Score(
                     competitorID: score.competitorID,
@@ -821,7 +700,7 @@ struct LensVectorConformanceTests {
             return c
         }
 
-        // MARK: — Five-Lenses computation blocks (TASK-MXE-N4)
+        // MARK: — Five-Lenses computation blocks
 
         // moment_signature: decode block-hex rows and candidates → call NeuronKit.momentSignature.
         v.momentSignature = vectors.momentSignature.map { c in
@@ -907,13 +786,12 @@ struct LensVectorConformanceTests {
         return v
     }
 
-    // computed(from:) calls HybridRecallEngine.rerank() and bradleyTerry()
-    // which both emit to the global Intellectus singleton. Acquire the
-    // process-wide mutex for the full duration of this test so no
-    // concurrent telemetry test sees phantom emissions.
+    // computed(from:) reaches Bradley-Terry, NMF, centrality and community
+    // metrics. Hold the shared Intellectus lock for the full test so no
+    // exclusive telemetry capture receives these conformance emissions.
     @Test("every lens reproduces the shared vectors bit-for-bit")
     func lensesReproduceSharedVectors() async throws {
-        try await withIntellectusLock {
+        try await withSharedIntellectusLock {
             let vectors = try load()
             let live = computed(from: vectors)
 

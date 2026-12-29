@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Pins `corpus_kit::encoder::spanner::spans` to the shared cross-port
 //! fixture `SynapseKit/Tests/Fixtures/encoder/spanner_vectors.json` (the
 //! Swift leg reads the SAME file in Tests/CorpusKitTests/SpannerFixtureTests.swift).

@@ -1,10 +1,10 @@
 /*
-  moot-mgr read-plane dashboard styles (P4).
+  moot-mgr read-plane dashboard styles.
 
-  MOOTx01 design tokens from GUI SPEC §1.1/§1.2. Color is never the sole signal
-  (§8): every status carries a label and/or shape alongside its hue. Accents
+  MOOTx01 design tokens. Color is never the sole signal:
+  every status carries a label and/or shape alongside its hue. Accents
   (orange/blue) are reserved for large numerals, icons, fills, and bold labels —
-  never small body text on dark — to keep WCAG AA contrast (§8).
+  never small body text on dark — to keep WCAG AA contrast.
 
   No web fonts: the design system names Bebas Neue / Outfit / JetBrains Mono;
   on a loopback dashboard we cannot fetch them, so each family degrades to its
@@ -25,11 +25,8 @@
   --topbar:linear-gradient(180deg,rgba(22,24,31,.9),rgba(16,18,24,.78));
 }
 
-/* LIGHT THEME — token override only. The topology stage is deliberately
-   exempt (pinned dark below): the brain canvas is a dark-field instrument,
-   and its overlays (picker, legend, feed, playback chips) are tuned as
-   dark glass over it. Everything else — nav, tables, panels, cards —
-   flips with these tokens. Toggled by #themeToggle; persisted in
+/* LIGHT THEME — token override only: nav, tables, panels and cards flip
+   with these tokens. Toggled by #themeToggle; persisted in
    localStorage("mootmgr-theme"); applied pre-paint by the inline head
    script in index.html so there is no dark flash. */
 html[data-theme="light"]{
@@ -44,8 +41,6 @@ html[data-theme="light"]{
 }
 /* Soften the orange/blue atmosphere glows on paper. */
 html[data-theme="light"] body::before{opacity:.35}
-/* Dark-field instrument: the canvas stage keeps the night palette. */
-html[data-theme="light"] .topo-stage{background:#06070e}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
 body{
@@ -197,7 +192,7 @@ body::before{
 .kind-capture{color:var(--accent)}
 .kind-think{color:var(--accent2)}
 
-/* topology — Three.js neural-brain renderer + controls + overlays */
+/* topology bar (title + view picker); .topo-label and .topo-select also dress the pipeline estate filter */
 .topo-bar{display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:14px}
 .topo-controls{display:flex; align-items:center; gap:12px; flex-wrap:wrap}
 .topo-label{font-size:10px; text-transform:uppercase; letter-spacing:1.1px; color:var(--muted)}
@@ -206,178 +201,6 @@ body::before{
   font-family:var(--font-m); font-size:12px; padding:6px 10px; border-radius:var(--rsm);
 }
 .topo-select:focus-visible{outline:2px solid var(--ba2); outline-offset:0}
-.topo-dot-size{
-  display:inline-flex; align-items:center; gap:7px; height:30px;
-  color:var(--muted); font-family:var(--font-m); font-size:10px;
-  text-transform:uppercase; letter-spacing:0; white-space:nowrap;
-}
-.topo-dot-size input{width:88px; accent-color:var(--accent); cursor:pointer}
-.topo-dot-size output{min-width:30px; color:var(--hi); text-align:right; text-transform:none; letter-spacing:0}
-.topo-stage{
-  /* -252px (was -200px) leaves room for the L5 playback bar below the canvas */
-  position:relative; width:100%; height:calc(100vh - 252px); min-height:380px;
-  border:1px solid var(--border); border-radius:var(--r); overflow:hidden;
-  background:radial-gradient(900px 600px at 50% 40%, rgba(58,180,255,.04), transparent 70%), var(--bg2);
-}
-.topo-canvas{position:absolute; inset:0}
-.topo-canvas canvas{cursor:grab}
-.topo-canvas canvas:active{cursor:grabbing}
-.topo-interaction-hint{
-  position:absolute; top:12px; left:14px; z-index:4; pointer-events:none;
-  color:rgba(232,234,240,.42); font-family:var(--font-m); font-size:10px;
-  letter-spacing:0;
-}
-.topo-lobe-label{
-  position:absolute; display:flex; align-items:center;
-  font:11px ui-monospace,SFMono-Regular,Menlo,monospace;
-  color:rgba(232,234,240,.5); letter-spacing:0; white-space:nowrap;
-}
-.topo-lobe-swatch{display:inline-block; width:5px; height:5px; border-radius:50%; margin-right:6px; flex:none; opacity:.65}
-.topo-lobe-copy{display:inline-flex; flex-direction:column; line-height:1.25}
-.topo-lobe-primary{text-transform:uppercase}
-.topo-lobe-detail{margin-top:2px; color:rgba(232,234,240,.38); font-size:9px; text-transform:none}
-/* honest pending overlay (centered) — only shown on analytics-grid path */
-.topo-pending{
-  position:absolute; inset:0; display:flex; flex-direction:column; align-items:center;
-  justify-content:center; text-align:center; color:var(--muted); pointer-events:none; padding:24px;
-}
-/* explicit hide rule so display:flex doesn't fight the [hidden] attribute */
-.topo-pending[hidden]{ display:none !important }
-.stubmark{font-size:60px; color:var(--faint); margin-bottom:14px}
-.topo-pending h2{font-family:var(--font-d); font-size:24px; color:var(--hi); letter-spacing:1px}
-.topo-pending p{max-width:560px; font-size:12.5px; margin-top:8px; line-height:1.6}
-/* activity feed (bottom-left, 3 lines, auto-fade) — PoC spec §6.4 */
-.topo-feed{
-  position:absolute; left:14px; bottom:14px; display:flex; flex-direction:column; gap:4px;
-  font-family:var(--font-m); font-size:11px; pointer-events:none; max-width:70%;
-}
-.topo-feed .fline{
-  display:flex; align-items:center; gap:8px; color:var(--hi); background:rgba(6,7,14,.55);
-  padding:3px 9px; border-radius:999px; border:1px solid var(--border);
-  animation:feedfade 8s ease forwards;
-}
-.topo-feed .fdot{width:7px; height:7px; border-radius:50%; flex:none}
-.topo-feed .fdot.capture{background:var(--accent)}
-.topo-feed .fdot.think{background:var(--accent2)}
-@keyframes feedfade{0%{opacity:0}8%{opacity:1}80%{opacity:1}100%{opacity:0}}
-@media (prefers-reduced-motion:reduce){ .topo-feed .fline{animation:none} }
-/* legend (bottom-right): the VizGraph analytic signals available from the host */
-.topo-legend{
-  position:absolute; right:14px; bottom:14px; display:flex; flex-direction:column; gap:6px;
-  background:rgba(6,7,14,.62); border:1px solid var(--border); border-radius:var(--rsm);
-  padding:10px 12px; font-family:var(--font-m); font-size:10.5px; color:var(--muted); max-width:260px;
-}
-.topo-legend .lhead{font-weight:700; color:var(--hi); letter-spacing:.6px; text-transform:uppercase; font-size:9.5px}
-.topo-legend .lrow{display:flex; justify-content:space-between; gap:12px}
-.topo-legend .lrow b{color:var(--hi); font-weight:500}
-.topo-legend .lswatches{display:flex; gap:4px; flex-wrap:wrap; margin-top:2px}
-.topo-legend .lsw{width:11px; height:11px; border-radius:3px}
-
-/* V2-P2c selection truth-lens panel (bottom-left, above .topo-feed). It sits
-   in the same corner as .topo-feed (left:14px, bottom:14px) but .topo-feed's
-   own lines are ephemeral (auto-fade, see feedfade) so there's no live DOM
-   height to anchor a flex stack against — bottom:104px is a fixed offset
-   clear of .topo-feed's worst case (3 lines × ~21px + 2×4px gaps ≈ 71px,
-   plus its own 14px base ≈ 85px), leaving .topo-feed's layout untouched.
-   Unlike .topo-feed/.topo-legend (ambient, no pointer-events rule needed
-   either way), this panel has a close button and a copy button, so
-   pointer-events:auto is explicit here rather than left to the default. */
-.topo-selpanel{
-  position:absolute; left:14px; bottom:104px; width:240px;
-  background:rgba(6,7,14,.82); border:1px solid var(--border2); border-radius:var(--rsm);
-  padding:10px 12px; pointer-events:auto;
-}
-.topo-selpanel[hidden]{display:none}
-.tsp-head{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px}
-.tsp-title{font-family:var(--font-m); font-weight:700; letter-spacing:.6px; text-transform:uppercase; font-size:9.5px; color:var(--hi)}
-.tsp-close{
-  background:transparent; border:none; color:var(--muted); font-size:15px; line-height:1;
-  cursor:pointer; padding:2px 4px; border-radius:var(--rsm);
-}
-.tsp-close:hover{color:var(--text); background:var(--surface2)}
-.tsp-close:focus-visible{outline:2px solid var(--ba2); outline-offset:1px}
-.tsp-body{display:flex; flex-direction:column; gap:6px; margin-bottom:10px}
-.tsp-row{display:flex; flex-direction:column; gap:1px}
-.tsp-label{font-family:var(--font-m); font-size:9px; text-transform:uppercase; letter-spacing:.5px; color:var(--hi)}
-.tsp-value{font-family:var(--font-m); font-size:11px; color:var(--text); word-break:break-word}
-.tsp-value.muted{color:var(--muted); font-style:italic}
-
-/* Static legend sections (PoC-spec style: Node types / Activity / Edges) */
-.topo-lsect{
-  font-size:9px; font-family:var(--font-m); color:var(--muted); text-transform:uppercase;
-  letter-spacing:.1em; margin-bottom:3px; margin-top:6px;
-}
-.topo-lsect:first-child{margin-top:0}
-.topo-lrow{display:flex; align-items:center; gap:7px; font-size:11px; color:var(--sub); margin-bottom:3px}
-.topo-ldot{width:8px; height:8px; border-radius:50%; flex:none}
-.topo-lline{width:16px; height:1px; flex:none}
-/* topology pending overlay — analytics-present variant (topo-pending--has-analytics):
-   scrollable top-aligned panel. The dark tint makes text readable over the canvas. */
-.topo-pending--has-analytics {
-  justify-content: flex-start;
-  align-items: flex-start;
-  overflow-y: auto;
-  padding: 20px 24px;
-  pointer-events: auto; /* enable scroll when analytics are present */
-  background: rgba(6,7,14,0.86); /* readable over animated brain canvas */
-}
-/* Centered (no-analytics) path: radial vignette keeps brain visible at edges */
-.topo-pending:not(.topo-pending--has-analytics) {
-  background: radial-gradient(ellipse 65% 55% at 50% 50%,
-    rgba(6,7,14,0.78) 0%, rgba(6,7,14,0.38) 55%, transparent 80%);
-}
-.topo-pending-header {
-  display: flex; align-items: flex-start; gap: 14px; margin-bottom: 18px;
-}
-/* compact diamond + heading used when analytics are showing */
-.stubmark-sm { font-size: 28px; color: var(--faint); flex: none; margin-top: 2px; }
-.topo-pending-header h2 { font-family: var(--font-d); font-size: 20px; color: var(--hi); letter-spacing: .5px; }
-.topo-pending-header p { font-size: 12px; color: var(--muted); margin-top: 3px; max-width: 480px; line-height: 1.6; }
-/* full-overlay treatment (no analytics): revert to the pre-analytics centered look */
-.topo-pending:not(.topo-pending--has-analytics) .topo-pending-header {
-  flex-direction: column; align-items: center; text-align: center;
-}
-.topo-pending:not(.topo-pending--has-analytics) .stubmark-sm { font-size: 60px; margin-top: 0; margin-bottom: 12px; }
-.topo-pending:not(.topo-pending--has-analytics) .topo-pending-header h2 { font-size: 24px; letter-spacing: 1px; }
-.topo-pending:not(.topo-pending--has-analytics) .topo-pending-header p { max-width: 560px; font-size: 12.5px; text-align: center; }
-/* analytics grid: estate sections with per-signal rows */
-.topo-analytics { width: 100%; }
-.topo-estate-section { margin-bottom: 20px; }
-.topo-estate-label { font-family: var(--font-m); font-size: 11px; color: var(--accent); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
-.topo-signal-row { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
-.topo-signal-name { font-family: var(--font-m); color: var(--muted); flex: 1; }
-.topo-signal-val { font-family: var(--font-d); font-size: 22px; color: var(--hi); min-width: 60px; text-align: right; }
-.topo-signal-meta { display: flex; align-items: center; gap: 6px; }
-/* --muted (#8a8aaa) on --bg2 (#090b14) = 5.89:1, passes WCAG 1.4.3 AA.
-   Sample count is the accessible state carrier for freshness; --faint fails at 2.76:1. */
-.topo-signal-samples { font-family: var(--font-m); font-size: 10px; color: var(--muted); }
-/* freshness dot — aria-hidden; sample count text is the accessible state carrier (color never sole signal) */
-.topo-fresh-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
-.topo-fresh-dot.fresh { background: var(--ok); }
-.topo-fresh-dot.aging { background: var(--warn); }
-.topo-fresh-dot.stale { background: var(--err); }
-.topo-fresh-dot.unknown { background: var(--faint); }
-/* community swatches row */
-.topo-communities { display: flex; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
-.topo-comm-label { font-size: 11px; color: var(--muted); font-family: var(--font-m); }
-.topo-swatches { display: flex; gap: 4px; flex-wrap: wrap; }
-/* no-analytics subordinate section (monitoring off / no data) */
-.topo-no-analytics { text-align: center; padding: 24px 0; color: var(--faint); }
-.topo-no-analytics .no-icon { font-size: 28px; display: block; margin-bottom: 6px; }
-.topo-no-analytics p { font-size: 12px; color: var(--muted); margin-top: 4px; }
-
-/* L4 3D toggle + L5 play button — aria-pressed carries the toggle state;
-   accent border/text mirrors the active chip treatment elsewhere. */
-.topo-bar .btn[aria-pressed="true"],
-.topo-playbar .btn[aria-pressed="true"]{ border-color:var(--accent); color:var(--accent) }
-/* L5 radar-loop playback bar — sits directly under the topology stage */
-.topo-playbar{
-  display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:10px;
-}
-/* mono timestamp chip — fixed-ish width prevents jitter as the playhead advances */
-#topoPlayClock{ font-family:var(--font-m); min-width:150px; text-align:center }
-#topoPlaySpan{ font-family:var(--font-m) }
-.topo-unmapped{ color:#ffd08a; border-color:rgba(255,176,72,.45) }
 
 /* loading / empty */
 .empty{color:var(--muted); font-size:13px; font-style:italic; padding:18px 0}
@@ -548,7 +371,7 @@ body::before{
 .obs-fill{height:100%; background:var(--accent); border-radius:999px; transition:width .3s}
 .obs-count{font-family:var(--font-m); font-size:11px; color:var(--muted); min-width:32px; text-align:right}
 
-/* backpressure pill cards (replaces the old text-string rendering) */
+/* backpressure pill cards */
 .bprow{display:flex; flex-wrap:wrap; gap:10px}
 .bpcard{
   display:flex; flex-direction:column; align-items:center; min-width:108px; flex:1;
@@ -678,10 +501,10 @@ details.panel[open] summary::before{content:"▼ "}
   body{font-size:15px}
   .sidenav{width:160px}
   .card .clabel,.phint,.tag,.note,.sub,
-  .topo-nodecnt,.topo-watermark,.dtable th,
+  .dtable th,
   .cap .nm,.cap .ds,.feed-info,.feed-ts,
   .bar-name,.bar-count,.check-detail,
-  .minifeed .mfts,.topo-signal-name{font-size:12px}
+  .minifeed .mfts{font-size:12px}
   .dtable td,.navitem,.filter,.empty{font-size:14px}
   .card .cval{font-size:36px}
   .title{font-size:29px}
@@ -691,76 +514,47 @@ details.panel[open] summary::before{content:"▼ "}
   body{font-size:16px}
   .sidenav{width:170px}
   .card .clabel,.phint,.tag,.note,.sub,
-  .topo-nodecnt,.topo-watermark,.dtable th,
+  .dtable th,
   .cap .nm,.cap .ds,.feed-info,.feed-ts,
   .bar-name,.bar-count,.check-detail,
-  .minifeed .mfts,.topo-signal-name{font-size:13px}
+  .minifeed .mfts{font-size:13px}
   .dtable td,.navitem,.filter,.empty{font-size:15px}
   .card .cval{font-size:38px}
   .title{font-size:31px}
   .phead{font-size:16px}
 }
 
-/* Stage + content-picker layout: the picker is a proper right-hand column
-   beside the canvas, never an overlay floating on top of it. The ROW pins
-   the viewport-tracking height and both children fill it — the height must
-   live on the row, not just the stage: a flex row grows to its tallest
-   child, so a long domain list would otherwise stretch the row past the
-   viewport and scroll the PAGE instead of the picker. */
-.topo-row{display:flex; gap:12px; height:calc(100vh - 252px); min-height:380px}
-.topo-row .topo-stage{flex:1 1 auto; min-width:0; height:100%; min-height:0}
-
-/* Content picker (right-hand column): check/uncheck knowledge domains.
-   Tracks the window height (100% of the pinned row); the row list scrolls
-   vertically when the estate has more domains than fit, and horizontally
-   when a label is wider than the column. */
-.topo-commpicker{
-  flex:0 0 308px; height:100%; display:flex; flex-direction:column;
-  background:var(--bg2); border:1px solid var(--border); border-radius:var(--r);
-  padding:10px 12px; font-family:var(--font-m); font-size:12.5px; color:var(--muted);
-  min-height:0; overflow:hidden;
-}
-.topo-commpicker[hidden]{display:none}
-.topo-commpicker .cp-head{display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:6px}
-.topo-commpicker .cp-title{font-weight:700; color:var(--hi); letter-spacing:.6px; text-transform:uppercase; font-size:11.5px}
-.topo-commpicker .cp-all{
-  background:none; border:1px solid var(--border); border-radius:4px; color:var(--muted);
-  font:inherit; font-size:11.5px; padding:2px 8px; cursor:pointer;
-}
-.topo-commpicker .cp-all[aria-pressed="true"]{color:var(--accent); border-color:var(--accent)}
-/* overflow-x on the list (not per row) gives one shared horizontal scrollbar
-   when any label exceeds the column width; rows size to their content so no
-   label is ever ellipsized away. */
-.topo-commpicker .cp-list{overflow-y:auto; overflow-x:auto; display:flex; flex-direction:column; gap:2px; min-height:0}
-.topo-commpicker .cp-row{
-  display:flex; align-items:center; gap:7px; padding:2px 4px; border-radius:4px; cursor:pointer;
-  min-height:24px; min-width:max-content;
-}
-.topo-commpicker .cp-row:hover{background:rgba(232,234,240,.06)}
-.topo-commpicker .cp-row.off{opacity:.42}
-.topo-commpicker .cp-box{
-  width:11px; height:11px; border:1px solid var(--border); border-radius:3px; flex:none; cursor:pointer;
-}
-.topo-commpicker .cp-box.on{background:var(--accent); border-color:var(--accent)}
-.topo-commpicker .cp-dot{width:9px; height:9px; border-radius:50%; flex:none}
-.topo-commpicker .cp-label{flex:1; white-space:nowrap; color:var(--hi)}
-.topo-commpicker .cp-size{color:var(--muted); flex:none; margin-left:8px}
-.topo-commpicker .cp-field-copy{display:flex; flex:1; flex-direction:column; white-space:nowrap; color:var(--hi); line-height:1.25}
-.topo-commpicker .cp-field-detail{margin-top:2px; color:var(--muted); font-size:10.5px}
-
 /* Theme toggle — compact icon button in the topbar right cluster. */
 .btn-theme{font-size:15px; line-height:1; padding:4px 10px; margin-right:10px}
+
+/* Daemon lane connect panel. The result line is text, so its meaning never
+   rests on colour. [hidden] is restated because display:flex would override it. */
+.lane-panel{max-width:560px}
+.lane-field{display:flex; flex-direction:column; gap:6px; margin-bottom:14px}
+.lane-field[hidden]{display:none}
+.lane-field label, .lane-mode legend{font-size:12px; color:var(--hi)}
+.lane-field .filter{flex:none; min-width:0; width:100%}
+.lane-hint{font-size:11.5px; color:var(--muted)}
+.lane-mode{border:none; display:flex; flex-direction:column; gap:6px; margin-bottom:14px}
+.lane-mode label{font-size:12.5px; color:var(--text); display:flex; gap:8px; align-items:center}
+.lane-actions{display:flex; gap:10px; margin-bottom:12px}
+.lane-actions .btn:disabled{opacity:.55; cursor:default}
+.lane-result{font-size:12.5px; color:var(--hi)}
+.hosted-list{width:100%; border-collapse:collapse; margin-top:4px; font-size:12.5px}
+.hosted-list[hidden]{display:none}
+.hosted-list th{text-align:left; font-size:11.5px; color:var(--muted); font-weight:500; padding:4px 8px 4px 0}
+.hosted-list td{color:var(--text); padding:4px 8px 4px 0}
+.hosted-default{font-size:11px; color:var(--hi); border:1px solid var(--border); border-radius:4px; padding:0 5px}
 
 /* "What are these codes?" explainer — trigger buttons + modal.
    Bold white on the product blue (--accent2) — deliberate accent use so
    the explainer reads as a call-to-action, not chrome. */
 .btn-what{margin-left:auto; font-size:11px; padding:3px 10px}
-.cp-what{margin-bottom:6px; align-self:flex-start}
-.btn-what, .cp-what{
+.btn-what{
   background:var(--accent2); border:1px solid var(--accent2);
   color:#fff; font-weight:700;
 }
-.btn-what:hover, .cp-what:hover{filter:brightness(1.12)}
+.btn-what:hover{filter:brightness(1.12)}
 .mx-modal-backdrop{
   position:fixed; inset:0; z-index:200; display:grid; place-items:center;
   background:rgba(6,7,14,.66); padding:24px;
@@ -774,28 +568,8 @@ details.panel[open] summary::before{content:"▼ "}
 .mx-modal-p{font-size:13.5px; line-height:1.65; color:var(--text); margin-bottom:10px}
 .mx-modal-close{margin-top:4px}
 
-/* Node-query fallback dialog: shown when the browser refuses programmatic
-   clipboard access from a right-click (Safari does not grant contextmenu
-   events user activation). The text arrives pre-selected; the Copy button
-   click IS a user activation, so copying always works from here. */
-.mx-query-text{
-  width:100%; min-height:150px; resize:vertical; margin:4px 0 10px;
-  background:var(--bg3); color:var(--text); border:1px solid var(--border2);
-  border-radius:var(--rsm); font-family:var(--font-m); font-size:12px;
-  line-height:1.5; padding:8px 10px;
-}
-
-/* Topology toast — transient confirmation chip (bottom-center of the stage). */
-.topo-toast{
-  position:absolute; left:50%; bottom:52px; transform:translateX(-50%);
-  background:rgba(6,7,14,.88); border:1px solid var(--border2); border-radius:999px;
-  color:var(--hi); font-family:var(--font-m); font-size:12px; padding:7px 16px;
-  pointer-events:none; white-space:nowrap; animation:feedfade 4.2s ease forwards;
-}
-@media (prefers-reduced-motion:reduce){ .topo-toast{animation:none} }
-
 /* Compact console shell. Keep the complete read surface reachable on a narrow
-   display, then stack the topology instrument above its content filter. */
+   display. */
 @media (max-width:700px){
   .app{
     grid-template-columns:minmax(0,1fr);
@@ -826,17 +600,300 @@ details.panel[open] summary::before{content:"▼ "}
   .topo-bar{align-items:flex-start; gap:10px; margin-bottom:10px}
   .topo-bar .title{width:100%}
   .topo-controls{gap:8px; width:100%}
-  .topo-controls .tag{flex:1 0 100%}
-  .topo-dot-size{flex:1 1 auto}
-  .topo-dot-size input{flex:1 1 auto; min-width:72px; max-width:140px}
-  .topo-row{height:auto; min-height:0; flex-direction:column}
-  .topo-row .topo-stage{
-    flex:none; width:100%; height:54vh; min-height:340px;
-  }
-  .topo-commpicker{
-    flex:none; width:100%; height:220px; max-height:220px;
-  }
-  .topo-playbar{gap:8px; padding-bottom:8px}
-  #topoPlayClock{min-width:0; text-align:left}
-  .topo-legend{right:8px; bottom:8px; max-width:180px}
+}
+
+/* ESTATE ATLAS (topology view b) — #atlasRoot. The canvas is a night scene in BOTH themes (#06070e, matching the
+   renderer's clear colour and fog), so .atlas-stage pins the dark tokens for the panels drawn over it; the bar
+   above the stage follows the theme. Panels are dark glass and keep to the stage's corners, never its centre. */
+/* 176px: the top bar, the main column's vertical padding and the topology bar; the stage takes what the atlas bar leaves. */
+.atlas{display:flex; flex-direction:column; height:calc(100vh - 176px); min-height:460px}
+.atlas[hidden]{display:none}
+.atlas-bar{display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-bottom:12px}
+.atlas-controls{display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+.atlas-estates{display:flex; gap:6px; flex-wrap:wrap}
+.atlas-estate{
+  display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border:1px solid var(--border2);
+  border-radius:999px; background:var(--bg2); color:var(--muted); font-family:var(--font-m); font-size:11px; cursor:pointer;
+}
+.atlas-estate:has(input:checked){border-color:var(--ba); background:var(--adim); color:var(--text)}
+.atlas-estate input{margin:0; accent-color:var(--accent)}
+.atlas-estate b{color:var(--hi); font-weight:500}
+.atlas-coverage{white-space:nowrap}
+.atlas-stage{
+  --text:#f0eeea; --hi:#c8c4bc; --muted:#9f9fc0; --faint:#72728e; --surface2:#12162a;
+  --border:rgba(255,255,255,.08); --border2:rgba(255,255,255,.14);
+  --ba:rgba(255,140,0,.25); --ba2:rgba(58,180,255,.25); --adim:rgba(255,140,0,.10);
+  position:relative; flex:1 1 auto; width:100%; min-height:380px; overflow:hidden;
+  border:1px solid var(--border); border-radius:var(--r); background:#06070e; color:var(--text);
+}
+.atlas-canvas{position:absolute; inset:0}
+.atlas-canvas canvas{display:block; cursor:grab}
+.atlas-canvas canvas:active{cursor:grabbing}
+.atlas-labels{position:absolute; inset:0; overflow:hidden; pointer-events:none}
+.atlas-label{
+  position:absolute; left:0; top:0; padding:0 6px; white-space:nowrap; pointer-events:none;
+  font:500 10.5px/16px var(--font-m); letter-spacing:.06em; text-transform:uppercase; color:rgba(236,238,244,.9);
+  text-shadow:0 0 2px #04050a, 0 0 6px rgba(4,5,10,.95), 0 1px 1px #000;
+}
+.atlas-label[hidden]{display:none}
+/* District labels: small caps, brighter than block labels, which stay dim so the districts lead. */
+.atlas-label-wing{
+  padding:0 4px; font-weight:600; letter-spacing:.08em; text-transform:none; font-variant-caps:all-small-caps;
+  font-size:12px; color:#fff3dc;
+}
+.atlas-label-room{font-size:9.5px; line-height:14px; letter-spacing:.04em; color:rgba(214,220,236,.62)}
+.atlas-label-estate{font:400 18px/22px var(--font-d); letter-spacing:.16em; color:#f0eeea}
+.atlas-panel{
+  position:absolute; z-index:3; color:var(--hi); font-family:var(--font-m); font-size:11px;
+  background:rgba(9,11,20,.74); border:1px solid var(--border2); border-radius:var(--rsm);
+  backdrop-filter:blur(10px) saturate(1.2); -webkit-backdrop-filter:blur(10px) saturate(1.2);
+  box-shadow:0 10px 28px rgba(0,0,0,.38);
+}
+.atlas-panel:empty{display:none}
+.atlas-crumbs{top:12px; left:12px; display:flex; align-items:center; flex-wrap:wrap; gap:2px; max-width:44%; padding:4px 6px}
+.atlas-crumb{background:none; border:0; border-radius:4px; padding:2px 5px; color:var(--muted); font:inherit; cursor:pointer}
+.atlas-crumb:hover{color:var(--text); background:var(--surface2)}
+.atlas-crumb:focus-visible{outline:2px solid var(--ba2); outline-offset:0}
+.atlas-here{color:var(--text); cursor:default}
+.atlas-here:hover{background:none}
+.atlas-sep{color:var(--faint)}
+.atlas-inspector{top:12px; right:12px; width:272px; max-height:calc(50% - 18px); overflow:auto; padding:10px 12px}
+.atlas-legend{right:12px; bottom:12px; width:272px; max-height:calc(50% - 18px); overflow:auto; padding:6px 10px 9px}
+/* Open: two columns, at most 56% of the stage less the margins, so it never reaches the feed (left, at most 44%). */
+.atlas-legend-open{width:min(560px, calc(56% - 36px))}
+.atlas-legend-open .atlas-lbody{columns:2; column-gap:18px}
+.atlas-tip{left:0; top:0; z-index:5; max-width:310px; padding:8px 10px; pointer-events:none; background:rgba(9,11,20,.9)}
+.atlas-tip[hidden]{display:none}
+.atlas-ptitle{margin-bottom:6px; color:var(--text); font-size:11.5px; font-weight:700; letter-spacing:.04em}
+.atlas-rows{display:grid; grid-template-columns:auto 1fr; gap:2px 10px}
+.atlas-row{display:contents}
+.atlas-k{padding-top:1px; color:var(--muted); font-size:9.5px; letter-spacing:.08em; text-transform:uppercase; white-space:nowrap}
+.atlas-v{color:var(--hi); overflow-wrap:anywhere; font-variant-numeric:tabular-nums}
+.atlas-sub{margin:8px 0 4px; color:var(--text)}
+.atlas-estate-block .atlas-rows{grid-template-columns:repeat(2,auto 1fr)}
+.atlas-estate-block .atlas-v{white-space:nowrap}
+.atlas-hint{margin-top:10px; color:var(--faint); font-size:10px; line-height:1.45}
+.atlas-actions{display:flex; gap:6px; margin-top:10px}
+.atlas-btn{padding:4px 10px; font-size:11px}
+.atlas-feed{
+  position:absolute; left:12px; bottom:40px; z-index:2; display:flex; flex-direction:column; gap:4px;
+  max-width:44%; pointer-events:none; font-family:var(--font-m); font-size:10.5px;
+}
+.atlas-feedhead{
+  align-self:flex-start; padding:2px 8px; border-radius:999px; background:rgba(9,11,20,.66); color:var(--muted); font-size:10px;
+}
+.atlas-feedhead[hidden]{display:none}
+.atlas-fline{
+  display:flex; align-items:center; gap:7px; padding:3px 10px; border:1px solid var(--border); border-radius:999px;
+  background:rgba(9,11,20,.66); color:var(--hi); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  animation:atlasfade 9s ease forwards;
+}
+.atlas-fdot{width:7px; height:7px; flex:none; border-radius:50%; background:var(--faint)}
+.atlas-tone-capture .atlas-fdot{background:#ff8c00}
+.atlas-tone-think .atlas-fdot{background:#3ad6ff}
+@keyframes atlasfade{0%{opacity:0}6%{opacity:1}75%{opacity:1}100%{opacity:0}}
+.atlas-status{
+  position:absolute; left:12px; bottom:12px; z-index:2; padding:3px 9px; border:1px solid var(--border);
+  border-radius:var(--rsm); background:rgba(9,11,20,.62); color:var(--muted); font-family:var(--font-m); font-size:10.5px;
+}
+.atlas-status[hidden]{display:none}
+.atlas-lgtoggle{
+  display:flex; align-items:center; justify-content:space-between; width:100%; padding:2px 0; background:none; border:0;
+  color:var(--hi); font:700 9.5px var(--font-m); letter-spacing:.12em; text-transform:uppercase; cursor:pointer;
+}
+.atlas-lgtoggle .atlas-sw-ramp{margin-left:auto; margin-right:6px}
+.atlas-lgtoggle .atlas-lgnote{margin-right:8px; color:var(--muted); font-weight:400; letter-spacing:.04em; text-transform:none}
+.atlas-lgtoggle::after{content:"▾"; color:var(--muted)}
+.atlas-lgtoggle[aria-expanded="false"]::after{content:"▸"}
+.atlas-lgtoggle:focus-visible{outline:2px solid var(--ba2)}
+.atlas-lbody[hidden]{display:none}
+.atlas-lsect{margin-top:8px; break-inside:avoid}
+.atlas-lhead{margin-bottom:4px; color:var(--muted); font-size:9px; letter-spacing:.1em; text-transform:uppercase}
+.atlas-litems{display:flex; flex-wrap:wrap; gap:3px 10px}
+.atlas-li{display:inline-flex; align-items:center; gap:5px; color:var(--hi); font-size:10.5px}
+.atlas-chip{
+  display:inline-flex; align-items:center; gap:5px; padding:1px 7px 1px 5px; border:1px solid var(--border2);
+  border-radius:999px; background:transparent; color:var(--hi); font:inherit; font-size:10.5px; cursor:pointer;
+}
+.atlas-chip[aria-pressed="false"]{opacity:.4; border-style:dashed}
+.atlas-chip[data-atlas-chip="contested"][aria-pressed="false"]{opacity:1; border-style:solid}
+.atlas-chip[data-atlas-chip="contested"][aria-pressed="true"]{border-color:#ff3b30; background:rgba(255,59,48,.14)}
+.atlas-chip:focus-visible{outline:2px solid var(--ba2); outline-offset:0}
+.atlas-sw{display:inline-block; flex:none; width:12px; height:9px; border-radius:2px; background:var(--sw)}
+.atlas-sw-dot{width:8px; height:8px; border-radius:50%}
+.atlas-sw-ramp{width:46px; height:8px}
+.atlas-sw-height{
+  width:12px; height:11px; border-radius:0;
+  background:linear-gradient(#2f8f83,#2f8f83) left bottom/3px 35% no-repeat,
+    linear-gradient(#2f8f83,#2f8f83) center bottom/3px 65% no-repeat,
+    linear-gradient(#e0a03a,#e0a03a) right bottom/3px 100% no-repeat;
+}
+.atlas-sw-elevated{background:#24506e; box-shadow:inset 0 0 0 1.5px var(--sw)}
+.atlas-sw-restricted{background:repeating-linear-gradient(45deg,var(--sw) 0 1.5px,#30344a 1.5px 4px); box-shadow:inset 0 0 0 1px var(--sw)}
+.atlas-sw-group{background:repeating-linear-gradient(-45deg,var(--sw) 0 1px,#0d0d14 1px 3px); box-shadow:inset 0 0 0 1.5px var(--sw)}
+.atlas-sw-secret{
+  background:repeating-linear-gradient(45deg,rgba(255,77,141,.6) 0 1px,transparent 1px 4px),
+    repeating-linear-gradient(-45deg,rgba(255,77,141,.6) 0 1px,#0a0810 1px 4px);
+  box-shadow:inset 0 0 0 1px var(--sw);
+}
+.atlas-sw-line{width:16px; height:0; border-radius:0; background:none; border-top:2px solid var(--sw,#c8c4bc)}
+.atlas-sw-proposed{border-top-style:dashed}
+.atlas-sw-withdrawn{border-top-style:dotted; opacity:.6}
+.atlas-sw-superseded{border-top:1.5px solid #8d939e; opacity:.65}
+.atlas-sw-retired{border-top:1px solid #8d939e; opacity:.5}
+.atlas-sw-kg{border-top-width:1px}
+.atlas-sw-width{width:16px; height:0; border-radius:0; background:none; border-top:var(--w) solid #c8c4bc}
+.atlas-sw-bridge{width:16px; height:7px; border:1.5px solid var(--sw); border-bottom:0; border-radius:8px 8px 0 0; background:none}
+.atlas-sw-contested{width:16px; height:0; border-radius:0; background:none; border-top:2px solid #fff; box-shadow:0 0 4px 1px var(--sw)}
+.atlas-sw-ringev{width:9px; height:9px; border-radius:50%; border:1.5px solid var(--sw); background:none}
+.atlas-g{width:10px; height:10px; background:#cfd3dc}
+.atlas-g-disc{border-radius:50%}
+.atlas-g-ring{border-radius:50%; background:none; border:2px solid #cfd3dc}
+.atlas-g-diamond{transform:rotate(45deg) scale(.78); box-shadow:0 0 0 1.5px #ff3b30}
+.atlas-g-cross{
+  background:linear-gradient(45deg,transparent 42%,#8b909a 42% 58%,transparent 58%),
+    linear-gradient(-45deg,transparent 42%,#8b909a 42% 58%,transparent 58%);
+}
+.atlas-g-ghost{border-radius:50%; background:none; border:1px dashed rgba(140,148,168,.7)}
+.atlas-g-square{background:#07070c; box-shadow:inset 0 0 0 1.5px #9d7bff}
+.atlas-g-fact{width:7px; height:7px; margin:1.5px; border-radius:50%; box-shadow:0 0 0 1.5px #06070e,0 0 0 3px #5b8def}
+@media (prefers-reduced-motion:reduce){ .atlas-fline{animation:none} }
+@media (max-width:700px){
+  .atlas-stage{height:62vh; min-height:340px}
+  .atlas-inspector, .atlas-legend{width:210px}
+  .atlas-crumbs, .atlas-feed{max-width:52%}
+}
+
+/* AREA MAP (topology view a) — #areaRoot. Like the atlas, the canvas is a dark field in BOTH themes (#05060c, the
+   renderer's clear colour), so .area-stage pins the dark tokens for the panels drawn over it; the bar above the
+   stage follows the theme. Every class the area modules create at run time starts with area-. */
+/* 176px: the top bar, the main column's vertical padding and the topology bar, as for the atlas. */
+.area{display:flex; flex-direction:column; height:calc(100vh - 176px); min-height:460px}
+.area[hidden]{display:none}
+.area-bar{display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-bottom:12px}
+.area-controls{display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+.area-controls .btn[aria-pressed="false"]{opacity:.6}
+.area-estates{display:flex; gap:6px; flex-wrap:wrap}
+.area-estate{
+  display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border:1px solid var(--border2);
+  border-radius:999px; background:var(--bg2); color:var(--muted); font-family:var(--font-m); font-size:11px; cursor:pointer;
+}
+.area-estate:has(input:checked){border-color:var(--ba); background:var(--adim); color:var(--text)}
+.area-estate:focus-within{outline:2px solid var(--ba2); outline-offset:1px}
+.area-estate input{margin:0; accent-color:var(--accent)}
+.area-estate b{color:var(--hi); font-weight:500}
+/* Rooms streaming in: wings settled of all shown; fades out once every wing has settled. */
+.area-progress{width:90px; height:3px; border-radius:2px; overflow:hidden; background:var(--border2)}
+.area-progress i{display:block; height:100%; width:0; background:linear-gradient(90deg,#3ab4ff,#ff8c00); transition:width .25s ease}
+.area-progress-done{opacity:0; transition:opacity .8s ease .4s}
+.area-stage{
+  --text:#f0eeea; --hi:#c8c4bc; --muted:#9f9fc0; --faint:#72728e; --surface2:#12162a;
+  --border:rgba(255,255,255,.08); --border2:rgba(255,255,255,.14);
+  --ba:rgba(255,140,0,.25); --ba2:rgba(58,180,255,.25); --adim:rgba(255,140,0,.10);
+  position:relative; flex:1 1 auto; width:100%; min-height:380px; overflow:hidden;
+  border:1px solid var(--border); border-radius:var(--r); color:var(--text);
+  background:radial-gradient(1200px 700px at 50% 35%, rgba(58,180,255,.06), transparent 70%), #05060c;
+}
+.area-canvas{position:absolute; inset:0}
+.area-canvas canvas{display:block; cursor:grab}
+.area-canvas canvas:active{cursor:grabbing}
+.area-labels{position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:1}
+.area-label{
+  position:absolute; left:0; top:0; padding:0 6px; white-space:nowrap; pointer-events:none; will-change:transform;
+  font:600 11px/14px var(--font-m); color:rgba(255,214,160,.92); text-shadow:0 0 6px #05060c, 0 0 2px #05060c;
+}
+.area-label[hidden]{display:none}
+.area-label-wing{font-size:12px; line-height:16px; letter-spacing:.9px; text-transform:uppercase; color:rgba(240,238,234,.86)}
+.area-label-room{font-weight:500; font-size:10.5px}
+.area-label-estate{font:400 20px/24px var(--font-d); letter-spacing:1.6px; color:#f0eeea}
+.area-panel{
+  position:absolute; z-index:3; color:var(--hi); font-family:var(--font-m); font-size:11px;
+  background:rgba(8,10,20,.78); border:1px solid var(--border2); border-radius:var(--rsm);
+  backdrop-filter:blur(10px) saturate(1.2); -webkit-backdrop-filter:blur(10px) saturate(1.2);
+  box-shadow:0 10px 28px rgba(0,0,0,.38);
+}
+.area-panel:empty{display:none}
+.area-crumbs{top:12px; left:12px; display:flex; align-items:center; flex-wrap:wrap; gap:2px; max-width:44%; padding:4px 6px}
+.area-crumb{background:none; border:0; border-radius:4px; padding:2px 5px; color:var(--muted); font:inherit; cursor:pointer}
+.area-crumb:hover{color:var(--text); background:var(--surface2)}
+.area-crumb:focus-visible{outline:2px solid var(--ba2); outline-offset:0}
+.area-here{color:var(--text); cursor:default}
+.area-here:hover{background:none}
+.area-sep{color:var(--faint)}
+.area-inspector{top:12px; right:12px; width:290px; max-height:calc(55% - 18px); overflow:auto; padding:10px 12px}
+.area-legend{right:12px; bottom:12px; width:290px; max-height:calc(45% - 18px); overflow:auto; padding:6px 10px 9px}
+.area-tip{left:0; top:0; z-index:5; min-width:200px; max-width:310px; padding:8px 10px; pointer-events:none; background:rgba(8,10,20,.92)}
+.area-tip[hidden]{display:none}
+.area-ptitle{margin-bottom:6px; color:var(--text); font-size:11.5px; font-weight:700; letter-spacing:.04em; overflow-wrap:anywhere}
+.area-rows{display:grid; grid-template-columns:auto 1fr; gap:2px 10px}
+.area-row{display:contents}
+.area-k{padding-top:1px; color:var(--muted); font-size:9.5px; letter-spacing:.08em; text-transform:uppercase; white-space:nowrap}
+.area-v{color:var(--hi); overflow-wrap:anywhere; font-variant-numeric:tabular-nums}
+.area-sub{margin:10px 0 4px; color:var(--faint); font-size:9.5px; letter-spacing:.1em; text-transform:uppercase}
+.area-estate-block .area-sub{color:var(--text); text-transform:none; letter-spacing:.04em; font-size:11px}
+.area-estate-block .area-rows{grid-template-columns:repeat(2,auto 1fr)}
+.area-note{margin:8px 0 0; color:var(--muted); font-size:10.5px; line-height:1.5}
+.area-warn{color:#e0a03a}
+.area-list{display:flex; flex-direction:column; gap:2px}
+.area-list button{
+  display:flex; justify-content:space-between; gap:8px; padding:3px 6px; border:0; border-radius:5px; background:none;
+  color:var(--hi); font:inherit; text-align:left; cursor:pointer;
+}
+.area-list button:hover{background:var(--surface2)}
+.area-list button:focus-visible{outline:2px solid var(--ba2); outline-offset:0}
+.area-list small{color:var(--faint)}
+.area-list .area-withheld span{font-style:italic; color:var(--muted)}
+.area-strip{display:flex; height:8px; border-radius:4px; overflow:hidden; background:var(--surface2)}
+.area-strip i{display:block; min-width:2px}
+.area-keys{display:flex; flex-wrap:wrap; gap:2px 10px; margin-top:4px; font-size:10px}
+.area-keys span{display:inline-flex; align-items:center; gap:4px}
+.area-keys i{display:inline-block; width:7px; height:7px; border-radius:2px}
+.area-feed{
+  position:absolute; left:12px; bottom:40px; z-index:2; display:flex; flex-direction:column; gap:4px;
+  max-width:44%; pointer-events:none; font-family:var(--font-m); font-size:10.5px;
+}
+.area-fline{
+  display:flex; align-items:center; gap:7px; padding:3px 10px; border:1px solid var(--border); border-radius:999px;
+  background:rgba(8,10,20,.66); color:var(--hi); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  animation:areafade 9s ease forwards;
+}
+.area-fdot{width:7px; height:7px; flex:none; border-radius:50%; background:var(--faint)}
+.area-tone-capture .area-fdot{background:#ff8c00}
+.area-tone-think .area-fdot{background:#3ad6ff}
+@keyframes areafade{0%{opacity:0}6%{opacity:1}75%{opacity:1}100%{opacity:0}}
+.area-status{
+  position:absolute; left:12px; bottom:12px; z-index:2; padding:3px 9px; border:1px solid var(--border);
+  border-radius:var(--rsm); background:rgba(8,10,20,.62); color:var(--muted); font-family:var(--font-m); font-size:10.5px;
+}
+.area-status[hidden]{display:none}
+.area-lgtoggle{
+  display:flex; align-items:center; gap:8px; width:100%; padding:2px 0; background:none; border:0;
+  color:var(--hi); font:700 9.5px var(--font-m); letter-spacing:.12em; text-transform:uppercase; cursor:pointer;
+}
+.area-lgtoggle::after{content:"▾"; color:var(--muted)}
+.area-lgtoggle[aria-expanded="false"]::after{content:"▸"}
+.area-lgtoggle:focus-visible{outline:2px solid var(--ba2)}
+.area-lbody[hidden]{display:none}
+.area-lsect{margin-top:8px}
+.area-lhead{margin-bottom:4px; color:var(--muted); font-size:9px; letter-spacing:.1em; text-transform:uppercase}
+.area-lrow{display:flex; align-items:center; gap:7px; margin:2px 0; color:var(--hi); font-size:10.5px}
+.area-ldot{display:inline-block; flex:none; width:9px; height:9px; border-radius:50%; background:var(--sw,#c8c4bc)}
+.area-ldot-contested{border:2px solid #ff385c}
+.area-ldot-pending{border:2px dashed #c8c4bc; background:none}
+.area-ldot-hollow{border:1.5px solid #c8c4bc; background:none}
+.area-ldot-withheld{
+  border-radius:1px; transform:rotate(45deg) scale(.82); border:1.5px solid #9a9db0;
+  background:repeating-linear-gradient(45deg,#6a6d80 0 2px,transparent 2px 4px);
+}
+.area-lline{display:inline-block; flex:none; width:22px; height:0; border-top:2px solid var(--sw,#c8c4bc)}
+.area-lline-dashed{border-top-style:dashed}
+.area-lline-dotted{border-top-style:dotted}
+.area-heat{display:block; height:8px; border-radius:4px}
+.area-heat-head{width:46px; margin-left:auto}
+.area-heat-keys{margin-top:3px; color:var(--faint); font-size:9.5px}
+@media (prefers-reduced-motion:reduce){ .area-fline{animation:none} }
+@media (max-width:700px){
+  .area-stage{height:62vh; min-height:340px}
+  .area-inspector, .area-legend{width:210px}
+  .area-crumbs, .area-feed{max-width:52%}
 }

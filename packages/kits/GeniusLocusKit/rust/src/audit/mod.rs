@@ -1,9 +1,6 @@
-// audit/mod.rs — Rust mirror of the unified audit log.
+// audit/mod.rs — Unified audit log module root.
 //
-// Mission GLK-03. Parity-gated against the Swift reference under
-// `GeniusLocusKit/Sources/GeniusLocusKit/Audit/`. The conformance
-// shape is the same set of types and the same byte-stable content
-// hash, exercised by `tests/audit_parity.rs`.
+// The content hash is byte-stable; `tests/audit_parity.rs` pins it.
 //
 // Cookbook references (engineering cookbook v0.36):
 //   §5.1  G-Set CRDT semantics
@@ -11,10 +8,12 @@
 //   §5.3  Projection rules — last-writer-wins per field-path
 //   §5.5  Reconstruction from audit log
 
+pub(crate) mod draw_estate_audit_stamp;
 pub mod log;
 pub mod projection;
 pub mod recovery;
 pub mod verifier;
+pub(crate) mod write_synthetic_audit_event;
 
 pub use log::{
     sha256, AuditTier, EntryUUID, UnifiedAuditEntry, UnifiedAuditLog, UnifiedAuditValue,

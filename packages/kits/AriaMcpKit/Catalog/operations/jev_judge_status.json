@@ -1,0 +1,77 @@
+{
+  "identity": "jev_judge_status",
+  "name": "moot_jev_judge_status",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Show whether the optional cloud fact judge (TypeSafe's Jev) is on and whether its API key is set; never shows the key.",
+  "intents": [
+    "show jev judge",
+    "jev judge status"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "judge": {
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
+          },
+          "key_set": {
+            "type": "boolean"
+          },
+          "origin": {
+            "enum": [
+              "setting",
+              "default",
+              "refused"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "judge",
+          "origin",
+          "key_set"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_jev_judge_status"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

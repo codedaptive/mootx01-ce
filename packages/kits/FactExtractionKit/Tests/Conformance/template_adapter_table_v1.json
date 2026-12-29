@@ -1,0 +1,249 @@
+{
+  "schema": "template_adapter_table_v1",
+  "rows": [
+    {
+      "template": "age",
+      "adapter": "E-v65",
+      "picked": "assigned",
+      "cause": "no_evidence"
+    },
+    {
+      "template": "assignment",
+      "adapter": "E-v66",
+      "picked": "measured"
+    },
+    {
+      "template": "assistant_info",
+      "adapter": "E-v72",
+      "picked": "measured"
+    },
+    {
+      "template": "attribute",
+      "picked": "base"
+    },
+    {
+      "template": "birthday",
+      "adapter": "E-v65",
+      "picked": "measured"
+    },
+    {
+      "template": "characteristic",
+      "picked": "base"
+    },
+    {
+      "template": "commitment",
+      "picked": "base"
+    },
+    {
+      "template": "configuration",
+      "adapter": "E-v62",
+      "picked": "measured"
+    },
+    {
+      "template": "confirmation",
+      "picked": "base"
+    },
+    {
+      "template": "contact",
+      "adapter": "E-v65",
+      "picked": "assigned",
+      "cause": "no_positives"
+    },
+    {
+      "template": "correction",
+      "adapter": "E-v71",
+      "picked": "measured"
+    },
+    {
+      "template": "decision",
+      "adapter": "E-v59",
+      "picked": "measured"
+    },
+    {
+      "template": "education",
+      "adapter": "E-v65",
+      "picked": "assigned",
+      "cause": "tie"
+    },
+    {
+      "template": "event",
+      "picked": "base"
+    },
+    {
+      "template": "health",
+      "adapter": "E-v65",
+      "picked": "measured"
+    },
+    {
+      "template": "identifier",
+      "adapter": "E-v61",
+      "picked": "measured"
+    },
+    {
+      "template": "issue",
+      "adapter": "E-v59",
+      "picked": "assigned",
+      "cause": "tie"
+    },
+    {
+      "template": "item_state",
+      "adapter": "E-v59",
+      "picked": "assigned",
+      "cause": "tie"
+    },
+    {
+      "template": "marital_status",
+      "adapter": "E-v65",
+      "picked": "measured"
+    },
+    {
+      "template": "metric",
+      "adapter": "E-v62",
+      "picked": "measured"
+    },
+    {
+      "template": "name_link",
+      "adapter": "E-v65",
+      "picked": "measured"
+    },
+    {
+      "template": "occupation",
+      "adapter": "E-v65",
+      "picked": "measured"
+    },
+    {
+      "template": "origin",
+      "adapter": "E-v65",
+      "picked": "measured"
+    },
+    {
+      "template": "pattern",
+      "picked": "base"
+    },
+    {
+      "template": "physical",
+      "adapter": "E-v65",
+      "picked": "measured"
+    },
+    {
+      "template": "possession",
+      "picked": "base"
+    },
+    {
+      "template": "preference",
+      "picked": "base"
+    },
+    {
+      "template": "procedure",
+      "adapter": "E-v66",
+      "picked": "measured"
+    },
+    {
+      "template": "project_status",
+      "adapter": "E-v59",
+      "picked": "assigned",
+      "cause": "tie"
+    },
+    {
+      "template": "purchase",
+      "adapter": "E-v62",
+      "picked": "measured"
+    },
+    {
+      "template": "rationale",
+      "adapter": "E-v66",
+      "picked": "measured"
+    },
+    {
+      "template": "relationship",
+      "adapter": "E-v65",
+      "picked": "assigned",
+      "cause": "tie"
+    },
+    {
+      "template": "residence",
+      "adapter": "E-v65",
+      "picked": "assigned",
+      "cause": "tie"
+    },
+    {
+      "template": "routine",
+      "picked": "base"
+    },
+    {
+      "template": "rule_policy",
+      "adapter": "E-v59",
+      "picked": "measured"
+    },
+    {
+      "template": "schedule",
+      "picked": "base"
+    },
+    {
+      "template": "terms",
+      "picked": "base"
+    },
+    {
+      "template": "tool_behavior",
+      "adapter": "E-v66",
+      "picked": "measured"
+    },
+    {
+      "template": "work_event",
+      "picked": "base"
+    },
+    {
+      "template": "work_location",
+      "adapter": "E-v65",
+      "picked": "measured"
+    }
+  ],
+  "cases": [
+    {
+      "template": "decision",
+      "load": "loaded",
+      "adapter": "E-v59"
+    },
+    {
+      "template": "tool_behavior",
+      "load": "loaded",
+      "adapter": "E-v66"
+    },
+    {
+      "template": "age",
+      "load": "loaded",
+      "adapter": "E-v65"
+    },
+    {
+      "template": "terms",
+      "load": "loaded",
+      "serve_base": true
+    },
+    {
+      "template": "pattern",
+      "load": "not_installed",
+      "serve_base": true
+    },
+    {
+      "template": "metric",
+      "load": "loaded",
+      "adapter": "E-v62"
+    },
+    {
+      "template": "identifier",
+      "load": "not_installed",
+      "reason": "adapter E-v61 not installed"
+    },
+    {
+      "template": "rule_policy",
+      "load": "refused",
+      "refusal": "adapter package E-v59 base mismatch",
+      "reason": "adapter package E-v59 base mismatch"
+    },
+    {
+      "template": "absent",
+      "load": "loaded",
+      "reason": "no adapter for absent"
+    }
+  ]
+}

@@ -1,16 +1,13 @@
-//! Standard Apriori algorithm over `RowAttributeView` rows —
-//! Rust version of the Swift `AprioriMining` in
-//! `SubstrateML/Sources/SubstrateML/AprioriMining.swift`.
+//! Standard Apriori algorithm over `RowAttributeView` rows.
 //!
-//! Per CLAUDE.md neither version leads; both run identical math and are
-//! gated against the same conformance vectors encoded in
+//! Conformance-gated against the vectors in
 //! `docs/engineering/substrate_reference/test-harness/vectors/apriori_mining.json`
-//! and in the inline tests below.
+//! and the inline tests below.
 //!
 //! `Item` is re-used from `association_rule_mining` — it is the shared
 //! atom type for both engines.
 //!
-//! Algorithm outline (mirrors Swift):
+//! Algorithm outline:
 //!   1. Convert each row to a HashSet<Item>.
 //!   2. Find frequent 1-itemsets (support >= min_support).
 //!   3. Join: generate size-k candidates from frequent (k-1)-itemsets
@@ -21,276 +18,22 @@
 //!   7. Extract rules from all frequent itemsets of size >= 2;
 //!      each item can be the consequent.
 //!   8. Filter by min_support, min_confidence, min_lift.
-//!   9. Sort: lift DESC, confidence DESC, evidence_count DESC.
+//!   9. Sort: lift DESC, confidence DESC, evidence_count DESC, antecedent ASC, consequent ASC.
+//!
+//! This root is over 150 lines only because of its inline tests.
 
-use std::collections::{HashMap, HashSet};
+mod apriori_join;
+mod apriori_rule;
+mod apriori_thresholds;
+mod apriori_thresholds_impl;
+mod mine_apriori_rules;
 
+pub use apriori_rule::AprioriRule;
+pub use apriori_thresholds::AprioriThresholds;
+pub use mine_apriori_rules::mine_apriori_rules;
+
+#[cfg(test)]
 use crate::association_rule_mining::Item;
-
-// MARK: - Public types
-
-/// Minimum-metric gates for the Apriori engine.
-///
-/// `max_k` bounds the total itemset size (antecedent + consequent).
-/// At `max_k = 2` (one antecedent item) the output is equivalent to
-/// `mine_association_rules` on the same data. Minimum effective value
-/// is 2; values below 2 are promoted.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct AprioriThresholds {
-    pub min_support: f64,
-    pub min_confidence: f64,
-    pub min_lift: f64,
-    /// Maximum total itemset size (antecedent items + 1 consequent).
-    pub max_k: usize,
-}
-
-impl AprioriThresholds {
-    pub fn new(
-        min_support: f64,
-        min_confidence: f64,
-        min_lift: f64,
-        max_k: usize,
-    ) -> Self {
-        Self {
-            min_support,
-            min_confidence,
-            min_lift,
-            max_k: max_k.max(2),
-        }
-    }
-}
-
-/// One mined rule `antecedent → consequent` with five standard metrics
-/// and a raw evidence count.
-///
-/// `antecedent` is sorted ascending on `Item`'s natural `(field, value)`
-/// order (which is equivalent to packed-key order) for deterministic
-/// equality and serialisation across versions.
-///
-/// `conviction` is `f64::INFINITY` when `confidence >= 1.0`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct AprioriRule {
-    pub antecedent: Vec<Item>,
-    pub consequent: Item,
-    pub support: f64,
-    pub confidence: f64,
-    pub lift: f64,
-    pub conviction: f64,
-    pub leverage: f64,
-    /// Raw row count: rows containing the full antecedent ∪ consequent.
-    pub evidence_count: usize,
-}
-
-// MARK: - Engine
-
-/// Mines multi-antecedent association rules from row-replay data.
-///
-/// Mirrors `AprioriMining.mine(rows:thresholds:)` in Swift.  Pure function:
-/// no estate, no clocks, no randomness.
-///
-/// - `rows`: each element is a sorted `Vec<Item>` representing one row's
-///   categorical features (mirrors `RowAttributeView.attributes`).
-/// - `thresholds`: min_support, min_confidence, min_lift, max_k gates.
-///
-/// Returns rules sorted by lift DESC, confidence DESC, evidence_count DESC.
-pub fn mine_apriori_rules(
-    rows: &[Vec<Item>],
-    thresholds: &AprioriThresholds,
-) -> Vec<AprioriRule> {
-    if rows.is_empty() {
-        return Vec::new();
-    }
-
-    let n = rows.len();
-    let n_f64 = n as f64;
-
-    // Convert each row to a HashSet<Item> for O(1) membership testing.
-    let row_sets: Vec<HashSet<Item>> = rows
-        .iter()
-        .map(|row| row.iter().copied().collect())
-        .collect();
-
-    // --- Level 1: frequent single items ---
-
-    let mut single_counts: HashMap<Item, usize> = HashMap::new();
-    for row_set in &row_sets {
-        for &item in row_set {
-            *single_counts.entry(item).or_insert(0) += 1;
-        }
-    }
-
-    // `all_frequent`: every frequent itemset → its row count.
-    let mut all_frequent: HashMap<Vec<Item>, usize> = HashMap::new();
-    let mut prev_level: Vec<Vec<Item>> = Vec::new();
-
-    for (&item, &count) in &single_counts {
-        let support = count as f64 / n_f64;
-        if support >= thresholds.min_support {
-            let key = vec![item];
-            all_frequent.insert(key.clone(), count);
-            prev_level.push(key);
-        }
-    }
-    prev_level.sort();   // sort by Item's Ord (field, value) lexicographically
-
-    // --- Levels 2..max_k: join, count, prune ---
-
-    for _ in 2..=thresholds.max_k {
-        if prev_level.is_empty() {
-            break;
-        }
-        let candidates = apriori_join(&prev_level);
-        if candidates.is_empty() {
-            break;
-        }
-
-        let mut next_level: Vec<Vec<Item>> = Vec::new();
-        for candidate in candidates {
-            let candidate_set: HashSet<Item> = candidate.iter().copied().collect();
-            let count = row_sets
-                .iter()
-                .filter(|rs| candidate_set.is_subset(rs))
-                .count();
-            let support = count as f64 / n_f64;
-            if support >= thresholds.min_support {
-                all_frequent.insert(candidate.clone(), count);
-                next_level.push(candidate);
-            }
-        }
-        next_level.sort();
-        prev_level = next_level;
-    }
-
-    // --- Rule extraction ---
-    //
-    // Collect itemsets in canonical lexicographic order before iterating.
-    // HashMap iteration order is not defined; sorting here makes rule
-    // generation order deterministic regardless of Rust/Swift hash layout.
-
-    let mut frequent_itemsets: Vec<&Vec<Item>> = all_frequent
-        .keys()
-        .filter(|k| k.len() >= 2)
-        .collect();
-    frequent_itemsets.sort();
-
-    let mut rules: Vec<AprioriRule> = Vec::new();
-
-    for itemset in frequent_itemsets {
-        let ab_count = all_frequent[itemset];
-
-        for consequent_idx in 0..itemset.len() {
-            let consequent = itemset[consequent_idx];
-
-            // Build antecedent (itemset without consequent, still sorted).
-            let antecedent: Vec<Item> = itemset
-                .iter()
-                .enumerate()
-                .filter_map(|(i, &it)| if i != consequent_idx { Some(it) } else { None })
-                .collect();
-
-            let a_count = match all_frequent.get(&antecedent) {
-                Some(&c) if c > 0 => c,
-                _ => continue,
-            };
-
-            let b_key = vec![consequent];
-            let b_count = match all_frequent.get(&b_key) {
-                Some(&c) if c > 0 => c,
-                _ => continue,
-            };
-
-            let support = ab_count as f64 / n_f64;
-            let confidence = ab_count as f64 / a_count as f64;
-            // lift = P(A∪B) / (P(A) × P(B))
-            let lift = (ab_count as f64 * n_f64)
-                / (a_count as f64 * b_count as f64);
-
-            if support < thresholds.min_support
-                || confidence < thresholds.min_confidence
-                || lift < thresholds.min_lift
-            {
-                continue;
-            }
-
-            let leverage = ab_count as f64 / n_f64
-                - (a_count as f64 / n_f64) * (b_count as f64 / n_f64);
-            let conviction = if confidence >= 1.0 {
-                f64::INFINITY
-            } else {
-                (1.0 - b_count as f64 / n_f64) / (1.0 - confidence)
-            };
-
-            rules.push(AprioriRule {
-                antecedent,
-                consequent,
-                support,
-                confidence,
-                lift,
-                conviction,
-                leverage,
-                evidence_count: ab_count,
-            });
-        }
-    }
-
-    // Sort: lift DESC, confidence DESC, evidence_count DESC,
-    // then lexicographic (antecedent ASC, consequent ASC).
-    // The four-key total order guarantees identical output across runs
-    // and across Swift/Rust dictionary implementations.
-    rules.sort_by(|a, b| {
-        b.lift
-            .partial_cmp(&a.lift)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| {
-                b.confidence
-                    .partial_cmp(&a.confidence)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
-            .then_with(|| b.evidence_count.cmp(&a.evidence_count))
-            .then_with(|| a.antecedent.cmp(&b.antecedent))
-            .then_with(|| a.consequent.cmp(&b.consequent))
-    });
-
-    rules
-}
-
-// MARK: - Internal helpers
-
-/// Apriori join step: produce size-k candidates from sorted (k-1)-itemsets.
-///
-/// Two (k-1)-itemsets join when they share the first k-2 items
-/// (the prefix condition).  Since `level` is sorted, itemsets sharing
-/// a prefix are adjacent — the O(n^2) scan is efficient in practice.
-///
-/// For k=2 (from 1-itemsets): all pairs combine (prefix of length 0
-/// is vacuously shared).
-fn apriori_join(level: &[Vec<Item>]) -> Vec<Vec<Item>> {
-    if level.is_empty() {
-        return Vec::new();
-    }
-    let prev_k = level[0].len();
-    let prefix_len = if prev_k > 0 { prev_k - 1 } else { 0 };
-
-    let mut candidates = Vec::new();
-    for i in 0..level.len() {
-        for j in (i + 1)..level.len() {
-            let a = &level[i];
-            let b = &level[j];
-
-            // Shared-prefix condition.
-            let shared = a[..prefix_len] == b[..prefix_len];
-
-            if shared {
-                // a and b differ only at position prev_k-1 (the last item).
-                // Since level is sorted and i < j, a[prev_k-1] < b[prev_k-1].
-                let mut candidate = a.clone();
-                candidate.push(b[prev_k - 1]);
-                candidates.push(candidate);
-            }
-        }
-    }
-    candidates
-}
 
 // MARK: - Inline conformance tests
 
@@ -309,6 +52,100 @@ mod tests {
         let mut items: Vec<Item> = pairs.iter().map(|&(f, v)| Item::new(f, v)).collect();
         items.sort();
         items
+    }
+
+    #[test]
+    fn single_row() {
+        let rules = mine_apriori_rules(&[row(&[(0, 1), (0, 2)])], &AprioriThresholds::new(0.1, 0.1, 1.0, 2));
+        assert_eq!(rules.len(), 2);
+    }
+
+    #[test]
+    fn nothing_frequent() {
+        let rows: Vec<_> = (1..=5).map(|i| row(&[(0, i)])).collect();
+        assert!(mine_apriori_rules(&rows, &AprioriThresholds::new(0.5, 0.0, 1.0, 2)).is_empty());
+    }
+
+    #[test]
+    fn lift_threshold() {
+        let rows = vec![row(&[(0, 1)]), row(&[(0, 1)]), row(&[(0, 2)]), row(&[(0, 2)])];
+        assert!(mine_apriori_rules(&rows, &AprioriThresholds::new(0.4, 0.5, 1.0, 2)).is_empty());
+    }
+
+    #[test]
+    fn max_k_2_matches_arm() {
+        let rows = vec![row(&[(0, 1), (0, 2)]); 4];
+        let rules = mine_apriori_rules(&rows, &AprioriThresholds::new(0.1, 0.1, 1.0, 2));
+        assert_eq!(rules.len(), 2);
+        for r in rules {
+            assert!(near(r.support, 1.0));
+            assert!(near(r.confidence, 1.0));
+            assert!(near(r.lift, 1.0));
+            assert_eq!(r.evidence_count, 4);
+        }
+    }
+
+    #[test]
+    fn max_k_3_two_item_antecedent() {
+        let rows = vec![row(&[(0, 1), (0, 2), (0, 3)]), row(&[(0, 1), (0, 2), (0, 3)]),
+            row(&[(0, 1), (0, 2), (0, 3)]), row(&[(0, 1), (0, 2)]), row(&[(0, 1), (0, 2)])];
+        let rules = mine_apriori_rules(&rows, &AprioriThresholds::new(0.5, 0.5, 1.0, 3));
+        let pairs: Vec<_> = rules.iter().filter(|r| r.antecedent.len() == 2).collect();
+        assert_eq!(pairs.len(), 3);
+        let ab_to_c = pairs.iter().find(|r| r.antecedent == vec![Item::new(0, 1), Item::new(0, 2)] && r.consequent == Item::new(0, 3));
+        assert!(ab_to_c.is_some());
+        if let Some(r) = ab_to_c {
+            assert!(near(r.support, 0.6));
+            assert!(near(r.confidence, 0.6));
+            assert_eq!(r.evidence_count, 3);
+        }
+    }
+
+    #[test]
+    fn sort_order() {
+        let rows = vec![row(&[(0, 1), (0, 2)]), row(&[(0, 1), (0, 2)]), row(&[(0, 1), (0, 2)]),
+            row(&[(0, 3), (0, 4)]), row(&[(0, 3), (0, 4)]), row(&[(0, 3), (0, 4)])];
+        let rules = mine_apriori_rules(&rows, &AprioriThresholds::new(0.4, 0.5, 1.0, 2));
+        assert_eq!(rules.len(), 4);
+        for pair in rules.windows(2) {
+            assert!(pair[0].lift >= pair[1].lift - EPS);
+            if near(pair[0].lift, pair[1].lift) { assert!(pair[0].confidence >= pair[1].confidence - EPS); }
+        }
+    }
+
+    #[test]
+    fn deterministic_across_calls() {
+        let rows = vec![row(&[(0, 1), (0, 2), (0, 3)]); 3];
+        let thresholds = AprioriThresholds::new(0.5, 0.5, 1.0, 2);
+        let r1 = mine_apriori_rules(&rows, &thresholds);
+        let r2 = mine_apriori_rules(&rows, &thresholds);
+        assert_eq!(r1.len(), r2.len());
+        for (a, b) in r1.iter().zip(&r2) {
+            assert_eq!(a.antecedent, b.antecedent);
+            assert_eq!(a.consequent, b.consequent);
+        }
+    }
+
+    #[test]
+    fn lexicographic_tie_break_order() {
+        let rows = vec![row(&[(0, 1), (0, 2), (0, 3)]); 3];
+        let thresholds = AprioriThresholds::new(0.5, 0.5, 1.0, 2);
+        let rules = mine_apriori_rules(&rows, &thresholds);
+        assert_eq!(rules.len(), 6);
+        for (r, (a, b)) in rules.iter().zip([(1, 2), (1, 3), (2, 1), (2, 3), (3, 1), (3, 2)]) {
+            assert_eq!(r.antecedent, vec![Item::new(0, a)]);
+            assert_eq!(r.consequent, Item::new(0, b));
+        }
+        let r2 = mine_apriori_rules(&rows, &thresholds);
+        for (a, b) in rules.iter().zip(&r2) {
+            assert_eq!(a.antecedent, b.antecedent);
+            assert_eq!(a.consequent, b.consequent);
+        }
+    }
+
+    #[test]
+    fn public_init_max_k_below_floor_clamped_to_two() {
+        assert_eq!(AprioriThresholds::new(0.1, 0.5, 1.0, 1).max_k, 2);
     }
 
     // --- am-001 ---
@@ -331,7 +168,7 @@ mod tests {
     //   {A}: 4, {B}: 3, {C}: 2 (not frequent)
     //   {A,B}: 3 → two pairwise rules
     //
-    // Expected (mirrors Swift am-002):
+    // Expected (am-002):
     //   B→A: conf=1.0, lift=1.25, conv=+inf, leverage=0.12, evidence=3
     //   A→B: conf=0.75, lift=1.25, conv=1.6,  leverage=0.12, evidence=3
     //   Sort: same lift + evidence → conf DESC: B→A first

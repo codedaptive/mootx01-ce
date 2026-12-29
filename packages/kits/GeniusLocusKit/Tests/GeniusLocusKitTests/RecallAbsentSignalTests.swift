@@ -19,6 +19,7 @@ import SubstrateTypes
 
 @Suite("RecallAbsentSignal — absent vs measured-uniform distinction")
 struct RecallAbsentSignalTests {
+    private static let captureNow = Date(timeIntervalSince1970: 1_709_618_828)
 
     // Minimal estate factory: one drawer captured, no caches registered.
     private func openEstate(
@@ -28,8 +29,8 @@ struct RecallAbsentSignalTests {
         let owner = OwnerCredentials(ownerIdentifier: "owner-absent-signal-\(UUID())")
         let config = EstateConfiguration(estateID: UUID(), backend: .inMemory)
         let storage = InMemoryStorage(configuration: config)
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: Self.captureNow)
+        let handle = try await kit.open(storage: storage, owner: owner, now: Self.captureNow)
         let frame = CaptureFrame(
             content: content,
             channel: .typed,
@@ -38,7 +39,7 @@ struct RecallAbsentSignalTests {
             addedBy: "absent-signal-tests",
             embeddingModelID: "test-model-v1"
         )
-        _ = try await kit.capture(handle, frame)
+        _ = try await kit.capture(handle, frame, now: Self.captureNow)
         return (kit, handle)
     }
 
@@ -53,7 +54,7 @@ struct RecallAbsentSignalTests {
         let recallFrame = RecallFrame(
             filterChain: [.unconfirmed],
             hydrationLevel: .structured,
-            ordering: .byCaptureTimeDesc
+            ordering: .byEventTimeDesc
         )
         let request = GLKRecallRequest(
             frame: recallFrame,
@@ -63,7 +64,7 @@ struct RecallAbsentSignalTests {
             fallback: .failClosed,
             origin: .internal
         )
-        let result = try await kit.recall(handle, request)
+        let result = try await kit.recall(handle, request, now: Self.captureNow)
         // With no GraphCache registered, every hit's graph score must be 0.0.
         // The absent-sentinel logic in normalizeFinals leaves all-zero columns
         // at 0.0 rather than normalising to 0.5.
@@ -78,8 +79,8 @@ struct RecallAbsentSignalTests {
     /// When a constant GraphCache is registered (all candidates receive the same
     /// non-zero score), normalizeFinals must produce 0.5 — the measured-uniform
     /// sentinel indicating real signal with no relative ordering.
-    @Test("measured-uniform graph column normalizes to 0.5")
-    func measuredUniformGraphColumnNormalizesToHalf() async throws {
+    @Test("measured-uniform graph column normalizes to 0.5", arguments: [Float(0.7), Float(-0.7)])
+    func measuredUniformGraphColumnNormalizesToHalf(graphScore: Float) async throws {
         let (kit, handle) = try await openEstate()
         // Capture a second drawer so normalizeFinals sees two candidates, both
         // with the same non-zero graph score from the constant cache.
@@ -91,19 +92,19 @@ struct RecallAbsentSignalTests {
             addedBy: "absent-signal-tests",
             embeddingModelID: "test-model-v1"
         )
-        _ = try await kit.capture(handle, frame2)
+        _ = try await kit.capture(handle, frame2, now: Self.captureNow.addingTimeInterval(1))
 
-        // Constant cache: every candidate gets graph score 0.7.
+        // Constant cache: every candidate gets the same graph score.
         struct ConstantGraphCache: GraphCache {
             let score: Float
             func graphScore(for drawerID: String) -> Float { score }
         }
-        await kit.registerGraphCache(ConstantGraphCache(score: 0.7), for: handle)
+        await kit.registerGraphCache(ConstantGraphCache(score: graphScore), for: handle)
 
         let recallFrame = RecallFrame(
             filterChain: [.unconfirmed],
             hydrationLevel: .structured,
-            ordering: .byCaptureTimeDesc
+            ordering: .byEventTimeDesc
         )
         let request = GLKRecallRequest(
             frame: recallFrame,
@@ -113,9 +114,8 @@ struct RecallAbsentSignalTests {
             fallback: .failClosed,
             origin: .internal
         )
-        let result = try await kit.recall(handle, request)
-        // All candidates have identical non-zero graph scores (0.7 from the
-        // constant cache). normalizeFinals sets measured-uniform columns to 0.5.
+        let result = try await kit.recall(handle, request, now: Self.captureNow.addingTimeInterval(1))
+        // normalizeFinals sets measured-uniform columns to 0.5.
         #expect(!result.hits.isEmpty, "unionBest must return hits when drawers are captured")
         let allGraphHalf = result.hits.allSatisfy { abs($0.score.graph - 0.5) < 1e-6 }
         #expect(allGraphHalf, "graph score must be 0.5 for measured-uniform signal (constant-score cache)")

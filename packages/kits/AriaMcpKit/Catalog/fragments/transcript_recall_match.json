@@ -1,0 +1,33 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "event_time": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "excerpt": {
+      "type": "string"
+    },
+    "fetch": {
+      "$fragment": "fetch_schema"
+    },
+    "memory_id": {
+      "format": "uuid",
+      "type": "string"
+    },
+    "room": {
+      "type": "string"
+    },
+    "score": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "memory_id",
+    "room",
+    "excerpt",
+    "score",
+    "fetch"
+  ],
+  "type": "object"
+}

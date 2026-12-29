@@ -5,17 +5,13 @@ import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import AriaMCP
+import AriaMCPTestSupport
+import ServingLib
 
-/// P0-4: the `scoring` argument on moot_memory_search must fail CLOSED on an
-/// unknown non-empty value (was: silently coerced to matrixAware).
-///
-/// Before the fix, `GLKRecallScoring(rawValue: scoringStr) ?? .matrixAware`
-/// silently ran the matrix-aware pipeline for ANY unrecognized string,
-/// including a client typo — running a different scoring mode than asked and
-/// hiding the mistake. The fix mirrors the strict `ordering` decode: absent
-/// keeps the documented default (matrixAware); an unknown non-empty string
-/// throws invalidParams. Kept in lockstep with the Rust v2 scoring decode
-/// (core_memory.rs).
+/// The `scoring` argument on moot_memory_search fails CLOSED on an unknown
+/// non-empty value: a client typo must not silently run the matrix-aware
+/// pipeline. Absent keeps the documented default (matrixAware); an unknown
+/// non-empty string throws invalidParams, matching the strict `ordering` decode.
 ///
 /// ## What these tests prove
 ///   A. Unknown scoring throws invalidParams (fail-closed).
@@ -31,8 +27,10 @@ struct ScoringDispatchTests {
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)
         )
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
+        let handle = try await kit.open(
+            storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: pinnedCaptureInstant)
         return ToolDispatcher(kit: kit, handle: handle)
     }
 
@@ -58,7 +56,7 @@ struct ScoringDispatchTests {
 
     // MARK: - A. Unknown scoring fails closed
 
-    /// FORCE-TEST: an unknown non-empty scoring value must throw invalidParams,
+    /// An unknown non-empty scoring value must throw invalidParams,
     /// not silently run matrixAware.
     @Test func unknownScoringThrowsInvalidParams() async throws {
         let dispatcher = try await makeDispatcher()
@@ -113,7 +111,7 @@ struct ScoringDispatchTests {
 
     // MARK: - B. Known scoring still succeeds
 
-    /// M3: `scoring=raw` must be accepted as a known value and succeed end-to-end.
+    /// `scoring=raw` must be accepted as a known value and succeed end-to-end.
     @Test func knownScoringRawSucceeds() async throws {
         let dispatcher = try await makeDispatcher()
         try await fileMemory(content: "scoring-raw-test", location: "test", dispatcher: dispatcher)
@@ -128,7 +126,7 @@ struct ScoringDispatchTests {
         #expect(!isError, "scoring=raw must succeed")
     }
 
-    /// M3: `scoring=discriminative` must be accepted as a known value and
+    /// `scoring=discriminative` must be accepted as a known value and
     /// succeed end-to-end through ToolDispatch → RecallDirector.
     @Test func knownScoringDiscriminativeSucceeds() async throws {
         let dispatcher = try await makeDispatcher()
@@ -174,7 +172,7 @@ struct ScoringDispatchTests {
         )
         let text = result.objectValue?["content"]?
             .arrayValue?.first?.objectValue?["text"]?.stringValue ?? ""
-        // COMPOSER-02B §11.1: S1 header is "found N candidate memory/memories"
+        // ARIA_MCP_INTERFACE.md §11.1: S1 header is "found N candidate memory/memories"
         #expect(text.contains("found 1 candidate memory"), "omitted filter must find fresh captures; got: \(text)")
     }
 }

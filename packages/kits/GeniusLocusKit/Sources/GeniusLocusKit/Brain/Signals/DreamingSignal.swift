@@ -4,33 +4,26 @@ import LocusKit
 /// Dreaming daemon — architecture spec §11.2 row 1, cookbook §15
 /// (the dreaming-daemon update rules).
 ///
-/// What it does: reads the substrate's blob/JSON tier and association
-/// graph and emits:
+/// What it does: runs the supplied dreaming daemon cycle and emits exactly
+/// one `diagnostic` per fire, summarising the completed cycle or recording
+/// its error in the signal's `recentDiagnostics` without silencing it.
+/// With no daemon wired, `defaultSpec()` emits a not-wired diagnostic;
+/// no cycle runs.
 ///
-/// - `propose` for mining-pattern matches and novel structural
-///   alignments uncovered by cold-path rules 6–13 (weekly NMF, weekly
-///   T-matrix increment, daily eigenvalue centrality, daily community
-///   detection).
-/// - `diagnostic` on daemon cycle error (surfaced in the signal's
-///   `recentDiagnostics` without silencing the signal).
-///
-/// What it does NOT do: write to bitmap state directly. Every emission
-/// goes through the GLK-02 propose/associate verb boundary. The daemon
-/// cycle is supplied by the caller through `spec(daemonCycle:)` — the
-/// caller constructs a `DreamingDaemon` (NeuronKit) with production
-/// adapters (`EstateDreamingReader` + `EstateDreamingSink`) and wraps
-/// `daemon.triggerDreamingCycle(now:).proposalsEmitted` in the closure.
+/// What it does NOT do: emit `propose` or persist proposals itself. The
+/// daemon writes proposals once via `EstateDreamingSink`, through the
+/// propose verb boundary. The daemon cycle is supplied by the caller
+/// through `spec(daemonCycle:)` — the caller constructs a `DreamingDaemon`
+/// (NeuronKit) with production adapters (`EstateDreamingReader` +
+/// `EstateDreamingSink`) and wraps
+/// `daemon.triggerDreamingCycle(now:sessionID:).proposalsEmitted.count` in
+/// the closure, with a session id the caller supplies per cycle.
 /// GeniusLocusKit cannot import NeuronKit (circular package dependency),
-/// so the closure is the architectural bridge between the two packages.
-///
-/// Cadence: weekly. Cookbook §15.2 schedules the cold-path NMF and
-/// T-matrix work at a weekly cadence; that is the slowest of the
-/// dreaming-daemon rules and the one that bounds the signal's
-/// emission tempo.
+/// so the closure connects the two packages.
 public enum DreamingSignal {
 
-    /// Default cadence in seconds (604 800 = 7 days). Cookbook §15.2.
-    public static let defaultCadenceSeconds: TimeInterval = 604_800
+    /// Default cadence in seconds.
+    public static let defaultCadenceSeconds: TimeInterval = 86_400
 
     /// Stable name surfaced in `SignalReport.name`.
     public static let signalName = "dreaming-daemon"
@@ -59,7 +52,9 @@ public enum DreamingSignal {
     ///     let store  = InMemoryDreamingPolicyStore()
     ///     let daemon = NeuronKit.dreamingDaemon(reader: reader, sink: sink, policyStore: store)
     ///     let spec   = DreamingSignal.spec { now in
-    ///         try await daemon.triggerDreamingCycle(now: now).proposalsEmitted.count
+    ///         let sessionID = UUID().uuidString.lowercased()  // minted by the caller, once per cycle
+    ///         return try await daemon.triggerDreamingCycle(
+    ///             now: now, sessionID: sessionID).proposalsEmitted.count
     ///     }
     ///     let id = try await kit.registerStandingSignal(spec, in: handle, now: now)
     ///
@@ -94,6 +89,24 @@ public enum DreamingSignal {
                         detail: "\(error)",
                         observedAt: context.now))]
                 }
+            })
+    }
+
+    /// Build a diagnostic-only signal spec for an unwired dreaming daemon.
+    ///
+    /// Each fire records that no daemon is wired and no cycle ran. The signal
+    /// keeps the live spec's cadence, freshness target, and concurrency policy.
+    public static func defaultSpec() -> SignalSpec {
+        SignalSpec(
+            name: signalName,
+            trigger: .interval(seconds: defaultCadenceSeconds),
+            freshnessTarget: defaultCadenceSeconds * 2,
+            concurrencyPolicy: .single,
+            emit: { context in
+                [.diagnostic(DiagnosticReport(
+                    title: "dreaming-daemon.not-wired",
+                    detail: "no dreaming daemon is wired to this signal; no cycle ran",
+                    observedAt: context.now))]
             })
     }
 }

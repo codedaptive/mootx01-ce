@@ -1,55 +1,16 @@
 // RecipeCatalog.swift
 //
-// The conscious mind's self-knowledge: an enumerable catalog of the
-// behaviour recipes CognitionKit ships. A recipe's `Input`/`Output` are
-// associated types, so recipes cannot live together in a homogeneous
-// array — but their METADATA can. `RecipeDescriptor` is the type-erased
-// metadata projection (name, version, description, required
-// capabilities); `RecipeCatalog` is the registry of all shipped recipes.
+// An enumerable catalog of the behaviour recipes CognitionKit ships. A
+// recipe's `Input` and `Output` are associated types, so recipes cannot share
+// a homogeneous array, but their metadata can. `RecipeDescriptor`
+// (RecipeDescriptor.swift) is the type-erased metadata (name, version,
+// description, required capabilities). `RecipeCatalog` is the registry of all
+// shipped recipes.
 //
-// This is the "broader reach" primitive: any caller — an MCP client, an
-// agent, a future composing recipe — can ask CognitionKit what
-// behaviours exist and what each one needs, without hard-coding the list
-// at every call site. As noun-verb missions land and new recipes ship,
-// they register here once and every enumerator sees them.
+// Any caller can ask what recipes exist and what each one needs, without
+// hard-coding the list. A new recipe registers here once.
 
 import Foundation
-
-/// Type-erased metadata for a recipe. Carries everything a caller needs
-/// to discover and reason about a recipe without invoking it. Codable so
-/// it crosses the MCP wire as a tool/listing payload.
-public struct RecipeDescriptor: Sendable, Equatable, Codable {
-    /// Stable recipe name (e.g. "grounded_synthesis"). Matches the
-    /// recipe's own `name` and the MCP tool stem.
-    public let name: String
-    /// Recipe version string.
-    public let version: String
-    /// One-line human-readable description.
-    public let description: String
-    /// The NeuronKit capabilities the recipe sequences.
-    public let requiredCapabilities: [NeuronKitCapability]
-
-    public init(
-        name: String,
-        version: String,
-        description: String,
-        requiredCapabilities: [NeuronKitCapability]
-    ) {
-        self.name = name
-        self.version = version
-        self.description = description
-        self.requiredCapabilities = requiredCapabilities
-    }
-
-    /// Project a live recipe into its descriptor.
-    public init(_ recipe: some Recipe) {
-        self.init(
-            name: recipe.name,
-            version: recipe.version,
-            description: recipe.description,
-            requiredCapabilities: recipe.requiredCapabilities)
-    }
-}
 
 /// The registry of behaviour recipes CognitionKit ships. The single
 /// place a new recipe is registered for discovery; both the ARIA_MCP
@@ -57,13 +18,10 @@ public struct RecipeDescriptor: Sendable, Equatable, Codable {
 public enum RecipeCatalog {
 
     /// Every catalog descriptor, in stable declaration order: the foundational
-    /// recipes first, then the reasoning lenses by category. Descriptors are
-    /// either backed by a local Swift `Recipe` conformer (GroundedSynthesis,
-    /// MigrationBenchmark, ShapedRecall, ExploratoryRecall, Consolidate,
-    /// DistilledRecall, Recollect) or declared as literal metadata for
-    /// lens static namespaces. Descriptor strings match `catalog.rs`
-    /// byte-for-byte (the conformance anchor). Not every literal entry has a
-    /// separate `Recipe`-conforming Swift implementation in this directory.
+    /// recipes first, then the reasoning lenses by category. An entry is either
+    /// built from a `Recipe` value or declared as literal metadata. Some
+    /// literal entries have no `Recipe` conformer in this module. Descriptor
+    /// strings are held to catalog parity (SPEC I-5).
     public static let all: [RecipeDescriptor] = [
         RecipeDescriptor(GroundedSynthesis()),
         RecipeDescriptor(MigrationBenchmark()),
@@ -112,7 +70,7 @@ public enum RecipeCatalog {
             name: "lens_contradiction", version: "1.0.0",
             description: "Reasoning lens: surface genuine contradictions — drawer pairs linked by a `contradicts` tunnel and KG facts with conflicting objects for the same subject+predicate key.",
             requiredCapabilities: []),
-        // Grounding / trust lens (v1.1.0: adds optional calibrated confidences).
+        // Grounding / trust lens.
         RecipeDescriptor(
             name: "trust_grounded_synthesis", version: "1.1.0",
             description: "Reasoning lens: recall, rank by provenance trust (canonical and user above derived), and synthesize the trust-ordered set.",
@@ -162,37 +120,27 @@ public enum RecipeCatalog {
             name: "complexity", version: "1.0.0",
             description: "Reasoning lens: Shannon entropy (and optional mutual information) over the distribution of a label field across the recalled set.",
             requiredCapabilities: []),
-        // Steerable-fusion recipe (GLK-RECALL-SHAPE-PRESETS): one parameterized
-        // recipe over the named RecallShape preset roster. Declared literally
-        // here (the entry point is the static `ShapedRecall` namespace); the
-        // descriptor strings match `catalog.rs` byte-for-byte.
+        // Steerable-fusion recipe: one parameterized recipe over the named
+        // RecallShape presets.
         RecipeDescriptor(ShapedRecall()),
         // Exploratory-recall recipe: random walk with restart from a seed drawer
-        // over a wing's tunnel graph (cookbook § 19.1). Consumes
+        // over a wing's tunnel graph (GENIUSLOCUS_ENGINEERING_COOKBOOK § 7.4). Consumes
         // SubstrateML.RandomWalks.walkWithRestart.
         RecipeDescriptor(ExploratoryRecall()),
         // Distilled-recall recipe: exact-search geometry with inline distilled-representation
         // hydration — the ContextDistillLib converter runs at read time, so every row
         // renders without a sweep dependency.
         RecipeDescriptor(DistilledRecall()),
-        // Escalation-ladder recall recipe (D10): runs cheap-first stages and
-        // stops at the first confident result. Stage 1 = session_hybrid preset,
-        // Stage 2 = PreciseRecall hamming+text. Federation is PARKED.
+        // Escalation-ladder recall: runs cheap-first stages and stops at the
+        // first confident result. Stage 1 is the session_hybrid preset. Stage 2
+        // is PreciseRecall with hamming+text. There is no federation stage.
         RecipeDescriptor(
             name: "walk_recall",
             version: "1.0.0",
             description: "Escalation-ladder recall: run a cheap session_hybrid stage first and stop when the top-gap is confident (≥ 0.25); escalate to a precise hamming+text re-rank only when Stage 1 is insufficient. Faster than precise recall for the common case; falls back gracefully when the estate needs the extra precision.",
             requiredCapabilities: []),
+        // Composed-recall executor: gather, sequence, select, and return slots
+        // filled by the caller's configuration. Sequences GLK verbs only.
+        RecipeDescriptor(ComposedRecall()),
     ]
-
-    /// The descriptor for the recipe named `name`, or nil if no shipped
-    /// recipe carries that name.
-    public static func descriptor(named name: String) -> RecipeDescriptor? {
-        all.first { $0.name == name }
-    }
-
-    /// The names of all shipped recipes, in catalog order.
-    public static var names: [String] {
-        all.map(\.name)
-    }
 }

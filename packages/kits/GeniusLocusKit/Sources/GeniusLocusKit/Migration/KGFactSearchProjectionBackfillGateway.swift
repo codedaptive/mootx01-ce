@@ -1,12 +1,11 @@
 // KGFactSearchProjectionBackfillGateway.swift
 //
 // Thin gateway that injects FactExtractionKit's FactSearchProjection into
-// LocusKit's KGFactSearchProjectionBackfill. GeniusLocusKit depends on both
-// LocusKit and FactExtractionKit, so it is the correct injection site —
-// LocusKit sits below FactExtractionKit and must not import it directly.
+// LocusKit's KGFactSearchProjectionBackfill. LocusKit sits below
+// FactExtractionKit and must not import it, so GeniusLocusKit, which depends
+// on both, is the injection site.
 //
-// Run ONLY by `mootx01 upgrade` (Bob's ruling: upgrade is the sole
-// migration vehicle).
+// Run only by `mootx01 upgrade`, the sole migration vehicle.
 
 import FactExtractionKit
 import Foundation
@@ -20,15 +19,18 @@ public enum KGFactSearchProjectionBackfillGateway {
     /// Run the search-projection backfill against `storage`, with the
     /// FactExtractionKit projection builder and version injected.
     ///
-    /// - Parameter storage: The estate's storage backend, already keyed.
+    /// - Parameters:
+    ///   - storage: The estate's storage backend, already keyed.
+    ///   - now: The instant the backfill's store open runs at: it stamps a
+    ///     fresh estate's manifest.
     /// - Returns: Scanned and updated counts for the upgrade transcript.
     public static func run(
-        storage: any Storage
+        storage: any Storage,
+        now: Date
     ) async throws -> KGFactSearchProjectionBackfillReport {
         try await KGFactSearchProjectionBackfill.run(
             storage: storage,
-            // FactExtractionKit's build function is injected here because
-            // LocusKit sits below FactExtractionKit and must not depend on it.
+            // Injected here: LocusKit sits below FactExtractionKit and must not depend on it.
             buildProjection: { subject, predicate, object in
                 FactSearchProjection.build(
                     subject: subject,
@@ -37,7 +39,8 @@ public enum KGFactSearchProjectionBackfillGateway {
                     aliases: []
                 )
             },
-            projectionVersion: FactSearchProjection.version
+            projectionVersion: FactSearchProjection.version,
+            now: now
         )
     }
 }

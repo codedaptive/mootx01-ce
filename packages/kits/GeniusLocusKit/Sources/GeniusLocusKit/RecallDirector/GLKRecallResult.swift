@@ -1,3 +1,5 @@
+// Over 150 lines: the stored properties and the public init cannot be separated.
+
 import LocusKit
 
 /// The complete output of a `GLKRecallRequest` routed through the Recall Director.
@@ -33,9 +35,9 @@ public struct GLKRecallResult: Sendable {
     ///   attempted) or by the per-signal `emptyQuery` outcome (corpus present, text
     ///   guard fired inside the dense block).
     /// - `"dark:noCorpus"` — no CorpusKit is registered for this estate handle;
-    ///   the dense lane was never attempted. Previously serialized as nil (indistinguishable
-    ///   from "active"), now always carries this explicit tag so the consumer can
-    ///   distinguish "corpus not configured" from "lane ran and returned hits".
+    ///   the dense lane was never attempted. Always carries this explicit tag so
+    ///   the consumer can distinguish "corpus not configured" from "lane ran and
+    ///   returned hits".
     ///
     /// Callers that consume this result (e.g. the quality optimizer, NeuronKit
     /// reductions) use this field to detect misconfigured estates where the dense
@@ -55,6 +57,12 @@ public struct GLKRecallResult: Sendable {
     /// - `"corpus.embed"` — the embedding call inside `compileSketch` threw;
     ///   the vector lane is dark for this query (same downstream effect as above,
     ///   but the failure happened one step earlier).
+    /// - `"corpus.tombstones"` — the CorpusKit tombstone read
+    ///   (`LiveContentFilter.removed(among:)`, `corpus_index_state`) threw inside
+    ///   the frame scan, the Hamming lane, the fingerprint lane, the graph lane,
+    ///   or the locusOnly / nodeTreeNative drain.
+    ///   That lane contributed no candidates, so no tombstoned id is served. The
+    ///   stage is named once per query, however many lanes hit the failed read.
     /// - `"pool.getDrawers"` — `estate.getDrawers` threw while loading the
     ///   structured pool that feeds matrix, graph, and preference scoring.
     ///   All three scoring stages produced zero-scores for this query; results
@@ -73,7 +81,7 @@ public struct GLKRecallResult: Sendable {
     /// - `"locus.liveRows.readFailed"` — the LocusKit recall bounded corpus
     ///   scan failed inside `estate.recall`; the locus lane contributed no
     ///   rows for a reason OTHER than an empty estate. Surfaced via the
-    ///   `RecallStream.degradedStages` channel (P0-5 sites 1-5).
+    ///   `RecallStream.degradedStages` channel.
     /// - `"locus.roomFingerprints.readFailed"` — the recall fingerprint-pruning
     ///   path could not enumerate room fingerprints; same channel.
     /// - `"locus.roomDrawerRead.readFailed"` — a surviving room's drawer read
@@ -115,16 +123,16 @@ public struct GLKRecallResult: Sendable {
     /// position in that lane's final ranked candidate list BEFORE fusion.
     /// An id absent from a lane's list has no entry under that lane key.
     ///
-    /// Consumed by the director's external-origin trace write (W2.5 Track
-    /// R(a)): the surfaced hits' entries are packed into
-    /// `recall_trace.laneRanks` so the optimizer can attribute a used
-    /// trace to the lane(s) that found it without re-running the query.
+    /// Consumed by the director's external-origin trace write: the surfaced
+    /// hits' entries are packed into `recall_trace.laneRanks` so the
+    /// optimizer can attribute a used trace to the lane(s) that found it
+    /// without re-running the query.
     /// Empty for lanes that collect no per-lane candidates.
     public let laneRanks: [String: [String: Int]]
 
     /// The §8.3 lattice anchor derived from `request.queryText` by
     /// `QueryLatticeAnchor.derive(from:)` inside the Recall Director's
-    /// query-sketch compiler (M4: single-derivation point).
+    /// query-sketch compiler, the single derivation point.
     ///
     /// Non-nil when `queryText` was non-blank AND the derivation produced
     /// a non-empty anchor (a recognised FDC code or Wikidata Q-ID). nil when
@@ -150,7 +158,7 @@ public struct GLKRecallResult: Sendable {
     public let crossEncoder: CrossEncoderReport?
 
     /// The preference key of the recall route that transformed this request,
-    /// or nil when no route fired. Day one: `"cross_encoder_routing"` when
+    /// or nil when no route fired: `"cross_encoder_routing"` when
     /// Route 1 applied its degradable rerank directive; nil for all other
     /// recalls.
     public let route: String?
@@ -192,34 +200,5 @@ public struct GLKRecallResult: Sendable {
         self.queryLatticeAnchor = queryLatticeAnchor
         self.crossEncoder = crossEncoder
         self.route = route
-    }
-    /// A copy of this result with `request`, `hits`, `degradedStages`,
-    /// `withheldBySensitivity`, `crossEncoder`, and/or `route` replaced, with
-    /// every other field (including the WholeRecordDense lane status, when
-    /// compiled) carried over. The director's filter, cross-encoder,
-    /// trace-failure and degradation paths and the ARIA anchor-exclusion path
-    /// derive results through this so no caller has to spell the
-    /// trait-dependent field.
-    ///
-    /// `route` uses the double-optional pattern: pass `nil` to keep the
-    /// current value (default), `.some(nil)` to clear it, or `.some("key")`
-    /// to set a new value. This matches the `crossEncoder` parameter.
-    public func replacing(
-        request: GLKRecallRequest? = nil,
-        hits: [RecallHit]? = nil,
-        degradedStages: [String]? = nil,
-        withheldBySensitivity: Int? = nil,
-        crossEncoder: CrossEncoderReport?? = nil,
-        route: String?? = nil
-    ) -> GLKRecallResult {
-        GLKRecallResult(
-            request: request ?? self.request, plan: plan, unionProfile: unionProfile,
-            hits: hits ?? self.hits,
-            withheldBySensitivity: withheldBySensitivity ?? self.withheldBySensitivity,
-            denseLaneStatus: denseLaneStatus,
-            degradedStages: degradedStages ?? self.degradedStages,
-            laneRanks: laneRanks, queryLatticeAnchor: queryLatticeAnchor,
-            crossEncoder: crossEncoder ?? self.crossEncoder,
-            route: route ?? self.route)
     }
 }

@@ -1,11 +1,11 @@
 // SpanRerankActivation.swift — GeniusLocusKit
 //
 // The seams that put the span rerank stage live when an estate's
-// `embedding_provider` is `"encoder"` (Encoder Rerank contract sheet §7/§8):
+// `embedding_provider` is `"encoder"` (contract sheet §7/§8):
 // the CorpusKit `SpanEncoder` becomes the stage's query encoder, the estate's
 // SynapseKit `VectorStore` becomes its span-row reader, and the registry row
 // in LocusKit `encoder_models` becomes the CorpusKit spec the factory loads.
-// `activateSpanEncoder(for:)` (EncoderActivation.swift) composes them.
+// `activateSpanEncoder(for:seedIfAbsent:)` (GeniusLocusKit+EncoderActivation.swift) composes them.
 
 import Foundation
 import CorpusKit
@@ -25,7 +25,8 @@ struct SpanEncoderQuerySeam: SpanRerankEncoding {
 
 /// SynapseKit's span rows as the span rerank stage reads them (sheet §3 rows,
 /// serving generation only). `contentVersion` crosses the seam so strict
-/// transcript recall can reject stale source spans.
+/// transcript recall can reject stale source spans, and the span stage copies
+/// it onto the generic hit, where `RecallHit.spanText()` rejects a stale span.
 struct SynapseSpanVectorReader: SpanVectorReading {
     let store: VectorStore
     func spanVectors(itemIDs: [String], modelID: String) async throws -> [String: [SpanRerankVector]] {

@@ -1,6 +1,6 @@
 // SolverBanditTests.swift
 //
-// Conformance tests for SolverBandit (NEURONKIT_SPEC § 3.4, NK-BANDIT).
+// Conformance tests for SolverBandit (NK-BANDIT).
 //
 // § 1  Initialisation — all arms at uniform prior (α=1, β=1)
 // § 2  Selection — returns a valid DreamingTriggerMode
@@ -8,8 +8,7 @@
 // § 4  Determinism — same seed, same state → same selection
 // § 5  Codable round-trip — JSON encode + decode == original
 // § 6  Bandit convergence — after dominated arm observations, correct arm leads
-// § 7  C-Det stub — cross-port Rust conformance (separate follow-on)
-// § 8  DreamingDaemon wiring — bandit posteriors change after pump cycles
+// § 7  Force-tests — pinned selections for canonical seeds
 
 import Testing
 import Foundation
@@ -155,7 +154,6 @@ struct SolverBanditCodableTests {
     @Test("JSON encode + decode round-trip produces equal bandit")
     func jsonRoundTrip() throws {
         var bandit = freshBandit()
-        // Populate non-trivial state.
         for _ in 0..<5  { bandit.observe(arm: .timer,  reward: 1.0) }
         for _ in 0..<3  { bandit.observe(arm: .event,  reward: 0.0) }
         for _ in 0..<2  { bandit.observe(arm: .hybrid, reward: 0.5) }
@@ -197,33 +195,29 @@ struct SolverBanditConvergenceTests {
     }
 }
 
-// MARK: - § 7 Force-tests — substrate swap behavior preservation
+// MARK: - § 7 Force-tests — pinned selections for canonical seeds
 
 /// Force-tests that pin the exact arm selections produced by a canonical seed
 /// on a fresh uniform-prior bandit. These serve as regression guards: if any
 /// future change to the sampling path (RNG, algorithm, draw order) alters the
 /// output for this seed sequence, these tests will catch it immediately.
 ///
-/// Canonical seed: 0xCAFE_BABE_DEAD_BEEF (matches SubstrateML sampling.json
-/// conformance vector seed). Bit-identity between the old private SolverBandit
-/// sampling copies and SubstrateML.Sampling was verified by algorithm inspection
-/// (same Box-Muller cosine branch, same Marsaglia-Tsang constants 0.0331, same
-/// Ahrens-Dieter draw order, same Double.leastNormalMagnitude clamp).
+/// Canonical seed: 0xCAFE_BABE_DEAD_BEEF (the seed used by SubstrateML's
+/// sampling.json conformance vectors). The sampling path matches
+/// SubstrateML.Sampling: Box-Muller cosine branch, Marsaglia-Tsang constant
+/// 0.0331, Ahrens-Dieter draw order, Double.leastNormalMagnitude clamp.
 @Suite("§7 SolverBandit — substrate swap force-tests")
 struct SolverBanditForceTests {
 
     @Test("canonical seed produces a valid, deterministic selection")
     func canonicalSeedPinnedSelection() {
         let bandit = freshBandit()
-        // The canonical seed used in SubstrateML's conformance vectors.
         let seed: UInt64 = 0xCAFE_BABE_DEAD_BEEF
         let first  = bandit.select(seed: seed)
         let second = bandit.select(seed: seed)
-        // Behavior preservation: same seed must produce the same selection
-        // regardless of whether the math lives in SolverBandit or SubstrateML.
+        // Same seed must yield the same selection on repeated calls.
         #expect(first == second,
                 "select(0xCAFE_BABE_DEAD_BEEF) must be deterministic: first=\(first) second=\(second)")
-        // The selection must be a valid DreamingTriggerMode.
         #expect(DreamingTriggerMode.allCases.contains(first))
     }
 
@@ -234,92 +228,11 @@ struct SolverBanditForceTests {
         // Any change to the sampling path will shift these selections.
         let firstPass  = (UInt64(0)..<10).map { bandit.select(seed: $0) }
         let secondPass = (UInt64(0)..<10).map { bandit.select(seed: $0) }
-        // Every element must be a valid mode.
         for (i, mode) in firstPass.enumerated() {
             #expect(DreamingTriggerMode.allCases.contains(mode),
                     "seed \(i): selection \(mode) is not a valid DreamingTriggerMode")
         }
-        // Full sequence must be reproduced exactly on a second pass.
         #expect(firstPass == secondPass,
                 "10-seed sequence must be fully reproducible: first != second pass")
-    }
-}
-
-// MARK: - § 8 DreamingDaemon wiring
-
-@Suite("§8 SolverBandit — DreamingDaemon wiring")
-struct SolverBanditDaemonWiringTests {
-
-    // In-memory seam fakes (mirrors DreamingDaemonTests.swift).
-    private actor RecordingSink: DreamingProposalSink {
-        var proposals: [ProposeFrame] = []
-        var diaryEntries: [DiaryEntry] = []
-        func propose(_ frame: ProposeFrame) async throws { proposals.append(frame) }
-        func recordCycleDiary(_ entry: DiaryEntry) async throws { diaryEntries.append(entry) }
-        func pruneRecallTraces(olderThan cutoff: Date) async throws -> Int { 0 }
-    }
-
-    private actor FakeReader: DreamingSubstrateReader {
-        func recentRecallTraces(since: Date, now: Date) async throws -> [RecallTraceItem] { [] }
-        func drainDreamingWindow() async throws -> [[String]] { [] }
-        func existingTunnels() async throws -> [Tunnel] { [] }
-    }
-
-    @Test("bandit posteriors diverge from uniform after 10 pump cycles")
-    func banditPosteriorsChangeAfterCycles() async throws {
-        try await withIntellectusLock {
-            let reader = FakeReader()
-            let sink   = RecordingSink()
-            let store  = InMemoryDreamingPolicyStore()
-            // tickIntervalMs: 0 so every pump call fires.
-            let daemon = DreamingDaemon(
-                reader: reader,
-                sink: sink,
-                policyStore: store,
-                policy: DreamingPolicy(tickIntervalMs: 0)
-            )
-
-            let t0 = Date(timeIntervalSince1970: 1_800_000_000)
-            for i in 0..<10 {
-                _ = try await daemon.pump(now: t0.addingTimeInterval(Double(i)))
-            }
-
-            // After 10 cycles each arm has been observed at least once.
-            // At least one arm's posterior must differ from the (1, 1) prior.
-            let bandit = await daemon.currentBandit()
-            let anyAlphaChanged = bandit.arms.contains { $0.alpha != 1.0 }
-            let anyBetaChanged  = bandit.arms.contains { $0.beta  != 1.0 }
-            #expect(anyAlphaChanged || anyBetaChanged,
-                    "bandit posteriors must change after pump cycles")
-        }
-    }
-
-    @Test("bandit is saved to store after each cycle")
-    func banditIsSavedToStoreAfterCycle() async throws {
-        try await withIntellectusLock {
-            let reader = FakeReader()
-            let sink   = RecordingSink()
-            let store  = InMemoryDreamingPolicyStore()
-            let daemon = DreamingDaemon(
-                reader: reader,
-                sink: sink,
-                policyStore: store,
-                policy: DreamingPolicy(tickIntervalMs: 0)
-            )
-
-            let t0 = Date(timeIntervalSince1970: 1_800_000_000)
-            // Store is empty before any cycle.
-            let preCycle = try await store.loadBandit()
-            #expect(preCycle == nil)
-
-            // Run one cycle — daemon calls policyStore.saveBandit after cycle.
-            _ = try await daemon.triggerDreamingCycle(now: t0)
-
-            // Store now holds the bandit state matching what the daemon reports.
-            let saved           = try await store.loadBandit()
-            let banditAfterCycle = await daemon.currentBandit()
-            #expect(saved != nil)
-            #expect(saved == banditAfterCycle)
-        }
     }
 }

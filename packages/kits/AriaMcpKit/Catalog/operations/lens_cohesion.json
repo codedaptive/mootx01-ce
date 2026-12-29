@@ -1,0 +1,113 @@
+{
+  "identity": "lens_cohesion",
+  "name": "moot_lens_cohesion",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Find low-cohesion memories or dataset anomalies.",
+  "intents": [
+    "Find low-cohesion memories or dataset anomalies."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "dataset_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "considered": {
+                "type": "integer"
+              },
+              "outliers": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "considered",
+              "outliers"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "rowsScored": {
+                "type": "integer"
+              },
+              "topAnomalies": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "rowIndex": {
+                      "type": "integer"
+                    },
+                    "score": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "rowIndex",
+                    "score"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "rowsScored",
+              "topAnomalies"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_lens_cohesion"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 22
+}

@@ -7,30 +7,6 @@
 
 import PersistenceKit
 
-extension CorpusIndexUnitPolicy {
-    static let passageTokenizerID = "corpus-alphanumeric-v1"
-    static let passagePolicyVersion: Int64 = 1
-
-    var persistedFingerprint: String {
-        switch self {
-        case .wholeContent:
-            return "whole-content-v1"
-        case .tokenWindows(let window, let overlap):
-            return "token-windows-v1:\(Self.passageTokenizerID):\(window):\(overlap)"
-        }
-    }
-
-    var persistedWindow: Int? {
-        guard case .tokenWindows(let window, _) = self else { return nil }
-        return window
-    }
-
-    var persistedOverlap: Int? {
-        guard case .tokenWindows(_, let overlap) = self else { return nil }
-        return overlap
-    }
-}
-
 /// Persists exactly one active index-unit policy per standalone database.
 ///
 /// Reopening with a different policy is rejected rather than silently

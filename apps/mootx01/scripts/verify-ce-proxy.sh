@@ -30,9 +30,14 @@
 # USAGE:
 #   bash apps/mootx01/scripts/verify-ce-proxy.sh
 #
-#   Scratch defaults under the caller's own cache. Set CE_PROXY_ROOT to put
+#   Paths default under the caller's own cache. Set CE_PROXY_ROOT to put
 #   the proxy tree and its build scratch on a different volume — a big build
 #   disk, for instance. Nothing here assumes a particular machine's layout.
+#
+#   CLEANUP: the proxy tree (a full copy of the repo) and the per-run TMPDIR
+#   handed to swift build are removed on exit, pass or fail. The SwiftPM build
+#   scratch under ${CE_PROXY_ROOT}/scratch is kept on purpose: it is a build
+#   cache reused across runs, and deleting it makes every run a cold build.
 #
 # EXIT CODES:
 #   0  — proxy tree assembled, assertions passed, swift build succeeded
@@ -57,6 +62,9 @@ echo ""
 
 # ── Step 1: Delete any pre-existing proxy tree (no stale state) ────────────────
 
+# The EXIT trap set after step 2 removes the tree on every normal exit, pass or
+# fail. This step clears only a tree left by a run that was killed before the
+# trap could fire (SIGKILL cannot be trapped).
 echo "[1] Deleting pre-existing proxy tree (fail-closed: no stale state)..."
 if [ -d "${PROXY_ROOT}" ]; then
     rm -rf "${PROXY_ROOT}"
@@ -68,13 +76,26 @@ fi
 # ── Step 2: rsync the full repo tree into the proxy (exclude .git) ────────────
 #
 # Package.community.swift declares dependencies using relative paths (e.g.
-# "../../packages/libs/AriaLexiconLib"). The packages/ tree must be present in
+# "../../packages/libs/LatticeLib"). The packages/ tree must be present in
 # the proxy for swift build to resolve them. We rsync the entire repo (minus
 # .git and the build outputs directory) so those relative paths resolve
 # correctly within the proxy root.
 
 echo "[2] Rsyncing the repo tree into proxy (excluding .git and build outputs)..."
 mkdir -p "${PROXY_ROOT}"
+
+# Remove the proxy tree and the swift build TMPDIR on every exit path: a passing
+# run, an assertion failure (exit 1 in steps 4b/4c) or a swift build failure.
+# BUILD_TMP is unset until step 5 creates it; the ${BUILD_TMP:-} guard keeps
+# `set -u` from tripping on the early-exit paths.
+cleanup() {
+    rm -rf "${PROXY_ROOT}"
+    if [ -n "${BUILD_TMP:-}" ]; then
+        rm -rf "${BUILD_TMP}"
+    fi
+}
+trap cleanup EXIT
+
 rsync -a \
     --exclude='.git' \
     --exclude='*.xcodeproj' \
@@ -91,11 +112,13 @@ EE_SRC="${PROXY_PKG}/Sources/MootDaemonFederation"
 EE_TESTS="${PROXY_PKG}/Tests/MootDaemonFederationTests"
 PRODUCT_DOCK_SRC="${PROXY_PKG}/Sources/MootProductDock"
 PRODUCT_DOCK_TESTS="${PROXY_PKG}/Tests/MootProductDockTests"
+PRODUCT_DOCK_INTEGRATION_TESTS="${PROXY_PKG}/Tests/Integration/MootProductDockIntegrationTests"
 
 echo "    Expected absent: ${EE_SRC}"
 echo "    Expected absent: ${EE_TESTS}"
 echo "    Expected absent: ${PRODUCT_DOCK_SRC}"
 echo "    Expected absent: ${PRODUCT_DOCK_TESTS}"
+echo "    Expected absent: ${PRODUCT_DOCK_INTEGRATION_TESTS}"
 
 if [ -d "${EE_SRC}" ]; then
     rm -rf "${EE_SRC}"
@@ -123,6 +146,13 @@ if [ -d "${PRODUCT_DOCK_TESTS}" ]; then
     echo "    Removed: ${PRODUCT_DOCK_TESTS}"
 else
     echo "    (MootProductDockTests already absent)"
+fi
+
+if [ -d "${PRODUCT_DOCK_INTEGRATION_TESTS}" ]; then
+    rm -rf "${PRODUCT_DOCK_INTEGRATION_TESTS}"
+    echo "    Removed: ${PRODUCT_DOCK_INTEGRATION_TESTS}"
+else
+    echo "    (MootProductDockIntegrationTests already absent)"
 fi
 echo ""
 
@@ -231,10 +261,14 @@ echo ""
 
 echo "[5] Running swift build on CE proxy (scratch: ${BUILD_SCRATCH})..."
 mkdir -p "${BUILD_SCRATCH}"
+# Per-run TMPDIR for swift build, created under $TMPDIR (or ${CE_PROXY_ROOT}/tmp
+# when TMPDIR is unset, never /tmp) and removed by the EXIT trap. It is passed to
+# swift build alone (scoped prefix below), so the build's temp files do not outlive the run.
 mkdir -p "${TMPDIR:-${CE_PROXY_ROOT}/tmp}"
+BUILD_TMP="$(mktemp -d "${TMPDIR:-${CE_PROXY_ROOT}/tmp}/ce-proxy-verify.XXXXXX")"
 
 set +e
-swift build \
+TMPDIR="${BUILD_TMP}" swift build \
     --package-path "${PROXY_PKG}" \
     --scratch-path "${BUILD_SCRATCH}" \
     2>&1
@@ -252,7 +286,7 @@ fi
 echo "=== CE PROXY BUILD SUCCEEDED (exit 0) ==="
 echo ""
 echo "Summary of values checked:"
-echo "  Proxy root            : ${PROXY_ROOT}"
+echo "  Proxy root            : ${PROXY_ROOT} (removed on exit)"
 echo "  Active manifest       : ${ACTIVE_MANIFEST}"
 echo "  Token 'MootDaemonFederation' in declaration lines: 0  [EXPECTED: 0]"
 echo "  Token 'MootProductDock' in declaration lines:      0  [EXPECTED: 0]"

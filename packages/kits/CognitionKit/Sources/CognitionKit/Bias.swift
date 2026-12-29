@@ -3,64 +3,24 @@ import GeniusLocusKit
 import LocusKit
 import NeuronKit
 
-/// One parentNodeId's dismissal rate — withdrawn / (active + withdrawn),
-/// the enacted "bias against."
-public struct DismissalRate: Sendable, Equatable, Codable {
-    public let nodeId: String
-    public let rate: Double
-    public init(nodeId: String, rate: Double) {
-        self.nodeId = nodeId
-        self.rate = rate
-    }
-}
-
-/// What the estate leans toward and away from.
-public struct BiasReport: Sendable {
-    /// Over-represented rooms (bias > 0), most-favored first.
-    public let biasedFor: [CategoryBias]
-    /// Under-represented / avoided rooms (bias < 0), most-avoided last.
-    public let biasedAgainst: [CategoryBias]
-    /// Per-parentNodeId withdrawal rate, most-dismissed first (ties by
-    /// ascending nodeId).
-    public let dismissal: [DismissalRate]
-    /// Learned preference per parentNodeId (Bradley-Terry over confirmations as
-    /// endorsements and withdrawals as dismissals), re-centered on
-    /// neutral — strongest first. `strength > 0` = preferred by
-    /// curation, `< 0` = disfavored, `≈ 0` = no curation signal yet.
-    public let learned: [PreferenceStrength]
-
-    public init(
-        biasedFor: [CategoryBias], biasedAgainst: [CategoryBias],
-        dismissal: [DismissalRate], learned: [PreferenceStrength]
-    ) {
-        self.biasedFor = biasedFor
-        self.biasedAgainst = biasedAgainst
-        self.dismissal = dismissal
-        self.learned = learned
-    }
-}
-
 /// Bias — the conscious "what you lean toward and away from" recipe
-/// (Lens 4, Preference & judgment). Three honest signals over the
-/// estate:
+/// (Lens 4, Preference & judgment). Three signals over the estate:
 ///   - REPRESENTATION: each room's share of the active set vs a
-///     reference, signed (NeuronKit `representationBias`) —
-///     over-weighted = bias FOR, under-weighted/absent = bias AGAINST.
-///   - DISMISSAL: each room's withdrawal rate — what you actively take
-///     back. A high dismissal rate is "bias against" you enacted, not
-///     just absence.
-///   - LEARNED PREFERENCE: a Bradley-Terry utility per room fitted from
-///     actual CURATION choices — confirmations as endorsements,
-///     withdrawals as dismissals (NeuronKit `learnedPreference`). This
-///     is preference REVEALED BY CURATION, distinct from
-///     representation's capture-volume share: a room captured heavily
-///     but never confirmed ranks high in representation yet low here —
-///     "what you actually keep vs what merely accumulates."
+///     reference, signed (NeuronKit `representationBias`).
+///     Over-weighted = bias FOR; under-weighted or absent = bias AGAINST.
+///   - DISMISSAL: each room's withdrawal rate, meaning what you actively
+///     take back. A high rate is "bias against" you enacted, not just absence.
+///   - LEARNED PREFERENCE: a Bradley-Terry utility per room, fitted from
+///     CURATION choices (confirmations as endorsements, withdrawals as
+///     dismissals; NeuronKit `learnedPreference`). This is preference
+///     revealed by curation, unlike representation's capture-volume share.
+///     A room captured heavily but never confirmed ranks high in
+///     representation and low here: "what you actually keep vs what
+///     merely accumulates."
 ///
-/// Layer discipline (SPEC § 5, B-1/B-2): pure sequencing — three
-/// recalls via GLK (active + confirmed + withdrawn) + NeuronKit
+/// Layer discipline (SPEC § 7 B-1/B-2): pure sequencing. Three recalls
+/// via GLK (active, confirmed, withdrawn), then NeuronKit
 /// `representationBias` and `learnedPreference`. Read-only (B-6, I-6).
-/// Swift version of `run_bias`.
 public enum Bias {
 
     /// Unconfirmed admits freshly-captured rows (suppresses the default
@@ -70,7 +30,7 @@ public enum Bias {
         LocusKit.RecallFrame(filterChain: [.unconfirmed, .state(state)])
     }
 
-    /// The endorsement signal: rows the user confirmed (still active) —
+    /// The endorsement signal: rows the user confirmed (still active),
     /// the complement of the unconfirmed frame above.
     private static var confirmedFrame: LocusKit.RecallFrame {
         LocusKit.RecallFrame(filterChain: [.userConfirmed, .state(.active)])
@@ -87,25 +47,39 @@ public enum Bias {
     /// `reference`), dismissal rates (withdrawn rooms), and learned
     /// preference (Bradley-Terry over confirmations vs withdrawals).
     /// Read-only; a recall failure propagates.
+    ///
+    /// - Parameter now: Caller-supplied timestamp. Every GLK recall the
+    ///   recipe makes runs at it, and NeuronKit's `learnedPreference` stamps
+    ///   the Bradley-Terry telemetry with it. This recipe never reads the clock.
     public static func run(
         kit: GeniusLocusKit,
         handle: EstateHandle,
-        reference: [(label: String, mass: Double)]
+        reference: [(label: String, mass: Double)],
+        now: Date
     ) async throws -> BiasReport {
-        let active = try await kit.recall(handle, frame(for: .active))
-        let confirmed = try await kit.recall(handle, confirmedFrame)
-        let withdrawn = try await kit.recall(handle, frame(for: .withdrawn))
+        try await run(reads: kit, handle: handle, reference: reference, now: now)
+    }
+
+    /// Compute representation bias, dismissal rates, and learned preference through the supplied reads.
+    static func run(
+        reads: some RecipeEstateReads,
+        handle: EstateHandle,
+        reference: [(label: String, mass: Double)],
+        now: Date
+    ) async throws -> BiasReport {
+        let active = try await reads.recall(handle, frame(for: .active), now: now)
+        let confirmed = try await reads.recall(handle, confirmedFrame, now: now)
+        let withdrawn = try await reads.recall(handle, frame(for: .withdrawn), now: now)
 
         let activeByRoom = roomCounts(active)
-        // Sorted parentNodeId keys ⇒ a deterministic category order
-        // (same discipline as the Rust BTree walk).
+        // Sorted parentNodeId keys give a deterministic category order.
         let activeCounts = activeByRoom.keys.sorted().map { (label: $0, mass: activeByRoom[$0]!) }
         let biases = NeuronKit.representationBias(estate: activeCounts, reference: reference)
         let biasedFor = biases.filter { $0.bias > 0 }
         let biasedAgainst = biases.filter { $0.bias < 0 }
 
-        // Dismissal: withdrawn / (active + withdrawn) per parentNodeId
-        // — most-dismissed first, ties by ascending nodeId.
+        // Dismissal: withdrawn / (active + withdrawn) per parentNodeId,
+        // most-dismissed first, ties by ascending nodeId.
         let withdrawnByRoom = roomCounts(withdrawn)
         let dismissal = withdrawnByRoom
             .map { nodeId, withdrawnCount in
@@ -118,36 +92,24 @@ public enum Bias {
                 return a.nodeId < b.nodeId
             }
 
-        // Learned preference: per-room curation record (confirmations as
-        // endorsements, withdrawals as dismissals) over the union of
-        // every room that appears in any of the three sets — so an
-        // active-but-uncurated room is reported at neutral rather than
-        // omitted.
+        // Learned preference: per-room curation record over the union of
+        // every room in any of the three sets, so an active room that has
+        // no curation yet is reported at neutral rather than omitted.
         let confirmedByRoom = roomCounts(confirmed)
         let rooms = Set(activeByRoom.keys)
             .union(confirmedByRoom.keys)
             .union(withdrawnByRoom.keys)
             .sorted()
-        var records = rooms.map { room in
-            (label: room,
-             endorsements: Int(confirmedByRoom[room] ?? 0),
-             dismissals: Int(withdrawnByRoom[room] ?? 0))
+        let records = rooms.map { room in
+            PreferenceOutcomes.Record(
+                label: room,
+                endorsements: Int(confirmedByRoom[room] ?? 0),
+                dismissals: Int(withdrawnByRoom[room] ?? 0))
         }
-        // DoS guard: the distinct-room count is attacker-influenceable (rooms
-        // are set at capture time), and every room becomes a Bradley-Terry
-        // competitor in a dense O(n²) fit. Cap at maxPreferenceRooms, keeping
-        // the highest-signal rooms (most endorsements+dismissals) — the ones
-        // the preference model is about — with the room name as a
-        // deterministic tie-break so the truncation is stable across runs.
-        if records.count > NeuronKit.maxPreferenceRooms {
-            records.sort {
-                let sa = $0.endorsements + $0.dismissals
-                let sb = $1.endorsements + $1.dismissals
-                return sa != sb ? sa > sb : $0.label < $1.label
-            }
-            records = Array(records.prefix(NeuronKit.maxPreferenceRooms))
-        }
-        let learned = try NeuronKit.learnedPreference(records: records)
+        let capped = PreferenceOutcomes.cappedRecords(records)
+        let learned = try NeuronKit.learnedPreference(
+            records: capped.map { (label: $0.label, endorsements: $0.endorsements, dismissals: $0.dismissals) },
+            now: now)
 
         return BiasReport(
             biasedFor: biasedFor, biasedAgainst: biasedAgainst,

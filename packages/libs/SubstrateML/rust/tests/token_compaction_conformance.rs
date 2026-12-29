@@ -1,16 +1,16 @@
+// codechi:test zit
 // token_compaction_conformance.rs
 //
 // Cross-language conformance gate for the §7.6 token-compaction transform
-// and the §6 token-count estimator (SPEC_DISTILLATION_STORAGE §13.9).
-// These are the GOLDEN VECTORS: fixed inputs → fixed byte-exact outputs,
-// produced at build time from the canonical v1 ("p1") implementation and
-// pinned here AND in Swift TokenCompactionConformanceTests.swift. Any
-// divergence between the two suites is a parity failure.
+// and the §6 token-count estimator.
+// These are the GOLDEN VECTORS: fixed inputs → fixed byte-exact outputs.
+// Pinned fixture values; this crate does not generate them. Any divergence
+// across implementations is a parity failure.
 //
 // Inputs and expected values MUST NOT be changed to make tests pass.
 // If a value doesn't match, fix the algorithm, not the vector. Changing
-// the transform tables legitimately (a pipeline-version bump beyond "p1")
-// regenerates BOTH suites together.
+// the transform tables legitimately (a pipeline-version bump)
+// regenerates every suite together.
 
 use substrate_ml::token_compaction::{compact, estimate_token_count};
 
@@ -42,8 +42,7 @@ const V3_DISTILLED: &str = "My favorite color blue.";
 fn golden_v1_meeting_moved_renders_byte_exact() {
     assert_eq!(compact(V1_SOURCE), V1_DISTILLED);
     assert_eq!(estimate_token_count(V1_DISTILLED), 66);
-    // The rendering is strictly denser than the source (§13.4 payload
-    // contract feeds off this property).
+    // The rendering is strictly denser than the source.
     assert!(estimate_token_count(V1_DISTILLED) < estimate_token_count(V1_SOURCE));
 }
 

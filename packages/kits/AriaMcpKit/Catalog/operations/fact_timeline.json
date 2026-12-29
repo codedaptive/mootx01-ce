@@ -1,0 +1,113 @@
+{
+  "identity": "fact_timeline",
+  "name": "moot_fact_timeline",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Read the ordered fact history for a subject.",
+  "intents": [
+    "Read the ordered fact history for a subject."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "assertion_kinds": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "catalog_id": {
+        "type": "string"
+      },
+      "cursor": {
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "modalities": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "polarities": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "predicate": {
+        "type": "string"
+      },
+      "predicates": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "shape_id": {
+        "type": "string"
+      },
+      "source_ids": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "source_states": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "subject": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "subject"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "$fragment": "facts_data_schema"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_fact_timeline"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

@@ -17,8 +17,6 @@
 //
 // The planes are seed-immutable, so callers materialize them once per
 // (seed, dim) and reuse them across every projection under that seed.
-//
-// Rust port: packages/libs/SubstrateTypes/rust/src/float_simhash_planes.rs
 
 /// A materialized ±1 hyperplane set for `SubstrateKernel.floatSimHashProject`.
 ///
@@ -36,6 +34,9 @@ public struct FloatSimHashPlanes: Sendable, Equatable {
     /// ⟹ plane `k` has sign `+1` at coordinate `i`; clear ⟹ `−1`.
     public let signBits: [UInt64]
 
+    /// Stores the plane set as given. `signBits` is not checked against
+    /// `ceil(256 * dim / 64)`, so a short array is accepted here and the
+    /// consumer must validate it.
     public init(dim: Int, signBits: [UInt64]) {
         self.dim = dim
         self.signBits = signBits

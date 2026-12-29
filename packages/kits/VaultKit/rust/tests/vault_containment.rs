@@ -1,55 +1,32 @@
-//! Vault path-containment security tests (VK-SEC-01 / VK-SEC-02).
-//!
-//! Rust parity for the Swift suite's "Vault containment" MARK sections in
-//! `ObsidianAdapterTests.swift` and `ExchangeAdapterTests.swift`.
+// codechi:test rit
+//! Vault path-containment security tests.
 //!
 //! These tests exercise the two security helpers added to the Rust adapters:
 //!
-//! * `contained_vault_path` (in `obsidian_adapter.rs`) — rejects `..`,
-//!   absolute paths, backslashes, and empty/`.` components before building
-//!   a filesystem path from an untrusted label.
-//! * `write_contained_file` (in `obsidian_adapter.rs`) — verifies the
-//!   written path stays inside the vault root after `canonicalize`
-//!   (symlink expansion), and refuses pre-existing symlinks at the
-//!   destination.
-//! * `validated_path_components` (in `exchange_adapter.rs`) — rejects the
-//!   same unsafe lexical patterns in the `pathComponents` JSON field.
+//! * `contained_vault_path` (in `obsidian_adapter/contained_vault_path.rs`) — rejects `..`,
+//!   absolute paths, a leading `~`, backslashes, empty/`.` components, and `:`
+//!   in any component before building a filesystem path from an untrusted label.
+//!   Its empty, `.`, leading-`~`, and `:` cases are in `integration/vault_containment_fields.rs`.
+//! * `create_contained_parent` (in `create_contained_parent.rs`) — verifies the
+//!   parent directory stays inside the vault root after `canonicalize`
+//!   (symlink expansion). The `from_ir_rejects_*` tests stop at the lexical
+//!   layer (`contained_vault_path`) before it runs; the `from_ir_accepts_*`
+//!   tests run its success path on real directories. The symlink refusal is
+//!   tested in `rust/tests/integration/create_contained_parent.rs`.
+//! * `validated_path_components` (in `exchange_adapter/decode.rs`) — rejects an
+//!   empty, `.`, `..`, `/`, `\` or leading-`~` entry in the `pathComponents` JSON field;
+//!   it does not refuse `:`. `from_ir` writes the note at its id; the entries
+//!   reach a vault path through a drawer room in a `DrawerMapping` export key
+//!   (`{wing}/{room}/{slug}`), which `contained_vault_path` gates.
 //!
-//! These tests live in the integration-test tree (not `#[cfg(test)]` inside
-//! lib.rs) because the lib-test suite has a pre-existing compile failure in
-//! `palace_bridge.rs` (out of scope for this mission) that would prevent
-//! the lib-test binary from being built.
+//! These tests live in the unit-group program `rust/tests/main.rs`, not in
+//! `#[cfg(test)]` inside lib.rs.
 
 use std::collections::HashMap;
-use std::fs;
-use std::path::PathBuf;
-use uuid::Uuid;
 use vault_kit::{Block, ExchangeAdapter, NoteIR, ObsidianAdapter, VaultAdapter, VaultKitError};
 
-// ---------------------------------------------------------------------------
-// TempVault: a unique temporary directory that cleans up on drop.
-// ---------------------------------------------------------------------------
-
-struct TempVault(PathBuf);
-
-impl TempVault {
-    /// Create a fresh empty directory under the OS temp directory.
-    fn new() -> Self {
-        let path = std::env::temp_dir().join(format!("vk-sec-{}", Uuid::new_v4()));
-        fs::create_dir_all(&path).expect("temp vault dir must be creatable");
-        Self(path)
-    }
-
-    fn path(&self) -> &PathBuf {
-        &self.0
-    }
-}
-
-impl Drop for TempVault {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
+use crate::common;
+use common::{corpus_with_key, TempPath};
 
 // ---------------------------------------------------------------------------
 // Helper: build a minimal exchange-export JSON payload whose single entry
@@ -69,24 +46,7 @@ fn json_with_path_components(components: &[&str]) -> Vec<u8> {
 }
 
 // ---------------------------------------------------------------------------
-// Helper: build a minimal single-note corpus with the given stable_source_key.
-// ---------------------------------------------------------------------------
-
-fn corpus_with_key(key: &str) -> Vec<NoteIR> {
-    vec![NoteIR::new(
-        key,
-        vec![Block::markdown("test body")],
-        HashMap::new(),
-        vec![],
-        vec![],
-        "",
-        None,
-        None,
-    )]
-}
-
-// ---------------------------------------------------------------------------
-// ExchangeAdapter pathComponents validation (VK-SEC-02)
+// ExchangeAdapter pathComponents validation
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -102,24 +62,26 @@ fn decode_rejects_dot_dot_in_path_components() {
 
 #[test]
 fn decode_rejects_slash_in_path_components() {
-    // 'a/b' as a single component is path injection — must be caught before
-    // the value reaches the filesystem.
-    let data = json_with_path_components(&["a/b"]);
-    let result = ExchangeAdapter::new().decode(&data);
-    assert!(
-        matches!(result, Err(VaultKitError::AdapterError(_))),
-        "expected AdapterError for 'a/b', got {result:?}"
-    );
+    for component in ["a/b", "a/\u{301}b"] {
+        let data = json_with_path_components(&[component]);
+        let result = ExchangeAdapter::new().decode(&data);
+        assert!(
+            matches!(result, Err(VaultKitError::AdapterError(_))),
+            "expected AdapterError for {component:?}, got {result:?}"
+        );
+    }
 }
 
 #[test]
 fn decode_rejects_backslash_in_path_components() {
-    let data = json_with_path_components(&["a\\b"]);
-    let result = ExchangeAdapter::new().decode(&data);
-    assert!(
-        matches!(result, Err(VaultKitError::AdapterError(_))),
-        "expected AdapterError for 'a\\b', got {result:?}"
-    );
+    for component in ["a\\b", "a\\\u{301}b"] {
+        let data = json_with_path_components(&[component]);
+        let result = ExchangeAdapter::new().decode(&data);
+        assert!(
+            matches!(result, Err(VaultKitError::AdapterError(_))),
+            "expected AdapterError for {component:?}, got {result:?}"
+        );
+    }
 }
 
 #[test]
@@ -144,6 +106,18 @@ fn decode_rejects_empty_component_in_path_components() {
 }
 
 #[test]
+fn decode_rejects_leading_tilde_in_path_components() {
+    let cases = ["~home", "~\u{301}home"];
+    let outcomes: Vec<_> = cases.iter().map(|&component| {
+        let result = ExchangeAdapter::new().decode(&json_with_path_components(&[component]));
+        (component, matches!(result, Err(VaultKitError::AdapterError(_))))
+    }).collect();
+    assert_eq!(outcomes, vec![
+        ("~home", true), ("~\u{301}home", true),
+    ]);
+}
+
+#[test]
 fn decode_accepts_legitimate_path_components() {
     // Normal multi-level label — must decode cleanly.
     let data = json_with_path_components(&["projects", "alpha"]);
@@ -154,12 +128,12 @@ fn decode_accepts_legitimate_path_components() {
 }
 
 // ---------------------------------------------------------------------------
-// ObsidianAdapter note-write containment (VK-SEC-01)
+// ObsidianAdapter note-write containment
 // ---------------------------------------------------------------------------
 
 #[test]
 fn from_ir_rejects_dot_dot_traversal() {
-    let vault = TempVault::new();
+    let vault = TempPath::dir("vk-sec");
     // `stable_source_key` becomes the vault-relative path; `..` must be
     // caught by `contained_vault_path` before any filesystem write.
     let corpus = corpus_with_key("../escape");
@@ -172,7 +146,7 @@ fn from_ir_rejects_dot_dot_traversal() {
 
 #[test]
 fn from_ir_rejects_multi_level_traversal() {
-    let vault = TempVault::new();
+    let vault = TempPath::dir("vk-sec");
     let corpus = corpus_with_key("notes/../../../escape");
     let result = ObsidianAdapter::new().from_ir(&corpus, vault.path());
     assert!(
@@ -183,7 +157,7 @@ fn from_ir_rejects_multi_level_traversal() {
 
 #[test]
 fn from_ir_rejects_backslash_in_key() {
-    let vault = TempVault::new();
+    let vault = TempPath::dir("vk-sec");
     let corpus = corpus_with_key("folder\\backslash");
     let result = ObsidianAdapter::new().from_ir(&corpus, vault.path());
     assert!(
@@ -194,7 +168,7 @@ fn from_ir_rejects_backslash_in_key() {
 
 #[test]
 fn from_ir_accepts_legitimate_nested_key() {
-    let vault = TempVault::new();
+    let vault = TempPath::dir("vk-sec");
     // Wing/Room style — must write a file inside the vault and NOT error.
     let corpus = corpus_with_key("Wing/Room/my-note");
     ObsidianAdapter::new()
@@ -209,7 +183,7 @@ fn from_ir_accepts_legitimate_nested_key() {
 
 #[test]
 fn from_ir_accepts_root_level_key() {
-    let vault = TempVault::new();
+    let vault = TempPath::dir("vk-sec");
     let corpus = corpus_with_key("root-note");
     ObsidianAdapter::new()
         .from_ir(&corpus, vault.path())
@@ -218,13 +192,13 @@ fn from_ir_accepts_root_level_key() {
 }
 
 // ---------------------------------------------------------------------------
-// YAML scalar quoting — CAND-003 frontmatter injection defense
+// YAML scalar quoting — frontmatter injection defense
 // ---------------------------------------------------------------------------
 //
 // These tests verify that a crafted room/wing value containing a newline
 // followed by a fake structural key cannot inject that key into the exported
-// frontmatter as a new top-level entry. The fix is `yaml_scalar_quote` in
-// the Rust `render` function; `decode_yaml_double_quoted` in `split_frontmatter`
+// frontmatter as a new top-level entry. `yaml_scalar_quote` in
+// the `render` function; `decode_yaml_double_quoted` in `split_frontmatter`
 // ensures that legitimate values round-trip verbatim after quoting.
 
 use vault_kit::obsidian_adapter::{render, split_frontmatter};

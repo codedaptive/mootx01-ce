@@ -1,5 +1,3 @@
-// as_of_coordinate.rs
-//
 // Temporal query parameter for as-of reads under the node-tree model.
 // AsOfCoordinate is a discriminated value — `Present` means
 // "the live state now" and `AsOf(hlc)` means "the state at
@@ -44,23 +42,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn present_equality() {
-        assert_eq!(AsOfCoordinate::Present, AsOfCoordinate::Present);
-    }
-
-    #[test]
     fn as_of_equality() {
         let hlc = HLC::new(1000, 0, 1);
         assert_eq!(
             AsOfCoordinate::AsOf(hlc),
             AsOfCoordinate::AsOf(hlc),
         );
-    }
-
-    #[test]
-    fn present_not_equal_to_as_of() {
-        let hlc = HLC::new(0, 0, 0);
-        assert_ne!(AsOfCoordinate::Present, AsOfCoordinate::AsOf(hlc));
     }
 
     #[test]

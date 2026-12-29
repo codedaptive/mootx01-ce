@@ -1,14 +1,11 @@
 // SignedEnvelopeConformanceTests.swift
 //
-// Conformance tests for SignedEnvelope canonical signing bytes and
-// cross-port sign/verify. These tests are the anchor that prevents
-// the envelope from drifting between the Swift and Rust ports.
+// Conformance tests for SignedEnvelope canonical signing bytes and sign/verify.
+// The golden vector is the cross-port anchor: the Rust port's envelope_signing_bytes
+// must produce the same bytes for the same inputs.
 //
-// The canonical signing-byte and sign/verify cases are mirrored in
-// `convergence-kit/tests/federation_tests.rs` under the
-// "Canonical signing bytes conformance" section. The Swift file also
-// contains `payloadKindRawValue` and `signedEnvelopeCodableRoundtrip`,
-// which are not mirrored in that Rust section.
+// The canonical signing-byte and sign/verify cases mirror rust/tests/federation_tests/envelope_signing.rs,
+// under its "Canonical signing bytes conformance" section (:3).
 
 import Testing
 import Foundation

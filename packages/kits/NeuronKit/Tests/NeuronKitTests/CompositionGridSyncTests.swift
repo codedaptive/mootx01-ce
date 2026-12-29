@@ -1,27 +1,23 @@
 // CompositionGridSyncTests.swift
 //
-// GRID SYNC ENFORCEMENT — asserts that every name in the package-local fixture
-// appears in NeuronKit.CompositionGrid.all, in order (subset check, not exact
-// equality; the fixture is the benchmarker list which omits standalone "vector"):
+// GRID SYNC ENFORCEMENT: every name in the package-local fixture must appear
+// in NeuronKit.CompositionGrid.all, in order (subset check, not exact equality;
+// the fixture is the benchmarker's column list, which omits standalone "vector"):
 //
 //   packages/kits/NeuronKit/conformance/composition-grid.json
 //
-// That fixture is ALSO what the benchmarker's AblationColumnsTests derive
-// their expected list from, so any divergence between NeuronKit's real grid
-// and the benchmarker's column list surfaces as a test failure here AND there —
-// not as a silent drift that only shows up when a stale gauntlet report is
-// mistaken for post-change truth.
+// The benchmarker's AblationColumnsTests derive their expected list from the
+// same fixture, so a divergence between the kit grid and the benchmarker's
+// columns fails here as well as there.
 //
 // The fixture lives inside NeuronKit's own package tree so CE builds (which
 // do not ship tools/) can resolve it without reaching outside the package.
 //
-// NOTE ON "vector": NeuronKit.CompositionGrid.all contains "vector" because the
-// signal still exists (used inside weighted-all). The benchmarker omits the
-// standalone "vector" column (it is byte-identical to "hamming" as a gauntlet
-// column). The fixture contains the BENCHMARKER'S list (omitting "vector"). This
-// test therefore checks the fixture subset — all fixture names must appear in
-// CompositionGrid.all, in order — rather than strict equality. If a name in the
-// fixture is absent from the kit grid, the test fails and the grid must be updated.
+// NOTE ON "vector": CompositionGrid.all contains "vector" because the signal
+// still exists (used inside weighted-all). The benchmarker omits the standalone
+// "vector" column because it is byte-identical to "hamming" as a gauntlet column.
+// Hence the subset check: if a fixture name is absent from the kit grid, the test
+// fails and the grid must be updated.
 
 import Testing
 import Foundation
@@ -63,9 +59,10 @@ private func loadFixtureCompositions() throws -> [String] {
     return names
 }
 
-/// Compositions the benchmarker fixture lists that this build gates out.
-/// `dense-fused` reads the whole-record float column and compiles only under
-/// the whole-record float lane; the benchmarker column name is preserved for continuity.
+/// Fixture names this build excludes from the grid checks (empty: all are checked).
+/// Entries name compositions that exist only under a lane this build does not
+/// enable. The set is empty: `dense-fused` (whole-record float lane) is always
+/// inserted into the grid, so it is checked like every other composition.
 private let gatedCompositions: Set<String> = {
     []
 }()
@@ -108,7 +105,6 @@ struct CompositionGridSyncTests {
     func fixtureOrderMatchesGrid() throws {
         let fixtureNames = try loadFixtureCompositions().filter { !gatedCompositions.contains($0) }
         let gridNames = NeuronKit.CompositionGrid.all.map(\.name)
-        // Filter the grid to only names the fixture includes (the benchmarker's subset).
         let gridSubset = gridNames.filter { fixtureNames.contains($0) }
         #expect(gridSubset == fixtureNames,
                 "fixture order diverged from CompositionGrid.all order — update the fixture to match the kit's declaration order")

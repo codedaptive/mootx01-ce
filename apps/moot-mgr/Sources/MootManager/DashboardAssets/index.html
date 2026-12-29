@@ -7,9 +7,15 @@
 <!--
   moot-mgr read-plane dashboard. Vanilla HTML/CSS/JS — NO frameworks, NO
   CDN dependencies (loopback-only). Served by the resident host's HTTPReadAPI
-  from 127.0.0.1 only. Read-only: every panel binds to a GET /api/* endpoint;
-  there are no control forms here (privileged writes travel the native/gated
-  channel — GUI SPEC §2.1).
+  from 127.0.0.1 only (MOOT_MGR SPEC §13). Every read panel binds to a GET /api/*
+  endpoint. The one control form is the Daemon lane view's connect panel: it
+  posts only the manager-lane verbs of the gated HTTP control plane (MOOT_MGR
+  SPEC §14, §17.1), with the moot-mgr control token the user types, and only
+  when the user presses a button. The lane view's feature panels call the gated
+  /api/lane/ routes with the same token; Estate setup POSTs its estate actions
+  there. No other control verb is reachable from this
+  page; the preferred privileged path for native clients is the local control
+  channel (MOOT_MGR SPEC §15).
 
   Fonts: the design system names Bebas Neue / Outfit / JetBrains Mono, but a
   loopback dashboard cannot fetch from a font CDN, so we declare those families
@@ -18,7 +24,7 @@
   vs mono).
 -->
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%2306070e'/%3E%3Cg fill='none' stroke='%23ff8c00' stroke-width='6' stroke-linejoin='round'%3E%3Cpath d='M30 14 L40 30 L50 16 L60 30 L70 14'/%3E%3Cpath d='M86 30 L70 40 L84 50 L70 60 L86 70'/%3E%3Cpath d='M70 86 L60 70 L50 84 L40 70 L30 86'/%3E%3Cpath d='M14 70 L30 60 L16 50 L30 40 L14 30'/%3E%3C/g%3E%3Ccircle cx='50' cy='50' r='9' fill='%23ff8c00'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="/app.css?v=25">
+<link rel="stylesheet" href="/app.css?v=28">
 <script type="importmap">
 { "imports": { "three": "/three.min.js" } }
 </script>
@@ -33,7 +39,7 @@ try {
 <body>
 <div class="app">
 
-  <!-- TOP BAR (GUI SPEC §2.3 — read-plane subset) -->
+  <!-- TOP BAR (read-plane subset) -->
   <header class="topbar">
     <div class="brand">
       <svg class="chip" viewBox="0 0 100 100" aria-hidden="true">
@@ -60,7 +66,7 @@ try {
     </div>
   </header>
 
-  <!-- LEFT NAV (GUI SPEC §2.2 — read views; admin/native views excluded) -->
+  <!-- LEFT NAV (read views; admin/native views excluded) -->
   <nav class="sidenav" id="nav" aria-label="Views">
     <button class="navitem on" data-view="overview">Overview</button>
     <button class="navitem" data-view="resources">Resources</button>
@@ -74,10 +80,7 @@ try {
     <button class="navitem" data-view="configuration">Configuration</button>
     <button class="navitem" data-view="review">Review</button>
     <button class="navitem" data-view="perf-health">Perf Health</button>
-    <!-- activity-temp: hidden from nav, preserved as a parts drawer for reuse.
-         Contains the original Overview elements (metric cards, feeds, health,
-         capabilities, busiest estates) while the new Overview is being built
-         out. Not user-visible. -->
+    <button class="navitem" data-view="lane">Daemon lane</button>
   </nav>
 
   <!-- MAIN -->
@@ -202,80 +205,81 @@ try {
       </div>
     </section>
 
-    <!-- TOPOLOGY — continuous accumulated-detail renderer over /api/graph.
-         The camera zooms one stable scene; explicit aggregate selection adds
-         bounded child geometry without replacing its parents. When no structure exists, the
-         canvas shows an honest pending overlay and only the VizGraph signals
-         the observer can prove — never fabricated nodes. -->
+    <!-- TOPOLOGY — the topology views modules/topologyViewSwitcher.js chooses
+         between, the picker that lists them and the Make-default button that
+         stores the shown one. #atlasRoot is view b, the estate atlas
+         (atlas/atlasView.mjs): estates as islands, wings as districts, rooms
+         as blocks, drawers as shelf lights. #areaRoot is view a, the area map
+         (area/areaView.mjs): estates as discs, wings and rooms packed in them
+         by drawer count, an open room's drawers on its chest groups. Both draw
+         the v4 levels of /api/graph; each view unhides its root while it is
+         mounted. -->
     <section class="view" data-view="topology">
       <div class="topo-bar">
         <h1 class="title">Topology</h1>
         <div class="topo-controls">
-          <label class="topo-label" for="topoEstate">estate</label>
-          <select class="topo-select" id="topoEstate" aria-label="Estate filter"></select>
-          <button class="btn" id="topoUp" hidden>Up</button>
-          <button class="btn" id="topoReset">Refresh</button>
-          <!-- L4 strata view: perspective projection with centrality-derived depth. Off = classic 2D. -->
-          <button class="btn" id="topoDimToggle" aria-pressed="true">3D</button>
-          <!-- V2-P2b: nmf_bond (derived lattice/classification) edges are faint
-               tissue, hidden by default — this chip reveals them. -->
-          <button class="btn" id="topoLatticeToggle" aria-pressed="false">lattice</button>
-          <button class="btn" id="topoFieldDetailsToggle" aria-pressed="false">field details</button>
-          <label class="topo-dot-size" for="topoDotSize">
-            <span>dot size</span>
-            <input id="topoDotSize" type="range" min="0.75" max="3" step="0.25" value="1.5"
-                   aria-label="Topology dot size">
-            <output id="topoDotSizeValue" for="topoDotSize">1.5x</output>
-          </label>
-          <span class="tag">structure <b id="topoStructure">—</b></span>
+          <!-- View picker: modules/topologyViewEntry.js unhides it when there are two or more views. -->
+          <select class="topo-select" id="topoViewPicker" aria-label="Topology view" hidden></select>
+          <!-- Make default: modules/topologyMakeDefault.js unhides it when there are two or more views. -->
+          <button class="btn" id="topoMakeDefault" type="button" hidden>Make default</button>
+          <span class="tag" id="topoDefaultStatus" aria-live="polite" hidden></span>
         </div>
       </div>
-      <!-- Stage + content-filter column. The picker is a proper sibling column
-           (not an overlay) so it never floats over the graphic. -->
-      <div class="topo-row">
-        <div class="topo-stage" id="topoStage">
-          <!-- Three.js brain renderer mounts here (full remaining height). -->
-          <div class="topo-canvas" id="topoCanvas"></div>
-          <div class="topo-interaction-hint">Double-click a dot to explore</div>
-          <!-- Pending overlay: shown whenever real structure is absent — the
-               analytics grid when VizGraph analytics exist, a monitoring-aware
-               message otherwise. The canvas never shows invented data. -->
-          <div class="topo-pending" id="topoPending" hidden>
-            <div class="topo-pending-header" id="topoPendingHeader">
-              <span class="stubmark-sm" aria-hidden="true">◊</span>
-              <div>
-                <h2 id="topoPendingTitle">Topology structure</h2>
-                <p id="topoPendingText"></p>
-              </div>
-            </div>
-            <!-- aria-live="polite": announces analytics updates when the estate filter changes
-                 while the overlay is already visible (WCAG 4.1.3). aria-atomic="false"
-                 lets AT announce additions rather than the full container. -->
-            <div class="topo-analytics" id="topoAnalytics" aria-live="polite" aria-atomic="false"></div>
+      <div class="atlas" id="atlasRoot" hidden>
+        <div class="atlas-bar">
+          <div class="atlas-controls">
+            <div class="atlas-estates" id="atlasEstates" role="group" aria-label="Estates shown"></div>
+            <label class="topo-label" for="atlasColourBy">colour by</label>
+            <select class="topo-select" id="atlasColourBy">
+              <option value="trust" selected>trust</option>
+              <option value="state">state</option>
+              <option value="community">community</option>
+              <option value="code">code</option>
+            </select>
+            <!-- nmf_bond lattice bonds exist only in open rooms; hidden by default. -->
+            <button class="btn" id="atlasLattice" type="button" aria-pressed="false">lattice</button>
+            <button class="btn" id="atlasBridges" type="button" aria-pressed="true">bridges</button>
+            <button class="btn" id="atlasSizeMode" type="button" aria-pressed="false">size: true</button>
+            <button class="btn" id="atlasUp" type="button">Up</button>
+            <button class="btn" id="atlasReset" type="button">Reset view</button>
+            <span class="tag atlas-coverage" id="atlasCoverage">—</span>
           </div>
-          <!-- Activity feed overlay (3 lines, auto-fade) — PoC spec §6.4. -->
-          <div class="topo-feed" id="topoFeed" aria-live="polite"></div>
-          <!-- Legend: VizGraph analytic signals available from the observer host. -->
-          <div class="topo-legend" id="topoLegend"></div>
         </div>
-        <!-- Content picker column: check/uncheck the estate's knowledge domains
-             (community labels). Real-data path only; hidden while pending. -->
-        <aside class="topo-commpicker" id="topoCommPicker" hidden aria-label="Content filter"></aside>
+        <!-- The atlas canvas is a night scene in both themes; its overlays are dark glass. -->
+        <div class="atlas-stage" id="atlasStage">
+          <div class="atlas-canvas" id="atlasCanvas"></div>
+          <div class="atlas-labels" id="atlasLabels" aria-hidden="true"></div>
+          <nav class="atlas-panel atlas-crumbs" id="atlasCrumbs" aria-label="Atlas location"></nav>
+          <aside class="atlas-panel atlas-inspector" id="atlasInspector" aria-label="Selection"></aside>
+          <div class="atlas-panel atlas-legend" id="atlasLegend"></div>
+          <div class="atlas-feed" id="atlasFeed" aria-live="polite"><div class="atlas-feedhead" id="atlasFeedHead" hidden></div></div>
+          <div class="atlas-status" id="atlasStatus" aria-live="polite" hidden></div>
+          <div class="atlas-panel atlas-tip" id="atlasTip" hidden></div>
+        </div>
       </div>
-      <!-- L5 radar-loop playback bar — event-indexed playhead over the recorded
-           /api/events history. Default state is NOT playing (live view). -->
-      <div class="topo-playbar">
-        <button class="btn" id="topoPlayBtn" aria-pressed="false">Play</button>
-        <label class="topo-label" for="topoPlayWindow">window</label>
-        <select class="topo-select" id="topoPlayWindow" aria-label="Playback window">
-          <option value="100">100 events</option>
-          <option value="500" selected>500 events</option>
-          <option value="all">all events</option>
-        </select>
-        <span class="tag" id="topoPlaySpan">—</span>
-        <span class="tag" id="topoPlayClock">—</span>
-        <span class="tag" id="topoPlayMode">activity over current map</span>
-        <span class="tag topo-unmapped" id="topoUnmapped" hidden>unmapped 0</span>
+      <div class="area" id="areaRoot" hidden>
+        <div class="area-bar">
+          <div class="area-controls">
+            <div class="area-estates" id="areaEstates" role="group" aria-label="Estates shown"></div>
+            <button class="btn" id="areaKg" type="button" aria-pressed="true">facts</button>
+            <button class="btn" id="areaLattice" type="button" aria-pressed="false">lattice</button>
+            <button class="btn" id="areaCommunities" type="button" aria-pressed="false">communities</button>
+            <button class="btn" id="areaLabelsToggle" type="button" aria-pressed="true">labels</button>
+            <button class="btn" id="areaHome" type="button">Reset view</button>
+            <div class="area-progress" id="areaProgress"><i></i></div>
+          </div>
+        </div>
+        <!-- The area map's canvas is a dark field in both themes; its panels follow the theme. -->
+        <div class="area-stage" id="areaStage">
+          <div class="area-canvas" id="areaCanvas"></div>
+          <div class="area-labels" id="areaLabels" aria-hidden="true"></div>
+          <nav class="area-panel area-crumbs" id="areaCrumbs" aria-label="Area map location"></nav>
+          <aside class="area-panel area-inspector" id="areaInspector" aria-label="Selection"></aside>
+          <div class="area-panel area-legend" id="areaLegend"></div>
+          <div class="area-feed" id="areaFeed" aria-live="polite"></div>
+          <div class="area-status" id="areaStatus" aria-live="polite" hidden></div>
+          <div class="area-panel area-tip" id="areaTip" hidden></div>
+        </div>
       </div>
     </section>
 
@@ -355,7 +359,7 @@ try {
       </div>
     </section>
 
-    <!-- REVIEW — recent estate activity summary (FAB5-K1 Part 1) -->
+    <!-- REVIEW — recent estate activity summary -->
     <section class="view" data-view="review">
       <h1 class="title">Review</h1>
       <p class="sub">Recent estate activity: capture count, active estates, and event feed.</p>
@@ -373,29 +377,257 @@ try {
       </div>
     </section>
 
-    <!-- PERF HEALTH — daily performance-health indicator with trend (A8 / D6) -->
+    <!-- PERF HEALTH — daily performance-health indicator with trend (docs/decisions/DECISION_OBSERVER_AGGREGATION_2026-08-14.md) -->
     <section class="view" data-view="perf-health">
       <h1 class="title">Perf Health</h1>
       <p class="sub">Daily audit-derived performance indicator — ingest and cycle timing samples with trend over time.</p>
       <div id="perfHealthContent"></div>
     </section>
 
-    <!-- ACTIVITY-TEMP: hidden parts drawer — old Overview elements preserved for
-         component reuse while the new Overview is being built out. Not linked
-         from nav; not user-visible. -->
-    <section class="view" data-view="activity-temp" style="display:none" aria-hidden="true">
-      <h1 class="title">Overview (legacy)</h1>
-      <div class="cards" id="overviewCards"></div>
-      <div class="panels-2col" id="overviewPanels">
-        <div class="panel" id="overviewFeed"></div>
-        <div class="panel" id="overviewCaps"></div>
-        <div class="panel" id="overviewHealth"></div>
-        <div class="panel" id="overviewBusiest"></div>
+    <!-- DAEMON LANE — connect moot-mgr to the daemon's manager lane (MOOT_MGR SPEC §17.1).
+         No <form> element: a form that submits without this script would put the
+         fields in the URL. modules/lanePanel.js reads the token and password from
+         these inputs for one request, clears the setup code and password inputs,
+         and stores nothing. The Connection line is moot-mgr's own 5-second check,
+         read by modules/laneConnection.js from GET /api/lane with no token. -->
+    <section class="view" data-view="lane">
+      <h1 class="title">Daemon lane</h1>
+      <p class="sub">Connect moot-mgr to the daemon's manager lane. moot-mgr proves the password to the daemon without sending it, and keeps only keys derived from it, in memory, until it stops. The page stores nothing.</p>
+      <div class="panel lane-panel" id="lanePanel">
+        <h2 class="phead">Connect</h2>
+        <div class="lane-field">
+          <span class="lane-hint">Connection</span>
+          <p class="lane-result" id="laneConnection" role="status" aria-live="polite">Not checked yet.</p>
+        </div>
+        <div class="lane-field">
+          <label for="laneToken">moot-mgr control token</label>
+          <input class="filter" id="laneToken" type="password" autocomplete="off" spellcheck="false">
+          <p class="lane-hint">The value of MOOT_MGR_CONTROL_TOKEN. moot-mgr never serves it in this page.</p>
+        </div>
+        <fieldset class="lane-mode" id="laneMode">
+          <legend>How to connect</legend>
+          <label><input type="radio" name="laneMode" value="connect" checked> Password (later starts)</label>
+          <label><input type="radio" name="laneMode" value="setup"> Setup code and new password (first connect, or reset)</label>
+        </fieldset>
+        <div class="lane-field" id="laneSetupFields" hidden>
+          <label for="laneSetupCode">Setup code (shown in the mootx01 app)</label>
+          <input class="filter" id="laneSetupCode" type="text" autocomplete="off" spellcheck="false">
+          <label for="laneNewPassword">New password (at least 12 characters)</label>
+          <input class="filter" id="laneNewPassword" type="password" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="lane-field" id="laneConnectFields">
+          <label for="lanePassword">Password</label>
+          <input class="filter" id="lanePassword" type="password" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="lane-actions">
+          <button class="btn" type="button" id="laneSubmit">Connect</button>
+          <button class="btn" type="button" id="laneCheck">Check connection</button>
+        </div>
+        <p class="lane-result" id="laneResult" role="status" aria-live="polite">Not checked yet.</p>
+      </div>
+      <!-- ESTATE SETUP — create, open, migrate, recover and cancel (MOOT_MGR SPEC §17
+           feature 2). modules/estateSetupPanel.js reads GET /api/lane/estate when
+           Refresh is pressed, and every 2 s while a migration runs and this panel is
+           open. Each action is one POST under /api/lane/estate/; recovery posts only
+           after its Confirm. The Rust server has no lane routes, so there the status
+           line says "Not available on this port." -->
+      <details class="panel lane-panel" id="estateSetup" open>
+        <summary class="phead">Estate setup</summary>
+        <div class="lane-actions">
+          <button class="btn" type="button" id="estateSetupRefresh">Refresh</button>
+        </div>
+        <div class="lane-result" id="estateSetupState" role="status" aria-live="polite">Not loaded yet.</div>
+        <div class="lane-actions" id="estateSetupActions"></div>
+        <p class="lane-result" id="estateSetupResult" role="status" aria-live="polite"></p>
+      </details>
+      <!-- REVIEW CENTER — the morning, end-of-day and weekly reviews (MOOT_MGR SPEC §17
+           feature 6). modules/reviewCenterPanel.js reads GET /api/lane/review when
+           Refresh is pressed and a mode's session when its Open is pressed. Apply and
+           Complete are one POST under /api/lane/review/ each; Reverse and resolving a
+           duplicate post only after their Confirm. The Rust server has no lane routes,
+           so there the status line says "Not available on this port." -->
+      <details class="panel lane-panel" id="reviewCenter" open>
+        <summary class="phead">Review Center</summary>
+        <div class="lane-actions">
+          <button class="btn" type="button" id="reviewCenterRefresh">Refresh</button>
+        </div>
+        <div class="lane-result" id="reviewCenterModes" role="status" aria-live="polite">Not loaded yet.</div>
+        <div class="lane-result" id="reviewCenterSession"></div>
+        <p class="lane-result" id="reviewCenterResult" role="status" aria-live="polite"></p>
+      </details>
+      <!-- SERVICE CONTROL — start and stop the daemon's launchd service (MOOT_MGR
+           SPEC §17 feature 11, §17.4). modules/serviceControlPanel.js reads GET
+           /api/lane/service when Refresh is pressed. Start is one POST under
+           /api/lane/service/; Stop posts only after its Confirm. moot-mgr runs
+           launchctl itself for these routes; it does not ask the daemon. The Rust
+           server has no lane routes, so there the status says "Not available on
+           this port." -->
+      <details class="panel lane-panel" id="serviceControl" open>
+        <summary class="phead">Service control</summary>
+        <div class="lane-actions">
+          <button class="btn" type="button" id="serviceControlRefresh">Refresh</button>
+        </div>
+        <div class="lane-result" id="serviceControlStatus" role="status" aria-live="polite">Not loaded yet.</div>
+        <div class="lane-actions" id="serviceControlActions"></div>
+        <p class="lane-result" id="serviceControlResult" role="status" aria-live="polite"></p>
+      </details>
+      <!-- LAN CONTROL — share the estate on the local network (MOOT_MGR SPEC §17
+           feature 7). modules/lanControlPanel.js reads GET /api/lane/lan and its
+           policy when Refresh is pressed. Start and Refresh eligibility are one POST
+           under /api/lane/lan/ each; Stop posts only after its Confirm. The Rust
+           server has no lane routes, so there the status says "Not available on
+           this port." -->
+      <details class="panel lane-panel" id="lanControl" open>
+        <summary class="phead">LAN control</summary>
+        <div class="lane-actions">
+          <button class="btn" type="button" id="lanControlRefresh">Refresh</button>
+        </div>
+        <div class="lane-result" id="lanControlStatus" role="status" aria-live="polite">Not loaded yet.</div>
+        <div class="lane-actions" id="lanControlActions"></div>
+        <p class="lane-result" id="lanControlResult" role="status" aria-live="polite"></p>
+      </details>
+      <!-- OBSIDIAN SYNC — the Obsidian vault's sync (MOOT_MGR SPEC §17 feature 8).
+           modules/obsidianSyncPanel.js reads GET /api/lane/obsidian and the vault
+           authorization when Refresh is pressed. Select vault, Enable and Retry are
+           one POST under /api/lane/obsidian/ each; Disable posts only after its
+           Confirm. The Rust server has no lane routes, so there the status says
+           "Not available on this port." -->
+      <details class="panel lane-panel" id="obsidianSync" open>
+        <summary class="phead">Obsidian sync</summary>
+        <div class="lane-actions">
+          <button class="btn" type="button" id="obsidianSyncRefresh">Refresh</button>
+        </div>
+        <div class="lane-result" id="obsidianSyncStatus" role="status" aria-live="polite">Not loaded yet.</div>
+        <div class="lane-actions" id="obsidianSyncActions"></div>
+        <p class="lane-result" id="obsidianSyncResult" role="status" aria-live="polite"></p>
+      </details>
+      <!-- TRANSFER — import and export (MOOT_MGR SPEC §17 feature 9).
+           modules/transferPanel.js reads GET /api/lane/transfer/export-scopes when
+           Refresh is pressed; each import and export step is one POST under
+           /api/lane/transfer/. A submitted job is read every 2 s while this panel is
+           open, until it ends; Cancel job posts only after its Confirm. The Rust
+           server has no lane routes, so there the result says "Not available on
+           this port." -->
+      <details class="panel lane-panel" id="transfer" open>
+        <summary class="phead">Transfer</summary>
+        <div class="lane-actions">
+          <button class="btn" type="button" id="transferRefresh">Refresh</button>
+        </div>
+        <div class="lane-result" id="transferImport"></div>
+        <div class="lane-result" id="transferImportPlan"></div>
+        <div class="lane-result" id="transferExport"></div>
+        <div class="lane-result" id="transferExportPlan"></div>
+        <div class="lane-result" id="transferJob" role="status" aria-live="polite"></div>
+        <p class="lane-result" id="transferResult" role="status" aria-live="polite"></p>
+      </details>
+      <!-- HOSTED ESTATES — the estates the daemon serves (MOOT_MGR SPEC §17 feature 3).
+           modules/hostedEstatesPanel.js reads GET /api/lane/hosted-estates only when
+           Refresh is pressed, with the control token typed above. The Rust server has
+           no lane routes, so there the status line says "Not available on this port." -->
+      <div class="panel lane-panel" id="hostedEstatesPanel">
+        <h2 class="phead">Hosted estates</h2>
+        <div class="lane-actions">
+          <button class="btn" type="button" id="hostedRefresh">Refresh</button>
+        </div>
+        <p class="lane-result" id="hostedResult" role="status" aria-live="polite">Not loaded yet.</p>
+        <table class="hosted-list" id="hostedEstatesList" hidden>
+          <thead>
+            <tr><th scope="col">Estate</th><th scope="col">Mount</th><th scope="col">Duties</th><th scope="col">Backend</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <!-- RECALL — search the daemon's default estate (MOOT_MGR SPEC §17 feature 4).
+           modules/recallPanel.js reads GET /api/lane/recall?q= only when Search is
+           pressed. The lane session reads the daemon's default estate, so there is
+           no estate field. The daemon's reply is shown verbatim, as text. -->
+      <div class="panel lane-panel" id="recallPanel">
+        <h2 class="phead">Recall</h2>
+        <div class="lane-field">
+          <label for="recallQuery">Search the default estate</label>
+          <input class="filter" id="recallQuery" type="text" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="lane-actions">
+          <button class="btn" type="button" id="recallSearch">Search</button>
+        </div>
+        <p class="lane-result" id="recallResult" role="status" aria-live="polite">Not searched yet.</p>
+        <p class="lane-result" id="recallReply"></p>
+        <table class="hosted-list" id="recallList" hidden>
+          <thead>
+            <tr><th scope="col">Subject</th><th scope="col">Excerpt</th><th scope="col">Time</th><th scope="col">Score</th><th scope="col">Memory</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <!-- CONTRADICTIONS — the active and proposed contradiction edges and the
+           conflicting fact groups (MOOT_MGR SPEC §17 feature 12, §17.3).
+           modules/contradictionsPanel.js reads GET /api/lane/contradictions only when
+           Refresh is pressed, and shows the read's four counts under their own names. -->
+      <div class="panel lane-panel" id="contradictionsPanel">
+        <h2 class="phead">Contradictions</h2>
+        <div class="lane-actions">
+          <button class="btn" type="button" id="contradictionsRefresh">Refresh</button>
+        </div>
+        <p class="lane-result" id="contradictionsResult" role="status" aria-live="polite">Not loaded yet.</p>
+        <ul class="lane-hint" id="contradictionCounts"></ul>
+        <table class="hosted-list" id="contradictionTunnels" hidden>
+          <thead>
+            <tr><th scope="col">Tunnel</th><th scope="col">Lifecycle</th><th scope="col">Source</th><th scope="col">Target</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <table class="hosted-list" id="contradictionFacts" hidden>
+          <thead>
+            <tr><th scope="col">Subject</th><th scope="col">Predicate</th><th scope="col">Objects</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <!-- FACT REVIEW — the facts awaiting review (MOOT_MGR SPEC §17 feature 13, §17.3).
+           modules/factReviewPanel.js reads GET /api/lane/facts only when Refresh is
+           pressed. Each decision is one POST /api/lane/facts/review; the two "checked"
+           buttons send one per checked row, in order, one at a time. -->
+      <div class="panel lane-panel" id="factReviewPanel">
+        <h2 class="phead">Fact review</h2>
+        <div class="lane-actions">
+          <button class="btn" type="button" id="factReviewRefresh">Refresh</button>
+          <button class="btn" type="button" id="factApproveChecked">Approve checked</button>
+          <button class="btn" type="button" id="factRejectChecked">Reject checked</button>
+        </div>
+        <p class="lane-result" id="factReviewResult" role="status" aria-live="polite">Not loaded yet.</p>
+        <p class="lane-hint" id="factReviewNote"></p>
+        <table class="hosted-list" id="factReviewList" hidden>
+          <thead>
+            <tr><th scope="col">Check</th><th scope="col">Subject</th><th scope="col">Predicate</th><th scope="col">Object</th><th scope="col">Approve</th><th scope="col">Reject</th><th scope="col">Outcome</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <!-- PROPOSAL REVIEW — the proposed tunnels of every kind (MOOT_MGR SPEC §17
+           feature 14, §17.3). modules/proposalReviewPanel.js reads GET
+           /api/lane/proposals only when Refresh is pressed. Each decision is one POST
+           /api/lane/proposals/review; the two "checked" buttons send one per checked
+           row, in order, one at a time. -->
+      <div class="panel lane-panel" id="proposalReviewPanel">
+        <h2 class="phead">Proposal review</h2>
+        <div class="lane-actions">
+          <button class="btn" type="button" id="proposalReviewRefresh">Refresh</button>
+          <button class="btn" type="button" id="proposalApproveChecked">Approve checked</button>
+          <button class="btn" type="button" id="proposalRejectChecked">Reject checked</button>
+        </div>
+        <p class="lane-result" id="proposalReviewResult" role="status" aria-live="polite">Not loaded yet.</p>
+        <p class="lane-hint" id="proposalReviewNote"></p>
+        <table class="hosted-list" id="proposalReviewList" hidden>
+          <thead>
+            <tr><th scope="col">Check</th><th scope="col">Kind</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Approve</th><th scope="col">Reject</th><th scope="col">Outcome</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
       </div>
     </section>
 
   </main>
 </div>
-<script type="module" src="/app.js?v=28"></script>
+<script type="module" src="/app.js?v=40"></script>
 </body>
 </html>

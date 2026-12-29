@@ -4,7 +4,7 @@ question: What cadence should the T-matrix (temporal causality) population pass 
 authors: MOOTx01 maintainers
 date: 2026-06-04
 relates_to:
-  - docs/engineering/GENIUSLOCUS_ENGINEERING_COOKBOOK.md (§6.4 — superseded)
+  - docs/engineering/GENIUSLOCUS_ENGINEERING_COOKBOOK.md (§6.4: superseded)
   - docs/reference/GENIUSLOCUSKIT_SPEC.md (§11.2 standing-signal inventory)
   - docs/reference/SUBSTRATEML_SPEC.md (§5.22 TemporalCausalityFold)
 supersedes: none
@@ -13,7 +13,7 @@ context:
   - The weekly cadence conflated the dreaming daemon's cold-path work with the T-population pass, which has different freshness and performance characteristics.
 ---
 
-# DECISION — MatrixT Hourly Population Cadence
+# DECISION: MatrixT Hourly Population Cadence
 
 **Scope:** MatrixTier T-population pass; TemporalCausalitySignal cadence;
           GeniusLocusKit standing-signal inventory §11.2.
@@ -28,7 +28,7 @@ weekly." The passage was written before the MatrixT write path existed and
 before the hourly standing-signal scheduler was designed.
 
 A review of the cadence on 2026-06-04 concluded that weekly
-was underspecified — it conflated the dreaming daemon's weekly cold-path work
+was underspecified: it conflated the dreaming daemon's weekly cold-path work
 (NMF, eigenvalue centrality) with the T-population pass, which has different
 performance characteristics and freshness requirements.
 
@@ -58,7 +58,7 @@ useful when the pattern is fresh. A weekly batch would leave 7 days of capture
 events unprocessed. An hourly batch keeps T within 1 hour of the live audit log,
 which is adequate for the Brain layer's T-scored recall.
 
-**Off capture hot path.** The fold is pure and runs off the capture hot path —
+**Off capture hot path.** The fold is pure and runs off the capture hot path:
 it reads the audit log, not the live capture stream. Hourly scheduling does not
 add any per-capture overhead.
 

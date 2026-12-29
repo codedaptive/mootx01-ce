@@ -1,54 +1,38 @@
 //! Partial-cue recall — per-block fingerprint matching (Lens 7, Associative):
 //! the NeuronKit reasoning surface over SubstrateML's `PartialStateRecall`.
 //! The 256-bit drawer fingerprint is FOUR independent 64-bit similarity
-//! blocks — structure (0), concept/lattice (1), lineage-temporal (2),
-//! channel/source (3). Querying one block instead of the whole fingerprint
-//! gives "memories that FEEL structurally like this" vs "memories ABOUT this
-//! concept" vs "memories FROM this period" — three different recalls from one
-//! cue. The match/differ split scores "similar in X, different in Y".
+//! blocks (GENIUSLOCUS_ENGINEERING_COOKBOOK §3.1): block 0 Bitmap-LSH over the
+//! adjective, operational and provenance bitmaps (§3.2), block 1 Lattice-LSH
+//! over the UDC prefix and Q-ID (§3.3), block 2 lineage and temporal (§3.4),
+//! block 3 channel and source (§3.5). Querying one block instead of the whole
+//! fingerprint gives "memories whose bitmaps FEEL like this" vs "memories ABOUT
+//! this concept" vs "memories FROM this period" — three different recalls from
+//! one cue. The match/differ split scores "similar in X, different in Y": the
+//! score is the product of match similarity and differ distance
+//! (GENIUSLOCUS_ENGINEERING_COOKBOOK §8.8), as built in SUBSTRATEML_SPEC §5.12.
 //!
-//! Paired with the Swift version (`Sources/NeuronKit/Lenses/PartialRecall.swift`).
 //! Layer B-1: the block-Hamming math lives in SubstrateML; this is a thin
 //! surface. CognitionKit sequences it (compute the fingerprints, pick blocks).
+//
+// Over 150 lines: the inline tests, which stay in the module root so their test IDs hold.
+
+mod block_structure;
+mod block_concept;
+mod block_temporal;
+mod block_channel;
+mod fingerprint_block;
+mod fingerprint_block_impl;
 
 use std::collections::HashSet;
-
 use substrate_ml::partial_state_recall::PartialStateRecall;
 use substrate_types::fingerprint256::Fingerprint256;
 use substrate_types::RowId;
 
-/// Block index of each fingerprint family (cookbook §2.x fingerprint layout).
-/// Constants retained for use with `HashSet<u8>` in `partial_recall`.
-pub const BLOCK_STRUCTURE: u8 = 0;
-pub const BLOCK_CONCEPT: u8 = 1;
-pub const BLOCK_TEMPORAL: u8 = 2;
-pub const BLOCK_CHANNEL: u8 = 3;
-
-/// One of the four 64-bit fingerprint families in the 256-bit drawer
-/// fingerprint. The raw value is the block index (0–3).
-///
-/// Mirrors `FingerprintBlock` (Swift `PartialRecall.swift`, SPEC § 7.6).
-/// Use `as_block_index()` to convert to the `u8` block index consumed by
-/// `partial_recall`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum FingerprintBlock {
-    /// Block 0: structural fingerprint (tree/list/paragraph topology).
-    Structure = 0,
-    /// Block 1: concept/lattice fingerprint (semantic category anchoring).
-    Concept = 1,
-    /// Block 2: lineage-temporal fingerprint (provenance and time shape).
-    Temporal = 2,
-    /// Block 3: channel/source fingerprint (origin and trust provenance).
-    Channel = 3,
-}
-
-impl FingerprintBlock {
-    /// The raw `u8` block index, matching the corresponding `BLOCK_*`
-    /// constant. Use this when building the `HashSet<u8>` for `partial_recall`.
-    pub fn as_block_index(self) -> u8 {
-        self as u8
-    }
-}
+pub use block_structure::BLOCK_STRUCTURE;
+pub use block_concept::BLOCK_CONCEPT;
+pub use block_temporal::BLOCK_TEMPORAL;
+pub use block_channel::BLOCK_CHANNEL;
+pub use fingerprint_block::FingerprintBlock;
 
 /// Top-`k` rows by partial-match score: high similarity to `anchor` over
 /// `match_blocks` AND high difference over `differ_blocks` ("feels like X in

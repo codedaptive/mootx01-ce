@@ -1,8 +1,7 @@
 // nmf.rs
 //
 // Non-negative matrix factorization via alternating least squares
-// per cookbook § 6.9 / § 8.9. Mirror of
-// NMFAlternatingLeastSquares.swift.
+// per cookbook § 6.9 / § 8.9.
 //
 // V ≈ W × H, all three non-negative. Lee-Seung multiplicative
 // update rules preserve non-negativity without explicit projection.
@@ -12,201 +11,127 @@
 //   - All entries of V are finite (no NaN, no Inf).
 //   - All entries of V are >= 0 (Lee-Seung theorem requires V >= 0).
 
-use crate::random_walks::SplitMix64;
-use intellectus_lib::{StatSample, report};
-use crate::viz_graph_signals::VizGraphSignals;
+mod nmf_alternating_least_squares;
+mod nmf_alternating_least_squares_impl;
+mod nmf_alternating_least_squares_mat_mul;
+mod nmf_alternating_least_squares_reconstruction_error;
+mod nmf_factorization;
 
-#[derive(Debug, Clone)]
-pub struct NMFFactorization {
-    pub w: Vec<Vec<f32>>,    // m × k
-    pub h: Vec<Vec<f32>>,    // k × n
-    pub rank: usize,
-    pub iterations: usize,
-    pub final_error: f32,
-}
+pub use nmf_alternating_least_squares::NMFAlternatingLeastSquares;
+pub use nmf_factorization::NMFFactorization;
 
-pub struct NMFAlternatingLeastSquares;
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-impl NMFAlternatingLeastSquares {
-    /// VizGraph telemetry: when monitoring is enabled, emits
-    /// `VizGraphSignals::NMF_FACTOR` with the final reconstruction error,
-    /// tagged by estate, matrix dimensions, and rank.
-    /// Off-path is a single AtomicBool load + branch — no allocation.
-    ///
-    /// # Parameters
-    /// - `estate`: Estate identifier tag for VizGraph telemetry.
-    /// - `ts`: Caller-supplied epoch seconds. Never read a clock here.
-    pub fn factorize(v: &[Vec<f32>],
-                     rank: usize,
-                     max_iterations: usize,
-                     tolerance: f32,
-                     seed: u64,
-                     estate: &str,
-                     ts: f64) -> NMFFactorization {
-        assert!(!v.is_empty(), "V must have at least one row");
-        let m = v.len();
-        let n = v[0].len();
-        assert!(n > 0, "V must have at least one column");
-        assert!(rank > 0 && rank <= m.min(n), "rank out of range");
+    fn factorize(v: &[Vec<f32>], rank: usize, max_iterations: usize, seed: u64) -> NMFFactorization {
+        NMFAlternatingLeastSquares::factorize(v, rank, max_iterations, 1e-4, seed, "", 0.0)
+    }
+    const DEFAULT_SEED: u64 = 0xDEADBEEFCAFEBABE;
 
-        // Domain preconditions: rectangular, finite, non-negative.
-        for (i, row) in v.iter().enumerate() {
-            assert!(row.len() == n,
-                "V is not rectangular: row 0 has {} columns but row {} has {}",
-                n, i, row.len());
-            for (j, &val) in row.iter().enumerate() {
-                assert!(val.is_finite(),
-                    "V[{}][{}] is not finite ({})", i, j, val);
-                assert!(val >= 0.0,
-                    "V[{}][{}] is negative ({}): NMF requires V >= 0", i, j, val);
-            }
-        }
-
-        let mut rng = SplitMix64::new(seed);
-        let mut w: Vec<Vec<f32>> = (0..m).map(|_|
-            (0..rank).map(|_| (rng.next() & 0xFFFF) as f32 / 0xFFFF as f32).collect()
-        ).collect();
-        let mut h: Vec<Vec<f32>> = (0..rank).map(|_|
-            (0..n).map(|_| (rng.next() & 0xFFFF) as f32 / 0xFFFF as f32).collect()
-        ).collect();
-
-        let mut prev_error = f32::INFINITY;
-        let mut iterations = 0;
-        let eps: f32 = 1e-9;
-
-        for it in 0..max_iterations {
-            iterations = it + 1;
-
-            // H update: H *= (Wᵀ V) / (Wᵀ W H + eps)
-            let wt_v = Self::mat_mul_atb(&w, v);
-            let wt_w = Self::mat_mul_atb(&w, &w);
-            let wt_wh = Self::mat_mul(&wt_w, &h);
-            for k in 0..rank {
-                for j in 0..n {
-                    let num = wt_v[k][j];
-                    let den = wt_wh[k][j] + eps;
-                    let mut new_v = h[k][j] * num / den;
-                    if new_v < 0.0 { new_v = 0.0; }
-                    h[k][j] = new_v;
-                }
-            }
-
-            // W update: W *= (V Hᵀ) / (W H Hᵀ + eps)
-            let v_ht = Self::mat_mul_abt(v, &h);
-            let h_ht = Self::mat_mul_abt(&h, &h);
-            let w_hht = Self::mat_mul(&w, &h_ht);
-            for i in 0..m {
-                for k in 0..rank {
-                    let num = v_ht[i][k];
-                    let den = w_hht[i][k] + eps;
-                    let mut new_v = w[i][k] * num / den;
-                    if new_v < 0.0 { new_v = 0.0; }
-                    w[i][k] = new_v;
-                }
-            }
-
-            let err = Self::reconstruction_error(v, &w, &h);
-            if (prev_error - err).abs() < tolerance { break; }
-            prev_error = err;
-        }
-
-        let final_error = Self::reconstruction_error(v, &w, &h);
-        let result = NMFFactorization { w, h, rank, iterations, final_error };
-
-        // VizGraph emit: nmf.factor — factorisation complete.
-        // Value = final reconstruction error (how well V ≈ W × H).
-        // The Topology theme-overlay layer uses W and H to assign
-        // latent-theme colours to nodes; this signal fires once the
-        // matrices are ready for that rendering pass.
-        //
-        // Off-path when monitoring is disabled: single AtomicBool load
-        // + branch. Closure is NEVER evaluated when monitoring is off.
-        let m_str = m.to_string();
-        let n_str = n.to_string();
-        let rank_str = rank.to_string();
-        let final_err_val = result.final_error as f64;
-        report!({
-            let mut tags = std::collections::HashMap::new();
-            tags.insert("estate".to_string(), estate.to_string());
-            tags.insert("rows".to_string(), m_str.clone());
-            tags.insert("cols".to_string(), n_str.clone());
-            tags.insert("rank".to_string(), rank_str.clone());
-            StatSample::metric(
-                VizGraphSignals::NMF_FACTOR.to_string(),
-                final_err_val,
-                tags,
-                ts,
-            )
-        });
-
-        result
+    #[test]
+    fn factor_dimensions() {
+        let v = vec![vec![1.0, 1.0], vec![2.0, 2.0], vec![3.0, 3.0]];
+        let f = factorize(&v, 2, 100, DEFAULT_SEED);
+        assert_eq!(f.w.len(), 3);
+        assert_eq!(f.w[0].len(), 2);
+        assert_eq!(f.h.len(), 2);
+        assert_eq!(f.h[0].len(), 2);
+        assert_eq!(f.rank, 2);
+        assert!(f.iterations >= 1 && f.iterations <= 100);
     }
 
-    pub fn reconstruction_error(v: &[Vec<f32>], w: &[Vec<f32>], h: &[Vec<f32>]) -> f32 {
-        let m = v.len();
-        let n = v[0].len();
-        let r = Self::mat_mul(w, h);
-        let mut err = 0.0_f32;
-        for i in 0..m {
-            for j in 0..n {
-                let d = v[i][j] - r[i][j];
-                err += d * d;
-            }
-        }
-        (err / (m * n) as f32).sqrt()
+    #[test]
+    fn factors_are_non_negative() {
+        let v = vec![vec![4.0, 1.0, 0.0], vec![1.0, 5.0, 2.0], vec![0.0, 2.0, 6.0]];
+        let f = factorize(&v, 2, 100, DEFAULT_SEED);
+        for row in &f.w { for value in row { assert!(*value >= 0.0); } }
+        for row in &f.h { for value in row { assert!(*value >= 0.0); } }
     }
 
-    /// C = A × B
-    pub fn mat_mul(a: &[Vec<f32>], b: &[Vec<f32>]) -> Vec<Vec<f32>> {
-        let m = a.len();
-        let k_dim = a[0].len();
-        let n = b[0].len();
-        let mut c = vec![vec![0.0_f32; n]; m];
-        for i in 0..m {
-            for k in 0..k_dim {
-                let a_ik = a[i][k];
-                for j in 0..n {
-                    c[i][j] += a_ik * b[k][j];
-                }
-            }
-        }
-        c
+    #[test]
+    fn seed_determinism() {
+        let v = vec![vec![4.0, 1.0, 0.0], vec![1.0, 5.0, 2.0], vec![0.0, 2.0, 6.0]];
+        let a = factorize(&v, 2, 100, 0xCAFE_F00D);
+        let b = factorize(&v, 2, 100, 0xCAFE_F00D);
+        assert_eq!(a.w, b.w);
+        assert_eq!(a.h, b.h);
+        assert_eq!(a.final_error, b.final_error);
     }
 
-    /// C = Aᵀ × B (A is m×k, B is m×n)
-    pub fn mat_mul_atb(a: &[Vec<f32>], b: &[Vec<f32>]) -> Vec<Vec<f32>> {
-        let m = a.len();
-        let k_dim = a[0].len();
-        let n = b[0].len();
-        assert_eq!(b.len(), m);
-        let mut c = vec![vec![0.0_f32; n]; k_dim];
-        for i in 0..m {
-            for k in 0..k_dim {
-                let a_ik = a[i][k];
-                for j in 0..n {
-                    c[k][j] += a_ik * b[i][j];
-                }
-            }
-        }
-        c
+    #[test]
+    fn reconstruction_error_exact() {
+        let v = vec![vec![1.0, 2.0], vec![2.0, 4.0]];
+        let w = vec![vec![1.0], vec![2.0]];
+        let h = vec![vec![1.0, 2.0]];
+        assert_eq!(NMFAlternatingLeastSquares::reconstruction_error(&v, &w, &h), 0.0);
     }
 
-    /// C = A × Bᵀ (A is m×k, B is n×k)
-    pub fn mat_mul_abt(a: &[Vec<f32>], b: &[Vec<f32>]) -> Vec<Vec<f32>> {
-        let m = a.len();
-        let k_dim = a[0].len();
-        let n = b.len();
-        assert_eq!(b[0].len(), k_dim);
-        let mut c = vec![vec![0.0_f32; n]; m];
-        for i in 0..m {
-            for j in 0..n {
-                let mut sum = 0.0_f32;
-                for k in 0..k_dim {
-                    sum += a[i][k] * b[j][k];
-                }
-                c[i][j] = sum;
-            }
+    #[test]
+    fn final_error_matches_reconstruction() {
+        let v = vec![vec![4.0, 1.0, 0.0], vec![1.0, 5.0, 2.0], vec![0.0, 2.0, 6.0]];
+        let f = factorize(&v, 2, 100, DEFAULT_SEED);
+        let recomputed = NMFAlternatingLeastSquares::reconstruction_error(&v, &f.w, &f.h);
+        assert!((f.final_error - recomputed).abs() < 1e-5);
+    }
+
+    #[test]
+    fn converges_on_rank_one() {
+        let v = vec![vec![1.0, 1.0], vec![2.0, 2.0], vec![3.0, 3.0]];
+        let f = factorize(&v, 1, 200, DEFAULT_SEED);
+        assert!(f.final_error < 0.5);
+    }
+
+    #[test]
+    fn all_zero_matrix_accepted() {
+        let v = vec![vec![0.0, 0.0, 0.0], vec![0.0, 0.0, 0.0], vec![0.0, 0.0, 0.0]];
+        let f = factorize(&v, 1, 100, DEFAULT_SEED);
+        assert_eq!(f.w.len(), 3);
+        assert_eq!(f.h.len(), 1);
+        for row in &f.w { for value in row { assert!(*value >= 0.0); } }
+        for row in &f.h { for value in row { assert!(*value >= 0.0); } }
+    }
+
+    #[test]
+    fn mixed_zero_positive_accepted() {
+        let v = vec![vec![1.0, 0.0], vec![0.0, 2.0], vec![3.0, 4.0]];
+        let f = factorize(&v, 2, 100, DEFAULT_SEED);
+        assert_eq!(f.w.len(), 3);
+        assert_eq!(f.h.len(), 2);
+        assert_eq!(f.rank, 2);
+    }
+
+    #[test]
+    fn rank_1_accepted() {
+        let v = vec![vec![1.0, 2.0], vec![3.0, 6.0]];
+        let f = factorize(&v, 1, 100, DEFAULT_SEED);
+        assert_eq!(f.rank, 1);
+        assert_eq!(f.w.len(), 2);
+        assert_eq!(f.h.len(), 1);
+    }
+
+    #[test]
+    fn rank_at_upper_bound_accepted() {
+        let v = vec![vec![1.0, 2.0], vec![3.0, 4.0], vec![5.0, 6.0]];
+        let f = factorize(&v, 2, 100, DEFAULT_SEED);
+        assert_eq!(f.rank, 2);
+    }
+
+    #[test]
+    fn near_zero_entries_accepted() {
+        let v = vec![vec![1e-10, 2e-10], vec![3e-10, 4e-10]];
+        let f = factorize(&v, 1, 100, DEFAULT_SEED);
+        assert_eq!(f.w.len(), 2);
+    }
+
+    #[test]
+    fn deterministic_across_calls_with_same_seed() {
+        let v = vec![vec![4.0, 1.0], vec![1.0, 5.0], vec![2.0, 3.0]];
+        let f1 = factorize(&v, 2, 100, 0xABCDEF);
+        let f2 = factorize(&v, 2, 100, 0xABCDEF);
+        for (r1, r2) in f1.w.iter().zip(&f2.w) {
+            for (v1, v2) in r1.iter().zip(r2) { assert_eq!(v1, v2); }
         }
-        c
+        assert_eq!(f1.final_error, f2.final_error);
     }
 }

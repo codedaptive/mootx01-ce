@@ -1,6 +1,6 @@
 // DebouncerTests.swift
 //
-// Tests for OutboxDrainDebouncer (CVK-ICLOUD P3-M1).
+// Tests for OutboxDrainDebouncer.
 //
 // Unit tests (DebouncerTests suite):
 //   - coalescing: two arm() calls within the window produce exactly one trigger
@@ -8,27 +8,24 @@
 //   - backoff re-arm: the trigger closure can call arm() to re-queue after failure
 //   - teardown race: arm() then cancel() → no trigger after cancel() returns
 //
-// Integration test (AutoPushOnWriteTests suite):
-//   - local write → outbox append → debouncer arms → push fires automatically (B-11)
+// The integration tests (AutoPushOnWriteTests suite) are in AutoPushOnWriteTests.swift.
 //
 // Timing strategy:
-//   Unit tests inject real Task.sleep with short durations (5 ms coalescing,
-//   20 ms ceiling). arm(now:) with explicit ContinuousClock.Instant values is used
-//   in the ceiling test to drive the duration-math without wall-clock dependency.
-//   No fixed Task.sleep in test code — trigger arrival is polled with the
-//   ContinuousClock deadline + Task.yield() pattern.
+//   Unit tests inject a ManualSleeper (ManualSleeper.swift): every sleep the
+//   debouncer requests suspends until the test releases it, and throws
+//   CancellationError when the debouncer cancels its task. A loaded parallel
+//   test run cannot make a trigger "late". Waits check an observable condition
+//   every few milliseconds (waitUntil); their deadline is only a hang guard.
+//   arm(now:) with explicit ContinuousClock.Instant values drives the ceiling
+//   math, and the test reads back the durations requested.
 //
-//   The integration test uses the production 2 s coalescing window and polls for
-//   up to 5 s, verifying real B-11 behaviour end-to-end.
+//   One assertion waits a fixed span: the generation-guard test gives a stale
+//   trigger 200 ms to appear. It is a negative check, so a slow run can only
+//   make it check less, never fail a correct debouncer.
 
 import Testing
 import Foundation
-import CloudKit
 @testable import ConvergenceKit
-@testable import ConvergenceKitCloudKit
-import PersistenceKit
-import PersistenceKitInMemory
-import SubstrateTypes
 
 // MARK: - TriggerCounter
 
@@ -37,24 +34,6 @@ import SubstrateTypes
 private actor TriggerCounter {
     private(set) var count: Int = 0
     func increment() { count += 1 }
-}
-
-// MARK: - Poll helper
-
-/// Poll `condition` with Task.yield() until it returns true or `timeout` elapses.
-///
-/// No fixed Task.sleep: each iteration yields the executor and re-checks immediately.
-/// Returns true if condition was satisfied, false if the deadline passed first.
-private func pollUntil(
-    timeout: Duration = .milliseconds(500),
-    condition: @Sendable () async -> Bool
-) async -> Bool {
-    let deadline = ContinuousClock.now.advanced(by: timeout)
-    while ContinuousClock.now < deadline {
-        await Task.yield()
-        if await condition() { return true }
-    }
-    return false
 }
 
 // MARK: - DebouncerTests
@@ -66,46 +45,91 @@ struct DebouncerTests {
 
     /// Two arm() calls within the coalescing window must fire exactly one trigger.
     ///
-    /// Second arm() cancels the first task; the new task fires after one window elapses.
-    /// The generation counter prevents a stale fireTrigger() from the first task from
-    /// producing a second trigger even if its sleep completed before task.cancel() runs.
+    /// The second arm() cancels the first task, so only the second task's sleep
+    /// is still suspended when the test releases it; the first sleep threw.
+    /// The generation guard against a first sleep that completes anyway is
+    /// covered by `staleSleepCompletionDoesNotTrigger`.
     @Test("coalescing: two arm() calls within the window produce exactly one trigger")
     func coalescingProducesOneTrigger() async throws {
         let counter = TriggerCounter()
+        let sleeper = ManualSleeper()
         let debouncer = OutboxDrainDebouncer(
             coalescingWindow: .milliseconds(5),
             maxLatency: .milliseconds(50),
-            sleep: { try await Task.sleep(for: $0) },
+            sleep: { try await sleeper.sleep($0) },
             trigger: { await counter.increment() }
         )
 
-        // Fire both arms before the 5 ms window can expire.
         await debouncer.arm()
         await debouncer.arm()
 
-        // Poll up to 200 ms for the (single) trigger to fire.
-        let fired = await pollUntil(timeout: .milliseconds(200)) {
-            await counter.count >= 1
+        // Both tasks have asked to sleep and the first has been cancelled.
+        let settled = await waitUntil {
+            let requested = await sleeper.requested.count
+            let live = await sleeper.pendingDurations.count
+            return requested == 2 && live == 1
         }
-        #expect(fired, "coalescing: trigger should fire within 200 ms")
+        #expect(settled, "coalescing: one live sleep expected after the second arm()")
+        #expect(await counter.count == 0, "coalescing: no trigger before the window elapses")
+        #expect(await sleeper.requested == [.milliseconds(5), .milliseconds(5)])
 
-        // Brief settle to detect any spurious second trigger from the cancelled task.
-        let settleDeadline = ContinuousClock.now.advanced(by: .milliseconds(20))
-        while ContinuousClock.now < settleDeadline { await Task.yield() }
+        await sleeper.releaseAll()
+        let fired = await waitUntil { await counter.count >= 1 }
+        #expect(fired, "coalescing: trigger should fire once the window elapses")
 
+        // Nothing is left to fire: the first task was cancelled and its sleep threw.
+        await debouncer.cancel()
         let finalCount = await counter.count
         #expect(finalCount == 1,
                 "coalescing: exactly 1 trigger expected; got \(finalCount)")
     }
 
+    // MARK: - Generation guard
+
+    /// A cancelled task whose sleep completes anyway must not trigger.
+    ///
+    /// The sleeper ignores cancellation, so the first task's sleep stays
+    /// suspended after the second arm() cancels it, and releasing it lets that
+    /// task reach fireTrigger() with a stale generation. Only the generation
+    /// guard keeps it from firing a second trigger.
+    @Test("generation guard: a cancelled task whose sleep completes does not trigger")
+    func staleSleepCompletionDoesNotTrigger() async throws {
+        let counter = TriggerCounter()
+        let sleeper = ManualSleeper(ignoresCancellation: true)
+        let debouncer = OutboxDrainDebouncer(
+            coalescingWindow: .milliseconds(5),
+            maxLatency: .milliseconds(50),
+            sleep: { try await sleeper.sleep($0) },
+            trigger: { await counter.increment() }
+        )
+
+        await debouncer.arm()
+        await debouncer.arm()
+
+        // Both sleeps are suspended: the cancelled one did not throw.
+        let bothSuspended = await waitUntil {
+            await sleeper.pendingDurations.count == 2
+        }
+        #expect(bothSuspended, "generation guard: both sleeps should be suspended")
+
+        await sleeper.releaseAll()
+        let fired = await waitUntil { await counter.count >= 1 }
+        #expect(fired, "generation guard: the current task should trigger")
+
+        // Negative check: give the stale task time to fire a second trigger.
+        let second = await waitUntil(hangGuard: .milliseconds(200)) {
+            await counter.count >= 2
+        }
+        #expect(!second, "generation guard: the stale task must not trigger")
+        await debouncer.cancel()
+        #expect(await counter.count == 1)
+    }
+
     // MARK: - Ceiling
 
-    /// Repeated arm(now:) calls at injected clock values must fire within maxLatency
-    /// of the burst's first arm, even though the coalescing window exceeds maxLatency.
-    ///
-    /// The arm(now:) parameter lets the test drive the duration-math without
-    /// wall-clock elapsed time. The actual Task.sleep that fires is tiny (real,
-    /// short-duration) so the test does not block long.
+    /// Repeated arm(now:) calls at injected clock values must bound the sleep by
+    /// the ceiling (`firstArmTime + maxLatency`), even though the coalescing
+    /// window exceeds maxLatency.
     ///
     /// coalescingWindow = 50 ms (large so the ceiling always dominates).
     /// maxLatency       = 20 ms.
@@ -116,15 +140,15 @@ struct DebouncerTests {
     ///   arm(now: t0+10): sleep = min(60, 10) = 10 ms
     ///   arm(now: t0+16): sleep = min(66,  4) =  4 ms  ← ceiling dominates
     ///
-    /// After last arm at injected t0+16 ms, the real Task.sleep is 4 ms.
-    /// The trigger fires ~4 ms later (well within the 200 ms poll deadline).
+    /// Only the last sleep (4 ms) is still suspended; releasing it fires one trigger.
     @Test("ceiling: injected clock values drive ceiling math; trigger fires within maxLatency")
     func ceilingBoundsLatency() async throws {
         let counter = TriggerCounter()
+        let sleeper = ManualSleeper()
         let debouncer = OutboxDrainDebouncer(
             coalescingWindow: .milliseconds(50), // deliberately large so ceiling wins
             maxLatency: .milliseconds(20),
-            sleep: { try await Task.sleep(for: $0) },
+            sleep: { try await sleeper.sleep($0) },
             trigger: { await counter.increment() }
         )
 
@@ -137,11 +161,22 @@ struct DebouncerTests {
         await debouncer.arm(now: t0.advanced(by: .milliseconds(10)))  // sleep=10ms
         await debouncer.arm(now: t0.advanced(by: .milliseconds(16)))  // sleep=4ms (ceiling wins)
 
-        // The final real sleep is 4 ms. Poll for up to 200 ms.
-        let fired = await pollUntil(timeout: .milliseconds(200)) {
-            await counter.count >= 1
+        let settled = await waitUntil {
+            let requested = await sleeper.requested.count
+            let live = await sleeper.pendingDurations.count
+            return requested == 4 && live == 1
         }
-        #expect(fired, "ceiling: trigger should fire within 200 ms after last arm()")
+        #expect(settled, "ceiling: one live sleep expected after the fourth arm()")
+        // The four tasks may reach the sleeper in any order; compare as a set.
+        #expect(Set(await sleeper.requested) ==
+                [.milliseconds(20), .milliseconds(15), .milliseconds(10), .milliseconds(4)])
+        #expect(await sleeper.pendingDurations == [.milliseconds(4)],
+                "ceiling: the live sleep must end at firstArmTime + maxLatency")
+
+        await sleeper.releaseAll()
+        let fired = await waitUntil { await counter.count >= 1 }
+        #expect(fired, "ceiling: trigger should fire when the last sleep ends")
+        await debouncer.cancel()
         let ceilingCount = await counter.count
         #expect(ceilingCount == 1, "ceiling: expected exactly 1 trigger")
     }
@@ -157,10 +192,11 @@ struct DebouncerTests {
     /// The test verifies:
     ///   1. First trigger fires (count == 1), re-arms debouncer.
     ///   2. Second trigger fires from the re-arm (count == 2).
-    ///   3. Second trigger does NOT re-arm; no third trigger.
+    ///   3. Second trigger does NOT re-arm; no third sleep is requested.
     @Test("backoff re-arm: trigger can call arm() to queue a retry push")
     func backoffReArmFromTrigger() async throws {
         let counter = TriggerCounter()
+        let sleeper = ManualSleeper()
         // Box breaks the reference cycle: trigger closure → debouncer → trigger closure.
         final class Box: @unchecked Sendable { var value: OutboxDrainDebouncer? }
         let box = Box()
@@ -168,7 +204,7 @@ struct DebouncerTests {
         let debouncer = OutboxDrainDebouncer(
             coalescingWindow: .milliseconds(5),
             maxLatency: .milliseconds(50),
-            sleep: { try await Task.sleep(for: $0) },
+            sleep: { try await sleeper.sleep($0) },
             trigger: { [box] in
                 let c = await counter.count
                 await counter.increment()
@@ -183,16 +219,25 @@ struct DebouncerTests {
 
         await debouncer.arm()
 
-        // Poll for 2 triggers (first fires + re-arm fires).
-        let bothFired = await pollUntil(timeout: .milliseconds(500)) {
-            await counter.count >= 2
+        #expect(await waitUntil { await sleeper.pendingDurations.count == 1 })
+        await sleeper.releaseAll()
+
+        // The first trigger re-arms: a second sleep is requested.
+        let rearmed = await waitUntil {
+            let fired = await counter.count
+            let live = await sleeper.pendingDurations.count
+            return fired == 1 && live == 1
         }
-        #expect(bothFired, "backoff re-arm: second trigger should fire within 500 ms")
+        #expect(rearmed, "backoff re-arm: the first trigger should re-arm the debouncer")
+        await sleeper.releaseAll()
+
+        let bothFired = await waitUntil { await counter.count >= 2 }
+        #expect(bothFired, "backoff re-arm: second trigger should fire")
+        await debouncer.cancel()
         let rearmCount = await counter.count
         #expect(rearmCount == 2, "backoff re-arm: expected exactly 2 triggers")
-
-        // Clean up the debouncer task (in case arm() raced a third time).
-        await debouncer.cancel()
+        #expect(await sleeper.requested.count == 2,
+                "backoff re-arm: the second trigger must not re-arm")
     }
 
     // MARK: - Teardown race
@@ -201,7 +246,7 @@ struct DebouncerTests {
     ///
     /// Three-layer guarantee (documented in OutboxDrainDebouncer):
     ///   1. generation &+= 1 in cancel() invalidates any queued fireTrigger().
-    ///   2. task?.cancel() throws CancellationError from Task.sleep immediately.
+    ///   2. task?.cancel() makes the suspended sleep throw CancellationError.
     ///   3. await t?.value waits for the task to complete; after cancel() returns,
     ///      the trigger is provably silent — fireTrigger() either never ran (sleep
     ///      threw) or ran but found a stale generation token and returned immediately.
@@ -212,85 +257,37 @@ struct DebouncerTests {
     @Test("teardown race: arm() then cancel() — no trigger after cancel() returns")
     func teardownRaceNoTriggerAfterCancel() async throws {
         let counter = TriggerCounter()
+        let sleeper = ManualSleeper()
         let debouncer = OutboxDrainDebouncer(
             coalescingWindow: .milliseconds(5),
             maxLatency: .milliseconds(50),
-            sleep: { try await Task.sleep(for: $0) },
+            sleep: { try await sleeper.sleep($0) },
             trigger: { await counter.increment() }
         )
 
-        // Arm: 5 ms sleep starts in the background.
         await debouncer.arm()
+        #expect(await waitUntil { await sleeper.pendingDurations.count == 1 })
 
-        // Immediately cancel — before the 5 ms sleep can complete in most runs.
-        // Even if the sleep DID complete, the generation check prevents the trigger.
-        // cancel() awaits the task so the guarantee holds deterministically.
-        await debouncer.cancel()
+        // cancel() awaits the task, so when it returns the task has ended. It
+        // runs in a child task under the hang guard: if cancel() stopped
+        // cancelling the sleep, it would wait forever on the suspended sleep.
+        let returned = TriggerCounter()
+        let canceller = Task {
+            await debouncer.cancel()
+            await returned.increment()
+        }
+        let cancelReturned = await waitUntil { await returned.count == 1 }
+        #expect(cancelReturned, "teardown race: cancel() must end the sleeping task")
 
-        // Settle: give any in-flight continuation time to resolve.
-        // (Should be a no-op since cancel() already awaited the task.)
-        let settleDeadline = ContinuousClock.now.advanced(by: .milliseconds(20))
-        while ContinuousClock.now < settleDeadline { await Task.yield() }
+        // Releasing afterwards must not wake anything: the sleep already threw.
+        // On the failure path it also lets the hung cancel() finish.
+        await sleeper.releaseAll()
+        await canceller.value
 
         let teardownCount = await counter.count
         #expect(teardownCount == 0,
                 "teardown race: trigger must not fire after cancel() returns (I-2 contract)")
-    }
-}
-
-// MARK: - AutoPushOnWriteTests
-
-/// Integration test: local write → automatic push to CloudZoneFake (B-11 end-to-end).
-///
-/// Builds a TwoEstateFixture (two engines sharing a CloudZoneFake) and writes a row
-/// to estate A. The debouncer arms automatically in recordOutbound() after the outbox
-/// append. After the coalescingWindow (2 s production default) the trigger calls push(),
-/// and the CKRecord lands in CloudZoneFake — all without a manual push() call.
-///
-/// Poll deadline: 5 s. The production coalescingWindow is 2 s; 5 s gives 3 s of margin
-/// for the slot-claim handshake, observer latency, and push latency.
-///
-/// Note: this test intentionally exercises the production 2 s coalescing window to
-/// verify B-11 end-to-end behaviour. It is expected to take ~2–3 s wall time.
-@Suite("AutoPushOnWrite — debouncer integration")
-struct AutoPushOnWriteTests {
-
-    @Test("local write lands in CloudZoneFake automatically without manual push()")
-    func autodrainOnWrite() async throws {
-        // Build fixture components separately so we hold a direct reference to
-        // CloudZoneFake for polling — avoids crossing the TwoEstateFixture actor
-        // boundary inside the poll-deadline loop.
-        let storageA = try await TwoEstateFixture.makeStorage()
-        let storageB = try await TwoEstateFixture.makeStorage()
-        let cloud    = CloudZoneFake()
-        let fixture  = TwoEstateFixture(storageA: storageA, storageB: storageB, cloud: cloud)
-        try await fixture.setUp()
-
-        let rowID = UUID()
-
-        // writeA: inserts the row and polls until the outbox entry appears.
-        // By the time writeA returns, recordOutbound() has run (outbox written)
-        // and drainDebouncer.arm() has been called (sequential after append).
-        try await fixture.writeA(row: [
-            "id":    .uuid(rowID),
-            "title": .text("auto-drain integration"),
-            "value": .int(42)
-        ])
-
-        // Verify the outbox captured the write (writeA already polls for this,
-        // but explicit check makes the failure message clear if something drifts).
-        let outboxCount = try await fixture.outboxCountA()
-        #expect(outboxCount > 0, "outbox must have an entry after writeA")
-
-        // Poll for the record to appear in CloudZoneFake.
-        // The debouncer fires push() after coalescingWindow (~2 s) without any
-        // manual push() call — this is the B-11 drain leg under test.
-        let zoneID = TwoEstateFixture.zoneID
-        let appeared = await pollUntil(timeout: .seconds(5)) {
-            await cloud.dataRecordCount(in: zoneID) > 0
-        }
-
-        #expect(appeared,
-                "auto-drain: record must land in CloudZoneFake within 5 s (B-11 drain leg)")
+        #expect(await sleeper.pendingDurations.isEmpty,
+                "teardown race: no sleep may be left suspended after cancel()")
     }
 }

@@ -1,6 +1,6 @@
 {
   "schema_version": "1",
-  "description": "Cross-port conformance vectors for EideticLib.wordClass(_:) / gnomon_kit::word_class (FDC encoder Step 1, cookbook §2.1). 'path' is documentation only: 'table' = resolved by the static fast-path table (bit-identical across ports, the conformance contract per cookbook §8); 'tagger' = a token absent from the table, classified via the deterministic HMM on all platforms (HMM is the default; NLTagger is opt-in only); 'empty' = the empty-token short-circuit.",
+  "description": "Word-class vectors for LatticeLib.wordClass(_:) (FDC encoder Step 1, cookbook §2.1), read by the Swift suite WordClassSharedVectorTests (in WordClassTaggerTests.swift) and the Rust rust/tests/shared_vectors_test.rs in EideticLib's tests. 'path' is documentation only: 'table' = resolved by the static fast-path table (bit-identical across ports, the conformance contract per cookbook §8); 'tagger' = a token absent from the table, classified via the deterministic HMM on all platforms (HMM is the default; NLTagger is opt-in only); 'empty' = the empty-token short-circuit.",
   "vectors": [
     { "id": "noun-dinner",        "input": "dinner",    "expected": "noun",  "path": "table" },
     { "id": "noun-wife",          "input": "wife",      "expected": "noun",  "path": "table" },

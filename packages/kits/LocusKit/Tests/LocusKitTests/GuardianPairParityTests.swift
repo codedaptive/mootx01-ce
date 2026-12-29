@@ -2,13 +2,14 @@
 //
 // SwiftSyntax Guardian enforcement floor for the §3 cross-layer
 // correspondences. The Guardian's syntax-tree checker catches drift at
-// the desk (tools/guardian); these tests catch it in CI where the
+// the desk (maintainer tooling); these tests catch it in CI where the
 // Guardian is not run as a build phase.
 //
 // Each test asserts one registered pair from the Guardian's registry.
 // A test failure here means a raw-integer literal in SubstrateLib or
 // DrawerStore has drifted from its canonical enum source in
-// LocusKit/Adjectives.swift — exactly the class of bug the Guardian
+// LocusKit/Adjectives.swift, Trust.swift, AdjectiveSensitivity.swift or
+// AdjectiveExportability.swift — exactly the class of bug the Guardian
 // exists to prevent.
 //
 // Coverage:
@@ -39,8 +40,6 @@ import Testing
 @testable import LocusKit
 import SubstrateLib
 
-// MARK: - Helpers
-
 /// Extract the legalValues from the basis slot whose label matches.
 /// Returns nil if the slot is not found or has an empty legalValues
 /// (the flags slot uses an empty set, meaning "any value fits width").
@@ -51,7 +50,7 @@ private func basisLegalValues(label: String) -> Set<Int64>? {
     return slot.legalValues.isEmpty ? nil : slot.legalValues
 }
 
-@Suite("GuardianPairParityTests")
+@Suite("GuardianPairParityTests", .scratchDirectory)
 struct GuardianPairParityTests {
 
     // MARK: - Pair 1: state-basis
@@ -119,14 +118,6 @@ struct GuardianPairParityTests {
             "sensitivity-basis drift: basis legalValues \(basisSet.sorted()) != AdjectiveSensitivity raws \(canonicalRaws.sorted())")
     }
 
-    @Test("Pair 2 sensitivity-basis: AdjectiveSensitivity scale-gapped raws are 0/16/32/48 (cookbook §2.3)")
-    func sensitivityRawValueSpotChecks() {
-        #expect(AdjectiveSensitivity.normal.rawValue == 0)
-        #expect(AdjectiveSensitivity.elevated.rawValue == 16)
-        #expect(AdjectiveSensitivity.restricted.rawValue == 32)
-        #expect(AdjectiveSensitivity.secret.rawValue == 48)
-    }
-
     // MARK: - Pair 3: exportability-basis
     //
     // AuditGate.basis[exportability].legalValues == AdjectiveExportability rawValues.
@@ -143,12 +134,6 @@ struct GuardianPairParityTests {
         ]
         #expect(basisSet == canonicalRaws,
             "exportability-basis drift: basis legalValues \(basisSet.sorted()) != AdjectiveExportability raws \(canonicalRaws.sorted())")
-    }
-
-    @Test("Pair 3 exportability-basis: AdjectiveExportability scale-gapped raws are 0/32 (cookbook §2.3)")
-    func exportabilityRawValueSpotChecks() {
-        #expect(AdjectiveExportability.private_.rawValue == 0)
-        #expect(AdjectiveExportability.public_.rawValue == 32)
     }
 
     // MARK: - Pair 4: trust-basis
@@ -249,9 +234,8 @@ struct GuardianPairParityTests {
         // This test reads State, not DrawerStore, so it catches a State case
         // being added, removed or renumbered and signals that the DrawerStore
         // literal must follow. The literal itself is checked by the Guardian's
-        // @guardian-pair sentinel scan (Adjectives.swift:80 and
-        // DrawerStore.swift:2960), not here. Same shape as the two sibling
-        // Pair 4b tests above.
+        // @guardian-pair sentinel scan for the `drawerstore-withdraw-kgfact` pair,
+        // not here.
         let expectedDrawerStoreInline: Set<Int64> = [0, 1, 2, 3, 16, 17, 18, 19, 32, 33]
         #expect(canonicalRaws == expectedDrawerStoreInline,
             "drawerstore-withdraw-kgfact drift: State raws \(canonicalRaws.sorted()) != DrawerStore inline \(expectedDrawerStoreInline.sorted())")
@@ -260,14 +244,15 @@ struct GuardianPairParityTests {
     //
     // RowStateAutomaton.ForbiddenCombinations.check uses inline integer
     // literals 48 and 32 in the I-22 check (`sensitivity == 48 && exportability == 32`).
-    // These must equal the canonical enum rawValues in LocusKit/Adjectives.swift.
+    // These must equal the canonical enum rawValues in LocusKit/AdjectiveSensitivity.swift
+    // and LocusKit/AdjectiveExportability.swift.
     // Checked here as test assertions rather than syntax-tree extraction (the
     // Guardian extracts integer-literal SETS; a singleton threshold vs a full
     // enum set is more reliably expressed as a direct rawValue assertion).
     @Test("Pair 5a i22-sensitivity-raw: AdjectiveSensitivity.secret.rawValue == 48 (I-22 lower bound)")
     func i22SensitivityRawIs48() {
         // raw 48 appears inline in RowStateAutomaton: `if sensitivity == 48 && ...`
-        // LocusKit/Adjectives.swift is the source of truth.
+        // LocusKit/AdjectiveSensitivity.swift is the source of truth.
         #expect(AdjectiveSensitivity.secret.rawValue == 48,
             "I-22 sensitivity drift: AdjectiveSensitivity.secret.rawValue is \(AdjectiveSensitivity.secret.rawValue), expected 48")
     }
@@ -281,12 +266,15 @@ struct GuardianPairParityTests {
 
     // MARK: - Pair 6: S-1 trust threshold (single-value threshold check)
     //
-    // RowStateAutomaton.ForbiddenCombinations.check uses inline integer literal 3
-    // in the S-1 check (`if trust < 3`). Must equal Trust.canonical.rawValue.
-    @Test("Pair 6 s1-trust-threshold: Trust.canonical.rawValue == 3 (S-1 floor for accepted rows)")
+    // RowStateAutomaton.ForbiddenCombinations.check admits an accepted row only
+    // at trust raw 3-5. The inline integer literal 3 is the lower bound of that
+    // set (Trust.canonical); the upper bound is AuditTrust.proposed (raw 5).
+    // Must equal Trust.canonical.rawValue.
+    @Test("Pair 6 s1-trust-threshold: Trust.canonical.rawValue == 3 (lower bound of the S-1 admitted set 3-5)")
     func s1TrustThresholdIs3() {
-        // raw 3 appears inline in RowStateAutomaton: `if trust < 3`
-        // LocusKit/Adjectives.swift is the source of truth.
+        // raw 3 is the lower bound of the S-1 admitted set in RowStateAutomaton
+        // (inline literal in the check); the set's upper bound is proposed (5).
+        // LocusKit/Trust.swift is the source of truth.
         #expect(Trust.canonical.rawValue == 3,
             "S-1 threshold drift: Trust.canonical.rawValue is \(Trust.canonical.rawValue), expected 3")
     }

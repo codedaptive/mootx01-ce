@@ -2,14 +2,14 @@
 title: Kit Interface Inventory
 status: canon
 authors: MOOTx01 maintainers
-date: 2026-07-20
-version: 1.1.0
-description: A per-kit inventory of every kit's public interface — types, functions, and protocol conformances — across the MOOTx01 substrate.
+date: 2026-12-14
+version: 1.1.9
+description: A per-kit inventory of every kit's public interface (types, functions, and protocol conformances) across the MOOTx01 substrate.
 ---
 
 # Kit Interface Inventory: MOOTx01
 
-> **Companion:** [`KIT_INTERFACE_DESIGN.md`](KIT_INTERFACE_DESIGN.md) — the design rollup that explains how these interfaces fit together.
+> **Companion:** [`KIT_INTERFACE_DESIGN.md`](KIT_INTERFACE_DESIGN.md): the design rollup that explains how these interfaces fit together.
 
 **Purpose:** Rapid interface audit across all Kits to detect misplaced functions and interface shape correctness. One short section per Kit; no deep dive.
 
@@ -31,27 +31,72 @@ description: A per-kit inventory of every kit's public interface — types, func
 
 ---
 
-### SubstrateLib
-**Role:** Math primitives: SimHash, Hamming distance, kernel dispatch, audit CRDT.  
+### SubstrateTypes
+**Role:** Value types and scalar algebra primitives: every value that crosses a substrate boundary. Zero dependencies.  
 **Language:** Swift + Rust
 
 **Public Types:**
-- `Fingerprint256` (256-bit typed vector)
-- `Fingerprint512` (future)
-- `HLC` (Hybrid Logical Clock)
-- `GSetAuditLog` (append-only CRDT)
+- `Fingerprint256` (256-bit typed vector, four 64-bit blocks)
+- `HLC`, `HLCGenerator` (Hybrid Logical Clock)
+- `AuditEvent`; `GSetAuditLog`, `AuditEntry` (append-only audit CRDT)
+- `Row`, `RowId`, `RowBitmaps`; `RowState`, `RowVerb`
+- `NounType`, `LatticeAnchor`, `CountVector256`, `TimeRange`, `MatrixF` / `MatrixC` / `MatrixO` / `MatrixT`
+- `ContentHash`, `MerkleRoot`, `SnapshotId`, `AsOfCoordinate`
+
+**Public Functions:** algebra primitives `Hamming`, `SimHash`, `ORReduce`, `BitwiseArithmetic`, `FNV`, `Jaccard` (one canonical implementation each, I-25)
+
+**Notes:** Pure values; no managed state, no I/O.
+
+---
+
+### SubstrateKernel
+**Role:** Hot-path bit operations and kernel dispatch.  
+**Language:** Swift + Rust
+
+**Public Types:**
+- `BitField` (packed-row field operations), `SHA256` (audit content address), `HammingNN`, `GrantHKDF`, `FloatVecOps`, `Int8Vec`
 
 **Public Functions:**
-- `hammingDistance256(Fingerprint256, Fingerprint256) -> Int`
-- `hammingTopK(probe: Fingerprint256, candidates: [Fingerprint256], k: Int) -> [TopKResult]`
+- `hammingDistance256(_ a: Fingerprint256, _ b: Fingerprint256) -> Int`
+- `hammingTopK(probe: Fingerprint256, candidates: [Fingerprint256], k: Int) -> [(index: Int, distance: Int)]`
 - `hammingDistanceBatch(probe: Fingerprint256, candidates: [Fingerprint256]) -> [Int]`
-- `orReduce256([Fingerprint256]) -> Fingerprint256`
+- `orReduce256(_ fingerprints: [Fingerprint256]) -> Fingerprint256`
 
 **Public Protocols:**
-- `SubstrateKernel` (interface for backend kernels: SIMD, Metal, NEON, BNNS)
-- `PortableKernel` (dispatcher)
+- `SubstrateKernel` (dispatch protocol; backends `ScalarKernel`, `SimdKernel`, `NeonKernel`, `MetalKernel`, and `Avx512HammingKernel` in Rust only)
+- `PortableKernel` (runtime dispatcher)
 
-**Notes:** Broad math surface. No storage or persistence here.
+**Notes:** Every backend is conformance-gated against `ScalarKernel`.
+
+---
+
+### SubstrateML
+**Role:** Cold-path and federation algorithms.  
+**Language:** Swift + Rust
+
+**Public Types (families; SUBSTRATEML_INTERFACE lists every type):**
+- `AuditLogFold`, `ProjectedRowState`; `MatrixDecay`, `DecayingMatrix`
+- `BradleyTerryEstimator`, NMF, `FFT`, `EigenvalueCentrality`, `RandomWalks`, `JacobiSVD`, PPMI
+- `FloatSimHash`, `LatticeDistance`, `UDCTreeDistance`, `CompositeDistance`
+- `MomentSummary`, `TemporalCompression`, `AnomalyDetection`, `CommunityDetection`
+- `PairingHandshake`, `TierContributionFingerprint`, `TierAscendingQuery`, `DPORReduction`
+- Rule mining, formal concept analysis, distillation and conflict cues; the five ambient-signal extractors
+
+**Notes:** Pure values and functions; no managed state, no I/O.
+
+---
+
+### SubstrateLib
+**Role:** Orchestration: the nine substrate verbs and the AuditGate write path.  
+**Language:** Swift + Rust
+
+**Public Types:**
+- `Substrate` (nine verbs: `capture`, `reanchor`, `mutate`, `withdraw`, `expunge`, `recall`, `propose`, `associate`, `learn`), `SubstrateError`
+- `RowStateAutomaton` (lifecycle and verb transition tables)
+- `AuditGate` (write gate; every row mutation goes through `AuditGate.admit`)
+- `MerkleHash`, `KeyedCommitment`, `CommitmentAuditLog`
+
+**Notes:** No actors, no I/O, no storage or persistence.
 
 ---
 
@@ -178,7 +223,7 @@ description: A per-kit inventory of every kit's public interface — types, func
 ## Grounding Layer
 
 ### LatticeLib
-**Role:** Free Decimal Correspondence (FDC) engine — encoder, frame, signatures (Dewey-like spine).  
+**Role:** Free Decimal Correspondence (FDC) engine: encoder, frame, signatures (Dewey-like spine).  
 **Language:** Swift + Rust
 
 **Public Interface:**
@@ -278,7 +323,7 @@ description: A per-kit inventory of every kit's public interface — types, func
 **Public Types:**
 - `CorpusContentSource` (read/change input shared by both modes)
 - `CorpusContentStore` (standalone canonical document ownership)
-- `Corpus`, `CorpusOperatingMode`, `CorpusContentID`, `CorpusHit`
+- `Corpus`, `CorpusOperatingMode`, `CorpusContentID`, `CorpusContentHit`
 - `CorpusIndexUnitPolicy`, `PassagePolicy`
 - `BM25Index` (inverted text index)
 - `TokenizerProtocol`
@@ -286,7 +331,9 @@ description: A per-kit inventory of every kit's public interface — types, func
 
 **Public Functions:**
 - standalone document `put`/`remove` through `CorpusContentStore`
-- `Corpus.applySourceChanges`, `rebuildFromSource`, and canonical-ID `recall`
+- `CorpusContentEngine.applyChange` / `apply_change` (the caller hands it each
+  source feed change), `reindex` (full rebuild from the source), and canonical-ID
+  `recall` returning `CorpusContentHit`
 - BM25/vector/provider operations shared by standalone and attached modes
 
 **Chunking:**
@@ -403,10 +450,25 @@ description: A per-kit inventory of every kit's public interface — types, func
 > **Content-completeness note (for a human/content-owner pass):** The
 > shipped/planned statuses below now reflect the current surface (the
 > ARIA MCP server and its Rust port are implemented). The entry list is
-> still incomplete against the full access surface — it does not yet
+> still incomplete against the full access surface: it does not yet
 > enumerate the mootx01 CLI, moot-mgr, moot-math-speedtest, or
 > moot-agent-skills, and the per-entry interface detail is summary-level.
 > A content-completeness pass is pending for those.
+
+### ServingLib
+**Role:** The serving layer under every loopback MCP or JSON-RPC server: JSON-RPC and MCP framing, Host and Origin guards, the shedding gate and its liveness monitor, the stdio-to-HTTP bridge core, the signed first-party lane protocol under a host profile, and a conformance harness. No estate, tool or product in it.  
+**Language:** Swift + Rust
+
+**Status:** Implemented (Swift + Rust; SERVINGLIB_SPEC, ADR 0038, ADR 0044), lifted out of AriaMcpKit. It depends on LoopbackHTTP and SubstrateKernel (for SHA-256, HMAC and HKDF). AriaMcpKit, aria-mcp, the mootx01 CLI and its proxy, moot-mgr, Mootx01-App, MootFoundationModelsKit and MootIntentKit serve through it or use its types.
+
+**Expected Interface:**
+- JSON-RPC frames and values, MCP framing, Host and Origin guards
+- `ConcurrencyGate`, `GateLivenessMonitor`
+- `ProxyBridge`, the stdio-to-HTTP bridge core
+- `FirstPartyAuthProtocol`, `FirstPartyDescriptor`, under a `ServingProfile`
+- `ConformanceHarness`
+
+---
 
 ### aria-mcp
 **Role:** MCP server exposing any MOOTx01 estate to Claude, Claude Code, etc.  
@@ -450,35 +512,45 @@ description: A per-kit inventory of every kit's public interface — types, func
 
 | Role | Kits |
 |------|------|
-| **Foundation** | AriaLexiconLib, SubstrateLib, PersistenceKit, QueueKit, ConvergenceKit, EngramLib |
+| **Foundation** | AriaLexiconLib, SubstrateTypes, SubstrateKernel, SubstrateML, SubstrateLib, PersistenceKit, QueueKit, ConvergenceKit, EngramLib |
 | **Grounding** | LatticeLib, EideticLib |
 | **Substrate** | LocusKit, SynapseKit, CorpusKit, GeniusLocusKit |
 | **Reasoning** | NeuronKit |
 | **Behaviour** | CognitionKit |
-| **Access** | aria-mcp (Swift + Rust ports), Mootx01-App (macOS, iOS) |
+| **Access** | ServingLib (Swift + Rust), aria-mcp (Swift + Rust ports), Mootx01-App (macOS, iOS) |
 
 ---
 
 ## Cross-Kit Dependency Summary
 
-```
-AriaLexiconLib           (zero deps)
-SubstrateLib          (zero deps)
-PersistenceKit            (SubstrateLib)
-ConvergenceKit               (SubstrateLib, PersistenceKit)
-QueueKit              (SubstrateLib)
-EngramLib             (SubstrateLib)
-LatticeLib               (zero deps)
-EideticLib             (LatticeLib)
-LocusKit              (SubstrateLib, PersistenceKit, ConvergenceKit, QueueKit, EideticLib)
-SynapseKit             (SubstrateLib, EngramLib, PersistenceKit)
-CorpusKit                (SynapseKit, PersistenceKit, ConvergenceKit, EngramLib)
-GeniusLocusKit        (LocusKit, CorpusKit, SynapseKit, PersistenceKit, ConvergenceKit, QueueKit, EideticLib)
-NeuronKit             (EideticLib, GeniusLocusKit, EngramLib)
-CognitionKit          (NeuronKit, GeniusLocusKit)
-aria-mcp              (All substrate kits + NeuronKit)
-```
+Every in-repo package a package's manifests declare (`Package.swift`, `Cargo.toml`). (Swift) or (Rust): declared by that port only. (tests): used only by tests in every port that declares it. (Swift, tests) or (Rust, tests): declared by that port only, and used only by its tests. (tests in Swift) or (tests in Rust): declared by both ports, and used only by tests in the port named. IntellectusLib is the telemetry floor.
+
+| Package | Depends on |
+|---|---|
+| AriaLexiconLib | None |
+| SubstrateTypes | None |
+| SubstrateKernel | SubstrateTypes, IntellectusLib |
+| SubstrateML | SubstrateTypes, SubstrateKernel, ContextDistillLib, IntellectusLib |
+| SubstrateLib | SubstrateTypes, SubstrateKernel, SubstrateML, IntellectusLib |
+| PersistenceKit | SubstrateTypes, EstateEncryption, IntellectusLib, MootProductIdentity (Swift), SQLCipher |
+| QueueKit | SubstrateTypes, PersistenceKit, IntellectusLib |
+| ConvergenceKit | SubstrateTypes, PersistenceKit, MootProductIdentity (Swift) |
+| EngramLib | SubstrateTypes, SubstrateKernel |
+| LatticeLib | SubstrateKernel, SubstrateML (Swift), MootProductIdentity |
+| EideticLib | LatticeLib |
+| LocusKit | SubstrateTypes, SubstrateKernel, SubstrateML, SubstrateLib, PersistenceKit, EngramLib, LatticeLib, IntellectusLib, MootProductIdentity (Swift), SQLCipher (Rust, tests) |
+| SynapseKit | SubstrateTypes (Rust, tests), SubstrateKernel, SubstrateML, PersistenceKit, EngramLib, IntellectusLib, MootProductIdentity (Swift) |
+| CorpusKit | SubstrateTypes, SubstrateKernel, SubstrateML, SubstrateLib, PersistenceKit, QueueKit, ConvergenceKit, EngramLib, EideticLib, SynapseKit, IntellectusLib, ModelRuntimeKit, MootProductIdentity, OnnxRuntimeLib (Rust), SQLCipher (Rust, tests) |
+| GeniusLocusKit | AriaLexiconLib (Swift), SubstrateTypes, SubstrateKernel, SubstrateML, SubstrateLib (Rust), PersistenceKit, QueueKit, ConvergenceKit, EngramLib (Rust), LatticeLib, EideticLib, LocusKit, SynapseKit, CorpusKit, ContextDistillLib, EstateEncryption (Swift), FactExtractionKit, IntellectusLib, ModelRuntimeKit, MootProductIdentity, SQLCipher (tests in Swift) |
+| NeuronKit | SubstrateTypes, SubstrateML, PersistenceKit (tests), QueueKit (tests), EngramLib, LatticeLib, EideticLib, LocusKit, CorpusKit (Rust, tests), GeniusLocusKit, ContextDistillLib, IntellectusLib |
+| CognitionKit | SubstrateTypes, SubstrateML, SubstrateLib (Rust, tests), PersistenceKit (tests), QueueKit (Swift, tests), EngramLib (Rust, tests), LocusKit, SynapseKit (Rust, tests), CorpusKit (tests), GeniusLocusKit, NeuronKit, ContextDistillLib, IntellectusLib, ModelRuntimeKit (tests) |
+| ServingLib | SubstrateKernel, LoopbackHTTP |
+| aria-mcp | PersistenceKit (Swift), LocusKit (Swift), SynapseKit (Swift), CorpusKit (Swift), GeniusLocusKit, AriaMcpKit, ServingLib (Swift) |
+| Mootx01-App (macOS, iOS) | PersistenceKit, ConvergenceKit, LocusKit, GeniusLocusKit, AriaMcpKit, LoopbackHTTP, MootFoundationModelsKit, MootIntentKit, MootProductIdentity, ServingLib, mootx01 |
+| aria-mcp (Rust port) | GeniusLocusKit, AriaMcpKit |
 
 ---
 
 **Status:** Foundation + Substrate + Grounding complete. Reasoning (NeuronKit), Behaviour (CognitionKit), and Access (aria-mcp, Swift + Rust) implemented and conformance-gated.
+
+---

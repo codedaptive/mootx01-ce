@@ -49,14 +49,13 @@ extension NeuronKit {
 
         let mi: Float32?
         if let j = joint {
-            // Guard: reject empty, ragged, or zero-column joint matrices. (NK-10 planned hardening)
+            // Guard: reject empty, ragged, or zero-column joint matrices.
             // A ragged matrix (rows with different column counts) would cause
             // undefined MI computation — stride-slicing misaligns rows and
             // InformationTheory.mutualInformation receives inconsistent input.
             // An empty or zero-column matrix carries no joint information.
             // Returning nil for invalid input follows the B-8 "all-zero → nil"
             // convention and prevents a silent wrong-answer path.
-            // Mirrors Rust complexity() square-matrix guard.
             let cols = j.first?.count ?? 0
             if j.isEmpty || cols == 0 || !j.allSatisfy({ $0.count == cols }) {
                 mi = nil

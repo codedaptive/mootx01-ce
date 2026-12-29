@@ -1,0 +1,165 @@
+//! Unit-group test files are listed here; integration-group tests are in the programs under tests/integration/ and validation-group tests are in tests/validation/.
+//! Helpers are declared once so scratch directories and process-state coordination
+//! are shared by all modules. Files retain their paths for fixture resolution.
+//! This file is the unit program's module list plus one `extern crate` line, so it stays one file past 150 lines.
+
+extern crate sqlcipher;
+
+mod reexec;
+mod scratch;
+mod test_support;
+mod composer_fixture_support;
+#[path = "support/hermetic_config.rs"]
+mod hermetic_config;
+#[path = "support/hermetic_pool.rs"]
+mod hermetic_pool;
+#[path = "support/temp_sqlite_path.rs"]
+mod temp_sqlite_path;
+#[path = "support/open_transient_mount.rs"]
+mod open_transient_mount;
+#[path = "support/double_ids.rs"]
+mod double_ids;
+#[path = "support/ping.rs"]
+mod ping;
+#[path = "support/expected_line.rs"]
+mod expected_line;
+#[path = "support/hermetic_governor.rs"]
+mod hermetic_governor;
+mod dispatch_support;
+
+mod aria_catalog_cutover_pin_tests;
+mod aria_v2_advisory_dispatch_tests;
+mod aria_v2_argument_error_parity_tests;
+mod aria_v2_call_chain_tests;
+mod aria_v2_capability_digest_tests;
+mod aria_v2_chain_adoption_tests;
+mod aria_v2_composed_recall_tests;
+mod aria_v2_contradictions_tests;
+mod aria_v2_data_mobility_tests;
+mod aria_v2_dataset_security_live_tests;
+mod aria_v2_dispatch_refusal_tests;
+mod aria_v2_drain_status_lane_tests;
+mod aria_v2_estate_diagnostics_tests;
+mod aria_v2_fact_quality_level_tests;
+mod aria_v2_fdc_reclassify_tests;
+mod aria_v2_federated_recall_dispatch_coverage_tests;
+mod aria_v2_federated_recall_live_tests;
+mod aria_v2_filed_row_guard_tests;
+mod aria_v2_frozen_recall_tests;
+mod aria_v2_gate_refusal_tests;
+mod aria_v2_instant_dispatch_tests;
+mod aria_v2_jev_judge_tests;
+mod aria_v2_knowledge_journal_live_tests;
+mod aria_v2_knowledge_journal_tests;
+mod aria_v2_lens_comparison_peers_tests;
+mod aria_v2_lens_dispatch_coverage_tests;
+mod aria_v2_lens_live_tests;
+mod aria_v2_live_reply_text_parity_tests;
+mod aria_v2_memory_get_eligibility_tests;
+mod aria_v2_memory_list_refusal_tests;
+mod aria_v2_memory_list_snapshot_provider_tests;
+mod aria_v2_memory_list_tests;
+mod aria_v2_memory_mutations_tests;
+mod aria_v2_memory_user_only_tests;
+mod user_only_refusal_tests;
+mod aria_v2_memory_operations_tests;
+mod aria_v2_memory_row_keys_tests;
+mod aria_v2_memory_search_arg_tests;
+mod aria_v2_monitoring_set_tests;
+mod aria_v2_orchestration_tests;
+mod aria_v2_recall_configuration_live_tests;
+mod aria_v2_recall_lens_tests;
+mod aria_v2_recall_lower_failure_refusal_tests;
+mod aria_v2_recall_settings_tests;
+mod aria_v2_refusal_meta_parity_tests;
+mod aria_v2_registration_tests;
+mod aria_v2_registry_foundation_tests;
+mod aria_v2_scoped_recall_tests;
+mod aria_v2_sensitivity_read_under_grant_audit_tests;
+mod aria_v2_similar_recall_lane_tests;
+mod aria_v2_similar_recall_tests;
+mod aria_v2_transcript_recall_tests;
+mod aria_v2_version_skew_tests;
+mod aria_v2_wire_parity_tests;
+mod aria_v2_withheld_tests;
+mod aria_v2_write_confirmation_vector_tests;
+mod autonomic_governor_tests;
+mod chest_diversity_tests;
+mod composer_conformance;
+mod community_handler_hook_tests;
+mod cross_spelling_id_binding_tests;
+mod dataset_value_text_parity_tests;
+mod dispatch_tests;
+mod dream_cycle_marker_instant_tests;
+mod dream_runner_tests;
+mod echo_query_tests;
+mod encoder_seed_at_open_tests;
+mod error_message_and_fdc_tests;
+mod estate_host_tests;
+mod estate_open_mount_tests;
+mod estate_status_sync_tests;
+mod event_window_tests;
+mod explain_render_tests;
+mod fact_extraction_cycle_tests;
+mod fact_provenance_tests;
+mod fact_retire_audit_tests;
+mod fact_review_tool_tests;
+mod fact_search_canonical_hydration_tests;
+mod finder_member_mootai_child_tests;
+mod first_party_provider_tests;
+mod fixture_variant_tests;
+mod frozen_http_refusal_tests;
+mod frozen_postgres_refusal_line_tests;
+mod frozen_posture_tests;
+mod frozen_sqlite_serve_open_tests;
+mod governor_standing_signals;
+mod graph_centrality_parity;
+mod http_transport_tests;
+mod impatient_capture_tests;
+mod inmemory_semantic_lanes_tests;
+mod lens_bias_dispatch_clock_tests;
+mod linked_sqlite_engine_tests;
+mod mcp_number_tokens_tests;
+mod serving_conformance_harness_tests;
+mod memory_adapter_tests;
+mod memory_get_state_gate_tests;
+mod memory_user_only_gate_tests;
+mod memory_tool_env_gate_tests;
+mod migration_dispatch_clock_tests;
+mod modes_tests;
+mod multi_estate_routing_tests;
+mod observer_tests;
+mod onnx_runtime_load_dream_tests;
+mod onnx_runtime_load_host_tests;
+mod onnx_runtime_load_resolver_tests;
+mod orchestration_dispatch_clock_tests;
+mod p10_scorer_mode_tests;
+mod persistence_tests;
+mod preference_producer_parity;
+mod read_under_grant_audit_tests;
+mod read_under_grant_read_gate_tests;
+mod recall_shaped_room_tests;
+mod redact_connection_password_tests;
+mod registry_identity_folder_tests;
+mod resolver_estateid_text_tests;
+mod scratch_guard_tests;
+mod sec04_memory_search_boundary_tests;
+mod sensitivity_grant_ledger_grant_id_tests;
+mod serve_environment_startup_tests;
+mod shadow_reclaim_duty_tests;
+mod signal_only_aria_tests;
+mod sqlite_semantic_lanes_tests;
+mod span_text_row_tests;
+mod stats_store_path_tests;
+mod stats_store_read_failure_report_tests;
+mod stdio_framing_tests;
+mod subject_surface_tests;
+mod surface_selection_tests;
+mod transient_charter_gate_tests;
+mod unknown_arg_hint_tests;
+mod utility_tier_tests;
+mod v2_coach_tests;
+mod vault_export_stamps_tests;
+mod vault_manifest_version_gate_tests;
+mod version_negotiation_tests;
+mod attached_corpus_support;

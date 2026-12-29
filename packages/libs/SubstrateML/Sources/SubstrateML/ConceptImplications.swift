@@ -1,7 +1,9 @@
 // ConceptImplications.swift
+// This file is over 150 lines because `conceptImplications` runs on the 101-line private `nextClosureEngine`
+// and its private helpers (`isDGPseudoIntent`, `nextCombination`, `hasMorePseudoIntents`), used only here.
 //
 // Sound logical implications over a `FormalContext` via bounded
-// Duquenne–Guigues canonical basis enumeration (Next-Closure).
+// Duquenne–Guigues canonical basis enumeration (size-ordered).
 //
 // ALGORITHM: Size-ordered enumeration. Candidates are enumerated by
 // premise size from 0 through min(n, maxPremiseSize), testing each
@@ -38,46 +40,10 @@
 // lectic order and therefore the enumeration order are fully determined
 // by the context. Same input → same implications in the same order.
 //
-// The Rust mirror lives at:
-//   packages/libs/SubstrateML/rust/src/concept_implications.rs
-// Both versions must produce bit-identical output on the shared conformance
-// vectors in:
+// Output must match the conformance vectors bit for bit:
 //   docs/engineering/substrate_reference/test-harness/vectors/concept_implications.json
 
 import Foundation
-
-// MARK: - Implication
-
-/// One sound logical implication: if a row carries every attribute in
-/// `premise`, it carries every attribute in `conclusion` as well.
-///
-/// The `premise` and `conclusion` are disjoint by construction:
-/// `conclusion == closure(premise) \ premise` — the closure-minus-premise
-/// delta. The union `premise ∪ conclusion` is a closed set (a formal
-/// concept intent or union of concept intents) in the context.
-///
-/// This is a genuine logical implication — not a structural cover delta.
-/// Every row in the context that satisfies the premise must satisfy the
-/// conclusion, without exception.
-public struct Implication: Hashable, Codable, Sendable {
-    /// The premise attribute set. May be empty when the context closure of
-    /// {} is non-empty (all attributes are globally present), in which case
-    /// {} is a valid pseudo-intent and the implication {} → A is emitted.
-    public let premise: Set<FormalAttribute>
-    /// The conclusion: `closure(premise) \ premise`. Always non-empty
-    /// (sets with closure equal to themselves are concepts, not pseudo-intents,
-    /// and are not emitted as implications).
-    public let conclusion: Set<FormalAttribute>
-
-    /// Creates an implication with the given premise and conclusion.
-    ///
-    /// The caller is responsible for the invariant `premise ∩ conclusion == ∅`.
-    /// The `ConceptImplications` engine enforces this by construction.
-    public init(premise: Set<FormalAttribute>, conclusion: Set<FormalAttribute>) {
-        self.premise = premise
-        self.conclusion = conclusion
-    }
-}
 
 // MARK: - ConceptImplications
 
@@ -91,15 +57,14 @@ public struct Implication: Hashable, Codable, Sendable {
 ///
 /// Compute via `ConceptImplications.conceptImplications(over:context:maxImplications:maxPremiseSize:)`.
 ///
-/// See the file-header comment for the algorithm, soundness/incompleteness
-/// contracts, and the cite to Ganter (1999).
+/// See the file-header comment for the algorithm and the soundness and
+/// incompleteness contracts.
 public struct ConceptImplications: Sendable {
     /// The emitted implications, sorted for determinism.
     ///
     /// Sort order: premise size ascending, then lexicographic premise
     /// (sorted element list), then lexicographic conclusion. Fully specified
-    /// so equal inputs yield identical output across runs and across the
-    /// Swift and Rust implementations.
+    /// so equal inputs yield identical output across runs.
     public let implications: [Implication]
 
     /// True when a bounding cap (`maxImplications` or similar) terminated
@@ -117,8 +82,8 @@ public struct ConceptImplications: Sendable {
 
     /// Compute the bounded Duquenne–Guigues canonical basis for `context`.
     ///
-    /// Uses Next-Closure (Ganter 1999) to enumerate pseudo-intents in
-    /// lectic order over the context's sorted attribute universe. For each
+    /// Enumerates pseudo-intents by premise size over the context's sorted
+    /// attribute universe. For each
     /// pseudo-intent A (where `A'' ≠ A`), emits
     /// `Implication(premise: A, conclusion: A'' \ A)`.
     ///
@@ -156,13 +121,8 @@ public struct ConceptImplications: Sendable {
             return ConceptImplications(implications: [], isTruncated: false)
         }
 
-        // Zero cap means: return nothing (but do not signal truncation when
-        // there are no pseudo-intents to emit). We check this by running the
-        // engine with a zero cap — if it would have emitted something it will
-        // set isTruncated.
-        //
-        // For maxImplications <= 0 with attributes present: run the normal
-        // path so we correctly set isTruncated.
+        // A zero cap runs the normal path so `isTruncated` is set only when
+        // a pseudo-intent would otherwise have been emitted.
         return nextClosureEngine(
             context: context,
             maxImplications: maxImplications,
@@ -188,11 +148,9 @@ public struct ConceptImplications: Sendable {
     /// then equivalent to: for all (premise, conclusion) in L where
     /// premise ⊊ P: conclusion ⊆ P.
     ///
-    /// BOUNDING: subsets of size > maxPremiseSize are not tested. We still
-    /// record each found pseudo-intent in stemBase (even when maxPremiseSize
-    /// causes it to be skipped from emission) so that minimality checks for
-    /// SUBSEQUENT larger subsets remain correct. Emission is bounded
-    /// separately by maxImplications.
+    /// BOUNDING: subsets larger than maxPremiseSize are never generated, so
+    /// stemBase only holds pseudo-intents of size ≤ maxPremiseSize. Emission
+    /// is bounded separately by maxImplications.
     ///
     /// COMPLEXITY: O(C(n, maxPremiseSize) × k) where n = |universe| and
     /// k = number of pseudo-intents found (for each candidate, checking
@@ -207,9 +165,9 @@ public struct ConceptImplications: Sendable {
         let n = universe.count
 
         var emitted: [Implication] = []
-        // stemBase: all found D-G pseudo-intents and their conclusions,
-        // including those with |premise| > maxPremiseSize (not emitted but
-        // still needed for minimality checks of larger candidates).
+        // stemBase: every pseudo-intent found so far with its conclusion. All
+        // entries have |premise| ≤ maxPremiseSize, because larger subsets are
+        // never generated.
         var stemBase: [(premise: Set<FormalAttribute>, conclusion: Set<FormalAttribute>)] = []
         var isTruncated = false
 
@@ -288,7 +246,7 @@ public struct ConceptImplications: Sendable {
                     }
                 }
 
-                // Advance to next combination in colexicographic order.
+                // Advance to the next combination in lexicographic order.
                 guard let next = nextCombination(indices: indices, n: n) else { break }
                 indices = next
             }
@@ -396,8 +354,7 @@ public struct ConceptImplications: Sendable {
     /// Sorts emitted implications for determinism.
     ///
     /// Order: premise size ascending, lexicographic premise elements,
-    /// lexicographic conclusion elements. This order is fully specified
-    /// and identical across Swift and Rust.
+    /// lexicographic conclusion elements. This order is fully specified.
     private static func sortedImplications(_ implications: [Implication]) -> [Implication] {
         return implications.sorted { lhs, rhs in
             if lhs.premise.count != rhs.premise.count {

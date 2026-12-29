@@ -4,40 +4,34 @@ import LocusKit
 import NeuronKit
 
 /// Anticipate — the conscious "what tends to work" recipe (Lens 8,
-/// Prediction). Learn, from the estate's own memories, which capture
-/// actions reach a target outcome: each drawer is an (action = capture
-/// channel, outcome = content kind, success = user-confirmed)
-/// observation fed to NeuronKit `anticipate` (SubstrateML's
-/// action-outcome matrix). "To reach Y, you tend to do X."
+/// Prediction). Learns, from the estate's memories, which capture
+/// actions reach a target outcome. Each drawer is one observation:
+/// action = capture channel, outcome = content kind, success =
+/// user-confirmed. The observations feed NeuronKit `anticipate`
+/// (SubstrateML's action-outcome matrix). "To reach Y, you tend to do X."
 ///
-/// This is the REAL action-outcome lens — the learned T-matrix — not
-/// the explicit-tunnel successor signal in `TunnelSuccessor`. Read-only;
-/// no capability gate (it sequences a recall + the action-outcome
-/// model, neither a declared `NeuronKitCapability`).
+/// This is the action-outcome lens (the learned T-matrix), not the
+/// explicit-tunnel successor signal in `TunnelSuccessor`. Read-only.
+/// No capability gate: it sequences a recall and the action-outcome
+/// model, and neither is a declared `NeuronKitCapability`.
 ///
-/// The SUCCESS signal is user-confirmation, a live event source: the
-/// `confirm` verb transitions a row to user-confirmed in both versions.
-/// Differentiation needs to see BOTH confirmed and unconfirmed
-/// observations of the same action→outcome, but the recall confirmation
-/// axis is single-class (a frame returns either confirmed or
-/// unconfirmed rows, never both). So this recipe OWNS that axis: it
-/// unions a confirmed recall (success = true) and an unconfirmed recall
-/// (success = false), both scoped by the caller's `frame` with any
-/// confirmation-level filter stripped.
-///
-/// Swift version of `run_anticipate`.
+/// Success is user confirmation, a live event source: the `confirm`
+/// verb moves a row to user-confirmed. Differentiation needs both
+/// confirmed and unconfirmed observations of the same action→outcome,
+/// but one recall returns one confirmation class. The recipe therefore
+/// owns that axis. It unions a confirmed recall (success = true) and an
+/// unconfirmed recall (success = false), each scoped by the caller's
+/// `frame` with any confirmation-level filter removed.
 public enum Anticipate {
 
-    /// Drop the confirmation-level filters from a chain — the recipe
+    /// Drops the confirmation-level filters from a chain. The recipe
     /// re-adds exactly one per recall, so a caller-supplied confirmation
-    /// filter must not survive to conflict. Rust mirrors this as
-    /// `AutomatedConfirmedOnly` (renamed from `ModelConfirmedOnly` in F13
-    /// parity pass; see `anticipate_recipe.rs`).
+    /// filter must not survive to conflict.
     ///
-    /// Strips ONLY the confirmation axis: the caller's real access gate
-    /// (`.sensitivityAtMost`) and every other scoping filter survive so the
-    /// dual recall stays bounded by the caller's clearance. `internal` (not
-    /// `private`) so the security invariant is directly testable — see
+    /// Strips only the confirmation axis. The caller's access gate
+    /// (`.sensitivityAtMost`) and every other scoping filter survive, so
+    /// the dual recall stays bounded by the caller's clearance. `internal`
+    /// (not `private`) so the invariant is testable; see
     /// `AnticipateTests.withoutConfirmationLevelPreservesSensitivity`.
     static func withoutConfirmationLevel(_ chain: [Filter]) -> [Filter] {
         chain.filter { filter in
@@ -54,13 +48,30 @@ public enum Anticipate {
     /// (successes) and an unconfirmed recall (non-successes) under the
     /// caller's scope so the learned success rate differentiates.
     /// Read-only; a recall failure propagates.
+    ///
+    /// `now` is the caller's instant: every GLK recall the recipe makes runs
+    /// at it; GLK uses it for the lanes, the fetch window and the trace stamps.
     public static func run(
         kit: GeniusLocusKit,
         handle: EstateHandle,
         frame: LocusKit.RecallFrame,
         targetOutcome: UInt8,
         k: Int,
-        minObservations: UInt32
+        minObservations: UInt32,
+        now: Date
+    ) async throws -> [ActionPrediction] {
+        try await run(reads: kit, handle: handle, frame: frame, targetOutcome: targetOutcome, k: k,
+                      minObservations: minObservations, now: now)
+    }
+
+    static func run(
+        reads: some RecipeEstateReads,
+        handle: EstateHandle,
+        frame: LocusKit.RecallFrame,
+        targetOutcome: UInt8,
+        k: Int,
+        minObservations: UInt32,
+        now: Date
     ) async throws -> [ActionPrediction] {
         let base = withoutConfirmationLevel(frame.filterChain)
 
@@ -69,11 +80,11 @@ public enum Anticipate {
         var unconfirmedFrame = frame
         unconfirmedFrame.filterChain = base + [.unconfirmed]
 
-        let confirmed = try await kit.recall(handle, confirmedFrame)
-        let unconfirmed = try await kit.recall(handle, unconfirmedFrame)
+        let confirmed = try await reads.recall(handle, confirmedFrame, now: now)
+        let unconfirmed = try await reads.recall(handle, unconfirmedFrame, now: now)
 
-        // success = whether the row is user-confirmed; the confirmed
-        // recall yields the true observations, the unconfirmed recall
+        // success = whether the row is user-confirmed. The confirmed
+        // recall yields the true observations; the unconfirmed recall
         // the false ones. The two sets are disjoint (confirmation ≥ 1
         // vs == 0), so no row is double-counted.
         let observations = (confirmed + unconfirmed).map { drawer in

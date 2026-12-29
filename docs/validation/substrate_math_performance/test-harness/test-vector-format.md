@@ -1,7 +1,7 @@
 ---
 status: in_progress
 created: 2026-05-16
-last_updated: 2026-06-20
+last_updated: 2026-10-18
 ---
 
 # Substrate Test Vector Format Specification
@@ -86,7 +86,7 @@ see `primitive-catalog.md`.
   "generator": {
     "language": "swift",
     "harness_version": "1.0.0",
-    "reference_file": "SubstrateTypes/Sources/SubstrateTypes/SimHash.swift"
+    "reference_file": "GeniusLocusReference/glref-swift-SimHash.swift"
   },
   "seed": "0xCAFEBABE",
   "generated_at": "2026-05-16T20:00:00Z",
@@ -119,7 +119,7 @@ see `primitive-catalog.md`.
 |---|---|---|---|
 | `language` | string | yes | `"swift"` or `"rust"`. The language whose scalar reference produced this file. |
 | `harness_version` | string | yes | Semver of the generator binary. Bumped when generator logic changes. |
-| `reference_file` | string | yes | Filename of the reference implementation, for audit trail. |
+| `reference_file` | string | yes | Path of the reference implementation the generator called, for audit trail, as `<Package>/<path>`: the package first, then the file's path inside it. The package is its directory name for the substrate libraries (`SubstrateTypes`, `SubstrateKernel`, `SubstrateML` under `packages/libs/`, so a Rust file reads `SubstrateTypes/rust/src/simhash.rs`) and for `GeniusLocusReference` (`GeniusLocusReference/glref-swift-SimHash.swift`); for a reference inside the harness itself it is the harness's own manifest name, `GeniusLocusTestHarness` (Swift) or `geniuslocus-test-harness` (Rust). |
 
 ### Case object
 
@@ -136,6 +136,49 @@ Each primitive defines its own `inputs` and `expected_output`
 schema. The schemas are documented inline with the primitive's
 reference implementation and in
 `primitive-walkthrough-SimHash.md` (worked example).
+
+### Hand-crafted vectors
+
+`association_rule_mining.json` and `formal_concept_analysis.json` are
+hand-crafted: their cases are written by hand, not drawn from a seed.
+The files stay exactly as checked in. No make target regenerates them,
+and `generate()` refuses in both ports: the Swift one throws
+(`AssociationRuleMiningPrimitive.swift:51-52`,
+`FormalConceptAnalysisPrimitive.swift:46-47`) and the Rust one returns
+`Err` (`association_rule_mining.rs:50-53`,
+`formal_concept_analysis.rs:56-59`).
+
+Their `generator` object reads differently from every other vector:
+`language` is `"Rust"` (capitalised, the other 29 write lowercase) and
+`reference_file` is a Swift path, so the two fields do not describe the
+same port. Read `reference_file` as an audit string, not as a
+statement of which port produced the file. Each port's descriptor
+names its own production reference:
+
+| Primitive | Vector `reference_file` | Swift descriptor references | Rust descriptor references |
+|---|---|---|---|
+| `association_rule_mining` | `SubstrateML/Sources/SubstrateML/AssociationRuleMining.swift` | `SubstrateML/Sources/SubstrateML/AssociationRuleMining.swift` | `SubstrateML/rust/src/association_rule_mining.rs` |
+| `formal_concept_analysis` | `SubstrateML/Sources/SubstrateML/FormalConceptAnalysis.swift` | `SubstrateML/Sources/SubstrateML/FormalConceptAnalysis.swift` | `SubstrateML/rust/src/formal_concept_analysis.rs` |
+
+Both ports validate these files against the production SubstrateML
+implementations.
+
+### What `reference_file` holds in the committed vectors
+
+The field is the string the generator wrote when the file was made.
+It is not always the file the port now calls:
+
+- 24 vectors name a `GeniusLocusReference/glref-swift-<Name>.swift`
+  snapshot file.
+- `jaccard`, `qid_adjacency`, `sampling`, and `shingle_similarity`
+  name a production path under `SubstrateTypes` or `SubstrateML`.
+- `association_rule_mining` and `formal_concept_analysis` name
+  `SubstrateML` paths (table above).
+- `merkle_commitment` names the harness spike,
+  `GeniusLocusTestHarness/Sources/Harness/Primitives/MerkleCommitmentSpike.swift`.
+
+`primitive-catalog.md` lists the value for every primitive in its
+Vector reference_file column.
 
 ## Type encodings
 
@@ -234,7 +277,7 @@ A validator reads a vector file and:
      `inputs`.
    - Compares the reference output to `expected_output` field by
      field. Field comparison uses the canonical-binary encoding
-     for f64 (no FP tolerance — bit-identity required).
+     for f64 (no FP tolerance: bit-identity required).
    - On mismatch: emits a structured error pointing at the
      primitive, case ID, field, expected vs actual hex.
 3. After all cases pass: re-computes the CRC32 over the
@@ -445,16 +488,18 @@ ns_per_call_stddev for each cell, plus platform metadata
 (arch, os) and provenance (language, kernel, harness_version,
 seed).
 
-The stress-test does NOT participate in the conformance gate
-and its results are NOT committed to the repo (they are
-hardware-specific and stale on first compile on a different
-machine). The JSON schema IS committed so consumers (the future
-learned dispatcher) have a stable contract.
+The stress-test does NOT participate in the conformance gate.
+The JSON schema IS committed so consumers (the future learned
+dispatcher) have a stable contract. Without `--out`, each binary
+writes into `apps/moot-math-speedtest/results/`, which is tracked,
+so a run leaves new files in git status; pass `--out` to redirect.
 
 Usage:
-```
-cargo run --release --bin stress-test -- --out /tmp/stress-rust.json
-.build/release/stress-test --out /tmp/stress-swift.json
+```sh
+# BENCH_PORT is swift (the default) or rust; BENCH_ARGS goes to the
+# binary unchanged.
+make bench-stress-test BENCH_PORT=rust  BENCH_ARGS="--quick --out /tmp/stress"
+make bench-stress-test BENCH_PORT=swift BENCH_ARGS="--quick --out /tmp/stress"
 ```
 
 Observation on first run (Apple M-series, scalar kernel):
@@ -519,7 +564,7 @@ landed.
    BE consistently. Swift now writes all four aggregate blocks
    as BE u64s, matching Rust. Decode mirrors. Old behavior would
    have produced 32 LE bytes where receivers expected 32 BE
-   bytes — silent federation corruption.
+   bytes: silent federation corruption.
 
 6. **HammingNN heap tie-breaking.** Both ports' top-K
    max-heaps may evict different items when distances tie at the
@@ -646,7 +691,7 @@ The harness uses 32 test cases:
 - Cases 0..3: edge cases. n=0 (empty), n=1 with self-loop,
   n=5 isolated (no edges, norm collapses, returns uniform
   1/sqrt(n)), symmetric triangle.
-- Cases 4..7: symmetric star graphs at n=3, 5, 7, 9. Bipartite —
+- Cases 4..7: symmetric star graphs at n=3, 5, 7, 9. Bipartite:
   the canonical test for the Perron shift.
 - Cases 8..31: random sparse graphs from the SplitMix64 stream
   with n in [4, 29], edge counts roughly 1..4 × n, positive
@@ -698,7 +743,7 @@ predicate.
 
 A note on the catalog's prior "Swift Row / Rust RowLite type
 mismatch" entry: this is NOT a substrate bug. It is a
-deliberate API asymmetry — Swift's reference takes the full
+deliberate API asymmetry: Swift's reference takes the full
 production `Row` from SubstrateTypes/Sources/SubstrateTypes/Row.swift (which lacks a
 capture_hlc field; that lives in the audit log in production),
 while Rust's reference uses a lightweight `RowLite` struct that
@@ -716,7 +761,7 @@ The harness uses 32 test cases:
 - Case 0: empty rows -> zero fingerprint.
 - Cases 1..3: single rows inside / outside window, plus a
   5-row all-in-window case.
-- Cases 4..7: HLC boundary cases — row exactly at window.start
+- Cases 4..7: HLC boundary cases, row exactly at window.start
   (inclusive), exactly at window.end (inclusive), one unit
   before window.start (excluded), one unit after window.end
   (excluded). These exercise the closed-interval [start, end]
@@ -765,7 +810,7 @@ where `bit_presence(field, bit)` is true.
 
 The catalog's prior pending-list note ("reaches into Substrate
 state") was conservative. F has a clean stateless `apply_row`
-API with a closure for the bit-presence pattern — no Substrate
+API with a closure for the bit-presence pattern: no Substrate
 or audit-log dependency at the primitive level. The harness
 tests F in isolation as a sequence of (initial_state, ops) →
 final_state transitions.
@@ -833,7 +878,7 @@ Fix: added `event_id: 0` to both `AuditEvent`
 constructions in `test-harness/rust/src/primitives/audit_log_fold.rs`.
 
 CRC IMPACT: NONE. Verified by inspection that the fold algorithm
-does not reference the `event_id` field — it consumes only verb,
+does not reference the `event_id` field: it consumes only verb,
 before_bitmaps, after_bitmaps, hlc, and lattice anchors. The
 fold's output state is therefore independent of event_id's
 value. Confirmed empirically:
@@ -887,19 +932,22 @@ new `encode_u64_le` helper on the Rust side mirrors
 - Four-way conformance: Swift gen + Swift validate, Swift gen +
   Rust validate, Rust gen + Swift validate, Rust gen + Rust
   validate. All four PASS at `0x275fd2bf`.
-- New tier-1 entry — the primitive catalog and the cookbook
+- New tier-1 entry: the primitive catalog and the cookbook
   (§18.2) were updated, and the primitive was added to the CI
   conformance matrix.
 
 Reference paths:
 - Swift reference: `SubstrateTypes/Sources/SubstrateTypes/FNV.swift`
 - Rust reference: `SubstrateTypes/rust/src/fnv.rs`
+- Vector `reference_file`: `GeniusLocusReference/glref-swift-FNV.swift`
+  (the string `fnv.json` carries; the two files above are the
+  production implementations the ports call)
 - Harness Swift: `FNVPrimitive.swift`
 - Harness Rust: `src/primitives/fnv.rs`
 
-### 2026-06-20 - merkle_commitment - NT-P0 content-integrity contract
+### 2026-06-20 - merkle_commitment - content-integrity contract
 
-The `merkle_commitment` primitive was added as the NT-P0
+The `merkle_commitment` primitive was added as the
 content-integrity extension to the I-27 seal surface. It pins the
 canonical byte contract for:
 
@@ -940,8 +988,11 @@ shared vector-file schema and CI invocation consistency.
   validate. All four PASS at `0x2476cee9`.
 
 Reference paths:
-- Swift reference: `SubstrateKernel/Sources/SubstrateKernel/MerkleCommitment.swift`
-- Rust reference: `SubstrateKernel/rust/src/merkle_commitment.rs`
+- Swift reference: `GeniusLocusTestHarness/Sources/Harness/Primitives/MerkleCommitmentSpike.swift`
+  (harness-local; no SubstrateKernel module carries this contract)
+- Rust reference: `geniuslocus-test-harness/src/primitives/merkle_commitment_spike.rs`
+  (the same contract in the Rust harness)
+- Vector `reference_file`: `GeniusLocusTestHarness/Sources/Harness/Primitives/MerkleCommitmentSpike.swift`
 - Swift typed wrappers: `SubstrateTypes/Sources/SubstrateTypes/ContentHash.swift`
 - Rust typed wrappers: `SubstrateTypes/rust/src/content_hash.rs`
 - Harness Swift: `MerkleCommitmentPrimitive.swift`

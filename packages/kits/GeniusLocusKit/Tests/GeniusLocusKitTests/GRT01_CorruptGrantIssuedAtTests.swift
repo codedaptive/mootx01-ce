@@ -17,10 +17,8 @@ import PersistenceKitInMemory
 /// Each test injects a corrupt row via raw SQLite (bypassing the
 /// GrantStore writer) to simulate external mutation or storage corruption,
 /// then verifies that a read-back via `GrantStore.get(id:)` throws rather
-/// than returning a silently corrupted grant.
-///
-/// Fix context: FAIL_LOUD_SWEEP_2026-06-12.md DANGER-2 (#67 in the table).
-/// Reference commit convention: 0ff08d93 (StorageError.corruptStoredValue).
+/// than returning a silently corrupted grant, following the same fail-closed
+/// convention as `StorageError.corruptStoredValue`.
 @Suite("GRT-01 corrupt issued_at — fail-closed grant decode")
 struct GRT01_CorruptGrantIssuedAtTests {
 
@@ -43,8 +41,8 @@ struct GRT01_CorruptGrantIssuedAtTests {
         let owner = OwnerCredentials(ownerIdentifier: "owner-corrupt-test")
         let config = EstateConfiguration(estateID: UUID(), backend: .inMemory)
         let storage = InMemoryStorage(configuration: config)
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, federate: true)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixedReferenceTime)
+        let handle = try await kit.open(storage: storage, owner: owner, federate: true, now: fixedReferenceTime)
         // Seed issue to initialise the GrantStore actor inside the kit.
         let seedOpts = GrantOptions(
             granteeEstateID: UUID(),
@@ -52,7 +50,7 @@ struct GRT01_CorruptGrantIssuedAtTests {
             custodyMode: .mediated,
             lifetime: .permanent
         )
-        _ = try await kit.issueGrant(handle, seedOpts)
+        _ = try await kit.issueGrant(handle, seedOpts, now: fixedReferenceTime)
         let storeOpt = await kit.grantStore(for: handle)
         let store = try #require(storeOpt, "GrantStore must be present after first issueGrant")
         return (kit, handle, store, storage)
@@ -80,10 +78,10 @@ struct GRT01_CorruptGrantIssuedAtTests {
             values: [
                 "id": .text(id.uuidString),
                 "grantee_id": .text(granteeID.uuidString),
-                "scope_json": .text(#"{"wholeEstate":{}}"#),
+                "scope_json": .text(#"{"type":"wholeEstate"}"#),
                 "content_level": .int(0),
                 "custody_mode": .text("mediated"),
-                "lifetime_json": .text(#"{"permanent":{}}"#),
+                "lifetime_json": .text(#"{"type":"permanent"}"#),
                 "reshare": .text("none"),
                 "inference_budget": .float(1000.0),
                 // Corrupt value — not a parseable ISO-8601 date.
@@ -175,15 +173,10 @@ struct GRT01_CorruptGrantIssuedAtTests {
         }
     }
 
-    // MARK: - 3. Epoch-0 string is also corrupt (explicit non-acceptance)
+    // MARK: - 3. Epoch-0 is a valid stored date
 
-    /// The string "1970-01-01T00:00:00Z" is structurally valid ISO-8601 but
-    /// represents the Unix epoch. We do NOT block this specific date — it is
-    /// a valid date. The test exists to document that the fix targets
-    /// *unparseable* strings, not semantically suspicious values.
-    ///
-    /// The real guard is the parse failure path: only strings that cannot
-    /// be parsed as ISO-8601 are rejected.
+    /// A syntactically valid ISO-8601 epoch date decodes unchanged. The grant
+    /// reader rejects unparseable dates, not dates that happen to be old.
     @Test
     func epochZeroStringIsValidISO8601AndDecodes() async throws {
         let (_, _, store, storage) = try await openEstateWithGrantStore()
@@ -196,24 +189,9 @@ struct GRT01_CorruptGrantIssuedAtTests {
             corruptIssuedAt: "1970-01-01T00:00:00Z"
         )
 
-        // "1970-01-01T00:00:00Z" is syntactically valid ISO-8601.
-        // The fix rejects unparseable strings, not semantically suspicious
-        // dates. Epoch-0 as a stored value is structurally acceptable
-        // (the format round-trips); only garbage strings are rejected.
-        // This test documents that boundary explicitly.
-        let result = try await store.get(id: grantID)
-        // Either throws (because the InMemory backend may not parse the
-        // ISO-8601 to a Date via the tolerant path) or succeeds — we
-        // assert only that it does NOT return a grant with a random/garbage
-        // issuedAt, and that no unexpected exception type is thrown.
-        if let sg = result {
-            // If it decoded, the issuedAt should be near 1970-01-01.
-            let epochZero = Date(timeIntervalSince1970: 0)
-            let diff = abs(sg.grant.issuedAt.timeIntervalSince(epochZero))
-            #expect(diff < 60, "decoded 1970-01-01 grant must have issuedAt near epoch-0")
-        }
-        // A nil result or a corruptIssuedAt error is also acceptable:
-        // the store may treat epoch-0 differently per backend.
+        let stored = try #require(try await store.get(id: grantID))
+        #expect(stored.grant.issuedAt == Date(timeIntervalSince1970: 0),
+                "a valid epoch date must decode exactly, not disappear or throw")
     }
 
     // MARK: - 4. Valid grants are unchanged

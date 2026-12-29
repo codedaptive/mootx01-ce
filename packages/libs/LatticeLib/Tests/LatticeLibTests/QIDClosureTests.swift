@@ -1,17 +1,25 @@
 // QIDClosureTests.swift
 //
-// Tests for the pinned Q-ID taxonomic-closure surface (mission #7b). The
+// Tests for the pinned Q-ID taxonomic-closure surface. The
 // load-bearing checks are: the transitive BFS closure over the pinned
-// edge graph excludes the queried qid, is sorted numerically, and is
-// byte-identical to the Rust port (`qid_closure.rs` tests). The golden
-// values below (closure sizes + the FNV.hash16 of the "|"-joined closure)
-// are computed from the SAME pinned `QIDClosureEdges.json` the Rust port
-// embeds, so an agreement here is a cross-port agreement.
+// edge graph excludes the queried qid and is sorted numerically. Golden
+// closure sizes and fnvHash16 values of the "|"-joined closures are computed
+// from the pinned `QIDClosureEdges.json` embedded by both ports. Matching
+// hashes provide a cross-port regression check, not proof of byte identity.
 
 import Foundation
-import SubstrateTypes
 import Testing
 @testable import LatticeLib
+
+// Compute the low 16 bits of FNV-1a 64 locally to avoid a SubstrateTypes test dependency.
+private func fnvHash16(_ s: String) -> UInt16 {
+    var h: UInt64 = 0xCBF29CE484222325
+    for byte in s.utf8 {
+        h ^= UInt64(byte)
+        h = h &* 0x100000001B3
+    }
+    return UInt16(truncatingIfNeeded: h)
+}
 
 @Suite("QIDClosureTests")
 struct QIDClosureTests {
@@ -62,7 +70,7 @@ struct QIDClosureTests {
         #expect(QIDClosure.ancestors(of: "Q104709533").isEmpty)
     }
 
-    // MARK: - Golden cross-port pins (same artifact the Rust port embeds)
+    // MARK: - Golden cross-port pins
 
     @Test("Q146 closure size and hash match the cross-port golden value")
     func q146GoldenPin() {
@@ -71,15 +79,15 @@ struct QIDClosureTests {
         #expect(anc.count == 518)
         #expect(anc.first == "Q336")
         // The exact representation DrawerFingerprint hashes: sorted-numeric,
-        // "|"-joined, FNV.hash16. Pins the cross-port byte-identity.
-        #expect(FNV.hash16(anc.joined(separator: "|")) == 28752)
+        // "|"-joined, fnvHash16. Checks the cross-port golden hash.
+        #expect(fnvHash16(anc.joined(separator: "|")) == 28752)
     }
 
     @Test("Q5 closure size and hash match the cross-port golden value")
     func q5GoldenPin() {
         let anc = QIDClosure.ancestors(of: "Q5")
         #expect(anc.count == 508)
-        #expect(FNV.hash16(anc.joined(separator: "|")) == 17946)
+        #expect(fnvHash16(anc.joined(separator: "|")) == 17946)
     }
 
     // MARK: - Determinism + memoization
@@ -95,12 +103,12 @@ struct QIDClosureTests {
     func distinctClosuresDistinctHashes() {
         // Q146 (518 ancestors) and Q5 (508) share a common prefix but diverge,
         // so their "|"-joined closures hash differently.
-        let h146 = FNV.hash16(QIDClosure.ancestors(of: "Q146").joined(separator: "|"))
-        let h5 = FNV.hash16(QIDClosure.ancestors(of: "Q5").joined(separator: "|"))
+        let h146 = fnvHash16(QIDClosure.ancestors(of: "Q146").joined(separator: "|"))
+        let h5 = fnvHash16(QIDClosure.ancestors(of: "Q5").joined(separator: "|"))
         #expect(h146 != h5)
     }
 
-    // MARK: - neighbors (undirected direct adjacency, W2.5 Track S)
+    // MARK: - neighbors (undirected direct adjacency)
 
     @Test("neighbors returns direct parents AND children, excluding self")
     func neighborsBothDirections() {

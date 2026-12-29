@@ -1,3 +1,4 @@
+// codechi:test zit
 //! DistilledSavings shared-vector conformance: the Rust half of the gate.
 //!
 //! Reads the SAME `Tests/CognitionKitTests/Fixtures/distilled_savings_vectors.json`

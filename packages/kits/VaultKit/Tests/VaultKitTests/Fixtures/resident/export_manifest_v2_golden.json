@@ -1,0 +1,219 @@
+{
+  "source": "S-36 (Stamps) specifies stamps for exported notes; S-544 item 3 assigns VaultKit the B-7 codec and atomic read-merge-write; VaultKit VaultExportManifest canonical form specifies compact sorted-key JSON and its escaping.",
+  "stampedAt": "2023-11-14T22:13:20Z",
+  "stampedAtEpochSeconds": 1700000000,
+  "stamps": {
+    "Chem/Benzene.md": {"text": "Benzene ring", "drawerID": "A1234567-89AB-CDEF-8123-456789ABCDEF"},
+    "Root.md": {"text": "Root note", "drawerID": "B1234567-89AB-CDEF-8123-456789ABCDEF"},
+    "Café/Crème.md": {"text": "Crème brûlée", "drawerID": "C1234567-89AB-CDEF-8123-456789ABCDEF"},
+    "NoRow.md": {"text": "Unowned", "drawerID": null}
+  },
+  "expected": "{\"exportedAt\":\"2023-11-14T22:13:20Z\",\"files\":{\"Café/Crème.md\":{\"drawerID\":\"C1234567-89AB-CDEF-8123-456789ABCDEF\",\"sha256\":\"364046a7365569d1d81df151c65c3c3ab4153c1e173f98e5835a9f3fc63eeb41\"},\"Chem/Benzene.md\":{\"drawerID\":\"A1234567-89AB-CDEF-8123-456789ABCDEF\",\"sha256\":\"663e685659a6bd05da6760d9bba150bb54c68951fb925fa0bb93681966666a07\"},\"NoRow.md\":{\"sha256\":\"f53b1c2daa3af0076defdb202bc9f68ce573da126d63f03a4f1ecf8e5e3bb814\"},\"Root.md\":{\"drawerID\":\"B1234567-89AB-CDEF-8123-456789ABCDEF\",\"sha256\":\"a1599eff61b042ea5495854ea388a50a49b79454f7bfa7fca82f1e0eb3861a36\"}},\"noteCount\":4,\"version\":2}",
+  "losslessNumbers": {
+    "input": "{\"version\":2,\"exportedAt\":\"old\",\"noteCount\":1,\"files\":{\"keep.md\":{\"sha256\":\"old\",\"big\":9007199254740993}},\"big\":9007199254740993,\"integer\":123456789012345678901234567890,\"decimal\":7.0,\"exponent\":1e2}",
+    "stamps": {
+      "other.md": {"text": "abc", "drawerID": "row"}
+    },
+    "stampedAtEpochSeconds": 1700000000,
+    "expected": "{\"big\":9007199254740993,\"decimal\":7.0,\"exponent\":1e2,\"exportedAt\":\"2023-11-14T22:13:20Z\",\"files\":{\"keep.md\":{\"big\":9007199254740993,\"sha256\":\"old\"},\"other.md\":{\"drawerID\":\"row\",\"sha256\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}},\"integer\":123456789012345678901234567890,\"noteCount\":2,\"version\":2}"
+  },
+  "roundTrip": {
+    "input": "{\n  \"version\" : 2,\n  \"noteCount\" : 1,\n  \"files\" : {\n    \"a\\/b.md\" : { \"sha256\" : \"abc\", \"drawerID\" : \"ROW\", \"extra\" : 7 }\n  },\n  \"exportedAt\" : \"2023-11-14T22:13:20Z\",\n  \"unknown\" : \"quote \\\" slash \\\\ newline\\n tab\\t control\\u0001\"\n}",
+    "expected": "{\"exportedAt\":\"2023-11-14T22:13:20Z\",\"files\":{\"a/b.md\":{\"drawerID\":\"ROW\",\"extra\":7,\"sha256\":\"abc\"}},\"noteCount\":1,\"unknown\":\"quote \\\" slash \\\\ newline\\n tab\\t control\\u0001\",\"version\":2}"
+  }
+,
+  "bigNumbers": {
+    "input": "{\"version\":2,\"exportedAt\":\"old\",\"noteCount\":1,\"files\":{\"keep.md\":{\"sha256\":\"old\",\"numbers\":[1e400,-1e400,9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999,0.1234567890123456789012345678901234567890123456789012345678901234567890,1e-400]}},\"numbers\":[1e400,-1e400,9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999,0.1234567890123456789012345678901234567890123456789012345678901234567890,1e-400]}",
+    "stamps": {
+      "other.md": {
+        "text": "abc",
+        "drawerID": "row"
+      }
+    },
+    "stampedAtEpochSeconds": 1700000000,
+    "expected": "{\"exportedAt\":\"2023-11-14T22:13:20Z\",\"files\":{\"keep.md\":{\"numbers\":[1e400,-1e400,9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999,0.1234567890123456789012345678901234567890123456789012345678901234567890,1e-400],\"sha256\":\"old\"},\"other.md\":{\"drawerID\":\"row\",\"sha256\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}},\"noteCount\":2,\"numbers\":[1e400,-1e400,9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999,0.1234567890123456789012345678901234567890123456789012345678901234567890,1e-400],\"version\":2}"
+  },
+  "canonicalKeyBatch": [
+    {
+      "name": "nfdFirst",
+      "stamps": [
+        {"path": "café.md", "text": "first", "drawerID": "one"},
+        {"path": "café.md", "text": "abc", "drawerID": "two"}
+      ],
+      "stampedAtEpochSeconds": 1700000000,
+      "expected": "{\"exportedAt\":\"2023-11-14T22:13:20Z\",\"files\":{\"café.md\":{\"drawerID\":\"two\",\"sha256\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}},\"noteCount\":1,\"version\":2}"
+    },
+    {
+      "name": "nfcFirst",
+      "stamps": [
+        {"path": "café.md", "text": "first", "drawerID": "one"},
+        {"path": "café.md", "text": "abc", "drawerID": "two"}
+      ],
+      "stampedAtEpochSeconds": 1700000000,
+      "expected": "{\"exportedAt\":\"2023-11-14T22:13:20Z\",\"files\":{\"café.md\":{\"drawerID\":\"two\",\"sha256\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}},\"noteCount\":1,\"version\":2}"
+    }
+  ],
+  "canonicalKeyMerge": {
+    "input": "{\"version\":2,\"exportedAt\":\"old\",\"noteCount\":1,\"files\":{\"café.md\":{\"sha256\":\"old\",\"drawerID\":\"old-row\"}}}",
+    "stamps": {
+      "café.md": {"text": "abc", "drawerID": "row"}
+    },
+    "stampedAtEpochSeconds": 1700000000,
+    "expected": "{\"exportedAt\":\"2023-11-14T22:13:20Z\",\"files\":{\"café.md\":{\"drawerID\":\"row\",\"sha256\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}},\"noteCount\":1,\"version\":2}"
+  },
+  "decodeCases": [
+    {
+      "name": "canonicalKeyFilesNfdFirst",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwiZmlsZXMiOnsiY2FmZcyBLm1kIjp7InNoYTI1NiI6ImZpcnN0In0sImNhZsOpLm1kIjp7InNoYTI1NiI6InNlY29uZCJ9fX0=",
+      "expected": "{\"exportedAt\":\"old\",\"files\":{\"café.md\":{\"sha256\":\"first\"}},\"noteCount\":1,\"version\":2}"
+    },
+    {
+      "name": "canonicalKeyUnknownNfcFirst",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwiZmlsZXMiOnt9LCJjYWbDqSI6MSwiY2FmZcyBIjoyfQ==",
+      "expected": "{\"café\":1,\"exportedAt\":\"old\",\"files\":{},\"noteCount\":0,\"version\":2}"
+    },
+    {
+      "name": "canonicalKeyKelvin",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwiZmlsZXMiOnsi4oSqIjp7InNoYTI1NiI6ImZpcnN0In0sIksiOnsic2hhMjU2Ijoic2Vjb25kIn19fQ==",
+      "expected": "{\"exportedAt\":\"old\",\"files\":{\"K\":{\"sha256\":\"first\"}},\"noteCount\":1,\"version\":2}"
+    },
+    {
+      "name": "canonicalKeyGreekQuestionMark",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwiZmlsZXMiOnsizb4iOnsic2hhMjU2IjoiZmlyc3QifSwiOyI6eyJzaGEyNTYiOiJzZWNvbmQifX19",
+      "expected": "{\"exportedAt\":\"old\",\"files\":{\";\":{\"sha256\":\"first\"}},\"noteCount\":1,\"version\":2}"
+    },
+    {
+      "name": "canonicalKeyVaria",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwiZmlsZXMiOnsi4b+vIjp7InNoYTI1NiI6ImZpcnN0In0sImAiOnsic2hhMjU2Ijoic2Vjb25kIn19fQ==",
+      "expected": "{\"exportedAt\":\"old\",\"files\":{\"`\":{\"sha256\":\"first\"}},\"noteCount\":1,\"version\":2}"
+    },
+    {
+      "name": "emptyInput",
+      "inputBase64": "",
+      "error": "The export manifest is not valid JSON"
+    },
+    {
+      "name": "bareMinus",
+      "inputBase64": "LQ==",
+      "error": "The export manifest is not valid JSON"
+    },
+    {
+      "name": "leadingZero",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwibm90ZUNvdW50IjowLCJmaWxlcyI6e30sIngiOjAxfQ==",
+      "error": "The export manifest is not valid JSON"
+    },
+    {
+      "name": "nan",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwibm90ZUNvdW50IjowLCJmaWxlcyI6e30sIngiOk5hTn0=",
+      "error": "The export manifest is not valid JSON"
+    },
+    {
+      "name": "infinity",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwibm90ZUNvdW50IjowLCJmaWxlcyI6e30sIngiOkluZmluaXR5fQ==",
+      "error": "The export manifest is not valid JSON"
+    },
+    {
+      "name": "negativeInfinity",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwibm90ZUNvdW50IjowLCJmaWxlcyI6e30sIngiOi1JbmZpbml0eX0=",
+      "error": "The export manifest is not valid JSON"
+    },
+    {
+      "name": "loneHighSurrogateEscape",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwibm90ZUNvdW50IjowLCJmaWxlcyI6e30sIngiOiJcdUQ4MDAifQ==",
+      "error": "The export manifest is not valid JSON"
+    },
+    {
+      "name": "trailingContent",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwibm90ZUNvdW50IjowLCJmaWxlcyI6e30sIngiOjB9IHg=",
+      "error": "The export manifest is not valid JSON"
+    },
+    {
+      "name": "trailingComma",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwibm90ZUNvdW50IjowLCJmaWxlcyI6e30sIngiOjAsfQ==",
+      "error": "The export manifest is not valid JSON"
+    },
+    {
+      "name": "invalidUtf8InString",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwibm90ZUNvdW50IjowLCJmaWxlcyI6e30sIngiOiL/In0=",
+      "error": "The export manifest is not valid JSON"
+    },
+    {
+      "name": "invalidUtf8InKey",
+      "inputBase64": "eyL/IjowfQ==",
+      "error": "The export manifest is not valid JSON"
+    },
+    {
+      "name": "utf8EncodedSurrogate",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwibm90ZUNvdW50IjowLCJmaWxlcyI6e30sIngiOiLtoIAifQ==",
+      "error": "The export manifest is not valid JSON"
+    },
+    {
+      "name": "overlongUtf8",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwibm90ZUNvdW50IjowLCJmaWxlcyI6e30sIngiOiLAryJ9",
+      "error": "The export manifest is not valid JSON"
+    },
+    {
+      "name": "versionHugeExponent",
+      "inputBase64": "eyJ2ZXJzaW9uIjoxZTQwMCwiZXhwb3J0ZWRBdCI6Im9sZCIsIm5vdGVDb3VudCI6MCwiZmlsZXMiOnt9fQ==",
+      "error": "The export manifest's version is not an integer"
+    },
+    {
+      "name": "version400Digits",
+      "inputBase64": "eyJ2ZXJzaW9uIjo5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5LCJleHBvcnRlZEF0Ijoib2xkIiwibm90ZUNvdW50IjowLCJmaWxlcyI6e319",
+      "error": "The export manifest's version is not an integer"
+    },
+    {
+      "name": "noteCountHugeExponent",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwibm90ZUNvdW50IjoxZTQwMCwiZmlsZXMiOnt9fQ==",
+      "error": "The export manifest's noteCount is not an integer"
+    },
+    {
+      "name": "noteCount400Digits",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwibm90ZUNvdW50Ijo5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5LCJmaWxlcyI6e319",
+      "error": "The export manifest's noteCount is not an integer"
+    },
+    {
+      "name": "byteOrderMark",
+      "inputBase64": "77u/eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwibm90ZUNvdW50IjowLCJmaWxlcyI6e319",
+      "expected": "{\"exportedAt\":\"old\",\"files\":{},\"noteCount\":0,\"version\":2}"
+    },
+    {
+      "name": "repeatedKeyInEntryFirstWins",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwibm90ZUNvdW50IjoxLCJmaWxlcyI6eyJrZWVwLm1kIjp7InNoYTI1NiI6ImZpcnN0Iiwic2hhMjU2Ijoic2Vjb25kIiwieCI6MSwieCI6Mn19fQ==",
+      "expected": "{\"exportedAt\":\"old\",\"files\":{\"keep.md\":{\"sha256\":\"first\",\"x\":1}},\"noteCount\":1,\"version\":2}"
+    },
+    {
+      "name": "noteCountAbsentCountsFiles",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwiZmlsZXMiOnsiYS5tZCI6eyJzaGEyNTYiOiJ4In0sImIubWQiOnsic2hhMjU2IjoieSJ9fX0=",
+      "expected": "{\"exportedAt\":\"old\",\"files\":{\"a.md\":{\"sha256\":\"x\"},\"b.md\":{\"sha256\":\"y\"}},\"noteCount\":2,\"version\":2}"
+    },
+    {
+      "name": "noteCountAbsentEmptyFiles",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwiZmlsZXMiOnt9fQ==",
+      "expected": "{\"exportedAt\":\"old\",\"files\":{},\"noteCount\":0,\"version\":2}"
+    },
+    {
+      "name": "noteCountAbsentDuplicateFileKeyCountsOnce",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwiZmlsZXMiOnsiYS5tZCI6eyJzaGEyNTYiOiJ4In0sImEubWQiOnsic2hhMjU2IjoieSJ9fX0=",
+      "expected": "{\"exportedAt\":\"old\",\"files\":{\"a.md\":{\"sha256\":\"x\"}},\"noteCount\":1,\"version\":2}"
+    },
+    {
+      "name": "noteCountPresentIntegerValued",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwibm90ZUNvdW50IjoyLjAsImZpbGVzIjp7ImEubWQiOnsic2hhMjU2IjoieCJ9fX0=",
+      "expected": "{\"exportedAt\":\"old\",\"files\":{\"a.md\":{\"sha256\":\"x\"}},\"noteCount\":2,\"version\":2}"
+    },
+    {
+      "name": "noteCountPresentNonInteger",
+      "inputBase64": "eyJ2ZXJzaW9uIjoyLCJleHBvcnRlZEF0Ijoib2xkIiwibm90ZUNvdW50IjoxLjUsImZpbGVzIjp7ImEubWQiOnsic2hhMjU2IjoieCJ9fX0=",
+      "error": "The export manifest's noteCount is not an integer"
+    }
+  ],
+  "nesting": {
+    "maximumDepth": 127,
+    "depthCounts": "Every array and object on the path counts, including the root object. The limit matches serde_json's default limit for Rust parity.",
+    "shape": "A valid manifest with unknown key \"deep\" holding nested arrays.",
+    "acceptedDepth": 127,
+    "refusedDepth": 128,
+    "error": "The export manifest is not valid JSON"
+  }
+}

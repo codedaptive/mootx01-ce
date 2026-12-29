@@ -8,7 +8,7 @@
 //
 //   intersect(a, b)    bitwise AND      — patterns present in BOTH
 //   difference(a, b)   bitwise XOR      — patterns where they differ
-//   prototype(cohort)  weighted majority — typical exemplar
+//   prototype(cohort)  majority vote    — typical exemplar
 //
 // Each enables a distinct human-natural query:
 //
@@ -18,15 +18,13 @@
 
 import Foundation
 
+/// Set-algebra helpers over Fingerprint256. Stateless namespace.
 public enum BitwiseArithmetic {
 
     /// Bitwise AND of two fingerprints.
     ///
     /// Cookbook § 11.17: input to `recall_by_fingerprint` for the
     /// "intersection of structural patterns" query.
-    ///
-    /// Phase 2 (decision 2026-05-28 §6.2): delegates to
-    /// `Fingerprint256.zip4(_:_:)` with `&`. Bit-identical.
     @inlinable
     public static func intersect(_ a: Fingerprint256,
                                   _ b: Fingerprint256) -> Fingerprint256 {
@@ -38,28 +36,21 @@ public enum BitwiseArithmetic {
     /// Cookbook § 11.17: input to `recall_by_fingerprint` for the
     /// "symmetric difference of structural patterns" query —
     /// isolates the bits where the two fingerprints disagree.
-    ///
-    /// Phase 2 (decision 2026-05-28 §6.2): delegates to
-    /// `Fingerprint256.zip4(_:_:)` with `^`. Bit-identical.
     @inlinable
     public static func difference(_ a: Fingerprint256,
                                    _ b: Fingerprint256) -> Fingerprint256 {
         return a.zip4(b, ^)
     }
 
-    /// Weighted-majority prototype across a cohort of
+    /// Majority-vote prototype across a cohort of
     /// fingerprints. Bit `i` of the result is 1 iff strictly more
     /// than 50% of cohort fingerprints have bit `i` set.
     ///
     /// Cookbook § 11.17: input to `recall_by_fingerprint` for the
     /// "find rows closest to the prototype of this cohort" query.
     ///
-    /// Phase 3.1 (decision 2026-05-28 §6.3): the open-coded per-bit
-    /// count loop is deleted; this delegates to
-    /// `CountVector256.fold(_:).majorityVote()`, the canonical
-    /// lossless cohort fold + threshold primitive. The two
-    /// threshold predicates are equivalent: `counts[i] > n/2`
-    /// (old) iff `2 * counts[i] > n` (new).
+    /// Computed as `CountVector256.fold(_:).majorityVote()`, which sets
+    /// bit `i` iff `2 * counts[i] > n` (strict majority; an exact tie clears it).
     public static func prototype<S: Sequence>(
         _ cohort: S
     ) -> Fingerprint256 where S.Element == Fingerprint256 {
@@ -74,10 +65,16 @@ public enum BitwiseArithmetic {
 // materializing intermediates. The reference implementation here
 // is the small interpreter.
 
+/// Declarative expression tree over fingerprints. `evaluate()` reduces it
+/// to one concrete Fingerprint256.
 public indirect enum FingerprintBuilder: Sendable {
+    /// A fixed fingerprint.
     case literal(Fingerprint256)
+    /// Bitwise AND of two sub-expressions.
     case intersect(FingerprintBuilder, FingerprintBuilder)
+    /// Bitwise XOR of two sub-expressions.
     case difference(FingerprintBuilder, FingerprintBuilder)
+    /// Majority-vote prototype of a cohort (see `prototype`).
     case prototypeOf([Fingerprint256])
 
     /// Evaluate the builder to a concrete fingerprint.

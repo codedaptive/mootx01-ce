@@ -1,0 +1,13 @@
+{
+  "format": "aria-read-snapshot-bytes-v1",
+  "description": "Exact bytes of the 200 bodies of GET /api/admin/estates and GET /api/lattice in both ports (ARIA_MCP_INTERFACE section 13.1; S-563). Object keys are sorted and forward slashes are written unescaped. `adminEstates`: one open in-memory estate named `estateName`, the only estate listed, with no estate host; in `body`, `{estateUUID}` stands for that estate's UUID text as the port writes it (uppercase in Swift, lowercase in Rust, as aria_admin_estates_shape.json says), and every other byte is the same in both ports. `lattice`: the default estate holds one live drawer per entry of `udcCodes`; `body` is the exact bytes in both ports.",
+  "adminEstates": {
+    "estateName": "Field notes/2026",
+    "estateUUIDPlaceholder": "{estateUUID}",
+    "body": "{\"hosted\":[{\"backend\":\"InMemory\",\"dutyState\":\"unhosted\",\"estateName\":\"Field notes/2026\",\"estateUUID\":\"{estateUUID}\",\"kind\":\"GLK\",\"mountState\":\"mounted\"}]}"
+  },
+  "lattice": {
+    "udcCodes": ["004", "005", "005", "000"],
+    "body": "{\"addresses\":[{\"code\":\"005\",\"count\":2},{\"code\":\"004\",\"count\":1}]}"
+  }
+}

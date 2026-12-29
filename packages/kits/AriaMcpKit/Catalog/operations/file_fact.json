@@ -1,0 +1,95 @@
+{
+  "identity": "file_fact",
+  "name": "moot_file_fact",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Store a typed fact, optionally grounded in a source memory.",
+  "intents": [
+    "Store a typed fact, optionally grounded in a source memory."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "event_time": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "object": {
+        "type": "string"
+      },
+      "predicate": {
+        "type": "string"
+      },
+      "source_memory_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "subject": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "subject",
+      "predicate",
+      "object"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "event_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fact_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact_id",
+          "state"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_file_fact"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": false,
+  "open_world": false
+}

@@ -1,0 +1,94 @@
+{
+  "identity": "lens_moment",
+  "name": "moot_lens_moment",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Measure memory-fingerprint similarity across time windows.",
+  "intents": [
+    "Measure memory-fingerprint similarity across time windows."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "comparison_windows": {
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "windowEnd": {
+        "type": "string"
+      },
+      "windowStart": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "windowStart",
+      "windowEnd"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "ranking": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "hammingDistance": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "hammingDistance"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "windowCount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "windowCount",
+          "ranking"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_lens_moment"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 30
+}

@@ -9,8 +9,8 @@ local services; and MOOTx01 plugins and skills published by Codedaptive.
 
 ## The short version
 
-MOOTx01 is local-first software. Your estate—including memories, facts,
-journals, links, indexes, and related content—is stored on your device by
+MOOTx01 is local-first software. Your estate, including memories, facts,
+journals, links, indexes, and related content, is stored on your device by
 default. Codedaptive does not operate a MOOTx01 content backend and does not
 receive your estate content, Calendar data, Contacts data, prompts, or local
 usage telemetry.

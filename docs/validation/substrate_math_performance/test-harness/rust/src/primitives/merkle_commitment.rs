@@ -17,13 +17,13 @@ use crate::harness::{
 };
 use crate::primitives::registry::{CaseResult, PrimitiveDescriptor, ValidationResult};
 
-// The bakeoff Merkle contract is HARNESS-LOCAL (merkle_commitment_spike),
-// aliased so the bakeoff-era body below stays verbatim. It was never a CE
-// kernel module: this file arrived via the EE SHARED mirror importing
-// `substrate_kernel::merkle_commitment`, which exists only in EE. The
-// SpikeWireBytes trait supplies the spike-era `.wire_bytes()`/`.as_bytes()`
-// spellings on the production MerkleRoot/ContentHash types — the Rust
-// analogue of the Swift recovery's compatibility extensions (296a4c74).
+// The harness code in merkle_commitment_spike is the reference for the
+// merkle_commitment vector (the descriptor's reference_file below names it);
+// no SubstrateKernel or SubstrateLib module carries this contract. It is
+// imported under the name merkle_commitment so the body below reads as the
+// vector's primitive. The SpikeWireBytes trait supplies `.wire_bytes()` and
+// `.as_bytes()` on the production MerkleRoot/ContentHash types, as the
+// extensions in the Swift harness's MerkleCommitmentSpike.swift do.
 use crate::primitives::merkle_commitment_spike::{
     self as merkle_commitment, MerkleChild, MerkleVectorPayload, SpikeWireBytes,
 };
@@ -36,7 +36,7 @@ impl MerkleCommitmentPrimitive {
         PrimitiveDescriptor {
             name: "merkle_commitment",
             cookbook_section: "NT-P0",
-            reference_file: "SubstrateKernel/MerkleCommitment.rs",
+            reference_file: "geniuslocus-test-harness/src/primitives/merkle_commitment_spike.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -56,7 +56,7 @@ impl MerkleCommitmentPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "SubstrateKernel/MerkleCommitment.rs".to_string(),
+                reference_file: "geniuslocus-test-harness/src/primitives/merkle_commitment_spike.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

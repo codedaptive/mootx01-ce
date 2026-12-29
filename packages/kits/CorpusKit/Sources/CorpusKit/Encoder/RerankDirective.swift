@@ -6,16 +6,14 @@
 // type. The directive says WHETHER to rerank and WITH WHICH packaged
 // profile; it carries no benchmark type, gold answer, expected identifier
 // or difficulty guess. An absent directive means bypass.
-//
-// Mirror: rust/src/encoder/rerank_directive.rs.
 
 import Foundation
 
 /// Whether the recall request asks for cross-encoder reranking.
 public struct RerankDirective: Sendable, Equatable, Codable {
 
-    /// The execution contract requested for the stage.  Generic applies retain
-    /// the historical best-effort behavior; transcript recall is fail-closed.
+    /// The execution contract requested for the stage. Generic applies stay
+    /// best-effort; transcript recall is fail-closed.
     public enum Requirement: String, Sendable, Equatable, Codable {
         case generic = "best_effort"
         case strictTranscript = "strict_transcript"
@@ -41,7 +39,7 @@ public struct RerankDirective: Sendable, Equatable, Codable {
     /// Whether an unavailable stage may degrade or must report unavailability.
     public let requirement: Requirement
 
-    /// Column-style key names, shared with the Rust twin.
+    /// Column-style key names.
     enum CodingKeys: String, CodingKey {
         case action
         case profileID = "profile_id"

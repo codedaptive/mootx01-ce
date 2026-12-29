@@ -76,23 +76,28 @@ by I-16 and I-15 respectively; they are listed below as
 - Evidence pointer:
   `packages/kits/LocusKit/Tests/LocusKitTests/BitmapAuditTests.swift`;
   `packages/kits/LocusKit/Tests/LocusKitTests/ProvenanceTests.swift`;
-  `packages/kits/GeniusLocusKit/Tests/GeniusLocusKitTests/UnifiedAuditLogTests.swift`.
+  `packages/kits/GeniusLocusKit/Tests/GeniusLocusKitTests/UnifiedAuditLogTests.swift` and its `+*.swift` pieces.
 
 ### I-3: The substrate accepts no `secret + public` combination
 
 - Spec: `docs/reference/GENIUSLOCUS_ARCHITECTURE_SPEC.md` line 72
 - Type: invariant (subsumed by I-22's forbidden combinations enumeration)
 - Status: active in v1.0; co-active with I-22
-- Evidence: evidenced. Both required surfaces are on file. Verb
-  layer: the validator throws on secret + exportable, and both
-  capture and `mutateAdjective` reject the forbidden bitmap,
-  leaving prior state and the audit table untouched. Maintenance
-  scan: the standing maintenance signal emits the forbidden-combo
-  proposal.
+- Evidence: evidenced at the surface the spec requires, the verb
+  layer (§6.6; the fixture suite asks for verb-layer rejection of
+  every forbidden combination). The validator throws on secret +
+  exportable, and both capture and `mutateAdjective` reject the
+  forbidden bitmap, leaving prior state and the audit table
+  untouched; the write gate counts the refusal. Behind the gate,
+  NeuronKit's maintenance daemon scans the active drawers it reads
+  on each call for the combination and proposes one discipline
+  violation per drawer that holds it, in both ports.
 - Evidence pointer:
   `packages/kits/LocusKit/Tests/LocusKitTests/ForbiddenCombinationTests.swift`;
-  `packages/kits/GeniusLocusKit/Tests/GeniusLocusKitTests/StandingSignalsTests.swift`
-  (maintenanceSignalEmitsForbiddenComboPlusCandidateAndDiagnostic).
+  `packages/kits/LocusKit/Tests/LocusKitTests/LocusKitTelemetrySuite+WriteGateTelemetryTests.swift`
+  (gateRejectEmittedOnForbiddenCapture);
+  `packages/kits/NeuronKit/Tests/NeuronKitTests/MaintenanceDaemonForbiddenScanTests.swift`
+  and the tests in `packages/kits/NeuronKit/rust/src/maintenance_cycle.rs` (the scan).
 
 ### I-4: Every model-generated rung carries `model_id` and `model_version`
 
@@ -127,7 +132,7 @@ by I-16 and I-15 respectively; they are listed below as
   the unified log fold.
 - Evidence pointer:
   `packages/kits/LocusKit/Tests/LocusKitTests/ExpungeTests.swift`;
-  `packages/kits/GeniusLocusKit/Tests/GeniusLocusKitTests/UnifiedAuditLogTests.swift`
+  `packages/kits/GeniusLocusKit/Tests/GeniusLocusKitTests/UnifiedAuditLogTests+RecoveryAndScoping.swift`
   (withdrawAndExpungeAreStickyTombstones).
 
 ### I-7: The verb count is fixed at nine
@@ -178,7 +183,7 @@ by I-16 and I-15 respectively; they are listed below as
 - Evidence: evidenced. A fresh estate populates
   `bitmap_layout_version` with the published v1 default, and a
   database carrying an unknown layout version refuses to open with
-  `EstateError.manifestMismatch` — layouts are pinned to the
+  `EstateError.manifestMismatch`: layouts are pinned to the
   published manifest version.
 - Evidence pointer:
   `packages/kits/LocusKit/Tests/LocusKitTests/ManifestTests.swift`;
@@ -193,7 +198,7 @@ by I-16 and I-15 respectively; they are listed below as
   SynapseKit, and CorpusKit per the kit-composition test
   surfaces; no external storage adapter exists.
 - Evidence pointer:
-  `packages/kits/GeniusLocusKit/Tests/GeniusLocusKitTests/CompositionConformanceTests.swift`.
+  `packages/kits/GeniusLocusKit/Tests/GeniusLocusKitTests/CompositionConformanceTests.swift` and its `+*.swift` pieces.
 
 ### I-13: Federation is not a substrate concern
 
@@ -214,7 +219,7 @@ by I-16 and I-15 respectively; they are listed below as
 - Evidence: evidenced. Propose sets provenance at write time
   (non-default provenance round-trips; each provenance value writes
   to its own window); `mutateProvenance` flips bits and writes its
-  audit row atomically, rolling back both tables on failure — the
+  audit row atomically, rolling back both tables on failure: the
   audit-recorded mutation path.
 - Evidence pointer:
   `packages/kits/LocusKit/Tests/LocusKitTests/ProposeProvenanceTests.swift`;
@@ -296,7 +301,7 @@ by I-16 and I-15 respectively; they are listed below as
   tiers.
 - Evidence pointer:
   `packages/libs/SubstrateTypes/Tests/SubstrateTypesTests/GSetAuditLogTests.swift`;
-  `packages/kits/GeniusLocusKit/Tests/GeniusLocusKitTests/UnifiedAuditLogTests.swift`.
+  `packages/kits/GeniusLocusKit/Tests/GeniusLocusKitTests/UnifiedAuditLogTests.swift` and its `+*.swift` pieces.
 
 ### I-21: Sync convergence
 
@@ -304,7 +309,7 @@ by I-16 and I-15 respectively; they are listed below as
 - Type: invariant
 - Status: active in v1.0
 - Evidence: waived. Sync is a 1.1.x feature under active
-  development on develop/1.1.x; convergence evidence rides that
+  development on the 1.1 line; convergence evidence rides that
   work.
 
 ### I-22: Forbidden state-combination invariants
@@ -318,25 +323,24 @@ by I-16 and I-15 respectively; they are listed below as
   The cookbook §9.5 enumeration remains to be extracted in a
   subsequent Phase A pass.
 
-### I-23: Pairing algebra (binary arity in v1)
+### I-23: Pairing algebra
 
-- Spec: `docs/engineering/GENIUSLOCUS_ENGINEERING_COOKBOOK.md` line 3037 (§12.1)
+- Spec: `docs/engineering/GENIUSLOCUS_ENGINEERING_COOKBOOK.md` line 3272 (§12.1)
 - Type: invariant
 - Status: active in v1.0
-- Evidence: pending. The arity axis is exercised — arity decodes
-  bits 18-19 and reserved raw values fall back to `.binary`
-  (`packages/kits/LocusKit/Tests/LocusKitTests/AssociationTests.swift`).
-  Missing: an explicit negative test asserting the write surface
-  rejects an n-ary association rather than coercing it.
+- Evidence: pending. Needed: tests of the pairing relation's
+  properties as §12.1 states them. T6 records the pairing check
+  at the sync boundary. Association arity (binary in v1) is the
+  cookbook's §2.4 layout, not this invariant.
 
 ### I-24a: Randomized-response fingerprint noising with calibrated (ε, δ) parameters
 
 - Spec: `docs/engineering/GENIUSLOCUS_ENGINEERING_COOKBOOK.md` line 3254 (§12.6)
 - Type: invariant (split from I-24, 2026-07-20)
 - Status: active in v1.0
-- Evidence: evidenced. The DP primitive is implemented —
-  `DPParameters` construction and seeded noise in
-  `packages/kits/NeuronKit/rust/src/mind_overlap.rs` — and the
+- Evidence: evidenced. The DP primitive is implemented
+  (`DPParameters` construction and seeded noise in
+  `packages/kits/NeuronKit/rust/src/mind_overlap.rs`) and the
   noise path is tested: k-anonymity threshold survival and
   suppression, and zero-mean, seed-deterministic Laplace noise.
 - Evidence pointer:
@@ -459,7 +463,7 @@ defers to a focused later pass.
 - Evidence pointer:
   `packages/libs/SubstrateTypes/Tests/SubstrateTypesTests/GSetAuditLogTests.swift`
   (commutative, idempotent merge);
-  `packages/kits/GeniusLocusKit/Tests/GeniusLocusKitTests/UnifiedAuditLogTests.swift`
+  `packages/kits/GeniusLocusKit/Tests/GeniusLocusKitTests/UnifiedAuditLogTests+HashingAndConvergence.swift`
   (projectionIndependentOfArrivalOrder, crossTierConvergence).
 
 ### T2: Cross-noun Hamming well-definedness (I-17)
@@ -500,7 +504,7 @@ defers to a focused later pass.
 - Evidence: evidenced. Demonstrated by the LocusKit
   `DrawerStateValidator` suite and the theorem demonstrations.
 - Evidence pointer: LocusKit DrawerStateValidator;
-  `GeniusLocusKit/Tests/GeniusLocusKitTests/TheoremsTests.swift`.
+  `GeniusLocusKit/Tests/GeniusLocusKitTests/TheoremsTests.swift` and its `+*.swift` pieces.
 
 ### T5: Performance budget (paper Theorem 5)
 
@@ -524,7 +528,7 @@ defers to a focused later pass.
 - Type: theorem
 - Status: active in v1.0
 - Evidence: pending. Pairing enforcement exists at the sync
-  boundary — pull rejects a signed envelope from a sender that is
+  boundary: pull rejects a signed envelope from a sender that is
   not a paired peer
   (`packages/kits/ConvergenceKit/Tests/ConvergenceKitFederationTests/FederationPairingTests.swift`).
   Missing: the negative test refusing a fingerprint comparison

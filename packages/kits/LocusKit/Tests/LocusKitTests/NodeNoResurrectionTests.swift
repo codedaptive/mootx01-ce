@@ -15,6 +15,7 @@ import SubstrateTypes
 ///   - Resolution never flips a tombstoned node back to active.
 ///   - Both active and tombstoned can exist with the same lookupName
 ///     under the same parent.
+@Suite(.scratchDirectory)
 struct NodeNoResurrectionTests {
 
     // MARK: - Helpers
@@ -62,10 +63,8 @@ struct NodeNoResurrectionTests {
             displayName: "my wing", parentId: root.id,
             now: Date(timeIntervalSince1970: 1003))
 
-        // Fresh node is distinct from the tombstoned one.
         #expect(fresh.id != original.id)
         #expect(fresh.isActive)
-        // The tombstoned node is still tombstoned.
         let tombstoned = try await store.getNode(id: original.id)
         #expect(tombstoned?.isTombstoned == true)
     }

@@ -1,55 +1,49 @@
-//! CognitionKit — the behaviour-recipe layer of the MOOTx01 substrate
-//! (Rust version).
+//! CognitionKit: the behaviour-recipe layer of the MOOTx01 substrate.
 //!
-//! This crate is the Rust side of the Swift `CognitionKit` package.
-//! CognitionKit implements no algorithms itself — recipes SEQUENCE
-//! NeuronKit reasoning and GeniusLocusKit verbs. Three layers live here:
+//! CognitionKit implements no algorithms itself. Recipes SEQUENCE NeuronKit
+//! reasoning and GeniusLocusKit verbs. The crate has two layers.
 //!
-//! 1. **Swift-paired decision cores + estate-driven recipes** (`neither version
-//!    leads`, gated against shared fixtures): the capability set + gate
-//!    (`capability`), the error model (`error`), the catalog/descriptor
-//!    self-discovery surface (`catalog`), the migration ranking decision core
-//!    (`migration_ranking`), and the estate-driven bodies themselves
-//!    (`grounded_synthesis`, `migration_orchestration`, `migration_live`).
-//!    `migration_live` now provides `run_migration_benchmark_sqlite`, a
-//!    production entry point over a durable WAL-mode `SqliteDrawerStore`-backed
-//!    `EstateCoordinator` — parity with Swift's `MigrationBenchmark.run`
-//!    opening an `InMemoryStorage` estate. Tests CK-SQLITE-1..3 cover the
-//!    end-to-end path and the primitive-decode reopen round-trip.
+//! 1. **Decision cores and estate-driven recipes**, gated against shared
+//!    fixtures: the capability set and gate (`capability`), the error model
+//!    (`error`), the catalog and descriptor self-discovery surface (`catalog`),
+//!    the migration ranking decision core (`migration_ranking`), and the
+//!    estate-driven bodies (`grounded_synthesis`, `migration_orchestration`,
+//!    `migration_live`). `migration_live` provides `run_migration_benchmark_sqlite`,
+//!    a production entry point over a durable WAL-mode `SqliteDrawerStore`-backed
+//!    `EstateCoordinator`. Tests CK-SQLITE-1..3 cover the end-to-end path and the
+//!    primitive-decode reopen round trip.
 //!
-//! 2. **Reasoning lenses** (`*_recipe` below): named behaviours that
-//!    sequence gated SubstrateML math into estate-level reasoning
-//!    (Keystones, LatentThemes, TrustLens, Drift, Contradiction,
-//!    Constellation, ThemeWeather, FeelsLike, TunnelSuccessor,
-//!    EstateDivergence, Anticipate, MindOverlap, Bias, FreeAssociation,
-//!    AssociationRules, AprioriRules, FormalConcepts, Moment, Rhythm,
-//!    Precedence, Complexity, ExploratoryRecall). Every lens recipe is
-//!    paired with a Swift version in `Sources/CognitionKit/` (SPEC C-7
-//!    satisfied) and registered in both versions' catalogs with byte-identical
-//!    descriptors.
-//!    All 29 catalog entries are present in both versions.
+//! 2. **Reasoning lenses** (`*_recipe` modules): named behaviours that sequence
+//!    gated SubstrateML math into estate-level reasoning (Keystones,
+//!    LatentThemes, TrustLens, Drift, Contradiction, Constellation,
+//!    ThemeWeather, FeelsLike, TunnelSuccessor, EstateDivergence, Anticipate,
+//!    MindOverlap, Bias, FreeAssociation, AssociationRules, AprioriRules,
+//!    FormalConcepts, Moment, Rhythm, Precedence, Complexity, ExploratoryRecall).
+//!    Each lens recipe has a catalog descriptor (SPEC C-7).
 //!
-//! Determinism: the sequencing logic in `migration_orchestration` is a pure
-//! function of its inputs when tested via the `RecipeSubstrate` trait; the
-//! live path (`migration_live::run_migration_benchmark_sqlite`) reads mutable
-//! estate state via `EstateCoordinator` and captures `SystemTime` for telemetry.
-//! Lens recipes are read-only; no unordered iteration reaches output.
+//! Determinism: `migration_orchestration` is a pure function of its inputs; its
+//! telemetry timestamp is the caller's `now` (epoch milliseconds) divided by 1000.
+//! The live path (`migration_live::run_migration_benchmark_sqlite`) reads mutable
+//! estate state through `EstateCoordinator` and reads no wall clock. Lens
+//! recipes are read-only, and no unordered iteration reaches output.
 //!
-//! Conformance: each module's `#[cfg(test)]` block fits the same
-//! fixtures as the Swift `*Tests` and asserts identical results.
+//! Conformance: a module's `tests` submodule (`<module>/tests.rs`) repeats, by value,
+//! the shared fixture cases in `Tests/CognitionKitTests/Fixtures/` that cover it;
+//! `match_span_hit_tests.rs` is the one crate-root test file.
+//!
+//! Over 150 lines: this file holds only the module declarations and re-exports
+//! that make up the crate's single public surface.
 
 pub mod anticipate_recipe;
-// distilled_recall.rs — DistilledRecallInput/Output/DistilledMatch types AND
-// run_distilled_recall recipe body. Rust parity with CognitionKit/DistilledRecall.swift.
-// Exact-search geometry over originals with the hydration selector pinned to
-// `distilled`; every row renders inline via ContextDistillLib at read time.
-// Each match carries token_count and original_token_count; the ARIA surface
-// sums them over the rows it emits.
+// distilled_recall: DistilledRecallInput, DistilledRecallOutput, DistilledMatch,
+// and the run_distilled_recall recipe. Exact-search geometry over originals, with
+// the hydration selector pinned to `distilled`. Every row renders inline via
+// ContextDistillLib at read time. Each match carries token_count and
+// original_token_count, which the ARIA surface sums over the rows it emits.
 pub mod distilled_recall;
-// distilled_savings.rs: DistilledSavings/DistilledSkim types and the
-// measure_distilled_savings factory. Rust parity with
-// CognitionKit/DistilledSavings.swift. Applied by the ARIA v2 surface over the
-// rows it emits, from the per-match counts run_distilled_recall carries.
+// distilled_savings: DistilledSavings, DistilledSkim, and the
+// measure_distilled_savings factory. The ARIA v2 surface applies it to the rows it
+// emits, using the per-match counts that run_distilled_recall carries.
 pub mod distilled_savings;
 pub mod association_rules_recipe;
 pub mod exploratory_recall_recipe;
@@ -68,9 +62,10 @@ pub mod grounded_synthesis;
 pub mod keystones_recipe;
 pub mod latent_themes_recipe;
 pub mod complexity_recipe;
-// Dataset-targeted lens entry points (MX-TAB-6): take plain column-value
-// arrays from the tool layer rather than estate handles. No PersistenceKit
-// dependency is added to the library; callers feed values from DatasetStore.
+pub mod composed_recall;
+// Dataset lens entry points take plain column-value arrays from the tool layer, not
+// estate handles. The library takes no PersistenceKit dependency. Callers feed
+// values from DatasetStore.
 pub mod dataset_complexity;
 pub mod dataset_associations;
 pub mod dataset_cohesion;
@@ -81,6 +76,11 @@ pub mod mind_overlap_recipe;
 pub mod moment_recipe;
 pub mod precedence_recipe;
 pub mod connected_recall;
+mod room_divergence;
+mod room_resolution;
+#[cfg(test)]
+mod match_span_hit_tests;
+pub mod scoped_recall;
 pub mod precise_recall;
 pub mod rhythm_recipe;
 pub mod session_hybrid_fusion;
@@ -90,10 +90,11 @@ pub mod similar_recall;
 pub mod theme_weather_recipe;
 pub mod trust_lens_recipe;
 pub mod tunnel_successor_recipe;
+mod try_run_estate_divergence;
 
 pub use anticipate_recipe::run_anticipate;
 pub use distilled_recall::{
-    classify_distilled_discrimination, run_distilled_recall, DistilledDiscriminationLevel,
+    classify_distilled_discrimination, run_distilled_recall, run_distilled_recall_with_compression, DistilledDiscriminationLevel,
     DistilledMatch, DistilledRecallInput, DistilledRecallOutput,
 };
 pub use distilled_savings::{
@@ -109,8 +110,9 @@ pub use catalog::{recipe_catalog, recipe_descriptor, recipe_names, RecipeDescrip
 pub use constellation_recipe::run_constellation;
 pub use contradiction_recipe::{run_contradiction, ContradictionOutput};
 pub use drift_recipe::{run_drift, DriftOutput};
-pub use error::{AnchorNotInRecalledSetError, RecipeError, RecipeRunError, SubstrateError};
-pub use estate_divergence_recipe::{run_estate_divergence, EstateDivergence};
+pub use error::{AnchorNotInRecalledSetError, DistilledRecallError, RecipeError, RecipeRunError, SubstrateError};
+pub use estate_divergence_recipe::EstateDivergence;
+pub use try_run_estate_divergence::try_run_estate_divergence;
 pub use feels_like_recipe::{run_partial_cue_recall, CueMatch, CueMode};
 pub use formal_concepts_recipe::{
     run_formal_concepts, run_formal_concepts_receipt, FormalConceptResult,
@@ -125,12 +127,13 @@ pub use grounded_synthesis::{
 pub use keystones_recipe::run_keystones;
 pub use latent_themes_recipe::run_latent_themes;
 pub use migration_live::{
-    confirm_migration_promotion, confirm_migration_promotion_by_id, LiveRecipeSubstrate,
+    confirm_migration_discard, confirm_migration_promotion, confirm_migration_promotion_by_id,
+    LiveRecipeSubstrate, MigrationDiscardOutcome, MigrationDiscardStatus,
     run_migration_benchmark_sqlite,
 };
 pub use migration_orchestration::{
-    run_migration_benchmark, BenchmarkOutcome, CoreReport, CorpusEntry, OriginEntry, PlanInput,
-    PlanResultCore, RecipeSubstrate,
+    disqualification_reason, run_migration_benchmark, BenchmarkOutcome, CoreReport, CorpusEntry,
+    OriginEntry, PlanInput, PlanResultCore, RecipeSubstrate,
 };
 pub use migration_ranking::{
     first_duplicate, lost_concepts, partition_origin, rank, DisqualifiedCore, PlanOutcome,

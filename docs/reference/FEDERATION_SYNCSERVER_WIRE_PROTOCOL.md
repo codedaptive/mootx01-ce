@@ -1,26 +1,25 @@
 ---
 title: Federation SyncServer Wire Protocol
-version: v0.2
+version: v0.3.0
 status: accepted
-date: 2026-08-26
-mission: CVK-WC7a
+date: 2026-10-14
 reviewer: Bob
 relates_to:
-  - docs/reference/CONVERGENCEKIT_INTERFACE.md (§ 4 Relay abstraction)
+  - docs/reference/CONVERGENCEKIT_INTERFACE.md (§ 2 Backend types and § 7 Backends: Federation, `Relay` and `SignedEnvelope`)
   - docs/reference/CONVERGENCEKIT_SPEC.md (I-7, I-8, I-9, B-7, B-10, B-11)
-  - CVK_WAVEC_FEDERATION_CHARTER (WC7 verdict)
 ---
 
 # Federation SyncServer Wire Protocol
 
-This document specifies the HTTPS wire protocol that the WC7 hosted-relay
+This document specifies the HTTPS wire protocol that the hosted-relay
 `Relay` conformer implements client-side, and that a SyncServer implementation
 must satisfy server-side. The SyncServer is a dumb store-and-forward relay:
 it accepts signed envelopes from senders and delivers them to recipients. It
 does not inspect payloads, does not re-sign, and does not make trust decisions.
 All content integrity and trust derives from Ed25519 signatures end-to-end (I-7).
 
-This document is the design contract referenced by SPEC B-7.
+SPEC B-7 names a hosted SyncServer as one `Relay` transport for the pairing
+handshake and record exchange; this document is that transport's wire contract.
 
 **Not covered here:** server implementation, multi-tenant policy, capacity
 planning, billing, or aria-mcp access mediation (that boundary is I-9; see
@@ -28,7 +27,7 @@ planning, billing, or aria-mcp access mediation (that boundary is I-9; see
 
 ---
 
-## § 1 — Transport
+## § 1: Transport
 
 ### 1.1 Base URL and versioning
 
@@ -91,15 +90,15 @@ X-Sync-Protocol: 1
 
 - The bearer token in the `Authorization` header authorizes the transport
   call (admission control). It does not grant any trust over the key's
-  content — that derives from Ed25519 signatures at the record level.
+  content: that derives from Ed25519 signatures at the record level.
 - The server must not allow a caller to register a key it does not own;
-  however, the v1 protocol does not enforce this at the wire layer —
+  however, the v1 protocol does not enforce this at the wire layer:
   the token grants transport admission, and the client conformer only
   registers its own estate key. Multi-tenant key isolation is a
   server-side enforcement concern (§ 7).
 - Registration is called once at conformer init or on first use.
-  The hosted relay client conformer (WC7) calls register on the first
-  `enable()` after the estate identity is loaded (I-8, WC1).
+  The hosted relay client conformer calls register on the first
+  `enable()` after the estate identity is loaded (I-8).
 
 ---
 
@@ -118,7 +117,7 @@ Content-Type: application/json
 X-Sync-Protocol: 1
 ```
 
-**Request body — `SignedEnvelope` JSON object:**
+**Request body: `SignedEnvelope` JSON object:**
 
 ```json
 {
@@ -135,18 +134,18 @@ X-Sync-Protocol: 1
 ```
 
 Field semantics match `SignedEnvelope` as defined in
-`CONVERGENCEKIT_INTERFACE.md § 4` and implemented in
+`CONVERGENCEKIT_INTERFACE.md` § 7 (Backends: Federation) and implemented in
 `Sources/ConvergenceKitFederation/FederationSyncEngine.swift`:
 
 | Field | Type | Description |
 |---|---|---|
 | `senderPublicKey` | base64 string | 32-byte Ed25519 public key of the sender. Swift `Codable` encodes `Data` as standard base64 (RFC 4648 § 4, with padding). |
-| `payloadKind` | uint8 (JSON number) | Discriminator for the opaque payload. `1` = `syncRecordBatch` (the only v1.0 variant). `2` is reserved for `fieldWriteEventBatch` (C1 extension point). Receivers must reject unknown values. |
+| `payloadKind` | uint8 (JSON number) | Discriminator for the opaque payload. `1` = `syncRecordBatch` (the record-batch variant). `2` is reserved for `fieldWriteEventBatch` (C1 extension point). `0x10` = `pairingProposal` and `0x11` = `pairingAcceptance` carry the signed pairing handshake; the record pull path skips them without counting a conflict. Receivers must reject unknown values. |
 | `payload` | base64 string | Opaque batch bytes. When `payloadKind == 1`, the bytes are a JSON-encoded `[SyncRecord]` array. The server must not interpret this field. |
-| `signature` | base64 string | 64-byte Ed25519 signature. Covers the canonical signing bytes (not raw `payload`) — see § 1.3. |
+| `signature` | base64 string | 64-byte Ed25519 signature. Covers the canonical signing bytes (not raw `payload`): see § 1.3. |
 | `hlc.physicalTime` | int64 | Batch-level HLC physical timestamp (milliseconds since Unix epoch). Strictly ordered after the per-record HLCs in the batch. |
 | `hlc.logicalCount` | int32 | HLC logical counter. |
-| `hlc.nodeID` | int32 | HLC node ID. For Federation, a random value in `[1, 15]` chosen at engine init (not a registry-assigned slot — Federation does not replicate the CloudKit 15-slot registry). |
+| `hlc.nodeID` | int32 | HLC node ID. For Federation, a random value in `[1, 15]` chosen at engine init (not a registry-assigned slot: Federation does not replicate the CloudKit 15-slot registry). |
 
 **Response (202 Accepted):**
 
@@ -165,7 +164,7 @@ it is included for future acknowledgement flows.
 A second POST of the same `(senderPublicKey, hlc)` tuple returns 202
 with the original `seqno` and does not create a duplicate inbox entry.
 This is the server's at-most-once guard. The client's at-least-once
-guarantee is the durable outbox (WC2): the outbox retains records until
+guarantee is the durable outbox: the outbox retains records until
 `send` returns 202, re-sending on transport failure. Together these
 guarantee at-least-once delivery with server-side dedup.
 
@@ -180,7 +179,8 @@ Poll the recipient's inbox for pending envelopes.
 `{recipientKey}` is the same 64-char lowercase hex key as in `/send`.
 `after` is optional; when omitted the server returns all retained envelopes
 from the start of the retention window. The client passes the highest `seqno`
-it has successfully processed to retrieve only newer envelopes.
+it has successfully processed to retrieve only newer envelopes. The Swift
+client always sends `after`, starting at `0`.
 
 **Request headers:**
 
@@ -227,6 +227,11 @@ The cursor advances only when the client explicitly passes a higher `after`
 value. This gives at-least-once delivery: the client can re-poll the same
 window after a crash without losing envelopes.
 
+The Swift `HostedRelay` keeps the cursor in memory, so it starts again at `0`
+when the process restarts. A restart therefore re-delivers the retained window;
+the LWW gate (B-4) makes the re-applied records no-ops. A non-200 poll response
+returns no envelopes and leaves the cursor where it was.
+
 **Poll cadence guidance:**
 
 The client conformer should poll on a tiered schedule:
@@ -237,7 +242,7 @@ The client conformer should poll on a tiered schedule:
 | Idle | 5 min | Otherwise |
 
 These are guidance values for the v1 client. The adaptive poll scheduler
-(B-11 spirit) is deferred to post-WC7 iteration; the WC7 conformer uses
+(B-11 spirit) is deferred to a later iteration; the hosted relay conformer uses
 a fixed interval configurable at init. The server must tolerate any client
 cadence within reason; rate-limiting is a server-side enforcement concern.
 
@@ -275,13 +280,13 @@ relabel/replay seam: an attacker cannot change `senderPublicKey` or
 
 ---
 
-## § 2 — Authentication
+## § 2: Authentication
 
 ### 2.1 Bearer token per estate
 
 Every request carries an `Authorization: Bearer {token}` header. The token:
 
-- Authorizes the transport call (admission control — prevents envelope spam
+- Authorizes the transport call (admission control: prevents envelope spam
   from unknown callers).
 - Is per-estate, provisioned out-of-band (see § 2.2).
 - Grants transport access only. It never grants trust over envelope content;
@@ -291,12 +296,13 @@ Every request carries an `Authorization: Bearer {token}` header. The token:
 The hosted relay client conformer holds the bearer token at init:
 
 ```swift
-// Conceptual init signature for the WC7 hosted relay conformer.
-// The token is an opaque string; its format is a server concern.
-HostedRelay(baseURL: url, bearerToken: token)
+// Init signature of the hosted relay conformer. The token is an opaque
+// string; its format is a server concern. `transport` is the HTTP seam and
+// defaults to URLSessionRelayHTTPTransport(); tests inject a fake.
+HostedRelay(baseURL: url, bearerToken: token, transport: URLSessionRelayHTTPTransport())
 ```
 
-The token is not part of the `Relay` protocol — it is internal to the
+The token is not part of the `Relay` protocol: it is internal to the
 conformer. The `Relay` protocol remains clean.
 
 ### 2.2 Token provisioning
@@ -314,7 +320,7 @@ A missing or invalid token returns HTTP 401 with the error body defined in
 
 ---
 
-## § 3 — Delivery Semantics
+## § 3: Delivery Semantics
 
 ### 3.1 At-least-once delivery
 
@@ -324,7 +330,7 @@ envelopes idempotently.
 
 The mechanism has two layers:
 
-**Sender side (WC2 durable outbox):** `FederationSyncEngine.push()` appends
+**Sender side (durable outbox):** `FederationSyncEngine.push()` appends
 outbox entries to `_fed_outbox` before calling `relay.send()`. The outbox
 entry clears only after `send` returns without error (202). On transport
 failure, the entry remains and is retried on the next `push()` cycle. This
@@ -342,7 +348,7 @@ The server-side dedup key is `(senderPublicKey, hlc)`:
 
 - `senderPublicKey` uniquely identifies the sender estate.
 - `hlc` (`physicalTime`, `logicalCount`, `nodeID`) is minted per-envelope
-  by `HLCGenerator.send(now:)` at the end of each `push()` call — it is
+  by `HLCGenerator.send(now:)` at the end of each `push()` call: it is
   strictly ordered after all per-record HLCs in the batch (see source at
   `FederationSyncEngine.swift`, push path).
 
@@ -377,7 +383,7 @@ re-enqueueing the same record is also safe.
 
 ---
 
-## § 4 — Error Taxonomy
+## § 4: Error Taxonomy
 
 HTTP status codes and their mapping to `SyncError` categories.
 
@@ -388,10 +394,10 @@ HTTP status codes and their mapping to `SyncError` categories.
 | 400 | Malformed JSON body, missing required field, unknown payloadKind, publicKey not 32 bytes | `transportFailure(detail:)` | No (fix the request) |
 | 401 | Missing or invalid bearer token | `authenticationFailed(detail:)` | No (re-provision token) |
 | 403 | Token valid but not authorized for this operation | `authenticationFailed(detail:)` | No (server policy) |
-| 404 | Recipient public key not registered | `peerUnreachable(identity:)` | Retry after recipient registers |
+| 404 | Recipient public key not registered | `send`: `peerUnreachable(identity:)`. `register` maps it to `peerUnreachable` with an empty identity; `drain` returns no envelopes and no error on any non-200 | Retry after recipient registers |
 | 409 | Conflict (duplicate envelope, server dedup triggered) | Treat as 202 (idempotent) | |
 | 429 | Rate limit exceeded | `transportFailure(detail:)` | Yes, after Retry-After header |
-| 500, 502, 503, 504 | Server error or unavailable | `peerUnreachable(identity:)` | Yes (durable outbox retry) |
+| 500, 502, 503, 504 | Server error or unavailable | `transportFailure(detail:)` | Yes (durable outbox retry) |
 | Network error (no response) | Connection refused, timeout, TLS failure | `transportFailure(detail:)` | Yes (durable outbox retry) |
 
 **Error body (all 4xx and 5xx responses):**
@@ -409,15 +415,16 @@ recovery; `detail` is for logs only.
 
 **Client behavior on transport failure:**
 
-The hosted relay conformer's `send(to:message:)` method returns normally
-on transport failure (consistent with the in-process `FederationRelay`
-contract — `Relay.send` has no throwing signature). The caller
-(`push()`) must tolerate relay send failure and leave records in
-`_fed_outbox` for retry. The durable outbox (WC2) is the retry substrate.
+`Relay.send` is a throwing method. The hosted relay conformer's
+`send(to:message:)` throws the mapped `SyncError` (`transportFailure`,
+`authenticationFailed` or `peerUnreachable`) on failure. The caller
+(`push()`) catches the throw and leaves the records in `_fed_outbox` for
+retry; the outbox is cleared only when every paired peer's send succeeds.
+The durable outbox is the retry substrate.
 
 ---
 
-## § 5 — Versioning
+## § 5: Versioning
 
 ### 5.1 Protocol version header
 
@@ -436,7 +443,7 @@ The protocol version header mirrors the schema-skew posture of the SPEC
 (B-10) applied at the transport layer:
 
 - A client sending `X-Sync-Protocol: 1` to a v2-only server receives 400.
-  The client must be updated to continue. It does not lose data — envelopes
+  The client must be updated to continue. It does not lose data: envelopes
   remain in `_fed_outbox` until a compatible client version is deployed.
 - A client sending `X-Sync-Protocol: 2` to a v1-only server receives 400.
   The server must be updated to continue.
@@ -450,26 +457,31 @@ not dropped. No data is silently discarded on version mismatch.
 
 `payloadKind` is the C1 extension point within the envelope:
 
-- `1` (`syncRecordBatch`) — v1.0, stable.
-- `2` (`fieldWriteEventBatch`) — reserved; not assigned in v1.
+- `1` (`syncRecordBatch`): v1.0, stable.
+- `2` (`fieldWriteEventBatch`): reserved; not assigned in v1.
+- `0x10` (`pairingProposal`) and `0x11` (`pairingAcceptance`): the signed
+  pairing handshake. The record pull path skips them without counting a
+  conflict.
 
 A receiver encountering an unknown `payloadKind` must count the envelope
 as a conflict and continue to the next envelope (matching the in-process
 engine behavior at `FederationSyncEngine.swift`, pull path: `guard
 envelope.payloadKind == .syncRecordBatch`). The server must not reject
-unknown `payloadKind` values at the transport layer — it is a dumb relay
+unknown `payloadKind` values at the transport layer: it is a dumb relay
 and must not inspect or validate payload content.
 
 ---
 
-## § 6 — Conformance Checklist
+## § 6: Conformance Checklist
 
 The same conformance requirements apply to both:
 
 - The **in-process `FederationRelay`** (reference implementation).
-- The future **HTTPS `HostedRelay` conformer** (WC7 implementation).
+- The **HTTPS `HostedRelay` conformer** (`Sources/ConvergenceKitFederation/Relay/HostedRelay.swift`).
+- The **`LANRelay` conformer** (`Sources/ConvergenceKitFederation/Relay/LANRelay.swift`),
+  which carries the same envelopes over a TLS channel on the local network.
 
-Contract tests must pass against both implementations.
+Contract tests must pass against every implementation.
 
 ### 6.1 In-process FederationRelay (reference)
 
@@ -486,42 +498,42 @@ deterministic test implementation.
 | send is thread-safe | `NSLock` guarded | `ConvergenceKitFederationTests` |
 | Signatures verified at pull before any record is applied | `FederationSignature.verify(...)` using registered peer key | `ConvergenceKitFederationTests` |
 | Unknown payloadKind counted as conflict | guard in pull() | `ConvergenceKitFederationTests` |
-| senderPublicKey mismatch vs registered peer key — rejection | guard in pull() | `ConvergenceKitFederationTests` |
+| senderPublicKey mismatch vs registered peer key: rejection | guard in pull() | `ConvergenceKitFederationTests` |
 
-### 6.2 HTTPS HostedRelay conformer (WC7)
+### 6.2 HTTPS HostedRelay conformer
 
 The `HostedRelay` Swift conformer must satisfy all items in § 6.1 by
 driving them through HTTPS against a stub server. Additionally:
 
 | Requirement | Wire behavior |
 |---|---|
-| `register(publicKey:)` — POST /v1/register succeeds (200) | Verified in conformer tests against stub |
-| `send(to: recipient, message:)` — POST /v1/send/{recipientHex} carries correct JSON body | Field-by-field JSON schema check in conformer tests |
-| `drain(for: recipient)` — GET /v1/inbox/{recipientHex}?after={cursor} | Returns `[SignedEnvelope]`; cursor advances |
+| `register(publicKey:)`: POST /v1/register succeeds (200) | Verified in conformer tests against stub |
+| `send(to: recipient, message:)`: POST /v1/send/{recipientHex} carries correct JSON body | Field-by-field JSON schema check in conformer tests |
+| `drain(for: recipient)`: GET /v1/inbox/{recipientHex}?after={cursor} | Returns `[SignedEnvelope]`; cursor advances |
 | Signature canonical bytes match: `envelopeSigningBytes(...)` byte-identical to `envelope_signing_bytes` | Cross-port golden vector test (existing in both test suites) |
 | Bearer token present in every request `Authorization: Bearer {token}` | Verified in stub request handler |
-| 401 response — `authenticationFailed` | Conformer maps HTTP 401 |
-| 404 response — `peerUnreachable` | Conformer maps HTTP 404 |
-| Transport failure — `send` returns normally, records stay in outbox | Conformer does not throw; push() retries from outbox |
+| 401 response: `authenticationFailed` | Conformer maps HTTP 401 |
+| 404 response: `peerUnreachable` | Conformer maps HTTP 404 |
+| Transport failure: `send` throws, records stay in outbox | Conformer throws the mapped `SyncError`; push() catches it and retries from the outbox |
 | Protocol version header `X-Sync-Protocol: 1` present on every request | Verified in stub request handler |
-| At-least-once: duplicate POST of same `(senderPublicKey, hlc)` — 202 or 409, no duplicate inbox entry | Stub verifies dedup; client handles 409 as success |
+| At-least-once: duplicate POST of same `(senderPublicKey, hlc)`, 202 or 409, no duplicate inbox entry | Stub verifies dedup; client handles 409 as success |
 | Envelope retention: poll with `after={seqno}` returns only newer envelopes | Cursor-based test against stub with pre-seeded inbox |
 
-### 6.3 Contract test framing (WC7 gate)
+### 6.3 Contract test framing (conformer gate)
 
-WC7 is gated on the existence of this spec (CVK-WC7a). The contract tests
-in `ConvergenceKitFederationTests` must expand to cover both the
-`FederationRelay` and the `HostedRelay` via a shared test protocol.
-
-Concretely: a `RelayConformanceTests<R: Relay>` generic test suite or a
-shared fixture that runs against both relay implementations. The same test
-body exercises send/drain/idempotency/auth-failure behavior. Both
-implementations must pass. This is the contract-test framing that makes
-the `Relay` abstraction verifiably fulfilled by the HTTPS conformer.
+The conformer is gated on the existence of this spec. The contract tests
+live in `ConvergenceKitFederationTests/Relay/RelayConformanceTests.swift`:
+three suites (`FederationRelay`, `HostedRelay` against a fake HTTP
+transport, and `LANRelay` against a fake LAN transport) share one
+`runCoreConformance` body that exercises send, drain and per-recipient
+isolation. The `HostedRelay` suite adds register, bearer and protocol
+headers, 401, 404, 409, cursor and network-error cases. Every
+implementation must pass. This is the contract-test framing that makes
+the `Relay` abstraction verifiably fulfilled by each conformer.
 
 ---
 
-## § 7 — Out of Scope
+## § 7: Out of Scope
 
 The following are explicitly not covered by this protocol document.
 
@@ -545,12 +557,12 @@ concern and belongs to a future aria-mcp program.
 
 **Pairing out-of-band (QR code / AirDrop):** The async cross-machine
 pairing flow (B-7 note, named v1.x in the founding decision) is not
-part of this protocol. WC6 wires the signed `PairingProposal` /
+part of this protocol. The signed handshake wires the signed `PairingProposal` /
 `PairingAcceptance` handshake for in-process use; the hosted relay
-pairing flow (QR code exchange, async channel) is post-WC7 scope.
+pairing flow (QR code exchange, async channel) is later scope.
 
 **Adaptive poll scheduler:** The B-11 adaptive polling for Federation is
-deferred to post-WC7 iteration. The WC7 conformer uses a fixed poll
+deferred to a later iteration. The hosted relay conformer uses a fixed poll
 interval configurable at init (§ 1.2 cadence guidance).
 
 **gRPC / WebSocket transport:** v1 is HTTPS-only. gRPC or WebSocket
@@ -559,35 +571,22 @@ variants may be introduced in a future protocol version with a new
 
 ---
 
-## § 8 — Changelog
+## § 8: Changelog
 
 | Version | Date | Author | Notes |
 |---|---|---|---|
-| v0.1 | 2026-07-17 | CVK-WC7a | Initial draft — proposed, awaiting Bob's review |
+| v0.1 | 2026-07-17 | maintainers | Initial draft: proposed, awaiting Bob's review |
 | v0.2 | 2026-08-26 | docs-pass | Hedging-vocabulary sweep (Bob ruling 2026-08-25): normative prose now states facts as facts. No contract change. |
+| v0.2.1 | 2026-10-13 | maintainers | Changelog wording: process references removed. No contract change. |
+| v0.3.0 | 2026-10-14 | maintainers | Brought into line with the shipped Swift conformers: `HostedRelay` and `LANRelay` ship; `Relay.send` throws and `push()` keeps the outbox; 5xx maps to `transportFailure`; 404 mapping qualified per call; payload kinds `0x10`/`0x11` named; cursor is in memory and restarts at 0; `HostedRelay` init carries a `transport` seam; conformance is three suites sharing one body; INTERFACE and SPEC B-7 cross-references corrected. |
 
-## Implementation notes (CVK-WC7)
+## Implementation notes
 
-Ambiguities surfaced during implementation of the Swift `HostedRelay` conformer and
-`RelayConformanceFixture`. Noted here for spec clarification on next revision.
-
-**§4 "send returns normally on transport failure":** The spec states the conformer's
-`send` method returns normally on transport failure, citing compatibility with the
-in-process `FederationRelay` contract. However, the Swift `Relay` protocol signature
-is `func send(...) throws`, and `FederationSyncEngine.push()` explicitly catches throws
-from `relay.send` to implement the "retain on failure" contract via the durable outbox
-(WC2). The WC7 implementation throws `SyncError.transportFailure` on network error and
-`SyncError.authenticationFailed` on 401/403, consistent with what `push()` expects.
-The spec phrase "returns normally" appears to describe the push() behavior (outbox
-retains), not the relay.send behavior. Recommend clarifying in next spec revision.
-
-**§1.2 `Relay.drain` / `poll` cadence:** The spec's cadence guidance (30s active /
-5min idle) is noted as guidance. The WC7 `HostedRelay.drain` method drives one GET
-per call; the caller (FederationSyncEngine.pull()) controls poll frequency. No
-scheduler is built into HostedRelay.
+Implementation detail of the Swift `HostedRelay` conformer. Send-failure
+behaviour is normative in § 4 and poll cadence in § 1.2.
 
 **`Data.hex` encoding:** The spec uses lowercase hex for recipient public key in URL
-paths (`/v1/send/{64-char-hex}`). The WC7 implementation uses a local `Data.hex`
+paths (`/v1/send/{64-char-hex}`). The implementation uses a local `Data.hex`
 extension that produces lowercase hex via `String(format: "%02x", byte)`, matching
 the spec's 64-char lowercase constraint.
 

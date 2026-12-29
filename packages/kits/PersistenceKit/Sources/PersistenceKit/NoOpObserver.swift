@@ -1,9 +1,8 @@
 // NoOpObserver.swift
 //
-// A trivial StorageObserver that returns empty streams. Backends
-// can use this as a default until they implement real change
-// notification. Useful for the InMemory test path that doesn't
-// care about observation.
+// A public StorageObserver for callers and tests that need immediately finished,
+// empty streams. No persisted backend uses it; InMemoryStorage also has its own
+// live observer.
 
 import Foundation
 

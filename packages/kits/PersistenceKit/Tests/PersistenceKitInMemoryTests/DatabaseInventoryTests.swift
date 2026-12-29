@@ -116,7 +116,7 @@ struct DatabaseInventoryTests {
     }
 
     @Test func canonicalValueEncodingMatchesCrossPortFixture() {
-        // Frozen encodings — the Rust twin asserts the same strings
+        // Frozen encodings: these strings must not change
         // (database_inventory.rs::tests).
         #expect(DatabaseInventory.canonicalValueEncoding(.float(1.5)) == "f:3ff8000000000000")
         #expect(DatabaseInventory.canonicalValueEncoding(.null) == "n")

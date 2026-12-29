@@ -1,24 +1,19 @@
 // svd.rs
 //
 // Deterministic one-sided Jacobi SVD for real matrices (m × n, m ≥ n).
-// Mirror of Swift's SubstrateML.JacobiSVD.
 //
-// See JacobiSVD.swift for the algorithm description, determinism
-// contract, and cross-port bit-identity guarantee.
-//
-// ## Determinism contract (bit-identical to Swift)
+// ## Determinism contract (bit-identical across implementations)
 //
 // Guaranteed by:
-//   1. Fixed sweep count (default 30, same as Swift default).
+//   1. Fixed sweep count (default 30).
 //   2. Fixed TOURNAMENT column-pair order: each sweep walks the round-robin
 //      (circle-method) schedule from `tournament_rounds(n)` — a pure integer
-//      function of n, twin-implemented in Swift and pinned by the shared
-//      schedule hash. Pairs within a round are COLUMN-DISJOINT, so the
+//      function of n, pinned by the shared schedule hash. Pairs within a round are COLUMN-DISJOINT, so the
 //      round's rotations commute exactly and execute on any number of
 //      threads with identical bits (thread-count-independent).
 //   3. Identical f32 scalar arithmetic; no SIMD, no FMA, no BLAS.
 //   4. Identical Jacobi rotation formula (`jacobi_cs`) in the same
-//      expression tree. Parenthesisation matches Swift exactly.
+//      expression tree. Parenthesisation is fixed.
 //   5. Same sign convention: argmax(|u_i|) forces the largest-
 //      magnitude component of each left singular vector positive;
 //      same sign flip applied to the right singular vector.
@@ -26,366 +21,19 @@
 // No platform SVD is called. The only unsafe is the per-round raw-pointer
 // fan-out, whose aliasing safety is the schedule's column-disjointness
 // (unit-asserted). All arithmetic is plain f32.
+//
+// This root is over 150 lines only because of its inline tests.
 
-/// Result of a JacobiSvd decomposition: A ≈ U · diag(singular_values) · Vt.
-#[derive(Debug, Clone)]
-pub struct SvdResult {
-    /// Left singular vectors, row-major m × rank.
-    pub u: Vec<Vec<f32>>,
-    /// Singular values in non-increasing order (all ≥ 0).
-    pub singular_values: Vec<f32>,
-    /// Right singular vectors (Vᵀ), row-major rank × n.
-    /// Row i is the i-th right singular vector.
-    pub vt: Vec<Vec<f32>>,
-    /// Requested truncation rank k.
-    pub rank: usize,
-}
+mod jacobi_svd;
+mod jacobi_svd_cancelled;
+mod jacobi_svd_impl;
+mod jacobi_svd_jacobi_cs;
+mod jacobi_svd_tournament_rounds;
+mod svd_result;
 
-/// Cooperative cancellation discards partial decomposition factors.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct JacobiSvdCancelled;
-
-pub struct JacobiSvd;
-
-impl JacobiSvd {
-    /// Decompose A into U, Σ, Vᵀ via one-sided cyclic Jacobi SVD.
-    ///
-    /// # Parameters
-    /// - `a`: Input matrix, m × n (row-major nested vec), m ≥ n.
-    /// - `rank`: Number of singular triplets to return. Clamped to min(m, n).
-    /// - `sweeps`: Number of full cyclic sweeps. Default 30. MUST match
-    ///   the Swift call when bit-identity is required.
-    ///
-    /// # Panics
-    /// Panics if A is empty, non-rectangular, m < n, or rank < 1.
-    pub fn decompose(a: &[Vec<f32>], rank: usize, sweeps: usize) -> SvdResult {
-        Self::decompose_cancellable(a, rank, sweeps, || false)
-            .expect("constant cancellation predicate cannot cancel")
-    }
-
-    /// Decompose with cancellation before allocation and between tournament rounds.
-    pub fn decompose_cancellable(
-        a: &[Vec<f32>], rank: usize, sweeps: usize,
-        mut should_cancel: impl FnMut() -> bool,
-    ) -> Result<SvdResult, JacobiSvdCancelled> {
-        if should_cancel() { return Err(JacobiSvdCancelled); }
-        let m = a.len();
-        assert!(m > 0, "JacobiSvd: A must have at least one row");
-        let n = a[0].len();
-        assert!(n > 0, "JacobiSvd: A must have at least one column");
-        assert!(m >= n, "JacobiSvd: requires m >= n; got m={} n={}", m, n);
-        for (i, row) in a.iter().enumerate() {
-            assert!(
-                row.len() == n,
-                "JacobiSvd: A is not rectangular: row 0 has {} cols but row {} has {}",
-                n, i, row.len()
-            );
-        }
-        let k = rank.max(1).min(m.min(n));
-
-        // Copy A into column-major flat storage.
-        // col j occupies indices [j*m .. j*m + m].
-        let mut w = vec![0.0_f32; m * n];
-        for i in 0..m {
-            for j in 0..n {
-                w[j * m + i] = a[i][j];
-            }
-        }
-
-        // V accumulates right-side rotations (n×n, column-major).
-        // Initialised to identity.
-        let mut v = vec![0.0_f32; n * n];
-        for j in 0..n {
-            v[j * n + j] = 1.0;
-        }
-
-        let eps: f32 = 1e-9;
-
-        // One-sided TOURNAMENT Jacobi: fixed `sweeps` passes; each sweep walks
-        // the round-robin tournament schedule (circle method) instead of the
-        // old lexicographic (p, q) nest. Within a round every pair is COLUMN-
-        // DISJOINT, so the round's rotations commute exactly — they read and
-        // write only their own two columns of W and V — and can execute on any
-        // number of threads with BIT-IDENTICAL output (thread-count-independent
-        // determinism; serial == parallel). Rounds are barriers: round r+1 sees
-        // every rotation of round r. The schedule is a pure integer function of
-        // n, twin-implemented in Swift (`JacobiSVD.tournamentRounds`) and pinned
-        // by the shared cross-port schedule fixture — both ports rotate the
-        // same pairs in the same round order, so cross-port bit-identity holds
-        // exactly as it did for the lexicographic order.
-        //
-        // WHY: the lexicographic nest is inherently serial (consecutive pairs
-        // share a column), so a 512-column reindex factorization pinned one
-        // core for minutes while the retrain's other phases fanned out. The
-        // tournament order runs up to n/2 rotations concurrently.
-        let rounds = Self::tournament_rounds(n);
-        let workers = std::thread::available_parallelism()
-            .map(|x| x.get())
-            .unwrap_or(1);
-        for _ in 0..sweeps {
-            if should_cancel() { return Err(JacobiSvdCancelled); }
-            for round in &rounds {
-                if should_cancel() { return Err(JacobiSvdCancelled); }
-                Self::process_round(&mut w, &mut v, m, n, round, workers, eps);
-            }
-        }
-
-        if should_cancel() { return Err(JacobiSvdCancelled); }
-
-        // Compute singular values σ_j = ||W[:,j]||.
-        let mut sigma_all = vec![0.0_f32; n];
-        for j in 0..n {
-            let mut norm2: f32 = 0.0;
-            let j_base = j * m;
-            for i in 0..m {
-                let v_val = w[j_base + i];
-                norm2 = norm2 + v_val * v_val;
-            }
-            sigma_all[j] = norm2.sqrt();
-        }
-
-        // Sort singular values in non-increasing order (insertion sort,
-        // same algorithm as Swift to guarantee identical order on ties).
-        let mut order: Vec<usize> = (0..n).collect();
-        for i in 1..n {
-            let key = sigma_all[order[i]];
-            let key_idx = order[i];
-            let mut j = i as isize - 1;
-            while j >= 0 && sigma_all[order[j as usize]] < key {
-                order[(j + 1) as usize] = order[j as usize];
-                j -= 1;
-            }
-            order[(j + 1) as usize] = key_idx;
-        }
-
-        // Build U (m × k) and Vt (k × n) for the top k components.
-        // Apply sign convention identical to Swift.
-        let mut u_out: Vec<Vec<f32>> = vec![vec![0.0_f32; k]; m];
-        let mut sigma_k: Vec<f32> = vec![0.0_f32; k];
-        let mut vt_out: Vec<Vec<f32>> = vec![vec![0.0_f32; n]; k];
-
-        for rank_idx in 0..k {
-            let col_idx = order[rank_idx];
-            sigma_k[rank_idx] = sigma_all[col_idx];
-
-            // Left singular vector: W[:,col_idx] / sigma.
-            let sigma = sigma_all[col_idx];
-            let col_base = col_idx * m;
-            let u_col: Vec<f32> = if sigma < eps {
-                (0..m).map(|i| w[col_base + i]).collect()
-            } else {
-                (0..m).map(|i| w[col_base + i] / sigma).collect()
-            };
-
-            // Sign convention: argmax(|u_i|), force that component positive.
-            // Ties broken by lowest index (> not >=), same as Swift.
-            let mut max_abs: f32 = 0.0;
-            let mut max_idx: usize = 0;
-            for i in 0..m {
-                let abs_val = if u_col[i] < 0.0 { -u_col[i] } else { u_col[i] };
-                if abs_val > max_abs {
-                    max_abs = abs_val;
-                    max_idx = i;
-                }
-            }
-            let sign_flip: f32 = if u_col[max_idx] < 0.0 { -1.0 } else { 1.0 };
-
-            // Write U rows.
-            for i in 0..m {
-                u_out[i][rank_idx] = u_col[i] * sign_flip;
-            }
-
-            // Right singular vector from V[:,col_idx].
-            let v_col_base = col_idx * n;
-            for j in 0..n {
-                vt_out[rank_idx][j] = v[v_col_base + j] * sign_flip;
-            }
-        }
-
-        Ok(SvdResult {
-            u: u_out,
-            singular_values: sigma_k,
-            vt: vt_out,
-            rank: k,
-        })
-    }
-
-    /// Round-robin tournament schedule for `n` columns (the classic circle
-    /// method). Returns `t-1` rounds (t = n rounded up to even); each round is
-    /// a set of COLUMN-DISJOINT (p, q) pairs with p < q, and across a full
-    /// cycle every unordered pair appears EXACTLY once. Pure integer function
-    /// of `n` — no floats, nothing that can drift — twin-implemented in Swift
-    /// (`JacobiSVD.tournamentRounds`) and pinned by the shared schedule
-    /// fixture, so both ports walk the identical rotation order by
-    /// construction. Pairs within a round are sorted (deterministic
-    /// serial-order definition; execution order within a round is irrelevant
-    /// because the pairs are disjoint).
-    pub fn tournament_rounds(n: usize) -> Vec<Vec<(usize, usize)>> {
-        if n < 2 {
-            return Vec::new();
-        }
-        // Odd n: add a phantom "bye" column at index t-1; pairs touching it
-        // are skipped, leaving that column idle for the round.
-        let t = if n % 2 == 0 { n } else { n + 1 };
-        let rounds = t - 1;
-        let half = t / 2;
-        let mut out: Vec<Vec<(usize, usize)>> = Vec::with_capacity(rounds);
-        for r in 0..rounds {
-            let mut pairs: Vec<(usize, usize)> = Vec::with_capacity(half);
-            for k in 0..half {
-                let (a, b) = if k == 0 {
-                    // The fixed pivot (t-1) plays the rotating index.
-                    (t - 1, r % (t - 1))
-                } else {
-                    ((r + k) % (t - 1), ((r + t - 1) - k) % (t - 1))
-                };
-                if a >= n || b >= n {
-                    continue; // bye pair (odd n)
-                }
-                let (p, q) = if a < b { (a, b) } else { (b, a) };
-                pairs.push((p, q));
-            }
-            pairs.sort_unstable();
-            out.push(pairs);
-        }
-        out
-    }
-
-    /// Execute one tournament round: rotate every (column-disjoint) pair,
-    /// fanned across up to `workers` threads. Each rotation reads and writes
-    /// ONLY its own two columns of W and V, so any execution order — 1 thread
-    /// or 16 — produces the same bits.
-    fn process_round(
-        w: &mut [f32],
-        v: &mut [f32],
-        m: usize,
-        n: usize,
-        pairs: &[(usize, usize)],
-        workers: usize,
-        eps: f32,
-    ) {
-        if pairs.is_empty() {
-            return;
-        }
-        // Serial path: one worker, or too little work to amortize a spawn.
-        if workers <= 1 || pairs.len() < 2 {
-            for &(p, q) in pairs {
-                // SAFETY: exclusive &mut borrow — trivially disjoint.
-                unsafe { Self::rotate_pair(w.as_mut_ptr(), v.as_mut_ptr(), m, n, p, q, eps) };
-            }
-            return;
-        }
-        // Raw-pointer wrapper so scoped worker threads can each mutate their
-        // OWN pairs' columns. SAFETY INVARIANT: `tournament_rounds` guarantees
-        // the pairs of one round are column-disjoint, and each chunk owns a
-        // disjoint subset of pairs, so no two threads ever touch the same
-        // f32 — the aliasing rule is upheld by the schedule's construction
-        // (asserted by the disjointness unit test).
-        struct MatPtr(*mut f32);
-        unsafe impl Send for MatPtr {}
-        unsafe impl Sync for MatPtr {}
-        let wp = MatPtr(w.as_mut_ptr());
-        let vp = MatPtr(v.as_mut_ptr());
-        // `div_ceil` guarantees chunk_len >= 1. `slice::chunks` then produces
-        // exactly ceil(pairs.len() / chunk_len) non-empty chunks and never an
-        // out-of-bounds slice — so the Swift trailing-worker range trap
-        // (lo > round.count when ci*per > round.count, fixed with `guard lo < hi`
-        // in JacobiSVD.swift) CANNOT occur here. The last chunk may be smaller
-        // than chunk_len; that is handled correctly by the stdlib.
-        let chunk_len = pairs.len().div_ceil(workers.min(pairs.len()));
-        std::thread::scope(|scope| {
-            for chunk in pairs.chunks(chunk_len) {
-                let wp = &wp;
-                let vp = &vp;
-                scope.spawn(move || {
-                    for &(p, q) in chunk {
-                        // SAFETY: see MatPtr invariant above.
-                        unsafe { Self::rotate_pair(wp.0, vp.0, m, n, p, q, eps) };
-                    }
-                });
-            }
-        });
-    }
-
-    /// One Jacobi rotation on columns (p, q) of W (m rows) and V (n rows) —
-    /// byte-for-byte the arithmetic of the pre-tournament serial body (same
-    /// accumulation order, same expression trees, same skip threshold).
-    ///
-    /// # Safety
-    /// `w` must point to n×m f32s (column-major) and `v` to n×n f32s, and no
-    /// other thread may concurrently access columns p or q of either — upheld
-    /// by the tournament round's column-disjointness.
-    unsafe fn rotate_pair(w: *mut f32, v: *mut f32, m: usize, n: usize, p: usize, q: usize, eps: f32) {
-        // Compute α = <W[:,p],W[:,p]>, β = <W[:,q],W[:,q]>, γ = <W[:,p],W[:,q]>.
-        // Loop nest identical to NMF's mat_mul to guarantee cross-port
-        // accumulation order.
-        let mut alpha: f32 = 0.0;
-        let mut beta: f32 = 0.0;
-        let mut gamma: f32 = 0.0;
-        let p_base = p * m;
-        let q_base = q * m;
-        for i in 0..m {
-            let wp = unsafe { *w.add(p_base + i) };
-            let wq = unsafe { *w.add(q_base + i) };
-            alpha = alpha + wp * wp;
-            beta = beta + wq * wq;
-            gamma = gamma + wp * wq;
-        }
-
-        // Skip if columns are already orthogonal enough.
-        let gamma_abs = if gamma < 0.0 { -gamma } else { gamma };
-        let threshold = eps
-            * (if alpha < 0.0 { -alpha } else { alpha }).sqrt()
-            * (if beta < 0.0 { -beta } else { beta }).sqrt();
-        if gamma_abs <= threshold {
-            return;
-        }
-
-        // Compute Jacobi rotation (c, s).
-        let (c, s) = Self::jacobi_cs(alpha, beta, gamma);
-
-        // Apply rotation to columns p and q of W.
-        for i in 0..m {
-            let wp = unsafe { *w.add(p_base + i) };
-            let wq = unsafe { *w.add(q_base + i) };
-            unsafe {
-                *w.add(p_base + i) = c * wp - s * wq;
-                *w.add(q_base + i) = s * wp + c * wq;
-            }
-        }
-
-        // Apply rotation to V.
-        let vp_base = p * n;
-        let vq_base = q * n;
-        for j in 0..n {
-            let vp = unsafe { *v.add(vp_base + j) };
-            let vq = unsafe { *v.add(vq_base + j) };
-            unsafe {
-                *v.add(vp_base + j) = c * vp - s * vq;
-                *v.add(vq_base + j) = s * vp + c * vq;
-            }
-        }
-    }
-
-    /// Compute (c, s) for the Jacobi rotation that annihilates the
-    /// off-diagonal entry of [[α, γ], [γ, β]].
-    ///
-    /// Expression tree is IDENTICAL to Swift's `jacobiCS` (same ops,
-    /// same parenthesisation, same sign convention for ζ ≥ 0).
-    #[inline(always)]
-    fn jacobi_cs(alpha: f32, beta: f32, gamma: f32) -> (f32, f32) {
-        // zeta = (beta - alpha) / (2 * gamma)
-        let zeta: f32 = (beta - alpha) / (2.0 * gamma);
-        // t = sign(zeta) / (|zeta| + sqrt(1 + zeta^2))
-        let zeta_abs: f32 = if zeta < 0.0 { -zeta } else { zeta };
-        let t_den: f32 = zeta_abs + (1.0 + zeta * zeta).sqrt();
-        let t: f32 = if zeta >= 0.0 { 1.0 } else { -1.0 } / t_den;
-        // c = 1 / sqrt(1 + t^2)
-        let c: f32 = 1.0 / (1.0 + t * t).sqrt();
-        let s: f32 = c * t;
-        (c, s)
-    }
-}
+pub use jacobi_svd::JacobiSvd;
+pub use jacobi_svd_cancelled::JacobiSvdCancelled;
+pub use svd_result::SvdResult;
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -394,13 +42,45 @@ impl JacobiSvd {
 mod tests {
     use super::*;
 
+    #[test]
+    fn parallel_chunking_n_64_completes_and_satisfies_svd_identity() {
+        let n = 64;
+        let mut state = 0x243F6A8885A308D3_u64;
+        let mut a = vec![vec![0.0_f32; n]; n];
+        for row in &mut a {
+            for value in row {
+                state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                *value = (state >> 33) as f32 / (1_u64 << 31) as f32 - 1.0;
+            }
+        }
+        let result = JacobiSvd::decompose(&a, n, 3);
+        assert_eq!(result.rank, n);
+        assert_eq!(result.singular_values.len(), n);
+        for &sv in &result.singular_values { assert!(sv >= 0.0); }
+        for pair in result.singular_values.windows(2) { assert!(pair[0] >= pair[1]); }
+        for col in 0..n {
+            let norm2: f32 = result.u.iter().map(|row| row[col] * row[col]).sum();
+            assert!((norm2.sqrt() - 1.0).abs() < 1e-4);
+        }
+        for row in &result.vt {
+            let norm2: f32 = row.iter().map(|v| v * v).sum();
+            assert!((norm2.sqrt() - 1.0).abs() < 1e-4);
+        }
+        for i in 0..n {
+            for j in 0..n {
+                let mut approx = 0.0_f32;
+                for r in 0..n { approx += result.u[i][r] * result.singular_values[r] * result.vt[r][j]; }
+                assert!((approx - a[i][j]).abs() < 0.05);
+            }
+        }
+    }
+
     /// Helper: approximate equality for f32.
     fn approx_eq(a: f32, b: f32, tol: f32) -> bool {
         (a - b).abs() <= tol
     }
 
-    /// The canonical conformance matrix: same 4×3 input used by the
-    /// Swift conformance test (JacobiSVDTests.swift). Values are
+    /// The canonical conformance matrix: a fixed 4×3 input. Values are
     /// pinned bit-for-bit; the exact f32 representations are stored
     /// as hex bit patterns in the canonical test.
     fn canonical_input() -> Vec<Vec<f32>> {
@@ -431,8 +111,8 @@ mod tests {
         assert_eq!(result.rank, 2);
     }
 
-    /// Emit canonical bit patterns for cross-port conformance.
-    /// Run with: cargo test emit_canonical_svd_values -- --nocapture
+    /// Emit canonical bit patterns and assert every bit Swift's conformance fixture pins.
+    /// Run with `make test-one DIR=packages/libs/SubstrateML/rust CARGO_TEST_ARGS="-- emit_canonical_svd_values --nocapture"`.
     #[test]
     fn emit_canonical_svd_values() {
         let a = canonical_input();
@@ -461,6 +141,32 @@ mod tests {
             println!("  Vt[{}] = [{:?}] vals=[{:.8},{:.8},{:.8}]", i, bits, row[0], row[1], row[2]);
         }
         println!("=== END CANONICAL SVD VALUES ===");
+
+        // JacobiSVDTests.swift pins this 4×3 fixture at rank=3, sweeps=30.
+        assert_eq!(
+            result.singular_values.iter().map(|value| value.to_bits()).collect::<Vec<_>>(),
+            vec![0x41876A40u32, 0x3FD9C7DE, 0x3F43F642],
+            "singular values must match the Swift pins"
+        );
+        assert_eq!(
+            result.u.iter().map(|row| row.iter().map(|value| value.to_bits()).collect::<Vec<_>>()).collect::<Vec<_>>(),
+            vec![
+                vec![0x3E5AA7D6u32, 0xBEE818D4, 0x3F43572F],
+                vec![0x3F049F9F, 0xBE2A6BC4, 0x3E45A194],
+                vec![0x3F529549, 0x3DF6B43B, 0xBEC10CD6],
+                vec![0x3DC62AA1, 0x3F5E0AB3, 0x3EF9F572],
+            ],
+            "U must match the Swift pins"
+        );
+        assert_eq!(
+            result.vt.iter().map(|row| row.iter().map(|value| value.to_bits()).collect::<Vec<_>>()).collect::<Vec<_>>(),
+            vec![
+                vec![0x3EF929E6u32, 0x3F112908, 0x3F2A2102],
+                vec![0x3F5B830A, 0xBEE93D95, 0xBE74F4F1],
+                vec![0xBE2B1BF1, 0xBF2FAE9E, 0x3F35392D],
+            ],
+            "Vt must match the Swift pins"
+        );
     }
 
     #[test]
@@ -529,21 +235,19 @@ mod tests {
     fn reconstruction_fidelity() {
         // A ≈ U diag(Σ) Vt within reasonable tolerance for Float32.
         let a = canonical_input();
-        let m = a.len();
-        let n = a[0].len();
         let result = JacobiSvd::decompose(&a, 3, 30);
         let tol = 1e-4_f32;
-        for i in 0..m {
-            for j in 0..n {
+        for (i, a_row) in a.iter().enumerate() {
+            for (j, &a_ij) in a_row.iter().enumerate() {
                 let mut approx: f32 = 0.0;
                 for r in 0..result.rank {
                     approx += result.u[i][r] * result.singular_values[r] * result.vt[r][j];
                 }
                 assert!(
-                    approx_eq(approx, a[i][j], tol),
+                    approx_eq(approx, a_ij, tol),
                     "A[{}][{}] = {} but reconstructed = {} (diff = {})",
-                    i, j, a[i][j], approx,
-                    (approx - a[i][j]).abs()
+                    i, j, a_ij, approx,
+                    (approx - a_ij).abs()
                 );
             }
         }
@@ -610,39 +314,36 @@ mod tests {
         );
     }
 
-    /// Cross-port conformance test: asserts the canonical bit patterns
-    /// for the 4×3 input with rank=3, sweeps=30.
+    /// Conformance test: asserts the canonical bit patterns of the singular
+    /// values and U row 0 for the 4×3 input with rank=3, sweeps=30.
     ///
-    /// These bit patterns are derived by running BOTH ports and verifying
-    /// they agree. They function as the Rust side of the cross-port gate:
-    /// if either port changes its arithmetic, this test fails.
-    ///
-    /// The corresponding Swift test (JacobiSVDTests.swift
-    /// `testCanonicalConformanceVectors`) asserts the SAME bit patterns.
+    /// The patterns are the same ones Swift's `canonicalConformanceVectors`
+    /// (JacobiSVDTests.swift) pins, so the two ports gate each other. If the
+    /// arithmetic or the tournament schedule changes, this test fails.
     #[test]
     fn canonical_conformance_vectors() {
         let a = canonical_input();
         let result = JacobiSvd::decompose(&a, 3, 30);
 
-        // Singular values as IEEE-754 f32 bit patterns.
-        // Computed by running both ports and verifying agreement.
+        // Singular values as IEEE-754 f32 bit patterns (the Swift pins).
         let sv_bits: Vec<u32> = result.singular_values
             .iter()
             .map(|&v| v.to_bits())
             .collect();
+        assert_eq!(
+            sv_bits,
+            vec![0x41876A40u32, 0x3FD9C7DE, 0x3F43F642],
+            "singular values must match the bit patterns Swift pins"
+        );
 
-        // U values as bit patterns (row-major, only row 0 spot-checked
-        // here; the full cross-port gate is in the JSON conformance file
-        // that both ports load).
+        // U row 0 as bit patterns. The other rows and Vt are pinned on the
+        // Swift side; row 0 is enough to catch a rotation-order divergence here.
         let u0_bits: Vec<u32> = result.u[0].iter().map(|&v| v.to_bits()).collect();
-
-        // These values are pinned by the cross-port agreement run.
-        // To regenerate: run `cargo test canonical_conformance_vectors -- --nocapture`
-        // and compare with the Swift output.
-        // The test succeeds when both ports produce identical bit patterns.
-        // We assert self-consistency (determinism + structural properties)
-        // here; the cross-port JSON file in Tests/SharedVectors/
-        // carries the authoritative bit patterns.
+        assert_eq!(
+            u0_bits,
+            vec![0x3E5AA7D6u32, 0xBEE818D4, 0x3F43572F],
+            "U row 0 must match the bit patterns Swift pins"
+        );
 
         // Self-consistency: determinism (run twice → same bits).
         let result2 = JacobiSvd::decompose(&a, 3, 30);
@@ -694,9 +395,9 @@ mod tests {
     }
 
     /// FNV-1a over the canonical serialization of the n=512 schedule — the
-    /// production-size pin shared with the Swift twin (the small-n schedules
+    /// production-size pin (the small-n schedules
     /// are pinned pair-by-pair in the shared fixture; 512 is pinned by hash).
-    /// Pure integer arithmetic: identical on both ports by construction.
+    /// Pure integer arithmetic: identical across implementations by construction.
     fn schedule_fnv1a(n: usize) -> u64 {
         let mut h: u64 = 0xcbf29ce484222325;
         let mut eat = |x: usize| {
@@ -715,14 +416,13 @@ mod tests {
         h
     }
 
-    /// Cross-port schedule pin: prints the hash to paste into the Swift twin's
-    /// test (and asserts self-stability). Run with
-    /// `cargo test emit_schedule_hash -- --nocapture`.
+    /// Print the n=512 schedule hash and assert Swift's tournamentScheduleHashMatchesRust pin.
+    /// Run with `make test-one DIR=packages/libs/SubstrateML/rust CARGO_TEST_ARGS="-- emit_schedule_hash --nocapture"`.
     #[test]
     fn emit_schedule_hash() {
         let h = schedule_fnv1a(512);
         println!("=== TOURNAMENT SCHEDULE FNV-1a (n=512): 0x{h:016X} ===");
-        assert_eq!(h, schedule_fnv1a(512));
+        assert_eq!(h, 0x14155E8815784E0Au64, "schedule hash must match the Swift pin");
     }
 
     /// Parallel execution is BIT-IDENTICAL to serial execution of the same

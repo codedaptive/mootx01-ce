@@ -1,0 +1,102 @@
+{
+  "identity": "lens_free_association",
+  "name": "moot_lens_free_association",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Run bounded spreading activation from one seed memory.",
+  "intents": [
+    "Run bounded spreading activation from one seed memory."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "k": {
+        "type": "string"
+      },
+      "seed_memory_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "walkLength": {
+        "type": "string"
+      },
+      "wing": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "wing",
+      "seed_memory_id"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "associations": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "activation": {
+                  "type": "number"
+                },
+                "drawerID": {
+                  "type": "string"
+                },
+                "eventTime": {
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "drawerID",
+                "activation"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "associations"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_lens_free_association"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 16
+}

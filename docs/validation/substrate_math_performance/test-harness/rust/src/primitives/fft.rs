@@ -25,7 +25,7 @@ impl FFTPrimitive {
         PrimitiveDescriptor {
             name: "fft",
             cookbook_section: "§8.10",
-            reference_file: "glref-rust-fft.rs",
+            reference_file: "SubstrateML/rust/src/fft.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -76,7 +76,7 @@ impl FFTPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-fft.rs".to_string(),
+                reference_file: "SubstrateML/rust/src/fft.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

@@ -1,6 +1,8 @@
-//! SEC-04 regressions for the selected v2 memory-search disclosure boundary.
+// codechi:test rit
+//! Regressions for the selected v2 memory-search disclosure boundary.
 
-use aria_mcp::{dispatcher::Dispatcher, estate_registry::{EstateOpening, EstateRegistry}, jsonrpc::JSONRPCRequest};
+use aria_mcp::{dispatcher::Dispatcher, estate_registry::{EstateOpening, EstateRegistry}};
+use serving_lib::JSONRPCRequest;
 use locus_kit::{
     drawer_operational::CaptureChannel, estate_types::LatticeAnchor, frames::CaptureFrame,
     provenance::Sensitivity,
@@ -8,14 +10,14 @@ use locus_kit::{
 use serde_json::json;
 
 fn call(dispatcher: &Dispatcher, arguments: serde_json::Value) -> serde_json::Value {
-    let request = JSONRPCRequest::decode(&json!({
+    let request = JSONRPCRequest::decode(&serving_lib::JsonValue::try_from(json!({
         "jsonrpc": "2.0",
         "id": 1,
         "method": "tools/call",
         "params": {"name": "moot_memory_search", "arguments": arguments}
-    }))
+    })).unwrap())
     .expect("valid tools/call request");
-    serde_json::to_value(dispatcher.handle(&request)).expect("serializable response")
+    serde_json::from_slice::<serde_json::Value>(&dispatcher.handle(&request).encoded()).expect("serializable response")
 }
 
 #[test]

@@ -1,0 +1,25 @@
+{
+  "format": "serving-conformance-v1",
+  "cases": [
+    {
+      "name": "an unknown tool name is -32601 Unknown tool",
+      "request": {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "no_such_tool", "arguments": {}}},
+      "expect": {"status": 200, "fields": {"id": 5, "error.code": -32601, "error.message": "Unknown tool: no_such_tool"}}
+    },
+    {
+      "name": "a missing name is refused before schema_version is read",
+      "request": {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"schema_version": "bogus", "arguments": {}}},
+      "expect": {"status": 200, "fields": {"id": 6, "error.code": -32602, "error.message": "tools/call requires a 'name' parameter"}}
+    },
+    {
+      "name": "a named call with a malformed schema_version is refused",
+      "request": {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "moot_estate_ping", "schema_version": "bogus", "arguments": {}}},
+      "expect": {"status": 200, "fields": {"id": 7, "error.code": -32602, "error.message": "schema_version 'bogus' not accepted by this server"}}
+    },
+    {
+      "name": "moot_estate_ping on an empty estate succeeds",
+      "request": {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "moot_estate_ping", "arguments": {}}},
+      "expect": {"status": 200, "fields": {"id": 8, "result.isError": false, "result.content.0.type": "text"}}
+    }
+  ]
+}

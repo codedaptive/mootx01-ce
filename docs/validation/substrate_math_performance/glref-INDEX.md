@@ -13,7 +13,7 @@ this folder; the Metal kernel lives in `metal/`. The Rust port is
 conformance-gated in the substrate crates (`packages/libs/Substrate*/rust`),
 not duplicated here.
 
-## §3 — The fingerprint
+## §3: The fingerprint
 
 | § | Topic | Files |
 |---|-------|-------|
@@ -22,7 +22,7 @@ not duplicated here.
 | §3.7 | Hyperplane seed families | glref-swift-HyperplaneFamily.swift |
 | §3.9 | Per-stream feature extractors (HealthKit, CoreLocation, EventKit, ScreenTime, SystemTelemetry) | glref-swift-FeatureExtractors.swift |
 
-## §4 — Runtime layout
+## §4: Runtime layout
 
 | § | Topic | Files |
 |---|-------|-------|
@@ -31,14 +31,14 @@ not duplicated here.
 | §4.3 | SQLite durability tail | glref-swift-SQLiteDurabilityTail.swift |
 | §4.4 | Portable kernel layer (scalar reference; NEON / AVX-512 / AVX2 specializations follow) | glref-swift-PortableKernel.swift |
 
-## §5 — The audit log as CRDT
+## §5: The audit log as CRDT
 
 | § | Topic | Files |
 |---|-------|-------|
 | §5.1 | G-Set semantics | glref-swift-GSetAuditLog.swift |
 | §5.2 | HLC ordering | glref-swift-HLC.swift |
 
-## §6 — Matrix tier
+## §6: Matrix tier
 
 | § | Topic | Files |
 |---|-------|-------|
@@ -51,7 +51,7 @@ not duplicated here.
 | §6.8 | Matrix decay | glref-swift-MatrixDecay.swift |
 | §6.9 | NMF latent factors (alternating least squares) | glref-swift-NMFAlternatingLeastSquares.swift |
 
-## §7 — The estate as a graph
+## §7: The estate as a graph
 
 | § | Topic | Files |
 |---|-------|-------|
@@ -59,7 +59,7 @@ not duplicated here.
 | §7.3 | Community detection (Louvain phase 1) | glref-swift-CommunityDetection.swift |
 | §7.4 | Random walks (with restart) | glref-swift-RandomWalks.swift |
 
-## §8 — Algorithms
+## §8: Algorithms
 
 | § | Topic | Files |
 |---|-------|-------|
@@ -77,25 +77,25 @@ not duplicated here.
 | §8.14 | Temporal compression (hierarchical window roll-up) | glref-swift-TemporalCompression.swift |
 | §8.15 | Audit-log fold (asOf projection) | glref-swift-AuditLogFold.swift |
 
-## §9 — Row-state finite-state automaton
+## §9: Row-state finite-state automaton
 
 | § | Topic | Files |
 |---|-------|-------|
 | §9.1–§9.9 | State set, transitions, safety, validator | glref-swift-RowStateAutomaton.swift |
 
-## §10 — The nine verbs
+## §10: The nine verbs
 
 | § | Topic | Files |
 |---|-------|-------|
 | §10.1–§10.9 | capture, reanchor, mutate, withdraw, expunge, recall, propose, associate, learn | glref-swift-Verbs.swift |
 
-## §11 — CognitionKit primitives
+## §11: CognitionKit primitives
 
 | § | Topic | Files |
 |---|-------|-------|
 | §11.1–§11.18 | Eighteen retrieval primitives (5 classes A through E); §11.14 recall_rhythm_analysis consumes FFT | glref-swift-CognitionKit.swift |
 
-## §12 — Federation
+## §12: Federation
 
 | § | Topic | Files |
 |---|-------|-------|
@@ -105,19 +105,19 @@ not duplicated here.
 | §12.6 | Differentially-private OR-reduction (Laplace noise + k-anonymity) | glref-swift-DPORReduction.swift |
 | §12.7 | Privacy ledger (peer-keyed ε/δ consumption, daily reset) | (included in glref-swift-TierAscendingQuery.swift) |
 
-## §13 — Portable Cognition Bundle
+## §13: Portable Cognition Bundle
 
 | § | Topic | Files |
 |---|-------|-------|
 | §13.1–§13.3 | Tournament weights, ranking weights, RecallTrace summary, preferred pipelines, lexicon; text + binary serialization | glref-swift-PortableCognitionBundle.swift |
 
-## §14 — ActuatorKit
+## §14: ActuatorKit
 
 | § | Topic | Files |
 |---|-------|-------|
 | §14.1–§14.4 | Action allowlist, outcome reporting, reversibility (I-21/I-22/I-23), handler protocol, dispatch | glref-swift-ActuatorKit.swift |
 
-## §15 — Dreaming daemon
+## §15: Dreaming daemon
 
 | § | Topic | Files |
 |---|-------|-------|

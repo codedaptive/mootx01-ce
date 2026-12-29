@@ -1,0 +1,589 @@
+{
+  "format": "kg-fact-canonical-payload-v1",
+  "description": "Exact canonical_payload bytes of kg_fact_canonical_values: LocusKit KGFactCanonicalValue encoded by Swift JSONEncoder with .sortedKeys and .withoutEscapingSlashes. Both ports encode each value to these bytes and decode them. legacyRust is the pre-2S9 Rust encoding of the same value: readers refuse it with the upgrade error and the mootx01 upgrade convergence step rewrites it to payload. rejected: bytes (payload, or payloadHex for byte-level rows) neither port accepts as a value or as a convertible earlier-encoding row (readers skip them; the upgrade leaves them). accepted: variant bytes both ports decode to the named case's value. acceptedEarlier: earlier-encoding variants both ports convert to the named case's value. doubleText: what JSONEncoder writes for each double. A template payload confidence or finder_confidence outside [0, 1] is rejected (mission 2S13); a 1,024-byte confidence token inside the range is accepted, and so are the 54-digit midpoint between 1 and the next double and the token one digit below it (both round to 1); the token one digit above rounds past 1 and is rejected.",
+  "cases": [
+    {
+      "name": "text-asserted",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}",
+      "legacyRust": "{\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"occupation\",\"predicate_id\":\"works_at\",\"value_type\":\"text\",\"normalized_value\":\"acme\",\"temporal_precision\":null,\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":null,\"payload_version\":1}"
+    },
+    {
+      "name": "text-escapes",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"a/b \\\"q\\\" \\\\ é 😀   line\\nnext\\ttab\\r\\b\\f\\u0001\\u001f\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"other_fact\",\"shapeID\":\"other\",\"valueType\":\"text\"}",
+      "legacyRust": "{\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"other\",\"predicate_id\":\"other_fact\",\"value_type\":\"text\",\"normalized_value\":\"a/b \\\"q\\\" \\\\ é 😀   line\\nnext\\ttab\\r\\b\\f\\u0001\\u001f\",\"temporal_precision\":null,\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":null,\"payload_version\":1}"
+    },
+    {
+      "name": "date-day-inferred",
+      "payload": "{\"assertionKind\":1,\"attribution\":\"user\",\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"1990-04-02\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"born_on\",\"shapeID\":\"birth_date\",\"temporalPrecision\":\"day\",\"valueType\":\"date\"}",
+      "legacyRust": "{\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"birth_date\",\"predicate_id\":\"born_on\",\"value_type\":\"date\",\"normalized_value\":\"1990-04-02\",\"temporal_precision\":\"day\",\"assertion_kind\":\"inferred\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":\"user\",\"payload_version\":1}"
+    },
+    {
+      "name": "date-monthday-hypothesized",
+      "payload": "{\"assertionKind\":2,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"hypothetical\",\"normalizedValue\":\"--04-02\",\"payloadVersion\":1,\"polarity\":\"negative\",\"predicateID\":\"born_on\",\"shapeID\":\"birth_date\",\"temporalPrecision\":\"monthDay\",\"valueType\":\"date\"}",
+      "legacyRust": "{\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"birth_date\",\"predicate_id\":\"born_on\",\"value_type\":\"date\",\"normalized_value\":\"--04-02\",\"temporal_precision\":\"monthDay\",\"assertion_kind\":\"hypothesized\",\"polarity\":\"negative\",\"modality\":\"hypothetical\",\"attribution\":null,\"payload_version\":1}"
+    },
+    {
+      "name": "date-year-contradicted",
+      "payload": "{\"assertionKind\":3,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"uncertain\",\"normalizedValue\":\"1990\",\"payloadVersion\":1,\"polarity\":\"unknown\",\"predicateID\":\"born_on\",\"shapeID\":\"birth_date\",\"temporalPrecision\":\"year\",\"valueType\":\"date\"}",
+      "legacyRust": "{\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"birth_date\",\"predicate_id\":\"born_on\",\"value_type\":\"date\",\"normalized_value\":\"1990\",\"temporal_precision\":\"year\",\"assertion_kind\":\"contradicted\",\"polarity\":\"unknown\",\"modality\":\"uncertain\",\"attribution\":null,\"payload_version\":1}"
+    },
+    {
+      "name": "date-month-asserted",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"quoted\",\"normalizedValue\":\"2026-09\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"happened_on\",\"shapeID\":\"event_date\",\"temporalPrecision\":\"month\",\"valueType\":\"date\"}",
+      "legacyRust": "{\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"event_date\",\"predicate_id\":\"happened_on\",\"value_type\":\"date\",\"normalized_value\":\"2026-09\",\"temporal_precision\":\"month\",\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"quoted\",\"attribution\":null,\"payload_version\":1}"
+    },
+    {
+      "name": "date-minute-asserted",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"2026-09-28T10:15\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"happened_on\",\"shapeID\":\"event_date\",\"temporalPrecision\":\"minute\",\"valueType\":\"date\"}",
+      "legacyRust": "{\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"event_date\",\"predicate_id\":\"happened_on\",\"value_type\":\"date\",\"normalized_value\":\"2026-09-28T10:15\",\"temporal_precision\":\"minute\",\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":null,\"payload_version\":1}"
+    },
+    {
+      "name": "date-second-asserted",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"2026-09-28T10:15:30\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"happened_on\",\"shapeID\":\"event_date\",\"temporalPrecision\":\"second\",\"valueType\":\"date\"}",
+      "legacyRust": "{\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"event_date\",\"predicate_id\":\"happened_on\",\"value_type\":\"date\",\"normalized_value\":\"2026-09-28T10:15:30\",\"temporal_precision\":\"second\",\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":null,\"payload_version\":1}"
+    },
+    {
+      "name": "attributed-proof",
+      "payload": "{\"assertionKind\":0,\"attribution\":\"assistant\",\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"use the blue door\",\"payloadVersion\":2,\"polarity\":\"positive\",\"predicateID\":\"assistant_said\",\"shapeID\":\"assistant_info\",\"sourceAttributionProof\":{\"evidenceSpan\":{\"end\":29,\"endUtf8Byte\":30,\"start\":12,\"startUtf8Byte\":13},\"headerSpan\":{\"end\":10,\"endUtf8Byte\":10,\"start\":0,\"startUtf8Byte\":0},\"sourceDigest\":\"abababababababababababababababababababababababababababababababab\",\"speaker\":\"assistant\"},\"valueType\":\"text\"}",
+      "legacyRust": "{\"sourceAttributionProof\":{\"evidenceSpan\":{\"end\":29,\"endUtf8Byte\":30,\"start\":12,\"startUtf8Byte\":13},\"headerSpan\":{\"end\":10,\"endUtf8Byte\":10,\"start\":0,\"startUtf8Byte\":0},\"sourceDigest\":\"abababababababababababababababababababababababababababababababab\",\"speaker\":\"assistant\"},\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"assistant_info\",\"predicate_id\":\"assistant_said\",\"value_type\":\"text\",\"normalized_value\":\"use the blue door\",\"temporal_precision\":null,\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":\"assistant\",\"payload_version\":2}"
+    },
+    {
+      "name": "template-full",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"34\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"other_fact\",\"shapeID\":\"other\",\"templatePayload\":{\"bit\":0,\"confidence\":1,\"conversationDate\":\"2026-09-28\",\"fields\":{\"Zeta\":\"z\",\"alpha\":\"a\",\"item10\":\"x\",\"item9\":\"y\",\"subject\":\"Ann\",\"value\":\"34\"},\"finder_confidence\":0.11231444561640225,\"libraryDigest\":\"72e16234966f5032e271603cbf7deb308f6136ce815dbf4b89bdb63ba4200ec6\",\"parent\":\"Demographics\",\"sourceRowID\":\"source#0\",\"speaker\":\"user\",\"template\":\"age\",\"variant\":\"stated\"},\"valueType\":\"text\"}",
+      "legacyRust": "{\"template_payload\":{\"template\":\"age\",\"variant\":\"stated\",\"parent\":\"Demographics\",\"fields\":{\"Zeta\":\"z\",\"alpha\":\"a\",\"item10\":\"x\",\"item9\":\"y\",\"subject\":\"Ann\",\"value\":\"34\"},\"conversationDate\":\"2026-09-28\",\"speaker\":\"user\",\"sourceRowID\":\"source#0\",\"libraryDigest\":\"72e16234966f5032e271603cbf7deb308f6136ce815dbf4b89bdb63ba4200ec6\",\"bit\":0,\"confidence\":1.0,\"finder_confidence\":0.11231444561640225},\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"other\",\"predicate_id\":\"other_fact\",\"value_type\":\"text\",\"normalized_value\":\"34\",\"temporal_precision\":null,\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":null,\"payload_version\":3}"
+    },
+    {
+      "name": "template-confidences",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"engineer\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"has_role\",\"shapeID\":\"occupation\",\"templatePayload\":{\"bit\":9,\"confidence\":1e-05,\"fields\":{\"subject\":\"Jane\",\"value\":\"engineer\"},\"finder_confidence\":0.48256706998837917,\"libraryDigest\":\"lib\",\"parent\":\"Routine Activities\",\"sourceRowID\":\"source#1\",\"template\":\"occupation\"},\"valueType\":\"text\"}",
+      "legacyRust": "{\"template_payload\":{\"template\":\"occupation\",\"parent\":\"Routine Activities\",\"fields\":{\"subject\":\"Jane\",\"value\":\"engineer\"},\"sourceRowID\":\"source#1\",\"libraryDigest\":\"lib\",\"bit\":9,\"confidence\":0.00001,\"finder_confidence\":0.48256706998837917},\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"occupation\",\"predicate_id\":\"has_role\",\"value_type\":\"text\",\"normalized_value\":\"engineer\",\"temporal_precision\":null,\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":null,\"payload_version\":3}"
+    },
+    {
+      "name": "template-minimal",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"templatePayload\":{\"fields\":{\"subject\":\"Jane\",\"value\":\"Acme\"},\"libraryDigest\":\"lib\",\"parent\":\"Routine Activities\",\"sourceRowID\":\"source#2\",\"template\":\"occupation\"},\"valueType\":\"text\"}",
+      "legacyRust": "{\"template_payload\":{\"template\":\"occupation\",\"parent\":\"Routine Activities\",\"fields\":{\"subject\":\"Jane\",\"value\":\"Acme\"},\"sourceRowID\":\"source#2\",\"libraryDigest\":\"lib\"},\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"occupation\",\"predicate_id\":\"works_at\",\"value_type\":\"text\",\"normalized_value\":\"acme\",\"temporal_precision\":null,\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":null,\"payload_version\":3}"
+    }
+  ],
+  "doubleText": [
+    {
+      "literal": "1",
+      "swift": "1"
+    },
+    {
+      "literal": "0.1",
+      "swift": "0.1"
+    },
+    {
+      "literal": "0.875",
+      "swift": "0.875"
+    },
+    {
+      "literal": "0.5",
+      "swift": "0.5"
+    },
+    {
+      "literal": "34",
+      "swift": "34"
+    },
+    {
+      "literal": "123.456",
+      "swift": "123.456"
+    },
+    {
+      "literal": "0.0001",
+      "swift": "0.0001"
+    },
+    {
+      "literal": "0.00001",
+      "swift": "1e-05"
+    },
+    {
+      "literal": "0.000123",
+      "swift": "0.000123"
+    },
+    {
+      "literal": "1.5e-7",
+      "swift": "1.5e-07"
+    },
+    {
+      "literal": "9007199254740991",
+      "swift": "9007199254740991"
+    },
+    {
+      "literal": "9007199254740992",
+      "swift": "9007199254740992"
+    },
+    {
+      "literal": "1e15",
+      "swift": "1000000000000000"
+    },
+    {
+      "literal": "9007199254740994",
+      "swift": "9.007199254740994e+15"
+    },
+    {
+      "literal": "9999999999999998",
+      "swift": "9.999999999999998e+15"
+    },
+    {
+      "literal": "1e16",
+      "swift": "1e+16"
+    },
+    {
+      "literal": "1.5e16",
+      "swift": "1.5e+16"
+    },
+    {
+      "literal": "123456789012345680",
+      "swift": "1.2345678901234568e+17"
+    },
+    {
+      "literal": "0.00009999",
+      "swift": "9.999e-05"
+    },
+    {
+      "literal": "-2.5",
+      "swift": "-2.5"
+    },
+    {
+      "literal": "0",
+      "swift": "0"
+    },
+    {
+      "literal": "0.3333333333333333",
+      "swift": "0.3333333333333333"
+    }
+  ],
+  "rejected": [
+    {
+      "name": "assertion-kind-4",
+      "payload": "{\"assertionKind\":4,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "assertion-kind-fraction",
+      "payload": "{\"assertionKind\":0.5,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "value-type-unknown",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"number\"}"
+    },
+    {
+      "name": "polarity-unknown",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"yes\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "modality-unknown",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"sure\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "precision-snake",
+      "payload": "{\"assertionKind\":1,\"attribution\":\"user\",\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"1990-04-02\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"born_on\",\"shapeID\":\"birth_date\",\"temporalPrecision\":\"month_day\",\"valueType\":\"date\"}"
+    },
+    {
+      "name": "nul-in-value",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"ac\\u0000me\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "nested-too-deep",
+      "payload": "{\"aaa\":[[[[[[[[1]]]]]]]],\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "payload-version-fraction",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1.5,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "proof-missing-speaker",
+      "payload": "{\"assertionKind\":0,\"attribution\":\"assistant\",\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"use the blue door\",\"payloadVersion\":2,\"polarity\":\"positive\",\"predicateID\":\"assistant_said\",\"shapeID\":\"assistant_info\",\"sourceAttributionProof\":{\"evidenceSpan\":{\"end\":29,\"endUtf8Byte\":30,\"start\":12,\"startUtf8Byte\":13},\"headerSpan\":{\"end\":10,\"endUtf8Byte\":10,\"start\":0,\"startUtf8Byte\":0},\"sourceDigest\":\"abababababababababababababababababababababababababababababababab\"},\"valueType\":\"text\"}"
+    },
+    {
+      "name": "catalog-id-number",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":1,\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "earlier-unknown-assertion",
+      "payload": "{\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"occupation\",\"predicate_id\":\"works_at\",\"value_type\":\"text\",\"normalized_value\":\"acme\",\"temporal_precision\":null,\"assertion_kind\":\"guessed\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":null,\"payload_version\":1}"
+    },
+    {
+      "name": "earlier-version-zero",
+      "payload": "{\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"occupation\",\"predicate_id\":\"works_at\",\"value_type\":\"text\",\"normalized_value\":\"acme\",\"temporal_precision\":null,\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":null,\"payload_version\":0}"
+    },
+    {
+      "name": "earlier-version-negative",
+      "payload": "{\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"occupation\",\"predicate_id\":\"works_at\",\"value_type\":\"text\",\"normalized_value\":\"acme\",\"temporal_precision\":null,\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":null,\"payload_version\":-1}"
+    },
+    {
+      "name": "earlier-value-type-unknown",
+      "payload": "{\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"occupation\",\"predicate_id\":\"works_at\",\"value_type\":\"number\",\"normalized_value\":\"acme\",\"temporal_precision\":null,\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":null,\"payload_version\":1}"
+    },
+    {
+      "name": "earlier-precision-snake",
+      "payload": "{\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"birth_date\",\"predicate_id\":\"born_on\",\"value_type\":\"date\",\"normalized_value\":\"1990-04-02\",\"temporal_precision\":\"month_day\",\"assertion_kind\":\"inferred\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":\"user\",\"payload_version\":1}"
+    },
+    {
+      "name": "earlier-empty-shape",
+      "payload": "{\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"\",\"predicate_id\":\"works_at\",\"value_type\":\"text\",\"normalized_value\":\"acme\",\"temporal_precision\":null,\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":null,\"payload_version\":1}"
+    },
+    {
+      "name": "earlier-identity-only",
+      "payload": "{\"catalog_id\":\"x\"}"
+    },
+    {
+      "name": "earlier-nested-too-deep",
+      "payload": "{\"aaa\":[[[[[[[[1]]]]]]]],\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"occupation\",\"predicate_id\":\"works_at\",\"value_type\":\"text\",\"normalized_value\":\"acme\",\"temporal_precision\":null,\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":null,\"payload_version\":1}"
+    },
+    {
+      "name": "duplicate-key",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "duplicate-key-escaped",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"normalizedVal\\u0075e\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "duplicate-key-nested",
+      "payload": "{\"assertionKind\":0,\"attribution\":\"assistant\",\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"use the blue door\",\"payloadVersion\":2,\"polarity\":\"positive\",\"predicateID\":\"assistant_said\",\"shapeID\":\"assistant_info\",\"sourceAttributionProof\":{\"evidenceSpan\":{\"end\":29,\"endUtf8Byte\":30,\"start\":12,\"startUtf8Byte\":13},\"headerSpan\":{\"end\":10,\"endUtf8Byte\":10,\"start\":0,\"startUtf8Byte\":0},\"sourceDigest\":\"abababababababababababababababababababababababababababababababab\",\"speaker\":\"assistant\",\"speaker\":\"assistant\"},\"valueType\":\"text\"}"
+    },
+    {
+      "name": "duplicate-unknown-key",
+      "payload": "{\"zzz\":1,\"zzz\":2,\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "assertion-kind-integral-double",
+      "payload": "{\"assertionKind\":0.0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "assertion-kind-exponent",
+      "payload": "{\"assertionKind\":0e0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "payload-version-integral-double",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1.0,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "payload-version-above-2-53",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":9007199254740993.0,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "payload-version-below-int64",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":-9223372036854775809,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "payload-version-int64-min-exponent",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":-9.223372036854775808e18,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "span-integral-double",
+      "payload": "{\"assertionKind\":0,\"attribution\":\"assistant\",\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"use the blue door\",\"payloadVersion\":2,\"polarity\":\"positive\",\"predicateID\":\"assistant_said\",\"shapeID\":\"assistant_info\",\"sourceAttributionProof\":{\"evidenceSpan\":{\"end\":9007199254740991.0,\"endUtf8Byte\":30,\"start\":12,\"startUtf8Byte\":13},\"headerSpan\":{\"end\":10,\"endUtf8Byte\":10,\"start\":0,\"startUtf8Byte\":0},\"sourceDigest\":\"abababababababababababababababababababababababababababababababab\",\"speaker\":\"assistant\"},\"valueType\":\"text\"}"
+    },
+    {
+      "name": "template-bit-exponent",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"engineer\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"has_role\",\"shapeID\":\"occupation\",\"templatePayload\":{\"bit\":9e0,\"confidence\":1e-05,\"fields\":{\"subject\":\"Jane\",\"value\":\"engineer\"},\"finder_confidence\":0.48256706998837917,\"libraryDigest\":\"lib\",\"parent\":\"Routine Activities\",\"sourceRowID\":\"source#1\",\"template\":\"occupation\"},\"valueType\":\"text\"}"
+    },
+    {
+      "name": "earlier-version-integral-double",
+      "payload": "{\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"occupation\",\"predicate_id\":\"works_at\",\"value_type\":\"text\",\"normalized_value\":\"acme\",\"temporal_precision\":null,\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":null,\"payload_version\":1.0}"
+    },
+    {
+      "name": "non-ascii-key",
+      "payload": "{\"\\u212a\":1,\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "non-ascii-key-raw",
+      "payload": "{\"K\":1,\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "non-ascii-key-pair",
+      "payload": "{\"xé\":1,\"xé\":2,\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "earlier-non-ascii-key",
+      "payload": "{\"\\u00e9\":1,\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"occupation\",\"predicate_id\":\"works_at\",\"value_type\":\"text\",\"normalized_value\":\"acme\",\"temporal_precision\":null,\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":null,\"payload_version\":1}"
+    },
+    {
+      "name": "top-level-array",
+      "payload": "[{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}]"
+    },
+    {
+      "name": "earlier-duplicate-key",
+      "payload": "{\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"occupation\",\"predicate_id\":\"works_at\",\"value_type\":\"text\",\"normalized_value\":\"acme\",\"normalized_value\":\"acme\",\"temporal_precision\":null,\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":null,\"payload_version\":1}"
+    },
+    {
+      "name": "bom-prefixed",
+      "payload": "",
+      "payloadHex": "efbbbf7b22617373657274696f6e4b696e64223a302c22636174616c6f67446967657374223a2239303066363235623137386466366264633632363861346663303636616235306566326666366436616363363965633139653935646564316234663938396563222c22636174616c6f674944223a22666163742d7368617065732d646576656c6f706d656e742d7631222c226d6f64616c697479223a226661637475616c222c226e6f726d616c697a656456616c7565223a2261636d65222c227061796c6f616456657273696f6e223a312c22706f6c6172697479223a22706f736974697665222c227072656469636174654944223a22776f726b735f6174222c2273686170654944223a226f636375706174696f6e222c2276616c756554797065223a2274657874227d"
+    },
+    {
+      "name": "earlier-bom-prefixed",
+      "payload": "",
+      "payloadHex": "efbbbf7b22636174616c6f675f6964223a22666163742d7368617065732d646576656c6f706d656e742d7631222c22636174616c6f675f646967657374223a2239303066363235623137386466366264633632363861346663303636616235306566326666366436616363363965633139653935646564316234663938396563222c2273686170655f6964223a226f636375706174696f6e222c227072656469636174655f6964223a22776f726b735f6174222c2276616c75655f74797065223a2274657874222c226e6f726d616c697a65645f76616c7565223a2261636d65222c2274656d706f72616c5f707265636973696f6e223a6e756c6c2c22617373657274696f6e5f6b696e64223a226173736572746564222c22706f6c6172697479223a22706f736974697665222c226d6f64616c697479223a226661637475616c222c226174747269627574696f6e223a6e756c6c2c227061796c6f61645f76657273696f6e223a317d"
+    },
+    {
+      "name": "utf16le",
+      "payload": "",
+      "payloadHex": "7b00220061007300730065007200740069006f006e004b0069006e00640022003a0030002c00220063006100740061006c006f00670044006900670065007300740022003a002200390030003000660036003200350062003100370038006400660036006200640063003600320036003800610034006600630030003600360061006200350030006500660032006600660036006400360061006300630036003900650063003100390065003900350064006500640031006200340066003900380039006500630022002c00220063006100740061006c006f0067004900440022003a00220066006100630074002d007300680061007000650073002d0064006500760065006c006f0070006d0065006e0074002d007600310022002c0022006d006f00640061006c0069007400790022003a0022006600610063007400750061006c0022002c0022006e006f0072006d0061006c0069007a0065006400560061006c007500650022003a002200610063006d00650022002c0022007000610079006c006f0061006400560065007200730069006f006e0022003a0031002c00220070006f006c006100720069007400790022003a00220070006f0073006900740069007600650022002c0022007000720065006400690063006100740065004900440022003a00220077006f0072006b0073005f006100740022002c002200730068006100700065004900440022003a0022006f0063006300750070006100740069006f006e0022002c002200760061006c0075006500540079007000650022003a002200740065007800740022007d00"
+    },
+    {
+      "name": "earlier-utf16le",
+      "payload": "",
+      "payloadHex": "7b00220063006100740061006c006f0067005f006900640022003a00220066006100630074002d007300680061007000650073002d0064006500760065006c006f0070006d0065006e0074002d007600310022002c00220063006100740061006c006f0067005f0064006900670065007300740022003a002200390030003000660036003200350062003100370038006400660036006200640063003600320036003800610034006600630030003600360061006200350030006500660032006600660036006400360061006300630036003900650063003100390065003900350064006500640031006200340066003900380039006500630022002c002200730068006100700065005f006900640022003a0022006f0063006300750070006100740069006f006e0022002c0022007000720065006400690063006100740065005f006900640022003a00220077006f0072006b0073005f006100740022002c002200760061006c00750065005f00740079007000650022003a002200740065007800740022002c0022006e006f0072006d0061006c0069007a00650064005f00760061006c007500650022003a002200610063006d00650022002c002200740065006d0070006f00720061006c005f0070007200650063006900730069006f006e0022003a006e0075006c006c002c00220061007300730065007200740069006f006e005f006b0069006e00640022003a0022006100730073006500720074006500640022002c00220070006f006c006100720069007400790022003a00220070006f0073006900740069007600650022002c0022006d006f00640061006c0069007400790022003a0022006600610063007400750061006c0022002c0022006100740074007200690062007500740069006f006e0022003a006e0075006c006c002c0022007000610079006c006f00610064005f00760065007200730069006f006e0022003a0031007d00"
+    },
+    {
+      "name": "raw-nul-byte",
+      "payload": "",
+      "payloadHex": "7b22617373657274696f6e4b696e64223a302c22636174616c6f67446967657374223a2239303066363235623137386466366264633632363861346663303636616235306566326666366436616363363965633139653935646564316234663938396563222c22636174616c6f674944223a22666163742d7368617065732d646576656c6f706d656e742d7631222c226d6f64616c697479223a226661637475616c222c226e6f726d616c697a656456616c7565223a226163006d65222c227061796c6f616456657273696f6e223a312c22706f6c6172697479223a22706f736974697665222c227072656469636174654944223a22776f726b735f6174222c2273686170654944223a226f636375706174696f6e222c2276616c756554797065223a2274657874227d"
+    },
+    {
+      "name": "invalid-utf8",
+      "payload": "",
+      "payloadHex": "7b22617373657274696f6e4b696e64223a302c22636174616c6f67446967657374223a2239303066363235623137386466366264633632363861346663303636616235306566326666366436616363363965633139653935646564316234663938396563222c22636174616c6f674944223a22666163742d7368617065732d646576656c6f706d656e742d7631222c226d6f64616c697479223a226661637475616c222c226e6f726d616c697a656456616c7565223a226163ff6d65222c227061796c6f616456657273696f6e223a312c22706f6c6172697479223a22706f736974697665222c227072656469636174654944223a22776f726b735f6174222c2273686170654944223a226f636375706174696f6e222c2276616c756554797065223a2274657874227d"
+    },
+    {
+      "name": "trailing-comma-root",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\",}"
+    },
+    {
+      "name": "trailing-comma-fields",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"34\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"other_fact\",\"shapeID\":\"other\",\"templatePayload\":{\"bit\":0,\"confidence\":1,\"conversationDate\":\"2026-09-28\",\"fields\":{\"Zeta\":\"z\",\"alpha\":\"a\",\"item10\":\"x\",\"item9\":\"y\",\"subject\":\"Ann\",\"value\":\"34\",},\"finder_confidence\":0.11231444561640225,\"libraryDigest\":\"72e16234966f5032e271603cbf7deb308f6136ce815dbf4b89bdb63ba4200ec6\",\"parent\":\"Demographics\",\"sourceRowID\":\"source#0\",\"speaker\":\"user\",\"template\":\"age\",\"variant\":\"stated\"},\"valueType\":\"text\"}"
+    },
+    {
+      "name": "trailing-comma-unknown-array",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\",\"x\":[1,]}"
+    },
+    {
+      "name": "trailing-comma-unknown-object",
+      "payload": "{\"x\":{\"a\":1,},\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "trailing-comma-before-whitespace",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\",\n }"
+    },
+    {
+      "name": "earlier-trailing-comma",
+      "payload": "{\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"occupation\",\"predicate_id\":\"works_at\",\"value_type\":\"text\",\"normalized_value\":\"acme\",\"temporal_precision\":null,\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":null,\"payload_version\":1,}"
+    },
+    {
+      "name": "unknown-number-exponent-sign-only",
+      "payload": "{\"x\":1e+,\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "unknown-number-exponent-minus-only",
+      "payload": "{\"x\":1e-,\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "unknown-number-exponent-empty",
+      "payload": "{\"x\":1e,\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "unknown-number-fraction-empty",
+      "payload": "{\"x\":1.,\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "unknown-number-minus-fraction",
+      "payload": "{\"x\":-.5,\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "unknown-number-leading-zero",
+      "payload": "{\"x\":01,\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "unknown-number-minus-leading-zero",
+      "payload": "{\"x\":-01,\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "unknown-number-minus-only",
+      "payload": "{\"x\":-,\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "unknown-number-double-minus",
+      "payload": "{\"x\":--1,\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "unknown-string-bad-escape",
+      "payload": "{\"x\":\"\\q\",\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "unknown-string-bad-unicode-escape",
+      "payload": "{\"x\":\"\\u00zz\",\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "unknown-string-lone-high-surrogate",
+      "payload": "{\"x\":\"\\ud800\",\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "unknown-string-lone-low-surrogate",
+      "payload": "{\"x\":\"\\udc00\",\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "nested-integer-key-leading-zero",
+      "payload": "{\"x\":{\"y\":{\"bit\":01}},\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "unknown-number-negative-zero",
+      "payload": "{\"x\":-0,\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "confidence-underflow",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"34\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"other_fact\",\"shapeID\":\"other\",\"templatePayload\":{\"bit\":0,\"confidence\":1e-400,\"conversationDate\":\"2026-09-28\",\"fields\":{\"Zeta\":\"z\",\"alpha\":\"a\",\"item10\":\"x\",\"item9\":\"y\",\"subject\":\"Ann\",\"value\":\"34\"},\"finder_confidence\":0.11231444561640225,\"libraryDigest\":\"72e16234966f5032e271603cbf7deb308f6136ce815dbf4b89bdb63ba4200ec6\",\"parent\":\"Demographics\",\"sourceRowID\":\"source#0\",\"speaker\":\"user\",\"template\":\"age\",\"variant\":\"stated\"},\"valueType\":\"text\"}"
+    },
+    {
+      "name": "finder-confidence-underflow",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"34\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"other_fact\",\"shapeID\":\"other\",\"templatePayload\":{\"bit\":0,\"confidence\":1,\"conversationDate\":\"2026-09-28\",\"fields\":{\"Zeta\":\"z\",\"alpha\":\"a\",\"item10\":\"x\",\"item9\":\"y\",\"subject\":\"Ann\",\"value\":\"34\"},\"finder_confidence\":2e-324,\"libraryDigest\":\"72e16234966f5032e271603cbf7deb308f6136ce815dbf4b89bdb63ba4200ec6\",\"parent\":\"Demographics\",\"sourceRowID\":\"source#0\",\"speaker\":\"user\",\"template\":\"age\",\"variant\":\"stated\"},\"valueType\":\"text\"}"
+    },
+    {
+      "name": "confidence-negative-underflow",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"engineer\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"has_role\",\"shapeID\":\"occupation\",\"templatePayload\":{\"bit\":9,\"confidence\":-1e-400,\"fields\":{\"subject\":\"Jane\",\"value\":\"engineer\"},\"finder_confidence\":0.48256706998837917,\"libraryDigest\":\"lib\",\"parent\":\"Routine Activities\",\"sourceRowID\":\"source#1\",\"template\":\"occupation\"},\"valueType\":\"text\"}"
+    },
+    {
+      "name": "confidence-negative-zero",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"engineer\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"has_role\",\"shapeID\":\"occupation\",\"templatePayload\":{\"bit\":9,\"confidence\":-0.0,\"fields\":{\"subject\":\"Jane\",\"value\":\"engineer\"},\"finder_confidence\":0.48256706998837917,\"libraryDigest\":\"lib\",\"parent\":\"Routine Activities\",\"sourceRowID\":\"source#1\",\"template\":\"occupation\"},\"valueType\":\"text\"}"
+    },
+    {
+      "name": "unknown-number-underflow",
+      "payload": "{\"x\":1e-400,\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "unknown-number-overflow",
+      "payload": "{\"x\":1e400,\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "number-token-over-limit",
+      "payload": "{\"x\":0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "confidence-token-over-limit",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"34\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"other_fact\",\"shapeID\":\"other\",\"templatePayload\":{\"bit\":0,\"confidence\":100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e-20000,\"conversationDate\":\"2026-09-28\",\"fields\":{\"Zeta\":\"z\",\"alpha\":\"a\",\"item10\":\"x\",\"item9\":\"y\",\"subject\":\"Ann\",\"value\":\"34\"},\"finder_confidence\":0.11231444561640225,\"libraryDigest\":\"72e16234966f5032e271603cbf7deb308f6136ce815dbf4b89bdb63ba4200ec6\",\"parent\":\"Demographics\",\"sourceRowID\":\"source#0\",\"speaker\":\"user\",\"template\":\"age\",\"variant\":\"stated\"},\"valueType\":\"text\"}"
+    },
+    {
+      "name": "confidence-zero-exponent",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"34\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"other_fact\",\"shapeID\":\"other\",\"templatePayload\":{\"bit\":0,\"confidence\":0e1,\"conversationDate\":\"2026-09-28\",\"fields\":{\"Zeta\":\"z\",\"alpha\":\"a\",\"item10\":\"x\",\"item9\":\"y\",\"subject\":\"Ann\",\"value\":\"34\"},\"finder_confidence\":0.11231444561640225,\"libraryDigest\":\"72e16234966f5032e271603cbf7deb308f6136ce815dbf4b89bdb63ba4200ec6\",\"parent\":\"Demographics\",\"sourceRowID\":\"source#0\",\"speaker\":\"user\",\"template\":\"age\",\"variant\":\"stated\"},\"valueType\":\"text\"}"
+    },
+    {
+      "name": "confidence-zero-fraction-exponent",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"34\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"other_fact\",\"shapeID\":\"other\",\"templatePayload\":{\"bit\":0,\"confidence\":0.00e5,\"conversationDate\":\"2026-09-28\",\"fields\":{\"Zeta\":\"z\",\"alpha\":\"a\",\"item10\":\"x\",\"item9\":\"y\",\"subject\":\"Ann\",\"value\":\"34\"},\"finder_confidence\":0.11231444561640225,\"libraryDigest\":\"72e16234966f5032e271603cbf7deb308f6136ce815dbf4b89bdb63ba4200ec6\",\"parent\":\"Demographics\",\"sourceRowID\":\"source#0\",\"speaker\":\"user\",\"template\":\"age\",\"variant\":\"stated\"},\"valueType\":\"text\"}"
+    },
+    {
+      "name": "earlier-confidence-zero-exponent",
+      "payload": "{\"template_payload\":{\"template\":\"age\",\"variant\":\"stated\",\"parent\":\"Demographics\",\"fields\":{\"Zeta\":\"z\",\"alpha\":\"a\",\"item10\":\"x\",\"item9\":\"y\",\"subject\":\"Ann\",\"value\":\"34\"},\"conversationDate\":\"2026-09-28\",\"speaker\":\"user\",\"sourceRowID\":\"source#0\",\"libraryDigest\":\"72e16234966f5032e271603cbf7deb308f6136ce815dbf4b89bdb63ba4200ec6\",\"bit\":0,\"confidence\":0e1,\"finder_confidence\":0.11231444561640225},\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"other\",\"predicate_id\":\"other_fact\",\"value_type\":\"text\",\"normalized_value\":\"34\",\"temporal_precision\":null,\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":null,\"payload_version\":3}"
+    },
+    {
+      "name": "unknown-number-zero-exponent",
+      "payload": "{\"x\":0e-400,\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "confidence-near-largest-double",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"34\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"other_fact\",\"shapeID\":\"other\",\"templatePayload\":{\"bit\":0,\"confidence\":1.7976931348623158e308,\"conversationDate\":\"2026-09-28\",\"fields\":{\"Zeta\":\"z\",\"alpha\":\"a\",\"item10\":\"x\",\"item9\":\"y\",\"subject\":\"Ann\",\"value\":\"34\"},\"finder_confidence\":0.11231444561640225,\"libraryDigest\":\"72e16234966f5032e271603cbf7deb308f6136ce815dbf4b89bdb63ba4200ec6\",\"parent\":\"Demographics\",\"sourceRowID\":\"source#0\",\"speaker\":\"user\",\"template\":\"age\",\"variant\":\"stated\"},\"valueType\":\"text\"}"
+    },
+    {
+      "name": "finder-confidence-largest-double",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"34\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"other_fact\",\"shapeID\":\"other\",\"templatePayload\":{\"bit\":0,\"confidence\":1,\"conversationDate\":\"2026-09-28\",\"fields\":{\"Zeta\":\"z\",\"alpha\":\"a\",\"item10\":\"x\",\"item9\":\"y\",\"subject\":\"Ann\",\"value\":\"34\"},\"finder_confidence\":1.7976931348623157e308,\"libraryDigest\":\"72e16234966f5032e271603cbf7deb308f6136ce815dbf4b89bdb63ba4200ec6\",\"parent\":\"Demographics\",\"sourceRowID\":\"source#0\",\"speaker\":\"user\",\"template\":\"age\",\"variant\":\"stated\"},\"valueType\":\"text\"}"
+    },
+    {
+      "name": "earlier-confidence-near-largest-double",
+      "payload": "{\"template_payload\":{\"template\":\"age\",\"variant\":\"stated\",\"parent\":\"Demographics\",\"fields\":{\"Zeta\":\"z\",\"alpha\":\"a\",\"item10\":\"x\",\"item9\":\"y\",\"subject\":\"Ann\",\"value\":\"34\"},\"conversationDate\":\"2026-09-28\",\"speaker\":\"user\",\"sourceRowID\":\"source#0\",\"libraryDigest\":\"72e16234966f5032e271603cbf7deb308f6136ce815dbf4b89bdb63ba4200ec6\",\"bit\":0,\"confidence\":1.7976931348623158e308,\"finder_confidence\":0.11231444561640225},\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"other\",\"predicate_id\":\"other_fact\",\"value_type\":\"text\",\"normalized_value\":\"34\",\"temporal_precision\":null,\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":null,\"payload_version\":3}"
+    },
+    {
+      "name": "unknown-number-above-bound",
+      "payload": "{\"x\":1.5e308,\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}"
+    },
+    {
+      "name": "confidence-above-one",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"engineer\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"has_role\",\"shapeID\":\"occupation\",\"templatePayload\":{\"bit\":9,\"confidence\":1.0000000000000002,\"fields\":{\"subject\":\"Jane\",\"value\":\"engineer\"},\"finder_confidence\":0.48256706998837917,\"libraryDigest\":\"lib\",\"parent\":\"Routine Activities\",\"sourceRowID\":\"source#1\",\"template\":\"occupation\"},\"valueType\":\"text\"}"
+    },
+    {
+      "name": "confidence-negative",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"engineer\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"has_role\",\"shapeID\":\"occupation\",\"templatePayload\":{\"bit\":9,\"confidence\":-0.25,\"fields\":{\"subject\":\"Jane\",\"value\":\"engineer\"},\"finder_confidence\":0.48256706998837917,\"libraryDigest\":\"lib\",\"parent\":\"Routine Activities\",\"sourceRowID\":\"source#1\",\"template\":\"occupation\"},\"valueType\":\"text\"}"
+    },
+    {
+      "name": "confidence-at-magnitude-bound",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"engineer\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"has_role\",\"shapeID\":\"occupation\",\"templatePayload\":{\"bit\":9,\"confidence\":1e308,\"fields\":{\"subject\":\"Jane\",\"value\":\"engineer\"},\"finder_confidence\":0.48256706998837917,\"libraryDigest\":\"lib\",\"parent\":\"Routine Activities\",\"sourceRowID\":\"source#1\",\"template\":\"occupation\"},\"valueType\":\"text\"}"
+    },
+    {
+      "name": "finder-confidence-above-one",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"engineer\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"has_role\",\"shapeID\":\"occupation\",\"templatePayload\":{\"bit\":9,\"confidence\":1e-05,\"fields\":{\"subject\":\"Jane\",\"value\":\"engineer\"},\"finder_confidence\":1.5,\"libraryDigest\":\"lib\",\"parent\":\"Routine Activities\",\"sourceRowID\":\"source#1\",\"template\":\"occupation\"},\"valueType\":\"text\"}"
+    },
+    {
+      "name": "finder-confidence-negative",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"engineer\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"has_role\",\"shapeID\":\"occupation\",\"templatePayload\":{\"bit\":9,\"confidence\":1e-05,\"fields\":{\"subject\":\"Jane\",\"value\":\"engineer\"},\"finder_confidence\":-1e-05,\"libraryDigest\":\"lib\",\"parent\":\"Routine Activities\",\"sourceRowID\":\"source#1\",\"template\":\"occupation\"},\"valueType\":\"text\"}"
+    },
+    {
+      "name": "earlier-confidence-above-one",
+      "payload": "{\"template_payload\":{\"template\":\"occupation\",\"parent\":\"Routine Activities\",\"fields\":{\"subject\":\"Jane\",\"value\":\"engineer\"},\"sourceRowID\":\"source#1\",\"libraryDigest\":\"lib\",\"bit\":9,\"confidence\":2.0,\"finder_confidence\":0.48256706998837917},\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"occupation\",\"predicate_id\":\"has_role\",\"value_type\":\"text\",\"normalized_value\":\"engineer\",\"temporal_precision\":null,\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":null,\"payload_version\":3}"
+    },
+    {
+      "name": "just-above-halfway-above-one-confidence",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"34\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"other_fact\",\"shapeID\":\"other\",\"templatePayload\":{\"bit\":0,\"confidence\":1.00000000000000011102230246251565404236316680908203126,\"conversationDate\":\"2026-09-28\",\"fields\":{\"Zeta\":\"z\",\"alpha\":\"a\",\"item10\":\"x\",\"item9\":\"y\",\"subject\":\"Ann\",\"value\":\"34\"},\"finder_confidence\":0.11231444561640225,\"libraryDigest\":\"72e16234966f5032e271603cbf7deb308f6136ce815dbf4b89bdb63ba4200ec6\",\"parent\":\"Demographics\",\"sourceRowID\":\"source#0\",\"speaker\":\"user\",\"template\":\"age\",\"variant\":\"stated\"},\"valueType\":\"text\"}"
+    },
+    {
+      "name": "just-above-halfway-above-one-finder-confidence",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"34\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"other_fact\",\"shapeID\":\"other\",\"templatePayload\":{\"bit\":0,\"confidence\":1,\"conversationDate\":\"2026-09-28\",\"fields\":{\"Zeta\":\"z\",\"alpha\":\"a\",\"item10\":\"x\",\"item9\":\"y\",\"subject\":\"Ann\",\"value\":\"34\"},\"finder_confidence\":1.00000000000000011102230246251565404236316680908203126,\"libraryDigest\":\"72e16234966f5032e271603cbf7deb308f6136ce815dbf4b89bdb63ba4200ec6\",\"parent\":\"Demographics\",\"sourceRowID\":\"source#0\",\"speaker\":\"user\",\"template\":\"age\",\"variant\":\"stated\"},\"valueType\":\"text\"}"
+    }
+  ],
+  "accepted": [
+    {
+      "name": "unknown-key-ignored",
+      "payload": "{\"zzz\":true,\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}",
+      "decodesAs": "text-asserted"
+    },
+    {
+      "name": "nesting-at-the-limit",
+      "payload": "{\"aaa\":[[[[[[[1]]]]]]],\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}",
+      "decodesAs": "text-asserted"
+    },
+    {
+      "name": "same-key-in-two-objects",
+      "payload": "{\"zzz\":{\"modality\":1},\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}",
+      "decodesAs": "text-asserted"
+    },
+    {
+      "name": "proof-unknown-key-dropped",
+      "payload": "{\"assertionKind\":0,\"attribution\":\"assistant\",\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"use the blue door\",\"payloadVersion\":2,\"polarity\":\"positive\",\"predicateID\":\"assistant_said\",\"shapeID\":\"assistant_info\",\"sourceAttributionProof\":{\"evidenceSpan\":{\"end\":29,\"endUtf8Byte\":30,\"start\":12,\"startUtf8Byte\":13},\"headerSpan\":{\"end\":10,\"endUtf8Byte\":10,\"start\":0,\"startUtf8Byte\":0},\"sourceDigest\":\"abababababababababababababababababababababababababababababababab\",\"speaker\":\"assistant\",\"zzz\":1},\"valueType\":\"text\"}",
+      "decodesAs": "attributed-proof"
+    },
+    {
+      "name": "decoy-template_payload-after",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"34\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"other_fact\",\"shapeID\":\"other\",\"templatePayload\":{\"bit\":0,\"confidence\":1,\"conversationDate\":\"2026-09-28\",\"fields\":{\"Zeta\":\"z\",\"alpha\":\"a\",\"item10\":\"x\",\"item9\":\"y\",\"subject\":\"Ann\",\"value\":\"34\"},\"finder_confidence\":0.11231444561640225,\"libraryDigest\":\"72e16234966f5032e271603cbf7deb308f6136ce815dbf4b89bdb63ba4200ec6\",\"parent\":\"Demographics\",\"sourceRowID\":\"source#0\",\"speaker\":\"user\",\"template\":\"age\",\"variant\":\"stated\"},\"valueType\":\"text\",\"template_payload\":{\"confidence\":0.25,\"finder_confidence\":0.75}}",
+      "decodesAs": "template-full"
+    },
+    {
+      "name": "decoy-template_payload-before",
+      "payload": "{\"template_payload\":{\"confidence\":0.25,\"finder_confidence\":0.75},\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"34\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"other_fact\",\"shapeID\":\"other\",\"templatePayload\":{\"bit\":0,\"confidence\":1,\"conversationDate\":\"2026-09-28\",\"fields\":{\"Zeta\":\"z\",\"alpha\":\"a\",\"item10\":\"x\",\"item9\":\"y\",\"subject\":\"Ann\",\"value\":\"34\"},\"finder_confidence\":0.11231444561640225,\"libraryDigest\":\"72e16234966f5032e271603cbf7deb308f6136ce815dbf4b89bdb63ba4200ec6\",\"parent\":\"Demographics\",\"sourceRowID\":\"source#0\",\"speaker\":\"user\",\"template\":\"age\",\"variant\":\"stated\"},\"valueType\":\"text\"}",
+      "decodesAs": "template-full"
+    },
+    {
+      "name": "number-token-at-limit",
+      "payload": "{\"x\":0.00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}",
+      "decodesAs": "text-asserted"
+    },
+    {
+      "name": "unknown-number-at-bound",
+      "payload": "{\"x\":1e308,\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"acme\",\"payloadVersion\":1,\"polarity\":\"positive\",\"predicateID\":\"works_at\",\"shapeID\":\"occupation\",\"valueType\":\"text\"}",
+      "decodesAs": "text-asserted"
+    },
+    {
+      "name": "confidence-token-at-limit",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"engineer\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"has_role\",\"shapeID\":\"occupation\",\"templatePayload\":{\"bit\":9,\"confidence\":0.00001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,\"fields\":{\"subject\":\"Jane\",\"value\":\"engineer\"},\"finder_confidence\":0.48256706998837917,\"libraryDigest\":\"lib\",\"parent\":\"Routine Activities\",\"sourceRowID\":\"source#1\",\"template\":\"occupation\"},\"valueType\":\"text\"}",
+      "decodesAs": "template-confidences"
+    },
+    {
+      "name": "halfway-above-one-rounds-to-one-confidence",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"34\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"other_fact\",\"shapeID\":\"other\",\"templatePayload\":{\"bit\":0,\"confidence\":1.00000000000000011102230246251565404236316680908203125,\"conversationDate\":\"2026-09-28\",\"fields\":{\"Zeta\":\"z\",\"alpha\":\"a\",\"item10\":\"x\",\"item9\":\"y\",\"subject\":\"Ann\",\"value\":\"34\"},\"finder_confidence\":0.11231444561640225,\"libraryDigest\":\"72e16234966f5032e271603cbf7deb308f6136ce815dbf4b89bdb63ba4200ec6\",\"parent\":\"Demographics\",\"sourceRowID\":\"source#0\",\"speaker\":\"user\",\"template\":\"age\",\"variant\":\"stated\"},\"valueType\":\"text\"}",
+      "decodesAs": "template-full"
+    },
+    {
+      "name": "just-below-halfway-above-one-confidence",
+      "payload": "{\"assertionKind\":0,\"catalogDigest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"catalogID\":\"fact-shapes-development-v1\",\"modality\":\"factual\",\"normalizedValue\":\"34\",\"payloadVersion\":3,\"polarity\":\"positive\",\"predicateID\":\"other_fact\",\"shapeID\":\"other\",\"templatePayload\":{\"bit\":0,\"confidence\":1.00000000000000011102230246251565404236316680908203124,\"conversationDate\":\"2026-09-28\",\"fields\":{\"Zeta\":\"z\",\"alpha\":\"a\",\"item10\":\"x\",\"item9\":\"y\",\"subject\":\"Ann\",\"value\":\"34\"},\"finder_confidence\":0.11231444561640225,\"libraryDigest\":\"72e16234966f5032e271603cbf7deb308f6136ce815dbf4b89bdb63ba4200ec6\",\"parent\":\"Demographics\",\"sourceRowID\":\"source#0\",\"speaker\":\"user\",\"template\":\"age\",\"variant\":\"stated\"},\"valueType\":\"text\"}",
+      "decodesAs": "template-full"
+    }
+  ],
+  "acceptedEarlier": [
+    {
+      "name": "earlier-decoy-templatePayload-after",
+      "payload": "{\"template_payload\":{\"template\":\"age\",\"variant\":\"stated\",\"parent\":\"Demographics\",\"fields\":{\"Zeta\":\"z\",\"alpha\":\"a\",\"item10\":\"x\",\"item9\":\"y\",\"subject\":\"Ann\",\"value\":\"34\"},\"conversationDate\":\"2026-09-28\",\"speaker\":\"user\",\"sourceRowID\":\"source#0\",\"libraryDigest\":\"72e16234966f5032e271603cbf7deb308f6136ce815dbf4b89bdb63ba4200ec6\",\"bit\":0,\"confidence\":1.0,\"finder_confidence\":0.11231444561640225},\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"other\",\"predicate_id\":\"other_fact\",\"value_type\":\"text\",\"normalized_value\":\"34\",\"temporal_precision\":null,\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":null,\"payload_version\":3,\"templatePayload\":{\"confidence\":0.25,\"finder_confidence\":0.75}}",
+      "convertsTo": "template-full"
+    },
+    {
+      "name": "earlier-decoy-templatePayload-before",
+      "payload": "{\"templatePayload\":{\"confidence\":0.25,\"finder_confidence\":0.75},\"template_payload\":{\"template\":\"age\",\"variant\":\"stated\",\"parent\":\"Demographics\",\"fields\":{\"Zeta\":\"z\",\"alpha\":\"a\",\"item10\":\"x\",\"item9\":\"y\",\"subject\":\"Ann\",\"value\":\"34\"},\"conversationDate\":\"2026-09-28\",\"speaker\":\"user\",\"sourceRowID\":\"source#0\",\"libraryDigest\":\"72e16234966f5032e271603cbf7deb308f6136ce815dbf4b89bdb63ba4200ec6\",\"bit\":0,\"confidence\":1.0,\"finder_confidence\":0.11231444561640225},\"catalog_id\":\"fact-shapes-development-v1\",\"catalog_digest\":\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"shape_id\":\"other\",\"predicate_id\":\"other_fact\",\"value_type\":\"text\",\"normalized_value\":\"34\",\"temporal_precision\":null,\"assertion_kind\":\"asserted\",\"polarity\":\"positive\",\"modality\":\"factual\",\"attribution\":null,\"payload_version\":3}",
+      "convertsTo": "template-full"
+    }
+  ]
+}

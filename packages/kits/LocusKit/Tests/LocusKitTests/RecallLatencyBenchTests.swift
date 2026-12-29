@@ -1,37 +1,43 @@
+// RecallLatencyBenchTests.swift
+// One suite, one behaviour (rows read by recall on a 1,040-drawer estate), 161 lines: stays whole under the small-files rule (tests under 300).
 import Testing
 import Foundation
+import PersistenceKit
 @testable import LocusKit
 
-/// Locus lane latency bench — post-FIX-A-FIX-B measurement.
+/// Recall work-bound bench for the Locus lane.
 ///
-/// Measures recall latency on a 1,040-drawer SQLite estate (the MemPalace
-/// reference size, 42ms target). Three scenarios:
-///   1. `.structured` recall with no content predicate (Fix A: no blob re-fetch)
-///   2. `.full` recall (still loads blobs — establishes the blob-load cost)
-///   3. `.structured` recall with explicit `limit = 20` (bounds the result set)
+/// Measures drawers rows returned by storage during recall on a 1,040-drawer
+/// SQLite estate (the MemPalace reference size). Three scenarios:
+///   1. `.structured` recall without a content predicate
+///   2. `.full` recall (a bounded scan plus a candidate body read)
+///   3. `.structured` recall with explicit `limit = 20` (paged results)
+/// Structured results carry no content; tied bodies are read as ordering keys.
 ///
 /// None of the scenarios set `traceLimit`, so no recall-trace rows are
-/// written. Uses the public `estate.recall(_:)` → drain-all path so the
+/// written. Uses the public `estate.recall(_:now:)` → drain-all path so the
 /// bench covers the complete hot path including RecallStream pagination.
-/// Single-shot timings; upper bound is generous (500ms) for CI headroom.
-/// The printed values are the meaningful signal for MemPalace comparison.
-@Suite("Recall lane latency bench — 1,040-drawer estate")
+/// Returned-row counts bound these drawer reads independently of machine load;
+/// wall-clock gates can fail under contention. Printed timings are informational only.
+@Suite("Recall lane latency bench — 1,040-drawer estate", .scratchDirectory)
 struct RecallLatencyBenchTests {
 
     private static let drawerCount = 1040
 
-    /// Build a 1,040-drawer SQLite estate in a temp directory.
-    private func makeLargeEstate() async throws -> Estate {
-        let dir = FileManager.default.temporaryDirectory
+    /// Build a 1,040-drawer SQLite estate with reads measured only when requested.
+    private func makeLargeEstate() async throws -> (Estate, RecallCountingStorage) {
+        let dir = TestScratch.directory
             .appendingPathComponent("locuskit-latency-bench-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let path = dir.appendingPathComponent("estate.sqlite3")
+        let storage = RecallCountingStorage(TestStorage.sqlite(path))
         let estate = try await Estate.create(
-            storage: TestStorage.sqlite(path),
-            owner: OwnerCredentials(ownerIdentifier: "bench-owner")
+            storage: storage,
+            owner: OwnerCredentials(ownerIdentifier: "bench-owner"),
+            now: TestInstant.now
         )
-        for i in 0..<Self.drawerCount {
-            let frame = CaptureFrame(
+        let frames = (0..<Self.drawerCount).map { i in
+            CaptureFrame(
                 content: "bench-content-\(i)",
                 channel: .typed,
                 room: "bench-room",
@@ -39,9 +45,11 @@ struct RecallLatencyBenchTests {
                 addedBy: "bench-agent",
                 embeddingModelID: "minilm-v6"
             )
-            _ = try await estate.capture(frame)
         }
-        return estate
+        // Keep the 1,040-drawer recall workload, but file its setup in one source
+        // transaction; none of these benchmarks measures per-drawer capture.
+        _ = try await estate.captureBatch(frames, now: Date(timeIntervalSince1970: 1_700_000_000))
+        return (estate, storage)
     }
 
     /// Drain a RecallStream into a flat array.
@@ -51,19 +59,21 @@ struct RecallLatencyBenchTests {
         return rows
     }
 
-    @Test(".structured recall — no blob re-fetch (Fix A) — 1,040 drawers")
+    @Test(".structured recall — bodyless results, body tie-break keys — 1,040 drawers")
     func structuredRecallLatency() async throws {
-        let estate = try await makeLargeEstate()
+        let (estate, storage) = try await makeLargeEstate()
         let frame = RecallFrame(
             filterChain: [.unconfirmed],
             hydrationLevel: .structured,
-            ordering: .byCaptureTimeDesc
+            ordering: .byEventTimeDesc
         )
 
         let clock = ContinuousClock()
         let start = clock.now
-        let stream = await estate.recall(frame)
-        let rows = await drain(stream)
+        let (rows, reads) = try await storage.reads.measure {
+            let stream = await estate.recall(frame, now: TestInstant.now)
+            return await drain(stream)
+        }
         let elapsed = clock.now - start
         let ms = Double(elapsed.components.seconds) * 1000.0
             + Double(elapsed.components.attoseconds) / 1e15
@@ -73,27 +83,33 @@ struct RecallLatencyBenchTests {
         // Result bounded by cap.
         #expect(rows.count <= Estate.recallCandidateCap,
             "structured recall must not exceed candidate cap")
-        // Content must be empty — Fix A: no blob re-fetch for .structured.
+        // The bounded structured scan returns rows without content.
         #expect(rows.allSatisfy { $0.content == "" },
-            "Fix A: structured recall must return content-stripped rows (no blob re-fetch)")
-        // Must complete well under 500ms even on slow CI machines.
-        #expect(ms < 500.0,
-            "structured recall on 1040 drawers must complete in < 500ms (got \(String(format: "%.1f", ms))ms)")
+            "structured recall must return content-stripped rows")
+        // One cap-sized scan plus a body read for admitted ties; every admitted
+        // row in this fixture shares the same event time.
+        #expect(reads.rows <= 2 * Estate.recallCandidateCap,
+            "structured recall must bound scan and tie-body reads by the candidate cap")
+        #expect(reads.rows < Self.drawerCount)
+        // A non-empty result whose rows were all counted: the read bound cannot pass on zero reads.
+        #expect(!rows.isEmpty && reads.rows >= rows.count, "the counting row store sees the recall's drawers reads")
     }
 
     @Test(".full recall — with blob load — 1,040 drawers (baseline comparison)")
     func fullRecallLatency() async throws {
-        let estate = try await makeLargeEstate()
+        let (estate, storage) = try await makeLargeEstate()
         let frame = RecallFrame(
             filterChain: [.unconfirmed],
             hydrationLevel: .full,
-            ordering: .byCaptureTimeDesc
+            ordering: .byEventTimeDesc
         )
 
         let clock = ContinuousClock()
         let start = clock.now
-        let stream = await estate.recall(frame)
-        let rows = await drain(stream)
+        let (rows, reads) = try await storage.reads.measure {
+            let stream = await estate.recall(frame, now: TestInstant.now)
+            return await drain(stream)
+        }
         let elapsed = clock.now - start
         let ms = Double(elapsed.components.seconds) * 1000.0
             + Double(elapsed.components.attoseconds) / 1e15
@@ -101,27 +117,33 @@ struct RecallLatencyBenchTests {
         print("[RecallLatencyBench] full     1040-drawer: \(String(format: "%.1f", ms))ms, rows=\(rows.count)")
 
         #expect(rows.count <= Estate.recallCandidateCap)
-        // Full hydration must load content.
         #expect(rows.allSatisfy { !$0.content.isEmpty },
             "full recall must return rows with content bodies")
-        #expect(ms < 500.0,
-            "full recall on 1040 drawers must complete in < 500ms (got \(String(format: "%.1f", ms))ms)")
+        // Estate+liveRows.swift (the bounded scan and the `.full` re-fetch): one admissible cap-sized scan
+        // plus at most one cap of candidate blobs, not a full-estate read.
+        #expect(reads.rows <= 2 * Estate.recallCandidateCap,
+            "full recall must bound scan and blob re-fetch by the candidate cap")
+        #expect(reads.rows < Self.drawerCount)
+        // A non-empty result whose rows were all counted: the read bound cannot pass on zero reads.
+        #expect(!rows.isEmpty && reads.rows >= rows.count, "the counting row store sees the recall's drawers reads")
     }
 
-    @Test(".structured recall limit=20 — trace bounded to 20 (Fix B) — 1,040 drawers")
+    @Test(".structured recall limit=20 — bodyless paged results, body tie-break keys — 1,040 drawers")
     func structuredRecallLimitedLatency() async throws {
-        let estate = try await makeLargeEstate()
+        let (estate, storage) = try await makeLargeEstate()
         let frame = RecallFrame(
             filterChain: [.unconfirmed],
             hydrationLevel: .structured,
             limit: 20,
-            ordering: .byCaptureTimeDesc
+            ordering: .byEventTimeDesc
         )
 
         let clock = ContinuousClock()
         let start = clock.now
-        let stream = await estate.recall(frame)
-        let rows = await drain(stream)
+        let (rows, reads) = try await storage.reads.measure {
+            let stream = await estate.recall(frame, now: TestInstant.now)
+            return await drain(stream)
+        }
         let elapsed = clock.now - start
         let ms = Double(elapsed.components.seconds) * 1000.0
             + Double(elapsed.components.attoseconds) / 1e15
@@ -130,6 +152,11 @@ struct RecallLatencyBenchTests {
 
         // RecallStream pagination: limit=20 means pageSize=20; total rows ≤ cap.
         #expect(rows.count <= Estate.recallCandidateCap)
-        #expect(ms < 500.0)
+        // One cap-sized scan plus a body read for admitted ties; every admitted
+        // row in this fixture shares the same event time.
+        #expect(reads.rows <= 2 * Estate.recallCandidateCap)
+        #expect(reads.rows < Self.drawerCount)
+        // A non-empty result whose rows were all counted: the read bound cannot pass on zero reads.
+        #expect(!rows.isEmpty && reads.rows >= rows.count, "the counting row store sees the recall's drawers reads")
     }
 }

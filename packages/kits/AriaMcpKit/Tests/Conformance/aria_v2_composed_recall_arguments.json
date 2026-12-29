@@ -1,0 +1,1337 @@
+{
+  "description": "moot_recall_composed argument grammar (MISSION_RECALL_COMPOSED_01 Part 4), read by Swift AriaV2ComposedRecallTests.swift and Rust tests/aria_v2_composed_recall_tests.rs. Each `decodes` case is an ARIA argument object and the CognitionKit ComposedRecallConfig it decodes to, in the configuration's shared wire shape (Part 3: a TunnelKind as its raw integer, a TunnelReadDirection as its raw string); both ports decode the arguments through the request admission and compare against `config` decoded by the recipe's own decoder. Each `refusals` case is refused at admission with an invalid-params error naming `path` (bare here; the Rust port prefixes `$.`).",
+  "decodes": [
+    {
+      "name": "the PersonaMem product shape",
+      "arguments": {
+        "query": "what running shoes do I like now",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time",
+          "split": {
+            "time_gap": 43200
+          },
+          "unit_order": "last_time",
+          "newest_first": true
+        },
+        "select": {
+          "score": [
+            "bm25",
+            "span"
+          ],
+          "aggregate": "max",
+          "thresholds": [
+            {
+              "top_n": {
+                "signal": "span",
+                "n": 3
+              }
+            }
+          ],
+          "revisions": true,
+          "pick": "latest"
+        },
+        "limit": 1
+      },
+      "config": {
+        "query": "what running shoes do I like now",
+        "gather": [
+          {
+            "chain": {
+              "anchorIDs": [
+                "0c000000-0000-4000-8000-000000000001"
+              ],
+              "kinds": [
+                9
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "combine": "union",
+        "sequence": {
+          "key": {
+            "eventTime": {}
+          },
+          "split": {
+            "timeGap": {
+              "seconds": 43200
+            }
+          },
+          "unitOrder": "lastTime",
+          "newestFirst": true
+        },
+        "select": {
+          "score": [
+            "bm25",
+            "span"
+          ],
+          "aggregate": "max",
+          "thresholds": [
+            {
+              "topN": {
+                "signal": "span",
+                "n": 3
+              }
+            }
+          ],
+          "revisions": true,
+          "pick": "latest"
+        },
+        "limit": 1,
+        "unitBudgetChars": 10000
+      }
+    },
+    {
+      "name": "every default: only the three slot-defining parameters given",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "search": {
+              "door": "recall_shaped",
+              "limit": 5
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "trace"
+        }
+      },
+      "config": {
+        "query": "trail running",
+        "gather": [
+          {
+            "search": {
+              "door": "recall_shaped",
+              "limit": 5
+            }
+          }
+        ],
+        "combine": "union",
+        "sequence": {
+          "key": {
+            "eventTime": {}
+          },
+          "split": {
+            "whole": {}
+          },
+          "unitOrder": "lastTime",
+          "newestFirst": true
+        },
+        "select": {
+          "score": [],
+          "aggregate": "max",
+          "thresholds": [],
+          "revisions": false,
+          "pick": "trace"
+        },
+        "limit": 1,
+        "unitBudgetChars": 10000
+      }
+    },
+    {
+      "name": "every operator named: anchor list deduplicated and lowercased, kinds kept once each in order",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_ids": [
+                "0C000000-0000-4000-8000-000000000001",
+                "0c000000-0000-4000-8000-000000000001",
+                "0c000000-0000-4000-8000-000000000002"
+              ],
+              "kinds": [
+                "responds_to",
+                "parent",
+                "responds_to"
+              ],
+              "direction": "both",
+              "depth": 2
+            }
+          },
+          {
+            "search": {
+              "door": "memory_search",
+              "query": "running",
+              "limit": 7
+            }
+          }
+        ],
+        "combine": "feed",
+        "sequence": {
+          "key": {
+            "chain_position": "responds_to"
+          },
+          "split": {
+            "chain_break": "responds_to"
+          },
+          "unit_order": "first_time",
+          "newest_first": false
+        },
+        "select": {
+          "score": [
+            "bm25",
+            "span",
+            "fact"
+          ],
+          "aggregate": "mean",
+          "thresholds": [
+            {
+              "floor": {
+                "signal": "bm25",
+                "value": 1.5
+              }
+            },
+            {
+              "top_n": {
+                "signal": "span",
+                "n": 3
+              }
+            },
+            {
+              "top_band": {
+                "signal": "fact",
+                "fraction": 0.5
+              }
+            },
+            {
+              "time_window": 86400
+            },
+            {
+              "last_units": 2
+            }
+          ],
+          "revisions": false,
+          "pick": "change"
+        },
+        "limit": 2,
+        "unit_budget_chars": 4000,
+        "wing": "people"
+      },
+      "config": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchorIDs": [
+                "0c000000-0000-4000-8000-000000000001",
+                "0c000000-0000-4000-8000-000000000002"
+              ],
+              "kinds": [
+                8,
+                9
+              ],
+              "direction": "both",
+              "depth": 2
+            }
+          },
+          {
+            "search": {
+              "door": "memory_search",
+              "query": "running",
+              "limit": 7
+            }
+          }
+        ],
+        "combine": "feed",
+        "sequence": {
+          "key": {
+            "chainPosition": {
+              "kind": 8
+            }
+          },
+          "split": {
+            "chainBreak": {
+              "kind": 8
+            }
+          },
+          "unitOrder": "firstTime",
+          "newestFirst": false
+        },
+        "select": {
+          "score": [
+            "bm25",
+            "span",
+            "fact"
+          ],
+          "aggregate": "mean",
+          "thresholds": [
+            {
+              "floor": {
+                "signal": "bm25",
+                "value": 1.5
+              }
+            },
+            {
+              "topN": {
+                "signal": "span",
+                "n": 3
+              }
+            },
+            {
+              "topBand": {
+                "signal": "fact",
+                "fraction": 0.5
+              }
+            },
+            {
+              "timeWindow": {
+                "seconds": 86400
+              }
+            },
+            {
+              "lastUnits": {
+                "k": 2
+              }
+            }
+          ],
+          "revisions": false,
+          "pick": "change"
+        },
+        "limit": 2,
+        "unitBudgetChars": 4000
+      }
+    },
+    {
+      "name": "room-change split, outgoing walk, intersect, sum",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0c000000-0000-4000-8000-000000000002",
+              "kinds": [
+                "supersedes",
+                "derives_from"
+              ],
+              "direction": "outgoing",
+              "depth": 3
+            }
+          },
+          {
+            "search": {
+              "door": "recall_precise",
+              "limit": 500
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time",
+          "split": "room_change"
+        },
+        "select": {
+          "score": [
+            "fact"
+          ],
+          "aggregate": "sum",
+          "pick": "latest",
+          "revisions": true
+        },
+        "combine": "intersect"
+      },
+      "config": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchorIDs": [
+                "0c000000-0000-4000-8000-000000000002"
+              ],
+              "kinds": [
+                0,
+                5
+              ],
+              "direction": "outgoing",
+              "depth": 3
+            }
+          },
+          {
+            "search": {
+              "door": "recall_precise",
+              "limit": 500
+            }
+          }
+        ],
+        "combine": "intersect",
+        "sequence": {
+          "key": {
+            "eventTime": {}
+          },
+          "split": {
+            "roomChange": {}
+          },
+          "unitOrder": "lastTime",
+          "newestFirst": true
+        },
+        "select": {
+          "score": [
+            "fact"
+          ],
+          "aggregate": "sum",
+          "thresholds": [],
+          "revisions": true,
+          "pick": "latest"
+        },
+        "limit": 1,
+        "unitBudgetChars": 10000
+      }
+    }
+  ],
+  "refusals": [
+    {
+      "name": "no query",
+      "arguments": {
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "query"
+    },
+    {
+      "name": "no gather",
+      "arguments": {
+        "query": "trail running",
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "gather"
+    },
+    {
+      "name": "an empty gather",
+      "arguments": {
+        "query": "trail running",
+        "gather": [],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "gather"
+    },
+    {
+      "name": "no sequence",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "sequence"
+    },
+    {
+      "name": "no select",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        }
+      },
+      "path": "select"
+    },
+    {
+      "name": "no sequence key",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "split": "whole"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "sequence.key"
+    },
+    {
+      "name": "no pick",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "score": [
+            "bm25"
+          ]
+        }
+      },
+      "path": "select.pick"
+    },
+    {
+      "name": "a gather item naming two sources",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "search": {
+              "door": "memory_search",
+              "limit": 5
+            },
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "gather[0]"
+    },
+    {
+      "name": "an unknown gather source",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "walk": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001"
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "gather[0]"
+    },
+    {
+      "name": "a chain with no anchor",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "gather[0].chain.anchor_memory_id"
+    },
+    {
+      "name": "a chain naming both anchor forms",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1,
+              "anchor_memory_ids": [
+                "0C000000-0000-4000-8000-000000000001"
+              ]
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "gather[0].chain.anchor_memory_ids"
+    },
+    {
+      "name": "an anchor that is not a UUID",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "person-1",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "gather[0].chain.anchor_memory_id"
+    },
+    {
+      "name": "an empty anchor list",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_ids": [],
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "gather[0].chain.anchor_memory_ids"
+    },
+    {
+      "name": "an unknown tunnel kind",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "child"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "gather[0].chain.kinds[0]"
+    },
+    {
+      "name": "a tunnel kind by its raw integer",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                9
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "gather[0].chain.kinds[0]"
+    },
+    {
+      "name": "no kinds",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "gather[0].chain.kinds"
+    },
+    {
+      "name": "an abbreviated direction",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "in",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "gather[0].chain.direction"
+    },
+    {
+      "name": "a zero depth",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 0
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "gather[0].chain.depth"
+    },
+    {
+      "name": "an unknown chain field",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1,
+              "lifecycle": "active"
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "gather[0].chain.lifecycle"
+    },
+    {
+      "name": "a search with a blank door",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "search": {
+              "door": "  ",
+              "limit": 5
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "gather[0].search.door"
+    },
+    {
+      "name": "a search with no limit",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "search": {
+              "door": "memory_search"
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "gather[0].search.limit"
+    },
+    {
+      "name": "a search limit over the ceiling",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "search": {
+              "door": "memory_search",
+              "limit": 501
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "gather[0].search.limit"
+    },
+    {
+      "name": "an unknown combine",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "latest"
+        },
+        "combine": "merge"
+      },
+      "path": "combine"
+    },
+    {
+      "name": "an unknown sequence field",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time",
+          "order": "desc"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "sequence.order"
+    },
+    {
+      "name": "an unknown sequence key",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "filed_at"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "sequence.key"
+    },
+    {
+      "name": "a zero time gap",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time",
+          "split": {
+            "time_gap": 0
+          }
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "sequence.split.time_gap"
+    },
+    {
+      "name": "an unknown split",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time",
+          "split": "session"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "sequence.split"
+    },
+    {
+      "name": "an unknown unit order",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time",
+          "unit_order": "middle"
+        },
+        "select": {
+          "pick": "latest"
+        }
+      },
+      "path": "sequence.unit_order"
+    },
+    {
+      "name": "a signal named twice",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "score": [
+            "bm25",
+            "bm25"
+          ],
+          "pick": "latest"
+        }
+      },
+      "path": "select.score[1]"
+    },
+    {
+      "name": "an unknown signal",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "score": [
+            "cross"
+          ],
+          "pick": "latest"
+        }
+      },
+      "path": "select.score[0]"
+    },
+    {
+      "name": "a threshold on an unrequested column",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "score": [
+            "bm25"
+          ],
+          "thresholds": [
+            {
+              "top_n": {
+                "signal": "span",
+                "n": 3
+              }
+            }
+          ],
+          "pick": "latest"
+        }
+      },
+      "path": "select.thresholds[0]"
+    },
+    {
+      "name": "a top band fraction above 1",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "score": [
+            "span"
+          ],
+          "thresholds": [
+            {
+              "top_band": {
+                "signal": "span",
+                "fraction": 1.5
+              }
+            }
+          ],
+          "pick": "latest"
+        }
+      },
+      "path": "select.thresholds[0].top_band.fraction"
+    },
+    {
+      "name": "a top n with no n",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "score": [
+            "span"
+          ],
+          "thresholds": [
+            {
+              "top_n": {
+                "signal": "span"
+              }
+            }
+          ],
+          "pick": "latest"
+        }
+      },
+      "path": "select.thresholds[0].top_n.n"
+    },
+    {
+      "name": "a threshold naming two ops",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "thresholds": [
+            {
+              "time_window": 10,
+              "last_units": 2
+            }
+          ],
+          "pick": "latest"
+        }
+      },
+      "path": "select.thresholds[0]"
+    },
+    {
+      "name": "an unknown pick",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "earliest"
+        }
+      },
+      "path": "select.pick"
+    },
+    {
+      "name": "a zero limit",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "latest"
+        },
+        "limit": 0
+      },
+      "path": "limit"
+    },
+    {
+      "name": "a zero unit budget",
+      "arguments": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchor_memory_id": "0C000000-0000-4000-8000-000000000001",
+              "kinds": [
+                "parent"
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "sequence": {
+          "key": "event_time"
+        },
+        "select": {
+          "pick": "latest"
+        },
+        "unit_budget_chars": 0
+      },
+      "path": "unit_budget_chars"
+    }
+  ]
+}

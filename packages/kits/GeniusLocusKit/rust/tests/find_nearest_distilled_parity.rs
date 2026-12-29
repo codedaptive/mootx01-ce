@@ -1,3 +1,4 @@
+// codechi:test rit
 // find_nearest_distilled_parity.rs — conformance gate for DG3.
 //
 // Parity of `FindNearestDistilledTests.swift`. Covers:
@@ -100,7 +101,7 @@ fn find_nearest_distilled_without_vector_store_returns_not_supported() {
 
     match err {
         VerbDispatchError::Verb(VerbError::NotSupportedByEstate { ref verb }) => {
-            assert_eq!(verb, "find_nearest_distilled", "verb label must match");
+            assert_eq!(verb, "findNearestDistilled", "verb label must match");
         }
         other => panic!(
             "expected Verb(NotSupportedByEstate), got {:?}",

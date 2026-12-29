@@ -1,11 +1,10 @@
+@testable import ConvergenceKitCloudKitTestSupport
 // EncryptedValuesEnableValidationTests.swift
 //
-// FAB5-EV2 enable-time validation proof.
-//
-// Verifies that CloudKitStateActor.enable(manifest:storage:) calls
-// manifest.validateEncryptedColumns() before zone setup, so an invalid
-// declaration fails enable with a descriptive SyncError before any push
-// can occur. A valid declaration (or the empty default) succeeds.
+// Enable-time validation: enable(manifest:storage:) calls
+// manifest.validateEncryptedColumns() before zone setup, so an invalid declaration
+// fails enable with a descriptive SyncError before any push can occur. A valid
+// declaration, or the empty default, succeeds.
 
 import Testing
 import Foundation

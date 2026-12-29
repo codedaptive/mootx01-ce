@@ -1,0 +1,140 @@
+{
+  "schema_version": "1",
+  "vectors": [
+    {
+      "id": "three_digits",
+      "code": "540",
+      "well_formed": true
+    },
+    {
+      "id": "zeros",
+      "code": "000",
+      "well_formed": true
+    },
+    {
+      "id": "nines",
+      "code": "999",
+      "well_formed": true
+    },
+    {
+      "id": "one_extension_digit",
+      "code": "540.1",
+      "well_formed": true
+    },
+    {
+      "id": "eight_extension_digits",
+      "code": "540.12345678",
+      "well_formed": true
+    },
+    {
+      "id": "nine_extension_digits",
+      "code": "540.123456789",
+      "well_formed": false
+    },
+    {
+      "id": "empty",
+      "code": "",
+      "well_formed": false
+    },
+    {
+      "id": "two_digits",
+      "code": "54",
+      "well_formed": false
+    },
+    {
+      "id": "four_digits",
+      "code": "5400",
+      "well_formed": false
+    },
+    {
+      "id": "trailing_dot",
+      "code": "540.",
+      "well_formed": false
+    },
+    {
+      "id": "leading_dot",
+      "code": ".540",
+      "well_formed": false
+    },
+    {
+      "id": "double_dot",
+      "code": "540..1",
+      "well_formed": false
+    },
+    {
+      "id": "two_dots",
+      "code": "540.1.2",
+      "well_formed": false
+    },
+    {
+      "id": "letters",
+      "code": "abc",
+      "well_formed": false
+    },
+    {
+      "id": "letter_in_integer_part",
+      "code": "54a",
+      "well_formed": false
+    },
+    {
+      "id": "letter_in_extension",
+      "code": "540.1a",
+      "well_formed": false
+    },
+    {
+      "id": "leading_space",
+      "code": " 540",
+      "well_formed": false
+    },
+    {
+      "id": "trailing_space",
+      "code": "540 ",
+      "well_formed": false
+    },
+    {
+      "id": "trailing_newline",
+      "code": "540\n",
+      "well_formed": false
+    },
+    {
+      "id": "sign_prefix",
+      "code": "+54",
+      "well_formed": false
+    },
+    {
+      "id": "arabic_indic_digits",
+      "code": "\u0665\u0664\u0660",
+      "well_formed": false
+    },
+    {
+      "id": "fullwidth_digits",
+      "code": "\uff15\uff14\uff10",
+      "well_formed": false
+    },
+    {
+      "id": "arabic_indic_extension",
+      "code": "540.\u0661",
+      "well_formed": false
+    },
+    {
+      "id": "combining_mark_on_digit",
+      "code": "540\u0301",
+      "well_formed": false
+    },
+    {
+      "id": "combining_mark_in_extension",
+      "code": "540.1\u0301",
+      "well_formed": false
+    },
+    {
+      "id": "dot_only",
+      "code": ".",
+      "well_formed": false
+    },
+    {
+      "id": "minus_extension",
+      "code": "540.-1",
+      "well_formed": false
+    }
+  ]
+}

@@ -1,11 +1,10 @@
 ---
 status: decided
-question: "For NT-P0 Merkle/commitment math (ADR-017 hash-on-write hook): which SHA-256 and HMAC backends are selected, and which re-root strategy is selected?"
+question: "For the Merkle/commitment math (ADR-017 hash-on-write hook): which SHA-256 and HMAC backends are selected, and which re-root strategy is selected?"
 authors: MOOTx01 maintainers
 date: 2026-06-21
 hardware: apple-m5-max
-commit: 972f47813
-result_artifact: docs/validation/substrate_math_performance/benchmarks/results/nt_p0/nt_p0_bakeoff_sonnet.json
+result_artifact: docs/validation/substrate_math_performance/benchmarks/results/nt_p0/nt_p0_bakeoff_codex.json
 relates_to:
   - docs/decisions/ADR-017-brain-layer-governor-placement.md
   - docs/decisions/DECISION_PHASE_2_FINAL_SELECTION_2026-05-18.md
@@ -14,15 +13,33 @@ relates_to:
 supersedes: none
 ---
 
-# Decision: NT-P0 Merkle/commitment backends — SHA kernel selection and re-root strategy
+# Decision: Merkle/commitment backends, SHA kernel selection and re-root strategy
+
+> **Correction note, 2026-10-19 (ruling R-125 item 3).** The decision stands. This
+> record named files that are not in the tree, and listed others at paths they do
+> not have. Checked against the tree on 2026-10-19:
+>
+> - `KeyedCommitment.swift`, `keyed_commitment.rs` and `KeyedCommitmentTests.swift`
+>   are in SubstrateLib, not SubstrateKernel (the Artifacts table now lists them
+>   there). The test file holds 11 `@Test` functions; the earlier "87 passing" count
+>   is dropped.
+> - `MerkleContract.swift`, `merkle_contract.rs`, `MerkleContractTests.swift`,
+>   `MerkleContractPrimitive.swift` and `merkle_contract.json` are not in the tree.
+>   Each is marked "not in tree" below, with no "done", test count or CRC.
+> - `result_artifact` and the Artifacts table name `nt_p0_bakeoff_codex.json`, the
+>   file on disk. The `nt_p0_bakeoff_sonnet.json` this record first named is not in
+>   the tree. The measured figures below were not re-derived from the on-disk file
+>   in this correction.
+> - The same "not in tree" note is repeated at the Gate B section, the open items and
+>   the final selection table.
 
 ---
 
 ## Scope
 
 ADR-017 adds CoW snapshots, Merkle content-integrity, and keyed-commitment
-provenance erasure. NT-P0 is the parallel spike that freezes the byte contract
-and measures two implementation choices before NT-P2 locks the write-path hook.
+provenance erasure. This record is the parallel spike that freezes the byte contract
+and measures two implementation choices before the content-hash-on-write hook locks the write-path hook.
 
 The two questions this record answers are:
 
@@ -57,28 +74,33 @@ cargo run --release --bin validate-vectors -- test-harness/vectors/merkle_contra
 
 CRC `0xd389766e` confirmed across Swift and Rust scalar legs.
 
+> **Not in tree, 2026-10-19 (R-125 item 3).** `test-harness/vectors/merkle_contract.json`
+> and the `merkle_contract` primitive that `gen-vectors` ran are not in the tree, so
+> this run and its CRC `0xd389766e` PASS cannot be reproduced from it. The CRC is
+> the record's account of a 2026-06 run, not a gate the tree enforces.
+
 Note on cross-brain reconciliation: the Codex brain produced CRC `0x3e2109eb`
 under a different domain tag assignment (COMMITMENT = 0x11, EMPTY_ROOT tag = 0x04)
 and a different interior encoding (with explicit child count field). This record
 fixes this brain's contract at the values above. The two contracts are
-incompatible. Reconciliation to one canonical contract is required before NT-P2
+incompatible. Reconciliation to one canonical contract is required before the content-hash-on-write hook
 merges, and must be Bob's explicit decision.
 
 ---
 
 ## B1. SHA-256 and HMAC throughput
 
-### Axis 1: The "1" path — SubstrateKernel.SHA256 scalar
+### Axis 1: The "1" path, SubstrateKernel.SHA256 scalar
 
 `SHA256.swift` is the FIPS 180-4 scalar reference. Pure Swift, no SIMD, no
 Accelerate. It is the I-25 oracle: all four conformance cells gate against it,
 and no implementation may diverge from its output. The scalar path is always
 available and always the correctness reference.
 
-### Axis 2: The "1a" path — CryptoKit.SHA256 and CryptoKit.HMAC
+### Axis 2: The "1a" path, CryptoKit.SHA256 and CryptoKit.HMAC
 
 CryptoKit.SHA256 on Apple Silicon uses the ARMv8 `sha256h`, `sha256h2`,
-`sha256su0`, and `sha256su1` instructions — a dedicated SHA-2 hardware pipeline
+`sha256su0`, and `sha256su1` instructions: a dedicated SHA-2 hardware pipeline
 in the performance cores. CryptoKit.HMAC<SHA256> uses the same pipeline for
 both the inner and outer SHA-256 calls of the RFC 2104 construction. The same
 `HMAC-SHA256(key=[0xAB]*32, data=payload)` call was byte-checked against the
@@ -87,7 +109,7 @@ scalar oracle for every payload size before its timing row was accepted.
 Every `byte_identical_to_scalar` flag in the result artifact is `true`. The
 platform path produces FIPS SHA-256 output identical to the scalar reference.
 
-### Measured results (apple-m5-max, 2026-06-21, commit 972f47813)
+### Measured results (apple-m5-max, 2026-06-21)
 
 SHA-256:
 
@@ -119,9 +141,9 @@ selection.
 
 | Caller | Path | Per-call size | Note |
 |--------|------|:-------------:|------|
-| NT-P2 write hook (leaf hash) | Hot | 256B–64KB typical | I-27 §7.2 content seal |
-| NT-P2 rollup (room/wing/estate) | Hot | 33 + N×32 B | N children, max 256 in tested tree |
-| NT-P2 keyed commitment | Hot | same as leaf + tag | HMAC over COMMITMENT payload |
+| Write hook (leaf hash) | Hot | 256B–64KB typical | I-27 §7.2 content seal |
+| Rollup (room/wing/estate) | Hot | 33 + N×32 B | N children, max 256 in tested tree |
+| Keyed commitment | Hot | same as leaf + tag | HMAC over COMMITMENT payload |
 | Dreaming consolidation | Cold | same | Lazy custody bit flip |
 
 The hash-on-write path is user-facing: the write blocks until the hash completes.
@@ -162,7 +184,7 @@ the same gate. That is a separate decision.
 
 ## B2. Hash-on-write path cost
 
-### Measured results (apple-m5-max, 2026-06-21, commit 972f47813)
+### Measured results (apple-m5-max, 2026-06-21)
 
 4KB synthetic drawer, 256-room × 16-leaf tree:
 
@@ -181,7 +203,7 @@ Full platform write path (leaf + incremental rollup): **7.6 µs p50, 9.5 µs p95
 The cost is absorbable. For comparison, the Phase 2 bakeoff performance budget
 (cookbook §17.1) targets <100 µs for the full `recall_similar_moments` hot path
 over 1M rows. The full write-path Merkle overhead under the platform path is
-7.6 µs p50 — under 8% of the recall budget for a single write.
+7.6 µs p50: under 8% of the recall budget for a single write.
 
 Scalar path: 44 µs p50 is still well under 100 µs, and is acceptable as the
 non-Apple fallback.
@@ -192,24 +214,24 @@ non-Apple fallback.
 
 ## B3. Merkle re-root strategy
 
-### Axis 1: The "1" path — dirty-chain incremental
+### Axis 1: The "1" path, dirty-chain incremental
 
 On a write to one drawer in one room, only that room's hash changes, only that
 wing's hash changes, and only the estate root changes. Incremental recomputes
 exactly those hashes from cached room/wing inputs. The cache is the existing
 room and wing hash arrays maintained by the incremental path.
 
-NT-P2 implication: the StorageObserver invalidation payload must carry
+Write-hook implication: the StorageObserver invalidation payload must carry
 `(room_id, wing_id)` of the modified drawer. Without that, incremental
 recompute requires a full tree scan to find what changed.
 
-### Axis 2: The "2" path — full recompute
+### Axis 2: The "2" path, full recompute
 
 Recompute all room hashes across the entire tree, then all wing hashes, then the
 estate root. No cache required. Correct for snapshot rebuilds and integrity sweeps
 where every drawer must be re-hashed from scratch.
 
-### Measured results (apple-m5-max, 2026-06-21, commit 972f47813)
+### Measured results (apple-m5-max, 2026-06-21)
 
 4096-leaf, fanout-16, 256-room tree (scalar backend):
 
@@ -241,9 +263,9 @@ not the normal per-write path.
 
 Full recompute: no cache required. Incremental: room hash cache and wing hash
 cache must be maintained across writes. Cache size: `n_rooms × 32 B + n_wings ×
-32 B`. For the measured tree: 256 × 32 + 16 × 32 = 8704 bytes — negligible.
+32 B`. For the measured tree: 256 × 32 + 16 × 32 = 8704 bytes, negligible.
 
-### Axis 5: NT-P2 hook design consequence
+### Axis 5: write-hook design consequence
 
 Incremental is the correct production path. The StorageObserver invalidation
 payload MUST carry `(room_id, wing_id)` of the modified drawer. Full recompute
@@ -266,7 +288,7 @@ exceed the 20% margin by a large factor.
 | Claim | Paper said | Measured | Direction |
 |-------|-----------|---------|---------|
 | Platform SHA-256 faster than scalar | Yes, ARMv8 sha2 | 3.1×–10.4× faster at all sizes | correct |
-| Platform HMAC faster at 256B | Ambiguous — Codex measured slower | 1.7× faster on apple-m5-max | diverges from Codex; re-measure if hardware changes |
+| Platform HMAC faster at 256B | Ambiguous: Codex measured slower | 1.7× faster on apple-m5-max | diverges from Codex; re-measure if hardware changes |
 | Platform HMAC faster at 4KB+ | Yes | 5.8× faster | correct |
 | Write-path cost absorbable | Yes, claimed in ADR-017 | 7.6 µs p50 platform path | confirmed |
 | Incremental faster than full recompute | Yes, at all write sizes | 4.3×–37.8× across batch 1–256 | correct |
@@ -287,14 +309,19 @@ gate earned its keep.
 | Merkle root update (normal writes) | Dirty-chain incremental | 4.3×–37.8× at batch 1–256, both backends |
 | Merkle root rebuild (snapshot/sweep) | Full recompute | Correct for full-integrity passes; incremental not applicable |
 
+> **Not in tree, 2026-10-19 (R-125 item 3).** The Merkle byte contract these rows were
+> measured against (`MerkleContract.swift`, `merkle_contract.rs`, `merkle_contract.json`)
+> is not in the tree. The SHA-256 and HMAC rows rest on the bake-off measurements; the
+> two Merkle rows rest on a contract implementation that is not present.
+
 ---
 
-## Open items before NT-P2
+## Open items before the write hook
 
 1. **Cross-brain byte contract reconciliation.** Codex: COMMITMENT tag = 0x11,
    EMPTY_ROOT tag = 0x04, interior with explicit child count. This brain:
    COMMITMENT = 0x04, EMPTY_ROOT = SHA256([0x02]), interior without child count.
-   The CRCs differ (0x3e2109eb vs 0xd389766e). Bob must pick one before NT-P2
+   The CRCs differ (0x3e2109eb vs 0xd389766e). A maintainer must pick one before the write hook
    locks; the decision has no performance implication, only byte compatibility.
 
 2. **Rust accelerated SHA/HMAC.** Not measured. Rust remains on scalar until a
@@ -302,11 +329,17 @@ gate earned its keep.
    conformance-gated, and measured under this same protocol.
 
 3. **Key storage.** KeyedCommitmentBuilder takes an estate key as a parameter.
-   Where that key comes from (Keychain, estate key store) is NT-P3 scope.
+   Where that key comes from (Keychain, estate key store) belongs to the snapshot registry and erasure work.
 
-4. **StorageObserver payload.** NT-P2 must add `(room_id, wing_id)` to the
-   invalidation payload to enable incremental re-root. This is a NT-P2 design
-   decision, not NT-P0.
+4. **StorageObserver payload.** The write hook must add `(room_id, wing_id)` to the
+   invalidation payload to enable incremental re-root. This is a write-hook design
+   decision, not part of this spike.
+
+> **Not in tree, 2026-10-19 (R-125 item 3).** Item 1 compares two byte contracts and
+> cites the CRCs `0x3e2109eb` and `0xd389766e`. This brain's contract
+> (`MerkleContract.swift`, `merkle_contract.rs`) and its vectors file are not in the
+> tree, so neither CRC is reproducible from it. Item 1 therefore stays open with
+> nothing to reconcile against in the tree.
 
 ---
 
@@ -315,13 +348,14 @@ gate earned its keep.
 | Path | Status |
 |------|--------|
 | `packages/libs/SubstrateTypes/Sources/SubstrateTypes/ContentHash.swift` | done |
-| `packages/libs/SubstrateTypes/Sources/SubstrateTypes/MerkleContract.swift` | done |
-| `packages/libs/SubstrateKernel/Sources/SubstrateKernel/KeyedCommitment.swift` | done |
+| `packages/libs/SubstrateTypes/Sources/SubstrateTypes/MerkleContract.swift` | not in tree (2026-10-19) |
+| `packages/libs/SubstrateLib/Sources/SubstrateLib/KeyedCommitment.swift` | in tree |
 | `packages/libs/SubstrateTypes/rust/src/content_hash.rs` | done |
-| `packages/libs/SubstrateKernel/rust/src/merkle_contract.rs` | done |
-| `packages/libs/SubstrateTypes/Tests/.../MerkleContractTests.swift` | done, 171 passing |
-| `packages/libs/SubstrateKernel/Tests/.../KeyedCommitmentTests.swift` | done, 87 passing |
-| `test-harness/swift/.../MerkleContractPrimitive.swift` | done |
-| `test-harness/vectors/merkle_contract.json` | done, CRC 0xd389766e |
+| `packages/libs/SubstrateKernel/rust/src/merkle_contract.rs` | not in tree (2026-10-19) |
+| `packages/libs/SubstrateLib/rust/src/keyed_commitment.rs` | in tree |
+| `packages/libs/SubstrateTypes/Tests/.../MerkleContractTests.swift` | not in tree (2026-10-19) |
+| `packages/libs/SubstrateLib/Tests/SubstrateLibTests/KeyedCommitmentTests.swift` | in tree, 11 `@Test` functions |
+| `test-harness/swift/.../MerkleContractPrimitive.swift` | not in tree (2026-10-19) |
+| `test-harness/vectors/merkle_contract.json` | not in tree (2026-10-19) |
 | `test-harness/swift/Sources/NTP0Bakeoff/main.swift` | done |
-| `benchmarks/results/nt_p0/nt_p0_bakeoff_sonnet.json` | done |
+| `benchmarks/results/nt_p0/nt_p0_bakeoff_codex.json` | done |

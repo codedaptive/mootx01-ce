@@ -1,8 +1,6 @@
-// SpannerFixtureTests.swift
-//
-// Pins `Spanner.spans` to the shared cross-port fixture
-// `SynapseKit/Tests/Fixtures/encoder/spanner_vectors.json` (the Rust leg
-// reads the SAME file in rust/tests/spanner_fixture_tests.rs).
+// Pins `Spanner.spans` to the shared fixture
+// `SynapseKit/Tests/Fixtures/encoder/spanner_vectors.json`, which the Rust leg
+// also reads.
 //
 // Failure modes this catches: an off-by-one at the tail (the reference
 // stops at `start <= wordCount - windowWords`, and the widened rule pins the
@@ -43,7 +41,7 @@ struct SpannerFixtureTests {
         let data = try Data(contentsOf: spannerFixtureURL())
         let fixture = try JSONDecoder().decode(SpannerFixture.self, from: data)
         // 10 word counts × 2 windows. A shorter file means the fixture was
-        // truncated; a longer one means a case was added without a twin.
+        // truncated; a longer one means a case was added without updating this count.
         #expect(fixture.cases.count == 20)
         for c in fixture.cases {
             let got = Spanner.spans(

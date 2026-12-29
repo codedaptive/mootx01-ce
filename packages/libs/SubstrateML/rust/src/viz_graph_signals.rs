@@ -2,11 +2,10 @@
 //
 // Canonical metric names for the Topology VizGraph telemetry layer.
 //
-// Parity with Swift's VizGraphSignals.swift: same metric name strings,
-// same tag semantics, same call contract. Any change here must be
-// mirrored in the Swift file.
+// Metric names, tag semantics, and the call contract are a cross-port
+// contract; any change must land in both legs.
 //
-// Signal semantics (see Swift file for full documentation):
+// Signal semantics:
 //   community.assignment  — Louvain partition complete
 //   centrality.score      — power-iteration complete
 //   nmf.factor            — NMF factorisation complete
@@ -18,7 +17,6 @@
 //   - Never read a clock inside substrate-ml. The `ts` argument is
 //     forwarded directly to report!().
 //
-// Dependency authority: in-repository dependency direction.
 
 /// Canonical metric names for the VizGraph telemetry layer.
 ///
@@ -26,11 +24,8 @@
 /// `StatSample::Metric`. Using a single authoritative module prevents
 /// typos from producing orphaned metrics.
 ///
-/// The module is named `VizGraphSignals` to mirror the Swift enum
-/// `VizGraphSignals` at the call sites (`VizGraphSignals::COMMUNITY_ASSIGNMENT`
-/// etc.) — same visual pattern as Swift's `VizGraphSignals.communityAssignment`.
-/// Rust convention prefers snake_case module names; we suppress the lint here
-/// intentionally for Swift parity.
+/// The module is named `VizGraphSignals` so call sites read
+/// `VizGraphSignals::COMMUNITY_ASSIGNMENT`. The snake_case lint is suppressed on purpose.
 #[allow(non_snake_case)]
 pub mod VizGraphSignals {
     /// Emitted when `CommunityDetection::detect` completes.

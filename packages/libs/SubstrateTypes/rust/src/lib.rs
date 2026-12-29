@@ -1,9 +1,8 @@
-//! substrate-types — Layer 1 of the four-package SubstrateLib split
-//! (cookbook v1.0 §20, I-30; decision 2026-05-28 §6 Phase 6).
+//! substrate-types: Layer 1 of the four-package substrate (cookbook v1.0 §20, I-30).
 //!
 //! Primarily data types; also exports canonical reference compute
 //! modules (hamming, simhash, fnv, or_reduce, bitwise) and
-//! HLCGenerator that are logically inseparable from the types
+//! HLCGenerator, which are logically inseparable from the types
 //! they extend.
 
 pub mod as_of_coordinate;
@@ -13,12 +12,14 @@ pub mod bitwise;
 pub mod block_mask;
 pub mod content_hash;
 pub mod count_vector;
+pub mod epoch_millis;
 pub mod fingerprint256;
 pub mod float_simhash_planes;
 pub mod fnv;
 pub mod gset;
 pub mod hamming;
 pub mod jaccard;
+pub mod json_whole_number;
 pub mod hlc;
 pub mod hyperplane;
 pub mod lattice_anchor;
@@ -26,6 +27,7 @@ pub mod matrix_c;
 pub mod matrix_f;
 pub mod matrix_o;
 pub mod matrix_t;
+pub mod matrix_wire_error;
 pub mod merkle_domain;
 pub mod merkle_root;
 pub mod noun_type;
@@ -47,11 +49,13 @@ pub use content_hash::ContentHash;
 pub use fingerprint256::Fingerprint256;
 pub use float_simhash_planes::FloatSimHashPlanes;
 pub use hlc::HLC;
+pub use json_whole_number::{decode_json_whole_number, JsonWholeNumberError};
 pub use lattice_anchor::LatticeAnchor;
 pub use matrix_c::MatrixC;
 pub use matrix_f::MatrixF;
 pub use matrix_o::MatrixO;
 pub use matrix_t::MatrixT;
+pub use matrix_wire_error::MatrixWireError;
 pub use merkle_domain::MerkleDomain;
 pub use merkle_root::MerkleRoot;
 pub use noun_type::NounType;
@@ -62,6 +66,7 @@ pub use row_state::{RowState, RowStateCluster, RowStateError, RowVerb};
 pub use snapshot_id::SnapshotId;
 pub use time_range::TimeRange;
 
+/// Crate version string, matching `version` in Cargo.toml.
 pub const VERSION: &str = "1.0.0-skeleton";
 
 #[cfg(test)]

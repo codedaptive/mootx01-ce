@@ -2,20 +2,22 @@
 //
 // Tests for `GeniusLocusKit.associateSweep(in:probeLimit:now:)`.
 //
-// Four coverage cases:
+// Five coverage cases:
 //   1. Associations form on planted-similar vectors (nil probeLimit — all items).
 //   2. Bounded probeLimit coverage — probeLimit: 1 finds the single probed pair.
 //   3. Dedup holds on re-run — a second sweep writes 0, all deduplicated.
 //   4. Counts accurate — probed / candidatePairs / written / deduplicated match
 //      expected values for a two-item estate with identical engrams.
+//   5. No VectorStore registered — the sweep returns a zero report instead of throwing.
 //
 // Additionally, the signal-behavior-unchanged invariant is verified via the
 // existing StandingSignalsTests; these tests focus on the direct verb surface.
+// The ladder cut is in AssociateSweepLadderTests.swift.
 
 import Testing
 import Foundation
 import SubstrateTypes
-import SynapseKit
+@testable import SynapseKit
 import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
@@ -38,8 +40,8 @@ struct AssociateSweepTests {
         let owner = OwnerCredentials(ownerIdentifier: "assoc-sweep-test")
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: now)
+        let handle = try await kit.open(storage: storage, owner: owner, now: now)
 
         // Build a separate in-memory VectorStore and register it.
         let vsStorage = InMemoryStorage(
@@ -68,7 +70,7 @@ struct AssociateSweepTests {
             room: "test-room",
             latticeAnchor: .udc("000"),
             addedBy: "assoc-sweep-test",
-            embeddingModelID: modelID))
+            embeddingModelID: modelID), now: now)
         // File the engram under the drawer's ID so ProximityScanCore Lane 1 finds it.
         try await vectorStore.addVector(
             itemID: drawer.id, engram: engram,
@@ -190,8 +192,8 @@ struct AssociateSweepTests {
         let owner = OwnerCredentials(ownerIdentifier: "assoc-sweep-novs")
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: now)
+        let handle = try await kit.open(storage: storage, owner: owner, now: now)
         // No registerVectorStore call.
 
         let report = try await kit.associateSweep(in: handle, probeLimit: nil, now: now)
@@ -200,82 +202,5 @@ struct AssociateSweepTests {
         #expect(report.candidatePairs == 0)
         #expect(report.written == 0)
         #expect(report.deduplicated == 0)
-    }
-}
-
-// MARK: - Ladder cut (Bob ruling 2026-08-26)
-
-/// Direct rung coverage for `ProximityScanCore.ladderNeighbours` via the
-/// injectable fetch closure, plus one end-to-end permutation-independence
-/// check on the sweep itself.
-@Suite("associateSweep ladder cut", .serialized)
-struct AssociateSweepLadderTests {
-
-    private let now = Date(timeIntervalSince1970: 1_750_000_000)
-
-    /// Synthetic match list: `groups` = (distance, count) runs in order.
-    private func matches(_ groups: [(Int, Int)]) -> [VectorMatch] {
-        var out: [VectorMatch] = []
-        var n = 0
-        for (distance, count) in groups {
-            for _ in 0..<count {
-                out.append(VectorMatch(
-                    itemID: String(format: "%04d", n), distance: distance,
-                    modelID: "m", generation: 0))
-                n += 1
-            }
-        }
-        return out
-    }
-
-    /// Rung 1: a boundary inside the ×3 pool, at or after `units`, cuts there.
-    @Test func rung1BoundaryAfterUnitsCuts() async {
-        let pool = matches([(0, 1), (1, 9), (2, 8)])  // 18 rows; boundary at 10
-        let out = await ProximityScanCore.ladderNeighbours(units: 5) { limit in
-            Array(pool.prefix(limit))
-        }
-        #expect(out.nonUnique == false)
-        #expect(out.matches.count == 10, "cut lands at the d1→d2 boundary (index 10)")
-        #expect(out.matches.allSatisfy { $0.distance <= 1 })
-    }
-
-    /// Rung 2: no boundary in ×3 (all one group there), boundary appears in ×6.
-    @Test func rung2BoundaryInWiderPoolCuts() async {
-        let pool = matches([(1, 20), (2, 12)])  // ×3=15 all d1; ×6=30 boundary at 20
-        let out = await ProximityScanCore.ladderNeighbours(units: 5) { limit in
-            Array(pool.prefix(limit))
-        }
-        #expect(out.nonUnique == false)
-        #expect(out.matches.count == 20, "cut lands at the d1→d2 boundary (index 20)")
-    }
-
-    /// Rung 3: no boundary in ×6, but one INSIDE units → the longest
-    /// determinate prefix shorter than the budget.
-    @Test func rung3BoundaryInsideUnitsCuts() async {
-        let pool = matches([(0, 2), (1, 40)])  // boundary only at index 2 (< units)
-        let out = await ProximityScanCore.ladderNeighbours(units: 5) { limit in
-            Array(pool.prefix(limit))
-        }
-        #expect(out.nonUnique == false)
-        #expect(out.matches.count == 2, "the only boundary is inside units — cut there")
-    }
-
-    /// Rung 4: one giant tie group — nothing returned, flagged non-unique.
-    @Test func rung4OneTieGroupReturnsNothingFlagged() async {
-        let pool = matches([(1, 40)])
-        let out = await ProximityScanCore.ladderNeighbours(units: 5) { limit in
-            Array(pool.prefix(limit))
-        }
-        #expect(out.nonUnique == true)
-        #expect(out.matches.isEmpty)
-    }
-
-    /// Exhausted pool: the store returned everything it has — complete result,
-    /// returned whole, never flagged.
-    @Test func exhaustedPoolReturnsWhole() async {
-        let pool = matches([(1, 7)])  // fewer than units×3
-        let out = await ProximityScanCore.ladderNeighbours(units: 5) { _ in pool }
-        #expect(out.nonUnique == false)
-        #expect(out.matches.count == 7)
     }
 }

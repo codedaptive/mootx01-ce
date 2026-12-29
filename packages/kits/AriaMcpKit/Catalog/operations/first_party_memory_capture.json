@@ -1,0 +1,107 @@
+{
+  "identity": "first_party_memory_capture",
+  "name": "moot_file_memory",
+  "lanes": [
+    "first_party"
+  ],
+  "effect": "write",
+  "description": "Capture a durable memory in the authenticated caller's selected estate.",
+  "intents": [],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "content": {
+        "type": "string"
+      },
+      "event_time": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "exportability": {
+        "enum": [
+          "private",
+          "public"
+        ],
+        "type": "string"
+      },
+      "impatient": {
+        "type": "boolean"
+      },
+      "kind": {
+        "enum": [
+          "prose",
+          "code",
+          "transcript",
+          "list",
+          "structured_json",
+          "image_caption"
+        ],
+        "type": "string"
+      },
+      "location": {
+        "type": "string"
+      },
+      "sensitivity": {
+        "enum": [
+          "normal",
+          "elevated",
+          "restricted",
+          "secret"
+        ],
+        "type": "string"
+      },
+      "subject": {
+        "type": "string"
+      },
+      "wing": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "content",
+      "subject",
+      "location"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "meta": {
+        "additionalProperties": true,
+        "properties": {
+          "effect": {
+            "const": "write"
+          }
+        },
+        "required": [
+          "effect"
+        ],
+        "type": "object"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_file_memory"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

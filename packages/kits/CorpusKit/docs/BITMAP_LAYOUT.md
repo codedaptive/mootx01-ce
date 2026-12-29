@@ -1,14 +1,17 @@
 ---
-version: v0.1
+version: 1.0.0
+date: 2026-11-22
 ---
 
 # CorpusKit Operational Bitmap Layout
 
 This document is the authoritative reference for the `operational_bitmap`
-column on `corpus_index_state`. Read it before allocating any new bit,
-extending the coverage registry, or modifying any bitmap accessor.
+column on `corpus_index_state`, and for the in-memory
+`PersistedCountsReference.flags` bitmap (its own section below). Read it
+before allocating any new bit, extending the coverage registry, or modifying
+any bitmap accessor.
 
-**Source files:**
+**Source files** (`operational_bitmap`):
 - Swift: `Sources/CorpusKit/CorpusIndexStateOperational.swift`
 - Rust: `rust/src/index_state_operational.rs`
 
@@ -25,7 +28,7 @@ Type: `Int64` (Swift) / `i64` (Rust)
 SQLite storage: `INTEGER` (per PersistenceKit `BITMAP` type alias)
 
 The default value of 0 means no lifecycle bits set, no coverage, no
-generation stamp. All bits are defined as additive — existing rows that
+generation stamp. All bits are defined as additive: existing rows that
 have never been updated continue to behave correctly with a 0 bitmap.
 
 ---
@@ -36,10 +39,12 @@ have never been updated continue to behave correctly with a 0 bitmap.
 Bit(s)  Field              Description
 ───────────────────────────────────────────────────────────────────────
   0     removed            Content is soft-deleted. Derived state
-                           (BM25, vectors, coverage) has been cleared.
+                           (BM25, vectors, coverage) has been cleared,
+                           except vector rows of a representation family
+                           another consumer claims; bit 16 marks those.
                            Row is retained as a tombstone so the active-
                            content filter distinguishes removed from
-                           never-indexed rows.
+                           never-indexed rows. Recall excludes it (SPEC I-25).
 
   1     has_dense_text     corpus_documents.dense_text IS NOT NULL for
                            this row. Cross-table cache maintained by the
@@ -65,7 +70,21 @@ Bit(s)  Field              Description
                            A mismatch reads as "uncovered" — no estate-
                            wide write is issued on retrain.
 
-16–63   RESERVED           Growth reserve. Extend this document and the
+ 16     shared_rows_retained  Set only with bit 0, by the remove path (Swift
+                           `clearDerivedState`, Rust `clear_derived_state`;
+                           Swift's `rebuildAfterPhysicalRemoval` sets it too),
+                           when a representation family this engine writes was
+                           skipped because another consumer claims it. The
+                           tombstone's vector rows stay in that family, and
+                           the release sweep still owes their delete (SPEC
+                           I-25). The sweep clears the bit once no family
+                           stays shared; a re-ingest clears it too, because
+                           the re-ingest overwrites the whole bitmap. The
+                           sweep finds these rows through the partial index
+                           `idx_corpus_index_state_shared_rows_retained`,
+                           whose predicate is bits 0 and 16 together.
+
+17–63   RESERVED           Growth reserve. Extend this document and the
                            Swift + Rust source files before allocating
                            any bit in this range.
 ```
@@ -100,7 +119,7 @@ The bitmap accelerates the common 8-slot case; the side table handles overflow.
   source registry functions. Both must be updated atomically.
 - The `coverageMaskBitOffset(for:)` function in Swift and
   `coverage_mask_bit_offset(model_id)` in Rust are the authoritative
-  implementations. All coverage write paths call these functions — no
+  implementations. All coverage write paths call these functions: no
   raw K integers at call sites.
 
 ---
@@ -119,7 +138,7 @@ Rust: `AtomicI64`).
 **Invalidation:** After a generation bump, existing content rows still
 carry the old generation stamp in bits 12–15. When the coverage check
 compares `state.basisGeneration != currentGeneration`, it reads as
-uncovered — no writes to `corpus_index_state` are required on retrain.
+uncovered: no writes to `corpus_index_state` are required on retrain.
 This is the O(1) invalidation property.
 
 **Lazy refresh:** When the backfill path re-covers a content row under
@@ -155,22 +174,24 @@ After the sweep, the first backfill pass under generation 0 re-stamps
 coverage + generation for each row.
 
 **What is NOT cleared by the sweep:**
-- Bit 0 (removed) — tombstones survive.
-- Bit 1 (has_dense_text) — cross-table cache survives.
-- Bit 2 (lexically_indexed) — active-content status survives.
-- Bit 3 (RESERVED) — preserved.
-- Bits 16–63 (RESERVED) — preserved.
+- Bit 0 (removed): tombstones survive.
+- Bit 1 (has_dense_text): cross-table cache survives.
+- Bit 2 (lexically_indexed): active-content status survives.
+- Bit 3 (RESERVED): preserved.
+- Bit 16 (shared_rows_retained): preserved; it marks a release sweep still owed. The sweep reads it through `idx_corpus_index_state_shared_rows_retained`.
+- Bits 17–63 (RESERVED): preserved.
 
 ---
 
 ## Accessor API
 
-### Swift (`CorpusIndexState` extension — see CorpusIndexStateOperational.swift)
+### Swift (`CorpusIndexState` extension: see CorpusIndexStateOperational.swift)
 
 ```swift
 state.isRemoved               // Bool — bit 0
 state.hasDenseText            // Bool — bit 1
 state.isLexicallyIndexed      // Bool — bit 2
+state.isSharedRowsRetained    // Bool — bit 16 (set only with isRemoved)
 state.coverageMask            // Int64 — 8-bit sub-field from bits 4–11
 state.basisGeneration         // Int64 — 4-bit sub-field from bits 12–15
 
@@ -179,7 +200,7 @@ state.settingCoverageSlot(_:generation:) -> Int64
 state.clearingCoverageAndGeneration() -> Int64
 ```
 
-### Rust (free functions — see rust/src/index_state_operational.rs)
+### Rust (free functions: see rust/src/index_state_operational.rs)
 
 ```rust
 is_removed(bitmap)
@@ -192,6 +213,8 @@ setting_coverage_slot(bitmap, slot_offset, generation)
 clearing_coverage_and_generation(bitmap)
 ```
 
+The Rust state method `CorpusIndexState::is_shared_rows_retained(&self)` reads bit 16 (Swift `isSharedRowsRetained`).
+
 ---
 
 ## Construction helpers
@@ -201,7 +224,7 @@ These functions build well-known bitmap values for common paths.
 | Helper                    | Swift                   | Rust                     | Value     |
 |---------------------------|-------------------------|--------------------------|-----------|
 | Fresh active checkpoint   | `freshCheckpointBitmap()` | `fresh_checkpoint_bitmap()` | `1<<2` (lexically_indexed=1) |
-| Soft-removed tombstone    | `softRemovedBitmap()`   | `soft_removed_bitmap()`  | `1<<0` (removed=1) |
+| Soft-removed tombstone (plus shared rows retained, when a claimed family kept its rows) | `softRemovedBitmap(sharedRowsRetained: Bool = false)` (internal) | `soft_removed_bitmap(shared_rows_retained: bool)` | `1<<0` (removed=1), plus `1<<16` when retained |
 | Feed-cursor sentinel      | `feedCursorBitmap`      | `FEED_CURSOR_BITMAP`     | `0`       |
 
 ---
@@ -211,7 +234,7 @@ These functions build well-known bitmap values for common paths.
 1. Choose the next free bit in the layout table above.
 2. Add the bit constant to `CorpusIndexStateOperational.swift` (Swift)
    AND `rust/src/index_state_operational.rs` (Rust). Both changes ship
-   together — do not merge one without the other.
+   together: do not merge one without the other.
 3. Add a computed `Bool` accessor to `CorpusIndexState` in Swift and a
    corresponding free function in Rust.
 4. Update the layout table and this document.
@@ -222,3 +245,34 @@ These functions build well-known bitmap values for common paths.
 **Never reassign an existing bit.** A bit that was once assigned carries
 semantics in persisted rows even after the feature is removed. Mark
 removed bits as RESERVED with a note.
+
+---
+
+## PersistedCountsReference.flags
+
+Field: `PersistedCountsReference.flags`
+Type: `Int64` (Swift) / `i64` (Rust)
+Storage: in memory only, with no column. Its one persisted bit is carried
+by the `ext` marker `{"kind":"subsumed"}` on
+`corpus_provider_count_references`: the store writes the marker when the
+bit is set and sets the bit when it decodes the marker.
+
+**Source files:**
+- Swift: `Sources/CorpusKit/PersistedCountsReference+Flags.swift`
+- Rust: `rust/src/persisted_counts_reference_flags.rs`
+
+```
+Bit(s)  Field              Description
+───────────────────────────────────────────────────────────────────────
+  0     subsumed           A training snapshot already included this
+                           content, so its delayed admission must not
+                           fold it again. Swift `flagSubsumed` /
+                           `isSubsumed`; Rust `FLAG_SUBSUMED` /
+                           `is_subsumed()`.
+
+ 1–62   reserved
+
+  63    never assigned     The Int64 sign bit.
+```
+
+---

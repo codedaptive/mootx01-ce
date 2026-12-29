@@ -1,21 +1,22 @@
 // DreamingDaemon.swift
+// Over 150 lines: the actor's methods read and write its private stored state, so they stay in the actor's file (S-551 item 4).
 //
-// The dreaming daemon (NEURONKIT_SPEC § 3.1). Mines substrate state for
-// latent associations the user has not explicitly made and PROPOSES
-// Tunnel nouns for novel alignments clearing a confidence threshold. It
-// never creates Tunnels directly (§ 3.1 invariant) — the human confirms
-// via the `associate` verb. It is autonomic: it ticks on a schedule and
-// on demand. Its write surface (DreamingProposalSink) covers proposals,
-// diary entries, recall-trace pruning, and dreamed-tunnel retirement (OMEGA).
+// The dreaming daemon mines substrate state for latent associations the
+// user has not explicitly made. REM-ALPHA routes passing drawer pairs to
+// the dreamed-tunnel sink; REM-THETA emits consolidation proposals. It is
+// autonomic: it ticks on a schedule and on demand. Its write surface
+// (DreamingProposalSink) covers dreamed-tunnel writes, proposals, diary
+// entries, recall-trace pruning, retirement (OMEGA), and cycle markers.
 //
 // ── Why this daemon talks to seams, not to GLK verbs ──────────────────
 // MOOTx01 invariant B-1: NeuronKit never executes SQL and never calls
 // LocusKit / SynapseKit / CorpusKit directly; the estate handle is the only
-// write surface. Even with `propose` now live (Brain layer landed in
-// GLK-02), no estate verb reads RecallTraceItem rows, reads existing
+// write surface. Even with `propose` live (Brain layer), no estate verb
+// reads RecallTraceItem rows, reads existing
 // Tunnels, or writes a DiaryEntry. So the daemon depends on
 // NeuronKit-owned seam protocols (`DreamingSubstrateReader` for reads,
-// `DreamingProposalSink` for writes (proposals, diary, trace-prune, retire),
+// `DreamingProposalSink` for writes (dreamed tunnels, proposals, diary,
+// trace-prune, retire, cycle markers),
 // for the manifest-resident policy, `RewardSource` for the reward
 // signal). The production adapters (`EstateDreamingReader`,
 // `EstateDreamingSink`) bind these seams to real estate calls through
@@ -24,7 +25,7 @@
 // substrate method, so B-1 holds.
 //
 // ── Determinism ───────────────────────────────────────────────────────
-// Per CLAUDE.md every computation is deterministic: the daemon never
+// Every computation is deterministic: the daemon never
 // calls `Date()` internally. The caller passes `now` into every cycle
 // and pump. The conformance tests drive an injected clock by advancing
 // the `now` they pass; there are no wall-clock sleeps anywhere.
@@ -32,192 +33,14 @@
 import Foundation
 import GeniusLocusKit
 import IntellectusLib
-
-/// Read surface the dreaming daemon mines (NEURONKIT_SPEC § 3.1 tick
-/// steps 1–2 and 5). Dependency seam; `EstateDreamingReader` is the
-/// production adapter that binds each method to the corresponding GLK
-/// estate read. All three reads are pure inputs — the daemon mutates
-/// nothing through this protocol.
-public protocol DreamingSubstrateReader: Sendable {
-
-    /// Recall-trace rows in the recent reward window. The daemon derives
-    /// reward from each via the `RewardSource` seam (step 1b). `since`
-    /// and `now` bound the window; the adapter filters by `recalledAt`.
-    func recentRecallTraces(since: Date, now: Date) async throws -> [RecallTraceItem]
-
-    /// Drained dreaming-queue windows for the estate (step 2). Each inner
-    /// array is the set of drawer IDs from one `DreamingItem` — a single
-    /// recall event that co-recalled ≥ 2 distinct drawers. The daemon
-    /// enumerates all distinct pairs within each window and bumps
-    /// `coRecallCounts` once per pair per window, so counts accumulate
-    /// across drain events. The adapter delegates to
-    /// `GeniusLocusKit.drainDreamingItems(for:)`, which drains the
-    /// estate's dreaming queue and replies Done to consumed jobs.
-    func drainDreamingWindow() async throws -> [[String]]
-
-    /// Existing Tunnel nouns, consulted to suppress candidates that duplicate
-    /// an alignment the substrate already records (step 5).
-    func existingTunnels() async throws -> [Tunnel]
-
-    /// All non-retired tunnels whose `isDreamed` bit is set.
-    ///
-    /// OMEGA calls this to enumerate the active dreamed-tunnel population.
-    /// The retire predicate is: `isDreamed AND not reinforced by recall in the
-    /// OMEGA window`. Declared tunnels (`isDreamed == false`) are never returned
-    /// and are therefore never retired (§ 12.8 guard). Retired tunnels are excluded
-    /// so they do not appear in both the retire sweep and the suppression set.
-    func dreamedActiveTunnels() async throws -> [Tunnel]
-}
-
-/// Write surface the dreaming daemon emits through (NEURONKIT_SPEC § 3.1
-/// tick steps 6–7). This is the daemon's ONLY write path. It exposes
-/// four operations — emit a proposal, record the cycle diary entry,
-/// prune stale recall-trace rows after the reward sweep, and retire
-/// unreinforced dreamed tunnels (OMEGA / T13) — and deliberately has NO
-/// Tunnel-creation method, which is how the never-create-Tunnels invariant
-/// is enforced structurally: the daemon cannot create a Tunnel because
-/// nothing it can reach does.
-///
-/// `EstateDreamingSink` is the production adapter; it implements
-/// `propose(_:)` by forwarding to the estate handle's `propose` verb
-/// (the legal B-1 write path), `recordCycleDiary(_:)` by forwarding
-/// to `addDiaryEntry`, `pruneRecallTraces(olderThan:)` by forwarding
-/// to `GeniusLocusKit.pruneRecallTraces(in:olderThan:)`, and
-/// `retireTunnel(id:changedBy:now:)` by forwarding to the GLK tunnel-
-/// retirement verb.
-public protocol DreamingProposalSink: Sendable {
-
-    /// Emit a proposal for a novel candidate alignment (step 6). Maps to
-    /// the estate `propose` verb in production.
-    func propose(_ frame: ProposeFrame) async throws
-
-    /// Record exactly one diary entry summarising the cycle (step 7).
-    func recordCycleDiary(_ entry: DiaryEntry) async throws
-
-    /// Delete recall-trace rows whose `recalledAt` is strictly before
-    /// `cutoff`. Called after the reward sweep to keep the table bounded.
-    /// Returns the number of rows deleted. Implementations that do not
-    /// persist trace rows may return 0 without error (e.g. in-memory
-    /// test fakes).
-    ///
-    /// - Parameter cutoff: rows with recalledAt < cutoff are deleted.
-    @discardableResult
-    func pruneRecallTraces(olderThan cutoff: Date) async throws -> Int
-
-    /// Retire a tunnel by flipping bit 13 of its `operationalBitmap`.
-    ///
-    /// Called by OMEGA after determining that the dreamed tunnel is unreinforced
-    /// within the OMEGA window. The tunnel is removed from active reads but
-    /// preserved for audit — reversible if future co-recall reinforces it again.
-    /// Implementations that do not persist tunnels (e.g. in-memory test fakes)
-    /// may no-op or track the call for test inspection.
-    ///
-    /// - Parameters:
-    ///   - id:        the tunnel row id to retire.
-    ///   - changedBy: agent name performing the retirement.
-    ///   - now:       deterministic clock value from the caller.
-    func retireTunnel(id: String, changedBy: String, now: Date) async throws
-
-    /// A3 (benchmark reset 2026-08-13): dream-cycle lifecycle bracket,
-    /// start side. The daemon mints one session id per cycle and calls this
-    /// before step 1. Production adapters append a `dreamStart` audit
-    /// marker so CYCLE-dreamt time is attributable from the audit log.
-    /// Non-throwing by design: a marker failure must never fail the cycle.
-    func dreamCycleWillStart(sessionID: String, now: Date) async
-
-    /// A3: dream-cycle lifecycle bracket, end side — same session id as the
-    /// matching `dreamCycleWillStart`. Called after the cycle's last write;
-    /// an aborted cycle (throw) emits no end marker, which honestly records
-    /// the abort in the audit trail.
-    func dreamCycleDidEnd(sessionID: String, now: Date) async
-}
-
-/// Default no-ops so existing sinks and test fakes compile unchanged —
-/// same compatibility pattern as the T13 reader defaults below. Production
-/// (`EstateDreamingSink`) overrides both with audit-marker writes.
-public extension DreamingProposalSink {
-    func dreamCycleWillStart(sessionID: String, now: Date) async {}
-    func dreamCycleDidEnd(sessionID: String, now: Date) async {}
-}
-
-// MARK: - Protocol default implementations for test-fake compatibility
-
-/// Default implementations so that existing test fakes (which pre-date T13)
-/// continue to compile without modification. Production adapters
-/// (`EstateDreamingReader`, `EstateDreamingSink`) provide real implementations.
-public extension DreamingSubstrateReader {
-    /// Default: return empty — fakes that do not set up dreamed tunnels get
-    /// a no-op OMEGA sweep (nothing to retire). Override in production adapter.
-    func dreamedActiveTunnels() async throws -> [Tunnel] { [] }
-}
-
-public extension DreamingProposalSink {
-    /// Default: no-op — fakes that do not test OMEGA retirement do not need
-    /// to track retired tunnels. Override in production adapter.
-    func retireTunnel(id: String, changedBy: String, now: Date) async throws {}
-}
-
-/// What one dreaming cycle did. Returned by `triggerDreamingCycle` and
-/// `pump` so callers (and conformance tests) can inspect the cycle
-/// without reading the substrate back.
-public struct DreamingCycleReport: Sendable, Equatable {
-
-    /// The `now` the cycle ran at.
-    public let tickedAt: Date
-
-    /// Co-occurrence observations considered this cycle.
-    public let candidatesConsidered: Int
-
-    /// Proposals emitted this cycle (step 6), in emission order.
-    public let proposalsEmitted: [ProposeFrame]
-
-    /// Candidates suppressed as duplicates of an existing Tunnel or of a
-    /// proposal already emitted in a prior cycle (step 5 + idempotency).
-    public let suppressedDuplicates: Int
-
-    /// Candidates that cleared duplicate suppression but failed the
-    /// confidence or attempts gate (step 6).
-    public let belowThreshold: Int
-
-    /// Effective (post-EWC++) confidence by candidate key. Exposed so the
-    /// EWC++ consolidation contract (step 4) is testable directly.
-    public let candidateScores: [String: Float]
-
-    /// Derived reward by recall-trace target (step 1). Exposed so C-15
-    /// (reads `RecallTraceItem.used` as reward) is testable directly:
-    /// used → 1.0, unused → 0.0.
-    public let rewardByTarget: [RowID: Float]
-
-    /// The single diary entry written this cycle (step 7).
-    public let diaryEntry: DiaryEntry
-}
+import SubstrateTypes
 
 /// The dreaming daemon — a background actor so it never blocks the
 /// caller (§ 3 autonomic contract). Idempotent across cycles (B-4):
-/// re-running over unchanged state emits no duplicate proposals.
+/// active dreamed tunnels and declared tunnels (retired ones included) suppress ALPHA
+/// duplicates; active dreamed and active declared tunnels suppress THETA duplicates; THETA
+/// proposal keys persist until their pair has an active tunnel.
 public actor DreamingDaemon {
-
-    // MARK: - Scoring constants
-
-    /// InfoNCE softmax temperature for the contrastive score (step 3).
-    /// Lower temperature sharpens the separation between a high-reward
-    /// candidate and the negative baseline. 0.2 gives a comfortable
-    /// margin around the 0.7 `minConfidence` default: a fully-used
-    /// candidate scores ≈ 0.88 and a fully-unused one ≈ 0.05.
-    /// The value lives in `DreamingDecision` (the portable decision core);
-    /// this alias keeps the actor's own references reading naturally.
-    static let temperature: Double = DreamingDecision.temperature
-
-    /// EWC++ retention factor (step 4). A consolidated confidence from an
-    /// earlier cycle decays by at most this factor per cycle in the absence
-    /// of fresh evidence, rather than being overwritten by a low fresh
-    /// score. This is the bounded, documented approximation the mission
-    /// permits for v1: it implements the contract "prior associations are
-    /// not catastrophically overwritten" without the full Fisher-matrix
-    /// machinery. 0.9 keeps a consolidated 0.88 above the 0.7 gate for
-    /// several barren cycles before it lapses. Defined in the portable
-    /// `DreamingDecision` core; aliased here for the actor's references.
-    static let ewcRetention: Float = DreamingDecision.ewcRetention
 
     // MARK: - Injected seams
 
@@ -225,6 +48,10 @@ public actor DreamingDaemon {
     private let sink: DreamingProposalSink
     private let rewardSource: RewardSource
     private let policyStore: DreamingPolicyStore
+
+    /// Writes daemon state through `policyStore`, one save at a time, and
+    /// skips a save whose state equals the last one saved.
+    private let stateWriter: DreamingDaemonStateWriter
 
     /// Optional corpus growth probe for the auto-reindex step. When non-nil,
     /// the daemon measures VOCABULARY growth at the end of each cycle and triggers
@@ -238,18 +65,17 @@ public actor DreamingDaemon {
     /// cycle — regardless of whether consolidation produced proposals — so the
     /// embedding basis stays current with ingested content on a daily cadence.
     /// Nil disables the duty (correct for LocusOnly estates and tests). Failures
-    /// are logged at the error level but do not abort the THETA cycle.
+    /// are reported as `theta_retrain_error` but do not abort the THETA cycle.
     private let thetaRetrainHook: (any ThetaBasisRetrainHook)?
 
     /// Optional HNSW graph maintenance seam for the cadence duties.
     ///
-    /// When non-nil the daemon calls `HNSWGraphMaintenance` methods at the
-    /// appropriate cadences:
-    ///   • ALPHA shadow swap fires → the swap publishes a coherent new-generation
-    ///     graph atomically inside VectorStore.publishShadowGeneration; no
-    ///     separate HNSW maintenance call is needed after the swap completes.
-    ///   • THETA basis retrain fires → `rebuildFloatIndex(now:)` (graph rebuilt
-    ///     from re-embedded vectors so topology matches new geometry).
+    /// When non-nil the daemon calls `HNSWGraphMaintenance` methods at BETA only:
+    ///   • ALPHA growth-gate reindex → no seam call. The retrain publishes through
+    ///     CorpusKit's `publishShadowRegistry(modelIDs:into:)`, and CorpusKit's
+    ///     post-publish loop calls `rebuildHNSWIndex(for:)` for each trainable model.
+    ///   • THETA basis retrain → no seam call, for the same reason: the retrain's
+    ///     publish is followed by CorpusKit's per-model graph rebuild.
     ///   • BETA compaction fires → `compactFloatIndexTombstones(now:)` (tombstones
     ///     swept) and `reclaimSupersededGenerations(now:)` (superseded vector rows
     ///     deleted from the estate, clearing 'pending-reclaim' registry state).
@@ -278,7 +104,7 @@ public actor DreamingDaemon {
     private var triggerMode: DreamingTriggerMode
 
     /// Thompson-Sampling Beta bandit that selects the trigger mode per
-    /// estate from observed dreaming-cycle reward (NEURONKIT_SPEC § 3.4).
+    /// estate from observed dreaming-cycle reward (trigger modes: NEURONKIT_SPEC § 12.7).
     /// Mutable because each cycle updates the selected arm's posterior
     /// and re-selects. Persisted by the daemon after each cycle via
     /// `policyStore.saveBandit(bandit)`; restored on restart via
@@ -291,7 +117,8 @@ public actor DreamingDaemon {
     private var lastTickAt: Date?
 
     /// Candidate keys already proposed in a prior cycle. The idempotency
-    /// memory (B-4): a key here is never proposed again.
+    /// memory (B-4): a key here is suppressed until a THETA cycle sees an
+    /// active tunnel for its pair, which removes it from this set.
     private var proposedKeys: Set<String> = []
 
     /// Vocabulary size at the time of the most recent corpus basis retrain (or
@@ -309,29 +136,34 @@ public actor DreamingDaemon {
 
     /// Per-pair co-recall counts: how many distinct recall events have co-recalled
     /// the drawer pair (a, b). Keyed by the canonical pair key (same "min|max"
-    /// format as `consolidated` and `proposedKeys`). Bumped by T8 drain — not
-    /// by this module — via `bumpCoRecall(_:_:)`. Consumed by T8 decide for the
-    /// `minAttempts` gate. Persisted through `DreamingDaemonState.coRecallCounts`
-    /// so counts survive daemon restarts via the governor's F6 persist path.
+    /// format as `consolidated` and `proposedKeys`). Bumped by the drain step,
+    /// not by this module, via `bumpCoRecall(_:_:at:)`. Consumed by the decision
+    /// step for the `minAttempts` gate. Persisted through
+    /// `DreamingDaemonState.coRecallCounts` so counts survive daemon restarts.
     private var coRecallCounts: [String: Int] = [:]
 
-    // MARK: - Periodic cycle last-run timestamps (REM dispatch table — T11)
+    /// Time each pair was last co-recalled, by canonical pair key. Set by
+    /// `bumpCoRecall(_:_:at:)`; pairs with no time are stamped at the start of
+    /// ALPHA, THETA and BETA. Read by REM-BETA's age prune. Persisted through
+    /// `DreamingDaemonState.lastCoRecalledAt`.
+    private var lastCoRecalledAt: [String: Date] = [:]
+
+    // MARK: - Periodic cycle last-run timestamps (REM dispatch table)
 
     /// Wall-clock instant of the last REM-THETA (daily consolidation) run.
     /// Nil = never run. The dispatch table's THETA due-check gates on
-    /// `now >= lastThetaRunAt + 24 h` (D5a cadence). Persisted in
-    /// `DreamingDaemonState.lastThetaRunAt` via the /manifest-backed daemon state path so the
-    /// gate survives restarts (D5c: stdio-only estates consolidate lazily on
-    /// invocation, not on a clock). Mirrors Rust `last_theta_run_secs`.
+    /// `now >= lastThetaRunAt + 24 h`. Persisted in
+    /// `DreamingDaemonState.lastThetaRunAt` so the gate survives restarts
+    /// (stdio-only estates consolidate lazily on invocation, not on a clock).
     private var lastThetaRunAt: Date? = nil
 
     /// Wall-clock instant of the last REM-BETA (weekly prune) run.
-    /// Nil = never run. `runBetaCycle` (T12) is live. Persisted
+    /// Nil = never run. Driven by `runBetaCycle`. Persisted
     /// alongside THETA and OMEGA.
     private var lastBetaRunAt: Date? = nil
 
     /// Wall-clock instant of the last REM-OMEGA (biweekly retire) run.
-    /// Nil = never run. `runOmegaCycle` (T13) is live. Persisted
+    /// Nil = never run. Driven by `runOmegaCycle`. Persisted
     /// alongside THETA and BETA.
     private var lastOmegaRunAt: Date? = nil
 
@@ -341,7 +173,7 @@ public actor DreamingDaemon {
     ///
     /// - Parameters:
     ///   - reader: substrate read seam.
-    ///   - sink: proposal + diary write seam (the only write path).
+    ///   - sink: dreamed-tunnel, proposal, diary, and housekeeping write seam.
     ///   - rewardSource: reward-signal seam. Defaults to the v1
     ///     single-source `RecallTraceRewardSource` (`RecallTraceItem.used`).
     ///   - policyStore: manifest-resident policy persistence seam.
@@ -365,10 +197,11 @@ public actor DreamingDaemon {
     ///     Defaults to nil (duty disabled). Production callers pass an
     ///     `EstateThetaBasisRetrainHook` to activate the daily retrain lane.
     ///   - hnswMaintenance: optional HNSW graph maintenance seam. When non-nil,
-    ///     the daemon calls `rebuildFloatIndex` on THETA after basis retrain,
-    ///     `compactFloatIndexTombstones` and `reclaimSupersededGenerations` on BETA.
-    ///     The ALPHA shadow swap publishes a coherent new-generation graph atomically
-    ///     inside publishShadowGeneration; no separate clear duty fires after the swap.
+    ///     the daemon calls `compactFloatIndexTombstones` and
+    ///     `reclaimSupersededGenerations` on BETA. THETA and ALPHA call nothing on
+    ///     the seam: their retrain publishes through CorpusKit's
+    ///     `publishShadowRegistry(modelIDs:into:)`, and CorpusKit's post-publish
+    ///     loop calls `rebuildHNSWIndex(for:)` for each trainable model.
     ///     Defaults to nil (all HNSW duties disabled). Production callers pass an
     ///     `EstateHNSWGraphMaintenance` to activate the approximate NN maintenance lane.
     public init(
@@ -389,6 +222,7 @@ public actor DreamingDaemon {
         self.sink = sink
         self.rewardSource = rewardSource
         self.policyStore = policyStore
+        self.stateWriter = DreamingDaemonStateWriter(store: policyStore)
         self.triggerMode = triggerMode
         self.bandit = bandit
         self.policy = policy
@@ -399,31 +233,36 @@ public actor DreamingDaemon {
         self.hnswMaintenance = hnswMaintenance
     }
 
-    // MARK: - Policy registration (§ 3.1 registration API)
+    // MARK: - Policy registration
 
     /// Register the dreaming discovery parameters and persist them to the
-    /// manifest seam. Spec defaults match NEURONKIT_SPEC § 3.1.
+    /// manifest seam. Defaults match `DreamingPolicy`'s.
     ///
     /// - Parameters:
     ///   - minSuccessRate: reward threshold above which a row is a success. Default 0.6.
     ///   - minConfidence: minimum contrastive confidence to propose. Default 0.7.
     ///   - minAttempts: minimum co-recall count to be eligible. Default 3.
-    ///   - tickIntervalMs: timer cadence in milliseconds. Default 30_000.
-    ///   - eventObservationThreshold: observation count at which an event-mode
-    ///     cycle fires. Default 1 (any non-empty observation set triggers).
+    ///   - tickIntervalMs: timer cadence in milliseconds. Default 300_000.
+    ///   - eventObservationThreshold: pending dreaming-queue job count at which
+    ///     an event-mode cycle fires. Default 1, C-1's `pending_count > 0` gate
+    ///     (any non-zero pending count triggers).
+    ///   - betaPruneWindowSeconds: seconds an unconfident pair may go without a
+    ///     co-recall before REM-BETA drops it. Default 1_209_600 (14 days).
     public func registerDreamingPolicy(
         minSuccessRate: Float = 0.6,
         minConfidence: Float = 0.7,
         minAttempts: Int = 3,
-        tickIntervalMs: Int = 30_000,
-        eventObservationThreshold: Int = 1
+        tickIntervalMs: Int = 300_000,
+        eventObservationThreshold: Int = 1,
+        betaPruneWindowSeconds: Double = DreamingPolicy.defaultBetaPruneWindowSeconds
     ) async throws {
         let next = DreamingPolicy(
             minSuccessRate: minSuccessRate,
             minConfidence: minConfidence,
             minAttempts: minAttempts,
             tickIntervalMs: tickIntervalMs,
-            eventObservationThreshold: eventObservationThreshold
+            eventObservationThreshold: eventObservationThreshold,
+            betaPruneWindowSeconds: betaPruneWindowSeconds
         )
         policy = next
         try await policyStore.savePolicy(next)
@@ -449,19 +288,21 @@ public actor DreamingDaemon {
             }
             // else: malformed persisted bandit — keep the in-memory uniform prior
         }
-        //  / manifest-backed daemon state: restore the daemon's idempotency/cycle memory so a restart
+        // Manifest-backed daemon state: restore the daemon's idempotency/cycle memory so a restart
         // does not re-propose already-proposed candidates, re-consolidate, or reset
         // the cycle counter. Absent state leaves the in-memory defaults in place.
-        // T11: also restore the periodic-cycle last-run timestamps so THETA/BETA/OMEGA
-        // cadences gate correctly after a restart (D5c: stdio-only estates consolidate
+        // Also restore the periodic-cycle last-run timestamps so THETA/BETA/OMEGA
+        // cadences gate correctly after a restart (stdio-only estates consolidate
         // lazily on invocation using these persisted timestamps).
         if let state = try await policyStore.loadDaemonState() {
+            await stateWriter.restored(state)
             lastTickAt = state.lastTickAt
             proposedKeys = Set(state.proposedKeys)
             lastReindexVocab = state.lastReindexVocab
             consolidated = state.consolidated
             cycleCount = state.cycleCount
             coRecallCounts = state.coRecallCounts
+            lastCoRecalledAt = state.lastCoRecalledAt
             lastThetaRunAt = state.lastThetaRunAt
             lastBetaRunAt = state.lastBetaRunAt
             lastOmegaRunAt = state.lastOmegaRunAt
@@ -470,8 +311,8 @@ public actor DreamingDaemon {
 
     /// Snapshot the current daemon cycle state for persistence. `proposedKeys`
     /// is emitted sorted so the serialized manifest value is byte-stable.
-    /// Includes the T11 periodic-cycle last-run timestamps so THETA/BETA/OMEGA
-    /// cadences survive restarts (D5c). Mirrors Rust `DreamingDaemon::daemon_state`.
+    /// Includes the periodic-cycle last-run timestamps so THETA/BETA/OMEGA
+    /// cadences survive restarts.
     private func currentDaemonState() -> DreamingDaemonState {
         DreamingDaemonState(
             lastTickAt: lastTickAt,
@@ -482,7 +323,8 @@ public actor DreamingDaemon {
             coRecallCounts: coRecallCounts,
             lastThetaRunAt: lastThetaRunAt,
             lastBetaRunAt: lastBetaRunAt,
-            lastOmegaRunAt: lastOmegaRunAt
+            lastOmegaRunAt: lastOmegaRunAt,
+            lastCoRecalledAt: lastCoRecalledAt
         )
     }
 
@@ -512,37 +354,53 @@ public actor DreamingDaemon {
 
     // MARK: - Co-recall counts (NEURONKIT_SPEC § 12.4)
 
-    /// Increment the co-recall count for the canonical pair (a, b) by 1.
+    /// Increment the co-recall count for the canonical pair (a, b) by 1 and
+    /// record `now` as the pair's last co-recall time.
     ///
     /// The pair is canonicalized order-independently: whichever endpoint
     /// sorts lower lexicographically is placed first, so
-    /// `bumpCoRecall("x", "y")` and `bumpCoRecall("y", "x")` update the
+    /// `bumpCoRecall("x", "y", at: now)` and `bumpCoRecall("y", "x", at: now)` update the
     /// same counter. The canonical key format is `"min|max"`, identical to
     /// `DreamingDecision.candidateKey` used for `consolidated` and
     /// `proposedKeys`.
     ///
-    /// Each call is one increment — the caller (T8 drain) is responsible
-    /// for calling once per distinct recall event. The count is persisted
-    /// in `DreamingDaemonState.coRecallCounts` via the governor's F6 path.
-    /// Mirrors Rust `DreamingDaemon::bump_co_recall`.
-    public func bumpCoRecall(_ a: String, _ b: String) {
+    /// Each call is one increment; the drain step calls once per distinct
+    /// recall event. The count and time are persisted in
+    /// `DreamingDaemonState.coRecallCounts` and `.lastCoRecalledAt`.
+    public func bumpCoRecall(_ a: String, _ b: String, at now: Date) {
         let key = DreamingDecision.candidateKey(a, b)
         coRecallCounts[key, default: 0] += 1
+        lastCoRecalledAt[key] = now
     }
 
     /// Return the co-recall count for the canonical pair (a, b).
     ///
     /// Returns 0 when the pair has not been co-recalled yet. The lookup is
     /// order-independent: `coRecallCount("x", "y")` and
-    /// `coRecallCount("y", "x")` return the same value. Consumed by T8
-    /// (not this module) for the `minAttempts` gate.
-    /// Mirrors Rust `DreamingDaemon::co_recall_count`.
+    /// `coRecallCount("y", "x")` return the same value. Consumed by the
+    /// decision step for the `minAttempts` gate.
     public func coRecallCount(_ a: String, _ b: String) -> Int {
         let key = DreamingDecision.candidateKey(a, b)
         return coRecallCounts[key] ?? 0
     }
 
     // MARK: - Tick driving
+
+    /// Cheap predicate: would the timer path of `pump(now:sessionID:)` fire at `now`?
+    ///
+    /// Lets the resident governor SKIP building the (expensive) substrate-reader
+    /// snapshot on ticks where the timer interval has not elapsed. Without this,
+    /// the governor builds an EstateDreamingReader — a full `recall_trace` window
+    /// scan and dreaming-queue probe — on every base tick (sub-second), even though
+    /// dreaming fires only every `tickIntervalMs` (300 s default); on a high-traffic
+    /// estate that contends the estate connection with the encode drain. Mirrors the
+    /// gate inside `pump`; does NOT mutate state. `.event` mode never fires on the
+    /// timer path, so it returns false.
+    public func timerDue(now: Date) -> Bool {
+        guard triggerMode != .event else { return false }
+        guard let last = lastTickAt else { return true }
+        return now.timeIntervalSince(last) * 1000.0 >= Double(policy.tickIntervalMs)
+    }
 
     /// Run one cycle iff the trigger-mode timer condition is satisfied.
     ///
@@ -552,28 +410,13 @@ public actor DreamingDaemon {
     ///   the interval has not elapsed. Sets `lastTickAt` on fire so the
     ///   cadence tracks only timer fires.
     /// - **`.event`**: the timer path is inactive for this mode. Returns
-    ///   `nil` unconditionally; use `pumpOnEvent(observationCount:now:)` to
+    ///   `nil` unconditionally; use `pumpOnEvent(observationCount:now:sessionID:)` to
     ///   trigger event-mode cycles.
     ///
     /// The caller advances `now` from its own clock; the daemon performs
     /// no sleeping. Conformance C-1 allows ±10% jitter on the cadence.
-    /// Cheap predicate: would the timer path of `pump(now:)` fire at `now`?
-    ///
-    /// Lets the resident governor SKIP building the (expensive) substrate-reader
-    /// snapshot on ticks where the timer interval has not elapsed. Without this,
-    /// the governor builds an EstateDreamingReader — a full `recall_trace` window
-    /// scan and dreaming-queue probe — on every base tick (sub-second), even though
-    /// dreaming fires only every `tickIntervalMs` (30 s default); on a high-traffic
-    /// estate that contends the estate connection with the encode drain. Mirrors the
-    /// gate inside `pump`; does NOT mutate state. `.event` mode never fires on the
-    /// timer path, so it returns false. Rust twin: `DreamingDaemon::timer_due`.
-    public func timerDue(now: Date) -> Bool {
-        guard triggerMode != .event else { return false }
-        guard let last = lastTickAt else { return true }
-        return now.timeIntervalSince(last) * 1000.0 >= Double(policy.tickIntervalMs)
-    }
-
-    public func pump(now: Date) async throws -> DreamingCycleReport? {
+    /// `sessionID` is caller-owned and passed unchanged to both cycle markers.
+    public func pump(now: Date, sessionID: String) async throws -> DreamingCycleReport? {
         // `.event` mode: timer path is inactive. The caller must use
         // `pumpOnEvent` to drive this mode — a timer that fires for an
         // event-only mode would make `.event` an alias for `.timer`,
@@ -592,7 +435,7 @@ public actor DreamingDaemon {
         // errors. Event-path fires (pumpOnEvent) do NOT update lastTickAt —
         // the two paths are fully independent.
         lastTickAt = now
-        let report = try await runCycle(now: now)
+        let report = try await runCycle(now: now, sessionID: sessionID)
         return report
     }
 
@@ -606,7 +449,7 @@ public actor DreamingDaemon {
     ///   timer path in `pump`. Allows the same daemon to fire from either
     ///   source so neither signal is missed.
     /// - **`.timer`**: the event path is inactive for this mode. Returns
-    ///   `nil` unconditionally; use `pump(now:)` instead.
+    ///   `nil` unconditionally; use `pump(now:sessionID:)` instead.
     ///
     /// The caller derives `observationCount` from the estate's pending
     /// dreaming-queue job count and passes it here; this keeps the seam
@@ -617,89 +460,37 @@ public actor DreamingDaemon {
     ///   - observationCount: the current pending dreaming-queue job count
     ///     for the estate, used to gate the event threshold.
     ///   - now: deterministic clock supplied by the caller.
+    ///   - sessionID: caller-owned identity passed unchanged to both cycle markers.
     /// - Returns: a `DreamingCycleReport` when the cycle fires, `nil`
     ///   when the event threshold is not met or the mode is `.timer`.
-    public func pumpOnEvent(observationCount: Int, now: Date) async throws -> DreamingCycleReport? {
+    public func pumpOnEvent(observationCount: Int, now: Date, sessionID: String) async throws -> DreamingCycleReport? {
         // `.timer` mode: event path is inactive. The caller must use
-        // `pump(now:)` to drive this mode.
+        // `pump(now:sessionID:)` to drive this mode.
         guard triggerMode != .timer else { return nil }
 
         // Fire when the observation count meets or exceeds the threshold —
         // the estate has accumulated enough activity to warrant dreaming.
         guard observationCount >= policy.eventObservationThreshold else { return nil }
 
-        return try await runCycle(now: now)
+        return try await runCycle(now: now, sessionID: sessionID)
     }
 
     /// Run one cycle on demand, regardless of the timer or event threshold
-    /// (§ 3.1 `triggerDreamingCycle()`). `now` is explicit for determinism
-    /// per CLAUDE.md; the spec's no-argument signature cannot satisfy the
-    /// "never call Date() in an engine" rule.
+    /// (NEURONKIT_SPEC § 12.6). The caller supplies both the cycle timestamp and the session id;
+    /// the id is passed unchanged to the start and end audit markers.
     ///
     /// On-demand fires update `lastTickAt` (the timer baseline) so the next
     /// `pump` call measures cadence from this moment. This matches the
     /// spec's intent: an explicit trigger resets the autonomic schedule.
     @discardableResult
-    public func triggerDreamingCycle(now: Date) async throws -> DreamingCycleReport {
-        let report = try await runCycle(now: now)
+    public func triggerDreamingCycle(now: Date, sessionID: String) async throws -> DreamingCycleReport {
+        let report = try await runCycle(now: now, sessionID: sessionID)
         lastTickAt = now
         return report
     }
 
-    // MARK: - The seven-step tick (§ 3.1)
-
-    private func runCycle(now: Date) async throws -> DreamingCycleReport {
-        // Emit cycle-start event. The ts is the caller-supplied `now` converted
-        // to epoch seconds — deterministic; no clock called here. When monitoring
-        // is off (the default), the autoclosure is never evaluated.
-        // `neuronkit.dream.cycle` with status "start" marks the boundary where
-        // the daemon begins reading the substrate (Activity view, GUI §4.4).
-        // A3 dream-cycle bracket: one session id per cycle, start marker
-        // before step 1, end marker after the last write. The id is minted
-        // here (identity, not computation — same rationale as QueueKit's
-        // SessionID.mint()); determinism of the cycle's outputs is a
-        // function of `now` and the substrate, unaffected by the id.
-        let cycleSessionID = UUID().uuidString.lowercased()
-        await sink.dreamCycleWillStart(sessionID: cycleSessionID, now: now)
-
-        let cycleStartTs = now.timeIntervalSince1970
-        Intellectus.report(.metric(
-            name: "neuronkit.dream.cycle",
-            value: 1.0,
-            tags: ["status": "start", "cycle": "\(cycleCount + 1)"],
-            ts: cycleStartTs
-        ))
-
-        // ── Step 1: reward retrieval via the RewardSource seam ──────────
-        // The reward source is caller-supplied (default RecallTraceRewardSource,
-        // implicit). Callers that have explicit diary rewards can wire
-        // ExplicitDiaryRewardSource instead (NEURONKIT_SPEC § 3.1 step 1a).
-        // Both sources implement the same `RewardSource` protocol so this
-        // loop is source-agnostic.
-        let windowSeconds = Double(policy.tickIntervalMs) / 1000.0
-        let since = now.addingTimeInterval(-windowSeconds)
-        let traces = try await reader.recentRecallTraces(since: since, now: now)
-        var rewardByTarget: [RowID: Float] = [:]
-        for trace in traces {
-            let r = rewardSource.reward(for: trace)
-            // Keep the strongest signal per target: a row used at least
-            // once counts as used for reward purposes.
-            rewardByTarget[trace.target] = max(rewardByTarget[trace.target] ?? 0, r)
-        }
-
-        // ── Post-step-1 prune: delete trace rows older than the retention
-        // window so the table does not accumulate unboundedly. The retention
-        // constant is in calendar days; the cutoff is derived from `now`
-        // (never from Date()) per the deterministic-engine rule.
-        //
-        // recallTraceRetentionDays = 30: a month of reward signal is sufficient
-        // for Bradley-Terry convergence; rows older than this are stale and
-        // will never enter a future reward window. Discarded silently so a
-        // storage fault does not abort the cycle.
-        let recallTraceRetentionDays: Double = 30
-        let pruneCutoff = now.addingTimeInterval(-recallTraceRetentionDays * 86400)
-        _ = try? await sink.pruneRecallTraces(olderThan: pruneCutoff)
-
+    /// Drain co-recall windows and accumulate attempts before the decision gate.
+    private func drainObservations(now: Date) async throws -> [DreamingDecision.Observation] {
         // ── Step 2: drain dreaming-queue windows and build co-recall pairs ─
         // Each window is the drawer-ID set from one DreamingItem (one recall
         // event that co-recalled ≥ 2 drawers). We enumerate every distinct
@@ -726,7 +517,7 @@ public actor DreamingDaemon {
                     // Bump the count for this drain event regardless of whether
                     // the pair is new this cycle — each window is one co-recall
                     // event, and each event is one increment per pair.
-                    bumpCoRecall(a, b)
+                    bumpCoRecall(a, b, at: now)
                     // Collect the pair for the decide() input list; deduplicate
                     // across windows so decide() sees each pair once per cycle.
                     let key = DreamingDecision.candidateKey(a, b)
@@ -745,7 +536,7 @@ public actor DreamingDaemon {
         // across all drain events, not just this cycle's windows. `evidenceTargets`
         // for a pair is [endpointA, endpointB] — the co-recalled drawers are their
         // own evidence (the reward map is keyed by RowID, same values).
-        let observations: [DreamingDecision.Observation] = distinctPairs.map { pair in
+        return distinctPairs.map { pair in
             DreamingDecision.Observation(
                 endpointA: pair.a,
                 endpointB: pair.b,
@@ -753,28 +544,76 @@ public actor DreamingDaemon {
                 evidenceTargets: [pair.a, pair.b]
             )
         }
+    }
 
-        // ── Step 5 (prep): ACTIVE dreamed Tunnel keys for duplicate suppression.
-        // Uses dreamedActiveTunnels() (not existingTunnels()) to exclude tunnels
-        // that have been tombstoned by the OMEGA stage. Using existingTunnels() here
-        // would permanently block re-formation of associations whose dreamed tunnel
-        // was retired: the retired tunnel's key would always appear in tunnelKeys,
-        // suppressing ALPHA forever even when the evidence warrants a new association.
-        // dreamedActiveTunnels() filters to non-tombstoned tunnels with
-        // addedBy == "dreaming-daemon" (the dreamed tunnel origin marker).
+    // MARK: - The seven-step tick (NEURONKIT_SPEC § 12)
+
+    private func runCycle(now: Date, sessionID: String) async throws -> DreamingCycleReport {
+        // Emit cycle-start event. The ts is the caller-supplied `now` converted
+        // to epoch seconds — deterministic; no clock called here. When monitoring
+        // is off (the default), the autoclosure is never evaluated.
+        // `neuronkit.dream.cycle` with status "start" marks the boundary where
+        // the daemon begins reading the substrate (Activity view, GUI §4.4).
+        // The caller owns the bracket identity. Preserve it verbatim at both
+        // ends: start before step 1, end after the cycle's last write.
+        await sink.dreamCycleWillStart(sessionID: sessionID, now: now)
+        lastCoRecalledAt = DreamingPairLastSeen.stampingUnseen(lastCoRecalledAt, consolidated: consolidated, coRecallCounts: coRecallCounts, at: now)
+
+        let cycleStartTs = now.timeIntervalSince1970
+        Intellectus.report(.metric(
+            name: "neuronkit.dream.cycle",
+            value: 1.0,
+            tags: ["status": "start", "cycle": "\(cycleCount + 1)"],
+            ts: cycleStartTs
+        ))
+
+        let since = policy.remAlphaRewardWindowSince(now: now)
+        let traces = try await reader.recentRecallTraces(since: since, now: now)
+        var rewardByTarget: [RowID: Float] = [:]
+        for trace in traces {
+            let r = rewardSource.reward(for: trace)
+            // Keep the strongest signal per target: a row used at least
+            // once counts as used for reward purposes.
+            rewardByTarget[trace.target] = max(rewardByTarget[trace.target] ?? 0, r)
+        }
+
+        // ── Post-step-1 prune: delete trace rows older than the retention
+        // window so the table does not accumulate unboundedly. The retention
+        // constant is in calendar days; the cutoff is derived from `now`
+        // (never from Date()) per the deterministic-engine rule.
+        //
+        // recallTraceRetentionDays = 30: a month of reward signal is sufficient
+        // for Bradley-Terry convergence; rows older than this are stale and
+        // will never enter a future reward window. Discarded silently so a
+        // storage fault does not abort the cycle.
+        let recallTraceRetentionDays: Double = 30
+        let pruneCutoff = now.addingTimeInterval(-recallTraceRetentionDays * 86400)
+        _ = try? await sink.pruneRecallTraces(olderThan: pruneCutoff)
+
+        let observations = try await drainObservations(now: now)
+
+        // ── Step 5 (prep): existing Tunnel keys suppress duplicates.
+        // Active dreamed tunnels suppress their pair; retired dreamed tunnels do
+        // not, so the sink can revive the pair. Declared tunnels (not tombstoned,
+        // not dreamed, retired or not) suppress their pair, so a declared pair is
+        // never sent to the sink. ALPHA ignores proposal history: THETA's persisted
+        // proposedKeys must not block creation or revival.
+        let declaredKeys = try await reader.existingTunnels()
+            .filter { $0.tombstonedAt == nil && !$0.isDreamed }
+            .compactMap(Self.tunnelKey)
         let tunnelKeys = Set(try await reader.dreamedActiveTunnels().compactMap(Self.tunnelKey))
+            .union(declaredKeys)
 
         // ── Steps 3–6: delegate every DECISION to the pure core ────────
         // The actor only gathers seam inputs and enacts the result; the
         // contrastive score, EWC++ blend, duplicate suppression, and
         // confidence-AND-attempts gate all live in `DreamingDecision` so
-        // the math is portable and conformance-gated against the Rust version
-        // (NeuronKit/rust/src/dreaming_decision.rs). See DreamingDecision.swift.
+        // the math is conformance-gated. See DreamingDecision.swift.
         let outcome = DreamingDecision.decide(
             observations: observations,
             rewardByTarget: rewardByTarget,
             existingTunnelKeys: tunnelKeys,
-            alreadyProposedKeys: proposedKeys,
+            alreadyProposedKeys: [],
             consolidated: consolidated,
             minConfidence: policy.minConfidence,
             minAttempts: policy.minAttempts,
@@ -784,31 +623,24 @@ public actor DreamingDaemon {
         // Fold the core's decisions back into actor state and the substrate.
         // `updatedConsolidated` covers every observation considered (EWC++
         // retains scores that did not clear the gate); `emitted` is in the
-        // observations' order, so proposals are issued deterministically.
+        // observations' order, so dreamed pairs are sent deterministically.
         consolidated = outcome.updatedConsolidated
         let scores = outcome.scores
         let suppressedDuplicates = outcome.suppressedDuplicates
         let belowThreshold = outcome.belowThreshold
 
-        var emitted: [ProposeFrame] = []
-        for candidate in outcome.emitted {
-            let frame = ProposeFrame(
-                target: candidate.endpointA,
-                kind: .miningPattern,
-                justification:
-                    "dreaming: latent alignment \(candidate.endpointA)↔\(candidate.endpointB) "
-                    + "(attempts \(candidate.attempts), confidence \(candidate.confidence))"
-            )
-            try await sink.propose(frame)
-            proposedKeys.insert(candidate.key)
-            emitted.append(frame)
+        let emitted: [ProposeFrame] = []
+        let dreamedPairs = outcome.emitted.map {
+            DreamTunnelPair(sourceDrawerID: $0.endpointA, targetDrawerID: $0.endpointB)
+        }
+        if !dreamedPairs.isEmpty {
+            try await sink.writeDreamedTunnels(dreamedPairs, changedBy: Self.agentName, now: now)
         }
 
         // ── Step 7: write exactly one diary entry recording the cycle ───
         // Invariant: diary entries must stay COUNTS-ONLY — no drawer content
         // or drawer IDs may appear in `entry`. The `diary` table has no
-        // sensitivity column; until it does, any content-carrying entry would
-        // be ungated. The format-contract test
+        // sensitivity column, which is why entries carry counts only. The format-contract test
         // SensitivityInheritanceDiaryTests MIRRORS this format string —
         // when editing the entry text, update the mirror in the same commit.
         cycleCount += 1
@@ -823,12 +655,13 @@ public actor DreamingDaemon {
             filedAt: now,
             embeddingModelID: ""
         )
-        try await sink.recordCycleDiary(entry)
+        try await sink.recordCycleDiary(entry, now: now)
 
         // Emit cycle-complete event. `drawers_touched` is the number of
         // co-recall observations considered (the dreaming-queue windows the daemon
-        // drained this cycle). `proposals` is the emission count. Both are
-        // metadata-only — no drawer content crosses the telemetry boundary.
+        // drained this cycle). `proposals` counts proposals actually filed;
+        // `dreamed_tunnels` counts pairs sent to the sink, not storage outcomes.
+        // All are metadata-only — no drawer content crosses the telemetry boundary.
         // `neuronkit.dream.cycle` with status "complete" closes the boundary
         // pair opened by the "start" event above (GUI §4.4 Activity: blue
         // recall-class lexicon, dreaming-daemon cycle).
@@ -840,6 +673,7 @@ public actor DreamingDaemon {
                 "cycle": "\(cycleCount)",
                 "drawers_touched": "\(observations.count)",
                 "proposals": "\(emitted.count)",
+                "dreamed_tunnels": "\(dreamedPairs.count)",
             ],
             ts: now.timeIntervalSince1970
         ))
@@ -849,7 +683,8 @@ public actor DreamingDaemon {
         // their vocabulary at training time. Terms ingested after the last
         // retrain are OOV and produce zero-vectors in the dense lane, silently
         // missing novel content. The growth probe reads the maintained VOCABULARY
-        // anchor (P3 counts table) and fires a full `Corpus.reindex(now:)` when
+        // anchor (counts table) and fires `probe.reindex(now:)`, a full basis
+        // retrain through GLK's retrain-basis duty, when
         // the vocabulary has grown by `reindexVocabGrowthFraction` (or the
         // absolute `reindexVocabGrowthFloor`, whichever is larger) since the last
         // retrain. Vocabulary drift — not raw chunk count — is what degrades
@@ -862,12 +697,14 @@ public actor DreamingDaemon {
         //     from a persisted basis. Firing on the first cycle would
         //     unconditionally retrain on every daemon restart, which is wasteful.
         //   • After baseline is set, the gate fires when the vocabulary delta
-        //     reaches the trigger. After firing, `lastReindexVocab` advances to
-        //     the post-reindex vocabulary so the next window resets correctly.
-        //   • Reindex failures are caught and logged (OSLog) but do not abort
-        //     the cycle — a stale basis is better than a broken dreaming daemon.
+        //     reaches the trigger. After a completed retrain, `lastReindexVocab`
+        //     advances to the vocabulary read before it so the next window resets
+        //     correctly; a degraded or skipped retrain leaves it unchanged.
+        //   • Reindex failures are caught and reported as `auto_reindex_error`
+        //     but do not abort the cycle — a stale basis is better than a broken dreaming daemon.
         //   • When no probe is injected (nil), this block is a no-op.
         if let probe = growthProbe {
+            await maintainScopedBasis(probe: probe, now: now)
             do {
                 let liveVocab = try await probe.vocabAnchor()
                 if lastReindexVocab == -1 {
@@ -896,8 +733,10 @@ public actor DreamingDaemon {
                             ts: now.timeIntervalSince1970
                         ))
                         let completed = try await probe.reindex(now: now)
-                        // F11: a DEGRADED retrain (a backstop was reached, the
-                        // serving basis was kept) must not advance the baseline
+                        // A DEGRADED retrain (a backstop was reached, the
+                        // serving basis was kept) or a skipped one (no retrain
+                        // job ran here, normally because another process holds
+                        // the claim lease) must not advance the baseline
                         // — the drift that hit the backstop would otherwise be
                         // silently accepted as caught up, and the next window
                         // would measure growth from a basis that was never
@@ -914,19 +753,19 @@ public actor DreamingDaemon {
                                 ts: now.timeIntervalSince1970
                             ))
                         }
-                        // ALPHA HNSW note: no separate HNSW clear fires here.
-                        // probe.reindex() shadow-swaps the corpus internally —
-                        // VectorStore.publishShadowGeneration rebuilds the HNSW
-                        // graph from the new serving rows inside the same atomic
-                        // operation. The graph is coherent immediately after the
-                        // swap; clearing it would destroy the newly-published
-                        // graph and reopen the serving gap the swap was designed
-                        // to close. (Reviewer ruling F-3, VEC-SHADOWSWAP-01 BRR.)
+                        // ALPHA HNSW note: the daemon makes no HNSW seam call
+                        // here. probe.reindex() drains the retrain-basis duty,
+                        // whose `reindexCorpus` publishes the new basis through
+                        // CorpusKit's `publishShadowRegistry(modelIDs:into:)`;
+                        // CorpusKit's post-publish loop then calls
+                        // `rebuildHNSWIndex(for:)` for each trainable model.
+                        // Clearing the graph here would destroy that freshly
+                        // rebuilt graph.
                     }
                 }
             } catch {
                 // Reindex failure (storage error, stale handle, etc.) is non-fatal.
-                // Log at error level so operators can investigate, but the cycle
+                // Report the error so operators can investigate, but the cycle
                 // continues — a stale basis degrades recall, it does not break the
                 // daemon's proposal and diary functions.
                 Intellectus.report(.metric(
@@ -938,7 +777,7 @@ public actor DreamingDaemon {
             }
         }
 
-        // ── Bandit reward observation and re-selection (NEURONKIT_SPEC § 3.4) ─
+        // ── Bandit reward observation and re-selection ───────────────────────
         // Reward is the mean recall-trace reward this cycle: high when callers
         // acted on the substrate state the trigger mode surfaced (used → 1.0),
         // low when the substrate returned rows no one acted on (unused → 0.0).
@@ -955,30 +794,32 @@ public actor DreamingDaemon {
         // Re-select the trigger mode for the next cycle. The seed is derived
         // from the cycle timestamp's bit pattern — deterministic for the same
         // `now`, the same pattern as SpreadingActivation's walk seed.
-        let banditSeed = UInt64(bitPattern: Int64(now.timeIntervalSince1970 * 1_000))
+        let banditSeed = UInt64(bitPattern: EpochMillis.from(now))
         triggerMode = bandit.select(seed: banditSeed)
         try await policyStore.saveBandit(bandit)
 
-        //  / manifest-backed daemon state: persist the daemon's idempotency/cycle memory after every
-        // cycle so a restart resumes from here (no re-proposing, no re-consolidating,
+        // Manifest-backed daemon state: persist the daemon's idempotency/cycle memory at the
+        // end of the cycle so a restart resumes from here (no re-proposing, no re-consolidating,
         // no cycle-counter reset). All cycle mutations — cycleCount, consolidated,
         // proposedKeys, lastReindexVocab — are complete by this point; lastTickAt
-        // was set by the calling pump path before runCycle. Default store impl is a
+        // was set by the calling pump path before runCycle. The state writer skips
+        // the save when the state equals the last one saved. Default store impl is a
         // no-op, so in-memory/test daemons are unaffected.
-        try await policyStore.saveDaemonState(currentDaemonState())
+        try await stateWriter.save(currentDaemonState())
 
         // `lastTickAt` is NOT updated here — the calling path (pump vs
         // pumpOnEvent) is responsible: the timer path sets `lastTickAt` so
         // the cadence tracks only timer fires; the event path leaves it
         // unchanged so event fires in `.hybrid` mode do not reset the
         // timer countdown. The two paths are fully independent.
-        // A3 end bracket — same session id as the start marker above.
-        await sink.dreamCycleDidEnd(sessionID: cycleSessionID, now: now)
+        // Dream-cycle end bracket — same session id as the start marker above.
+        await sink.dreamCycleDidEnd(sessionID: sessionID, now: now)
 
         return DreamingCycleReport(
             tickedAt: now,
             candidatesConsidered: observations.count,
             proposalsEmitted: emitted,
+            dreamedTunnelPairs: dreamedPairs,
             suppressedDuplicates: suppressedDuplicates,
             belowThreshold: belowThreshold,
             candidateScores: scores,
@@ -994,18 +835,17 @@ public actor DreamingDaemon {
     /// Due when `now >= lastThetaRunAt + 24 h`, OR when THETA has never run
     /// (nil → overdue on first invocation, which is the correct cold-start
     /// behaviour — a fresh estate with recall_trace data should consolidate
-    /// immediately). Mirrors Rust `DreamingDaemon::theta_due`.
+    /// immediately).
     public func thetaDue(now: Date) -> Bool {
         guard let last = lastThetaRunAt else { return true }
-        // THETA_CADENCE_SECS = 86 400 s (24 h, D5a default).
+        // THETA cadence: 86 400 s (24 h), the default.
         return now.timeIntervalSince(last) >= Self.thetaCadenceSecs
     }
 
     /// True iff the REM-BETA weekly-prune cycle is due at `now`.
     ///
     /// Due when `now >= lastBetaRunAt + 7 d`, or when BETA has never run
-    /// (nil → overdue on first invocation). Mirrors Rust
-    /// `DreamingDaemon::beta_due`.
+    /// (nil → overdue on first invocation).
     public func betaDue(now: Date) -> Bool {
         guard let last = lastBetaRunAt else { return true }
         return now.timeIntervalSince(last) >= Self.betaCadenceSecs
@@ -1014,17 +854,37 @@ public actor DreamingDaemon {
     /// True iff the REM-OMEGA biweekly-retire cycle is due at `now`.
     ///
     /// Due when `now >= lastOmegaRunAt + 14 d`, or when OMEGA has never run
-    /// (nil → overdue on first invocation). Mirrors Rust
-    /// `DreamingDaemon::omega_due`.
+    /// (nil → overdue on first invocation).
     public func omegaDue(now: Date) -> Bool {
         guard let last = lastOmegaRunAt else { return true }
         return now.timeIntervalSince(last) >= Self.omegaCadenceSecs
     }
 
+    /// Scoped LSA is independent of the estate RI drift gate. A stable total
+    /// vocabulary must not hide one wing's missing basis or revoked members.
+    private func maintainScopedBasis(probe: any CorpusGrowthProbe, now: Date) async {
+        do {
+            let completed = try await probe.maintainScopedBasis(now: now)
+            if !completed {
+                Intellectus.report(.metric(
+                    name: "neuronkit.dream.scoped_basis_degraded",
+                    value: 1.0, tags: ["cycle": "\(cycleCount)"],
+                    ts: now.timeIntervalSince1970
+                ))
+            }
+        } catch {
+            Intellectus.report(.metric(
+                name: "neuronkit.dream.scoped_basis_error",
+                value: 1.0, tags: ["cycle": "\(cycleCount)", "error": "\(error)"],
+                ts: now.timeIntervalSince1970
+            ))
+        }
+    }
+
     // MARK: - THETA-gate basis-retrain helper
 
     /// Fire the THETA basis-retrain hook when the drift gate warrants it,
-    /// catching and logging any error.
+    /// catching any error and reporting it as `theta_retrain_error`.
     ///
     /// Called at both exit paths of `runThetaCycle` so the duty fires at most
     /// once per THETA gate invocation. Failures are non-fatal: a stale basis
@@ -1039,13 +899,13 @@ public actor DreamingDaemon {
     ///     since the last retrain — the same gate ALPHA's growth probe uses.
     ///   - After a successful retrain: `lastReindexVocab` advances so ALPHA's
     ///     next delta window starts from the post-retrain baseline. The caller
-    ///     persists the updated baseline via `saveDaemonState` after `fireTheta`
-    ///     returns.
+    ///     persists the updated baseline through the state writer after
+    ///     `fireTheta` returns.
     ///   - Probe error: fire unconditionally (safe fallback, same as nil-probe path).
     ///
     /// **Without `growthProbe` (nil):** fire unconditionally on every THETA
     /// invocation — correct for LocusOnly estates and tests that do not wire
-    /// a Corpus. This matches the pre-CORPUS-SCOPE-01 behaviour.
+    /// a Corpus.
     ///
     /// - Parameters:
     ///   - retrainHook: the wired hook, or nil if duty is disabled.
@@ -1054,6 +914,9 @@ public actor DreamingDaemon {
         retrainHook: (any ThetaBasisRetrainHook)?,
         now: Date
     ) async {
+        if let probe = growthProbe {
+            await maintainScopedBasis(probe: probe, now: now)
+        }
         guard let hook = retrainHook else { return }
 
         // Drift gate: when a corpus growth probe is wired, apply the same
@@ -1103,9 +966,11 @@ public actor DreamingDaemon {
             // retrain so ALPHA's next delta window starts from this retrain point.
             // Without a probe (vocabAtCheckTime == nil), lastReindexVocab is
             // managed exclusively by ALPHA and must not be touched here.
-            // F11: a DEGRADED retrain (`completed == false` — a backstop was
-            // reached, the serving basis was kept) must not advance the
-            // baseline either, for the same reason as the ALPHA gate above:
+            // A `completed == false` retrain (DEGRADED: a backstop was
+            // reached and the serving basis was kept; or no retrain job ran
+            // here, normally because another process holds the claim lease)
+            // must not advance the baseline either, for the same reason as
+            // the ALPHA gate above:
             // the drift that hit the backstop must still be there on the next
             // cycle, not silently accepted as caught up.
             if completed, let lv = vocabAtCheckTime {
@@ -1118,54 +983,11 @@ public actor DreamingDaemon {
                 ts: now.timeIntervalSince1970
             ))
         } catch {
-            // Log at error level so operators can investigate, but the cycle
+            // Report the error so operators can investigate, but the cycle
             // continues — a stale basis degrades recall, it does not break the
             // daemon's proposal and diary functions.
             Intellectus.report(.metric(
                 name: "neuronkit.dream.theta_retrain_error",
-                value: 1.0,
-                tags: ["cycle": "\(cycleCount)", "error": "\(error)"],
-                ts: now.timeIntervalSince1970
-            ))
-        }
-    }
-
-    // MARK: - THETA-gate HNSW rebuild helper
-
-    /// Fire the THETA HNSW graph rebuild, catching and logging any error.
-    ///
-    /// Called at both exit paths of `runThetaCycle` (the early-return no-data
-    /// path and the main consolidation path) so the graph rebuild fires
-    /// exactly once per THETA gate invocation — same pattern as `fireTheta`.
-    /// Called AFTER `fireTheta` so the rebuild reads freshly re-embedded vectors
-    /// from the `vectors` table.
-    ///
-    /// Failures are non-fatal: a stale HNSW graph degrades nearest-query
-    /// performance (falls back to exact FloatBruteForceIndex scan) but does
-    /// not break correctness.
-    ///
-    /// - Parameters:
-    ///   - maintenance: the wired maintenance seam, or nil if duty is disabled.
-    ///   - now: deterministic timestamp forwarded to `rebuildFloatIndex(now:)`.
-    private func fireThetaHNSWRebuild(
-        maintenance: (any HNSWGraphMaintenance)?,
-        now: Date
-    ) async {
-        guard let m = maintenance else { return }
-        do {
-            try await m.rebuildFloatIndex(now: now)
-            Intellectus.report(.metric(
-                name: "neuronkit.dream.hnsw_rebuild",
-                value: 1.0,
-                tags: ["status": "ok", "cycle": "\(cycleCount)"],
-                ts: now.timeIntervalSince1970
-            ))
-        } catch {
-            // Log at error level so operators can investigate, but the cycle
-            // continues — a stale graph degrades nearest performance; it does
-            // not break correctness (exact scan remains the fallback).
-            Intellectus.report(.metric(
-                name: "neuronkit.dream.hnsw_rebuild_error",
                 value: 1.0,
                 tags: ["cycle": "\(cycleCount)", "error": "\(error)"],
                 ts: now.timeIntervalSince1970
@@ -1187,7 +1009,7 @@ public actor DreamingDaemon {
     ///    co-recall signal; pairs are formed only from used drawers.
     /// 3. Builds reward by target from ALL traces in the window (used → 1.0,
     ///    unused → 0.0) — the same `RewardSource` logic as ALPHA, but over
-    ///    the full 24 h instead of the 30 s ALPHA window.
+    ///    the full 24 h instead of the 300 s ALPHA window.
     /// 4. Enumerates all distinct co-recall pairs within the used-drawer set
     ///    and bumps `coRecallCounts` once per pair — the "attempts" bump that
     ///    THETA contributes across the day's events (cross-event accumulation).
@@ -1207,6 +1029,7 @@ public actor DreamingDaemon {
     ///   on an empty queue).
     @discardableResult
     public func runThetaCycle(now: Date) async throws -> DreamingCycleReport? {
+        lastCoRecalledAt = DreamingPairLastSeen.stampingUnseen(lastCoRecalledAt, consolidated: consolidated, coRecallCounts: coRecallCounts, at: now)
         let windowSecs = Self.thetaCadenceSecs
         let since = now.addingTimeInterval(-windowSecs)
 
@@ -1245,15 +1068,11 @@ public actor DreamingDaemon {
             // gate measures from this run (avoids a burst of empty theta cycles
             // on a low-recall estate).
             lastThetaRunAt = now
-            try await policyStore.saveDaemonState(currentDaemonState())
+            try await stateWriter.save(currentDaemonState())
             // Daily basis retrain fires on every THETA gate invocation, including
             // the no-data early-return path. A stale basis degrades dense recall
             // regardless of whether THETA had anything to consolidate today.
             await fireTheta(retrainHook: thetaRetrainHook, now: now)
-            // HNSW rebuild fires after the retrain so the graph is built from
-            // the freshly re-embedded vectors. Same non-fatal pattern as the
-            // retrain itself.
-            await fireThetaHNSWRebuild(maintenance: hnswMaintenance, now: now)
             // Second persist: capture the updated lastReindexVocab baseline that
             // fireTheta may have advanced above. The first save (before fireTheta)
             // locks in lastThetaRunAt; this save locks in the retrain baseline so
@@ -1262,10 +1081,9 @@ public actor DreamingDaemon {
             // retrained is still the -1 sentinel, and the sentinel makes
             // fireTheta retrain unconditionally on every restart.
             // fireTheta catches all errors internally, so this point is always
-            // reachable. Using try await for consistency with the pre-retrain save;
-            // the default store implementation is a no-op, and the manifest-backed
-            // store is a cheap write — no dirty-flag guard is needed.
-            try await policyStore.saveDaemonState(currentDaemonState())
+            // reachable. When fireTheta left the state unchanged, the state
+            // writer skips this save as equal to the first.
+            try await stateWriter.save(currentDaemonState())
             return nil
         }
 
@@ -1278,7 +1096,7 @@ public actor DreamingDaemon {
             for j in (i + 1) ..< usedSet.count {
                 let a = usedSet[i]
                 let b = usedSet[j]
-                bumpCoRecall(a, b)
+                bumpCoRecall(a, b, at: now)
                 let key = DreamingDecision.candidateKey(a, b)
                 if seenPairKeys.insert(key).inserted {
                     distinctPairs.append((a: a, b: b))
@@ -1298,11 +1116,22 @@ public actor DreamingDaemon {
             )
         }
 
-        // Step 5 (prep): ACTIVE dreamed tunnels for duplicate suppression.
-        // Same as the ALPHA path: use dreamedActiveTunnels() not existingTunnels(),
-        // so tombstoned (OMEGA-retired) tunnels do not permanently suppress
-        // re-formation of the same association when evidence warrants it.
+        // Step 5 (prep): THETA suppresses active dreamed and active declared
+        // pairs (declared rows from `existingTunnels()` that are not tombstoned,
+        // not dreamed, not retired, in the `.active` lifecycle and have both
+        // drawer endpoints). Retired, non-active and tombstoned tunnels
+        // do not suppress, so the association can re-form when evidence
+        // warrants it.
+        let activeDeclaredKeys = try await reader.existingTunnels()
+            .filter { $0.tombstonedAt == nil && !$0.isDreamed && !$0.isRetired && $0.lifecycle == .active }
+            .compactMap(Self.tunnelKey)
         let tunnelKeys = Set(try await reader.dreamedActiveTunnels().compactMap(Self.tunnelKey))
+            .union(activeDeclaredKeys)
+        // A proposed pair that now has an active tunnel leaves proposedKeys;
+        // `decide` still suppresses it through `tunnelKeys`, and once that
+        // tunnel is gone the pair can be proposed again.
+        proposedKeys = ThetaProposedKeysSettlement.remainingKeys(
+            proposed: proposedKeys, activeTunnelKeys: tunnelKeys)
 
         // Step 5: delegate decide to the portable core (§ 12.5 math unchanged).
         // EWC++ decay is applied by `decide` via the `consolidated` map —
@@ -1333,7 +1162,7 @@ public actor DreamingDaemon {
                     "theta: cross-event consolidation \(candidate.endpointA)↔\(candidate.endpointB) "
                     + "(attempts \(candidate.attempts), confidence \(candidate.confidence))"
             )
-            try await sink.propose(frame)
+            try await sink.propose(frame, now: now)
             proposedKeys.insert(candidate.key)
             emitted.append(frame)
         }
@@ -1341,8 +1170,7 @@ public actor DreamingDaemon {
         // Step 7: write one diary entry for this THETA cycle.
         // Invariant: diary entries must stay COUNTS-ONLY — no drawer content
         // or drawer IDs may appear in `entry`. The `diary` table has no
-        // sensitivity column; until it does, any content-carrying entry would
-        // be ungated. The format-contract test
+        // sensitivity column, which is why entries carry counts only. The format-contract test
         // SensitivityInheritanceDiaryTests MIRRORS this format string —
         // when editing the entry text, update the mirror in the same commit.
         cycleCount += 1
@@ -1358,19 +1186,16 @@ public actor DreamingDaemon {
             filedAt: now,
             embeddingModelID: ""
         )
-        try await sink.recordCycleDiary(entry)
+        try await sink.recordCycleDiary(entry, now: now)
 
         // Advance the THETA last-run timestamp and persist daemon state.
         lastThetaRunAt = now
-        try await policyStore.saveDaemonState(currentDaemonState())
+        try await stateWriter.save(currentDaemonState())
 
         // Daily basis retrain: fire after the diary write and timestamp advance
         // so a retrain failure cannot interfere with the consolidation result
-        // or the cycle's persistence step. Failure is logged but non-fatal.
+        // or the cycle's persistence step. Failure is reported as a metric, not thrown.
         await fireTheta(retrainHook: thetaRetrainHook, now: now)
-        // HNSW rebuild fires after the retrain so the graph is built from the
-        // freshly re-embedded vectors. Non-fatal; see fireThetaHNSWRebuild.
-        await fireThetaHNSWRebuild(maintenance: hnswMaintenance, now: now)
         // Second persist: capture the updated lastReindexVocab baseline that
         // fireTheta may have advanced above. The first save (before fireTheta)
         // locks in lastThetaRunAt and the consolidation result; this save locks
@@ -1379,16 +1204,15 @@ public actor DreamingDaemon {
         // THETA has ever retrained is still the -1 sentinel, and the sentinel
         // makes fireTheta retrain unconditionally on every restart.
         // fireTheta catches all errors internally, so this point is always
-        // reachable. Using try await for consistency
-        // with the pre-retrain save; the default store implementation is a
-        // no-op, and the manifest-backed store is a cheap write — no dirty-flag
-        // guard is needed.
-        try await policyStore.saveDaemonState(currentDaemonState())
+        // reachable. When fireTheta left the state unchanged, the state writer
+        // skips this save as equal to the first.
+        try await stateWriter.save(currentDaemonState())
 
         return DreamingCycleReport(
             tickedAt: now,
             candidatesConsidered: observations.count,
             proposalsEmitted: emitted,
+            dreamedTunnelPairs: [],
             suppressedDuplicates: suppressedDuplicates,
             belowThreshold: belowThreshold,
             candidateScores: scores,
@@ -1412,88 +1236,68 @@ public actor DreamingDaemon {
     /// boundary is stable across policy changes — if `minConfidence` is
     /// raised from 0.7 to 0.9, the pruned set should widen at that point
     /// via THETA decay, not retroactively by BETA reading a new policy value.
-    /// Mirrors Rust `BETA_PRUNE_FLOOR`.
     public static let betaPruneFloor: Float = 0.01
 
     /// REM-BETA (weekly prune/GC) — recall-driven dreaming
     ///
-    /// Memory-only GC that keeps the two in-memory dreaming stores bounded
-    /// by recall activity. Mutates only `consolidated` and `coRecallCounts`
-    /// (the two in-memory maps), then persists the shrunken state via the
-    /// existing `saveDaemonState` path. Makes no tunnel writes and does not
-    /// touch recall_trace, the dreaming queue, or any estate row — the
-    /// "Tunnel writes: none" column of the § 12.6 BETA row is enforced
-    /// here: the function has no `sink` parameter, so it is structurally
-    /// unable to write proposals, diary entries, or tunnel prunes.
+    /// Memory-only GC that keeps the in-memory dreaming stores bounded by
+    /// recall activity. Mutates only `consolidated`, `coRecallCounts` and
+    /// `lastCoRecalledAt`, then persists the shrunken state through the state
+    /// writer, which skips the save when nothing changed. Makes no tunnel
+    /// writes and does not touch recall_trace, the dreaming queue, or any
+    /// estate row: the "Tunnel writes: none" column of the § 12.6 BETA row.
     ///
-    /// ## Prune rules (both symmetric, documented)
+    /// ## Prune rules, in order
     ///
-    /// **`consolidated` prune:** drop keys whose confidence has decayed
-    /// below `betaPruneFloor` (0.01). At that level the entry cannot
-    /// meaningfully influence any future `decide()` outcome via the EWC++
-    /// path without fresh raw evidence — `0.01 × ewcRetention (0.9) = 0.009`,
-    /// which is orders of magnitude below the minimum meaningful
-    /// `minConfidence` gate.  Fresh raw evidence (from a new real recall)
-    /// will re-insert the pair into `consolidated` at full raw strength, so
-    /// pruning here causes no loss of signal.
-    ///
-    /// **`coRecallCounts` prune:** drop keys that are no longer present
-    /// in `consolidated` after the prune above. A co-recall count for a
-    /// pruned pair is orphaned — the pair has no live confidence to anchor
-    /// it — and keeping the count would mean the `minAttempts` gate applies
-    /// a memory of recall activity that the EWC confidence store no longer
-    /// supports. When fresh evidence re-establishes the pair's consolidated
-    /// entry, the count resumes from the subsequent `bumpCoRecall` calls.
+    /// 1. **Stamp:** a pair in `consolidated` or `coRecallCounts` with no
+    ///    last co-recall time gets `now`, so a pair restored from older state
+    ///    is never dropped by the BETA that first sees it.
+    /// 2. **Age (S-623):** drop a pair from all three maps when it was last
+    ///    co-recalled strictly more than `policy.betaPruneWindowSeconds`
+    ///    before `now`, unless it is confident: `consolidated` at least
+    ///    `policy.minConfidence` and `coRecallCounts` at least
+    ///    `policy.minAttempts`. Without this rule a pair co-recalled once and
+    ///    never emitted would stay in both maps forever.
+    /// 3. **Floor:** drop `consolidated` keys below `betaPruneFloor` (0.01).
+    ///    `0.01 × ewcRetention (0.9) = 0.009` cannot influence any future
+    ///    `decide()` outcome without fresh raw evidence, and fresh evidence
+    ///    re-inserts the pair at full raw strength.
+    /// 4. **Orphan:** drop `coRecallCounts` keys no longer in `consolidated`.
+    ///    A count with no live confidence would apply the `minAttempts` gate
+    ///    from recall activity the EWC confidence store no longer supports.
+    /// 5. **Times:** drop `lastCoRecalledAt` keys in neither map.
     ///
     /// Determinism: `now` is injected by the caller; no `Date()` inside.
     @discardableResult
     public func runBetaCycle(now: Date) async throws -> DreamingCycleReport? {
-        // ── Prune consolidated: drop entries decayed below betaPruneFloor ──
-        // Collect the keys to remove first into an Array (iterating a Swift
-        // Dictionary while mutating it is undefined — the keys snapshot
-        // prevents that). removeValue is O(1) amortised.
-        let beforeConsolidatedCount = consolidated.count
-        let consolidatedKeysToRemove = consolidated.keys.filter { key in
-            (consolidated[key] ?? 0) < Self.betaPruneFloor
-        }
-        for key in consolidatedKeysToRemove {
-            consolidated.removeValue(forKey: key)
-        }
-        let prunedConsolidated = beforeConsolidatedCount - consolidated.count
+        lastCoRecalledAt = DreamingPairLastSeen.stampingUnseen(lastCoRecalledAt, consolidated: consolidated, coRecallCounts: coRecallCounts, at: now)
+        let aged = DreamingPairLastSeen.keysToPrune(
+            consolidated: consolidated,
+            coRecallCounts: coRecallCounts,
+            lastSeen: lastCoRecalledAt,
+            now: now,
+            window: policy.betaPruneWindowSeconds,
+            minConfidence: policy.minConfidence,
+            minAttempts: policy.minAttempts
+        )
+        consolidated = consolidated.filter { !aged.contains($0.key) && !($0.value < Self.betaPruneFloor) }
+        coRecallCounts = coRecallCounts.filter { consolidated[$0.key] != nil }
+        lastCoRecalledAt = lastCoRecalledAt.filter { consolidated[$0.key] != nil || coRecallCounts[$0.key] != nil }
 
-        // ── Prune co_recall_counts: drop orphaned keys (no consolidated entry) ──
-        // A co-recall count is orphaned when its pair was just pruned from
-        // consolidated. Keeping orphaned counts would let them gate future
-        // minAttempts checks for pairs that no longer have EWC support.
-        // Same snapshot-first pattern to avoid mutation-during-iteration.
-        let beforeCoRecallCount = coRecallCounts.count
-        let coRecallKeysToRemove = coRecallCounts.keys.filter { key in
-            consolidated[key] == nil
-        }
-        for key in coRecallKeysToRemove {
-            coRecallCounts.removeValue(forKey: key)
-        }
-        let prunedCoRecall = beforeCoRecallCount - coRecallCounts.count
-
-        // ── Advance last-run timestamp and persist the shrunken state ────────
         // Persisting here (not just advancing the timestamp) is what makes
-        // the GC durable: the shrunken consolidated + co_recall_counts maps
-        // survive a daemon restart via the existing /manifest-backed daemon state path.
+        // the GC durable: the shrunken maps survive a daemon restart via the
+        // manifest-backed daemon state path.
         lastBetaRunAt = now
-        try await policyStore.saveDaemonState(currentDaemonState())
+        try await stateWriter.save(currentDaemonState())
 
         // BETA returns nil: it produces no proposals and writes no diary
-        // entry (the § 12.6 "Tunnel writes: none" column). The GC metrics
-        // are observable only through the in-memory state change, which the
-        // test suite verifies directly via `currentDaemonState_testOnly()`.
-        // If telemetry were wired here it would be a metric-only event, not
-        // a proposal. For now, no telemetry: the cycle is internal bookkeeping.
-        _ = prunedConsolidated  // used by tests; suppress unused-result warning
-        _ = prunedCoRecall
+        // entry (the § 12.6 "Tunnel writes: none" column). The pruning emits
+        // no telemetry; wired HNSW duties below report compaction and
+        // reclamation success or failure through Intellectus.
 
-        // BETA duties on the maintenance seam. Duty 1 (whole-record float lane
-        // only): compact tombstones accumulated in the float-index graph since
-        // the last BETA or THETA cycle. Items updated or deleted between runs
+        // BETA duties on the maintenance seam. Duty 1: compact tombstones
+        // accumulated in the float-index graph since the last BETA or THETA
+        // cycle. Items updated or deleted between runs
         // leave tombstone slots that waste memory and slightly degrade graph
         // quality (dead edges still occupy neighbour lists). Failure is non-fatal.
         if let m = hnswMaintenance {
@@ -1562,9 +1366,12 @@ public actor DreamingDaemon {
     /// at the source — it returns only tunnels where `isDreamed == true` —
     /// so the body never even sees declared tunnels.
     ///
-    /// Retirement is reversible: a subsequent `associate` verb can re-promote
-    /// a retired tunnel (by clearing bit 13 via `unretireTunnel`).  The
-    /// retired tunnel remains in `allTunnels()` for full audit history.
+    /// Retirement is reversible. REM-ALPHA routes candidates passing the §12.5
+    /// gate to the GeniusLocusKit dream sink through `writeDreamedTunnels`.
+    /// For a retired dreamed pair, the sink revives the tunnel under the same id,
+    /// clearing retired bit 13 through LocusKit's `unretireTunnelAudited`,
+    /// with no new row and no `associate` step. A declared tunnel is never
+    /// touched. The retired tunnel remains in `allTunnels()` for full audit history.
     ///
     /// After retirement, the recall-trace table is pruned of rows older than
     /// `windowStart` (= `now − omegaCadenceSecs`), preserving rows still
@@ -1587,7 +1394,7 @@ public actor DreamingDaemon {
         // This is the common case on LocusOnly or newly-seeded estates.
         guard !candidates.isEmpty else {
             lastOmegaRunAt = now
-            try await policyStore.saveDaemonState(currentDaemonState())
+            try await stateWriter.save(currentDaemonState())
             return nil
         }
 
@@ -1647,8 +1454,7 @@ public actor DreamingDaemon {
         // ── Step 5: write diary entry ─────────────────────────────────────────
         // Invariant: diary entries must stay COUNTS-ONLY — no drawer content
         // or drawer IDs may appear in `entry`. The `diary` table has no
-        // sensitivity column; until it does, any content-carrying entry would
-        // be ungated. The format-contract test
+        // sensitivity column, which is why entries carry counts only. The format-contract test
         // SensitivityInheritanceDiaryTests MIRRORS this format string —
         // when editing the entry text, update the mirror in the same commit.
         cycleCount += 1
@@ -1663,11 +1469,11 @@ public actor DreamingDaemon {
             filedAt: now,
             embeddingModelID: ""
         )
-        try await sink.recordCycleDiary(entry)
+        try await sink.recordCycleDiary(entry, now: now)
 
         // ── Step 6: advance last-run timestamp and persist ────────────────────
         lastOmegaRunAt = now
-        try await policyStore.saveDaemonState(currentDaemonState())
+        try await stateWriter.save(currentDaemonState())
 
         // ── Step 7: build report ──────────────────────────────────────────────
         // OMEGA has no candidates-considered / proposals-emitted / scores in
@@ -1682,6 +1488,7 @@ public actor DreamingDaemon {
             tickedAt: now,
             candidatesConsidered: candidates.count,
             proposalsEmitted: [],
+            dreamedTunnelPairs: [],
             suppressedDuplicates: candidates.count - retiredCount,
             belowThreshold: 0,
             candidateScores: [:],
@@ -1690,26 +1497,31 @@ public actor DreamingDaemon {
         )
     }
 
-    // MARK: - Unified dispatch (used by both governor and dream_runner)
+    // MARK: - Unified dispatch
 
-    /// Run one entry from the REM dispatch table.
+    /// Run one entry from the REM dispatch table. `sessionID` brackets ALPHA;
+    /// THETA, BETA and OMEGA do not use the id.
     ///
-    /// Called by both the resident governor's `tick()` and the dream_runner's
-    /// one-shot loop. Returns the cycle report if the cycle ran (it may return
-    /// nil for ALPHA — queue empty — or THETA — no used traces in window). Does
-    /// NOT perform the due-check — callers gate via `timerDue`, `thetaDue`,
-    /// `betaDue`, or `omegaDue` (plus the ALPHA pending-count check).
-    ///
-    /// Mirrors Rust `DreamingDaemon::run_cycle_for_kind`.
+    /// A single-entry dispatcher over the REM table. The resident governor's
+    /// `tick()` and the dream_runner's one-shot loop each drive the cycles
+    /// through their own gated paths, so this method has no production caller
+    /// today; it is exercised by `DreamingThetaTests` and `DreamingBetaTests`.
+    /// The Rust twin is `DreamingDaemon::run_cycle_for_kind`
+    /// (`rust/src/dreaming_cycle/dreaming_daemon_impl.rs`). Returns the cycle report if the cycle
+    /// ran (it may return nil for ALPHA — `pump`'s own gate did not fire — or
+    /// THETA — no used traces in window). THETA, BETA and OMEGA are not
+    /// due-checked here: callers gate those via `thetaDue`, `betaDue` or
+    /// `omegaDue`. ALPHA goes through `pump`, which applies its own gates
+    /// (inactive in `.event` mode, and `tickIntervalMs` since the last timer
+    /// fire); `timerDue` mirrors them for callers that want to skip the call.
     @discardableResult
-    public func runCycleForKind(_ kind: RemCycleKind, now: Date) async throws -> DreamingCycleReport? {
+    public func runCycleForKind(_ kind: RemCycleKind, now: Date, sessionID: String) async throws -> DreamingCycleReport? {
         switch kind {
         case .alpha:
-            // ALPHA: the caller (governor or dream_runner) has already checked
-            // the pending count and passes control here only when the queue is
-            // non-empty. Run the timer pump (which also updates lastTickAt and
-            // persists bandit + daemon state).
-            return try await pump(now: now)
+            // ALPHA: run the timer pump. `pump` applies its own trigger-mode and
+            // tickIntervalMs gates, returns nil when they do not fire, and
+            // otherwise updates lastTickAt and runs the cycle.
+            return try await pump(now: now, sessionID: sessionID)
         case .theta:
             return try await runThetaCycle(now: now)
         case .beta:
@@ -1719,29 +1531,11 @@ public actor DreamingDaemon {
         }
     }
 
-    // MARK: - Cadence constants (§ 12.6 D5a defaults; Rust mirrors these)
-
-    /// Maximum used-drawer set size for THETA pair enumeration. (NK-15 planned hardening)
-    ///
-    /// An uncapped N-drawer set produces N×(N-1)/2 pairs, which is O(N²) in
-    /// memory and CPU. At 200 the worst case is 19 900 pairs — comparable to a
-    /// busy ALPHA cycle and well within memory budget. Drawers beyond the cap
-    /// are sorted away deterministically (sorted → first 200 lexicographically).
-    /// Mirrors Rust `THETA_USED_DRAWER_CAP`.
-    public static let thetaUsedDrawerCap: Int = 200
-
-    /// THETA cadence: 24 h in seconds (D5a daily default).
-    public static let thetaCadenceSecs: TimeInterval = 86_400
-    /// BETA cadence: 7 days in seconds (D5a weekly default).
-    public static let betaCadenceSecs: TimeInterval = 604_800
-    /// OMEGA cadence: 14 days in seconds (D5a biweekly default).
-    public static let omegaCadenceSecs: TimeInterval = 1_209_600
-
     // MARK: - Exposed for testing (last-run timestamps)
 
     /// The last-run timestamp for the given periodic cycle, or nil.
-    /// Exposed for the persistence round-trip tests (T11 test discipline:
-    /// last-run advances, persisted, restores correctly).
+    /// Exposed for the persistence round-trip tests: last-run advances,
+    /// persisted, restores correctly.
     public func lastRunAt(for kind: RemCycleKind) -> Date? {
         switch kind {
         case .alpha: return lastTickAt
@@ -1749,51 +1543,5 @@ public actor DreamingDaemon {
         case .beta: return lastBetaRunAt
         case .omega: return lastOmegaRunAt
         }
-    }
-
-    // MARK: - Pure helpers (deterministic; Rust version matches)
-
-    /// The agent name the cycle diary entries are filed under.
-    static let agentName = "dreaming-daemon"
-
-    /// The wing the cycle diary entries are filed under, following the
-    /// `wing_<agentName>` convention DiaryEntry documents.
-    static let diaryWing = "wing_dreaming-daemon"
-
-    /// Canonical, order-independent key for a candidate endpoint pair, so
-    /// A↔B and B↔A collapse to one candidate (matches the Tunnel
-    /// symmetric-id spirit). Delegates to the portable `DreamingDecision`
-    /// core so the actor and the Rust version share one definition.
-    static func candidateKey(_ a: RowID, _ b: RowID) -> String {
-        DreamingDecision.candidateKey(a, b)
-    }
-
-    /// Candidate key for an existing Tunnel, or `nil` when the tunnel is
-    /// not a drawer-to-drawer link (room-level tunnels have nil drawer
-    /// ids and cannot duplicate a drawer-pair candidate).
-    static func tunnelKey(_ tunnel: Tunnel) -> String? {
-        guard let a = tunnel.sourceDrawerId, let b = tunnel.targetDrawerId else { return nil }
-        return candidateKey(a, b)
-    }
-
-    /// InfoNCE-inspired contrastive confidence in `[0, 1]` (step 3).
-    ///
-    /// The positive logit is the mean derived reward of the candidate's
-    /// evidence targets; the negative logit is the `minSuccessRate`
-    /// baseline. A two-way softmax over (positive, negative) at
-    /// `temperature` gives the confidence — high when the candidate's
-    /// rows were acted on (reward near 1), low when they were ignored
-    /// (reward near 0). A candidate with no evidence scores 0. Delegates to
-    /// the portable `DreamingDecision` core (Rust-parity Bucket A), the
-    /// single definition shared with `dreaming_decision.rs`.
-    static func contrastiveConfidence(
-        evidenceTargets: [RowID],
-        rewardByTarget: [RowID: Float],
-        baseline: Float
-    ) -> Float {
-        DreamingDecision.contrastiveConfidence(
-            evidenceTargets: evidenceTargets,
-            rewardByTarget: rewardByTarget,
-            baseline: baseline)
     }
 }

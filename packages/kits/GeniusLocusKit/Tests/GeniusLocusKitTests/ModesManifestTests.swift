@@ -1,13 +1,13 @@
 // ModesManifestTests.swift
 //
-// Unit tests for the user-owned "modes_config" manifest key and the
+// Unit tests for the user-owned "modes_config" preferences-table setting and the
 // ModesManifest type. Covers:
 //
 //   (a) Spec default — .default has stickyEnabled=true, coachingCalls=25.
 //       Two .default instances are equal.
 //   (b) Codable round-trip — encode + decode produces the same value.
 //   (c) Absent key — provisionedModesConfig(for:) returns .default when no
-//       manifest key is present (byte-identical to pre-provisioning behaviour).
+//       setting row is present (byte-identical to pre-provisioning behaviour).
 //   (d) Partial JSON — a JSON object with only "sticky_enabled" fills
 //       "coaching_calls" with 25 (the spec default).
 //   (e) Malformed JSON — fail-quiet: the fail-quiet path returns .default.
@@ -15,6 +15,8 @@
 //   (g) coaching_calls=0 decodes correctly (0=off, suppresses coaching).
 //   (h) provisionModesConfig / provisionedModesConfig verb round-trip on a
 //       live (in-memory) estate.
+//
+// (c) and (h) live in ModesManifestEstateTests.swift; the rest are below.
 //
 // How tests fail if reverted:
 //   (f): if stickyEnabled=false is not stored or silently flipped to true,
@@ -125,80 +127,5 @@ struct ModesManifestTypeTests {
         #expect(decoded.coachingCalls == 0)
         #expect(decoded != ModesManifest.default,
                 "coaching_calls=0 must produce a config distinct from the default (25)")
-    }
-}
-
-// MARK: - Estate verb round-trip tests (in-memory estate)
-
-@Suite("ModesManifest — estate verb round-trip", .serialized)
-struct ModesManifestEstateTests {
-
-    private func openEmptyEstate(owner ownerID: String = "modes-manifest-test") async throws
-        -> (kit: GeniusLocusKit, handle: EstateHandle) {
-        let kit = GeniusLocusKit()
-        let owner = OwnerCredentials(ownerIdentifier: ownerID)
-        let storage = InMemoryStorage(
-            configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner)
-        return (kit, handle)
-    }
-
-    // MARK: (c) Absent key returns .default
-
-    @Test("absent modes_config key returns spec-default config (stickyEnabled=true, coachingCalls=25)")
-    func absentKeyReturnsDefault() async throws {
-        let (kit, handle) = try await openEmptyEstate(owner: "modes-absent-key-test")
-        let config = try await kit.provisionedModesConfig(for: handle)
-        #expect(config == ModesManifest.default)
-        #expect(config.stickyEnabled == true)
-        #expect(config.coachingCalls == 25)
-    }
-
-    // MARK: (h) Provision + read-back
-
-    @Test("provisioned ModesManifest(stickyEnabled:false, coachingCalls:10) reads back unchanged")
-    func provisionedModesConfigReadsBack() async throws {
-        let (kit, handle) = try await openEmptyEstate(owner: "modes-provision-readback-test")
-        let written = ModesManifest(stickyEnabled: false, coachingCalls: 10)
-        try await kit.provisionModesConfig(written, for: handle)
-        let read = try await kit.provisionedModesConfig(for: handle)
-        #expect(read == written)
-        #expect(read.stickyEnabled == false)
-        #expect(read.coachingCalls == 10)
-    }
-
-    @Test("provisioned modes config overwrite is reflected on next read")
-    func provisionedModesConfigOverwrite() async throws {
-        let (kit, handle) = try await openEmptyEstate(owner: "modes-overwrite-test")
-        let first = ModesManifest(stickyEnabled: false, coachingCalls: 0)
-        try await kit.provisionModesConfig(first, for: handle)
-        let second = ModesManifest(stickyEnabled: true, coachingCalls: 50)
-        try await kit.provisionModesConfig(second, for: handle)
-        let read = try await kit.provisionedModesConfig(for: handle)
-        #expect(read == second)
-        #expect(read != first)
-    }
-
-    @Test("provisioning .default reads back as .default")
-    func provisioningDefaultReadsBack() async throws {
-        let (kit, handle) = try await openEmptyEstate(owner: "modes-default-provision-test")
-        try await kit.provisionModesConfig(.default, for: handle)
-        let read = try await kit.provisionedModesConfig(for: handle)
-        #expect(read == ModesManifest.default)
-    }
-
-    @Test("golden pin: stickyEnabled=false, coachingCalls=2 round-trips exactly")
-    func goldenPin() async throws {
-        // Discriminating pin: both fields non-default. Fails if either field
-        // is ignored, coerced, or silently replaced with the spec constant.
-        let (kit, handle) = try await openEmptyEstate(owner: "modes-golden-pin-test")
-        let pin = ModesManifest(stickyEnabled: false, coachingCalls: 2)
-        try await kit.provisionModesConfig(pin, for: handle)
-        let read = try await kit.provisionedModesConfig(for: handle)
-        #expect(read.stickyEnabled == false)
-        #expect(read.coachingCalls == 2)
-        #expect(read == pin)
-        #expect(read != ModesManifest.default)
     }
 }

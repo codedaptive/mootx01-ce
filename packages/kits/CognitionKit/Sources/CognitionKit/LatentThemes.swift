@@ -13,25 +13,21 @@ import NeuronKit
 /// `LatentThemes` is the bare NeuronKit type; the recipe namespace is
 /// suffixed to avoid shadowing it, per the lens naming convention).
 ///
-/// Layer discipline (SPEC § 5, B-1/B-2): the recipe SEQUENCES — recall
+/// Layer discipline (SPEC § 7 B-1/B-2): the recipe SEQUENCES — recall
 /// via GLK, factor via NeuronKit. Read-only; no capability gate (a
 /// structural read + a reasoning surface, not a declared
 /// `NeuronKitCapability` function).
 ///
 /// Co-occurrence model: within each recalled drawer, its field-value
-/// labels (`room:`, `kind:`, `channel:`, `sensitivity:`) all co-occur —
-/// the same field-value co-occurrence the matrix tier accumulates from
-/// the audit log, built here directly from the recalled set so the
-/// recipe stays a pure sequence over the GLK recall verb. The label
-/// tokens spell the Swift case names (`kind:prose`, `channel:typed`,
-/// `sensitivity:normal`) — the canonical vocabulary both versions emit.
-///
-/// Swift version of `run_latent_themes`.
+/// labels (`room:`, `kind:`, `channel:`, `sensitivity:`) all co-occur.
+/// This is the field-value co-occurrence the matrix tier accumulates from
+/// the audit log, built here from the recalled set so the recipe stays a
+/// pure sequence over the GLK recall verb. The label tokens spell the
+/// Swift case names (`kind:prose`, `channel:typed`, `sensitivity:normal`).
 public enum LatentThemesLens {
 
-    /// Fixed deterministic NMF seed so a given recalled set yields
-    /// identical themes across runs (reproducible reasoning, per the
-    /// determinism rule). Matches the Rust version. "LATENT01".
+    /// Fixed NMF seed ("LATENT01" in ASCII) so a given recalled set yields
+    /// identical themes across runs (determinism rule).
     private static let seed: UInt64 = 0x4C41_5445_4E54_3031
 
     /// The metadata field-value labels of a drawer — the tokens whose
@@ -50,13 +46,27 @@ public enum LatentThemesLens {
     /// Recall via `frame`, then factor the recalled set's metadata
     /// field-value co-occurrence into `k` soft latent themes. Read-only;
     /// a recall failure propagates.
+    ///
+    /// `now` is the caller's instant: every GLK recall the recipe makes runs
+    /// at it; GLK uses it for the lanes, the fetch window and the trace stamps.
     public static func run(
         kit: GeniusLocusKit,
         handle: EstateHandle,
         frame: LocusKit.RecallFrame,
-        k: Int
+        k: Int,
+        now: Date
     ) async throws -> LatentThemes {
-        let drawers = try await kit.recall(handle, frame)
+        try await run(reads: kit, handle: handle, frame: frame, k: k, now: now)
+    }
+
+    static func run(
+        reads: some RecipeEstateReads,
+        handle: EstateHandle,
+        frame: LocusKit.RecallFrame,
+        k: Int,
+        now: Date
+    ) async throws -> LatentThemes {
+        let drawers = try await reads.recall(handle, frame, now: now)
 
         var labels = Set<String>()
         // Canonical (a < b) pair -> co-occurrence weight.
@@ -74,8 +84,8 @@ public enum LatentThemesLens {
             }
         }
 
-        // Sorted labels and pair keys ⇒ a deterministic input order into
-        // the factorization (same discipline as the Rust BTree walk).
+        // Sorted labels and pair keys give the factorization a deterministic
+        // input order.
         let labelVector = labels.sorted()
         let pairs = cooccurrence.keys.sorted().map { key in
             (labelA: pairKeys[key]!.0, labelB: pairKeys[key]!.1, weight: cooccurrence[key]!)

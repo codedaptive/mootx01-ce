@@ -1,6 +1,6 @@
 // SubjectRegister.swift
 //
-// The AI-facing register contract as a testable artifact (PR-09).
+// The AI-facing register contract as a testable artifact.
 // Every subject producer — the filing/backfill AI (ai-v1), the miniLLM
 // rider (minillm-v1), the deterministic writers (consolidation-v1,
 // seed-v1) — validates its output here before writing, so the register
@@ -10,12 +10,11 @@
 // single-line, trimmed, and a small narrative-frame prefix lint. The
 // register's deeper qualities (entities front-loaded, telegraphic) are
 // producer guidance, not machine-checkable — pinning them here would
-// turn style advice into false rejections. Conformance vectors pin the
-// verdicts on both legs; model OUTPUT TEXT is never pinned (two models
-// never match bytes — provenance labeling carries the truth of origin).
-//
-// Twin: Rust `subject_register.rs` (verdicts byte-identical on the
-// shared vectors).
+// turn style advice into false rejections. Model OUTPUT TEXT is never
+// pinned: two models never match bytes, so provenance labeling carries the
+// truth of origin. The verdicts are asserted on each port: `SubjectRegisterTests`
+// (Swift) and the `register_conformance_vectors` test in
+// rust/src/subject_register/tests.rs. No shared vector file pins them.
 
 public enum SubjectRegister {
 
@@ -40,8 +39,9 @@ public enum SubjectRegister {
     }
 
     /// Narrative-frame prefixes (lowercased comparison). Kept SHORT and
-    /// unambiguous — this is a lint, not a language model. Twin: Rust
-    /// `NARRATIVE_FRAME_PREFIXES` (identical list, identical order).
+    /// unambiguous — this is a lint, not a language model.
+    /// The Rust port's `NARRATIVE_FRAME_PREFIXES` must match this list in content
+    /// and order.
     public static let narrativeFramePrefixes: [String] = [
         "this memory ",
         "this is a ",

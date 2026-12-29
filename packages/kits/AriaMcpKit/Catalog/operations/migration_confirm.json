@@ -1,0 +1,107 @@
+{
+  "identity": "migration_confirm",
+  "name": "moot_migration_confirm",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Confirm one previously returned migration candidate, or discard disqualified candidates when no winner is named.",
+  "intents": [
+    "Confirm one previously returned migration candidate, or discard disqualified candidates when no winner is named."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "discard_branch_ids": {
+        "items": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "winner_branch_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "discard_outcomes": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "branch_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "discarded",
+                    "already_discarded",
+                    "winner_skipped",
+                    "unknown",
+                    "failed"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "branch_id",
+                "status"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "promoted",
+              "discarded"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "discard_outcomes"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_migration_confirm"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

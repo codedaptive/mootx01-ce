@@ -1,0 +1,10 @@
+# Pytest configuration for the Python probe in this zone (product-bench.py).
+#
+# This is not an installable package: no [project] table, no build backend and
+# no dependencies. pytest is not declared here; it comes from the python3 on
+# PATH, which scripts/moot-test checks before a run (require_pytest). The
+# presence of this file is what makes `make test-one DIR=apps/moot-math-speedtest`
+# treat the zone as a Python project and run tests/.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -15,77 +15,19 @@
 // and the keyed commitment are computed from the same byte sequence
 // with different domain tags.
 //
-// Mirror: rust/src/merkle_hash.rs — conformance-gated byte-identical.
+// Kept whole past 150 lines: `interior`, `tombstone` and `canonicalLeafBytes`
+// share the private `uuidBytes`, `appendU64BE` and `appendU32BE`; splitting
+// them would widen their access.
 
 import Foundation
 import SubstrateTypes
 import SubstrateKernel
 
-/// Lightweight vector input for the hash pipeline.
-///
-/// SubstrateLib cannot import SynapseKit (dependency inversion), so this
-/// struct captures the fields needed to serialize vectors into the
-/// canonical byte format under the node-tree model. The caller (a kit that has
-/// SynapseKit in scope) converts VectorPayload to MerkleVectorInput
-/// before calling MerkleHash.leaf.
-public struct MerkleVectorInput: Sendable {
-    /// The embedding model identifier, used for sort ordering.
-    public let modelID: String
-    /// Multi-vector index (0 for single-vector models).
-    public let vectorIndex: UInt32
-    /// IEEE-754 float32 coefficients.
-    public let floats: [Float]
-
-    public init(modelID: String, vectorIndex: UInt32, floats: [Float]) {
-        self.modelID = modelID
-        self.vectorIndex = vectorIndex
-        self.floats = floats
-    }
-}
-
 /// Public hash pipeline for the Merkle content-integrity tree.
 ///
-/// All three functions produce deterministic, byte-identical output
-/// across Swift and Rust. The hash function is SubstrateKernel's
-/// SHA256 — conformance-gated against NIST FIPS 180-4 vectors.
+/// All three functions are deterministic. The hash function is
+/// SubstrateKernel's SHA256, conformance-gated against NIST FIPS 180-4 vectors.
 public enum MerkleHash {
-
-    // MARK: - Leaf hash
-
-    /// Hash a drawer's content and vectors into a ContentHash.
-    ///
-    /// Canonical byte format using the canonical node format:
-    /// - MerkleDomain.LEAF (0x00)
-    /// - drawer id: 16 bytes big-endian UUID
-    /// - content: u64 BE length prefix + UTF-8 bytes
-    /// - vectors: u32 BE count prefix, then each vector sorted by
-    ///   (modelID ascending, vectorIndex ascending) with per-vector layout:
-    ///   u32 BE modelID-length | modelID UTF-8 bytes | u32 BE vectorIndex |
-    ///   u32 BE float-count | IEEE-754 LE floats
-    ///
-    /// The v2 layout writes vector identity (modelID + vectorIndex) into the
-    /// preimage before the float payload. v1 used these fields only for sort
-    /// order — a binding gap that allowed keyed commitments to accept vector
-    /// substitutions without hash mismatch (security finding WS2-F4).
-    ///
-    /// - Parameters:
-    ///   - drawerId: The drawer's UUID.
-    ///   - content: UTF-8 content bytes (caller is responsible for NFC).
-    ///   - vectors: Vector inputs sorted and serialized per the v2 spec.
-    /// - Returns: The SHA-256 content hash.
-    public static func leaf(
-        drawerId: UUID,
-        content: [UInt8],
-        vectors: [MerkleVectorInput]
-    ) -> ContentHash {
-        let payload = canonicalLeafBytes(
-            drawerId: drawerId,
-            content: content,
-            vectors: vectors,
-            domainTag: MerkleDomain.leaf
-        )
-        return ContentHash(bytes: SHA256.hash(payload))
-    }
 
     // MARK: - Interior hash
 
@@ -149,7 +91,7 @@ public enum MerkleHash {
 
     /// Hash a tombstoned drawer into a ContentHash.
     ///
-    /// Canonical format: MerkleDomain.TOMBSTONE (0x02) + drawer id 16B BE.
+    /// Canonical format: MerkleDomain.tombstone (0x02) + drawer id 16B BE.
     /// No content, no vectors — they are destroyed by expunge.
     ///
     /// - Parameter drawerId: The drawer's UUID.
@@ -162,17 +104,18 @@ public enum MerkleHash {
 
     // MARK: - Canonical byte encoding (shared with KeyedCommitment)
 
-    /// Build the canonical leaf payload bytes using the canonical node format.
+    /// Build the canonical leaf payload bytes.
     ///
     /// Shared between MerkleHash.leaf (domain tag 0x00) and
     /// KeyedCommitment.commit (domain tag 0x03) — one encoding,
-    /// two uses. The v2 format writes vector identity (modelID + vectorIndex)
-    /// into the preimage before the float payload, binding the vector's
-    /// provenance to the hash. This prevents vector substitution attacks
-    /// where swapping vectors of the same dimension would not change the
-    /// leaf hash (security finding WS2-F4, fixed 2026-06-28).
+    /// two uses. Vector identity (modelID + vectorIndex) is written into the
+    /// preimage before the float payload, binding the vector's provenance to
+    /// the hash. Without this, swapping vectors of the same dimension would
+    /// not change the leaf hash.
     ///
-    /// Per-vector layout (v2):
+    /// Vectors sort by (modelID ascending by UTF-8 bytes, vectorIndex ascending).
+    /// Model IDs are not NFC-normalised.
+    /// Per-vector layout:
     ///   u32 BE modelID-length | modelID UTF-8 bytes | u32 BE vectorIndex |
     ///   u32 BE float-count | IEEE-754 LE floats
     static func canonicalLeafBytes(
@@ -186,13 +129,18 @@ public enum MerkleHash {
         // Drawer id: 16 bytes big-endian UUID.
         bytes.append(contentsOf: uuidBytes(drawerId))
 
-        // Content: u64 BE length prefix + UTF-8 bytes.
+        // Content: u64 BE length prefix + raw bytes.
         appendU64BE(&bytes, UInt64(content.count))
         bytes.append(contentsOf: content)
 
-        // Vectors: sorted by (modelID ascending, vectorIndex ascending).
+        // Vectors: sorted by (modelID ascending by UTF-8 bytes, vectorIndex ascending).
+        // String `<` and `!=` use Unicode canonical equivalence: "\u{E9}" and
+        // "e\u{301}" compare equal. Compare their UTF-8 bytes instead to match
+        // Rust and the modelID bytes written into the preimage (SPEC § 5.4).
         let sorted = vectors.sorted { a, b in
-            if a.modelID != b.modelID { return a.modelID < b.modelID }
+            if !a.modelID.utf8.elementsEqual(b.modelID.utf8) {
+                return a.modelID.utf8.lexicographicallyPrecedes(b.modelID.utf8)
+            }
             return a.vectorIndex < b.vectorIndex
         }
 
@@ -200,8 +148,8 @@ public enum MerkleHash {
         appendU32BE(&bytes, UInt32(sorted.count))
 
         for vec in sorted {
-            // v2 per-vector layout: write identity BEFORE floats so that
-            // substituting a different model's embedding changes the hash.
+            // Identity is written BEFORE floats so that substituting a
+            // different model's embedding changes the hash.
             // modelID: u32 BE length prefix + UTF-8 bytes.
             let modelIDBytes = Array(vec.modelID.utf8)
             appendU32BE(&bytes, UInt32(modelIDBytes.count))
@@ -211,7 +159,8 @@ public enum MerkleHash {
             // Float payload: u32 BE float count, then IEEE-754 LE floats.
             appendU32BE(&bytes, UInt32(vec.floats.count))
             for f in vec.floats {
-                // IEEE-754 single-precision, little-endian under the node-tree model.
+                // IEEE-754 single-precision bit pattern, written little-endian on
+                // every host (`littleEndian` fixes the byte order before append).
                 var le = f.bitPattern.littleEndian
                 withUnsafeBytes(of: &le) { bytes.append(contentsOf: $0) }
             }

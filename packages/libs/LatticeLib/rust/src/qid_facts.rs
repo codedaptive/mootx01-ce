@@ -1,6 +1,6 @@
-//! Q-ID property-facts surface. Twin of Swift `LatticeLib/QIDFacts.swift` —
+//! Q-ID property-facts surface:
 //! pinned Wikidata property subset (en labels + P17 country), vendored per
-//! DECISION_DENSE_LANE_ENRICHMENT v0.2. Loads the shared JSON artifact
+//! docs/reference/LATTICELIB_SPEC.md §8.1. Loads the shared JSON artifact
 //! (`../../Sources/LatticeLib/Resources/QIDFacts.json`) once per process
 //! via `include_bytes!`; the runtime NEVER queries Wikidata.
 
@@ -32,7 +32,7 @@ fn table() -> Option<&'static Table> {
         .as_ref()
 }
 
-/// The English label for a Q-ID, or None. Twin of Swift `QIDFacts.label(for:)`.
+/// The English label for a Q-ID, or None.
 pub fn label(qid: &str) -> Option<&'static str> {
     if qid.is_empty() {
         return None;
@@ -79,8 +79,8 @@ fn phrase_index() -> &'static HashMap<String, String> {
 }
 
 /// The Q-ID whose MULTI-WORD English label matches `phrase` (lowercase,
-/// single-space joined), or None. Twin of Swift `QIDFacts.qid(forPhrase:)`;
-/// smallest Q-ID wins on lowercase-label collisions.
+/// single-space joined), or None. The smallest Q-ID wins on lowercase-label
+/// collisions.
 pub fn qid_for_phrase(phrase: &str) -> Option<&'static str> {
     if !phrase.contains(' ') {
         return None;
@@ -102,7 +102,6 @@ pub fn data_version() -> &'static str {
 mod tests {
     use super::*;
 
-    // Literal twins of Swift QIDFactsTests.
     #[test]
     fn loads() {
         assert!(is_available());

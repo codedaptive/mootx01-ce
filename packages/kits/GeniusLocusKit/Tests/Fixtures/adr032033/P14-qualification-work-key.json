@@ -1,0 +1,326 @@
+{
+  "description": "The whole-source qualification work key's policy source and target policy revision. Each case gives the identity inputs (a qualifier's package, provider recipe, task recipe and execution identity; a policy; a language hint; null is a missing value) and the exact policy-source bytes both ports write: a JSON array of the twelve parts with languages sorted by UTF-8 bytes, no slash escaping. targetPolicyRevision is the SHA-256 of those bytes. Swift: FactQualificationWorkKeyCrossPortTests; Rust: fact_qualification_derivation::work_key_tests::qualification_work_key_fixture.",
+  "catalogDigest": "900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec",
+  "cases": [
+    {
+      "name": "plain",
+      "qualifier": {
+        "packageId": "classifier-package",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": "exec-1"
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "classifier-profile",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "en",
+          "de"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "en",
+      "policySource": "[\"classifier-package\",\"classifier-recipe\",\"classifier-task\",\"exec-1\",\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"classifier-profile\",\"filter\",true,[\"de\",\"en\"],\"en\",\"3fe999999999999a\",\"3fc999999999999a\"]",
+      "targetPolicyRevision": "93123e0dc1f56c2a15712a14682eaaac521acc8deab5a226714ff46f6e2897a3"
+    },
+    {
+      "name": "pipe in the package id",
+      "qualifier": {
+        "packageId": "a|b",
+        "providerRecipeId": "c",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": "exec-1"
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "classifier-profile",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "en",
+          "de"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "en",
+      "policySource": "[\"a|b\",\"c\",\"classifier-task\",\"exec-1\",\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"classifier-profile\",\"filter\",true,[\"de\",\"en\"],\"en\",\"3fe999999999999a\",\"3fc999999999999a\"]",
+      "targetPolicyRevision": "804ffa9f98aa9bd14339eb6f68d93bd1580044968ac1ef54eacfbd065a96a406"
+    },
+    {
+      "name": "pipe in the provider recipe id",
+      "qualifier": {
+        "packageId": "a",
+        "providerRecipeId": "b|c",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": "exec-1"
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "classifier-profile",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "en",
+          "de"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "en",
+      "policySource": "[\"a\",\"b|c\",\"classifier-task\",\"exec-1\",\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"classifier-profile\",\"filter\",true,[\"de\",\"en\"],\"en\",\"3fe999999999999a\",\"3fc999999999999a\"]",
+      "targetPolicyRevision": "0207aa77eb2cee3837a38606836acac83869cd48bc3a80ce8b47b8b88d0f7dbc"
+    },
+    {
+      "name": "comma inside one language",
+      "qualifier": {
+        "packageId": "classifier-package",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": "exec-1"
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "classifier-profile",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "a,b"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "en",
+      "policySource": "[\"classifier-package\",\"classifier-recipe\",\"classifier-task\",\"exec-1\",\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"classifier-profile\",\"filter\",true,[\"a,b\"],\"en\",\"3fe999999999999a\",\"3fc999999999999a\"]",
+      "targetPolicyRevision": "99414644fbd4518bada9f9376a5e5939fbdf4e1609107a1031652a55d06e65b3"
+    },
+    {
+      "name": "two languages",
+      "qualifier": {
+        "packageId": "classifier-package",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": "exec-1"
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "classifier-profile",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "a",
+          "b"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "en",
+      "policySource": "[\"classifier-package\",\"classifier-recipe\",\"classifier-task\",\"exec-1\",\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"classifier-profile\",\"filter\",true,[\"a\",\"b\"],\"en\",\"3fe999999999999a\",\"3fc999999999999a\"]",
+      "targetPolicyRevision": "bbdeb94b3a38f413dd6c007761af79054c0e92e478986e49fbd24549ff55269f"
+    },
+    {
+      "name": "missing execution identity",
+      "qualifier": {
+        "packageId": "classifier-package",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": null
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "classifier-profile",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "en",
+          "de"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "en",
+      "policySource": "[\"classifier-package\",\"classifier-recipe\",\"classifier-task\",null,\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"classifier-profile\",\"filter\",true,[\"de\",\"en\"],\"en\",\"3fe999999999999a\",\"3fc999999999999a\"]",
+      "targetPolicyRevision": "75fe5f5d77d7c5fc6d882e5dfd84f7a22a5c51eba5e3e3ebf217c2b4918c59e7"
+    },
+    {
+      "name": "empty execution identity",
+      "qualifier": {
+        "packageId": "classifier-package",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": ""
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "classifier-profile",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "en",
+          "de"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "en",
+      "policySource": "[\"classifier-package\",\"classifier-recipe\",\"classifier-task\",\"\",\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"classifier-profile\",\"filter\",true,[\"de\",\"en\"],\"en\",\"3fe999999999999a\",\"3fc999999999999a\"]",
+      "targetPolicyRevision": "297a00f0e772430ee0ab0ff804c1fa6d765f9b35df8090c7e6d56570e36aacb6"
+    },
+    {
+      "name": "missing language hint",
+      "qualifier": {
+        "packageId": "classifier-package",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": "exec-1"
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "classifier-profile",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "en",
+          "de"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": null,
+      "policySource": "[\"classifier-package\",\"classifier-recipe\",\"classifier-task\",\"exec-1\",\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"classifier-profile\",\"filter\",true,[\"de\",\"en\"],null,\"3fe999999999999a\",\"3fc999999999999a\"]",
+      "targetPolicyRevision": "4b8a2416218690f77cffb3615e13b13706a9eec5680d18ac1e58d593e3c03a71"
+    },
+    {
+      "name": "empty language hint",
+      "qualifier": {
+        "packageId": "classifier-package",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": "exec-1"
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "classifier-profile",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "en",
+          "de"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "",
+      "policySource": "[\"classifier-package\",\"classifier-recipe\",\"classifier-task\",\"exec-1\",\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"classifier-profile\",\"filter\",true,[\"de\",\"en\"],\"\",\"3fe999999999999a\",\"3fc999999999999a\"]",
+      "targetPolicyRevision": "2daf0f237f1e453262f72e069dfa3224445a5c5226234da2337f070b30f402d4"
+    },
+    {
+      "name": "slash, quote and backslash",
+      "qualifier": {
+        "packageId": "pkg/1",
+        "providerRecipeId": "say \"hi\"",
+        "taskRecipeId": "back\\slash",
+        "executionIdentity": "exec-1"
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "a/b",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "en",
+          "de"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "en",
+      "policySource": "[\"pkg/1\",\"say \\\"hi\\\"\",\"back\\\\slash\",\"exec-1\",\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"a/b\",\"filter\",true,[\"de\",\"en\"],\"en\",\"3fe999999999999a\",\"3fc999999999999a\"]",
+      "targetPolicyRevision": "727a0027668dbd3da7e25d5b39736318981fa40cc70f17c16c666a9430405ba1"
+    },
+    {
+      "name": "languages sorted by UTF-8 bytes",
+      "qualifier": {
+        "packageId": "classifier-package",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": "exec-1"
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "classifier-profile",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "é",
+          "z",
+          "é",
+          "en"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "é",
+      "policySource": "[\"classifier-package\",\"classifier-recipe\",\"classifier-task\",\"exec-1\",\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"classifier-profile\",\"filter\",true,[\"en\",\"é\",\"z\",\"é\"],\"é\",\"3fe999999999999a\",\"3fc999999999999a\"]",
+      "targetPolicyRevision": "cfe691b92d6d59a50db4a194139c46ec319dea5594ef4598d049fdb2f1908bb1"
+    },
+    {
+      "name": "control characters",
+      "qualifier": {
+        "packageId": "classifier-package",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "line\nbreak\t\u0001\u001f",
+        "executionIdentity": "exec-1"
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "classifier-profile",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "en",
+          "de"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "en",
+      "policySource": "[\"classifier-package\",\"classifier-recipe\",\"line\\nbreak\\t\\u0001\\u001f\",\"exec-1\",\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"classifier-profile\",\"filter\",true,[\"de\",\"en\"],\"en\",\"3fe999999999999a\",\"3fc999999999999a\"]",
+      "targetPolicyRevision": "363dcf4f3bcc7714ecb660fdee287b97d8dbef9c63c00847f34cd5e8094e2330"
+    },
+    {
+      "name": "shadow, unqualified, signed zero",
+      "qualifier": {
+        "packageId": "classifier-package",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": "exec-1"
+      },
+      "policy": {
+        "mode": "shadow",
+        "profileId": "classifier-profile",
+        "qualifiedForFiltering": false,
+        "languages": [],
+        "positiveThreshold": 1.0,
+        "negativeThreshold": -0.0
+      },
+      "languageHint": null,
+      "policySource": "[\"classifier-package\",\"classifier-recipe\",\"classifier-task\",\"exec-1\",\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"classifier-profile\",\"shadow\",false,[],null,\"3ff0000000000000\",\"8000000000000000\"]",
+      "targetPolicyRevision": "6792297308771513bcb030357a765ae928d60e0bdfc4b6a6cb3015974a2f9223"
+    },
+    {
+      "name": "every control byte, DEL, line and paragraph separators, a byte order mark, a non-BMP scalar",
+      "qualifier": {
+        "packageId": "classifier-package",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "\u0000\u0001\u0002\u0003\u0004\u0005\u0006\u0007\b\t\n\u000b\f\r\u000e\u000f\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001a\u001b\u001c\u001d\u001e\u001f  😀/﻿",
+        "executionIdentity": "exec-1"
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "classifier-profile",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "en",
+          "de"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "en",
+      "policySource": "[\"classifier-package\",\"classifier-recipe\",\"\\u0000\\u0001\\u0002\\u0003\\u0004\\u0005\\u0006\\u0007\\b\\t\\n\\u000b\\f\\r\\u000e\\u000f\\u0010\\u0011\\u0012\\u0013\\u0014\\u0015\\u0016\\u0017\\u0018\\u0019\\u001a\\u001b\\u001c\\u001d\\u001e\\u001f  😀/﻿\",\"exec-1\",\"900f625b178df6bdc6268a4fc066ab50ef2ff6d6acc69ec19e95ded1b4f989ec\",\"classifier-profile\",\"filter\",true,[\"de\",\"en\"],\"en\",\"3fe999999999999a\",\"3fc999999999999a\"]",
+      "targetPolicyRevision": "b4f802b32c6e50422f3212b005e8be3ac0de8643ba3b06cef5cc54eab1a345db"
+    }
+  ]
+}

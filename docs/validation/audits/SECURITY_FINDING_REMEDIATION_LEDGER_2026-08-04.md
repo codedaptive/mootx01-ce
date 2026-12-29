@@ -2,13 +2,13 @@
 status: recorded
 created: 2026-08-04
 review_window: 2026-08-03 through 2026-08-04
-base_revision: ebd4f3087 (develop/1.1.x)
+base_revision: ebd4f3087 (1.1 line)
 findings_closed: 38
 ---
 
-# CE 1.1.0-beta Security Remediation Record — August 3 to 4, 2026
+# CE 1.1.0-beta Security Remediation Record: August 3 to 4, 2026
 
-Findings closed by the security remediation work, prepared on `develop/1.1.x` at
+Findings closed by the security remediation work, prepared on the 1.1 line at
 `ebd4f3087`. Reported-in names the commit that introduced the condition.
 
 Commits below are Community Edition revisions. Entries reading a bare date

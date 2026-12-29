@@ -1,4 +1,6 @@
 // EigenvalueCentrality.swift
+// This file is over 150 lines because of the algorithm's notes on the authority convention,
+// convergence and properties, beside `compute` and its private `emitCentrality`.
 //
 // Eigenvalue centrality on the estate graph, per cookbook § 7.2.
 //
@@ -8,7 +10,7 @@
 // supplies a sparse adjacency list `(row_index, neighbors, weights)`
 // over a fixed row enumeration.
 //
-// Directed-graph convention (design council decision, 2026-06-04):
+// Directed-graph convention:
 //
 //   The implementation computes AUTHORITY CENTRALITY via A^T @ x:
 //
@@ -23,9 +25,8 @@
 //   This is the correct semantic for cognitive-recall keystones:
 //   a row is "central" when many other rows reference it (e.g.
 //   via association edges), not when it references many others.
-//   The design council confirmed this on 2026-06-04 and locked the
-//   directed-graph conformance vector in MX-Tidy to prevent future
-//   drift back to hub semantics.
+//   Hub (out-link) scoring is deliberately not used; the
+//   directed-graph conformance vector pins authority semantics.
 //
 //   For undirected graphs, A = A^T so the distinction is immaterial;
 //   symmetrize the adjacency before calling if undirected centrality
@@ -33,8 +34,8 @@
 //
 // Convergence: typical sparse graphs converge in 20-50 iterations
 // to a relative error of 1e-6. The reference uses 100 iterations
-// as a safety bound; cookbook § 7.2 budgets 1 second of compute
-// per million-row estate.
+// as a safety bound; cookbook § 7.2 estimates about 100 ms for a 1M-row
+// estate (P12 band 100 ms to 1 s, dreaming).
 //
 // Used by:
 //   - CognitionKit § 11.11 (recall_keystone) via cached
@@ -71,7 +72,7 @@ public enum EigenvalueCentrality {
     /// shifts every eigenvalue by `SHIFT` without changing the
     /// eigenvectors, breaking the +/- lambda oscillation that
     /// bipartite graphs (e.g. a star) exhibit under raw power
-    /// iteration. Mirrors the Rust port's shift constant.
+    /// iteration.
     ///
     /// VizGraph telemetry: when monitoring is enabled, emits
     /// `VizGraphSignals.centralityScore` with value 1.0 (completion

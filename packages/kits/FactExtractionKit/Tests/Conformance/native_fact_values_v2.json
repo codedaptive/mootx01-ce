@@ -1,0 +1,1017 @@
+{
+  "description": "Native value-only recipe regression. Native Nu2 two-field literals come from coordinator probe; LoCoMo full source is copied from the read-only exported estate sample. Fixture callbacks are not native inference evidence.",
+  "topicAliases": {
+    "birthday_on": "birthdays",
+    "works_at": "employment",
+    "has_role": "occupations",
+    "has_skill": "skills",
+    "prefers": "preferences",
+    "dislikes": "dislikes",
+    "studies_at": "schools",
+    "studies_subject": "study_subjects",
+    "lives_in": "residences",
+    "has_pet": "pets",
+    "owns": "possessions",
+    "has_constraint": "personal_constraints"
+  },
+  "cases": [
+    {
+      "id": "birthday_native_probe",
+      "shape": "birthday",
+      "source": "Jack's birthday is June 20.",
+      "output": {
+        "birthdays": [
+          {
+            "person": "Jack",
+            "date": "June 20"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "subject": "Jack",
+          "predicate": "birthday_on",
+          "object": "June 20",
+          "normalized": "--06-20",
+          "polarity": "positive",
+          "modality": "factual",
+          "evidence": "Jack's birthday is June 20."
+        }
+      ],
+      "complete": true
+    },
+    {
+      "id": "birthday_may_is_a_month",
+      "shape": "birthday",
+      "source": "Jack's birthday is May 20.",
+      "output": {
+        "birthdays": [
+          {
+            "person": "Jack",
+            "date": "May 20"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "subject": "Jack",
+          "predicate": "birthday_on",
+          "object": "May 20",
+          "normalized": "--05-20",
+          "polarity": "positive",
+          "modality": "factual",
+          "evidence": "Jack's birthday is May 20."
+        }
+      ],
+      "complete": true
+    },
+    {
+      "id": "employment_native_probe",
+      "shape": "work",
+      "source": "Jacke works at Acme.",
+      "output": {
+        "employment": [
+          {
+            "person": "Jacke",
+            "employer": "Acme"
+          }
+        ],
+        "occupations": [],
+        "skills": []
+      },
+      "expected": [
+        {
+          "subject": "Jacke",
+          "predicate": "works_at",
+          "object": "Acme",
+          "normalized": "Acme",
+          "polarity": "positive",
+          "modality": "factual",
+          "evidence": "Jacke works at Acme."
+        }
+      ],
+      "complete": true
+    },
+    {
+      "id": "employment_negative",
+      "shape": "work",
+      "source": "Jacke does not work at Acme.",
+      "output": {
+        "employment": [
+          {
+            "person": "Jacke",
+            "employer": "Acme"
+          }
+        ],
+        "occupations": [],
+        "skills": []
+      },
+      "expected": [
+        {
+          "subject": "Jacke",
+          "predicate": "works_at",
+          "object": "Acme",
+          "normalized": "Acme",
+          "polarity": "negative",
+          "modality": "factual",
+          "evidence": "Jacke does not work at Acme."
+        }
+      ],
+      "complete": true
+    },
+    {
+      "id": "attributed_birthday",
+      "shape": "birthday",
+      "source": "Jack's birthday is June 20.",
+      "attribution": "Alice",
+      "output": {
+        "birthdays": [
+          {
+            "person": "Jack",
+            "date": "June 20"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "subject": "Jack",
+          "predicate": "birthday_on",
+          "object": "June 20",
+          "normalized": "--06-20",
+          "polarity": "positive",
+          "modality": "quoted",
+          "attribution": "Alice",
+          "evidence": "Jack's birthday is June 20."
+        }
+      ],
+      "complete": true
+    },
+    {
+      "id": "dialogue_first_person",
+      "shape": "work",
+      "source": "Alice: I work at Acme.\nBob: Thanks for telling me.",
+      "output": {
+        "employment": [
+          {
+            "person": "I",
+            "employer": "Acme"
+          }
+        ],
+        "occupations": [],
+        "skills": []
+      },
+      "expected": [
+        {
+          "subject": "Alice",
+          "predicate": "works_at",
+          "object": "Acme",
+          "normalized": "Acme",
+          "polarity": "positive",
+          "modality": "factual",
+          "attribution": "Alice",
+          "evidence": "Alice: I work at Acme."
+        }
+      ],
+      "complete": true
+    },
+    {
+      "id": "locomo_preference_full_session",
+      "shape": "preference",
+      "source": "Joanna: Hey Nate, long time no see! My laptop crashed last week and I lost all my work - super frustrating! As a writer, my laptop is like half of my lifeline so losing all progress was like a major blow.\nNate: Hey Joanna, sorry to hear about that. Losing so much progress must be really frustrating. Did you manage to recover anything? Maybe consider backing up your work in the future?\nJoanna: Thanks for the sympathy, Nate. Nothing was recoverable, but now I have an external drive for backups. I never want to go through this again. So, how have you been? Making anything cool?\nNate: Hey Joanna, I'm no writer like you, but something pretty awesome happened. Last Monday I got to teach people vegan ice cream recipes on my own cooking show! It was a bit nerve-wracking to put myself out there, but it was a blast. Plus, I picked up a few new recipes!\nJoanna: Way to go, Nate! Congrats on the cooking show, I'll definitely be tuning in! What's your favorite dish from the show?\nNate: Coconut milk ice cream is at the top of my list. It's so smooth and creamy with a tropical coconut twist. Plus, it's dairy-free for people who can't have lactose or who want vegan options. Here's a snap of the ice cream I made. [shares photo: a photography of a bowl of ice cream with a spoon on a table]\nJoanna: Wow, that looks amazing, Nate! I love the color and texture. It's great that you're making these options. Could you share the recipe? I'd love to try making it sometime!\nNate: Yeah sure! Would love to share it. Let's spread the joy of dairy-free options! Let me know when you make it!\nJoanna: Cool, Nate! Gonna give it a go. Dairy-free is a must for me, especially for desserts. Last Friday, I made a deeeelish dessert with almond milk - it was good! Got any favs when it comes to dairy-free desserts?\nNate: Coconut milk ice cream is one of my favorites as you might be able to tell, but I also love a dairy-free chocolate mousse. It's super creamy and tastes like the real thing. What's been your favorite dairy-free sweet treat so far?\nJoanna: Hey Nate, my favorite dairy-free treat is this amazing chocolate raspberry tart. It has an almond flour crust, chocolate ganache, and fresh raspberries - it's delicious! [shares photo: a photo of a chocolate tart with raspberries on top]\nNate: That looks amazing, Joanna! I need to try baking that. What other treats do you like making? [shares photo: a photo of a piece of chocolate cake with raspberries on a plate]\nJoanna: Hey Nate, I love making this dairy-free chocolate cake with raspberries. It's so moist and delicious - perfect sweetness level. [shares photo: a photo of a piece of chocolate cake with raspberries on a plate]\nNate: That cake looks amazing, Joanna! How did you make it?\nJoanna: I make it with almond flour, coconut oil, chocolate and raspberries. It's my favorite for birthdays and special days.\nNate: Yum, Joanna! Gotta try that one. Any others you want to share?\nJoanna: Hey Nate! Here's another recipe I like. It's a delicious dessert made with blueberries, coconut milk, and a gluten-free crust. So creamy and delicious! [shares photo: a photo of a piece of cake with walnuts on top]\nNate: Wow, Joanna! That dessert looks amazing. I'll definitely have to give it a try. Thanks!\nJoanna: Glad to help, Nate. Let me know if you try it. I'm sure you'll enjoy it. It was great chatting.\nNate: Thanks Joanna! I will. Bye!",
+      "sourceID": "D1DE705B-F600-4499-A0FD-F7D5E852C423",
+      "output": {
+        "preferences": [
+          {
+            "person": "Joanna",
+            "preference": "dairy-free chocolate cake with raspberries"
+          }
+        ],
+        "dislikes": [],
+        "regularly_does": []
+      },
+      "expected": [
+        {
+          "subject": "Joanna",
+          "predicate": "prefers",
+          "object": "dairy-free chocolate cake with raspberries",
+          "normalized": "dairy-free chocolate cake with raspberries",
+          "polarity": "positive",
+          "modality": "factual",
+          "attribution": "Joanna",
+          "evidence": "Joanna: Hey Nate, I love making this dairy-free chocolate cake with raspberries. It's so moist and delicious - perfect sweetness level. [shares photo: a photo of a piece of chocolate cake with raspberries on a plate]"
+        }
+      ],
+      "complete": true
+    },
+    {
+      "id": "question",
+      "shape": "birthday",
+      "source": "Jack's birthday is June 20?",
+      "context": null,
+      "output": {
+        "birthdays": [
+          {
+            "person": "Jack",
+            "date": "June 20"
+          }
+        ]
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "conditional",
+      "shape": "birthday",
+      "source": "If Jack's birthday is June 20, we can celebrate.",
+      "context": null,
+      "output": {
+        "birthdays": [
+          {
+            "person": "Jack",
+            "date": "June 20"
+          }
+        ]
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "hypothetical_scope",
+      "shape": "birthday",
+      "source": "Imagine this story.\nJack's birthday is June 20.",
+      "context": null,
+      "output": {
+        "birthdays": [
+          {
+            "person": "Jack",
+            "date": "June 20"
+          }
+        ]
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "quoted_fragment",
+      "shape": "birthday",
+      "source": "Alice said, \"Jack's birthday is June 20.\"",
+      "context": null,
+      "output": {
+        "birthdays": [
+          {
+            "person": "Jack",
+            "date": "June 20"
+          }
+        ]
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "unmatched_value",
+      "shape": "birthday",
+      "source": "Jack's birthday is June 20.",
+      "context": null,
+      "output": {
+        "birthdays": [
+          {
+            "person": "Jack",
+            "date": "June 21"
+          }
+        ]
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "invalid_date",
+      "shape": "birthday",
+      "source": "Jack's birthday is February 30.",
+      "context": null,
+      "output": {
+        "birthdays": [
+          {
+            "person": "Jack",
+            "date": "February 30"
+          }
+        ]
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "external_scope",
+      "shape": "birthday",
+      "source": "Jack's birthday is June 20.",
+      "context": "fictional",
+      "output": {
+        "birthdays": [
+          {
+            "person": "Jack",
+            "date": "June 20"
+          }
+        ]
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "null_value",
+      "shape": "birthday",
+      "source": "Jack's birthday is June 20.",
+      "context": null,
+      "output": {
+        "birthdays": [
+          {
+            "person": "Jack",
+            "date": null
+          }
+        ]
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "empty_is_distinct",
+      "shape": "birthday",
+      "source": "No date was supplied.",
+      "output": {
+        "birthdays": []
+      },
+      "expected": [],
+      "complete": true
+    },
+    {
+      "id": "omitted_is_incomplete",
+      "shape": "birthday",
+      "source": "Jack's birthday is June 20.",
+      "output": {},
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "duplicate_alias_is_malformed",
+      "shape": "birthday",
+      "source": "Jack's birthday is June 20.",
+      "output": {
+        "birthdays": [],
+        "birthday_on": []
+      },
+      "expected": [],
+      "complete": false,
+      "throws": true
+    },
+    {
+      "id": "denial_frame",
+      "shape": "birthday",
+      "source": "This is false. Jack's birthday is June 20.",
+      "output": {
+        "birthdays": [
+          {
+            "person": "Jack",
+            "date": "June 20"
+          }
+        ]
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "unresolved_pronoun",
+      "shape": "work",
+      "source": "He works at Acme.",
+      "output": {
+        "employment": [
+          {
+            "person": "He",
+            "employer": "Acme"
+          }
+        ],
+        "occupations": [],
+        "skills": []
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "conflicting_speaker_metadata",
+      "shape": "work",
+      "source": "Alice: I work at Acme.",
+      "attribution": "Bob",
+      "output": {
+        "employment": [
+          {
+            "person": "Alice",
+            "employer": "Acme"
+          }
+        ],
+        "occupations": [],
+        "skills": []
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "named_event_subject",
+      "shape": "event",
+      "source": "Jack's birthday is June 20.",
+      "output": {
+        "attended_event": [],
+        "visited_place": [],
+        "event_on": [
+          {
+            "event": "Jack's birthday",
+            "date": "June 20"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "subject": "Jack's birthday",
+          "predicate": "event_on",
+          "object": "June 20",
+          "normalized": "--06-20",
+          "polarity": "positive",
+          "modality": "factual",
+          "evidence": "Jack's birthday is June 20."
+        }
+      ],
+      "complete": true
+    },
+    {
+      "id": "event_question_is_not_assertion",
+      "shape": "event",
+      "source": "Jack's birthday is June 20?",
+      "output": {
+        "attended_event": [],
+        "visited_place": [],
+        "event_on": [
+          {
+            "event": "Jack's birthday",
+            "date": "June 20"
+          }
+        ]
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "constraint_condition_value",
+      "shape": "constraint",
+      "source": "Jack is allergic to peanuts.",
+      "output": {
+        "personal_constraints": [
+          {
+            "person": "Jack",
+            "constraint": "allergic to peanuts"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "subject": "Jack",
+          "predicate": "has_constraint",
+          "object": "allergic to peanuts",
+          "normalized": "allergic to peanuts",
+          "polarity": "positive",
+          "modality": "factual",
+          "evidence": "Jack is allergic to peanuts."
+        }
+      ],
+      "complete": true
+    },
+    {
+      "id": "constraint_cooccurrence_refused",
+      "shape": "constraint",
+      "source": "Jack mentioned allergic to peanuts.",
+      "output": {
+        "personal_constraints": [
+          {
+            "person": "Jack",
+            "constraint": "allergic to peanuts"
+          }
+        ]
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "qualification_explicit_clause",
+      "shape": "education",
+      "source": "Jack has a degree in physics.",
+      "output": {
+        "schools": [],
+        "study_subjects": [],
+        "has_qualification": [
+          {
+            "person": "Jack",
+            "value": "physics"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "subject": "Jack",
+          "predicate": "has_qualification",
+          "object": "physics",
+          "normalized": "physics",
+          "polarity": "positive",
+          "modality": "factual",
+          "evidence": "Jack has a degree in physics."
+        }
+      ],
+      "complete": true
+    },
+    {
+      "id": "qualification_not_employment",
+      "shape": "education",
+      "source": "Jack works at physics.",
+      "output": {
+        "schools": [],
+        "study_subjects": [],
+        "has_qualification": [
+          {
+            "person": "Jack",
+            "value": "physics"
+          }
+        ]
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "other_explicit_copular_clause",
+      "shape": "other",
+      "source": "Jack is left-handed.",
+      "output": {
+        "other_fact": [
+          {
+            "person": "Jack",
+            "value": "left-handed"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "subject": "Jack",
+          "predicate": "other_fact",
+          "object": "left-handed",
+          "normalized": "left-handed",
+          "polarity": "positive",
+          "modality": "factual",
+          "evidence": "Jack is left-handed."
+        }
+      ],
+      "complete": true
+    },
+    {
+      "id": "other_qualified_assertion_refused",
+      "shape": "other",
+      "source": "Jack might be left-handed.",
+      "output": {
+        "other_fact": [
+          {
+            "person": "Jack",
+            "value": "left-handed"
+          }
+        ]
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "other_negative_polarity_preserved",
+      "shape": "other",
+      "source": "Jack is not left-handed.",
+      "output": {
+        "other_fact": [
+          {
+            "person": "Jack",
+            "value": "left-handed"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "subject": "Jack",
+          "predicate": "other_fact",
+          "object": "left-handed",
+          "normalized": "left-handed",
+          "polarity": "negative",
+          "modality": "factual",
+          "evidence": "Jack is not left-handed."
+        }
+      ],
+      "complete": true
+    },
+    {
+      "id": "dated_direct_company",
+      "shape": "work",
+      "source": "2024-10-04T20:22 (Miami, FL) — Sophie Lane works at a company called Acme.",
+      "output": {
+        "employment": [
+          {
+            "person": "Sophie Lane",
+            "employer": "Acme"
+          }
+        ],
+        "occupations": [],
+        "skills": []
+      },
+      "expected": [
+        {
+          "subject": "Sophie Lane",
+          "predicate": "works_at",
+          "object": "Acme",
+          "normalized": "Acme",
+          "polarity": "positive",
+          "modality": "factual",
+          "evidence": "2024-10-04T20:22 (Miami, FL) — Sophie Lane works at a company called Acme."
+        }
+      ],
+      "complete": true
+    },
+    {
+      "id": "dated_direct_birthday_zone",
+      "shape": "birthday",
+      "source": "2024-10-01T08:00:12.125-05:00 (Austin, TX) — Maya Sinclair's birthday is on January 23rd.",
+      "output": {
+        "birthdays": [
+          {
+            "person": "Maya Sinclair",
+            "date": "January 23rd"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "subject": "Maya Sinclair",
+          "predicate": "birthday_on",
+          "object": "January 23rd",
+          "normalized": "--01-23",
+          "polarity": "positive",
+          "modality": "factual",
+          "evidence": "2024-10-01T08:00:12.125-05:00 (Austin, TX) — Maya Sinclair's birthday is on January 23rd."
+        }
+      ],
+      "complete": true
+    },
+    {
+      "id": "dated_explicit_alias_resolved",
+      "shape": "preference",
+      "source": "2024-10-04T20:22 (Miami, FL) — My mom's name is Sophie Lane.\n2024-10-05T14:35 (Miami, FL) — My mom loves to paint.",
+      "output": {
+        "preferences": [
+          {
+            "person": "Sophie Lane",
+            "preference": "paint"
+          }
+        ],
+        "dislikes": [],
+        "regularly_does": []
+      },
+      "expected": [
+        {
+          "subject": "Sophie Lane",
+          "predicate": "prefers",
+          "object": "paint",
+          "normalized": "paint",
+          "polarity": "positive",
+          "modality": "factual",
+          "evidence": "2024-10-04T20:22 (Miami, FL) — My mom's name is Sophie Lane.\n2024-10-05T14:35 (Miami, FL) — My mom loves to paint."
+        }
+      ],
+      "complete": true
+    },
+    {
+      "id": "dated_explicit_alias_literal",
+      "shape": "preference",
+      "source": "2024-10-04T20:22 (Miami, FL) — My mom's name is Sophie Lane.\n2024-10-05T14:35 (Miami, FL) — My mom loves to paint.",
+      "output": {
+        "preferences": [
+          {
+            "person": "My mom",
+            "preference": "paint"
+          }
+        ],
+        "dislikes": [],
+        "regularly_does": []
+      },
+      "expected": [
+        {
+          "subject": "Sophie Lane",
+          "predicate": "prefers",
+          "object": "paint",
+          "normalized": "paint",
+          "polarity": "positive",
+          "modality": "factual",
+          "evidence": "2024-10-04T20:22 (Miami, FL) — My mom's name is Sophie Lane.\n2024-10-05T14:35 (Miami, FL) — My mom loves to paint."
+        }
+      ],
+      "complete": true
+    },
+    {
+      "id": "explicit_named_alias",
+      "shape": "work",
+      "source": "Alice: My manager is named Sophie Lane.\nAlice: My manager works at Acme.",
+      "output": {
+        "employment": [
+          {
+            "person": "Sophie Lane",
+            "employer": "Acme"
+          }
+        ],
+        "occupations": [],
+        "skills": []
+      },
+      "expected": [
+        {
+          "subject": "Sophie Lane",
+          "predicate": "works_at",
+          "object": "Acme",
+          "normalized": "Acme",
+          "polarity": "positive",
+          "modality": "factual",
+          "evidence": "Alice: My manager is named Sophie Lane.\nAlice: My manager works at Acme.",
+          "attribution": "Alice"
+        }
+      ],
+      "complete": true
+    },
+    {
+      "id": "dated_relational_prefix_requires_binding",
+      "shape": "birthday",
+      "source": "2024-10-01T08:00 (Austin, TX) — My aunt Maya Sinclair's birthday is on January 23rd.\n2024-10-02T08:00 (Austin, TX) — My aunt's name is Maya Sinclair.",
+      "output": {
+        "birthdays": [
+          {
+            "person": "Maya Sinclair",
+            "date": "January 23rd"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "subject": "Maya Sinclair",
+          "predicate": "birthday_on",
+          "object": "January 23rd",
+          "normalized": "--01-23",
+          "polarity": "positive",
+          "modality": "factual",
+          "evidence": "2024-10-01T08:00 (Austin, TX) — My aunt Maya Sinclair's birthday is on January 23rd.\n2024-10-02T08:00 (Austin, TX) — My aunt's name is Maya Sinclair."
+        }
+      ],
+      "complete": true
+    },
+    {
+      "id": "relational_prefix_without_binding",
+      "shape": "birthday",
+      "source": "2024-10-01T08:00 (Austin, TX) — My aunt Maya Sinclair's birthday is on January 23rd.",
+      "output": {
+        "birthdays": [
+          {
+            "person": "Maya Sinclair",
+            "date": "January 23rd"
+          }
+        ]
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "competing_local_alias_bindings",
+      "shape": "preference",
+      "source": "My mom's name is Sophie Lane.\nMy mom's name is Maya Sinclair.\nMy mom loves to paint.",
+      "output": {
+        "preferences": [
+          {
+            "person": "Sophie Lane",
+            "preference": "paint"
+          }
+        ],
+        "dislikes": [],
+        "regularly_does": []
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "alias_binding_different_speaker",
+      "shape": "preference",
+      "source": "Alice: My mom's name is Sophie Lane.\nBob: My mom loves to paint.",
+      "output": {
+        "preferences": [
+          {
+            "person": "Sophie Lane",
+            "preference": "paint"
+          }
+        ],
+        "dislikes": [],
+        "regularly_does": []
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "alias_binding_crosses_other_turn",
+      "shape": "preference",
+      "source": "Alice: My mom's name is Sophie Lane.\nBob: Hello.\nAlice: My mom loves to paint.",
+      "output": {
+        "preferences": [
+          {
+            "person": "Sophie Lane",
+            "preference": "paint"
+          }
+        ],
+        "dislikes": [],
+        "regularly_does": []
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "dated_direct_question",
+      "shape": "work",
+      "source": "2024-10-04T20:22 (Miami, FL) — Sophie Lane works at Acme?",
+      "output": {
+        "employment": [
+          {
+            "person": "Sophie Lane",
+            "employer": "Acme"
+          }
+        ],
+        "occupations": [],
+        "skills": []
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "dated_negative_keeps_polarity",
+      "shape": "work",
+      "source": "2024-10-04T20:22 (Miami, FL) — Sophie Lane does not work at Acme.",
+      "output": {
+        "employment": [
+          {
+            "person": "Sophie Lane",
+            "employer": "Acme"
+          }
+        ],
+        "occupations": [],
+        "skills": []
+      },
+      "expected": [
+        {
+          "subject": "Sophie Lane",
+          "predicate": "works_at",
+          "object": "Acme",
+          "normalized": "Acme",
+          "polarity": "negative",
+          "modality": "factual",
+          "evidence": "2024-10-04T20:22 (Miami, FL) — Sophie Lane does not work at Acme."
+        }
+      ],
+      "complete": true
+    },
+    {
+      "id": "alias_negative_keeps_polarity",
+      "shape": "preference",
+      "source": "My mom's name is Sophie Lane.\nMy mom does not like painting.",
+      "output": {
+        "preferences": [
+          {
+            "person": "Sophie Lane",
+            "preference": "painting"
+          }
+        ],
+        "dislikes": [],
+        "regularly_does": []
+      },
+      "expected": [
+        {
+          "subject": "Sophie Lane",
+          "predicate": "prefers",
+          "object": "painting",
+          "normalized": "painting",
+          "polarity": "negative",
+          "modality": "factual",
+          "evidence": "My mom's name is Sophie Lane.\nMy mom does not like painting."
+        }
+      ],
+      "complete": true
+    },
+    {
+      "id": "question_cannot_establish_alias",
+      "shape": "preference",
+      "source": "My mom's name is Sophie Lane?\nMy mom loves to paint.",
+      "output": {
+        "preferences": [
+          {
+            "person": "Sophie Lane",
+            "preference": "paint"
+          }
+        ],
+        "dislikes": [],
+        "regularly_does": []
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "quoted_binding_cannot_establish_alias",
+      "shape": "preference",
+      "source": "Alice said, \"My mom's name is Sophie Lane.\"\nMy mom loves to paint.",
+      "output": {
+        "preferences": [
+          {
+            "person": "Sophie Lane",
+            "preference": "paint"
+          }
+        ],
+        "dislikes": [],
+        "regularly_does": []
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "invalid_timestamp_is_not_removed",
+      "shape": "work",
+      "source": "2024-02-30T20:22 (Miami, FL) — Sophie Lane works at Acme.",
+      "output": {
+        "employment": [
+          {
+            "person": "Sophie Lane",
+            "employer": "Acme"
+          }
+        ],
+        "occupations": [],
+        "skills": []
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "non_timestamp_prefix_is_not_removed",
+      "shape": "work",
+      "source": "Some note: — Sophie Lane works at Acme.",
+      "output": {
+        "employment": [
+          {
+            "person": "Sophie Lane",
+            "employer": "Acme"
+          }
+        ],
+        "occupations": [],
+        "skills": []
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "alias_evidence_limit",
+      "shape": "preference",
+      "source": "My mom's name is Sophie Lane.\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nMy mom loves to paint.",
+      "output": {
+        "preferences": [
+          {
+            "person": "Sophie Lane",
+            "preference": "paint"
+          }
+        ],
+        "dislikes": [],
+        "regularly_does": []
+      },
+      "expected": [],
+      "complete": false
+    },
+    {
+      "id": "dated_speaker_identity_preserved",
+      "shape": "work",
+      "source": "2024-10-04T20:22Z — Alice: I work at Acme.",
+      "output": {
+        "employment": [
+          {
+            "person": "Alice",
+            "employer": "Acme"
+          }
+        ],
+        "occupations": [],
+        "skills": []
+      },
+      "expected": [
+        {
+          "subject": "Alice",
+          "predicate": "works_at",
+          "object": "Acme",
+          "normalized": "Acme",
+          "polarity": "positive",
+          "modality": "factual",
+          "evidence": "2024-10-04T20:22Z — Alice: I work at Acme.",
+          "attribution": "Alice"
+        }
+      ],
+      "complete": true
+    }
+  ]
+}

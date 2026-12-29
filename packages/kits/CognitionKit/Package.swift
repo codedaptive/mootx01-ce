@@ -1,36 +1,114 @@
 // swift-tools-version: 6.2
 //
-// CognitionKit, the behaviour-recipe layer of the MOOTx01 substrate —
-// the "conscious mind." CognitionKit assembles shipped NeuronKit
-// reasoning functions and GeniusLocusKit estate verbs into named,
-// reusable workflows ("recipes"). It implements no algorithms of its
-// own and holds no substrate state (spec B-1 / B-2): every read and
-// write passes through NeuronKit or the passed GeniusLocusKit estate
-// handle. A recipe is a sequence of calls, not an implementation.
+// CognitionKit is the behaviour-recipe layer of the MOOTx01 substrate.
+// Recipes sequence NeuronKit reasoning and GeniusLocusKit estate operations.
 //
-// Dependencies are downward-only per the kit topology:
-//   - GeniusLocusKit: the EstateHandle and the nine estate verbs +
-//     COW branch verbs (the substrate boundary; all writes descend here).
-//   - NeuronKit: the reasoning surface CognitionKit sequences
-//     (hybridRecall, ContextSynthesizer, benchmark, runTournament,
-//     branch ops). NeuronKit's public functions are free functions /
-//     static members on the `NeuronKit` namespace — there is no
-//     "NeuronKitHandle" type; recipes call them directly.
-//   - LocusKit: the read-only Drawer / RecallFrame / Filter value types
-//     recipes name in their inputs and outputs (no LocusKit verb call,
-//     no SQL — same read-only value-type posture NeuronKit takes).
-//   - SubstrateTypes: HLC and shared value types.
-//
-// Per DESIGN_CONSTRAINTS.md C-1 this kit takes NO external runtime
-// dependencies — pure Swift over the in-tree kits above.
+// The library target depends on the in-tree GeniusLocusKit, NeuronKit,
+// LocusKit, SubstrateTypes, IntellectusLib, SubstrateML and ContextDistillLib.
+// The unit test target CognitionKitTests also uses ModelRuntimeKit,
+// PersistenceKit, QueueKit, CorpusKit and SynapseKit. The integration test
+// target CognitionKitIntegrationTests is declared only when GROUP=integration.
+// Both test targets share the helpers in CognitionKitTestSupport, a regular
+// target that is not a product.
+// Package dependencies are declared as local paths.
 
 import PackageDescription
+import Foundation
+
+let group = ProcessInfo.processInfo.environment["GROUP"]
+
+var targets: [Target] = [
+        .target(
+            name: "CognitionKit",
+            dependencies: [
+                .product(name: "GeniusLocusKit", package: "GeniusLocusKit"),
+                .product(name: "NeuronKit", package: "NeuronKit"),
+                .product(name: "LocusKit", package: "LocusKit"),
+                .product(name: "SubstrateTypes", package: "SubstrateTypes"),
+                // Telemetry leaf — see dependency note above.
+                .product(name: "IntellectusLib", package: "IntellectusLib"),
+                .product(name: "SubstrateML", package: "SubstrateML"),
+                .product(name: "ContextDistillLib", package: "ContextDistillLib"),
+            ],
+            path: "Sources/CognitionKit"
+        ),
+        // Fixtures shared by test targets; not a product.
+        .target(
+            name: "CognitionKitTestSupport",
+            dependencies: [
+                "CognitionKit",
+                .product(name: "GeniusLocusKit", package: "GeniusLocusKit"),
+                .product(name: "LocusKit", package: "LocusKit"),
+                .product(name: "SubstrateML", package: "SubstrateML"),
+                .product(name: "SubstrateTypes", package: "SubstrateTypes"),
+            ],
+            path: "Tests/CognitionKitTestSupport"
+        ),
+        .testTarget(
+            name: "CognitionKitTests",
+            dependencies: [
+                "CognitionKit",
+                "CognitionKitTestSupport",
+                .product(name: "ContextDistillLib", package: "ContextDistillLib"),
+                .product(name: "ModelRuntimeKit", package: "ModelRuntimeKit"),
+                .product(name: "ModelRuntimeKitProviders", package: "ModelRuntimeKit"),
+                .product(name: "GeniusLocusKit", package: "GeniusLocusKit"),
+                .product(name: "NeuronKit", package: "NeuronKit"),
+                .product(name: "LocusKit", package: "LocusKit"),
+                .product(name: "SubstrateTypes", package: "SubstrateTypes"),
+                // SubstrateML provides ARM types (MiningThresholds) used
+                // in AssociationRulesTests.
+                .product(name: "SubstrateML", package: "SubstrateML"),
+                .product(name: "PersistenceKit", package: "PersistenceKit"),
+                .product(name: "PersistenceKitInMemory", package: "PersistenceKit"),
+                // SQLite backend: used by CK-CN-4 to prove that the
+                // .full hydration override in Contradiction is exercised
+                // against the real blob-gated storage path. InMemory
+                // masks the bug; SQLite enforces it.
+                .product(name: "PersistenceKitSQLite", package: "PersistenceKit"),
+                .product(name: "QueueKit", package: "QueueKit"),
+                .product(name: "CorpusKit", package: "CorpusKit"),
+                // Test-only: the recall tests' estate fixtures build a VectorStore.
+                .product(name: "SynapseKit", package: "SynapseKit"),
+            ],
+            path: "Tests/CognitionKitTests",
+            // Shared conformance vectors — one artifact read by the Swift
+            // CognitionVectorConformanceTests suite AND by
+            // rust/tests/cognition_conformance/migration_ranking.rs.
+            resources: [.copy("Fixtures")],
+        ),
+]
+// Tests/Integration/ selects the integration group (scripts/moot-test).
+// The scoped-recall fact-match and no-corpus tests, the SQLite trace-budget
+// test and the migration confirmation-instant tests open live estates; they
+// do not belong in unit.
+// moot-test exports GROUP for group runs and unsets it for unit, so a unit run never declares or compiles this target.
+if group == "integration" {
+    targets.append(.testTarget(
+        name: "CognitionKitIntegrationTests",
+        dependencies: [
+            "CognitionKit",
+            "CognitionKitTestSupport",
+            .product(name: "CorpusKit", package: "CorpusKit"),
+            .product(name: "SynapseKit", package: "SynapseKit"),
+            .product(name: "PersistenceKit", package: "PersistenceKit"),
+            .product(name: "PersistenceKitInMemory", package: "PersistenceKit"),
+            .product(name: "PersistenceKitSQLite", package: "PersistenceKit"),
+            .product(name: "QueueKit", package: "QueueKit"),
+            .product(name: "SubstrateML", package: "SubstrateML"),
+            .product(name: "SubstrateTypes", package: "SubstrateTypes"),
+            .product(name: "LocusKit", package: "LocusKit"),
+            .product(name: "NeuronKit", package: "NeuronKit"),
+            .product(name: "GeniusLocusKit", package: "GeniusLocusKit"),
+        ],
+        path: "Tests/Integration/CognitionKitIntegrationTests"
+    ))
+}
 
 let package = Package(
     name: "CognitionKit",
     platforms: [
-        // Aligned with GeniusLocusKit / NeuronKit (macOS 15 / iOS 18)
-        // so the estate-handle and reasoning dependencies resolve cleanly.
+        // Minimum deployment versions for this package: macOS 27 and iOS 27.
         .macOS("27.0"),
         .iOS("27.0"),
     ],
@@ -46,66 +124,28 @@ let package = Package(
         .package(path: "../NeuronKit"),
         .package(path: "../LocusKit"),
         .package(path: "../../libs/SubstrateTypes"),
-        // IntellectusLib is the zero-dependency telemetry leaf.
-        // CognitionKit emits self-report metrics at recipe-run boundaries
-        // (cp-cognitionkit-report P2 self-report coverage;
-        // in-repository dependency direction). When monitoring is
-        // off (the default), every Intellectus.report(...) call is a single
-        // atomic load + branch — zero allocation, no clock. IntellectusLib
-        // depends on nothing; layering is safe (it is the new dependency
-        // floor below SubstrateKernel). Mirrors the NeuronKit pattern.
+        // IntellectusLib provides recipe-run telemetry.
         .package(path: "../../libs/IntellectusLib"),
         // SubstrateML provides the ARM engine (mineAssociationRules,
         // MiningThresholds, AssociationRule, Item) consumed by AssociationRules.swift.
         .package(path: "../../libs/SubstrateML"),
+        .package(path: "../../libs/ContextDistillLib"),
+        // ModelRuntimeKit and its providers are used by the test target.
+        .package(path: "../ModelRuntimeKit"),
         // PersistenceKit's in-memory and SQLite backends are test-only
-        // dependencies: the recipe tests open real GeniusLocusKit estates
-        // exercising the full substrate boundary rather than mocks.
-        // SQLite is required for the Contradiction SQLite-backed test
-        // (CK-CN-4) that proves content hydration is not silently
-        // masked by InMemory (InMemory returns content regardless of
-        // hydrationLevel; SQLite enforces spec § 7.3 strictly).
-        // Declared at the package level; wired only into the test target.
+        // dependencies. Most recipe tests run on CognitionKit's internal read
+        // seam with in-memory fakes and open no estate; the end-to-end tests
+        // that keep a live GeniusLocusKit estate open it on these backends.
+        // SQLite backs the Contradiction (CK-CN-4) and TrustLens (CK-TR-4)
+        // tests that prove content hydration is not silently masked by
+        // InMemory, which returns content regardless of hydrationLevel.
+        // Declared at the package level; wired only into the test targets.
         .package(path: "../PersistenceKit"),
+        // Test-only queue observation and encode-job payload decoding.
+        .package(path: "../QueueKit"),
+        .package(path: "../CorpusKit"),
+        // Test-only: the recall tests' estate fixtures build a VectorStore.
+        .package(path: "../SynapseKit"),
     ],
-    targets: [
-        .target(
-            name: "CognitionKit",
-            dependencies: [
-                .product(name: "GeniusLocusKit", package: "GeniusLocusKit"),
-                .product(name: "NeuronKit", package: "NeuronKit"),
-                .product(name: "LocusKit", package: "LocusKit"),
-                .product(name: "SubstrateTypes", package: "SubstrateTypes"),
-                // Telemetry leaf — see dependency note above.
-                .product(name: "IntellectusLib", package: "IntellectusLib"),
-                .product(name: "SubstrateML", package: "SubstrateML"),
-            ],
-            path: "Sources/CognitionKit"
-        ),
-        .testTarget(
-            name: "CognitionKitTests",
-            dependencies: [
-                "CognitionKit",
-                .product(name: "GeniusLocusKit", package: "GeniusLocusKit"),
-                .product(name: "NeuronKit", package: "NeuronKit"),
-                .product(name: "LocusKit", package: "LocusKit"),
-                .product(name: "SubstrateTypes", package: "SubstrateTypes"),
-                // SubstrateML provides ARM types (MiningThresholds) used
-                // in AssociationRulesTests.
-                .product(name: "SubstrateML", package: "SubstrateML"),
-                .product(name: "PersistenceKit", package: "PersistenceKit"),
-                .product(name: "PersistenceKitInMemory", package: "PersistenceKit"),
-                // SQLite backend: used by CK-CN-4 to prove that the
-                // .full hydration override in Contradiction is exercised
-                // against the real blob-gated storage path. InMemory
-                // masks the bug; SQLite enforces it.
-                .product(name: "PersistenceKitSQLite", package: "PersistenceKit"),
-            ],
-            path: "Tests/CognitionKitTests",
-            // Shared conformance vectors — one artifact read by the Swift
-            // CognitionVectorConformanceTests suite AND by
-            // rust/tests/cognition_conformance.rs (BYCOPY_MIGRATION_001).
-            resources: [.copy("Fixtures")],
-        ),
-    ]
+    targets: targets
 )

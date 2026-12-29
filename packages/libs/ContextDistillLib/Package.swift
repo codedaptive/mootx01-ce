@@ -7,7 +7,8 @@
 // PC/Linux (Rust). Complete-form reducers and passage views are deterministic;
 // Foundation regex and local scanners implement the narrow supported grammars.
 //
-// Depends only on product settings. Sits alongside AriaLexiconLib as a pure-vocabulary library.
+// Swift depends on MootProductIdentity (settings), CryptoKit (SHA-256) and Foundation;
+// the Rust crate depends on moot-product-identity and substrate-kernel (sha256).
 
 import PackageDescription
 
@@ -45,6 +46,15 @@ let package = Package(
             resources: [
                 .copy("Vectors"),
             ]
+        ),
+        .testTarget(
+            name: "ContextDistillLibValidationTests",
+            dependencies: ["ContextDistillLib"],
+            path: "Tests/Validation/ContextDistillLibValidationTests",
+            // Vectors is a symlink to ../../ContextDistillLibTests/Vectors, so this
+            // bundle loads the one vector set the unit target, the Rust crate and
+            // AriaMcpKit also read.
+            resources: [ .copy("Vectors") ]
         ),
     ]
 )

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Integration gate for the `MOOTX01_MEMORY_TOOL` production path.
 //!
 //! # What this gates
@@ -12,35 +13,16 @@
 //! That test therefore PASSES even when the `Dispatcher::new` append is
 //! deleted, leaving the production regression invisible.
 //!
-//! This file compiles to its own test binary (a `tests/` integration test) so
-//! process-level env mutations here do not race with any other binary. Within
-//! this binary the two tests are serialized via `ENV_LOCK` because Cargo's
-//! test harness runs tests on multiple threads by default and `set_var` is
-//! process-wide mutable state.
-//!
-//! # Why `set_var` is sound here
-//!
-//! `std::env::set_var` is safe in Rust edition 2021 (this crate's edition).
-//! Edition 2024 is expected to mark it `unsafe` because concurrent env
-//! mutation from multiple threads can cause UB in C code that reads the
-//! environment. That concern is ruled out here: this binary's only purpose
-//! is exercising `MOOTX01_MEMORY_TOOL`, and `ENV_LOCK` ensures the two tests
-//! never mutate the variable concurrently.
-
-use std::sync::Mutex;
+//! Each test re-executes itself in a fresh child before changing the environment.
+//! Other modules construct dispatchers without taking a lock, so a writer-only
+//! lock cannot keep them from reading the temporary `MOOTX01_MEMORY_TOOL` value.
+//! The child runs only its selected test, with mutations before dispatcher use.
 
 use aria_mcp::{
     dispatcher::Dispatcher,
     estate_registry::EstateRegistry,
-    jsonrpc::JSONRPCRequest,
 };
-
-/// Serializes env-var mutations within this binary.
-///
-/// `set_var` writes process-wide state. Cargo's test harness runs tests in
-/// parallel threads; without this lock the enabled and disabled tests would
-/// race on `MOOTX01_MEMORY_TOOL`, producing non-deterministic pass/fail.
-static ENV_LOCK: Mutex<()> = Mutex::new(());
+use serving_lib::JSONRPCRequest;
 
 /// Issue `tools/list` through `dispatcher` and return the tools array.
 ///
@@ -53,8 +35,8 @@ fn tools_list(dispatcher: &Dispatcher) -> Vec<serde_json::Value> {
         "method": "tools/list",
         "params": {}
     });
-    let request = JSONRPCRequest::decode(&raw).expect("tools/list request must decode");
-    let response = serde_json::to_value(dispatcher.handle(&request))
+    let request = JSONRPCRequest::decode(&serving_lib::JsonValue::try_from(raw.clone()).unwrap()).expect("tools/list request must decode");
+    let response = serde_json::from_slice::<serde_json::Value>(&dispatcher.handle(&request).encoded())
         .expect("tools/list response must serialize");
     response["result"]["tools"]
         .as_array()
@@ -79,10 +61,12 @@ fn has_memory(tools: &[serde_json::Value]) -> bool {
 /// this file exists to provide.
 #[test]
 fn memory_tool_present_when_env_var_enabled() {
-    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    // MOOTX01_MEMORY_TOOL is read by every Dispatcher::new and inherited by children.
+    if crate::reexec::run_in_child() {
+        return;
+    }
 
-    // Safety: see module-level comment. This binary's only tests concern
-    // MOOTX01_MEMORY_TOOL; ENV_LOCK prevents concurrent mutation.
+    // The exact-test child has no competing dispatcher/environment readers.
     std::env::set_var("MOOTX01_MEMORY_TOOL", "1");
 
     let dispatcher = Dispatcher::new(
@@ -92,32 +76,39 @@ fn memory_tool_present_when_env_var_enabled() {
         "test-serial",
         None,
     );
-    // Restore before returning so the disabled test never sees "1".
+    // Changing the environment after construction must not change this catalog.
     std::env::set_var("MOOTX01_MEMORY_TOOL", "0");
 
     let tools = tools_list(&dispatcher);
 
     assert_eq!(
         tools.len(),
-        82,
-        "MOOTX01_MEMORY_TOOL=1: tools/list must have 82 entries; got {}",
+        94,
+        "MOOTX01_MEMORY_TOOL=1: tools/list must have 94 entries (the 93 selected tools plus `memory`); got {}",
         tools.len(),
     );
     assert!(
         has_memory(&tools),
         "MOOTX01_MEMORY_TOOL=1: tools/list must contain a tool named `memory`",
     );
+    // The adapter carries no annotations, so the MCP defaults apply
+    // (read-only false).
+    let memory = tools.iter().find(|t| t["name"] == "memory").expect("memory listed");
+    assert!(memory.get("annotations").is_none(), "memory annotations: {memory}");
 }
 
 /// Asserts that `Dispatcher::new` excludes `memory` from `tools/list` when
 /// `MOOTX01_MEMORY_TOOL` is absent or `"0"`.
 ///
 /// Same direct-construction discipline as the enabled test: no
-/// `with_memory_tool_enabled` call. Ordered after the enabled test via
-/// `ENV_LOCK`.
+/// `with_memory_tool_enabled` call. The fresh child cannot inherit another
+/// test's enabled setting.
 #[test]
 fn memory_tool_absent_when_env_var_disabled() {
-    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    // MOOTX01_MEMORY_TOOL is read by every Dispatcher::new and inherited by children.
+    if crate::reexec::run_in_child() {
+        return;
+    }
 
     // Explicitly set to "0"; the default (absent) would also disable the
     // tool, but an explicit value makes the test intent unambiguous.
@@ -136,8 +127,8 @@ fn memory_tool_absent_when_env_var_disabled() {
 
     assert_eq!(
         tools.len(),
-        81,
-        "MOOTX01_MEMORY_TOOL=0: tools/list must have 81 entries; got {}",
+        93,
+        "MOOTX01_MEMORY_TOOL=0: tools/list must have 93 entries; got {}",
         tools.len(),
     );
     assert!(

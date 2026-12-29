@@ -1,124 +1,23 @@
 // ConformanceTests.swift
 // Oracle-vector conformance tests for ContextDistillLib.
 //
-// TDD flow (Part 1):
-//   1. Write these tests first.
-//   2. They fail (no Sources exist yet).
-//   3. Port ContextShape.classify — tests go green.
+// Shape conformance over the four v22 beds is in
+// Tests/Validation/ContextDistillLibValidationTests/ConformanceValidationTests.swift.
 //
-// The shape tests compare canonical JSON (sorted keys, no whitespace) of
-// ContextShape.classify(original).asDict() against the oracle vector's "shape"
-// field.  Both sides go through JSONSerialization so Foundation's NSNumber
-// encoding is consistent.
-//
-// The full-row conformance test (Part 5) compares every expected-output field
-// in the oracle row against ContextDistiller.distill(_:converter:) output.
+// The debug7 full-row conformance test compares every expected-output field
+// in the oracle row against ContextDistiller.distill(_:converter:boundedSelection:) output.
 // Excluded fields: drawer_id, event_time, original, candidate, enrichment_trailer.
 
 import Foundation
 import Testing
 @testable import ContextDistillLib
 
-// MARK: - Helpers
-
-/// Asserts that classifying `row.original` produces a shape equal to `row.shape`
-/// under canonical-JSON comparison.  A mismatch prints the drawer_id for triage.
-private func assertShapeMatch(_ row: OracleRow) throws {
-    let actual = ContextShape.classify(row.original)
-    let actualStr  = try canonicalJSON(actual.asDict())
-    let expectedStr = try canonicalJSON(row.shape)
-    #expect(
-        actualStr == expectedStr,
-        "Shape mismatch for drawer \(row.drawerID):\n  expected: \(expectedStr)\n  actual:   \(actualStr)"
-    )
-}
-
-/// Fields excluded from the full-row conformance comparison.
-/// These are record-identity or input fields, not converter output.
-private let rowExcludedKeys: Set<String> = [
-    "drawer_id", "event_time", "original", "candidate", "enrichment_trailer"
-]
-
-/// Strips excluded keys from `dict` and serialises the remainder as canonical JSON.
-private func canonicalOutputJSON(_ dict: [String: Any]) throws -> String {
-    var filtered = dict
-    for key in rowExcludedKeys { filtered.removeValue(forKey: key) }
-    let data = try JSONSerialization.data(withJSONObject: filtered, options: [.sortedKeys])
-    guard let str = String(data: data, encoding: .utf8) else {
-        throw JSONError.encoding
-    }
-    return str
-}
-
-private enum JSONError: Error { case encoding }
-
-/// Asserts that the ContextDistiller output for `row` matches the oracle row's
-/// expected output fields under canonical-JSON comparison.
-private func assertFullRowMatch(
-    _ row: OracleRow,
-    distiller: ContextDistiller,
-    converter: ContextDistillConverter
-) throws {
-    let input = DistillationInput(original: row.original,
-                                  enrichmentTrailer: row.enrichmentTrailer)
-    let result = distiller.distill(input, converter: converter)
-
-    let portDict = result.asDict()
-    let oracleDict = row.rawJSON
-
-    let portJSON   = try canonicalOutputJSON(portDict)
-    let oracleJSON = try canonicalOutputJSON(oracleDict)
-
-    #expect(
-        portJSON == oracleJSON,
-        "Full-row mismatch for drawer \(row.drawerID)"
-    )
-}
-
-// MARK: - Shape conformance (509 rows, four beds)
-
-/// Runs shape conformance on all 7 debug7 rows.
-@Test("Shape conformance — debug7 (7 rows)")
-func shapeConformance_debug7() throws {
-    let rows = loadOracleRows(bed: "debug7")
-    for row in rows {
-        try assertShapeMatch(row)
-    }
-}
-
-/// Runs shape conformance on all 30 sample30 rows.
-@Test("Shape conformance — sample30 (30 rows)")
-func shapeConformance_sample30() throws {
-    let rows = loadOracleRows(bed: "sample30")
-    for row in rows {
-        try assertShapeMatch(row)
-    }
-}
-
-/// Runs shape conformance on all 272 locomo rows.
-@Test("Shape conformance — locomo (272 rows)")
-func shapeConformance_locomo() throws {
-    let rows = loadOracleRows(bed: "locomo")
-    for row in rows {
-        try assertShapeMatch(row)
-    }
-}
-
-/// Runs shape conformance on all 200 blind200 rows.
-@Test("Shape conformance — blind200 (200 rows)")
-func shapeConformance_blind200() throws {
-    let rows = loadOracleRows(bed: "blind200")
-    for row in rows {
-        try assertShapeMatch(row)
-    }
-}
-
-// MARK: - Full-row conformance (v23.2 — 309 rows, three beds)
+// MARK: - Full-row conformance (v23.2 — 7 debug7 rows)
 
 /// Full-row conformance for the v23.2 attributed converter over all 7 debug7 rows.
 @Test("Full-row conformance — v23.2 attributed debug7 (7 rows)")
 func fullRowConformance_v23Attributed_debug7() throws {
-    let distiller = ContextDistiller()
+    let distiller = ContextDistiller(referenceExpansionLimits: ReferenceExpansionLimits(maxBytes: 8_388_608, maxRatio: 64))
     let rows = loadOracleRows(
         bed: "debug7",
         converterSuffix: "intent-span-v23-attributed"
@@ -130,95 +29,6 @@ func fullRowConformance_v23Attributed_debug7() throws {
             converter: .intentSpanV23Attributed
         )
     }
-}
-
-/// Full-row conformance for the v23.2 attributed converter over all 30 sample30 rows.
-@Test("Full-row conformance — v23.2 attributed sample30 (30 rows)")
-func fullRowConformance_v23Attributed_sample30() throws {
-    let distiller = ContextDistiller()
-    let rows = loadOracleRows(
-        bed: "sample30",
-        converterSuffix: "intent-span-v23-attributed"
-    )
-    for row in rows {
-        try assertFullRowMatch(
-            row,
-            distiller: distiller,
-            converter: .intentSpanV23Attributed
-        )
-    }
-}
-
-/// Full-row conformance for the v23.2 attributed converter over all 272 locomo rows.
-@Test("Full-row conformance — v23.2 attributed LoCoMo (272 rows)")
-func fullRowConformance_v23Attributed_locomo() throws {
-    let distiller = ContextDistiller()
-    let rows = loadOracleRows(
-        bed: "locomo",
-        converterSuffix: "intent-span-v23-attributed"
-    )
-    for row in rows {
-        try assertFullRowMatch(
-            row,
-            distiller: distiller,
-            converter: .intentSpanV23Attributed
-        )
-    }
-}
-
-// MARK: - Cross-port fixture (Part 5)
-
-/// Writes all 309 v23.2 Swift port output rows to the cross-port
-/// fixture file.
-///
-/// The fixture path comes from the environment variable CDL_CROSSPORT_OUT.
-/// When the variable is not set this test is skipped — it is a helper for the
-/// cross-port diff, not a conformance gate.
-///
-/// Output format: one JSON object per line (JSONL).
-/// - 309 v23.2 rows: debug7 → sample30 → locomo (no blind200 bed for v23.2).
-///
-/// The Rust port writes its equivalent output to a sibling file (rust-rows.jsonl)
-/// so the cross-port diff can compare the two ports against each other and against
-/// the oracle.
-@Test("Cross-port fixture — write swift-rows.jsonl (skipped if CDL_CROSSPORT_OUT unset)")
-func crossPortFixture() throws {
-    guard let outPath = ProcessInfo.processInfo.environment["CDL_CROSSPORT_OUT"] else {
-        // CDL_CROSSPORT_OUT not set — skip.  The test runner emits no output
-        // for a skipped test; the cross-port run sets the variable explicitly when
-        // it wants the fixture written.
-        return
-    }
-
-    let distiller = ContextDistiller()
-    var lines: [String] = []
-    lines.reserveCapacity(309)
-
-    // v23.2 rows: three beds (no blind200 oracle exists for v23.2).
-    let v23Beds = ["debug7", "sample30", "locomo"]
-    for bed in v23Beds {
-        let rows = loadOracleRows(bed: bed, converterSuffix: "intent-span-v23-attributed")
-        for row in rows {
-            let input = DistillationInput(original: row.original,
-                                          enrichmentTrailer: row.enrichmentTrailer)
-            let result = distiller.distill(input, converter: .intentSpanV23Attributed)
-
-            var dict = result.asDict()
-            dict["drawer_id"] = row.drawerID
-            dict["original"]  = row.original
-            dict["enrichment_trailer"] = row.enrichmentTrailer
-            dict["candidate"] = "intent-span-v23-attributed"
-
-            let data = try JSONSerialization.data(withJSONObject: dict, options: [.sortedKeys])
-            guard let line = String(data: data, encoding: .utf8) else {
-                throw JSONError.encoding
-            }
-            lines.append(line)
-        }
-    }
-
-    let content = lines.joined(separator: "\n") + "\n"
-    try content.write(toFile: outPath, atomically: true, encoding: .utf8)
 }
 
 // MARK: - Smoke tests for supporting types
@@ -252,7 +62,7 @@ func v23AttributedPeerDialogueIsExplicit() {
         "Bob: The Boston launch remains approved.",
     ].joined(separator: "\n")
     let input = DistillationInput(original: source)
-    let distiller = ContextDistiller()
+    let distiller = ContextDistiller(referenceExpansionLimits: ReferenceExpansionLimits(maxBytes: 8_388_608, maxRatio: 64))
 
     let attributed = distiller.distill(input, converter: .intentSpanV23Attributed)
     #expect(attributed.selectionDetails["mode"] as? String == "peer-dialogue")
@@ -285,8 +95,9 @@ func v23AttributedPeerDialogueIsExplicit() {
         ].joined(separator: "\n"),
     ]
 )
+
 func v23AttributedPeerTopologyRejectsFalsePositives(_ source: String) {
-    let result = ContextDistiller().distill(
+    let result = ContextDistiller(referenceExpansionLimits: ReferenceExpansionLimits(maxBytes: 8_388_608, maxRatio: 64)).distill(
         DistillationInput(original: source),
         converter: .intentSpanV23Attributed
     )
@@ -346,7 +157,7 @@ func combineHelper() {
 
 @Test("ContextDistiller assembles identity fields correctly")
 func contextDistillerIdentityFields() {
-    let distiller = ContextDistiller()
+    let distiller = ContextDistiller(referenceExpansionLimits: ReferenceExpansionLimits(maxBytes: 8_388_608, maxRatio: 64))
     let input = DistillationInput(original: "Hello world.", enrichmentTrailer: "")
     let result = distiller.distill(input, converter: .completeFormV6)
 

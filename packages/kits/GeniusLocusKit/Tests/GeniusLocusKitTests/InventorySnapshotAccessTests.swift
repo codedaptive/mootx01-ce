@@ -11,7 +11,7 @@ struct InventorySnapshotAccessTests {
     func registeredHandleOnly() async throws {
         let storage = InMemoryStorage(configuration: .init(estateID: UUID(), backend: .inMemory))
         let kit = GeniusLocusKit()
-        let handle = try await kit.open(storage: storage, owner: .init(ownerIdentifier: "snapshot-test"))
+        let handle = try await kit.open(storage: storage, owner: .init(ownerIdentifier: "snapshot-test"), now: fixedReferenceTime)
 
         let snapshot = try await kit.captureInventorySnapshot(for: handle)
         #expect(!snapshot.nodes.isEmpty)

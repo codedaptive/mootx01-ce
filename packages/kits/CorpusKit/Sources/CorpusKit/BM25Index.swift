@@ -2,34 +2,27 @@
 //
 // BM25 inverted index — actor wrapper over the Engine layer.
 //
-// REFACTORED (Lane D): this actor now delegates to BM25Weighting (which
-// builds an InvertedIndex with quantized per-posting impacts) and queries
-// via WAND / Block-Max WAND. The original float-at-query-time path is
-// replaced by the integer-only path mandated by retrieval algorithms
-// reference §2.6.
+// Delegates to BM25Weighting, which builds an InvertedIndex with quantized
+// per-posting impacts, and queries it via WAND / Block-Max WAND. Queries are
+// integer-only, as retrieval algorithms reference §2.6 requires.
 //
-// Public API is unchanged:
+// Public API:
 //   - init(tokenizer:parameters:)
 //   - index(_:)          — index a batch of Chunks
 //   - remove(_:)         — remove by UUID
 //   - documentCount()    — total indexed docs
 //   - topK(_:for:)       — top-k (id: UUID, score: Float), descending
 //
-// Internally the UUID primary keys are stored as their lowercased UUID string
-// representation (UUID.uuidString). The UUID string sort order matches the
-// spec's universal tie-break rule: "smaller id wins" (§0.3). UUID strings are
-// uppercase hexadecimal with dashes; lexicographic order on the string is NOT
-// the same as numeric order on the UUID. Both the old and new implementations
-// used UUID.uuidString ascending as the tie-break — the refactored version
-// preserves this by using String itemIDs consistently.
+// Internal keys are UUID.uuidString values (uppercase hex with dashes). Ties break on
+// the string, ascending: the spec's "smaller id wins" rule (§0.3). String order is
+// not numeric UUID order, so item ids stay strings throughout.
 //
 // Parameters: Robertson-Sparck Jones defaults k1=1.5, b=0.75. Tunable per estate.
 
 import Foundation
 
-// BM25Parameters is defined in Engine/BM25Weighting.swift (same module).
-// Re-export here for callers that only import CorpusKit and know BM25Parameters
-// as the top-level name (no source break).
+// BM25Parameters is defined in Engine/BM25Parameters.swift (same module).
+// Callers importing CorpusKit see BM25Parameters as the top-level name.
 
 public actor BM25Index {
     private let tokenizer: any Tokenizer

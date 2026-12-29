@@ -5,7 +5,9 @@
 // canonical: every kit that needs a deterministic string hash
 // (drawer fingerprints, manifest-derived node ids, deterministic
 // tokenization) consumes this by name (I-25). Behavior is byte-
-// identical to glref-rust-fnv on the same input.
+// identical to the reference FNV under docs/validation/substrate_math_performance/
+// (GeniusLocusReference/glref-swift-FNV.swift and
+// test-harness/rust/src/primitives/fnv.rs).
 //
 // The 64-bit and 32-bit variants are independent FNV-1a hashes
 // with different offset bases and primes; they are not derivable

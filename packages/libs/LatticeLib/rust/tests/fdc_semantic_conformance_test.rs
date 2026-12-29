@@ -1,3 +1,4 @@
+// codechi:test zit
 use lattice_lib::{Fdc, FdcSemanticCandidate, FdcSemanticDecision};
 use serde::Deserialize;
 
@@ -34,6 +35,8 @@ struct Decision {
 
 #[test]
 fn semantic_top_k_hierarchy_and_final_codes_match_shared_vectors() {
+    // slow: end-to-end product validation (FDC build)
+    let _guard = crate::serial::shared_lock();
     let fixture: Fixture =
         serde_json::from_slice(include_bytes!("fixtures/fdc_semantic_conformance.json"))
             .expect("semantic fixture must parse");
@@ -84,6 +87,7 @@ fn opt_in_semantic_classification_throughput_benchmark() {
     if std::env::var("BENCHMARK_FDC_SEMANTIC").as_deref() != Ok("1") {
         return;
     }
+    let _guard = crate::serial::shared_lock();
     let fixture: Fixture =
         serde_json::from_slice(include_bytes!("fixtures/fdc_semantic_conformance.json"))
             .expect("semantic fixture must parse");

@@ -4,47 +4,6 @@ import LocusKit
 import NeuronKit
 import SubstrateTypes
 
-/// Which facet of the anchor to match on — the three recalls one cue
-/// affords.
-public enum CueMode: Sendable, Equatable, Codable {
-    /// Structurally alike but conceptually different — "feels like this".
-    case feelsLike
-    /// Same concept, different structure — "about this".
-    case aboutThis
-    /// Same period, different concept — "from then".
-    case fromThen
-
-    /// (matchBlocks, differBlocks) for this cue.
-    var blocks: (match: Set<FingerprintBlock>, differ: Set<FingerprintBlock>) {
-        switch self {
-        case .feelsLike: return ([.structure], [.concept])
-        case .aboutThis: return ([.concept], [.structure])
-        case .fromThen: return ([.temporal], [.concept])
-        }
-    }
-}
-
-/// One matched memory and its partial-cue score.
-public struct CueMatch: Sendable, Equatable, Codable {
-    public let id: String
-    public let score: Double
-    public init(id: String, score: Double) {
-        self.id = id
-        self.score = score
-    }
-}
-
-/// The cue pointed at nothing: `anchorID` was not in the recalled set.
-/// The Swift face of the fault the Rust version reports through its
-/// `Substrate` arm (INTERFACE § 4 — Rust's `SubstrateError` encodes
-/// Swift's propagated `throws`).
-public struct AnchorNotInRecalledSetError: Error, Equatable {
-    public let anchorID: String
-    public init(anchorID: String) {
-        self.anchorID = anchorID
-    }
-}
-
 /// PartialCueRecall (FeelsLike / AboutThis / FromThen) — the conscious
 /// partial-cue recall recipe (Lens 7, Associative). One anchor memory,
 /// three different recalls depending which fingerprint block you query:
@@ -52,28 +11,41 @@ public struct AnchorNotInRecalledSetError: Error, Equatable {
 /// concept, or that are FROM the same period. The cue is one drawer;
 /// the lens is which facet you match on.
 ///
-/// Layer discipline (SPEC § 5, B-1/B-2): sequencing — recall via GLK,
+/// Layer discipline (SPEC § 7 B-1/B-2): sequencing. Recall via GLK,
 /// compute each drawer's 4-block fingerprint via LocusKit's
 /// `EstateFingerprintFamilies`, and rank by NeuronKit `partialRecall`
-/// (SubstrateML PartialStateRecall). The String drawer ids are mapped
-/// to the recall primitive's row UUIDs by a per-call table and mapped
-/// back on the way out. Read-only (B-6, I-6). Swift version of
-/// `run_partial_cue_recall`.
+/// (SubstrateML PartialStateRecall). Read-only (B-6, I-6).
 public enum PartialCueRecall {
 
     /// Recall via `frame`, then rank the recalled memories (excluding
     /// the anchor) by partial-cue similarity to `anchorID` under `mode`,
     /// top `k`. Throws `AnchorNotInRecalledSetError` if `anchorID` is
     /// not in the recalled set. Read-only; a recall failure propagates.
+    ///
+    /// `now` is the caller's instant: every GLK recall the recipe makes runs
+    /// at it; GLK uses it for the lanes, the fetch window and the trace stamps.
     public static func run(
         kit: GeniusLocusKit,
         handle: EstateHandle,
         frame: LocusKit.RecallFrame,
         anchorID: String,
         mode: CueMode,
-        k: Int
+        k: Int,
+        now: Date
     ) async throws -> [CueMatch] {
-        let drawers = try await kit.recall(handle, frame)
+        try await run(reads: kit, handle: handle, frame: frame, anchorID: anchorID, mode: mode, k: k, now: now)
+    }
+
+    static func run(
+        reads: some RecipeEstateReads,
+        handle: EstateHandle,
+        frame: LocusKit.RecallFrame,
+        anchorID: String,
+        mode: CueMode,
+        k: Int,
+        now: Date
+    ) async throws -> [CueMatch] {
+        let drawers = try await reads.recall(handle, frame, now: now)
 
         // Fingerprint families seeded by the estate uuid so the four
         // blocks are computed consistently for every drawer in this call.

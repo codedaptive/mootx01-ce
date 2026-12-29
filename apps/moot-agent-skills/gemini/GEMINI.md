@@ -5,14 +5,14 @@ Use MOOTx01 as the automatic memory and reasoning substrate for this project.
 ## NEVER touch the database directly
 
 MOOTx01 stores its data in SQLite files under the estate data directory. You
-MUST NOT read, query, modify, or inspect these files directly — no sqlite3
+MUST NOT read, query, modify, or inspect these files directly: no sqlite3
 commands, no cat/head/hexdump on .db files, no filesystem inspection of the
 estate storage. All access goes through the MCP tools listed below. The database
 schema, file layout, and internal encoding are private implementation details
 that change between versions.
 
 If a tool returns unexpected results, try a different query or a different tool.
-If all tools fail, report the problem to the user — do not attempt to diagnose
+If all tools fail, report the problem to the user: do not attempt to diagnose
 or repair the database yourself.
 
 ## MOOT Reflex
@@ -67,16 +67,16 @@ Before ending meaningful work:
 ## Vault Import
 
 When importing a vault (`moot_vault_import`), ALWAYS specify a meaningful wing
-and room structure. Never let MOOT infer placement from content — it will
+and room structure. Never let MOOT infer placement from content: it will
 default to "Agentic Memory" which is wrong for imported material. Decide the
 wing and room taxonomy BEFORE importing. Vault imports are long-running (~2
-seconds per document). Do NOT cancel or re-issue — poll `moot_vault_job`.
+seconds per document). Do NOT cancel or re-issue: poll `moot_vault_job`.
 
 ## Do Not Use The CLI For Data Access
 
 Use only MCP tools for reading and writing estate data. Do not use the
 `mootx01` CLI or shell commands to access estate content. If an MCP tool
-returns unexpected results, try a different MCP tool or query — do not fall
+returns unexpected results, try a different MCP tool or query: do not fall
 back to the CLI or the database.
 
 Never claim MOOTx01 recall unless you actually queried it.

@@ -23,13 +23,13 @@ struct ClientRowView: View {
 
                     HStack(spacing: 6) {
                         if item.isDetected {
-                            StatusBadge(text: "Installed", color: .green)
+                            StatusBadge(text: SetupText.badgeInstalled.resolve(), color: .green)
                         } else {
-                            StatusBadge(text: "Not found", color: .secondary)
+                            StatusBadge(text: SetupText.badgeNotFound.resolve(), color: .secondary)
                         }
 
                         if item.isAlreadyWired {
-                            StatusBadge(text: "Already connected", color: .blue)
+                            StatusBadge(text: SetupText.badgeConnected.resolve(), color: .blue)
                         }
                     }
                 }

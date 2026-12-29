@@ -2,9 +2,9 @@
 title: MOOTx01 Topology
 status: canon
 authors: MOOTx01 maintainers
-date: 2026-09-11
-version: 1.2.0
-description: A readable front door to the repository — the two products, the kit stack, FDC, the license shape, and how a developer reaches the substrate.
+date: 2026-10-28
+version: 1.2.2
+description: "A readable front door to the repository: the two products, the kit stack, FDC, the license shape, and how a developer reaches the substrate."
 ---
 
 # MOOTx01 Topology
@@ -13,7 +13,7 @@ A readable front door to the repository. Read this once and you should know what
 
 ## Current drawing
 
-![MOOTx01 interfaces, estate owners and kit boundaries — diagram revision 1.2.0](topology-assets/mootx01_topology_v1.1.svg)
+![MOOTx01 interfaces, estate owners and kit boundaries: diagram revision 1.2.0](topology-assets/mootx01_topology_v1.1.svg)
 
 Diagram revision **1.2.0** depicts the **1.1 product line**; it does not claim a 1.2 product release. The [previous drawing](topology-assets/mootx01_topology_v1.0.svg) is retained. MCP and the stable first-party provider have independent admission and catalogs; ProductDock is a separate stateful licensed connection. The green resident-daemon boundary contains the MCP server transport and adapter alongside 1stPP and ProductDock; these are interface components within one process. Public MCP enablement depends on deployment. Separately launched stdio is an alternate hosting mode. The kit layers below are an in-process detail within the estate owner, not additional services. Rust first-party runtime and browser hosting remain pending.
 
@@ -21,7 +21,7 @@ Diagram revision **1.2.0** depicts the **1.1 product line**; it does not claim a
 
 **MOOTx01** is the personal knowledge substrate. It is a family of composable kits that store, search, relate, and reason over a person's knowledge, runs locally, and is owned by the user. A single running instance is a MOOT. The product is GeniusLocusKit in union with the two BrainKits (NeuronKit and CognitionKit).
 
-**ARIA** is the language inside the product. ARIA expands as Augmented Recall and Inference Architecture. It is the interface specification and its grammar — one noun, nine verbs, four adjective categories — not a server, a library, or a product. ARIA is what makes a MOOT portable and reachable across implementations. ARIA stays open and free for everyone; the user's estate stays private to the user. You do not sell ARIA. You sell MOOTx01, and ARIA is the property that makes it portable and ownable.
+**ARIA** is the language inside the product. ARIA expands as Augmented Recall and Inference Architecture. It is the interface specification and its grammar (one noun, nine verbs, four adjective categories) not a server, a library, or a product. ARIA is what makes a MOOT portable and reachable across implementations. ARIA stays open and free for everyone; the user's estate stays private to the user. You do not sell ARIA. You sell MOOTx01, and ARIA is the property that makes it portable and ownable.
 
 The grammar is reified in `AriaLexiconLib`, the single source of truth: every call is one verb applied to a noun, optionally constrained by adjectives. The authoritative statements are [`ARIA.md`](ARIA.md) (the interface overview) and [`ARIA_LEXICON.md`](ARIA_LEXICON.md) (the grammar).
 
@@ -59,38 +59,40 @@ Grounding
                        signatures, the classification surface EideticLib consumes.
 
 Typed math
-    EngramLib          Typed 256-bit Engram API over SubstrateLib
+    EngramLib          Typed 256-bit Engram API over SubstrateTypes + SubstrateKernel
 
 Foundation
     SubstrateTypes     Value types: HLC, Fingerprint256, Row, RowState/RowVerb,
-                       AuditEvent, NounType, LatticeAnchor, CountVector256,
-                       Hyperplane{Family}, MatrixF/C/O/T, TimeRange. Algebra
-                       primitives: SimHash, Hamming, ORReduce, BitwiseArithmetic,
-                       FNV. Zero-dependency.
+                       AuditEvent, GSetAuditLog (audit CRDT), NounType,
+                       LatticeAnchor, CountVector256, Hyperplane{Family},
+                       MatrixF/C/O/T, TimeRange. Algebra primitives: SimHash,
+                       Hamming, ORReduce, BitwiseArithmetic, FNV. Zero-dependency.
     SubstrateKernel    Kernel dispatch (PortableKernel) over hardware backends:
-                       scalar, SIMD, NEON, Metal, BNNS. Over SubstrateTypes.
+                       scalar, SIMD, NEON, Metal, AVX-512 Hamming (Rust);
+                       BitField, SHA256, HammingNN. Over SubstrateTypes.
     SubstrateML        Learning + graph algorithms: BradleyTerry, NMF, FFT,
                        FloatSimHash, RandomWalks, EigenvalueCentrality,
                        LatticeDistance, UDCTreeDistance, AnomalyDetection,
-                       and the ambient-signal extractors (CoreLocation,
-                       EventKit, HealthKit, ScreenTime, SystemTelemetry).
+                       AuditLogFold, MatrixDecay, and the ambient-signal
+                       extractors (CoreLocation, EventKit, HealthKit,
+                       ScreenTime, SystemTelemetry).
                        Over SubstrateTypes + SubstrateKernel.
-    SubstrateLib       Orchestration: AuditGate (write gate), GSetAuditLog,
-                       AuditLogFold, RowStateAutomaton, MatrixDecay, BitField,
-                       SHA256, HammingNN. Depends on SubstrateTypes, SubstrateKernel,
-                       and SubstrateML directly (no umbrella re-export).
+    SubstrateLib       Orchestration: the nine substrate verbs, RowStateAutomaton,
+                       AuditGate (write gate), MerkleHash, KeyedCommitment.
+                       Depends on SubstrateTypes, SubstrateKernel, and
+                       SubstrateML directly (no umbrella re-export).
     PersistenceKit         Storage backends: SQLite, PostgreSQL, InMemory.
-                       Over SubstrateLib + SubstrateTypes.
+                       Over SubstrateTypes.
     ConvergenceKit            Sync backends: CloudKit, Federation, None.
-                       Over PersistenceKit + SubstrateLib + Crypto.
+                       Over PersistenceKit + SubstrateTypes + Crypto.
     QueueKit           Fill-and-drain job queue: RAM and database backends.
-                       Over PersistenceKit + SubstrateLib.
+                       Over PersistenceKit + SubstrateTypes.
     AriaLexiconLib        Reified ARIA grammar (zero-dependency).
 ```
 
 ### How the layers compose
 
-Foundation has eight kits: the four-package substrate (SubstrateTypes → SubstrateKernel → SubstrateML → SubstrateLib; each consumer depends on the precise sub-package it uses, with no umbrella re-export), PersistenceKit, QueueKit and ConvergenceKit (peers that share SubstrateLib and chain QueueKit and ConvergenceKit on top of PersistenceKit), and the zero-dependency AriaLexiconLib. These are not five independent peers: PersistenceKit takes SubstrateLib and SubstrateTypes; ConvergenceKit and QueueKit take SubstrateLib and PersistenceKit; the substrate split itself defines an internal ordering. The Foundation still bottoms out at SubstrateTypes and AriaLexiconLib, neither of which has any dependency. EngramLib lifts SubstrateLib's bytes into a typed 256-bit Engram. EideticLib sits beside the substrate as a standalone grounding utility: it produces anchors (FDC code + Wikidata Q-ID + confidence) via LatticeLib's FDC encoder and is consumed by the layers above without being part of them — it imports no substrate kit and is licensed independently.
+Foundation has eight kits: the four-package substrate (SubstrateTypes → SubstrateKernel → SubstrateML → SubstrateLib; each consumer depends on the precise sub-package it uses, with no umbrella re-export), PersistenceKit, QueueKit and ConvergenceKit (peers that share SubstrateTypes and chain QueueKit and ConvergenceKit on top of PersistenceKit), and the zero-dependency AriaLexiconLib. These are not five independent peers: PersistenceKit takes SubstrateTypes; ConvergenceKit and QueueKit take SubstrateTypes and PersistenceKit; the substrate split itself defines an internal ordering. The Foundation still bottoms out at SubstrateTypes and AriaLexiconLib, neither of which has any dependency. EngramLib lifts the substrate's fingerprints (SubstrateTypes, SubstrateKernel) into a typed 256-bit Engram. EideticLib sits beside the substrate as a standalone grounding utility: it produces anchors (FDC code + Wikidata Q-ID + confidence) via LatticeLib's FDC encoder and is consumed by the layers above without being part of them: it imports no substrate kit and is licensed independently.
 
 Standalone substrate is three usable databases in their own right: LocusKit for spatial memory and the knowledge graph, SynapseKit for on-device semantic search, and CorpusKit for RAG retrieval. Standalone CorpusKit owns its document content and may optionally index token-budgeted passages. Each Kit is shippable on its own.
 
@@ -102,7 +104,7 @@ The BrainKits sit on top. NeuronKit is the algorithm BrainKit: reasoning functio
 
 ### Instance mode and the write surface
 
-A single MOOTx01 instance runs in GLK mode. The write surface is always GLK; every content write creates or supersedes one canonical GLK Drawer through LocusKit, and CorpusKit observes that same object through the injected content source. QueueKit and PersistenceKit coordinate derived indexing work; they do not maintain a duplicate RAG content store. Reads may be taken in narrower lenses on the same instance — a CorpusKit-only query, a LocusKit-only query — but those are read projections over the same Drawer identities, not separate writable stores. Narrowing applies to reads; writing is uniformly GLK.
+A single MOOTx01 instance runs in GLK mode. The write surface is always GLK; every content write creates or supersedes one canonical GLK Drawer through LocusKit, and CorpusKit observes that same object through the injected content source. QueueKit and PersistenceKit coordinate derived indexing work; they do not maintain a duplicate RAG content store. Reads may be taken in narrower lenses on the same instance (a CorpusKit-only query, a LocusKit-only query) but those are read projections over the same Drawer identities, not separate writable stores. Narrowing applies to reads; writing is uniformly GLK.
 
 This applies to estate mode. When consuming kits independently via the SDK (LocusKit, CorpusKit, SynapseKit standalone), GLK is not required and writes go directly to the kit. See `packages/SDK.md` for the independently-consumable kit model.
 
@@ -110,21 +112,21 @@ At the API layer an operator may configure many separate instances of different 
 
 ## Sync and federation
 
-**iCloud Sync** uses the CloudKit backend of ConvergenceKit. In the 1.1 native app it is available and off by default; the user enables it in Settings. When active it keeps Normal and Elevated memories synchronized across a user's Apple devices through their private iCloud. Restricted and Secret memories are blocked at the sync layer and never placed in the sync outbox — this boundary is not a preference and cannot be overridden in the app.
+**iCloud Sync** uses the CloudKit backend of ConvergenceKit. In the 1.1 native app it is available and off by default; the user enables it in Settings. When active it keeps Normal and Elevated memories synchronized across a user's Apple devices through their private iCloud. Restricted and Secret memories are blocked at the sync layer and never placed in the sync outbox: this boundary is not a preference and cannot be overridden in the app.
 
-**Federation** uses the Federation backend of ConvergenceKit. On-demand LAN federation — a timed sharing session between two nearby estates over a local network — ships in the 1.1 native app with one mode (Balanced): private memories cross at fact-and-field granularity, the session key lasts the session duration, and access expires on end or timeout. The broader cross-estate federation capability is planned for 1.2.
+**Federation** uses the Federation backend of ConvergenceKit. On-demand LAN federation (a timed sharing session between two nearby estates over a local network) ships in the 1.1 native app with one mode (Balanced): private memories cross at fact-and-field granularity, the session key lasts the session duration, and access expires on end or timeout. The broader cross-estate federation capability is planned for 1.2.
 
 ## FDC, the classification spine
 
-**FDC**, Free Decimal Correspondence, is the public-domain decimal classification frame MOOTx01 adopted as its v1.0 classifier. The notation is Dewey-like — a code's structure encodes where a concept sits in the tree — and it carries no license, so it can be opened, adopted, and federated freely. (An earlier MOOT-original taxonomy, MDCC, was removed in the MDCC→FDC migration; FDC is the shipped scheme.)
+**FDC**, Free Decimal Correspondence, is the public-domain decimal classification frame MOOTx01 adopted as its v1.0 classifier. The notation is Dewey-like (a code's structure encodes where a concept sits in the tree) and it carries no license, so it can be opened, adopted, and federated freely. (An earlier MOOT-original taxonomy, MDCC, was removed in the MDCC→FDC migration; FDC is the shipped scheme.)
 
 The engine lives in **LatticeLib**: the FDC encoder (`FDCMatcher` / `FDCRuntime`), the FDC frame (the code tree), and the FDC signatures (the weighted concept-to-code mapping the matcher scores against). The full encoder pipeline is documented in `docs/reference/FDC_ENCODER_CANONICAL.md`.
 
-EideticLib consumes FDC. `EideticLib.lookup` delegates to `FDC.encodeAnchor`: a term is canonicalized to a concept bag, the bag is matched against the pinned FDC signatures, and the result is an anchor — an FDC code plus the bag's dominant Wikidata Q-ID. Resolution is offline and deterministic against the pinned FDC artifacts; the network is never consulted. EideticLib also carries the valid-but-unknown-code state: a well-formed FDC code the instance does not yet recognize is stored and round-tripped intact, queryable as pending, and resolved once it is learned.
+EideticLib consumes FDC. `EideticLib.lookup` delegates to `FDC.encodeAnchor`: a term is canonicalized to a concept bag, the bag is matched against the pinned FDC signatures, and the result is an anchor, an FDC code plus the bag's dominant Wikidata Q-ID. Resolution is offline and deterministic against the pinned FDC artifacts; the network is never consulted. EideticLib also carries the valid-but-unknown-code state: a well-formed FDC code the instance does not yet recognize is stored and round-tripped intact, queryable as pending, and resolved once it is learned.
 
 ## Licensing
 
-Open source under the Apache License, Version 2.0 — free to build, share, embed,
+Open source under the Apache License, Version 2.0: free to build, share, embed,
 host, and sell with. The full model lives in [`LICENSING.md`](../../LICENSING.md),
 the single source of truth (kept in step with mootx01.ai); this architecture map
 deliberately does not duplicate it.
@@ -155,7 +157,7 @@ ARIA is reached three ways. These are three ways to reach one contract, not thre
 
 **aria-mcp** is the first consumption surface built. It wraps a MOOTx01 estate and projects the ARIA surface onto MCP primitives. It does not add or change semantics; it carries ARIA over the wire. It is thin over the SDK by definition, so what it can expose is bounded by what the SDK exposes.
 
-**The Native API** is the SDK surface. Today it is the emergent union of the kit public APIs — GeniusLocusKit and the two BrainKits — which compiled applications link. Whether it becomes a single named SDK module or remains the union of kit modules is an open product decision; the working lean is to keep it emergent through pre-1.0 development and formalize a named module once several surfaces depend on it.
+**The Native API** is the SDK surface. Today it is the emergent union of the kit public APIs (GeniusLocusKit and the two BrainKits) which compiled applications link. Whether it becomes a single named SDK module or remains the union of kit modules is an open product decision; the working lean is to keep it emergent through pre-1.0 development and formalize a named module once several surfaces depend on it.
 
 **The Embedded library** is the in-process path: an application compiles MOOTx01 directly into its own binary.
 
@@ -167,7 +169,7 @@ v1.0 wraps a full MOOTx01 instance: GLK and both BrainKits. v1.1 lets the MCP pr
 
 ## The sidecar pattern
 
-The primary way an organization adopts MOOTx01 is by sidecar. An existing app — one already on the market — attaches a MOOT alongside itself and opens that knowledge to the organization through the aria-mcp server, so any MCP client can reach it. The app is not rebuilt on the SDK. It gains a MOOT beside it and exposes that memory over MCP.
+The primary way an organization adopts MOOTx01 is by sidecar. An existing app (one already on the market) attaches a MOOT alongside itself and opens that knowledge to the organization through the aria-mcp server, so any MCP client can reach it. The app is not rebuilt on the SDK. It gains a MOOT beside it and exposes that memory over MCP.
 
 ```
    Existing application                 MCP clients
@@ -204,6 +206,21 @@ Each demonstration module also carries detailed instructions written for agentic
 
 ## Diagram revision history
 
-### 1.2.0 — 2026-09-11
+### 1.2.0 (2026-09-11)
 
 Added the versioned current drawing with separate ARIA-MCP, ARIA-JSON/1stPP and ProductDock paths; explicit macOS/iOS ownership; permitted reads versus governed ARIA writes; and implementation/validation limits. Preserved the previous SVG.
+
+## Changelog
+
+### 1.2.2 -- 2026-10-28
+Correction to the kit stack: EngramLib, PersistenceKit, QueueKit and ConvergenceKit
+sit over SubstrateTypes (EngramLib also SubstrateKernel), not SubstrateLib, in the
+map and in the Foundation paragraph, as their manifests declare in both ports.
+
+### 1.2.1 -- 2026-10-28
+Correction to the kit stack's Foundation block: each substrate type sits with the
+package that defines it (GSetAuditLog in SubstrateTypes; BitField, SHA256 and
+HammingNN in SubstrateKernel; AuditLogFold and MatrixDecay in SubstrateML), and
+SubstrateLib lists what it defines. SubstrateKernel's backends are scalar, SIMD,
+NEON, Metal and AVX-512 Hamming (Rust); there is no BNNS backend. The drawing is
+unchanged.

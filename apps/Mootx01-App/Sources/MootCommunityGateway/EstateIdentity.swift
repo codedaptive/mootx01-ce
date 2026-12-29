@@ -4,17 +4,16 @@ import Foundation
 //
 // What the app may say about "which estate am I talking to".
 //
-// Today the UI answers that question with a filesystem path, because the app
+// An embedded surface answers that question with a filesystem path, because it
 // opens the estate itself and the path is the only name it has. A daemon client
-// has no such path, and must not: a client that knows the estate file's
-// location is one refactor away from opening it, and the single-writer
-// invariant is what stands between that and a corrupted estate.
+// has no such path, and must not: a client that knows the estate file's location
+// is one refactor away from opening it, and the single-writer invariant is what
+// stands between that and a corrupted estate.
 //
-// So identity becomes a value with two real forms rather than an optional
-// string. The embedded form names a file this process opened. The daemon form
-// names an estate by the identifier its owner published in the descriptor —
-// which is also the identifier readiness already checks the daemon's own MCP
-// handshake against, so it is a name that has been proved rather than claimed.
+// Identity is therefore a value with two real forms. The embedded form names a
+// file this process opened. The daemon form names an estate by the identifier its
+// owner published in the descriptor, which is also the identifier readiness checks
+// the daemon's own MCP handshake against, so it is a name that has been proved.
 //
 // The ephemeral case is not a failure case. An in-memory estate genuinely has
 // no durable identity, and saying so is more honest than an empty path.
@@ -55,8 +54,7 @@ public enum EstateIdentity: Sendable, Equatable {
 
     /// Whether this process opened storage to reach the estate.
     ///
-    /// The cutover's load-bearing claim is that a macOS GUI never does. This is
-    /// the property a test asserts against.
+    /// A macOS GUI must never open local storage; tests assert this property.
     public var opensLocalStorage: Bool {
         switch self {
         case .embedded:

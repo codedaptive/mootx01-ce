@@ -1,9 +1,7 @@
 // TypedValueTests.swift
 //
-// Part 2 coverage gap: TypedValue's equality across two cases was touched in
-// PersistenceKitCoreTypeTests, but typeDescription (the 13-case switch), the
-// full isNull behavior, array/blob value semantics, and Hashable conformance
-// had no peer suite. These tests pin the closed case set directly.
+// Pins TypedValue's closed case set: typeDescription (the 13-case switch), the
+// full isNull behavior, array/blob value semantics, and Hashable conformance.
 
 import Testing
 import Foundation

@@ -1,3 +1,4 @@
+import Foundation
 import GeniusLocusKit
 import LocusKit
 import NeuronKit
@@ -11,10 +12,13 @@ public struct TranscriptRecall: Recipe {
     public struct Input: Sendable {
         public let query: String
         public let filter: LocusKit.Filter
+        public let now: Date
 
-        public init(query: String, filter: LocusKit.Filter) {
+        /// An input whose recall runs at `now`, the caller's instant.
+        public init(query: String, filter: LocusKit.Filter, now: Date) {
             self.query = query
             self.filter = filter
+            self.now = now
         }
     }
 
@@ -40,10 +44,16 @@ public struct TranscriptRecall: Recipe {
     }
 
     public func run(input: Input, estate: EstateHandle, kit: GeniusLocusKit) async throws -> Output {
+        try await run(input: input, estate: estate, reads: kit)
+    }
+
+    /// Runs transcript recall through the supplied reads; the public entry passes the
+    /// GeniusLocusKit actor.
+    func run(input: Input, estate: EstateHandle, reads: some RecipeEstateReads) async throws -> Output {
         try verifyCapabilities(required: requiredCapabilities)
         let request = ShapedRecall.balancedTranscriptRequest(
             query: input.query, filter: input.filter)
-        let result = try await kit.recall(estate, request)
+        let result = try await reads.recall(estate, request, now: input.now)
         guard let outcome = result.strictTranscriptRerank else {
             throw Error.missingStrictOutcome
         }
@@ -52,12 +62,11 @@ public struct TranscriptRecall: Recipe {
             // successful transcript result when the required stage is absent.
             return Output(matches: [], outcome: outcome)
         }
+        // The room is the parent node's display name, "" when unknown.
+        let nodeNames = try await RoomNameResolution.resolve(
+            kit: reads, handle: estate, parentNodeIds: result.hits.map { $0.drawer?.parentNodeId })
         return Output(
-            matches: result.hits.map { hit in
-                PreciseMatch(
-                    id: hit.id, room: hit.drawer?.parentNodeId ?? "",
-                    content: hit.drawer?.content ?? "", score: Double(hit.score.final))
-            },
+            matches: RoomNameResolution.preciseMatches(hits: result.hits, nodeNames: nodeNames),
             outcome: outcome)
     }
 }

@@ -1,6 +1,6 @@
 // RecallTuningParametricTests.swift
 //
-// Tests for the parametric recall-tuning surface added in W4:
+// Tests for the parametric recall-tuning surface:
 //
 //   (a) RecallFrameTuning built from a RecallTuningManifest carries correct
 //       field values — the manifest → RecallFrameTuning wiring.
@@ -143,7 +143,6 @@ struct CompositionGridTuningTests {
         let manifest = RecallTuningManifest(
             rrfK: 80, mmrLambda: 0.6, rrfBm25Weight: 0.4, rrfVectorWeight: 0.6)
 
-        // RecallFrameTuning built from this manifest.
         let ft = RecallFrameTuning(
             bm25Weight: manifest.rrfBm25Weight,
             vectorWeight: manifest.rrfVectorWeight,
@@ -155,7 +154,6 @@ struct CompositionGridTuningTests {
         #expect(abs(ft.bm25Weight - 0.4) < 1e-6)
         #expect(abs(ft.vectorWeight - 0.6) < 1e-6)
 
-        // Composition built with this manifest has overridden mmrLambda.
         // Float(0.6) → Double conversion yields ~0.6000000238, not Double(0.6); use 1e-5.
         let comp = NeuronKit.CompositionGrid.named("text+mmr", applyingTuning: manifest)
         #expect(abs(comp.mmrLambda - 0.6) < 1e-5)
@@ -167,7 +165,6 @@ struct CompositionGridTuningTests {
 @Suite("mmrDiversityRerank — lambda drives output diversity")
 struct MmrDiversityRerankLambdaTests {
 
-    // Helper to create a ReductionCandidate with a given content string.
     private static func makeCandidate(id: String, content: String, rank: Int) -> NeuronKit.ReductionCandidate {
         NeuronKit.ReductionCandidate(
             id: id, content: content, room: "test-room",

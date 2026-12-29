@@ -1,13 +1,14 @@
 // novel_token_cache.rs — Novel-token accumulation cache with submit-and-purge cycle
 //
-// Port of NovelTokenCache.swift (cookbook §2.2, §2.3, canonical §3 Step 1).
+// References: cookbook §2.2, §2.3; canonical §3 Step 1.
 //
 // When a token is not in the static word-class table, the word_class table
 // path classifies it via the deterministic HMM/Viterbi tagger (`hmm_tag`) and
-// records the result here. Rust runs on non-Apple platforms only; `hmm_tag` is
-// the correct non-Apple novel-token path (byte-identical to `HMMTagger.tag` in
-// Swift). The FDC conformance fixture (`fdc_conformance.json`) exercises only
-// table-resident tokens and is unaffected by this path. The HMM byte-identity
+// records the result here. The crate builds on every target, macOS included,
+// and has no NaturalLanguage binding on any of them: `hmm_tag` is its only
+// novel-token path, and its output is byte-identical across ports. The FDC
+// conformance fixture (`fdc_conformance.json`) exercises only table-resident
+// tokens and is unaffected by this path. The HMM byte-identity
 // gate is `tag_conformance.json` / `lattice_conformance_test.rs`.
 // The cache flushes to the pool at exactly POOL_SUBMIT_THRESHOLD (50) entries
 // and drains; entries below the threshold are kept indefinitely (canonical §3
@@ -15,191 +16,67 @@
 //
 // The `submitter` closure is injected so tests can assert the drain without a
 // network call. `new_noop` is the explicit test/embedded fallback; the process-
-// wide cache is wired to `default_submitter()` via `init_shared_cache`. This
-// mirrors the Swift pattern where the bare-init default is a no-op but the
-// production shared cache is wired to `NovelPoolSubmitter.makeDefault()`.
+// wide cache is wired to `default_submitter(now)` via `init_shared_cache`,
+// which supplies the wall clock (`std::time::SystemTime::now`).
 //
 // Process-wide singleton: `SHARED_NOVEL_CACHE` is initialized once via
-// `OnceLock`, mirroring Swift's `LatticeLib.sharedNovelCache` static `let`.
-// The mutable pending list is guarded by a `Mutex` (Swift uses `NSLock`).
+// `OnceLock`. The mutable pending list is guarded by a `Mutex`.
 //
 // CONFORMANCE NOTE
 // The static-table fast path covers all conformance-vector tokens. Novel-token
 // recording does not affect the returned `WordClass` and therefore does not
-// affect encode/FDC conformance. The accumulation behavior is tested
-// separately (novel_token_cache_test.rs / NovelTokenCacheTests.swift).
+// affect encode/FDC conformance. The accumulation behavior is covered by the
+// unit tests in this module.
+//
+// FILE SIZE: over 150 lines only because of the inline tests.
 
 use std::sync::{Mutex, OnceLock};
-use serde::{Deserialize, Serialize};
 
+#[cfg(test)]
 use crate::word_class::WordClass;
+
+mod init_shared_cache;
+mod novel_token_cache_impl;
+mod pool_entry;
+mod pool_entry_impl;
+mod pool_submission;
+mod pool_submission_impl;
+mod pool_tag;
+mod submitter;
+
+pub(crate) use init_shared_cache::init_shared_cache;
+pub use pool_entry::PoolEntry;
+pub use pool_submission::PoolSubmission;
+pub use pool_tag::pool_tag;
+pub use submitter::Submitter;
 
 // ─── Pool submit threshold ───────────────────────────────────────────────────
 
 /// The novel-token cache flush trigger (cookbook §9). Pinned constant of the
 /// encoder contract — do not change without a new table version and
-/// conformance-vector regeneration. Mirrors `NovelTokenCache.poolSubmitThreshold`
-/// in Swift (value: 50).
+/// conformance-vector regeneration.
 pub const POOL_SUBMIT_THRESHOLD: usize = 50;
 
 // ─── HMM/Viterbi tagger version ──────────────────────────────────────────────
 
-/// The HMM/Viterbi model version stamped on pool submissions. Mirrors
-/// `WordClassTagger.currentTaggerVersion` in Swift (value: `"hmm-viterbi-3"`).
-/// HMM is the default novel-token path on all platforms; bump both here and
-/// in Swift when the `HMMTagger` model tables change.
+/// The HMM/Viterbi model version stamped on pool submissions.
+/// HMM is the default novel-token path on all platforms; bump this in both
+/// ports when the `HMMTagger` model tables change.
 pub const HMM_VITERBI_VERSION: &str = "hmm-viterbi-3";
-
-// ─── Wire-format types ────────────────────────────────────────────────────────
-
-/// One entry in a pool submission: a token and the tag the tagger assigned it.
-/// The `tag` is the uppercase Penn-style form (`"NOUN"` / `"VERB"` / `"OTHER"`)
-/// per the wire format (cookbook §2.3). Mirrors `PoolEntry` in Swift.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PoolEntry {
-    pub token: String,
-    pub tag: String,
-}
-
-impl PoolEntry {
-    pub fn new(token: impl Into<String>, tag: impl Into<String>) -> Self {
-        PoolEntry { token: token.into(), tag: tag.into() }
-    }
-}
-
-/// The pool submission wire format (cookbook §2.3). The server validates
-/// `table_version` against the current shipping table and discards submissions
-/// made against a stale table version. Mirrors `PoolSubmission` in Swift
-/// (including the snake_case JSON keys defined by `CodingKeys`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PoolSubmission {
-    pub table_version: String,
-    pub platform: String,
-    pub tagger_version: String,
-    pub entries: Vec<PoolEntry>,
-}
-
-impl PoolSubmission {
-    pub fn new(
-        table_version: impl Into<String>,
-        platform: impl Into<String>,
-        tagger_version: impl Into<String>,
-        entries: Vec<PoolEntry>,
-    ) -> Self {
-        PoolSubmission {
-            table_version: table_version.into(),
-            platform: platform.into(),
-            tagger_version: tagger_version.into(),
-            entries,
-        }
-    }
-}
-
-// ─── WordClass → Penn tag ────────────────────────────────────────────────────
-
-/// The uppercase Penn-style tag string for the pool wire format (cookbook §2.3).
-/// Mirrors `WordClass.poolTag` in Swift: `Noun`→`"NOUN"`, `Verb`→`"VERB"`,
-/// `Other`→`"OTHER"`.
-pub fn pool_tag(wc: WordClass) -> &'static str {
-    match wc {
-        WordClass::Noun => "NOUN",
-        WordClass::Verb => "VERB",
-        WordClass::Other => "OTHER",
-    }
-}
-
-// ─── Submitter type alias ─────────────────────────────────────────────────────
-
-/// A pool submitter. Fire-and-forget; no retry obligation.
-/// Mirrors `NovelTokenCache.Submitter` in Swift (`@Sendable (PoolSubmission) -> Void`).
-pub type Submitter = Box<dyn Fn(PoolSubmission) + Send + Sync>;
 
 // ─── NovelTokenCache ──────────────────────────────────────────────────────────
 
 /// The local novel-token accumulation cache with the submit-and-purge cycle
 /// (cookbook §2.2). Thread-safe: the mutable pending list is guarded by a
-/// `Mutex` (Swift uses `NSLock`). The cache drains when the count reaches
+/// `Mutex`. The cache drains when the count reaches
 /// `POOL_SUBMIT_THRESHOLD` (50), builds the §2.3 wire payload, and hands it to
 /// the injected submitter — fire-and-forget, outside the lock.
-///
-/// Mirrors `NovelTokenCache` in Swift.
 pub struct NovelTokenCache {
     pending: Mutex<Vec<PoolEntry>>,
     table_version: String,
     platform: String,
     tagger_version: String,
     submitter: Submitter,
-}
-
-impl NovelTokenCache {
-    /// Creates a cache that builds submissions stamped with the given
-    /// table version, platform (`"other"` on non-Apple), and tagger version.
-    ///
-    /// The `submitter` is invoked with the drained submission when the cache
-    /// reaches the threshold. Defaults to a no-op until the pool endpoint is
-    /// wired (cookbook §2.2). On non-Apple platforms the tagger version is
-    /// `HMM_VITERBI_VERSION` (`"hmm-viterbi-3"`), mirroring Swift's
-    /// `currentTaggerVersion` `#else` branch.
-    pub fn new(
-        table_version: impl Into<String>,
-        platform: impl Into<String>,
-        tagger_version: impl Into<String>,
-        submitter: Submitter,
-    ) -> Self {
-        NovelTokenCache {
-            pending: Mutex::new(Vec::new()),
-            table_version: table_version.into(),
-            platform: platform.into(),
-            tagger_version: tagger_version.into(),
-            submitter,
-        }
-    }
-
-    /// Creates a cache with a no-op submitter. Mirrors the Swift default
-    /// `submitter: { _ in }`.
-    pub fn new_noop(
-        table_version: impl Into<String>,
-        platform: impl Into<String>,
-        tagger_version: impl Into<String>,
-    ) -> Self {
-        Self::new(table_version, platform, tagger_version, Box::new(|_| {}))
-    }
-
-    /// Records a tagged novel token. When the count reaches
-    /// `POOL_SUBMIT_THRESHOLD` (50), the cache builds the §2.3 wire payload,
-    /// drains, and hands the payload to the injected submitter — exactly at 50,
-    /// not before. Submit happens outside the lock (fire-and-forget).
-    ///
-    /// Mirrors `NovelTokenCache.record(token:wordClass:)` in Swift.
-    pub fn record(&self, token: &str, word_class: WordClass) {
-        let submission = {
-            let mut pending = self.pending.lock().unwrap();
-            pending.push(PoolEntry::new(token, pool_tag(word_class)));
-            if pending.len() >= POOL_SUBMIT_THRESHOLD {
-                let entries = std::mem::replace(&mut *pending, Vec::new());
-                Some(PoolSubmission::new(
-                    &self.table_version,
-                    &self.platform,
-                    &self.tagger_version,
-                    entries,
-                ))
-            } else {
-                None
-            }
-        };
-        // Submit outside the lock: fire-and-forget, off the caller's critical
-        // section. Mirrors the Swift implementation which calls submitter(submission)
-        // after lock.unlock().
-        if let Some(s) = submission {
-            (self.submitter)(s);
-        }
-    }
-
-    /// The number of entries currently held below the threshold.
-    /// Mirrors `NovelTokenCache.count` in Swift.
-    pub fn count(&self) -> usize {
-        self.pending.lock().unwrap().len()
-    }
 }
 
 // ─── Process-wide singleton ───────────────────────────────────────────────────
@@ -216,50 +93,10 @@ impl NovelTokenCache {
 /// want the real pool behaviour must set `LATTICE_POOL_DIR` before
 /// `init_shared_cache` is called (typically at process start).
 ///
-/// Mirrors `LatticeLib.sharedNovelCache` (Swift static `let`) in
-/// `WordClassTagger.swift`. On non-Apple platforms (the only Rust target):
-/// - platform = `"other"` (mirrors Swift `currentPlatform` `#else` branch)
-/// - tagger_version = `HMM_VITERBI_VERSION` (`"hmm-viterbi-3"`) — mirrors
-///   Swift `currentTaggerVersion` `#else` branch (`WordClassTagger.swift`)
+/// On every target the crate builds for, macOS included:
+/// - platform = `"other"` (this crate's tagger is the HMM, never NLTagger)
+/// - tagger_version = `HMM_VITERBI_VERSION` (`"hmm-viterbi-3"`)
 pub static SHARED_NOVEL_CACHE: OnceLock<NovelTokenCache> = OnceLock::new();
-
-/// Initialize the process-wide cache.
-///
-/// Pool submission is opt-in: the real local-file submitter is used only when
-/// `LATTICE_POOL_DIR` is set and non-empty; otherwise the no-op submitter is
-/// used. Failing open (writing plaintext tokens to the XDG default directory)
-/// leaks user text to disk in deployments that never configured a pool endpoint.
-/// The no-op is the safe default; the real submitter is the opt-in.
-///
-/// Must be called once before `word_class` is invoked on novel tokens.
-/// The runtime (`fdc_runtime.rs`) calls this when loading the bundled
-/// artifacts so the table version is available.
-///
-/// If called more than once, the second and subsequent calls are no-ops
-/// (OnceLock contract). Mirrors Swift's `sharedNovelCache` static let which
-/// reads `WordClassTableCache.table?.tableVersion ?? ""` at initialization.
-pub(crate) fn init_shared_cache(table_version: &str) {
-    use std::env;
-    use crate::novel_pool_submitter::default_submitter;
-    SHARED_NOVEL_CACHE.get_or_init(|| {
-        // Gate the real submitter on LATTICE_POOL_DIR being explicitly set.
-        let submitter: Submitter = if env::var("LATTICE_POOL_DIR")
-            .ok()
-            .filter(|v| !v.is_empty())
-            .is_some()
-        {
-            default_submitter()
-        } else {
-            Box::new(|_: PoolSubmission| {}) // no-op: pool not configured
-        };
-        NovelTokenCache::new(
-            table_version,
-            "other",             // mirrors Swift currentPlatform #else branch
-            HMM_VITERBI_VERSION, // mirrors Swift currentTaggerVersion #else branch
-            submitter,
-        )
-    });
-}
 
 /// Initialize the process-wide cache with an explicit submitter. Used by tests
 /// that need to observe drain output without touching the filesystem.
@@ -315,8 +152,8 @@ mod tests {
 
     #[test]
     fn pool_submission_json_round_trip_uses_snake_case_keys() {
-        // Verifies that the wire format uses snake_case keys matching
-        // Swift's PoolSubmission.CodingKeys (table_version, tagger_version).
+        // Verifies that the wire format uses snake_case keys (table_version,
+        // tagger_version).
         // The tagger_version value is an intentionally fictional fixture —
         // this test checks key names only, not the production version identifier.
         let entries = vec![PoolEntry::new("run", "VERB")];

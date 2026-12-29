@@ -1,19 +1,22 @@
 //! Deterministic programming-language refinement for FDC `005`.
-//! Q-IDs are pinned public Wikidata identifiers. The rules mirror
-//! `FDCCodeLanguage.swift` exactly.
+//! Q-IDs are pinned public Wikidata identifiers.
+//
+// FILE SIZE: over 150 lines because the `DEFINITIONS` and
+// `OPERATIONAL_FENCE_ALIASES` tables stay here byte-identical.
+
+mod detect_code_language;
+mod fenced_code_hint;
+mod fenced_hint;
+
+pub use detect_code_language::detect_code_language;
+pub(crate) use fenced_code_hint::FencedCodeHint;
+pub(crate) use fenced_hint::fenced_hint;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FdcCodeLanguage {
     pub identifier: &'static str,
     pub label: &'static str,
     pub wikidata_qid: &'static str,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FencedCodeHint {
-    Language(FdcCodeLanguage),
-    Operational,
-    Unknown,
 }
 
 struct Definition {
@@ -243,56 +246,3 @@ const OPERATIONAL_FENCE_ALIASES: &[&str] = &[
     "terminal",
     "zsh",
 ];
-
-pub(crate) fn fenced_hint(text: &str) -> Option<FencedCodeHint> {
-    for line in text.lines() {
-        let trimmed = line.trim_start();
-        if !trimmed.starts_with("```") && !trimmed.starts_with("~~~") {
-            continue;
-        }
-        let raw = trimmed[3..].to_ascii_lowercase();
-        let token = raw.split_whitespace().next().unwrap_or("");
-        let normalized = token.trim_matches(|character| ".{}".contains(character));
-        if normalized.is_empty() {
-            return Some(FencedCodeHint::Unknown);
-        }
-        if OPERATIONAL_FENCE_ALIASES.contains(&normalized) {
-            return Some(FencedCodeHint::Operational);
-        }
-        if let Some(definition) = DEFINITIONS
-            .iter()
-            .find(|definition| definition.aliases.contains(&normalized))
-        {
-            return Some(FencedCodeHint::Language(definition.language));
-        }
-        return Some(FencedCodeHint::Unknown);
-    }
-    None
-}
-
-pub fn detect_code_language(text: &str) -> Option<FdcCodeLanguage> {
-    match fenced_hint(text) {
-        Some(FencedCodeHint::Language(language)) => return Some(language),
-        Some(FencedCodeHint::Operational) => return None,
-        Some(FencedCodeHint::Unknown) | None => {}
-    }
-
-    let lowered = text.to_lowercase();
-    let scores: Vec<usize> = DEFINITIONS
-        .iter()
-        .map(|definition| {
-            definition
-                .signals
-                .iter()
-                .fold(0, |score, (signal, weight)| {
-                    score + usize::from(lowered.contains(signal)) * weight
-                })
-        })
-        .collect();
-    let maximum = scores.iter().copied().max()?;
-    if maximum < 3 || scores.iter().filter(|score| **score == maximum).count() != 1 {
-        return None;
-    }
-    let index = scores.iter().position(|score| *score == maximum)?;
-    Some(DEFINITIONS[index].language)
-}

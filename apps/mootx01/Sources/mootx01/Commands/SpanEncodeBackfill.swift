@@ -1,4 +1,6 @@
+import MootFactExtractorActivation
 // SpanEncodeBackfill.swift
+// Over 150 lines on purpose: source-text tests (UpgradeCommandSourceTests) read run and encode in this file by path; they stay here.
 //
 // The span-encode batch function `mootx01 upgrade` runs (ENCODER_RERANK
 // CONTRACT §10, §12): for every drawer whose bit 27 (`spanIndexed`) is
@@ -12,8 +14,8 @@
 // Contract names this helper codes against:
 //   - `GeniusLocusKit.seedDefaultEncoderModel(in:)`, the one construction
 //     site for the seed row; seeds the bundled arctic-embed-s-w60 row when
-//     the registry holds no active row (ruling 2026-09-04);
-//   - CorpusKit `SpanEncoderFactory.make(spec:modelDirectory:)`,
+//     the registry holds no active row;
+//   - CorpusKit `SpanEncoderFactory.make(spec:modelDirectory:runtimeAccounting:computeUnit:)`,
 //     `SpanEncoder.encodeSpans(_:)`, `Spanner.words(_:)`,
 //     `Spanner.spans(wordCount:windowWords:overlapDivisor:maxSpans:)`,
 //     `EncoderError.modelUnavailable` / `.tokenizerMismatch` (§7);
@@ -33,18 +35,6 @@ import PersistenceKit
 import SubstrateKernel
 import SynapseKit
 
-/// What the backfill did.
-enum SpanEncodeReport: Equatable {
-    /// `encoder_models` has no active row: lexical-only estate.
-    case noActiveModel
-    /// An active row exists but the encoder could not be built (directory,
-    /// vocab hash, or load); the reason is the one line the caller prints.
-    case modelUnavailable(String)
-    /// Drawers and span rows written, and how many drawers still owe spans
-    /// (0 unless the batch cap stopped the loop).
-    case encoded(drawers: Int, spans: Int, remaining: Int)
-}
-
 enum SpanEncodeBackfill {
 
     /// Drawers per encode call: the default `encoder_batch` outside iOS (§7).
@@ -60,9 +50,26 @@ enum SpanEncodeBackfill {
     /// opened on it by the caller, so the span rows' replace-by-delete finds
     /// the declared primary key; the `DrawerStore` created below declares the
     /// LocusKit schema itself. `dataDirectory` is the mootx01 data
-    /// directory the model resolver searches first (the 1.2 download slot);
-    /// `now` stamps the span rows' `filed_at`.
-    static func run(storage: any Storage, dataDirectory: URL, now: Date) async throws -> SpanEncodeReport {
+    /// directory the model resolver searches first (`<dataDirectory>/models/<id>`);
+    /// `now` stamps the span rows' `filed_at` and is the instant each
+    /// bit-27 write is given. `computeUnit` is the estate's
+    /// `encoder.bulk_compute_unit`: the backfill is a bulk lane.
+    ///
+    /// The span rows are written through the storage's shared `VectorStore`,
+    /// looked up with `VectorStore.shared(for:)` as the first action of `run`.
+    /// A store the caller already holds on `storage` is the one that receives
+    /// the rows. If that store was opened with a different sidecar, the lookup
+    /// throws `SynapseKitError.storeConfigurationMismatch` and `run` writes
+    /// nothing.
+    static func run(storage: any Storage & AnyObject, dataDirectory: URL, now: Date,
+                    computeUnit: ComputePlacement.Unit) async throws -> SpanEncodeReport {
+        // Resolved first, and with no sidecar. If the storage has a live store,
+        // the lookup returns it only when it was opened without a sidecar, and
+        // throws otherwise; if it has none, the lookup creates the store the rest
+        // of the step writes through. Doing it before the registry seed and the
+        // model resolution means a refused lookup fails the step before any model
+        // is loaded.
+        let vectors = try VectorStore.shared(for: storage)
         let registry = EncoderModelStore(storage: storage)
         // The maintenance open seeds the registry through activation once the
         // manifest names the encoder; this call keeps the backfill correct
@@ -83,21 +90,21 @@ enum SpanEncodeBackfill {
             overlapDivisor: row.overlapDivisor, maxSpans: row.maxSpans, maxSequence: row.maxSequence)
         let encoder: any SpanEncoder
         do {
-            encoder = try await SpanEncoderFactory.make(spec: spec, modelDirectory: modelDirectory)
+            encoder = try await SpanEncoderFactory.make(spec: spec, modelDirectory: modelDirectory,
+                runtimeAccounting: ProductRuntimeAccounting.context(ownerID: "span-backfill"),
+                computeUnit: computeUnit)
         } catch {
             return .modelUnavailable("\(error)")
         }
 
-        let drawers = try await DrawerStore(storage: storage)
-        let vectors = VectorStore(storage: storage)
+        let drawers = try await DrawerStore(storage: storage, now: now)
         var drawersDone = 0
         var spansWritten = 0
 
-        // Pre-release builds stamped upgrade-produced rows with the drawer's
-        // SHA content_hash while the resident and strict reader use FNV-1a64.
-        // Those rows already carry bit 27, so the ordinary debt scan cannot
-        // discover them. Walk indexed drawers in bounded pages and replace
-        // only missing, malformed, or stale serving-generation span sets.
+        // Estates can hold rows stamped with a SHA content_hash rather than the
+        // FNV-1a64 the strict reader expects. Those rows already carry bit 27, so the
+        // ordinary debt scan cannot discover them. Walk indexed drawers in bounded pages
+        // and replace only missing, malformed, or stale serving-generation span sets.
         var repairCursor: String? = nil
         while true {
             let page = try await drawers.activeDrawersAfterStrict(id: repairCursor, limit: repairPageSize)
@@ -136,7 +143,7 @@ enum SpanEncodeBackfill {
                 spansWritten += try await encode(
                     drawer: drawer, spec: spec, encoder: encoder, vectors: vectors,
                     modelID: row.modelID, modelVersion: row.modelVersion, now: now)
-                _ = try await drawers.setSpanIndexed(drawerId: drawer.id)
+                _ = try await drawers.setSpanIndexed(drawerId: drawer.id, now: now)
                 drawersDone += 1
             }
             cursor = batch.last?.id

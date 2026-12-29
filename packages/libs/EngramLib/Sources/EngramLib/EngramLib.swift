@@ -4,61 +4,36 @@
 // static methods on EngramLib. The underlying kernel selection,
 // dispatcher, and reference implementations are not exposed.
 //
-// Threading model: EngramLib is stateless and thread-safe. Every
-// public method creates and discards its own kernel instance. For
-// hot loops that benefit from kernel reuse, consumers can hold an
-// `EngramLib.Session` and call methods on it.
+// Threading model: EngramLib is stateless and thread-safe. The static
+// kernel-backed methods and every `EngramLib.Session` share one kernel, resolved once,
+// on first use (a module-level global initializes lazily on first access;
+// see `_engramLibCachedKernel`). A Session holds only that reference, so
+// it is a handle for hot loops, not a way to avoid kernel selection.
+//
+// Over 150 lines on purpose: the private kernel() serves the kernel-backed
+// static verbs (distance, distances, findNearest, union), and Swift private
+// does not cross files; the verbs that do not use it stay here so the
+// namespace reads in one file.
 
 import Foundation
 // ─────────────────────────────────────────────────────────────────
 // DO NOT REIMPLEMENT SUBSTRATE MATH.
 //
-// The substrate publishes conformance-gated, byte-identical
-// Swift+Rust implementations of every primitive listed in
-// docs/engineering/HARNESS_REFERENCE.md. If you
-// need SimHash, Hamming, OR-reduce, Fingerprint256 ops, HammingNN
-// top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
-// NMF, FFT, eigenvalue centrality, or any other substrate primitive,
-// it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
-// Kernel,ML}/AGENTS.md.
+// Consult docs/engineering/HARNESS_REFERENCE.md for substrate primitives
+// and their packages before implementing substrate math. The reference also
+// identifies orchestration primitives such as AuditGate in SubstrateLib.
 // ─────────────────────────────────────────────────────────────────
 import SubstrateTypes
 import SubstrateKernel
 
-// Phase 4.3 (decision 2026-05-28 §6.4.3): cache the kernel at
-// module scope. The kernel is stateless and Sendable; resolving it
-// per-call (the previous behavior) was a needless dispatch cost on
-// the static API hot path.
-@usableFromInline
-internal let _engramLibCachedKernel: any SubstrateKernel = PortableKernel.kernelForCurrentPlatform()
-
-/// 256-bit engram. The substrate-native representation is
-/// currently `Fingerprint256` (four 64-bit blocks). Future
-/// substrate versions may use a wider representation
-/// (`Fingerprint512`); the `Engram` typealias is the stable
-/// public name so product code does not need to change.
-///
-/// Construct via the `Engram` initializers below, not by reaching
-/// into the underlying representation.
-public typealias Engram = Fingerprint256
-
-extension Engram {
-    /// Construct an engram from four 64-bit blocks. The blocks
-    /// carry different aspects of similarity (bitmap, lattice,
-    /// lineage+temporal, channel+source) but product code treats
-    /// the engram opaquely.
-    public init(blocks b0: UInt64, _ b1: UInt64, _ b2: UInt64, _ b3: UInt64) {
-        self.init(block0: b0, block1: b1, block2: b2, block3: b3)
-    }
-}
-
 /// EngramLib is the product-facing API for similarity, retrieval,
-/// and bit-tensor operations over engrams.
+/// and union over engrams.
 ///
 /// All methods are stateless and thread-safe. Internally the kit
-/// selects the optimal kernel for the current platform. Consumers
-/// do not see kernel types or dispatcher decisions.
+/// uses `PortableKernel.kernelForCurrentPlatform()`, resolved on first
+/// use (kernel selection is a runtime choice, SUBSTRATEKERNEL_SPEC § 5.3):
+/// it returns `SimdKernel` on arm64 and `ScalarKernel` elsewhere.
+/// Consumers do not see kernel types or dispatcher decisions.
 ///
 /// Quick example:
 ///
@@ -121,13 +96,18 @@ public enum EngramLib {
     /// Returns matches sorted by distance ascending, ties broken
     /// by candidate index ascending.
     ///
-    /// - Parameter maxDistance: inclusive upper bound (0...256).
+    /// - Parameter maxDistance: inclusive upper bound; distances range from 0 to 256.
+    /// - Returns: empty array if `candidates` is empty or `maxDistance`
+    ///   is negative.
     public static func findWithin(probe: Engram,
                                   in candidates: [Engram],
                                   maxDistance: Int) -> [Match] {
         guard !candidates.isEmpty, maxDistance >= 0 else { return [] }
         let ds = distances(probe: probe, candidates: candidates)
         var hits: [Match] = []
+        // Reserve at most 64 slots up front: a radius search is expected to
+        // keep few matches, so a larger reservation would mostly go unused.
+        // The array grows past 64 if more match.
         hits.reserveCapacity(min(candidates.count, 64))
         for i in 0..<ds.count where ds[i] <= maxDistance {
             hits.append(Match(index: i, distance: ds[i]))
@@ -141,22 +121,21 @@ public enum EngramLib {
 
     // MARK: - Aggregation
 
-    /// Bitwise OR-reduction across a set of engrams. The result
-    /// has a 1-bit at every position where at least one input had
-    /// a 1-bit. Returns the zero engram for an empty input.
-    ///
-    /// Use case: building cohort engrams, computing the union of
-    /// a set's structural features.
-    /// Batch Jaccard similarities of `probe` against `candidates`
-    /// (W2.5 Track M1). Delegates the set arithmetic to
-    /// `SubstrateTypes.Jaccard` (zip4 AND/OR + popcount — the same
-    /// conformance-gated primitives Hamming uses; scalar is the oracle).
+    /// Batch Jaccard similarity of `probe` against each candidate, in
+    /// candidate order. Set arithmetic is delegated to
+    /// `SubstrateTypes.Jaccard.similarity`; this path does not use the kernel.
     public static func jaccardSimilarities(
         probe: Engram, candidates: [Engram]
     ) -> [Double] {
         candidates.map { Jaccard.similarity(probe, $0) }
     }
 
+    /// Bitwise OR-reduction across a set of engrams. The result
+    /// has a 1-bit at every position where at least one input had
+    /// a 1-bit. Returns the zero engram for an empty input.
+    ///
+    /// Use case: building cohort engrams, computing the union of
+    /// a set's structural features.
     public static func union(_ engrams: [Engram]) -> Engram {
         return kernel().orReduce256(engrams)
     }
@@ -167,61 +146,6 @@ public enum EngramLib {
     }
 
     // MARK: - Session
-
-    /// A long-lived session that holds a kernel instance for
-    /// reuse across many calls. Equivalent in result to the
-    /// stateless static methods; faster when the same kernel is
-    /// needed across thousands of operations in a hot loop.
-    ///
-    /// Sessions are `Sendable` and safe to share across tasks.
-    public struct Session: Sendable {
-        let k: any SubstrateKernel
-
-        public init() {
-            self.k = _engramLibCachedKernel
-        }
-
-        public func distance(_ a: Engram, _ b: Engram) -> Int {
-            return k.hammingDistance256(a, b)
-        }
-
-        public func distances(probe: Engram,
-                              candidates: [Engram]) -> [Int] {
-            guard !candidates.isEmpty else { return [] }
-            return k.hammingDistanceBatch(
-                probe: probe, candidates: candidates)
-        }
-
-        public func findNearest(probe: Engram,
-                                in candidates: [Engram],
-                                k: Int) -> [Match] {
-            guard k > 0, !candidates.isEmpty else { return [] }
-            let raw = self.k.hammingTopK(
-                probe: probe, candidates: candidates, k: k)
-            return raw.map { Match(index: $0.index, distance: $0.distance) }
-        }
-
-        public func findWithin(probe: Engram,
-                               in candidates: [Engram],
-                               maxDistance: Int) -> [Match] {
-            guard !candidates.isEmpty, maxDistance >= 0 else { return [] }
-            let ds = self.distances(probe: probe, candidates: candidates)
-            var hits: [Match] = []
-            hits.reserveCapacity(min(candidates.count, 64))
-            for i in 0..<ds.count where ds[i] <= maxDistance {
-                hits.append(Match(index: i, distance: ds[i]))
-            }
-            hits.sort { lhs, rhs in
-                if lhs.distance != rhs.distance { return lhs.distance < rhs.distance }
-                return lhs.index < rhs.index
-            }
-            return hits
-        }
-
-        public func union(_ engrams: [Engram]) -> Engram {
-            return k.orReduce256(engrams)
-        }
-    }
 
     /// Create a reusable session. Equivalent to `Session()`.
     public static func session() -> Session {

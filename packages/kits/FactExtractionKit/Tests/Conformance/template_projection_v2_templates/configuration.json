@@ -1,0 +1,57 @@
+{
+  "schema_version": 2,
+  "template": "configuration",
+  "parent": "Systems and Things",
+  "shape": "factoid",
+  "fields": [
+    "subject",
+    "value",
+    "qualifier",
+    "scope"
+  ],
+  "field_types": {
+    "subject": "string",
+    "value": "string",
+    "qualifier": "string",
+    "scope": "string"
+  },
+  "required_fields": [
+    "subject",
+    "value"
+  ],
+  "variants": {},
+  "model_field_aliases": {
+    "subject": "Subject",
+    "value": "Value",
+    "qualifier": "Qualifier",
+    "scope": "scope"
+  },
+  "bit": 23,
+  "slot_map": {
+    "subject": [
+      "system",
+      "setting"
+    ],
+    "value": [
+      "value"
+    ],
+    "qualifier": [
+      "setting"
+    ]
+  },
+  "fixed": {},
+  "extras": [
+    "scope"
+  ],
+  "projection": {
+    "subject": [
+      "subject"
+    ],
+    "predicates": [
+      {
+        "predicate": "other_fact",
+        "object": "value"
+      }
+    ]
+  }
+}

@@ -5,19 +5,19 @@ import Testing
 
 /// `Estate.tunnelsFromWing(_:)` — the estate-level public read over the
 /// association graph (`DrawerStore.tunnelsFrom(wing:)`). The reasoning
-/// graph the structural reasoning lenses consume is built from these
-/// edges; the read is the Swift peer of the Rust `Estate::tunnels_from_wing`.
-@Suite("EstateTunnelReadTests")
+/// graph the structural reasoning lenses consume is built from these edges.
+@Suite("EstateTunnelReadTests", .scratchDirectory)
 struct EstateTunnelReadTests {
 
     private func makeEstate() async throws -> Estate {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestScratch.directory
             .appendingPathComponent("locuskit-tunnelread-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let path = dir.appendingPathComponent("estate.sqlite3")
         return try await Estate.create(
             storage: TestStorage.sqlite(path),
-            owner: OwnerCredentials(ownerIdentifier: "test-owner")
+            owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+            now: TestInstant.now
         )
     }
 
@@ -34,8 +34,8 @@ struct EstateTunnelReadTests {
     @Test("tunnelsFromWing returns the wing's outgoing tunnels")
     func returnsOutgoing() async throws {
         let estate = try await makeEstate()
-        _ = try await estate.capture(frame(source: "study", target: "kitchen", label: "links"))
-        _ = try await estate.capture(frame(source: "study", target: "garden", label: "relates"))
+        _ = try await estate.capture(frame(source: "study", target: "kitchen", label: "links"), now: Date(timeIntervalSince1970: 1_700_000_000))
+        _ = try await estate.capture(frame(source: "study", target: "garden", label: "relates"), now: Date(timeIntervalSince1970: 1_700_000_000))
 
         let tunnels = try await estate.tunnelsFromWing("study")
         #expect(tunnels.count == 2)
@@ -47,7 +47,7 @@ struct EstateTunnelReadTests {
     @Test("tunnelsFromWing is empty for a wing with no tunnels")
     func emptyForUnlinkedWing() async throws {
         let estate = try await makeEstate()
-        _ = try await estate.capture(frame(source: "study", target: "kitchen", label: "links"))
+        _ = try await estate.capture(frame(source: "study", target: "kitchen", label: "links"), now: Date(timeIntervalSince1970: 1_700_000_000))
 
         let tunnels = try await estate.tunnelsFromWing("attic")
         #expect(tunnels.isEmpty)
@@ -66,15 +66,15 @@ struct EstateTunnelReadTests {
             channel: .typed, room: "r1",
             latticeAnchor: .udc("000"),
             addedBy: "bilby", embeddingModelID: "test-v1",
-            sensitivity: .restricted))
+            sensitivity: .restricted), now: Date(timeIntervalSince1970: 1_700_000_000))
         // Tunnel from study touching the restricted drawer → restricted edge.
         _ = try await estate.capture(TunnelCaptureFrame(
             sourceWing: "study", sourceRoom: "r1",
             targetWing: "vault", targetRoom: "r2",
             label: "sensitive-link", addedBy: "bilby",
-            sourceDrawerId: secretDrawer.id, targetDrawerId: nil, kind: .references))
+            sourceDrawerId: secretDrawer.id, targetDrawerId: nil, kind: .references), now: Date(timeIntervalSince1970: 1_700_000_000))
         // A plain Normal-tier tunnel from study → visible.
-        _ = try await estate.capture(frame(source: "study", target: "kitchen", label: "normal-link"))
+        _ = try await estate.capture(frame(source: "study", target: "kitchen", label: "normal-link"), now: Date(timeIntervalSince1970: 1_700_000_000))
 
         let tunnels = try await estate.tunnelsFromWing("study")
         #expect(Set(tunnels.map(\.targetWing)) == ["kitchen"],
@@ -85,8 +85,8 @@ struct EstateTunnelReadTests {
     @Test("tunnelsFromWing is scoped to the source wing")
     func scopedToSourceWing() async throws {
         let estate = try await makeEstate()
-        _ = try await estate.capture(frame(source: "study", target: "kitchen", label: "a"))
-        _ = try await estate.capture(frame(source: "garden", target: "kitchen", label: "b"))
+        _ = try await estate.capture(frame(source: "study", target: "kitchen", label: "a"), now: Date(timeIntervalSince1970: 1_700_000_000))
+        _ = try await estate.capture(frame(source: "garden", target: "kitchen", label: "b"), now: Date(timeIntervalSince1970: 1_700_000_000))
 
         let fromStudy = try await estate.tunnelsFromWing("study")
         #expect(fromStudy.count == 1)
@@ -100,9 +100,9 @@ struct EstateTunnelReadTests {
     @Test("allTunnels returns all tunnels across all wings")
     func allTunnelsReturnsAll() async throws {
         let estate = try await makeEstate()
-        _ = try await estate.capture(frame(source: "study",  target: "kitchen", label: "a"))
-        _ = try await estate.capture(frame(source: "garden", target: "kitchen", label: "b"))
-        _ = try await estate.capture(frame(source: "attic",  target: "study",   label: "c"))
+        _ = try await estate.capture(frame(source: "study",  target: "kitchen", label: "a"), now: Date(timeIntervalSince1970: 1_700_000_000))
+        _ = try await estate.capture(frame(source: "garden", target: "kitchen", label: "b"), now: Date(timeIntervalSince1970: 1_700_000_000))
+        _ = try await estate.capture(frame(source: "attic",  target: "study",   label: "c"), now: Date(timeIntervalSince1970: 1_700_000_000))
 
         let all = try await estate.allTunnels()
         #expect(all.count == 3)
@@ -120,8 +120,8 @@ struct EstateTunnelReadTests {
     @Test("allTunnels cross-wing: includes tunnels that tunnelsFromWing misses")
     func allTunnelsCrossWing() async throws {
         let estate = try await makeEstate()
-        _ = try await estate.capture(frame(source: "alpha", target: "beta",  label: "x"))
-        _ = try await estate.capture(frame(source: "gamma", target: "delta", label: "y"))
+        _ = try await estate.capture(frame(source: "alpha", target: "beta",  label: "x"), now: Date(timeIntervalSince1970: 1_700_000_000))
+        _ = try await estate.capture(frame(source: "gamma", target: "delta", label: "y"), now: Date(timeIntervalSince1970: 1_700_000_000))
 
         // allTunnels must find both; tunnelsFromWing("alpha") would miss "y".
         let all = try await estate.allTunnels()

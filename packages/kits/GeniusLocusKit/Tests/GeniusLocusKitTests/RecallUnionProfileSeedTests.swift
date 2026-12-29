@@ -36,6 +36,7 @@ import CorpusKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import GeniusLocusKit
+import GeniusLocusKitTestSupport
 
 @Suite("Recall unionBest .matrixAware union profile: final is the lane max")
 struct RecallUnionProfileSeedTests {
@@ -63,12 +64,12 @@ struct RecallUnionProfileSeedTests {
         let owner = OwnerCredentials(ownerIdentifier: ownerID)
         let config = EstateConfiguration(estateID: UUID(), backend: .inMemory)
         let storage = InMemoryStorage(configuration: config)
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: Self.t0)
+        let handle = try await kit.open(storage: storage, owner: owner, now: Self.t0)
         return (kit, handle)
     }
 
-    private func captureDrawer(content: String, kit: GeniusLocusKit, handle: EstateHandle) async throws -> Drawer {
+    private func captureDrawer(content: String, kit: GeniusLocusKit, handle: EstateHandle, now: Date = Self.t0) async throws -> Drawer {
         let frame = CaptureFrame(
             content: content,
             channel: .typed,
@@ -77,7 +78,7 @@ struct RecallUnionProfileSeedTests {
             addedBy: "profile-seed-tests",
             embeddingModelID: "test-model-v1"
         )
-        return try await kit.capture(handle, frame)
+        return try await kit.capture(handle, frame, now: now)
     }
 
     /// Recall frame matching every currently-believed row.
@@ -85,7 +86,7 @@ struct RecallUnionProfileSeedTests {
         RecallFrame(
             filterChain: [.unconfirmed],
             hydrationLevel: .structured,
-            ordering: .byCaptureTimeDesc
+            ordering: .byEventTimeDesc
         )
     }
 
@@ -115,17 +116,15 @@ struct RecallUnionProfileSeedTests {
     /// sort is fixed even when two captures share a timestamp.
     private func openTextEstate() async throws -> (kit: GeniusLocusKit, handle: EstateHandle, query: String) {
         let (kit, handle) = try await openEstate(owner: "owner-profile-seed-text")
-        let corpusStorage = InMemoryStorage(
-            configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        let corpus = try await CorpusContentEngine(
-            standaloneOn: corpusStorage,
+        let corpus = try await attachedCorpus(
+            kit, handle,
             models: [.lsa(provider: HashFloatProvider(modelID: "test-miniLM-v1"))]
         )
         for (i, content) in Self.textEstateContents.enumerated() {
-            let drawer = try await captureDrawer(content: content, kit: kit, handle: handle)
-            try await corpus.ingest(content, contentID: drawer.id, now: Self.t0.addingTimeInterval(Double(i)))
+            let drawer = try await captureDrawer(content: content, kit: kit, handle: handle, now: Self.t0.addingTimeInterval(TimeInterval(i)))
+            try await corpus.indexContent(id: drawer.id, now: Self.t0.addingTimeInterval(Double(i)))
         }
-        await kit.registerCorpus(corpus, for: handle)
+        try await kit.registerCorpus(corpus, for: handle)
         return (kit, handle, "queryword")
     }
 
@@ -140,10 +139,10 @@ struct RecallUnionProfileSeedTests {
     func matrixAwareProfileOnTextFreeEstate() async throws {
         let (kit, handle) = try await openEstate(owner: "owner-profile-seed-text-free")
         _ = try await captureDrawer(content: "seed-1-oldest", kit: kit, handle: handle)
-        _ = try await captureDrawer(content: "seed-2-middle", kit: kit, handle: handle)
-        _ = try await captureDrawer(content: "seed-3-newest", kit: kit, handle: handle)
+        _ = try await captureDrawer(content: "seed-2-middle", kit: kit, handle: handle, now: Self.t0.addingTimeInterval(1))
+        _ = try await captureDrawer(content: "seed-3-newest", kit: kit, handle: handle, now: Self.t0.addingTimeInterval(2))
 
-        let result = try await kit.recall(handle, matrixAwareRequest())
+        let result = try await kit.recall(handle, matrixAwareRequest(), now: Self.t0.addingTimeInterval(3))
         let profile = try #require(result.unionProfile, "unionBest returns a profile")
 
         // Population standard deviation of the normalised locus column 1.0 / 0.5 / 0.0.
@@ -163,19 +162,19 @@ struct RecallUnionProfileSeedTests {
     func matrixAwareProfileReadsTheLaneMaxFinalOnTextEstate() async throws {
         let (kit, handle, query) = try await openTextEstate()
 
-        let result = try await kit.recall(handle, matrixAwareRequest(query: query))
+        let result = try await kit.recall(handle, matrixAwareRequest(query: query), now: Self.t0.addingTimeInterval(100))
         let profile = try #require(result.unionProfile, "unionBest returns a profile")
 
         #expect(!result.hits.isEmpty, "the recall returns hits")
-        // Three supply lanes (locus, bm25, dense); sixteen candidates carry all
-        // three bits and four carry two: (16 * 3 + 4 * 2) / (20 * 3).
-        #expect(abs(profile.signalAgreement - 56.0 / 60.0) < 1e-5, "\(describe(profile))")
+        // Two supply lanes under a question (bm25, dense): the locus lane
+        // supplies nothing and casts no vote (ruling 2026-09-28). Sixteen
+        // candidates carry both bits and four carry one: (16 * 2 + 4) / (20 * 2).
+        #expect(abs(profile.signalAgreement - 36.0 / 40.0) < 1e-5, "\(describe(profile))")
         // The top 16 by `final` is the sixteen query drawers, one source mask.
         #expect(abs(profile.redundancy - 1.0) < 1e-6, "\(describe(profile))")
-        // Locus column: twenty ramp values, normalised to i / 19; population
-        // standard deviation of that column.
-        let wantLocusSharpness = Float((Double(20 * 20 - 1) / 12.0).squareRoot() / 19.0)
-        #expect(abs(profile.locusSharpness - wantLocusSharpness) < 1e-5, "\(describe(profile))")
+        // Locus column: all zero under a question (no locus supply, no vote), so
+        // its sharpness is 0; time is data on the row, never a weight.
+        #expect(profile.locusSharpness == 0, "\(describe(profile))")
         // BM25 column: sixteen scores and four zeros, normalised; the value the
         // Swift build produced, pinned in both ports.
         #expect(abs(profile.bm25Sharpness - 0.38824) < 2e-3, "\(describe(profile))")

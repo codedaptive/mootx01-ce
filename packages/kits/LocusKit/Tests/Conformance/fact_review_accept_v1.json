@@ -1,0 +1,10 @@
+{
+  "format": "fact-review-accept-v1",
+  "description": "Fact review accept cases (contract 2.0.0 C17), LocusKit's own copy. Each case is a kg_fact's operational bitmap before and after an accept (acceptKGFact / accept_kg_fact): the accept clears bit 15 (provisional) and nothing else; bit 14 (factVectorsIndexed) is kept. Every insert masks bit 14 off, so a case whose before has bit 14 sets it after the insert (setFactVectorsIndexed / set_fact_vectors_indexed) before the accept. Both ports read this file: Swift Tests/LocusKitTests/FactReviewAcceptConformanceTests.swift, Rust rust/tests/fact_review_accept_conformance.rs.",
+  "accept": [
+    { "before": 38914, "after": 6146 },
+    { "before": 65535, "after": 32767 },
+    { "before": 49152, "after": 16384 },
+    { "before": 32768, "after": 0 }
+  ]
+}

@@ -1,7 +1,7 @@
+// codechi:test rit
 // integrity_hook_tests.rs
 //
-// Parity tests for the post-apply integrity hook (R3, CVK-ICLOUD P2-M3).
-// Mirrors IntegrityHookTests.swift for the four required behavioral contracts.
+// Tests for the post-apply integrity hook (R3). Four behavioral contracts:
 //
 // R3-1  hook invoked once per pull batch with correct AppliedBatch contents
 // R3-2  hook writes flow into the observer outbox and ship on next push
@@ -90,13 +90,14 @@ fn write_row(storage: &Arc<dyn Storage>, row_id: Uuid, note: &str) {
 
 fn row_count(storage: &Arc<dyn Storage>, row_id: Uuid) -> usize {
     let pred = StoragePredicate::Eq(Column::new("items", "id"), TypedValue::Uuid(row_id));
-    storage.row_store().count("items", Some(&pred)).unwrap_or(0)
+    storage.row_store().count("items", Some(&pred)).expect("count items")
 }
 
-/// Retry push until nonzero pushed count or 2-second deadline.
-/// Observer workers run on background threads; the first push may race ahead.
+/// Retry push, sleeping 10 ms between tries, until it reports a nonzero pushed
+/// count. Observer workers run on background threads; the first push may race
+/// ahead. The 30 s deadline only bounds a failure.
 fn push_until_nonzero(engine: &mut FederationSyncEngine) -> usize {
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         let pushed = engine.push().unwrap().pushed;
         if pushed > 0 || Instant::now() >= deadline {
@@ -160,8 +161,8 @@ fn r3_2_hook_writes_ship_on_next_push() {
 
     let hook: IntegrityHookFn = Arc::new(move |batch: &AppliedBatch| {
         // Write a repair row using the hook's storage handle.
-        // This write runs after pulling.store(false), so it is NOT suppressed
-        // by the echo-suppression guard — it flows into the outbox normally.
+        // This is a plain upsert, so its origin is Local. The observer does not
+        // suppress it, and it flows into the outbox.
         let mut values: BTreeMap<String, TypedValue> = BTreeMap::new();
         values.insert("id".to_string(), TypedValue::Uuid(repair_id));
         values.insert("note".to_string(), TypedValue::Text("repaired".to_string()));
@@ -179,7 +180,7 @@ fn r3_2_hook_writes_ship_on_next_push() {
         manifest_with_hook(hook),
     );
 
-    // A inserts → B pulls → hook fires → hook writes repairID to storageB.
+    // A inserts, B pulls, the hook fires and writes repair_id to storage B.
     let seed_id = Uuid::new_v4();
     write_row(&storage_a, seed_id, "seed");
 
@@ -188,13 +189,8 @@ fn r3_2_hook_writes_ship_on_next_push() {
 
     let _receipt = engine_b.pull().unwrap();
 
-    // Verify repairID is in storageB before any push.
+    // Verify repair_id is in storage_b before any push.
     assert_eq!(row_count(&storage_b, repair_id), 1, "hook must have written repair row");
-
-    // Give the observer worker thread time to enqueue the hook write.
-    // The write happens synchronously during pull, but the observer reads
-    // the channel on a 100 ms tick — allow up to 200 ms for pick-up.
-    std::thread::sleep(Duration::from_millis(200));
 
     // Push B → A: the repair row must propagate (hook-writes-must-ship).
     let repair_pushed = push_until_nonzero(&mut engine_b);

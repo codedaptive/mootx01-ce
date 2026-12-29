@@ -1,21 +1,30 @@
 # SubstrateML
 
-Layer 3 — learning + graph algorithms of the four-package SubstrateLib split.
+Layer 3: learning + graph algorithms of the four-package SubstrateLib split.
 
-**Status:** built; four-package split mid-migration (per
-`docs/engineering/HARNESS_REFERENCE.md#6-the-four-package-substrate-split`
-Phase 6 and the 2026-05-29 addendum). Symbols here hold real code;
-remaining symbols are still resident in `SubstrateLib`, which is
-RETAINED as the orchestration package (the four-package end-state),
-not deleted. A temporary `@_exported` re-export keeps downstream kits
-compiling until consumers re-point precisely.
+**Status:** built. The four-package split is in place
+(`docs/engineering/HARNESS_REFERENCE.md` §6; invariant I-30 in
+`docs/reference/SUBSTRATEML_SPEC.md`). Every symbol listed below lives in this
+package. SubstrateLib is retained as the orchestration package (verb mechanics,
+row-state automaton, AuditGate) and does not re-export this package; consumers
+depend on the packages they use. The 2026-05-29 decision that keeps SubstrateLib
+is recorded in `docs/validation/CLAIMS_LEDGER.md`.
 
 ## What lives here
 
-Cold path / dreaming-driven. MatrixDecay, MomentSummary, BradleyTerry, Anomaly, InfoTheory, TemporalCompression, PartialStateRecall, FFT, NMF, EigenvalueCentrality, AuditLogFold, TierContribution, PairingHandshake. Tier-2 and Tier-3 of the conformance harness live here.
+Cold path / dreaming-driven: `MatrixDecay`, `MomentSummary`,
+`BradleyTerryEstimator`, `AnomalyDetection`, `InformationTheory`,
+`TemporalCompression`, `PartialStateRecall`, `FFT`,
+`NMFAlternatingLeastSquares`, `EigenvalueCentrality`, `AuditLogFold`,
+`TierContributionFingerprint`, `PairingHandshake`. The package also holds the
+other public types in `Sources/SubstrateML` (lattice, shingle, sampling,
+community, apriori, association-rule, formal-concept (FCA), content-fingerprint,
+token-compaction and PPMI families); HARNESS_REFERENCE.md §2.0 maps each
+primitive to its files. Tier-2 and Tier-3 harness primitives are in this package
+(HARNESS_REFERENCE.md §6.3).
 
-See `docs/engineering/HARNESS_REFERENCE.md` §6 for
-the canonical breakdown of where each substrate primitive lives,
+See `docs/engineering/HARNESS_REFERENCE.md` §2.0 for the canonical per-primitive
+map of where each substrate primitive lives, §6.3 for this package's summary,
 and cookbook v1.0 §20 for the rationale.
 
 ## Dependency graph
@@ -24,36 +33,37 @@ and cookbook v1.0 §20 for the rationale.
 SubstrateTypes        (no deps)
        │
        ▼
-SubstrateKernel       (depends on SubstrateTypes)
+SubstrateKernel       (depends on SubstrateTypes, IntellectusLib)
        │
        ▼
-SubstrateML           (depends on SubstrateTypes + SubstrateKernel)
+SubstrateML           (depends on SubstrateTypes, SubstrateKernel, ContextDistillLib, IntellectusLib)
 ```
 
-Swift (SPM):       `.package(path: "../SubstrateML")`
-Rust  (Cargo):     `{ path = "../../SubstrateML/rust" }`
+ContextDistillLib and IntellectusLib are outside the four-package split;
+IntellectusLib is the zero-dependency telemetry leaf.
+
+From a package under `packages/libs/`: Swift `.package(path: "../SubstrateML")`,
+Rust `{ path = "../../SubstrateML/rust" }`. From a kit under
+`packages/kits/<Kit>/`: Swift `.package(path: "../../libs/SubstrateML")`, Rust
+`{ path = "../../../libs/SubstrateML/rust" }`.
 
 ## Layout
 
 ```
 SubstrateML/
+├── AGENTS.md  SKILL.md  README.md
 ├── Package.swift                          (Swift SPM)
-├── Sources/SubstrateML/                          (Swift sources)
-├── Tests/SubstrateMLTests/                     (Swift tests)
+├── Sources/SubstrateML/                   (170 Swift files)
+├── Tests/
+│   ├── SubstrateMLTests/                  (Swift Testing suites)
+│   ├── Integration/SubstrateMLIntegrationTests/  (integration group: JacobiSVD parallel rounds)
+│   └── SharedVectors/                     (PPMI, ambient narrowing)
 └── rust/
-    ├── Cargo.toml                         (Rust crate)
-    └── src/lib.rs
+    ├── Cargo.toml                         (Rust crate substrate-ml)
+    ├── src/                               (45 module files plus lib.rs; parts in same-named folders)
+    └── tests/                             (14 test files compiled as one program `main` via tests/main.rs)
+        └── serial/mod.rs                  (shared Intellectus sink/enabled lock)
 ```
-
-## Build status during refactor
-
-`SubstrateLib` is RETAINED as the orchestration package of the
-four-package end-state (it holds the verb mechanics and the row-state
-automaton, which fit none of Types/Kernel/ML; see the 2026-05-29
-addendum). The migration re-points the downstream consumers to the
-appropriate one(s) of SubstrateML's siblings and removes the
-temporary `@_exported` re-export shim — it does NOT delete
-`SubstrateLib`.
 
 ## License
 

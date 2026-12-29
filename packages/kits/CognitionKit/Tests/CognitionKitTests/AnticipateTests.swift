@@ -6,6 +6,10 @@ import NeuronKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import CognitionKit
+import CognitionKitTestSupport
+
+/// Fixed capture instant keeps fixture filing times deterministic.
+private let anticipateCaptureNow = Date(timeIntervalSince1970: 1_800_000_000)
 
 /// Anticipate — prediction lens (category 8, SPEC § 4.2). Learn, from
 /// the estate's own memories, which capture actions reach a target
@@ -14,51 +18,40 @@ import PersistenceKitInMemory
 /// `anticipate`. "To reach Y, you tend to do X." The recipe owns the
 /// confirmation axis: it unions a confirmed recall (success) and an
 /// unconfirmed recall (non-success) under the caller's scope. Read-only,
-/// end-to-end over a real estate. Swift peer of run_anticipate.
+/// with scripted estate reads. Swift peer of run_anticipate.
 @Suite("AnticipateTests")
 struct AnticipateTests {
 
-    private func openEstate() async throws -> (GeniusLocusKit, EstateHandle) {
-        let kit = GeniusLocusKit()
-        let storage = InMemoryStorage(
-            configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        let handle = try await kit.open(
-            storage: storage,
-            owner: OwnerCredentials(ownerIdentifier: "anticipate-test"))
-        return (kit, handle)
-    }
-
-    private func capture(
-        _ kit: GeniusLocusKit, _ handle: EstateHandle,
-        channel: CaptureChannel, kind: ContentKind
-    ) async throws -> String {
-        var frame = CaptureFrame(
-            content: "content",
-            channel: channel,
-            room: "study",
-            latticeAnchor: .udc("0"),
-            addedBy: "alice",
-            embeddingModelID: "test-v1")
-        frame.kind = kind
-        return try await kit.capture(handle, frame).id
+    private func reads(confirmed: [Drawer], unconfirmed: [Drawer]) -> RecipeEstateReadsFake {
+        RecipeEstateReadsFake(recallFrame: { _, frame in
+            guard frame.filterChain.count == 1 else { return [] }
+            switch frame.filterChain[0] {
+            case .userConfirmed: return confirmed
+            case .unconfirmed: return unconfirmed
+            default: return []
+            }
+        })
     }
 
     private var scope: LocusKit.RecallFrame {
         LocusKit.RecallFrame(filterChain: [.unconfirmed])
     }
 
-    // CK-AC-1: the action→outcome mapping flows end-to-end — the channel
-    // used to capture code-kind memories surfaces as the action for that
+    // CK-AC-1: the action→outcome mapping runs on scripted reads — the channel
+    // for code-kind memories surfaces as the action for that
     // outcome, and a channel that only produced prose does not.
     @Test("action→outcome mapping flows end-to-end")
     func actionOutcomeMappingFlows() async throws {
-        let (kit, handle) = try await openEstate()
-        for _ in 0..<3 { _ = try await capture(kit, handle, channel: .typed, kind: .code) }
-        for _ in 0..<2 { _ = try await capture(kit, handle, channel: .voiced, kind: .prose) }
+        let handle = makeTestHandle()
+        let drawers = (0..<3).map { _ in makeTestDrawer(filedAt: anticipateCaptureNow, operationalBitmap: 64) }
+            + (0..<2).map { _ in makeTestDrawer(filedAt: anticipateCaptureNow, operationalBitmap: 1) }
+        let fake = reads(confirmed: [], unconfirmed: drawers)
 
         let predictions = try await Anticipate.run(
-            kit: kit, handle: handle, frame: scope,
-            targetOutcome: UInt8(ContentKind.code.rawValue), k: 5, minObservations: 1)
+            reads: fake, handle: handle, frame: scope,
+            targetOutcome: UInt8(ContentKind.code.rawValue), k: 5, minObservations: 1, now: anticipateCaptureNow)
+        #expect((await fake.calls).filter { $0.hasPrefix("recall(frame)") && $0.hasSuffix(" now: 1800000000.0") }.count == 2,
+                "every recall runs at the caller's instant")
 
         let typed = UInt8(CaptureChannel.typed.rawValue)
         let voiced = UInt8(CaptureChannel.voiced.rawValue)
@@ -71,39 +64,36 @@ struct AnticipateTests {
     // CK-AC-2: an outcome never produced yields no predictions (guarded).
     @Test("unseen outcome yields no predictions")
     func unseenOutcomeIsEmpty() async throws {
-        let (kit, handle) = try await openEstate()
-        _ = try await capture(kit, handle, channel: .typed, kind: .code)
+        let handle = makeTestHandle()
+        let fake = reads(confirmed: [], unconfirmed: [makeTestDrawer(filedAt: anticipateCaptureNow, operationalBitmap: 64)])
 
         let predictions = try await Anticipate.run(
-            kit: kit, handle: handle, frame: scope,
+            reads: fake, handle: handle, frame: scope,
             targetOutcome: UInt8(ContentKind.fingerprintOnly.rawValue),
-            k: 5, minObservations: 1)
+            k: 5, minObservations: 1, now: anticipateCaptureNow)
 
         #expect(predictions.isEmpty)
     }
 
-    // CK-AC-3: success DIFFERENTIATION end-to-end via the live confirm
-    // verb. Two channels both reach the code outcome, but typed captures
+    // CK-AC-3: success DIFFERENTIATION from confirmed and unconfirmed rows.
+    // Two channels both reach the code outcome, but typed captures
     // get confirmed (succeed) far more often than voiced ones — so for
     // "reach code," typed ranks above voiced with a higher learned
     // success rate.
     @Test("confirmation differentiates success rates")
     func confirmationDifferentiatesSuccess() async throws {
-        let (kit, handle) = try await openEstate()
-        // typed→code ×4, confirm 3 (3/4 succeed).
-        for i in 0..<4 {
-            let id = try await capture(kit, handle, channel: .typed, kind: .code)
-            if i < 3 { try await kit.mutate(handle, MutateFrame(rowID: id, kind: .confirm)) }
-        }
-        // voiced→code ×4, confirm 1 (1/4 succeed).
-        for i in 0..<4 {
-            let id = try await capture(kit, handle, channel: .voiced, kind: .code)
-            if i < 1 { try await kit.mutate(handle, MutateFrame(rowID: id, kind: .confirm)) }
-        }
+        let handle = makeTestHandle()
+        // Confirmation occupies provenance bits 18–23; channel and kind are operational.
+        let confirmed = (0..<3).map { _ in
+            makeTestDrawer(filedAt: anticipateCaptureNow, provenance: 262144, operationalBitmap: 64)
+        } + [makeTestDrawer(filedAt: anticipateCaptureNow, provenance: 262144, operationalBitmap: 65)]
+        let unconfirmed = [makeTestDrawer(filedAt: anticipateCaptureNow, operationalBitmap: 64)]
+            + (0..<3).map { _ in makeTestDrawer(filedAt: anticipateCaptureNow, operationalBitmap: 65) }
+        let fake = reads(confirmed: confirmed, unconfirmed: unconfirmed)
 
         let predictions = try await Anticipate.run(
-            kit: kit, handle: handle, frame: scope,
-            targetOutcome: UInt8(ContentKind.code.rawValue), k: 5, minObservations: 1)
+            reads: fake, handle: handle, frame: scope,
+            targetOutcome: UInt8(ContentKind.code.rawValue), k: 5, minObservations: 1, now: anticipateCaptureNow)
 
         let typed = UInt8(CaptureChannel.typed.rawValue)
         let voiced = UInt8(CaptureChannel.voiced.rawValue)
@@ -120,7 +110,7 @@ struct AnticipateTests {
         #expect(voicedPrediction.count == 4)
     }
 
-    // Security invariant (Codex 3269c59 verification): the recipe deliberately
+    // Security invariant: the recipe deliberately
     // owns the confirmation axis (dual confirmed/unconfirmed recall computes a
     // differentiated success rate — unconfirmed rows are the non-success
     // signal, not a leak). But `withoutConfirmationLevel` must strip ONLY the
@@ -137,7 +127,8 @@ struct AnticipateTests {
             .automatedConfirmedOnly,
         ]
         let base = Anticipate.withoutConfirmationLevel(chain)
-        // Confirmation-level filters removed.
+        // The input chain carries three confirmation-level filters; the base
+        // must drop all of them.
         #expect(!base.contains {
             switch $0 {
             case .userConfirmed, .automatedConfirmedOnly, .unconfirmed: return true

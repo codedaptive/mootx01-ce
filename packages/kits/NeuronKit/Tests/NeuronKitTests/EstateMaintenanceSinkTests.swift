@@ -1,102 +1,68 @@
+// EstateMaintenanceSinkTests.swift
+//
+// Unit tests for `EstateMaintenanceSink` built through its internal init over
+// recording closures, so no estate is opened. The type is named
+// `EstateMaintenanceSinkUnitTests` to stay distinct from the integration
+// target's `EstateMaintenanceSinkTests`.
+
 import Foundation
 import Testing
 import GeniusLocusKit
-import LocusKit
-import PersistenceKit
-import PersistenceKitInMemory
 @testable import NeuronKit
 
-/// Tests for EstateMaintenanceSink — the production adapter that binds
-/// `MaintenanceProposalSink` to a live GeniusLocusKit estate.
-///
-/// Coverage plan:
-///   § 1  propose round-trip: adapter creates a real Proposal via Estate.propose
-///   § 2  recordCycleDiary round-trip: adapter creates a real DiaryEntry
-///   § 3  Protocol conformance: EstateMaintenanceSink constructs cleanly
-@Suite("EstateMaintenanceSink — production adapter integration")
-struct EstateMaintenanceSinkTests {
+/// Records what each estate write closure receives, with the `Date` it was handed.
+private actor MaintenanceAdapterWrites {
+    private(set) var proposeCalls: [(frame: ProposeFrame, now: Date)] = []
+    private(set) var systemStateInstants: [Date] = []
+    private(set) var diaryCalls: [(entry: DiaryEntry, now: Date)] = []
 
-    // MARK: - Infrastructure
-
-    private func makeKit() async throws -> (GeniusLocusKit, EstateHandle) {
-        let kit = GeniusLocusKit()
-        let owner = OwnerCredentials(ownerIdentifier: "maintenance-sink-test")
-        let config = EstateConfiguration(estateID: UUID(), backend: .inMemory)
-        let storage = InMemoryStorage(configuration: config)
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner)
-        return (kit, handle)
+    nonisolated func makeSink() -> EstateMaintenanceSink {
+        EstateMaintenanceSink(
+            propose: { frame, now in await self.recordPropose(frame, now) },
+            proposeSystemState: { _, now in await self.recordSystemState(now) },
+            addDiaryEntry: { entry, now in await self.recordDiary(entry, now) },
+            updateEnrichmentStatus: { _, _, _, _ in })
     }
 
-    private func captureFrame(content: String) -> CaptureFrame {
-        CaptureFrame(
-            content: content,
-            channel: .typed,
-            room: "sink-test",
-            latticeAnchor: .udc("547"),
-            addedBy: "sink-test",
-            embeddingModelID: "test-model-v1"
-        )
-    }
+    private func recordPropose(_ frame: ProposeFrame, _ now: Date) { proposeCalls.append((frame, now)) }
+    private func recordSystemState(_ now: Date) { systemStateInstants.append(now) }
+    private func recordDiary(_ entry: DiaryEntry, _ now: Date) { diaryCalls.append((entry, now)) }
+}
 
-    private let testNow = Date(timeIntervalSince1970: 1_000_000)
+/// Proves the sink hands the caller's `now` to the drawer proposal and the diary write.
+@Suite("EstateMaintenanceSinkUnitTests")
+struct EstateMaintenanceSinkUnitTests {
 
-    // MARK: - § 3  Protocol conformance
-
-    @Test("EstateMaintenanceSink conforms to MaintenanceProposalSink")
-    func conformance() async throws {
-        let (kit, handle) = try await makeKit()
-        let sink: any MaintenanceProposalSink = EstateMaintenanceSink(handle: handle, kit: kit)
-        _ = sink
-    }
-
-    // MARK: - § 1  propose round-trip
-
-    @Test("propose creates a real Proposal via Estate.propose")
-    func proposeCreatesRealProposal() async throws {
-        let (kit, handle) = try await makeKit()
-        let captured = try await kit.capture(handle, captureFrame(content: "maintenance test content"))
-        let frame = ProposeFrame(
-            target: captured.id,
-            kind: .mutateCandidate,
-            justification: "maintenance: decay candidate for testing"
-        )
-        let sink = EstateMaintenanceSink(handle: handle, kit: kit)
-        // propose must not throw — this verifies the adapter routes through
-        // the GLK verb surface (B-1) successfully.
-        try await sink.propose(frame)
-    }
-
-    // MARK: - § 2  recordCycleDiary round-trip
-
-    @Test("recordCycleDiary creates a real DiaryEntry via addDiaryEntry")
-    func recordCycleDiaryCreatesRealEntry() async throws {
-        let (kit, handle) = try await makeKit()
-        let sink = EstateMaintenanceSink(handle: handle, kit: kit)
-        // embeddingModelID is empty — GLK.addDiaryEntry substitutes "no-embedding"
-        // for autonomic daemon diary entries that carry no vector.
+    /// `recordCycleDiary(_:now:)` passes the caller's `now`, not the entry's
+    /// `filedAt`, to `addDiaryEntry`, and passes the entry itself unchanged.
+    @Test func recordCycleDiaryHandsCallerNowToAddDiaryEntry() async throws {
+        let writes = MaintenanceAdapterWrites()
+        // filedAt differs from the caller's now so forwarding filedAt fails.
         let entry = DiaryEntry(
             agentName: "maintenance-daemon",
-            entry: "maintenance cycle 1: audit-checked false, "
-                + "decay 0, tombstone 0, byReference-drift 0, "
-                + "proposed 0, suppressed 0",
+            entry: "maintenance cycle 1",
             topic: "maintenance-cycle",
             wing: "wing_maintenance-daemon",
             room: "diary",
-            filedAt: testNow,
-            embeddingModelID: ""
-        )
-        try await sink.recordCycleDiary(entry)
-        // Read back via the GLK diary surface.
-        let entries = try await kit.readDiaryEntries(
-            in: handle,
-            agentName: "maintenance-daemon",
-            lastN: 10
-        )
-        #expect(entries.count == 1)
-        let stored = try #require(entries.first)
-        #expect(stored.agentName == "maintenance-daemon")
-        #expect(stored.topic == "maintenance-cycle")
-        #expect(stored.wing == "wing_maintenance-daemon")
+            filedAt: Date(timeIntervalSince1970: 900_000),
+            embeddingModelID: "")
+        try await writes.makeSink().recordCycleDiary(entry, now: Date(timeIntervalSince1970: 1_700_000_123))
+        let calls = await writes.diaryCalls
+        #expect(calls.map(\.now) == [Date(timeIntervalSince1970: 1_700_000_123)])
+        // The entry arrives as given, its filedAt not rewritten to now.
+        #expect(calls.map(\.entry) == [entry])
+    }
+
+    /// `propose(_:now:)` sends a drawer-targeted frame to the `propose` write
+    /// with the caller's `now`, and nothing to `proposeSystemState`.
+    @Test func proposeDrawerFrameHandsCallerNowToPropose() async throws {
+        let writes = MaintenanceAdapterWrites()
+        // .disciplineViolation is not a system-state kind (isMaintenanceSystemState).
+        let frame = ProposeFrame(target: "drawer-a", kind: .disciplineViolation, justification: "I-3")
+        try await writes.makeSink().propose(frame, now: Date(timeIntervalSince1970: 1_700_000_123))
+        let calls = await writes.proposeCalls
+        #expect(calls.map(\.now) == [Date(timeIntervalSince1970: 1_700_000_123)])
+        #expect(calls.map(\.frame) == [ProposeFrame(target: "drawer-a", kind: .disciplineViolation, justification: "I-3")])
+        #expect(await writes.systemStateInstants.isEmpty)
     }
 }

@@ -1,6 +1,7 @@
 import Testing
 @testable import AriaMCP
 import AriaMCPWire
+import ServingLib
 
 private actor MonitoringSetControl: MonitoringControl {
     private var enabled: Bool?
@@ -64,7 +65,8 @@ struct AriaV2MonitoringSetTests {
         )
 
         let structured = rendered.objectValue?["structuredContent"]?.objectValue
-        #expect(structured?["data"]?.objectValue?["monitoring"] == .string("enabled"))
+        #expect(structured?["data"] == .object([:]))
+        #expect(rendered.objectValue?["content"]?.arrayValue?.first?.objectValue?["text"] == .string("Monitoring saved."))
         #expect(structured?["meta"]?.objectValue?["effect"] == .string("write"))
         #expect(structured?["meta"]?.objectValue?["build_id"] == .string("test-build"))
         #expect(rendered.objectValue?["isError"] == .bool(false))

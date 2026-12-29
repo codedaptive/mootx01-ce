@@ -9,7 +9,7 @@ description = "QueueKit — general-purpose queuing library (Python FilesystemBa
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{name = "Forge Engineering"}]
-# Zero required dependencies per spec §13.
+# Zero required dependencies.
 dependencies = []
 
 [project.optional-dependencies]

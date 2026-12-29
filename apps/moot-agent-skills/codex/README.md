@@ -53,8 +53,10 @@ Use MOOTx01 only and reversibly disable Codex memory generation/use:
 mootx01 enable codex-memory --mode moot-only
 ```
 
-`moot-only` backs up `config.toml`, snapshots only the three managed settings,
-and restores only those keys on disable so later unrelated user edits survive.
+`moot-only` backs up `config.toml` and snapshots only the three managed settings.
+`mootx01 disable codex-memory` and `mootx01 uninstall` restore only those keys,
+so later unrelated user edits survive. The macOS build of `mootx01` runs this
+mode and its restore.
 Automatic recall is separately opt-in with `--automatic-recall`; it uses
 currently-believed, user-confirmed, trustworthy, normal/elevated distilled results, tight result
 and character caps, short transport timeouts, provenance, and an injection-safe

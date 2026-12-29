@@ -72,7 +72,28 @@
             }
           ],
           "completionStatus": {"state": "inProgress"}
-        }
+        },
+        "skippedCount": 0
+      }
+    },
+    {
+      "id": "review-session-hides-above-unlock",
+      "covers": ["success", "refusal"],
+      "method": "moot_community_review_session",
+      "arguments": {"kind": "weekly"},
+      "result": {
+        "outcome": "session",
+        "session": {
+          "id": "40000000-0000-0000-0000-00000000000c",
+          "kind": "weekly",
+          "generatedAt": "2026-08-22T09:00:00Z",
+          "sourceEstateState": "hlc:2026-08-22T09:00:00Z",
+          "sections": [],
+          "actions": [],
+          "duplicateGroups": [],
+          "completionStatus": {"state": "inProgress"}
+        },
+        "skippedCount": 2
       }
     },
     {
@@ -135,6 +156,43 @@
         "sessionID": "40000000-0000-0000-0000-000000000003"
       },
       "result": {"outcome": "applied"}
+    },
+    {
+      "id": "review-duplicate-partially-applied",
+      "covers": ["success", "duplicate"],
+      "method": "moot_community_review_resolve_duplicate",
+      "arguments": {
+        "groupID": "40000000-0000-0000-0000-000000000007",
+        "choiceID": "40000000-0000-0000-0000-00000000000a",
+        "sessionID": "40000000-0000-0000-0000-000000000003"
+      },
+      "result": {
+        "outcome": "partiallyApplied",
+        "keptMemoryIDs": ["40000000-0000-0000-0000-000000000009"],
+        "skippedCount": 1
+      }
+    },
+    {
+      "id": "review-duplicate-refused-ever-accepted",
+      "covers": ["refusal", "duplicate"],
+      "method": "moot_community_review_resolve_duplicate",
+      "arguments": {
+        "groupID": "40000000-0000-0000-0000-000000000007",
+        "choiceID": "40000000-0000-0000-0000-00000000000a",
+        "sessionID": "40000000-0000-0000-0000-000000000003"
+      },
+      "result": {"outcome": "refused", "reason": "ever-accepted"}
+    },
+    {
+      "id": "review-duplicate-refused-above-unlock",
+      "covers": ["refusal", "duplicate"],
+      "method": "moot_community_review_resolve_duplicate",
+      "arguments": {
+        "groupID": "40000000-0000-0000-0000-000000000007",
+        "choiceID": "40000000-0000-0000-0000-00000000000a",
+        "sessionID": "40000000-0000-0000-0000-000000000003"
+      },
+      "result": {"outcome": "refused", "reason": "above-unlock"}
     },
     {
       "id": "review-complete-receipt",

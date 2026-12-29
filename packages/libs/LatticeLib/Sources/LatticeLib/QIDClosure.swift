@@ -1,9 +1,10 @@
 // QIDClosure.swift
+// Over 150 lines: every member here reads the private edge graph or memo.
 //
 // The Q-ID taxonomic-closure surface: a process-global static lookup over
 // the pinned Wikidata direct-edge graph (`QIDClosureEdges.json`). It loads
-// the edge graph ONCE per process (mirroring `FDCRuntime`'s `Bundle.module`
-// resource load) and exposes the TRANSITIVE ancestor closure of any Q-ID.
+// the edge graph ONCE per process (mirroring the private `FDC.load` in
+// FDC+Bundle.swift) and exposes the TRANSITIVE ancestor closure of any Q-ID.
 //
 // The bundled artifact is a pinned, build-time, offline Wikidata snapshot of
 // direct P31/P279 (instance-of / subclass-of) edges:
@@ -13,7 +14,7 @@
 // produced by the Q-ID closure ETL (EE build tooling) and checked in like the FDC
 // artifacts. The runtime NEVER re-queries Wikidata — the closure is computed
 // locally by BFS over these pinned edges. This keeps `ancestors(of:)` pure,
-// deterministic, and byte-identical to the Rust port (`qid_closure.rs`).
+// deterministic.
 //
 // `ancestors(of:)` returns the transitive closure (all ancestors reachable by
 // walking P31/P279 edges to the roots), EXCLUDING the queried qid itself,
@@ -27,8 +28,6 @@ import Foundation
 /// `QIDClosure.ancestors(of:)` returns the transitive P31/P279 ancestor
 /// closure of a Wikidata Q-ID over the bundled, pinned edge graph. The graph
 /// is a build-time offline snapshot — the runtime never re-queries Wikidata.
-/// Mirrors the Rust `lattice_lib::qid_closure::ancestors` exactly: same edges,
-/// same BFS, same numeric sort, same exclusion of the queried qid.
 public enum QIDClosure {
 
     /// The transitive ancestor closure of `qid` over the pinned P31/P279 edge
@@ -37,7 +36,7 @@ public enum QIDClosure {
     ///
     /// Deterministic and pure over the pinned artifact. The result is memoized
     /// per distinct qid for the life of the process: the closure of a given qid
-    /// is computed at most once. Byte-identical to the Rust port.
+    /// is computed at most once.
     ///
     /// - Parameter qid: A Wikidata Q-ID, e.g. `"Q146"`. A leading `"Q"` is
     ///   expected; any string with no edges resolves to `[]`.
@@ -77,11 +76,10 @@ public enum QIDClosure {
     /// as a direct parent (its children). Undirected adjacency is what a
     /// graph-distance BFS needs — the path between two entities routes
     /// through a common ancestor, which requires walking up AND down the
-    /// taxonomy (W2.5 Track S: this is the vendored adjacency behind
+    /// taxonomy (the vendored adjacency behind
     /// SubstrateML's `WikidataAdjacencyProvider` for LatticeDistance §8.3).
     /// Empty/unknown qid (or unavailable artifact) → `[]`. `qid` itself is
     /// never a member of its own neighbor set (self-loops are dropped).
-    /// Mirrors the Rust `qid_closure::neighbors` exactly.
     public static func neighbors(of qid: String) -> Set<String> {
         guard !qid.isEmpty, let graph = edges else { return [] }
         var result = Set(graph[qid] ?? [])
@@ -110,15 +108,14 @@ public enum QIDClosure {
     /// direct-edge map, excluding `qid` itself, returned sorted numerically by
     /// the integer part of the Q-ID. The walk is iterative (no recursion depth
     /// bound) and dedupes via the `seen` set, so cycles in the source graph —
-    /// were any present — terminate. Identical control flow to the Rust port's
-    /// `ancestors`.
+    /// were any present — terminate.
     private static func computeClosure(of qid: String, in edges: [String: [String]]) -> [String] {
         var seen = Set<String>()
         // Seed the frontier with the direct parents of `qid` (not `qid`), so
         // `qid` is excluded from its own closure.
         var frontier: [String] = edges[qid] ?? []
         while let node = frontier.popLast() {
-            // Skip the queried Q-ID itself (#96): a cyclic edge back to `qid`
+            // Skip the queried Q-ID itself: a cyclic edge back to `qid`
             // must not include `qid` in its own closure.
             if node == qid { continue }
             if seen.contains(node) { continue }
@@ -126,28 +123,6 @@ public enum QIDClosure {
             if let parents = edges[node] { frontier.append(contentsOf: parents) }
         }
         return seen.sorted(by: Self.qidLess)
-    }
-
-    /// Numeric ordering by the integer part of the Q-ID ("Q146" < "Q1084" <
-    /// "Q25265"). Q-IDs are "Q" followed by digits; the integer parse is the
-    /// canonical sort the pinned artifact and the Rust port both use. A Q-ID
-    /// whose digits do not parse sorts as `0` (defensive; the pinned artifact
-    /// never contains such a value).
-    static func qidLess(_ a: String, _ b: String) -> Bool {
-        let na = qidInt(a)
-        let nb = qidInt(b)
-        if na != nb { return na < nb }
-        // Stable tie-break on the raw string (parse-failure collisions only).
-        return a < b
-    }
-
-    /// The integer part of a Q-ID ("Q146" → 146). Returns 0 when the value has
-    /// no parseable trailing integer (defensive; not present in the artifact)
-    /// or when the string is empty — 0 is the null Q-ID at the SubstrateML
-    /// lattice-anchor boundary.
-    public static func qidInt(_ qid: String) -> UInt64 {
-        let digits = qid.drop(while: { !$0.isNumber })
-        return UInt64(digits) ?? 0
     }
 
     // MARK: - artifact loading (once per process)
@@ -159,8 +134,8 @@ public enum QIDClosure {
         let version: String
     }
 
-    /// The decoded graph file, loaded once per process. Mirrors
-    /// `FDCRuntime`'s `load(...)` via `Bundle.module`.
+    /// The decoded graph file, loaded once per process. Mirrors the private
+    /// `FDC.load` in FDC+Bundle.swift.
     private static let graphFile: GraphFile? = {
         guard let url = Bundle.module.url(forResource: "QIDClosureEdges", withExtension: "json"),
               let data = try? Data(contentsOf: url) else { return nil }

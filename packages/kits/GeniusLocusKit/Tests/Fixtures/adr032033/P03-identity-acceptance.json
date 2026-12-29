@@ -1,0 +1,263 @@
+{
+  "contract": "ADR032033/P03/v1",
+  "sourceText": "Jackie works at Acme.\nHer birthday is June 7.",
+  "sourceByteCount": 45,
+  "sourceRevision": {
+    "estateId": "11111111-1111-4111-8111-111111111111",
+    "sourceId": "22222222-2222-4222-8222-222222222222",
+    "contentDigest": "6f6ff2ad1a891c43ce2aa09c34743e52f5f86e182b045c82b4c92a9b381d2092",
+    "contextRevision": "attribution-v1"
+  },
+  "workFields": {
+    "taskId": "fact-extraction",
+    "semanticRecipeId": "grounded-facts-v1",
+    "catalogId": "fact-shapes-v1",
+    "targetPolicyRevision": "default-v1"
+  },
+  "sourceCanonicalJSON": "{\"contentDigest\":\"6f6ff2ad1a891c43ce2aa09c34743e52f5f86e182b045c82b4c92a9b381d2092\",\"contextRevision\":\"attribution-v1\",\"estateId\":\"11111111-1111-4111-8111-111111111111\",\"sourceId\":\"22222222-2222-4222-8222-222222222222\"}",
+  "sourceDigest": "ca2724a5ff8687f34f08547cc8ed82bee2acf95844c6cecc33215ce4eca20707",
+  "workCanonicalJSON": "{\"catalogId\":\"fact-shapes-v1\",\"semanticRecipeId\":\"grounded-facts-v1\",\"sourceRevision\":{\"contentDigest\":\"6f6ff2ad1a891c43ce2aa09c34743e52f5f86e182b045c82b4c92a9b381d2092\",\"contextRevision\":\"attribution-v1\",\"estateId\":\"11111111-1111-4111-8111-111111111111\",\"sourceId\":\"22222222-2222-4222-8222-222222222222\"},\"targetPolicyRevision\":\"default-v1\",\"taskId\":\"fact-extraction\"}",
+  "workDigest": "489f3f8df154cee0e9abb1b05a70a0d46d5e7c94f7adfa41065c14f168d3d3d4",
+  "requestedShapeIds": [
+    "birthday",
+    "employment"
+  ],
+  "coverageCases": [
+    {
+      "name": "whole",
+      "covered": {
+        "birthday": [
+          [
+            0,
+            45
+          ]
+        ],
+        "employment": [
+          [
+            0,
+            45
+          ]
+        ]
+      },
+      "omitted": [],
+      "complete": true,
+      "valid": true
+    },
+    {
+      "name": "adjacent-ranges",
+      "covered": {
+        "birthday": [
+          [
+            0,
+            20
+          ],
+          [
+            20,
+            45
+          ]
+        ],
+        "employment": [
+          [
+            0,
+            45
+          ]
+        ]
+      },
+      "omitted": [],
+      "complete": true,
+      "valid": true
+    },
+    {
+      "name": "overlapping-ranges",
+      "covered": {
+        "birthday": [
+          [
+            0,
+            30
+          ],
+          [
+            20,
+            45
+          ]
+        ],
+        "employment": [
+          [
+            0,
+            45
+          ]
+        ]
+      },
+      "omitted": [],
+      "complete": true,
+      "valid": true
+    },
+    {
+      "name": "uncovered-shape",
+      "covered": {
+        "birthday": [
+          [
+            0,
+            45
+          ]
+        ]
+      },
+      "omitted": [],
+      "complete": true,
+      "valid": false
+    },
+    {
+      "name": "gap",
+      "covered": {
+        "birthday": [
+          [
+            0,
+            20
+          ],
+          [
+            21,
+            45
+          ]
+        ],
+        "employment": [
+          [
+            0,
+            45
+          ]
+        ]
+      },
+      "omitted": [],
+      "complete": true,
+      "valid": false
+    },
+    {
+      "name": "declared-partial",
+      "covered": {
+        "birthday": [
+          [
+            0,
+            20
+          ]
+        ]
+      },
+      "omitted": [
+        [
+          20,
+          45
+        ]
+      ],
+      "complete": false,
+      "valid": true
+    },
+    {
+      "name": "omission-cannot-complete",
+      "covered": {
+        "birthday": [
+          [
+            0,
+            45
+          ]
+        ],
+        "employment": [
+          [
+            0,
+            45
+          ]
+        ]
+      },
+      "omitted": [
+        [
+          20,
+          21
+        ]
+      ],
+      "complete": true,
+      "valid": false
+    },
+    {
+      "name": "outside-source",
+      "covered": {
+        "birthday": [
+          [
+            0,
+            46
+          ]
+        ],
+        "employment": [
+          [
+            0,
+            45
+          ]
+        ]
+      },
+      "omitted": [],
+      "complete": true,
+      "valid": false
+    },
+    {
+      "name": "reversed-range",
+      "covered": {
+        "birthday": [
+          [
+            20,
+            0
+          ]
+        ],
+        "employment": [
+          [
+            0,
+            45
+          ]
+        ]
+      },
+      "omitted": [],
+      "complete": false,
+      "valid": false
+    }
+  ],
+  "outcomes": [
+    "complete_with_results",
+    "complete_empty",
+    "filtered_negative",
+    "partial",
+    "rejected",
+    "failed",
+    "unsupported"
+  ],
+  "unicodeIdentity": {
+    "sourceText": "Élodie / 研发 dit \"oui\"\\non.\n🎂 7 juin.",
+    "sourceByteCount": 44,
+    "sourceRevision": {
+      "estateId": "11111111-1111-4111-8111-111111111111",
+      "sourceId": "22222222-2222-4222-8222-222222222222",
+      "contentDigest": "2fb2685ea3cb961aac809cf08ebcf50aa186457f309f4102329d4bf10cd496fc",
+      "contextRevision": "team/研发 \"quoted\" \\ attribution"
+    },
+    "workFields": {
+      "taskId": "extract/事实",
+      "semanticRecipeId": "grounded/v1",
+      "catalogId": "facts-δ",
+      "targetPolicyRevision": "default-v1"
+    },
+    "sourceCanonicalJSON": "{\"contentDigest\":\"2fb2685ea3cb961aac809cf08ebcf50aa186457f309f4102329d4bf10cd496fc\",\"contextRevision\":\"team/研发 \\\"quoted\\\" \\\\ attribution\",\"estateId\":\"11111111-1111-4111-8111-111111111111\",\"sourceId\":\"22222222-2222-4222-8222-222222222222\"}",
+    "sourceDigest": "004b1fed42eec130638ef79a0895ecf9cb309a5a9fe48919ec33309b0b1a1c4d",
+    "workCanonicalJSON": "{\"catalogId\":\"facts-δ\",\"semanticRecipeId\":\"grounded/v1\",\"sourceRevision\":{\"contentDigest\":\"2fb2685ea3cb961aac809cf08ebcf50aa186457f309f4102329d4bf10cd496fc\",\"contextRevision\":\"team/研发 \\\"quoted\\\" \\\\ attribution\",\"estateId\":\"11111111-1111-4111-8111-111111111111\",\"sourceId\":\"22222222-2222-4222-8222-222222222222\"},\"targetPolicyRevision\":\"default-v1\",\"taskId\":\"extract/事实\"}",
+    "workDigest": "6b0fd74e7eb799826eca1d43804bb8df41f276b993860ea7b94832f68d82576b"
+  },
+  "artifact": {
+    "artifactId": "33333333-3333-4333-8333-333333333333",
+    "kind": "fixture.payload.v1",
+    "text": "[{\"predicate\":\"birthday_on\",\"value\":\"--06-07\"}]",
+    "digest": "ac2215cbbe17dd654abce736fc38a70cf47858db4d0ecce4fb3f8f5bf2661f83",
+    "byteCount": 47
+  },
+  "resultGolden": {
+    "canonicalJSON": "{\"artifactRefs\":[{\"artifactId\":\"33333333-3333-4333-8333-333333333333\",\"byteCount\":47,\"contractVersion\":1,\"digest\":\"ac2215cbbe17dd654abce736fc38a70cf47858db4d0ecce4fb3f8f5bf2661f83\",\"kind\":\"fixture.payload.v1\",\"partCount\":1}],\"coverage\":{\"complete\":true,\"coveredRangesByShape\":{\"birthday\":[{\"end\":45,\"start\":0}],\"employment\":[{\"end\":45,\"start\":0}]},\"omittedRanges\":[],\"requestedShapeIds\":[\"birthday\",\"employment\"]},\"createdAt\":1700000000123,\"outcome\":\"complete_with_results\",\"packageId\":\"nuextract1.5-tiny-q8\",\"producerDeviceId\":\"44444444-4444-4444-8444-444444444444\",\"providerRecipeId\":\"nuextract-template-v1\",\"qualityProfileId\":\"small-qualified\",\"workKey\":{\"catalogId\":\"fact-shapes-v1\",\"semanticRecipeId\":\"grounded-facts-v1\",\"sourceRevision\":{\"contentDigest\":\"6f6ff2ad1a891c43ce2aa09c34743e52f5f86e182b045c82b4c92a9b381d2092\",\"contextRevision\":\"attribution-v1\",\"estateId\":\"11111111-1111-4111-8111-111111111111\",\"sourceId\":\"22222222-2222-4222-8222-222222222222\"},\"targetPolicyRevision\":\"default-v1\",\"taskId\":\"fact-extraction\"}}",
+    "digest": "9a83ec33cee48b22488f1281df7fb4aa32d71a2a0c28098416b8459347adc32a",
+    "id": "1f7ca61e-38f4-5676-99e7-156148c12445",
+    "createdAt": 1700000000123,
+    "producerDeviceId": "44444444-4444-4444-8444-444444444444",
+    "packageId": "nuextract1.5-tiny-q8",
+    "providerRecipeId": "nuextract-template-v1",
+    "qualityProfileId": "small-qualified"
+  }
+}

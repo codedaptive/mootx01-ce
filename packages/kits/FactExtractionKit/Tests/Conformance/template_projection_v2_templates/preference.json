@@ -1,0 +1,85 @@
+{
+  "schema_version": 2,
+  "template": "preference",
+  "parent": "Preferences",
+  "shape": "factoid",
+  "fields": [
+    "subject",
+    "value",
+    "qualifier"
+  ],
+  "field_types": {
+    "subject": "string",
+    "value": "string",
+    "qualifier": "string"
+  },
+  "required_fields": [
+    "subject",
+    "value"
+  ],
+  "variants": {},
+  "model_field_aliases": {
+    "subject": "Subject",
+    "value": "Value",
+    "qualifier": "Qualifier"
+  },
+  "bit": 13,
+  "slot_map": {
+    "subject": [
+      "subject"
+    ],
+    "value": [
+      "item"
+    ],
+    "qualifier": [
+      "polarity"
+    ]
+  },
+  "fixed": {},
+  "extras": [],
+  "projection": {
+    "subject": [
+      "subject"
+    ],
+    "predicates": [
+      {
+        "predicate": "dislikes",
+        "object": "value",
+        "when": {
+          "field": "qualifier",
+          "in": [
+            "dislike",
+            "dislikes",
+            "hate",
+            "hates",
+            "don’t like",
+            "don't like",
+            "do not like",
+            "not like"
+          ]
+        }
+      },
+      {
+        "predicate": "prefers",
+        "object": "value",
+        "when": {
+          "field": "qualifier",
+          "in": [
+            "like",
+            "likes",
+            "love",
+            "loves",
+            "prefer",
+            "prefers",
+            "enjoy",
+            "enjoys"
+          ]
+        }
+      },
+      {
+        "predicate": "other_fact",
+        "object": "value"
+      }
+    ]
+  }
+}

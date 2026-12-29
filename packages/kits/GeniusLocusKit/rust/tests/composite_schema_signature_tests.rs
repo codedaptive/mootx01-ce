@@ -1,24 +1,6 @@
-//! Composite-schema layout-signature parity gate
-//! (GLK shared-content 1.1, P0).
-//!
-//! The composite estate schema must be DERIVED from the live component
-//! declarations — never asserted by a copied version comment. These tests
-//! pin that derivation structurally:
-//!
-//!   1. the composite version equals the sum of the live component
-//!      versions plus the two GLK-owned addends;
-//!   2. the composite's canonical layout signature matches the frozen
-//!      cross-port fixture (`Tests/Fixtures/composite_schema_signature.txt`),
-//!      which the Swift twin (`CompositeSchemaSignatureTests`) asserts
-//!      byte-identically — so the two ports cannot silently diverge in any
-//!      table, column, key, or index of the pre-cutover layout.
-//!
-//! When a deliberate schema change lands (e.g. the shared-content attached
-//! cutover), regenerate the fixture in BOTH ports' test runs and commit the
-//! new file with the schema change — the diff of the fixture IS the layout
-//! review artifact.
+// codechi:test rit
 
-use genius_locus_kit::hydration::composite_schema;
+use genius_locus_kit::hydration::{composite_schema, replication_schema};
 use persistence_kit::layout_signature::layout_signature_text;
 use std::path::PathBuf;
 
@@ -35,14 +17,29 @@ fn composite_version_is_sum_of_live_component_versions() {
         + synapsekit::VectorRepresentationClaims::schema_declaration().version
         + corpus_kit::attached_declaration().version
         + genius_locus_kit::estate_format::EstateFormatStore::schema_declaration().version
-        + 1  // grants
-        + genius_locus_kit::matrix::MatrixRecordStore::schema_declaration().version;
+        + 1
+        + genius_locus_kit::matrix::MatrixRecordStore::schema_declaration().version
+        + genius_locus_kit::derivations::DerivationStore::schema_declaration().version
+        + locus_kit::fact_derivation_binding::FactDerivationBindingStore::schema_declaration().version
+        + corpus_kit_providers::wing_lexicon_store::WingLexiconStore::payload_schema_declaration().version
+        + locus_kit::fact_enumeration::FactCanonicalValueStore::schema_declaration().version
+        + genius_locus_kit::preferred_worker::PreferredWorkerStore::schema_declaration().version;
     assert_eq!(composite.version, expected);
+    assert_eq!(replication_schema().version, expected);
+}
+
+#[test]
+fn opened_composite_owns_no_tables() {
+    let composite = composite_schema();
+    assert_eq!(composite.kit_id, "GeniusLocusKit");
+    assert!(composite.tables.is_empty());
+    assert!(composite.indices.is_empty());
+    assert!(composite.migrations.is_empty());
 }
 
 #[test]
 fn composite_table_names_are_unique() {
-    let composite = composite_schema();
+    let composite = replication_schema();
     let mut names: Vec<&str> = composite.tables.iter().map(|t| t.name.as_str()).collect();
     let total = names.len();
     names.sort_unstable();
@@ -52,10 +49,7 @@ fn composite_table_names_are_unique() {
 
 #[test]
 fn composite_signature_matches_frozen_cross_port_fixture() {
-    let actual = layout_signature_text(&composite_schema());
-    // Maintainer regen: MOOT_REGEN_COMPOSITE_FIXTURE=1 rewrites the fixture
-    // from THIS port; run the Swift twin the same way and verify the two
-    // runs produce a byte-identical file before committing.
+    let actual = layout_signature_text(&replication_schema());
     if std::env::var("MOOT_REGEN_COMPOSITE_FIXTURE").as_deref() == Ok("1") {
         std::fs::write(fixture_path(), &actual).expect("write fixture");
     }

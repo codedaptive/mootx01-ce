@@ -8,6 +8,7 @@ import PersistenceKitInMemory
 import SubstrateML
 import SubstrateTypes
 @testable import CognitionKit
+import CognitionKitTestSupport
 
 /// MomentTests — temporal fingerprint signature recipe (Lens 1, Time).
 /// Verifies the recipe result equals the lens result on the same shaped
@@ -15,65 +16,24 @@ import SubstrateTypes
 @Suite("MomentTests")
 struct MomentTests {
 
-    private func openEstate() async throws -> (GeniusLocusKit, EstateHandle) {
-        let kit = GeniusLocusKit()
-        let storage = InMemoryStorage(
-            configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        let handle = try await kit.open(
-            storage: storage,
-            owner: OwnerCredentials(ownerIdentifier: "moment-test"))
-        return (kit, handle)
-    }
-
-    /// Capture a drawer and return the estate handle (the fingerprint is
-    /// computed internally by the estate at capture time).
-    private func capture(
-        _ kit: GeniusLocusKit, _ handle: EstateHandle,
-        content: String, room: String = "study"
-    ) async throws {
-        let frame = CaptureFrame(
-            content: content,
-            channel: .typed,
-            room: room,
-            latticeAnchor: .udc("0"),
-            addedBy: "test",
-            embeddingModelID: "test-v1")
-        _ = try await kit.capture(handle, frame)
-    }
+    /// Shared capture and window anchor keeps temporal comparisons independent of the wall clock.
+    private let fixedNow = Date(timeIntervalSince1970: 1_700_000_000)
 
     // CK-MO-1: recipe result equals the lens result on the same shaped input.
-    // Captures three drawers and two comparison drawers; window membership
-    // depends on the wall-clock time at capture vs the primaryStart/primaryEnd
-    // and cmpEnd boundaries. Asserts output equality between the recipe call
-    // and the direct lens call on the same shaped input.
     @Test("recipe result matches direct lens call on same shaped input")
     func recipeResultMatchesDirectLensCall() async throws {
-        let (kit, handle) = try await openEstate()
-        let now = Date()
-
-        // Primary window: three drawers.
-        let primaryStart = Date(timeIntervalSinceNow: -3600)
-        let primaryEnd = Date(timeIntervalSinceNow: -1800)
-        for i in 0..<3 {
-            _ = try await capture(kit, handle, content: "primary-\(i)")
+        let handle = makeTestHandle()
+        let now = fixedNow
+        let primaryWindow = fixedNow.addingTimeInterval(-3600)...fixedNow.addingTimeInterval(-1800)
+        let cmpWindow = fixedNow.addingTimeInterval(-1800)...now
+        let primaryFPs: [Fingerprint256] = [8, 9, 10].map { Fingerprint256.zero.with(bit: $0) }
+        let cmpFPs: [Fingerprint256] = (0..<5).map { Fingerprint256.zero.with(bit: $0) }
+        let fake = RecipeEstateReadsFake()
+        await fake.scriptGlkFingerprintsCaptured { _, window in
+            if window == primaryWindow { return primaryFPs }
+            if window == cmpWindow { return cmpFPs }
+            throw FakeUnscripted(verb: "glkFingerprintsCaptured window")
         }
-
-        // Comparison window: two drawers captured after the primary window.
-        let cmpStart = Date(timeIntervalSinceNow: -1800)
-        let cmpEnd = now
-
-        for i in 0..<2 {
-            _ = try await capture(kit, handle, content: "comparison-\(i)")
-        }
-
-        let primaryWindow = primaryStart...primaryEnd
-        let cmpWindow = cmpStart...cmpEnd
-
-        // Read fingerprints directly — same as the recipe's GLK reads.
-        let primaryFPs = try await kit.glkFingerprintsCaptured(
-            in: handle, window: primaryWindow)
-        let cmpFPs = try await kit.glkFingerprintsCaptured(
-            in: handle, window: cmpWindow)
 
         // Shape input identically to Moment.run.
         let primaryRows = primaryFPs.map { RowLite(fingerprint: $0, captureHLC: .zero) }
@@ -84,11 +44,12 @@ struct MomentTests {
 
         // Run the recipe.
         let out = try await Moment.run(
-            kit: kit, handle: handle,
+            reads: fake, handle: handle,
             window: primaryWindow,
             comparisonWindows: [cmpWindow],
             now: now)
 
+        #expect(out.windowCount == primaryFPs.count)
         #expect(out.result == expected,
                 "recipe result must equal the direct lens call on the same shaped input")
         #expect(out.comparisonCounts == [cmpFPs.count])
@@ -98,12 +59,14 @@ struct MomentTests {
     // (B-8 total-over-edge-input posture).
     @Test("empty primary window is guarded")
     func emptyPrimaryWindowIsGuarded() async throws {
-        let (kit, handle) = try await openEstate()
-        let now = Date()
+        let handle = makeTestHandle()
+        let fake = RecipeEstateReadsFake()
+        await fake.scriptGlkFingerprintsCaptured { _, _ in [] }
+        let now = fixedNow
         // Past window that precedes any captures.
-        let emptyWindow = Date(timeIntervalSinceNow: -7200)...Date(timeIntervalSinceNow: -3600)
+        let emptyWindow = fixedNow.addingTimeInterval(-7200)...fixedNow.addingTimeInterval(-3600)
         let out = try await Moment.run(
-            kit: kit, handle: handle,
+            reads: fake, handle: handle,
             window: emptyWindow,
             comparisonWindows: [],
             now: now)
@@ -114,22 +77,25 @@ struct MomentTests {
         #expect(out.comparisonCounts.isEmpty)
     }
 
-    // CK-MO-3: empty comparison list → no candidates → empty ranking,
-    // non-zero signature when primary window has data.
+    // CK-MO-3: the primary window has one fingerprint and the comparison
+    // list is empty, so there is no candidate and the ranking is empty.
     @Test("non-empty primary, no comparisons: signature present, ranking empty")
     func noComparisonWindowsYieldsEmptyRanking() async throws {
-        let (kit, handle) = try await openEstate()
-        let now = Date()
-        let window = Date(timeIntervalSinceNow: -3600)...now
-        _ = try await capture(kit, handle, content: "data-point")
+        let handle = makeTestHandle()
+        let now = fixedNow
+        let window = fixedNow.addingTimeInterval(-3600)...now
+        let fake = RecipeEstateReadsFake()
+        await fake.scriptGlkFingerprintsCaptured { _, requested in
+            requested == window ? [.zero.with(bit: 0)] : []
+        }
 
         let out = try await Moment.run(
-            kit: kit, handle: handle,
+            reads: fake, handle: handle,
             window: window,
             comparisonWindows: [],
             now: now)
 
-        #expect(out.windowCount >= 0)
+        #expect(out.windowCount == 1)
         #expect(out.result.ranking.isEmpty, "no candidates → no ranking")
         #expect(out.comparisonCounts.isEmpty)
     }

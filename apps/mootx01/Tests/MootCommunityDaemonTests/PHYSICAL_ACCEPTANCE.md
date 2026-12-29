@@ -1,8 +1,9 @@
 ---
-version: v0.1
+version: 0.1.1
 wave: CORE-09 (Community 1.1 Core, Wave E1)
 scope: Automated subset complete; physical scenarios enumerated below.
 last-updated: 2026-08-24
+date: 2026-11-21
 ---
 
 # CORE-09: Physical Evidence Ledger
@@ -88,7 +89,7 @@ proof) but cannot observe the actual network-level publication to a live socket.
 preserves estate custody.
 
 **Why physical:** The `KeepAlive=true` key in the plist instructs launchd to
-restart the daemon when it exits unexpectedly. Automated tests prove that the
+restart the daemon whenever it exits, a clean exit included. Automated tests prove that the
 ProviderLock is released on process termination (fd close by kernel) and that
 a new provider instance can re-acquire it; they cannot prove that launchd
 actually performs the restart or that the restarted instance opens the SAME

@@ -4,7 +4,7 @@ import Testing
 @Suite("QueryDateWindow — absolute date-expression parsing (golden pins)")
 struct QueryDateWindowTests {
 
-    // Golden pins: literal twins of query_date_window.rs tests.
+    // Golden pins: exact expected outputs of the date-expression parser.
     @Test("day-month-year forms pin to one-day windows")
     func dayMonthYearPins() {
         #expect(parseQueryDateExpression("What happened on 8 May 2023 at the fair?")

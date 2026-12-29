@@ -1,19 +1,16 @@
-//! Rust reachability for the twenty-row plaintext estate fixture (CE-1.0.35-04
-//! Part 3).
+// codechi:test zit
+//! Rust reachability for the twenty-row plaintext estate fixture.
 //!
 //! ## Why a checked-in artifact instead of a Rust port of the generator
 //!
-//! The mission offered two options: expose the generated estate as a checked-in
-//! binary artifact, or port the generator to Rust "producing a byte-identical
-//! estate". The second cannot meet its own bar. Capture stamps wall-clock time
-//! into every row, mints an estate UUID, and folds a Merkle rollup over the
-//! result, so two independent implementations cannot agree byte-for-byte no
-//! matter how carefully they are written. A port would produce an EQUIVALENT
-//! estate, never the same one, and the parity gate would then be comparing two
-//! generators rather than exercising one fixture.
+//! A Rust port of the generator cannot produce a byte-identical estate. Capture
+//! stamps wall-clock time into every row, mints an estate UUID, and folds a
+//! Merkle rollup over the result, so two independent generators never agree
+//! byte for byte. A port would give an equivalent estate, not the same one, and
+//! the parity gate would compare two generators instead of exercising one
+//! fixture.
 //!
-//! Reading the checked-in bytes is both cheaper and strictly more faithful to
-//! "Rust runs the same fixture": it is the same file, not a lookalike.
+//! Reading the checked-in bytes is cheaper and is the same file, not a lookalike.
 //!
 //! The artifact is regenerable rather than an orphan binary:
 //!
@@ -26,8 +23,11 @@
 //! at each provenance tier. The tests below read the manifest and compare the
 //! database against it, so resizing the fixture cannot silently invalidate a
 //! test that meant "all of them". The one place a literal appears is the
-//! twenty-drawer check the mission names explicitly as the verify step.
+//! twenty-drawer check.
+//!
+//! Over 150 lines: one fixture's reachability tests and the opener they share, kept whole under 300.
 
+use crate::scratch::ScratchDir;
 use locus_kit::drawer_store::DrawerStore;
 use locus_kit::drawer_store_sqlite::SqliteDrawerStore;
 use locus_kit::provenance::Sensitivity;
@@ -51,45 +51,39 @@ fn manifest() -> serde_json::Value {
     serde_json::from_str(&text).expect("fixture manifest must be valid JSON")
 }
 
-/// Open the checked-in fixture. Copied to a temp path first so a test run can
-/// never mutate the committed artifact — SQLite opens read-write by default and
-/// will happily write a WAL beside the source file otherwise.
-fn open_fixture() -> (SqliteDrawerStore, PathBuf) {
+/// Open the checked-in fixture. Copied into a scratch directory first so a test
+/// run can never mutate the committed artifact — SQLite opens read-write by
+/// default and will happily write a WAL beside the source file otherwise.
+///
+/// Callers bind the pair as `let (_scratch, store) = open_fixture();`. Locals
+/// drop in reverse declaration order, so `store` closes before the guard
+/// removes the directory. Binding the whole tuple would drop the guard first,
+/// because tuple fields drop in declaration order.
+fn open_fixture() -> (ScratchDir, SqliteDrawerStore) {
     let source = fixtures_dir().join("estate.sqlite");
-    let target = std::env::temp_dir().join(format!(
-        "twenty-row-fixture-rs-{}.sqlite",
-        uuid::Uuid::new_v4()
-    ));
+    let scratch = ScratchDir::new("twenty-row-fixture");
+    let target = scratch.file("estate.sqlite");
     std::fs::copy(&source, &target)
         .unwrap_or_else(|e| panic!("fixture estate must be readable at {source:?}: {e}"));
-    let store = SqliteDrawerStore::from_path(target.to_str().unwrap(), NOW, None, 5.0)
+    let store = SqliteDrawerStore::from_path(target.as_str(), NOW, None, 5.0)
         .expect("Rust must be able to open the Swift-generated plaintext estate");
-    (store, target)
+    (scratch, store)
 }
 
-fn cleanup(path: &PathBuf) {
-    let _ = std::fs::remove_file(path);
-    for suffix in ["-wal", "-shm"] {
-        let sibling = PathBuf::from(format!("{}{}", path.display(), suffix));
-        let _ = std::fs::remove_file(sibling);
-    }
-}
-
-/// The mission's verify step: cargo test opens the fixture and reads 20 drawers.
+/// Opens the fixture and reads its 20 drawers.
 #[test]
 fn rust_opens_the_fixture_and_reads_twenty_drawers() {
-    let (store, path) = open_fixture();
+    let (_scratch, store) = open_fixture();
     let drawers = store.all_drawers().expect("all_drawers must succeed");
     assert_eq!(
         drawers.len(),
         20,
         "Rust must read all twenty drawers from the Swift-generated estate"
     );
-    cleanup(&path);
 }
 
-/// The file is plaintext, which is the property the encryption missions depend
-/// on. Checked by reading the header bytes directly, never by opening SQLite.
+/// The file is plaintext, which the encryption checks depend on. Checked by
+/// reading the header bytes directly, never by opening SQLite.
 #[test]
 fn fixture_artifact_is_plaintext_sqlite() {
     let source = fixtures_dir().join("estate.sqlite");
@@ -110,7 +104,7 @@ fn fixture_artifact_is_plaintext_sqlite() {
 #[test]
 fn counts_match_the_shipped_manifest() {
     let manifest = manifest();
-    let (store, path) = open_fixture();
+    let (_scratch, store) = open_fixture();
 
     let expected_drawers = manifest["drawer_count"].as_u64().unwrap() as usize;
     let expected_facts = manifest["fact_count"].as_u64().unwrap() as usize;
@@ -131,15 +125,13 @@ fn counts_match_the_shipped_manifest() {
         expected_tunnels,
         "tunnel count must match the manifest"
     );
-
-    cleanup(&path);
 }
 
 /// Every fact's provenance resolves to a drawer that exists. A migration that
 /// dropped rows but kept facts would break this even with matching counts.
 #[test]
 fn every_fact_has_provenance_to_a_real_drawer() {
-    let (store, path) = open_fixture();
+    let (_scratch, store) = open_fixture();
     let drawer_ids: HashSet<String> = store
         .all_drawers()
         .unwrap()
@@ -157,18 +149,17 @@ fn every_fact_has_provenance_to_a_real_drawer() {
             fact.source_drawer_id
         );
     }
-    cleanup(&path);
 }
 
 /// All four provenance sensitivity tiers survive the Swift-to-Rust read, and the
 /// row the manifest names at each tier is the row Rust decodes at that tier.
-/// This is the assertion the provenance-gate parity work rests on: if Rust
+/// This is the assertion the provenance-gate parity check rests on: if Rust
 /// decoded the bitmap differently the two verticals could not agree on which
 /// rows to withhold.
 #[test]
 fn all_four_provenance_tiers_round_trip_into_rust() {
     let manifest = manifest();
-    let (store, path) = open_fixture();
+    let (_scratch, store) = open_fixture();
 
     let by_id: HashMap<String, Sensitivity> = store
         .all_drawers()
@@ -202,8 +193,6 @@ fn all_four_provenance_tiers_round_trip_into_rust() {
             "drawer {id} must decode to provenance sensitivity {name} in Rust as it does in Swift"
         );
     }
-
-    cleanup(&path);
 }
 
 /// Exactly two tunnels, one carrying the `precedes` label. `precedes` has no
@@ -212,7 +201,7 @@ fn all_four_provenance_tiers_round_trip_into_rust() {
 #[test]
 fn tunnel_shape_round_trips_into_rust() {
     let manifest = manifest();
-    let (store, path) = open_fixture();
+    let (_scratch, store) = open_fixture();
 
     let tunnels = store.all_tunnels().unwrap();
     assert_eq!(tunnels.len(), 2, "the fixture ships exactly two tunnels");
@@ -223,6 +212,4 @@ fn tunnel_shape_round_trips_into_rust() {
         .find(|t| t.id == precedes_id)
         .expect("the manifest's precedes tunnel must exist in the estate");
     assert_eq!(precedes.label, "precedes");
-
-    cleanup(&path);
 }

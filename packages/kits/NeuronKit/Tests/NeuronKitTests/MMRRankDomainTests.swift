@@ -5,18 +5,15 @@
 // The MMR score λ·relevance − (1−λ)·maxSim is a convex blend only when
 // λ ∈ [0, 1]. An out-of-range λ produces out-of-spec scores (negative
 // weighting of the diversity term, or relevance weighting above 1).
-// The mission enforces λ ∈ [0, 1] at the public entry point and at the
-// conformance-gated core (MMREngine.select), matching the substrate
-// precondition convention used by sibling engines.
+// The precondition enforces λ ∈ [0, 1] at the public entry point and at
+// the conformance-gated core (MMREngine.select), matching the substrate
+// convention used by sibling engines.
 //
 // Violations trigger precondition failures (process-terminating). The
 // tests below verify:
 //   - λ at the boundaries (0.0 and 1.0) is accepted and produces the
 //     documented selection orders.
 //   - λ strictly inside [0, 1] is accepted.
-//
-// The out-of-range paths (λ < 0, λ > 1) are enforced by the precondition
-// in MMREngine.select and mmrRank and are documented below.
 //
 // Conformance vector: docs/engineering/substrate_reference/test-harness/
 //   vectors/mmr_lambda_domain.json

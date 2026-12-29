@@ -86,9 +86,12 @@ public actor RemovedSourceStore {
 
     /// Reactivate a source: delete its removed-row so subsequent rebuilds include
     /// it again. No-op when the source was not removed. Called by `Corpus.ingest`
-    /// when a source is (re-)ingested.
-    public func clearRemoved(_ sourceID: String) async throws {
-        _ = try await storage.rowStore.delete(
+    /// when a source is (re-)ingested. `rowStore`: pass a transaction block's
+    /// `txn.rowStore` when the call is part of a caller's block, so the delete
+    /// is in that transaction on every backend (PERSISTENCEKIT_SPEC B-2a);
+    /// nil = the storage's own row store.
+    public func clearRemoved(_ sourceID: String, into rowStore: (any RowStore)? = nil) async throws {
+        _ = try await (rowStore ?? storage.rowStore).delete(
             table: "removed_sources",
             where: .eq(Column(table: "removed_sources", name: "source_id"), .text(sourceID))
         )

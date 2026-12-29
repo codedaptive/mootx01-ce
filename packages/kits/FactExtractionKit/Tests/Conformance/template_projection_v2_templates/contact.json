@@ -1,0 +1,52 @@
+{
+  "schema_version": 2,
+  "template": "contact",
+  "parent": "Demographics",
+  "shape": "factoid",
+  "fields": [
+    "subject",
+    "value",
+    "qualifier"
+  ],
+  "field_types": {
+    "subject": "string",
+    "value": "string",
+    "qualifier": "string"
+  },
+  "required_fields": [
+    "subject",
+    "value"
+  ],
+  "variants": {},
+  "model_list_alias": "Contact details",
+  "model_field_aliases": {
+    "subject": "Person or organization whose contact detail is given",
+    "value": "Email address or phone number",
+    "qualifier": "Type of contact detail as written"
+  },
+  "bit": 5,
+  "slot_map": {
+    "subject": [
+      "subject"
+    ],
+    "value": [
+      "value"
+    ],
+    "qualifier": [
+      "channel"
+    ]
+  },
+  "fixed": {},
+  "extras": [],
+  "projection": {
+    "subject": [
+      "subject"
+    ],
+    "predicates": [
+      {
+        "predicate": "other_fact",
+        "object": "value"
+      }
+    ]
+  }
+}

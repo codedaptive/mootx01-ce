@@ -3,6 +3,8 @@
 // TTL-cache and gating behavior of UpdateAdvisor — the resident daemon's
 // lazily-evaluated upstream-release advisory. Everything is injected
 // (check function, clock, environment); no test touches the network.
+//
+// One behaviour's tests (UpdateAdvisor's TTL cache and gating), kept together under the small-files test rule.
 
 import Foundation
 import Testing

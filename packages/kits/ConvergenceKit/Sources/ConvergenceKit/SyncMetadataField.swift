@@ -14,7 +14,9 @@ package enum SyncMetadataField {
     /// Namespace reserved for current and future ConvergenceKit wire metadata.
     package static let namespacePrefix = "moot_sync_"
 
-    /// Packed row-level hybrid logical clock.
+    /// Row-level hybrid logical clock. Stored packed (48/12/4 bits) when the manifest's
+    /// hlcWireRepresentation is `legacyPacked` (the default); with `fullWidthV2` it is the
+    /// 16-byte HLC.wireBytes form.
     package static let hlc = namespacePrefix + "hlc"
 
     /// Schema version that encoded the record.

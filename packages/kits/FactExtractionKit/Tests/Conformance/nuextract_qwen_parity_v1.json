@@ -1,0 +1,330 @@
+{
+ "tokenizer_sha256": "2b613fea6970a5467a1d30df270257b34bab9b86ade3d75d98f6c08f08c48656",
+ "cases": [
+  {
+   "name": "json_template",
+   "text": "{\"name\": \"\", \"age\": \"\", \"items\": [\"\"]}",
+   "ids": [
+    4913,
+    606,
+    788,
+    7342,
+    330,
+    424,
+    788,
+    7342,
+    330,
+    3615,
+    788,
+    4383,
+    92446
+   ],
+   "decoded": "{\"name\": \"\", \"age\": \"\", \"items\": [\"\"]}"
+  },
+  {
+   "name": "nuextract_layout",
+   "text": "<|input|>\n### Template:\n{\n    \"fact\": \"\"\n}\n### Text:\nAlice met Bob in Paris.\n\n<|output|>\n",
+   "ids": [
+    27,
+    91,
+    1355,
+    91,
+    397,
+    14374,
+    14355,
+    510,
+    515,
+    262,
+    330,
+    33110,
+    788,
+    8389,
+    532,
+    14374,
+    2918,
+    510,
+    61686,
+    2270,
+    14261,
+    304,
+    12095,
+    382,
+    27,
+    91,
+    3006,
+    91,
+    397
+   ],
+   "decoded": "<|input|>\n### Template:\n{\n    \"fact\": \"\"\n}\n### Text:\nAlice met Bob in Paris.\n\n<|output|>\n"
+  },
+  {
+   "name": "newlines",
+   "text": "a\n\nb\r\nc\n\n\n",
+   "ids": [
+    64,
+    271,
+    65,
+    319,
+    66,
+    1406
+   ],
+   "decoded": "a\n\nb\r\nc\n\n\n"
+  },
+  {
+   "name": "space_runs",
+   "text": "a  b   c    \n  d   ",
+   "ids": [
+    64,
+    220,
+    293,
+    256,
+    272,
+    1066,
+    220,
+    294,
+    262
+   ],
+   "decoded": "a  b   c    \n  d   "
+  },
+  {
+   "name": "tabs",
+   "text": "\tx\t\ty",
+   "ids": [
+    10225,
+    197,
+    14522
+   ],
+   "decoded": "\tx\t\ty"
+  },
+  {
+   "name": "digits",
+   "text": "12345 3.14 2026-12-27 007",
+   "ids": [
+    16,
+    17,
+    18,
+    19,
+    20,
+    220,
+    18,
+    13,
+    16,
+    19,
+    220,
+    17,
+    15,
+    17,
+    21,
+    12,
+    16,
+    17,
+    12,
+    17,
+    22,
+    220,
+    15,
+    15,
+    22
+   ],
+   "decoded": "12345 3.14 2026-12-27 007"
+  },
+  {
+   "name": "punctuation",
+   "text": "Hello, world!!! (yes)... 'quoted' \"double\" ;:-_/\\",
+   "ids": [
+    9707,
+    11,
+    1879,
+    12069,
+    320,
+    9693,
+    39025,
+    364,
+    63725,
+    6,
+    330,
+    4331,
+    1,
+    2587,
+    10944,
+    62,
+    34319
+   ],
+   "decoded": "Hello, world!!! (yes)... 'quoted' \"double\" ;:-_/\\"
+  },
+  {
+   "name": "contractions",
+   "text": "I'm you're it's we'll they'd I've DON'T",
+   "ids": [
+    40,
+    2776,
+    498,
+    2299,
+    432,
+    594,
+    582,
+    3278,
+    807,
+    4172,
+    358,
+    3003,
+    44273,
+    17323
+   ],
+   "decoded": "I'm you're it's we'll they'd I've DON'T"
+  },
+  {
+   "name": "non_ascii",
+   "text": "caf\u00e9 na\u00efve Z\u00fcrich \u65e5\u672c\u8a9e \u041f\u0440\u0438\u0432\u0435\u0442 \ud83d\ude00 \u2014 \u201cquotes\u201d",
+   "ids": [
+    924,
+    58858,
+    94880,
+    586,
+    1863,
+    5186,
+    713,
+    75402,
+    21894,
+    102819,
+    79484,
+    26991,
+    8178,
+    90316,
+    1959,
+    1036,
+    53282,
+    854
+   ],
+   "decoded": "caf\u00e9 na\u00efve Z\u00fcrich \u65e5\u672c\u8a9e \u041f\u0440\u0438\u0432\u0435\u0442 \ud83d\ude00 \u2014 \u201cquotes\u201d"
+  },
+  {
+   "name": "nfd_input",
+   "text": "cafe\u0301 Zu\u0308rich",
+   "ids": [
+    924,
+    58858,
+    1863,
+    5186,
+    713
+   ],
+   "decoded": "caf\u00e9 Z\u00fcrich"
+  },
+  {
+   "name": "chat_markers",
+   "text": "<|im_start|>system\nYou are helpful.<|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n",
+   "ids": [
+    151644,
+    8948,
+    198,
+    2610,
+    525,
+    10950,
+    13,
+    151645,
+    198,
+    151644,
+    872,
+    198,
+    13048,
+    151645,
+    198,
+    151644,
+    77091,
+    198
+   ],
+   "decoded": "system\nYou are helpful.\nuser\nHi\nassistant\n"
+  },
+  {
+   "name": "adjacent_markers",
+   "text": "<|endoftext|><|im_end|>x<tool_call>{}</tool_call><|fim_pad|>",
+   "ids": [
+    151643,
+    151645,
+    87,
+    151657,
+    6257,
+    151658,
+    151662
+   ],
+   "decoded": "x<tool_call>{}</tool_call><|fim_pad|>"
+  },
+  {
+   "name": "partial_marker",
+   "text": "<|im_star <|im_end",
+   "ids": [
+    27,
+    91,
+    318,
+    31681,
+    82639,
+    318,
+    6213
+   ],
+   "decoded": "<|im_star <|im_end"
+  },
+  {
+   "name": "vertical_tab_nel",
+   "text": "a\u000bb c\u0085d",
+   "ids": [
+    64,
+    199,
+    65,
+    272,
+    126,
+    227,
+    67
+   ],
+   "decoded": "a\u000bb c\u0085d"
+  },
+  {
+   "name": "unicode_spaces",
+   "text": "a\u00a0b\u3000c\u2028d",
+   "ids": [
+    64,
+    4102,
+    65,
+    22441,
+    66,
+    378,
+    101,
+    67
+   ],
+   "decoded": "a\u00a0b\u3000c\u2028d"
+  },
+  {
+   "name": "escaped_json",
+   "text": "{\"k\": \"line\\nbreak \\\"q\\\"\"}",
+   "ids": [
+    4913,
+    74,
+    788,
+    330,
+    1056,
+    1699,
+    8960,
+    7245,
+    80,
+    2105,
+    9207
+   ],
+   "decoded": "{\"k\": \"line\\nbreak \\\"q\\\"\"}"
+  },
+  {
+   "name": "marker_then_combining",
+   "text": "<|im_end|>\u0301x",
+   "ids": [
+    151645,
+    53839,
+    87
+   ],
+   "decoded": "\u0301x"
+  },
+  {
+   "name": "empty",
+   "text": "",
+   "ids": [],
+   "decoded": ""
+  }
+ ]
+}

@@ -2,8 +2,8 @@
 title: ContextDistillLib Interface
 status: active
 authors: MOOTx01 maintainers
-date: 2026-09-15
-version: 1.2.0
+date: 2026-12-09
+version: 3.2.6
 description: "Interface contract for CONTEXTDISTILLLIB."
 spec_type: kit
 package: ContextDistillLib
@@ -13,7 +13,7 @@ relates_to:
 purpose: |
   Public API surface of ContextDistillLib: the input type, the output type,
   the converter identity enum, the distiller entry point, and the supporting
-  scanner and utility functions — in both the Swift and Rust ports.
+  scanner and utility functions: in both the Swift and Rust ports.
 ---
 
 # ContextDistillLib Interface
@@ -21,58 +21,82 @@ purpose: |
 Product hydration calls this library at read time. The output is returned to
 the caller without storing a second text representation.
 
-## § 1 — Package layout
+## § 1: Package layout
 
 **Swift:** `packages/libs/ContextDistillLib/`
 
-- `Sources/ContextDistillLib/` — public API
-  - `ContextDistiller.swift` — `DistilledRepresentation`, `ContextDistiller`,
-    `combine()`
-  - `ContextDistillConverter.swift` — `ContextDistillConverter`
-  - `DistillationInput.swift` — `DistillationInput`
-  - `ShapeDecision.swift` — `ShapeDecision`
-  - `ContextShape.swift` — `ContextShape` namespace
-  - `IntentAtomLayer.swift` — `IntentAtom`, `SpeakerTurn`, `IntentAtomsResult`,
+- `Sources/ContextDistillLib/`: public API
+  - `ContextDistiller.swift` (and `+CompleteRepresentation`), `DistilledRepresentation.swift`
+    (and `+Encodable`), `JSONAny.swift`, `combine.swift`: `DistilledRepresentation`,
+    `ContextDistiller`, `combine()`
+  - `ContextDistillConverter.swift`: `ContextDistillConverter`
+  - `DistillationInput.swift`: `DistillationInput`
+  - `ShapeDecision.swift`: `ShapeDecision`
+  - `ContextShape.swift`: `ContextShape` namespace
+  - `intentAtoms.swift` and one file per symbol (`IntentAtom.swift`, `speakerTurns.swift`, …): `IntentAtom`, `SpeakerTurn`, `IntentAtomsResult`,
     and atom/turn extraction functions
-  - `SelectionLayer.swift` — `IntentSpanResult` and selection functions
-  - `Scanners.swift` — `MatchResult` and all `*REFinditer`/`*RESearch` functions
-  - `PythonText.swift` — Unicode utility functions mirroring Python str semantics
-  - `Digest.swift` — `sourceDigest()`, `estimateTokens()`, `splitEnrichment()`
-- `Sources/ContextDistillLib/CompleteContentReducer.swift` — pure complete API
-- `Sources/ContextDistillLib/CompleteJSON.swift` — internal JSON grammar
-- `Sources/ContextDistillLib/PassageViews.swift` — ordering and Skim APIs
-- `Tests/ContextDistillLibTests/` — conformance harness
-- `Package.swift` — manifest (swift-tools-version 6.2, macOS 26 / iOS 26)
+  - `intentSpan.swift`, `IntentSpanResult.swift` and one file per function: `IntentSpanResult` and selection functions
+  - `MatchResult.swift`, `finditer.swift`, `trailerRESearch.swift`, `<name>REFinditer.swift`: `MatchResult` and all `*REFinditer`/`*RESearch` functions
+  - `py*.swift`, `isPython*.swift`, `utf8ByteOffset.swift`: Unicode utility functions mirroring Python str semantics
+  - `sourceDigest.swift`, `estimateTokens.swift`, `splitEnrichment.swift`: `sourceDigest()`, `estimateTokens()`, `splitEnrichment()`
+  - `LearnedEvidenceCompressor.swift` (and `+SourceProtection`, `+Units`) and one file per type: § 16 request, result and scorer types,
+    `LearnedEvidenceCompressor`
+  - `LLMLinguaSelection.swift`: `LLMLinguaProtection`, `LLMLinguaSelection`
+- `Sources/ContextDistillLib/CompleteContentReducer.swift` (plus `ReferenceExpansionLimits.swift`, `ReferenceExpansionError.swift`, `CompleteContentResult.swift`, `CompleteContentError.swift`, `CompleteText*.swift`): pure complete API
+- `Sources/ContextDistillLib/CompleteJSON.swift` (and `+Parser`, `+Tables`, `+Declarations`): internal JSON grammar
+- `Sources/ContextDistillLib/PassageViews.swift` (and `+Tables`, `+Groups`, `+Render`, `PassageViewResult.swift`, `PassageViewPair.swift`, `PassageViewError.swift`): ordering and Skim APIs
+- `Tests/ContextDistillLibTests/`: conformance harness
+- `Tests/Validation/ContextDistillLibValidationTests/`: whole-bed conformance and the
+  trailer-search time bounds (validation group, `GROUP=validation`); its `Vectors` is
+  a symlink to the unit target's `Vectors` directory
+- `Package.swift`: manifest (swift-tools-version 6.2, macOS 27 / iOS 27; depends on the
+  `MootProductIdentity` package, which `ReferenceExpansionLimits.init(settings:)` uses
+  and nothing else does)
 
 **Rust:** `packages/libs/ContextDistillLib/rust/`
 
-- `src/complete_content.rs` — complete API
-- `src/complete_content_json.rs` — internal JSON grammar
-- `src/passage_views.rs` — ordering and Skim APIs
-- `src/lib.rs` — module declarations (crate `context-distill-lib`)
-- `src/shape.rs` — `ShapeDecision`, `classify_record()`,
+- `src/complete_content/` (root `complete_content.rs`; e.g. `reference_expansion_limits.rs`, `complete_content_reducer.rs`): complete API, `ReferenceExpansionLimits`
+- `src/complete_content/json.rs` and `json/`: internal JSON grammar
+- `src/passage_views/` (root `passage_views.rs`): ordering and Skim APIs
+- `src/lib.rs`: module declarations (crate `context-distill-lib`)
+- `src/shape/` (e.g. `shape_decision.rs`, `classify_record.rs`): `ShapeDecision`, `classify_record()`,
   `nuextract_method_order()`, `qwen3_method_order()`
-- `src/converter.rs` — `ContextDistillConverter`
-- `src/input.rs` — `DistillationInput`
-- `src/distiller.rs` — `DistilledRepresentation`, `ContextDistiller`,
-  `combine()`, `project_intent_trailer()`
-- `src/atoms.rs` — `IntentAtom`, `SpeakerTurn`, `speaker_turns()`,
-  `physical_lines()`, `known_speaker()`, `heading_level()`, `is_list_line()`
-- `src/selection.rs` — `IntentSpanResult`, `SpanInfo`, `intent_span_selection()`,
-  `render_exact()`, `portable_span_offsets()`, `selection_bytes()`,
-  `overlap_permille()`, `sentence_initial()`
-- `src/scanners.rs` — `MatchResult` and all `*_re_finditer`/`*_re_search`
-  functions
-- `src/python_text.rs` — Unicode utility functions mirroring Python str semantics
-- `src/digest.rs` — `source_digest()`, `estimate_tokens()`, `split_enrichment()`,
+- `src/converter/` (`context_distill_converter.rs`): `ContextDistillConverter`
+- `src/input/` (`distillation_input.rs`): `DistillationInput`
+- `src/distiller/` (e.g. `context_distiller.rs`): `DistilledRepresentation`, `ContextDistiller`,
+  `combine()`, `project_intent_trailer()`, `render_peer_attributed_prose()`
+- `src/atoms/`: `IntentAtom`, `SpeakerTurn`, `IntentAtomsResult`,
+  `speaker_turns()`, `physical_lines()`, `known_speaker()`, `heading_level()`,
+  `is_list_line()`, `indent_width()`, `append_exact_atom()`, `sentence_spans()`,
+  `pipe_spans()`, `structured_atoms()`, `reindex_atoms()`, `dependency_closure()`,
+  `intent_atoms()`, `intent_atoms_with_peer_dialogue()`
+- `src/selection/`: `IntentSpanResult`, `SpanInfo`, `intent_span_selection()`,
+  `intent_span_selection_with_peer_dialogue()`,
+  `intent_span_selection_with_budget()`, `render_exact()`,
+  `portable_span_offsets()`, `selection_bytes()`, `overlap_permille()`,
+  `sentence_initial()`
+- `src/scanners/`: `ScannerMatch`, all `scan_*_re` functions and
+  `scan_by_name()`
+- `src/python_text/`: Unicode utility functions mirroring Python str semantics
+- `src/digest/`: `source_digest()`, `estimate_tokens()`, `split_enrichment()`,
   `find_trailer_pub()`
-- `src/terms.rs` — term normalization utilities
-- `Cargo.toml` — manifest (crate name `context-distill-lib`)
+- `src/terms/`: term normalization utilities (`normalized_terms()`,
+  `query_terms()`, stopword predicates, `SCORING_STOPWORDS`)
+- `src/learned_evidence_compression/` (e.g. `compress.rs`): § 16 types, `compress()`,
+  `source_protection_spans()`, `recall_protection_spans()`, `llmlingua_*()`
+- `src/learned_evidence_compression/scorer_deadline_allowance_millis.rs` exports `SCORER_DEADLINE_ALLOWANCE_MILLIS`.
+- `Cargo.toml`: manifest (crate name `context-distill-lib`; depends on
+  `substrate-kernel` for SHA-256 and `moot-product-identity` only for
+  `ReferenceExpansionLimits::from_settings`)
+- `tests/main.rs`: the unit test program (the files directly in `tests/`)
+- `tests/validation/main.rs`: whole-bed conformance and the trailer-search time bounds
+  (validation group, `GROUP=validation`; `test = false` in `Cargo.toml`)
 
 Naming follows port conventions: Swift uses camelCase, Rust uses snake_case.
-The semantic contract (SPEC §§ 4–7) is identical in both ports.
+The semantic contract (SPEC §§ 4–7) is identical in both ports; places where
+the code does not yet meet it are listed in § 17.
 
-## § 2 — Entry point
+## § 2: Entry point
 
 ### `ContextDistiller`
 
@@ -83,7 +107,7 @@ The primary entry point. Takes a `DistillationInput` and a
 
 ```swift
 public struct ContextDistiller: Sendable {
-    public init()
+    public init(referenceExpansionLimits: ReferenceExpansionLimits)
     public func distill(
         _ input: DistillationInput,
         converter: ContextDistillConverter,
@@ -92,20 +116,26 @@ public struct ContextDistiller: Sendable {
 }
 ```
 
-`boundedSelection: true` is the recall read path. It declines compression and
-returns the complete source as the core when the selector's source-byte
-(32768), atom (256) or work (100 000 comparison units) ceiling is exceeded,
-recording `selectionDetails["compression_skipped"] == true` and
-`mode == "resource-budget"`. Offline distillation leaves it `false` and keeps
-the frozen recipe.
+The initializer takes the limits that every complete-form dispatch passes to
+`CompleteContentReducer` (§ 13). There is no default; the caller always supplies them.
+
+`boundedSelection: true` enables recall's structural admission gate. After
+atomization, more than 1,500 atoms returns the complete source as the core,
+recording `compression_skipped: true`, `unsafe_to_distill: true`,
+`atom_count`, `atom_limit: 1500`, `unsupported_shapes: ["atom-budget"]`,
+and `mode: "resource-budget"`. There is no byte-size or work cutoff and no
+chunking. At or below 1,500 atoms, selection is unchanged. Offline callers
+leave this false and retain the frozen recipe.
 
 **Rust:**
 
 ```rust
-pub struct ContextDistiller;
+pub struct ContextDistiller { /* holds the ReferenceExpansionLimits */ }
 
 impl ContextDistiller {
-    pub fn new() -> Self;
+    /// Takes the limits every complete-form dispatch passes to the complete reducer.
+    /// No `Default` implementation exists; the caller always supplies them.
+    pub fn new(limits: ReferenceExpansionLimits) -> Self;
     pub fn distill(
         &self,
         input: &DistillationInput,
@@ -121,7 +151,7 @@ impl ContextDistiller {
 }
 ```
 
-## § 3 — Input type
+## § 3: Input type
 
 ### `DistillationInput`
 
@@ -151,7 +181,7 @@ impl DistillationInput {
 }
 ```
 
-## § 4 — Converter identity
+## § 4: Converter identity
 
 ### `ContextDistillConverter`
 
@@ -170,10 +200,18 @@ public enum ContextDistillConverter: String, Sendable, Equatable, CaseIterable {
     public var id: String { get }
     /// `"distill-plus-v1"`
     public var converterVersion: String { get }
+    /// Complete: `"complete-form-visible-v6"`.
+    /// v23.2: `"intent-span-v23.2-attributed-prose"`.
+    /// Not yet in the Swift code: known gap G-2 (§ 17).
+    public var rulesetVersion: String { get }
     /// `1`
     public var schemaVersion: Int { get }
 }
 ```
+
+Both ports expose the ruleset version on the converter as well as on
+`DistilledRepresentation`. Swift does not yet have the converter accessor
+(known gap G-2, § 17).
 
 Both entry points require an explicit converter argument. Product hydration selects
 `completeFormV6` / `CompleteFormV6`. The retained attributed variant's behavior
@@ -203,7 +241,7 @@ impl ContextDistillConverter {
 }
 ```
 
-## § 5 — Output type
+## § 5: Output type
 
 ### `DistilledRepresentation`
 
@@ -231,6 +269,16 @@ public struct DistilledRepresentation: @unchecked Sendable, Equatable {
     /// Serializes to a JSON-compatible dict (Foundation types only).
     public func asDict() -> [String: Any]
 }
+
+/// Encodable conformance. `CodingKeys` is public and maps each field to the
+/// oracle JSONL snake_case key (`schema_version`, `converter_version`,
+/// `ruleset_version`, `converter_id`, `source_sha256`, `shape`,
+/// `span_offset_unit`, `span_utf8_offset_unit`, `selected_source_spans`,
+/// `compact_core`, `applied_enrichment_trailer`, `ai_text`, `mining_body`,
+/// `metrics`, `selection_details`).
+extension DistilledRepresentation: Encodable {
+    public enum CodingKeys: String, CodingKey { /* cases as listed above */ }
+}
 ```
 
 **Rust:** uses `serde_json::Value` for heterogeneous dicts; derives
@@ -256,7 +304,7 @@ pub struct DistilledRepresentation {
 }
 ```
 
-## § 6 — Shape classification
+## § 6: Shape classification
 
 ### `ShapeDecision`
 
@@ -302,13 +350,13 @@ public enum ContextShape {
 ```
 
 ```rust
-// Rust — src/shape.rs
+// Rust — src/shape/
 pub fn classify_record(content: &str) -> ShapeDecision;
 pub fn nuextract_method_order(decision: &ShapeDecision) -> Vec<&'static str>;
 pub fn qwen3_method_order(decision: &ShapeDecision) -> Vec<&'static str>;
 ```
 
-## § 7 — Intent atom layer
+## § 7: Intent atom layer
 
 ### `IntentAtom`
 
@@ -383,8 +431,19 @@ public struct IntentAtomsResult: @unchecked Sendable {
 }
 ```
 
-**Rust:** (returned inline from `intent_atoms()` as fields of
-`IntentAtomsResult` equivalent; see `distiller.rs` selection path)
+**Rust:**
+
+```rust
+pub struct IntentAtomsResult {
+    pub atoms: Vec<IntentAtom>,
+    pub hard: HashSet<usize>,
+    pub coverage: HashSet<usize>,
+    pub unsupported: Vec<String>,
+    pub mode: String,
+    /// Mode-specific metadata spread into `selection_details`.
+    pub mode_details: Map<String, Value>,
+}
+```
 
 ### Atom-layer functions
 
@@ -393,15 +452,19 @@ public struct IntentAtomsResult: @unchecked Sendable {
 ```swift
 public func speakerTurns(_ scalars: [Unicode.Scalar]) -> [SpeakerTurn]
 public func speakerTurns(_ source: String) -> [SpeakerTurn]           // convenience
-public func structuredAtoms(_ scalars: [Unicode.Scalar]) -> ([IntentAtom], [String])
+public func structuredAtoms(_ scalars: [Unicode.Scalar], start: Int = 0,
+                            stop: Int? = nil) -> ([IntentAtom], [String])
 public func structuredAtoms(_ source: String) -> ([IntentAtom], [String])  // convenience
-public func intentAtoms(_ scalars: [Unicode.Scalar]) -> IntentAtomsResult
+public func intentAtoms(_ scalars: [Unicode.Scalar],
+                        peerDialogue: Bool = false) -> IntentAtomsResult
 public func intentAtoms(_ source: String) -> IntentAtomsResult        // convenience
-public func reindexAtoms(_ atoms: [IntentAtom]) -> [IntentAtom]
+public func reindexAtoms(_ atoms: [IntentAtom], offset: Int = 0,
+                         dependencyMap: [Int: [Int]] = [:],
+                         hardIDs: Set<Int> = []) -> [IntentAtom]
 public func normalizedTerms(_ text: String) -> [String]
 ```
 
-**Rust (src/atoms.rs):**
+**Rust (src/atoms/):**
 
 ```rust
 pub fn speaker_turns(source_chars: &[char]) -> Vec<SpeakerTurn>;
@@ -410,9 +473,30 @@ pub fn physical_lines(source_chars: &[char], start: usize, stop: usize)
 pub fn known_speaker(line: &str) -> Option<(String, usize)>;
 pub fn heading_level(line: &str) -> Option<usize>;
 pub fn is_list_line(line: &str) -> bool;
+pub fn indent_width(line: &str) -> usize;
+pub fn sentence_spans(paragraph: &str, base: usize) -> Vec<(usize, usize, String)>;
+pub fn pipe_spans(text: &str, start_cp: usize) -> Vec<(usize, usize, String)>;
+pub fn structured_atoms(source_chars: &[char], start: usize, stop: usize)
+    -> (Vec<IntentAtom>, Vec<String>);
+pub fn reindex_atoms(atoms: &[IntentAtom], offset: usize,
+    dependency_map: Option<&HashMap<usize, Vec<usize>>>,
+    hard_ids: Option<&HashSet<usize>>) -> Vec<IntentAtom>;
+pub fn dependency_closure(atom_by_id: &HashMap<usize, &IntentAtom>,
+    initial: HashSet<usize>) -> HashSet<usize>;
+pub fn intent_atoms(source: &str) -> IntentAtomsResult;
+pub fn intent_atoms_with_peer_dialogue(source: &str, peer_dialogue: bool)
+    -> IntentAtomsResult;
+// append_exact_atom(): the atom-construction helper shared by the builders.
 ```
 
-## § 8 — Selection layer
+The Rust atom-builder helpers above (`physical_lines` to `pipe_spans`) are
+public in Rust only; Swift has them as internal functions (known gap G-9, § 17).
+
+**Rust (src/terms/):** `normalized_terms(&str) -> Vec<String>`,
+`query_terms(&str) -> HashSet<String>`, `is_stopword`, `is_scoring_stopword`,
+`is_query_stopword`, and the `SCORING_STOPWORDS` table.
+
+## § 8: Selection layer
 
 ### `IntentSpanResult`
 
@@ -437,7 +521,16 @@ pub struct IntentSpanResult {
 }
 ```
 
-### `SpanInfo` (Rust only)
+Swift `intentSpan` takes the trailer text and returns the projected trailer;
+Rust takes the applied trailer byte count and returns none (known gap G-12,
+§ 17).
+
+### Span record
+
+Both ports render one span record per selected atom with the keys `atom_id`,
+`start`, `end`, `kind`, `speaker`, `dependencies` and `hard_required`. Rust
+types it as `SpanInfo`; Swift carries it as a `[String: Any]` dictionary with
+the same keys.
 
 ```rust
 pub struct SpanInfo {
@@ -463,9 +556,8 @@ public func intentSpan(
     bounded: Bool = false
 ) -> IntentSpanResult
 public func dependencyClosure(
-    atoms: [IntentAtom],
-    seedIDs: Set<Int>,
-    hardIDs: Set<Int>
+    atomByID: [Int: IntentAtom],
+    initial: Set<Int>
 ) -> Set<Int>
 public func selectionBytes(
     scalars: [Unicode.Scalar],
@@ -475,38 +567,53 @@ public func selectionBytes(
 public func renderExact(
     scalars: [Unicode.Scalar],
     atoms: [IntentAtom],
-    selected: Set<Int>
-) -> String
+    selected: Set<Int>,
+    hardIDs: Set<Int> = []
+) -> (String, [[String: Any]])
 public func portableSpanOffsets(
     scalars: [Unicode.Scalar],
-    atoms: [IntentAtom],
-    selected: Set<Int>
+    spans: [[String: Any]]
 ) -> [[String: Any]]
 public func sourceOccurrences(
-    needle: String,
-    haystack: [Unicode.Scalar]
-) -> [Int]
+    scalars: [Unicode.Scalar],
+    value: String
+) -> [(start: Int, end: Int)]
 public func sentenceInitial(scalars: [Unicode.Scalar], start: Int) -> Bool
 public func projectIntentTrailer(
-    trailer: String,
-    selectedAtoms: [IntentAtom]
-) -> String
+    scalars: [Unicode.Scalar],
+    trailer: String
+) -> (projected: String, projection: [String: Any])
 ```
 
-**Rust (src/selection.rs):**
+**Rust (src/selection/):**
 
 ```rust
 pub fn intent_span_selection(source: &str, applied_trailer_bytes: usize) -> IntentSpanResult;
+pub fn intent_span_selection_with_peer_dialogue(source: &str,
+    applied_trailer_bytes: usize, peer_dialogue: bool) -> IntentSpanResult;
+/// `bounded: true` applies the 1,500-atom admission gate (SPEC I-6).
+pub fn intent_span_selection_with_budget(source: &str,
+    applied_trailer_bytes: usize, peer_dialogue: bool, bounded: bool)
+    -> IntentSpanResult;
 pub fn sentence_initial(source_chars: &[char], start: usize) -> bool;
 pub fn selection_bytes(source_chars: &[char], atoms: &[IntentAtom], selected: &HashSet<usize>) -> usize;
 pub fn overlap_permille(left: &HashSet<String>, right: &HashSet<String>) -> i64;
-pub fn render_exact(source_chars: &[char], atoms: &[IntentAtom], selected: &HashSet<usize>) -> String;
+pub fn render_exact(source_chars: &[char], atoms: &[IntentAtom],
+    selected: &HashSet<usize>, hard: &HashSet<usize>) -> (String, Vec<SpanInfo>);
 pub fn portable_span_offsets(source_chars: &[char], spans: &[SpanInfo]) -> Vec<Value>;
 ```
 
-## § 9 — Scanner layer
+**Rust (src/distiller/):**
 
-### `MatchResult`
+```rust
+pub fn project_intent_trailer(source_chars: &[char], trailer: &str)
+    -> (String, Map<String, Value>);
+pub fn render_peer_attributed_prose(text: &str) -> String;
+```
+
+## § 9: Scanner layer
+
+### `MatchResult` (Swift) / `ScannerMatch` (Rust)
 
 **Swift:**
 
@@ -522,60 +629,70 @@ public struct MatchResult: Sendable, Equatable {
 **Rust:**
 
 ```rust
-pub struct MatchResult {
-    pub start: usize,
-    pub end: usize,
-    pub groups: Vec<Option<String>>,
+pub struct ScannerMatch {
+    pub start_cp: usize,   // code-point start offset
+    pub end_cp: usize,     // code-point end offset (exclusive)
+    pub groups: Vec<Option<String>>,   // groups[0] is the full match
 }
 ```
+
+The group index convention differs: Swift `groups` holds the capturing groups
+only, Rust `groups[0]` is the full match (known gap G-10). See § 17.
 
 ### Scanner dispatch
 
 **Swift:** `public func finditer(pattern name: String, in scalars: [Unicode.Scalar]) -> [MatchResult]`
 
-**Rust:** (dispatch via pattern enum in `scanners.rs`)
+**Rust:** `pub fn scan_by_name(name: &str, text: &str) -> Option<Vec<ScannerMatch>>` (`None` for an unknown name)
+
+An unknown name is reported to the caller, not fatal. Swift currently traps on
+an unknown name (known gap G-7, § 17).
 
 ### Scanner functions (both ports)
 
 Each function mirrors a named Python `re` pattern. Swift names are camelCase
-with `REFinditer`/`RESearch` suffix; Rust names are snake_case with
-`_re_finditer`/`_re_search` suffix.
+with `REFinditer`/`RESearch` suffix and take `[Unicode.Scalar]`; Rust names are
+`scan_<name>_re` and take `&str`. In both ports the trailer search form returns
+the first match of the iteration form; Rust exposes only the iteration form. The
+first match is the leftmost start the oracle takes, and Rust's `scan_trailer_re` takes
+the same leftmost start.
 
 | Purpose | Swift name | Rust name |
 |---|---|---|
-| Trailer presence | `trailerRESearch` | `trailer_re_search` |
-| Trailer iteration | `trailerREFinditer` | `trailer_re_finditer` |
-| Pipe-split items | `pipeSplitREFinditer` | `pipe_split_re_finditer` |
-| Inline numbered lists | `inlineNumberedREFinditer` | `inline_numbered_re_finditer` |
-| List markers | `listMarkerREFinditer` | `list_marker_re_finditer` |
-| Word tokens | `wordREFinditer` | `word_re_finditer` |
-| Number tokens | `numberREFinditer` | `number_re_finditer` |
-| Date patterns | `dateREFinditer` | `date_re_finditer` |
-| Capitalized words | `capitalizedREFinditer` | `capitalized_re_finditer` |
-| Greeting prefixes | `greetingPrefixREFinditer` | `greeting_prefix_re_finditer` |
-| Greeting-only lines | `greetingOnlyREFinditer` | `greeting_only_re_finditer` |
-| Dialogue fillers | `dialogueFillerOnlyREFinditer` | `dialogue_filler_only_re_finditer` |
-| Revision markers | `revisionMarkerREFinditer` | `revision_marker_re_finditer` |
-| Initial-draft markers | `initialDraftMarkerREFinditer` | `initial_draft_marker_re_finditer` |
-| Operative verbs | `operativeREFinditer` | `operative_re_finditer` |
-| Turn fillers | `turnFillerREFinditer` | `turn_filler_re_finditer` |
-| Assistant boilerplate | `assistantBoilerplateREFinditer` | `assistant_boilerplate_re_finditer` |
-| Embedded user facts | `embeddedUserFactREFinditer` | `embedded_user_fact_re_finditer` |
-| Fence opens | `fenceOpenREFinditer` | `fence_open_re_finditer` |
-| Markdown headings | `markdownHeadingREFinditer` | `markdown_heading_re_finditer` |
-| Bold headings | `boldHeadingREFinditer` | `bold_heading_re_finditer` |
-| Field lines | `fieldLineREFinditer` | `field_line_re_finditer` |
-| Table separators | `tableSeparatorREFinditer` | `table_separator_re_finditer` |
-| Diagrams | `diagramREFinditer` | `diagram_re_finditer` |
-| Polarity-only | `polarityOnlyREFinditer` | `polarity_only_re_finditer` |
-| Transform followup | `transformFollowupREFinditer` | `transform_followup_re_finditer` |
-| Quantity values | `quantityValueREFinditer` | `quantity_value_re_finditer` |
+| Trailer presence | `trailerRESearch` | `scan_trailer_re` (first match) |
+| Trailer iteration | `trailerREFinditer` | `scan_trailer_re` |
+| Pipe-split items | `pipeSplitREFinditer` | `scan_pipe_split_re` |
+| Inline numbered lists | `inlineNumberedREFinditer` | `scan_inline_numbered_re` |
+| List markers | `listMarkerREFinditer` | `scan_list_marker_re` |
+| Word tokens | `wordREFinditer` | `scan_word_re` |
+| Number tokens | `numberREFinditer` | `scan_number_re` |
+| Date patterns | `dateREFinditer` | `scan_date_re` |
+| Capitalized words | `capitalizedREFinditer` | `scan_capitalized_re` |
+| Greeting prefixes | `greetingPrefixREFinditer` | `scan_greeting_prefix_re` |
+| Greeting-only lines | `greetingOnlyREFinditer` | `scan_greeting_only_re` |
+| Dialogue fillers | `dialogueFillerOnlyREFinditer` | `scan_dialogue_filler_only_re` |
+| Revision markers | `revisionMarkerREFinditer` | `scan_revision_marker_re` |
+| Initial-draft markers | `initialDraftMarkerREFinditer` | `scan_initial_draft_marker_re` |
+| Operative verbs | `operativeREFinditer` | `scan_operative_re` |
+| Turn fillers | `turnFillerREFinditer` | `scan_turn_filler_re` |
+| Assistant boilerplate | `assistantBoilerplateREFinditer` | `scan_assistant_boilerplate_re` |
+| Embedded user facts | `embeddedUserFactREFinditer` | `scan_embedded_user_fact_re` |
+| Fence opens | `fenceOpenREFinditer` | `scan_fence_open_re` |
+| Markdown headings | `markdownHeadingREFinditer` | `scan_markdown_heading_re` |
+| Bold headings | `boldHeadingREFinditer` | `scan_bold_heading_re` |
+| Field lines | `fieldLineREFinditer` | `scan_field_line_re` |
+| Table separators | `tableSeparatorREFinditer` | `scan_table_separator_re` |
+| Diagrams | `diagramREFinditer` | `scan_diagram_re` |
+| Polarity-only | `polarityOnlyREFinditer` | `scan_polarity_only_re` |
+| Transform followup | `transformFollowupREFinditer` | `scan_transform_followup_re` |
+| Quantity values | `quantityValueREFinditer` | `scan_quantity_value_re` |
 
-## § 10 — Text utilities (PythonText)
+## § 10: Text utilities (PythonText)
 
-Functions that mirror Python `str` and Unicode behavior. Both ports expose
-the same semantics; the names below are the Swift forms; Rust equivalents
-use snake_case.
+Functions that mirror Python `str` and Unicode behavior. Both ports must give
+the same Python semantics. The two sets below are not yet counterparts: the
+character classes differ (known gap G-8) and the helper sets differ (known gap
+G-9); see § 17.
 
 **Swift:**
 
@@ -595,7 +712,30 @@ public func pyRstrip(_ scalars: [Unicode.Scalar]) -> [Unicode.Scalar]
 public func utf8ByteOffset(forCodePoint cpIndex: Int, in scalars: [Unicode.Scalar]) -> Int
 ```
 
-## § 11 — Digest utilities
+**Rust (src/python_text/):**
+
+```rust
+pub fn is_python_whitespace(c: char) -> bool;
+pub fn py_lstrip(chars: &[char]) -> &[char];
+pub fn py_rstrip(chars: &[char]) -> &[char];
+pub fn py_strip(chars: &[char]) -> &[char];
+pub fn py_split(chars: &[char]) -> Vec<&[char]>;
+pub fn py_lower_char(c: char) -> Vec<char>;
+pub fn py_lower(chars: &[char]) -> Vec<char>;
+pub fn py_word_char(c: char) -> bool;
+pub fn py_digit(c: char) -> bool;
+pub fn py_ascii_alnum(c: char) -> bool;
+pub fn py_ascii_alpha(c: char) -> bool;
+pub fn py_ascii_upper(c: char) -> bool;
+pub fn word_boundary_at(chars: &[char], pos: usize) -> bool;
+pub fn word_start_boundary(chars: &[char], pos: usize) -> bool;
+pub fn word_end_boundary(chars: &[char], end: usize) -> bool;
+pub fn cp_to_utf8_offset(chars: &[char], cp_idx: usize) -> usize;
+```
+
+**Frozen character classes.** `isPythonWordChar` / `py_word_char` is Python regex `\w` (L\*, Nd, Nl, No, underscore) and `pyIsDigit` / `py_digit` is Python regex `\d` (Nd only, not `str.isdigit()`). Both sets are frozen at Unicode 17.0 from the oracle and do not depend on the toolchain's Unicode data. They apply to all callers. Swift: the ranges are in `Sources/ContextDistillLib/PythonRegexClasses.swift` (`pythonRegexWordRanges`, `pythonRegexDigitRanges`), reached through `isPythonWordChar` (`isPythonWordChar.swift`) and `pyIsDigit` (`pyIsDigit.swift`). Rust: the word table is `PYTHON_WORD_RANGES` in `rust/src/python_regex_classes.rs`, included by `python_text/py_word_char.rs`; the Nd ranges are inlined in `py_digit` in `rust/src/python_text/py_digit.rs`. Explicit `[0-9]` classes stay ASCII.
+
+## § 11: Digest utilities
 
 **Swift:**
 
@@ -604,7 +744,8 @@ public func utf8ByteOffset(forCodePoint cpIndex: Int, in scalars: [Unicode.Scala
 /// Mirrors `hashlib.sha256(content.encode()).hexdigest()`.
 public func sourceDigest(_ content: String) -> String
 
-/// Approximate token count: len(content.split()) * 4 // 3.
+/// Advisory token estimate: 0 when the text has no whitespace-separated
+/// words, else (3 * UTF-8 bytes + 16 * words + 12) / 24 (floor).
 /// Mirrors Python `estimate_tokens()`.
 public func estimateTokens(_ text: String) -> Int
 
@@ -613,16 +754,17 @@ public func estimateTokens(_ text: String) -> Int
 public func splitEnrichment(_ text: String) -> (body: String, trailer: String)
 ```
 
-**Rust (src/digest.rs):**
+**Rust (src/digest/):**
 
 ```rust
 pub fn source_digest(content: &str) -> String;
 pub fn estimate_tokens(text: &str) -> u64;
+// Trailer candidate: the leftmost valid `(*[` start, as in the oracle and Swift; see § 9.
 pub fn split_enrichment(distilled: &str) -> (String, String);
 pub fn find_trailer_pub(text: &str) -> Option<(usize, String)>;
 ```
 
-## § 12 — Combination utility
+## § 12: Combination utility
 
 **Swift:**
 
@@ -632,14 +774,14 @@ pub fn find_trailer_pub(text: &str) -> Option<(usize, String)>;
 public func combine(_ core: String, trailer: String) -> String
 ```
 
-**Rust (src/distiller.rs):**
+**Rust (src/distiller/):**
 
 ```rust
 pub fn combine(core: &str, trailer: &str) -> String;
 ```
 
 
-## § 13 — Complete-content API
+## § 13: Complete-content API
 
 See SPEC §§ 5.1–5.2 and § 6. Module: `complete_content` in Rust.
 This is the pure counter-injection seam, distinct from standard envelope dispatch.
@@ -664,6 +806,15 @@ public struct ReferenceExpansionError: Codable, Equatable, Sendable {
     public let maxBytes: Int
     public let maxRatio: Int
 }
+/// Caller-supplied limits on repeated-text expansion, in UTF-8 bytes.
+public struct ReferenceExpansionLimits: Sendable, Equatable {
+    public let maxBytes: Int
+    public let maxRatio: Int
+    public init(maxBytes: Int, maxRatio: Int)
+    /// Copies `contextDistillReferenceExpansionMaxBytes` and
+    /// `contextDistillReferenceExpansionMaxRatio`. Reads no disk.
+    public init(settings: MootProductIdentity.Settings)
+}
 public enum CompleteContentError: Error {
     case invalidRepresentation(String)
 }
@@ -671,10 +822,15 @@ public enum CompleteContentReducer {
     public static let version = "complete-form-visible-v6"
     public static func distill(
         _ source: String,
+        limits: ReferenceExpansionLimits,
         count: (String) -> Int = estimateTokens
     ) throws -> CompleteContentResult
 }
 ```
+
+`CompleteContentReducer.distill` never reads the product settings. The caller
+supplies `limits`, built either from values or from a `MootProductIdentity.Settings`
+value the caller has already loaded.
 
 ```rust
 pub struct CompleteContentResult {
@@ -696,9 +852,19 @@ pub struct ReferenceExpansionError {
     pub max_bytes: usize,
     pub max_ratio: usize,
 }
+/// Caller-supplied limits on repeated-text expansion, in UTF-8 bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReferenceExpansionLimits { pub max_bytes: usize, pub max_ratio: usize }
+impl ReferenceExpansionLimits {
+    pub fn new(max_bytes: usize, max_ratio: usize) -> Self;
+    /// Copies the product settings `contextDistillReferenceExpansionMaxBytes` and
+    /// `contextDistillReferenceExpansionMaxRatio`. Reads no disk.
+    pub fn from_settings(settings: &moot_product_identity::settings::ProductSettings) -> Self;
+}
 pub struct CompleteContentReducer;
 impl CompleteContentReducer {
-    pub fn distill(source: &str, count: impl Fn(&str) -> u64)
+    pub fn distill(source: &str, limits: ReferenceExpansionLimits,
+                   count: impl Fn(&str) -> u64)
         -> Result<CompleteContentResult, String>;
 }
 ```
@@ -708,6 +874,8 @@ Serialize and Deserialize. The optional error is omitted during serialization
 when no limit fired and defaults to `None` when decoding older vectors.
 Rust errors are strings, not a typed error enum. Pass
 `context_distill_lib::digest::estimate_tokens` for the advisory default equivalent.
+`CompleteContentReducer::distill` never reads the product settings; the caller
+supplies `limits`.
 
 Rust also publishes the grammar constants in `complete_content`:
 
@@ -717,7 +885,7 @@ pub const REPEAT_LEGEND: &str = "Repeated-text notation: [[TSREF:n DEFINE]] intr
 pub const VISIBLE_NOTICE: &str = "Linked repeats show their original numeric link prefix before the reference; the reference still denotes the whole original entry.\n";
 ```
 
-## § 14 — Prototype orderReducer and Skim
+## § 14: Prototype orderReducer and Skim
 
 See SPEC §§ 5.3–5.4 and § 6. Rust module: `passage_views`.
 
@@ -779,7 +947,7 @@ Swift Codable keys match Rust snake_case keys, including `full_text`,
 `budget_honored`, `returned_bytes` and `group_order`.
 Rust invalid-budget error: `budget must be a positive integer UTF-8 byte count`.
 
-## § 15 — Invocation and conformance entry points
+## § 15: Invocation and conformance entry points
 
 ARIA exposes source-order Skim through `moot_memory_get(depth: "skim")`, with a
 fixed 512 UTF-8 byte target. Only preview text, completeness/budget flags, and
@@ -788,7 +956,8 @@ savings leave that boundary; `continuation` and `fullText` remain internal.
 Normal distillation (Skim and ordering are explicit optional calls):
 
 ```swift
-let result = ContextDistiller().distill(
+let limits = ReferenceExpansionLimits(maxBytes: 8_388_608, maxRatio: 64)
+let result = ContextDistiller(referenceExpansionLimits: limits).distill(
     DistillationInput(original: body), converter: .completeFormV6)
 let distilled = result.aiText
 let ordered = PassageViews.orderReducer(body: distilled, query: question)
@@ -797,20 +966,21 @@ let preview = try PassageViews.skim(
 ```
 
 ```rust
-use context_distill_lib::{converter::ContextDistillConverter,
-    distiller::ContextDistiller, input::DistillationInput,
-    passage_views::{order_reducer, skim}};
-let result = ContextDistiller::new().distill(
+use context_distill_lib::{complete_content::ReferenceExpansionLimits,
+    converter::ContextDistillConverter, distiller::ContextDistiller,
+    input::DistillationInput, passage_views::{order_reducer, skim}};
+let limits = ReferenceExpansionLimits::new(8_388_608, 64);
+let result = ContextDistiller::new(limits).distill(
     &DistillationInput::new(body, ""), ContextDistillConverter::CompleteFormV6);
 let ordered = order_reducer(&result.ai_text, question);
 let preview = skim(&result.ai_text, question, 512, true)?;
 ```
 
-Use a task-owned build directory for native tests:
+Run the native tests through the repository Makefile, from the repository root:
 
 ```sh
-swift test --package-path packages/libs/ContextDistillLib --scratch-path .build-native/context-swift
-CARGO_TARGET_DIR="$PWD/.build-native/rust" cargo test --manifest-path packages/libs/ContextDistillLib/rust/Cargo.toml
+make test-one DIR=packages/libs/ContextDistillLib        # Swift
+make test-one DIR=packages/libs/ContextDistillLib/rust   # Rust
 ```
 
 CompleteContentReducer/CompleteDispatch/PassageViews tests (Swift) and
@@ -819,35 +989,105 @@ exercise SPEC § 7. Existing v23.2 golden tests remain.
 The benchmark-only TokenSaver lab supplies semantic evaluation machinery;
 it is not a runtime dependency.
 
-## Changelog
+## § 16 — Optional learned evidence compression
 
-### 1.2.0 — 2026-09-15
+Swift module `ContextDistillLib` declares these types in
+`LearnedEvidenceCompressor.swift` and its sibling files. Rust exposes module
+`learned_evidence_compression`; Rust fields use snake_case.
 
-Add the structured reference-expansion limit result shared by Swift and Rust;
-document exact-input fallback and settings-governed UTF-8 byte limits.
+| Value | Fields / semantics |
+|---|---|
+| EvidenceSpan | startScalar, endScalar, startUTF8Byte, endUTF8Byte; half-open source offsets |
+| AttributedEvidenceBlock | sourceID, sourceRevision, text, originalSpans, attribution, protectedSpans |
+| CompressionRequest | blocks, strategy, targetTokens, tokenizerBudgetID, workLimit, preservationPolicy, optional retentionRate, optional query (recall query, SPEC optional compression; Swift: known gap G-3) |
+| CompressionStrategy | deterministic, learnedPreferred / `learned_preferred`, learnedRequired / `learned_required` |
+| PreservationPolicy | bounded, completeSourceOnFailure |
+| TokenScoreRequest | blockID, text, protectedSpans; Swift Date deadline / Rust deadline_millis |
+| TokenKeepScore | tokenIndex, span (EvidenceSpan), keepScore |
+| TokenScoreResult | packageID, tokenizerID, recipeID, coveredSpans, scores, truncated |
+| LLMLinguaWordScore | span, text, keepScore, chunkIndex, budgetTokenCount (exact cl100k count) |
+| LLMLinguaScoreResult | packageID, tokenizerID, family (wordPiece/sentencePiece), words |
+| CompressionResult | blocks, retainedOriginalSpans, requestedTokens, actualTokens, tokenizerBudgetID, strategyApplied, providerIdentity, status, reason |
+| CompressionStatus | compressed, unchanged, compression_skipped, budget_unmet, unavailable |
 
-### 1.1.0 — 2026-09-15
+Swift: `TokenScorer.score(_:) async throws -> TokenScoreResult` and
+`LearnedEvidenceCompressor.compress(_:scorer:now:deterministic:) async -> CompressionResult`.
+The fallback is `@Sendable (AttributedEvidenceBlock) -> AttributedEvidenceBlock`.
+`LearnedEvidenceCompressor.scorerDeadlineAllowance: TimeInterval = 30`. Every
+`TokenScoreRequest.deadline` is `now + scorerDeadlineAllowance`; `now` is the caller's `Date`.
+Rust: `TokenScorer::score(&TokenScoreRequest) -> Result<TokenScoreResult, String>`
+and `compress(&CompressionRequest, Option<&dyn TokenScorer>, now_millis: i64, F) -> CompressionResult`,
+where `F: Fn(&AttributedEvidenceBlock) -> AttributedEvidenceBlock`. `now_millis` is the
+same instant as Swift `now`, as Unix epoch milliseconds. Every `deadline_millis` is
+`now_millis.saturating_add(SCORER_DEADLINE_ALLOWANCE_MILLIS)` with
+`learned_evidence_compression::SCORER_DEADLINE_ALLOWANCE_MILLIS: i64 = 30_000`.
+Neither port reads the wall clock inside `compress`.
 
-Add `boundedSelection` / `distill_with_selection_budget` and the `bounded`
-argument of `intentSpan`: the recall read path declines compression above the
-source-byte, atom and selector-work ceilings and returns the complete source.
-Record the existing `peerDialogue` argument. Paired with SPEC 1.1.0.
+Generic-scorer output joins kept words the same way in both ports: adjacent kept
+words keep the source text between them; non-adjacent kept words are separated by
+`" … "`, or by `"\n…\n"` when the source gap between them contains a newline (U+000A);
+the text before the first and after the last kept word is dropped. Native LLMLingua
+output is not joined by this rule.
 
-### 1.0.0 — 2026-09-08
+On the generic-scorer path, speaker labels stay with their turn: a word inside a
+speaker turn carries that turn's label words, the words before the turn body on its
+opening line, from `speakerTurns` (Swift) and `atoms::speaker_turns` (Rust). Seeding
+is unbudgeted: every word that protection keeps also keeps its turn's label words, so
+protected words and their labels can leave `budget_unmet` (Swift `budgetUnmet`). Each
+budget candidate is admitted together with its turn's label words; if the total cost
+then exceeds `targetTokens`, the candidate and its label words are rolled back
+together. Candidates rank by keep score, highest first; `-0.0` equals `0.0`, and equal
+scores rank by block index, then word index (source order). Non-finite scores never
+reach ranking (coverage validation rejects them). When the scorer's `score` call, the
+native LLMLingua `score_llmlingua` call or the native LLMLingua projection fails, the
+`reason` is the fixed prefix `learned provider failed: ` followed by a detail; the
+detail is the platform's error text and is not contractual.
 
-Add native complete reducer and separate prototype orderReducer/Skim signatures,
-errors, examples and tests; remove v22 selection. Correct explicit converter
-argument and source offset units. Paired with SPEC 1.0.0.
+Native LLMLingua providers additionally implement
+`scoreLLMLingua(_:) async throws -> LLMLinguaScoreResult?` and
+`countBudgetTokens(_:) async throws -> Int?`; Rust exposes `score_llmlingua`
+and `count_budget_tokens`. Default nil implementations retain legacy scorer
+compatibility. Wrappers must forward both methods. The native path uses exact
+cl100k budgets, word-mean scores, chunk-local weighted percentiles and fast
+model-tokenizer rendering. `LLMLinguaProtection.forceTokens` supplies the tested
+protected surface forms; `LLMLinguaSelection` owns decoding and projection.
+When exact counting is unavailable, fallback receipts say `whitespace-estimate`.
 
+Rust builds requests with `CompressionRequest::new(blocks, strategy, target_tokens,
+tokenizer_budget_id, work_limit)` and the `with_retention_rate`, `with_policy` and
+`with_query` builders. Swift `CompressionRequest` carries the same optional
+query; it is not yet in the Swift code (known gap G-3, § 17). With a query
+set, the generic-scorer path adds `recall_protection_spans(text, query)` to
+each block's protected spans and does not apply the default word-retention
+heuristic; the native LLMLingua request carries only the block's explicit
+protected spans (known gap G-14, SPEC § 10). Rust exposes the LLMLingua helpers as free functions:
+`llmlingua_force_tokens(&str) -> Result<Vec<String>, String>`,
+`llmlingua_decode_tokens(&[String], LLMLinguaTokenizerFamily) -> String` and
+`llmlingua_project(&LLMLinguaScoreResult, &str, f64) -> Result<(String, Vec<EvidenceSpan>), String>`;
+Swift has `LLMLinguaProtection.forceTokens(_:) throws`,
+`LLMLinguaSelection.decode(tokens:family:)` and
+`LLMLinguaSelection.project(_:source:rate:) throws -> Projection`.
 
-### v0.1 -- 2026-09-02
+`sourceProtectionSpans(_:)` / `source_protection_spans(&str)` derive conservative
+source protection. The consumer may supply stronger explicit protection spans.
+A scorer cannot write estate state through this contract. Its adapter owns
+model tokenization and exact source alignment; this Lib reconstructs whole
+retained words. Existing deterministic APIs remain unchanged. Status and fallback
+semantics are specified in the optional compression section of the companion spec.
 
-Initial interface document. Authored from CDL-01 conformance implementation.
+## § 17: Known gaps
 
-### v0.2 -- 2026-09-02
+The interface above is the contract for both ports. These rows are places where
+the code does not yet provide it; IDs match SPEC § 10, which also lists the
+behavioural gaps G-1, G-4, G-13 and G-14 and states each row in full.
 
-Add IntentSpanV23Attributed to the Swift and Rust converter enums, document ContextDistillConverter for both ports, and document the selection_details.rendering key.
-
-### 0.2.1 -- 2026-09-06
-
-Documented inline hydration as the product consumer.
+| Gap | Section | Where |
+|---|---|---|
+| G-2: Swift `ContextDistillConverter` has no `rulesetVersion`. | § 4 | Swift `ContextDistillConverter` |
+| G-3: Swift `CompressionRequest` has no `query`, and Swift has no recall-protection function. | § 16 | Swift `LearnedEvidenceCompressor.swift` |
+| G-7: Swift `finditer(pattern:in:)` traps on an unknown name; Rust `scan_by_name` returns `None`. | § 9 | Swift `finditer.swift` |
+| G-8: Rust `py_ascii_alnum`, `py_ascii_alpha` and `py_ascii_upper` are ASCII-only; Swift `pyIsAlnum`, `pyIsAlpha` and `pyIsUpper` are Unicode. Neither port has the other's class. The regex classes are shared and frozen at Unicode 17.0 in both ports: Rust `py_word_char` and Swift `isPythonWordChar` use the Python word class (L*, Nd, Nl, No, `_`); Rust `py_digit` and Swift `pyIsDigit` use Nd. | § 10 | text utilities, both ports |
+| G-9: Public in Rust only: atom-builder helpers, `overlap_permille`, `render_peer_attributed_prose` (internal in Swift), `terms` helpers other than `normalized_terms`, `find_trailer_pub`, `word_start_boundary`, `word_end_boundary`, `py_lower_char`. Public in Swift only: `sourceOccurrences`, `String` convenience overloads, `ShapeDecision.has`/`asDict`/`canonicalJSON`. Which set is the contract is unruled. | § 6, § 7, § 8, § 10, § 11 | both ports |
+| G-10: Swift `MatchResult.groups` holds captures only; Rust `ScannerMatch.groups[0]` is the full match. Convention unruled. | § 9 | scanner match records |
+| G-12: Swift `intentSpan` takes the trailer text and returns `projectedTrailer`; Rust `intent_span_selection*` takes the applied trailer byte count and returns none. Division unruled. | § 8 | selection layer, both ports |
+| G-15: Rust returns string errors where Swift throws `CompleteContentError`, `PassageViewError` and `LLMLinguaSelection.Error`; the contract is the typed error. Scorer errors are untyped in both ports (ruling pending). | § 13, § 14, § 16 | Rust error returns |

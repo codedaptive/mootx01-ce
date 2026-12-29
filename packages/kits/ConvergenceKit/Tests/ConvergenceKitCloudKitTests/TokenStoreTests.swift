@@ -1,12 +1,12 @@
 // TokenStoreTests.swift
 //
-// Tests for Engine/TokenStore.swift (R5: persisted server change token).
+// Tests for Engine/TokenStore.swift, the persisted server change token.
 //
 // CKServerChangeToken has no public initializer and can only be obtained
 // from a live CloudKit operation. Tests that require a real token object
 // are therefore not feasible without a network-connected iCloud container.
 //
-// This file takes the approach mandated by the mission brief:
+// The tests use these approaches:
 //
 //   (a) Archiver round-trip — tested with NSString as a stand-in
 //       NSSecureCoding type. NSString satisfies the same
@@ -167,11 +167,9 @@ struct TokenStoreExpiryResetTests {
 
     @Test("clear removes the persisted token so load returns nil")
     func clearMakesLoadReturnNil() async throws {
-        // This covers the state transition the engine performs on
-        // CKError.changeTokenExpired: clear persisted token → reset
-        // in-memory → re-pull from scratch. The seam tested here is the
-        // storage layer; the engine's pull() method itself calls
-        // TokenStore.clear() followed by serverChangeToken = nil.
+        // This covers the state transition the engine performs on CKError.changeTokenExpired:
+        // clear the persisted token, reset in-memory state, and re-pull from scratch. The seam
+        // tested here is the storage layer. The engine's pull() path calls TokenStore.clear().
         let storage = try await makeStorage()
         try await TokenStore.saveBlob(Data([0xDE, 0xAD]), zoneName: "myZone", storage: storage)
 

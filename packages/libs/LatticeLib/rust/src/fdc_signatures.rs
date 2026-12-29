@@ -1,9 +1,8 @@
 // fdc_signatures.rs — FDC compact code signatures
 //
-// Port of the FDCRuntime.swift `SignaturesFile` inner struct and the term-set
-// build step. Compact v2 retains each code's label, alias, title, and article
-// terms separately from inherited ancestor terms. Terms are concept IDs or
-// stemmed surface forms; classifier v3 applies source-specific runtime weights.
+// Compact v2 retains each code's label, alias, title, and article terms
+// separately from inherited ancestor terms. Terms are concept IDs or stemmed
+// surface forms. Classifier v4 applies source-specific weights in the matcher.
 
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
@@ -36,14 +35,14 @@ pub struct FdcSignatureSources {
 
 /// The compact signatures file. Version is tracked for provenance.
 #[derive(Debug, Deserialize)]
-struct SignaturesFile {
+pub(crate) struct SignaturesFile {
     version: String,
     // source_weights is provenance; classifier weights are pinned in matcher code.
     codes: Vec<SignatureEntry>,
 }
 
 /// Parsed signatures include a broad recall set and source-owned evidence.
-/// The version is surfaced so `FdcRuntime.data_version()` can report it.
+/// The version is surfaced so `Fdc::data_version()` can report it.
 pub struct FdcSignatures {
     pub version: String,
     pub sig_terms: HashMap<String, HashSet<String>>,
@@ -53,12 +52,35 @@ pub struct FdcSignatures {
 impl FdcSignatures {
     /// Deserialize from JSON bytes (the bundled FDCSignatures.json artifact).
     pub fn from_json(data: &[u8]) -> Option<Self> {
-        let file: SignaturesFile = serde_json::from_slice(data).ok()?;
-        let mut sig_terms: HashMap<String, HashSet<String>> = HashMap::new();
-        let mut source_terms: HashMap<String, FdcSignatureSources> = HashMap::new();
+        Self::decode(data).map(Self::flatten)
+    }
+
+    /// Decode phase: serde decode of the raw artifact. Separate from `flatten` so the
+    /// bundle timing attributes decode and flatten costs apart.
+    pub(crate) fn decode(data: &[u8]) -> Option<SignaturesFile> {
+        serde_json::from_slice(data).ok()
+    }
+
+    /// Flatten phase: flatten each entry into its recall set (`sig_terms`) and its
+    /// source-owned sets (`source_terms`). A code that appears twice in the file
+    /// keeps the later entry in both maps.
+    pub(crate) fn flatten(file: SignaturesFile) -> Self {
+        let mut sig_terms: HashMap<String, HashSet<String>> =
+            HashMap::with_capacity(file.codes.len());
+        let mut source_terms: HashMap<String, FdcSignatureSources> =
+            HashMap::with_capacity(file.codes.len());
         for entry in file.codes {
             let code = entry.code;
-            let mut recall: HashSet<String> = entry.terms.into_iter().collect();
+            // Size the recall set up front. Growing it term by term rehashes the
+            // large ancestor and article sets several times over.
+            let total = entry.terms.len()
+                + entry.label_terms.len()
+                + entry.alias_terms.len()
+                + entry.title_terms.len()
+                + entry.article_terms.len()
+                + entry.ancestor_terms.len();
+            let mut recall: HashSet<String> = HashSet::with_capacity(total);
+            recall.extend(entry.terms);
             recall.extend(entry.label_terms.iter().cloned());
             recall.extend(entry.alias_terms.iter().cloned());
             recall.extend(entry.title_terms.iter().cloned());
@@ -75,10 +97,10 @@ impl FdcSignatures {
                 },
             );
         }
-        Some(FdcSignatures {
+        FdcSignatures {
             version: file.version,
             sig_terms,
             source_terms,
-        })
+        }
     }
 }

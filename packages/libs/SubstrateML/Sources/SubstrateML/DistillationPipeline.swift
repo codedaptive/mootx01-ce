@@ -1,100 +1,51 @@
 // DistillationPipeline.swift
+// This file is over 150 lines because `run` is one 252-line function whose five stages share the
+// incidence matrix and vocabulary, and the private `DistillationOutput.failure` serves only it.
 //
 // Full five-stage cold-path distillation algorithm per
-// DISTILLATION_MATH_SSA.md §1–7 and DISTILLATION_MATH_DIFFUSION.md §1–8,
-// with the Stage 5 rendering contract of SPEC_DISTILLATION_STORAGE §5/§7.4:
+// SUBSTRATEML_SPEC § 5.24.4,
+// with the Stage 5 rendering contract of SUBSTRATEML_SPEC § 5.24.4:
 // the output is token-economical prose (a dense parallel rendering of the
 // item, zero inline metadata), NOT a feature bag and NOT a bracketed
 // header format. Confidence, SNR, and delta type remain fields of
 // DistillationOutput for the generation-time caller's logging/telemetry;
 // they are never embedded in the rendering.
 //
-// Mirrors Rust distillation_pipeline.rs (bit-identical output required).
-// Conformance vectors: DistillationOutput for matching (query, memories) inputs.
+// Output must be bit-identical across ports; the conformance vectors pin
+// DistillationOutput for matching (query, memories) inputs.
 //
 // Callers:
 //   NeuronKit.distillCluster  — thin lens wrapper that supplies the
-//                               EideticLib feature extraction seam
+//                               LatticeLib HMM feature extraction seam
+//                               (NeuronKit.hmmFeatureExtractor)
 //   GLK distillation paths    — drain-stage + sweep write the rendering
 //                               into the drawer's representation columns
 //
 // Prerequisite types (DeltaType, DeltaFeatureExtractor, DistillationFeatureType,
 // TypedDecayWeighting, ExtractedFeature, DistillationSNR, FeatureGraph,
 // DistillationScorer) live in their canonical files:
-//   DeltaFeatureExtractor.swift (Ds1)
-//   TypedDecayWeighting.swift   (Ds2)
-//   DistillationScorer.swift    (Ds3)
+//   DeltaType.swift, DeltaFeatureExtractor.swift, TypedDecayWeighting.swift,
+//   ExtractedFeature.swift, DistillationSNR.swift, FeatureGraph.swift, DistillationScorer.swift
 // Stage 5 delegates complete, source-ordered rendering to ContextDistillLib.
 
 import Foundation
 import SubstrateTypes
 import ContextDistillLib
 
-// MARK: - DS4: DistillationPipeline core types
-
-/// Input to the five-stage distillation pipeline.
-public struct DistillationInput: Sendable {
-    /// Raw text content of each memory in the cluster.
-    public let memoryContents: [String]
-    /// Optional timestamps; nil means uniform weighting (no temporal decay).
-    public let memoryTimestamps: [Date]?
-    /// UUID of the cluster being distilled (written to lineage_id on the factoid drawer).
-    public let clusterID: String
-    /// UUIDs of the source memory drawers (for provenance chain).
-    public let sourceIDs: [String]
-    /// Number of memories in the cluster.
-    public var M: Int { memoryContents.count }
-
-    public init(
-        memoryContents: [String],
-        memoryTimestamps: [Date]? = nil,
-        clusterID: String,
-        sourceIDs: [String]
-    ) {
-        self.memoryContents = memoryContents
-        self.memoryTimestamps = memoryTimestamps
-        self.clusterID = clusterID
-        self.sourceIDs = sourceIDs
-    }
-}
-
-/// Output from the five-stage distillation pipeline.
-public struct DistillationOutput: Sendable {
-    /// Complete content rendered in source order by ContextDistillLib.
-    /// Empty when rendering is explicitly disabled for fingerprint-only work.
-    public let distilledText: String
-    /// Confidence score conf(F*) ∈ [0, 1].
-    public let confidence: Float32
-    /// True when conf ∈ [0.4, 0.7): signal to inject with additional provenance.
-    public let uncertain: Bool
-    /// Cluster SNR at distillation time.
-    public let snr: Float32
-    /// DeltaType if a delta feature was the dominant contributor; nil for static clusters.
-    public let deltaType: DeltaType?
-    /// True when a factoid was successfully produced (conf >= 0.4 and SNR gate passed).
-    public let succeeded: Bool
-    /// Human-readable reason for failure when succeeded == false.
-    public let failureReason: String?
-    /// Structural fingerprint for the distilled tier's SynapseKit lane.
-    /// OR-reduce of featureHash(f.value) for each feature f in F*.
-    /// Stored in SynapseKit under modelID = "distillation-features-v1".
-    /// No embedding model inference — pure Hamming arithmetic.
-    public let featureFingerprint: Fingerprint256
-}
-
 // MARK: - DistillationPipeline
 
 /// The five-stage cold-path distillation pipeline.
 ///
 /// Pure function — no I/O, no state. Feature extraction is injected via
-/// `FeatureExtractor` so callers (NeuronKit) supply the EideticLib HMM tagger
-/// or a test stub.
+/// `FeatureExtractor` so callers (NeuronKit) supply the LatticeLib HMM tagger
+/// (`NeuronKit.hmmFeatureExtractor`) or a test stub
+/// (`DistillationPipeline.defaultExtractor`).
 ///
 /// Stage 1: Build feature incidence matrix from extractFeatures.
 /// Stage 2: Apply typed decay weighting (if timestamps), compute SNR gate,
 ///          apply structural recurrence threshold (df ≥ 2/M).
 /// Stage 2.5: DeltaFeatureExtractor pass on failing features; rescue
-///             CONVERGENT/MONOTONE sequences.
+///             CONVERGENT sequences.
 /// Stage 3: Build PMI coherence graph, select dominant component (F*).
 /// Stage 4: Compute structural scores on F*.
 /// Stage 5: Compute confidence, optionally render complete source-ordered text,
@@ -105,86 +56,6 @@ public enum DistillationPipeline {
     /// Returns extracted features; docFrequency field is ignored (set by pipeline).
     public typealias FeatureExtractor =
         @Sendable (String, DistillationFeatureType) -> [ExtractedFeature]
-
-    /// Fixed seed for feature-to-Fingerprint256 hashing.
-    ///
-    /// "DISTILLA" encoded as ASCII bytes in big-endian UInt64:
-    ///   D=0x44 I=0x49 S=0x53 T=0x54 I=0x49 L=0x4C L=0x4C A=0x41
-    ///   → 0x44495354494C4C41
-    ///
-    /// Changing this constant invalidates all stored distillation fingerprints —
-    /// requires a full re-distillation sweep of all clusters.
-    /// Must be identical in the Rust port (conformance gate).
-    public static let featureSimHashSeed: UInt64 = 0x44495354494C4C41
-
-    /// Hash a single feature value string to a Fingerprint256 using the fixed seed.
-    ///
-    /// Algorithm: mix each UTF-8 byte into the seed state using SplitMix64 avalanche
-    /// steps, then expand the resulting 64-bit state to four blocks via SplitMix64.
-    /// Deterministic and bit-identical in the Rust port.
-    ///
-    /// featureHash("") does not crash; returns a deterministic non-zero fingerprint.
-    public static func featureHash(_ value: String) -> Fingerprint256 {
-        // Mix each UTF-8 byte into the running state
-        var state: UInt64 = featureSimHashSeed
-        for byte in value.utf8 {
-            // XOR-fold the byte, then apply one SplitMix64 avalanche round
-            state ^= UInt64(byte)
-            state = state &+ 0x9E3779B97F4A7C15
-            state = (state ^ (state >> 30)) &* 0xBF58476D1CE4E5B9
-            state = (state ^ (state >> 27)) &* 0x94D049BB133111EB
-            state = state ^ (state >> 31)
-        }
-        // Expand 64-bit state to four 64-bit blocks
-        var rng = SplitMix64(seed: state)
-        return Fingerprint256(
-            block0: rng.next(),
-            block1: rng.next(),
-            block2: rng.next(),
-            block3: rng.next()
-        )
-    }
-
-    /// Compute the query fingerprint for distilled recall.
-    ///
-    /// Extracts features from the query string for each feature type, hashes each
-    /// feature value via featureHash, then OR-reduces into a single Fingerprint256.
-    ///
-    /// Called by DistilledRecall at query time — no embedding model inference.
-    /// The result is a probe for Hamming NN over the distillation-features-v1 lane.
-    public static func queryFingerprint(
-        query: String,
-        extractFeatures: FeatureExtractor
-    ) -> Fingerprint256 {
-        var result = Fingerprint256.zero
-        for featureType in DistillationFeatureType.allCases {
-            let features = extractFeatures(query, featureType)
-            for feature in features {
-                result = result.union(featureHash(feature.value))
-            }
-        }
-        return result
-    }
-
-    /// Capitalization-heuristic feature extractor for testing.
-    ///
-    /// Extracts ENT features: words starting with an uppercase letter that are
-    /// not the first word of the text (to avoid treating sentence-initial words
-    /// as named entities). Returns empty for non-entity feature types.
-    public static let defaultExtractor: FeatureExtractor = { text, featureType in
-        guard featureType == .entity else { return [] }
-        var results: [ExtractedFeature] = []
-        let words = text.split(separator: " ")
-        for (i, word) in words.enumerated() {
-            guard i > 0,
-                  let firstChar = word.first, firstChar.isUppercase,
-                  word.count > 1 else { continue }
-            let trimmed = word.trimmingCharacters(in: .punctuationCharacters)
-            guard !trimmed.isEmpty else { continue }
-            results.append(ExtractedFeature(type: .entity, value: trimmed, docFrequency: 0))
-        }
-        return results
-    }
 
     // MARK: - run()
 
@@ -203,18 +74,20 @@ public enum DistillationPipeline {
     ///         annotates quality / injection depth rather than blocking).
     ///       • PMI dominant-component pruning — a single document is ONE coherent
     ///         thing, so EVERY recurring feature is its content. "Pick the single
-    ///         shared theme across memories" splits the item and drops real content
-    ///         (the Falcon doc lost database/tables/shadow to a non-dominant
-    ///         component). Intra-item keeps all structural features.
+    ///         shared theme across memories" would split the item and drop real
+    ///         content. Intra-item keeps all structural features.
     ///     Default false preserves the cross-memory cluster behaviour.
-    ///   - renderText: produce complete source-ordered text; false skips rendering
-    ///     while preserving all structural analysis and fingerprint results.
+    ///   - renderLimits: the caller's reference-expansion bounds. Non-nil produces
+    ///     complete source-ordered text under those limits; nil skips rendering
+    ///     while preserving all structural analysis and fingerprint results. There
+    ///     is no default: the engine holds no settings, so the caller says which
+    ///     limits apply (ContextDistillLib 3.0.0 reads no limits of its own).
     /// - Returns: DistillationOutput with distilledText, confidence, featureFingerprint.
     public static func run(
         input: DistillationInput,
         extractFeatures: FeatureExtractor,
         intraItem: Bool = false,
-        renderText: Bool = true
+        renderLimits: ReferenceExpansionLimits?
     ) -> DistillationOutput {
         // Five pipeline stages share the incidence matrix, vocabulary, and feature array.
         // Extracting sub-functions would require threading these large structures through
@@ -266,7 +139,7 @@ public enum DistillationPipeline {
             return vocabOrder.map { present.contains($0) }
         }
 
-        // ── Stage 2: Frequency scoring, SNR gate, majority threshold ──────────
+        // ── Stage 2: Frequency scoring, SNR gate, structural (recurrence) threshold ──────────
 
         // Compute doc frequencies for each feature. Carry the display surface
         // form so the factoid prose renders readable words, not stems.
@@ -319,7 +192,7 @@ public enum DistillationPipeline {
         //
         // For failing features, group by predicate key (part before ":" in value).
         // Analyze each key's value sequence across memories for convergence.
-        // Promote CONVERGENT or MONOTONE terminal values to the passing set.
+        // Promote CONVERGENT terminal values to the passing set.
 
         var deltaTypeForFactoid: DeltaType? = nil
 
@@ -353,7 +226,7 @@ public enum DistillationPipeline {
                 if let ts = timestamps, ts.count == M {
                     catSeq = sorted.map { (value: $0.value, timestamp: ts[$0.memIdx]) }
                 } else {
-                    // No timestamps: use memory index as proxy (seconds from epoch)
+                    // No timestamps: use the occurrence rank within this key's sequence (seconds from epoch) as the ordering proxy.
                     catSeq = sorted.enumerated().map { (idx, item) in
                         (value: item.value, timestamp: Date(timeIntervalSince1970: Double(idx)))
                     }
@@ -361,7 +234,7 @@ public enum DistillationPipeline {
 
                 let analysis = DeltaFeatureExtractor.analyzeCategorical(sequence: catSeq)
 
-                if analysis.deltaType == .convergent || analysis.deltaType == .monotone {
+                if analysis.deltaType == .convergent {
                     // Promote the terminal value's feature if it's in the failing set
                     let terminal = analysis.terminalValue
                     if failingValues.contains(terminal),
@@ -439,9 +312,9 @@ public enum DistillationPipeline {
         // Preserve source order and unit boundaries independently of structural
         // selection. Reserved/invalid input fails unchanged, never to a skim.
         let distilledText: String
-        if renderText {
+        if let renderLimits {
             let source = input.memoryContents.joined(separator: "\n")
-            distilledText = (try? CompleteContentReducer.distill(source).text) ?? source
+            distilledText = (try? CompleteContentReducer.distill(source, limits: renderLimits).text) ?? source
         } else {
             distilledText = ""
         }

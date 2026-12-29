@@ -1,22 +1,50 @@
-// HybridRecallTests.swift
-//
-// Peer suite for HybridRecallConfiguration (Sources/CorpusKit/HybridRecall.swift).
-// HybridRecall.recall(...) requires a live VectorStore + InvertedIndexStore +
-// BundleStore, which is integration scope; the configuration value type
-// is the unit-testable surface. These assertions pin the documented
-// defaults (RRF k=60, 0.6/0.4 weights, MMR disabled) and the custom init.
-//
-// P3-secfix UUID fusion test: the Fusion.fuse engine is the fusion seam that
-// HybridRecall feeds; by exercising it with the same UUID in different case
-// forms we can verify the canonicalization contract without a full integration
-// test requiring live stores.
+// HybridRecallConfiguration defaults, custom initialization and mutation.
 
 import Testing
-import CorpusKit
+@testable import CorpusKit
+import CorpusKitTestSupport
+import EngramLib
 import Foundation
+import SubstrateTypes
+import SynapseKit
 
 @Suite("HybridRecallConfiguration")
 struct HybridRecallTests {
+
+    /// SPEC B-4, C-5; Rust twin `hybrid_recall_tests.rs` case-insensitive fusion row.
+    @Test(.scratchDirectory) func mixedCaseUUIDsFuseBothRecallLanes() async throws {
+        try await GlobalTestLock.shared.withSharedLock {
+            let storage = try makeScratchStorage()
+            try await storage.open(schema: VectorStore.schemaDeclaration)
+            try await storage.open(schema: BundleStore.schemaDeclaration)
+            try await storage.migrate(to: CorpusErasureStore.schemaDeclaration)
+            try await storage.migrate(to: InvertedIndexStore.schemaDeclaration)
+            let vectors = try VectorStore.shared(for: storage)
+            let bundles = BundleStore(storage: storage)
+            let index = try await InvertedIndexStore.openForStorage(storage: storage)
+            try await index.open()
+            let now = Date(timeIntervalSinceReferenceDate: 1_000_000)
+            let id = try #require(UUID(uuidString: "ABCDEF01-1234-5678-9ABC-DEF012345678"))
+            let text = "harbour lantern"
+            let chunk = Chunk(id: id, sourceID: "source", startOffset: 0,
+                              length: text.count, text: text,
+                              hlc: HLC(physicalTime: 1_000, logicalCount: 0, nodeID: 1))
+            let probe = Engram(block0: 1, block1: 0, block2: 0, block3: 0)
+            try await bundles.insert([chunk], now: now)
+            try await index.index(itemID: id.uuidString,
+                                  tokens: CorpusDefaultTokenizer().keywordTokens(text))
+            try await vectors.addVector(itemID: id.uuidString.lowercased(), engram: probe,
+                                        modelID: "test-model", modelVersion: "1.0", filedAt: now)
+            let hits = try await HybridRecall.recall(probe: probe, query: text, modelID: "test-model",
+                                                    limit: 5, vectorStore: vectors,
+                                                    invertedIndex: index, bundleStore: bundles)
+            let hit = try #require(hits.first)
+            #expect(hits.count == 1)
+            #expect(hit.chunk.id == id)
+            #expect(hit.vectorScore != nil)
+            #expect(hit.keywordScore != nil)
+        }
+    }
 
     @Test func defaultsMatchDocumentedValues() {
         let config = HybridRecallConfiguration()
@@ -45,55 +73,5 @@ struct HybridRecallTests {
         config.mmrLambda = 0.25
         #expect(config.vectorWeight == 0.9)
         #expect(config.mmrLambda == 0.25)
-    }
-}
-
-// MARK: - P3-secfix: UUID canonicalization fusion test
-
-// HybridRecall.recall() calls Fusion.fuse with itemID keys from two lanes:
-//   - vector lane: UUID string from SynapseKit (may be lower- or uppercase)
-//   - keyword lane: UUID.uuidString (always uppercase on Apple)
-// The P3 fix canonicalizes vector-lane keys through UUID parse → .uuidString
-// so both lanes use the same key and fuse. We test the fusion contract here
-// without live stores by feeding Fusion.fuse directly with the same UUID
-// in different case forms — demonstrating the fusion that HybridRecall now
-// guarantees after canonicalization.
-@Suite("HybridRecall UUID fusion canonicalization (P3-secfix)")
-struct HybridRecallUUIDFusionTests {
-
-    // The canonical uppercase form (what UUID.uuidString returns on Apple and
-    // what HybridRecall.recall() now always uses for both lanes after the fix).
-    private let uuid = UUID()
-
-    // P3-secfix: when a vector hit arrives with a lowercase UUID string (e.g.
-    // from a Rust-originated DB) and the keyword hit uses the same UUID but
-    // uppercase (UUID.uuidString), the P3 fix ensures both get normalized to
-    // the same canonical key before entering Fusion.fuse. We verify that the
-    // canonical uppercase key fuses both contributions into a single hit.
-    @Test("same UUID in upper- and lowercase forms fuses to one ranked entry via Fusion.fuse")
-    func uuidCaseMismatchFusesToSingleEntry() {
-        let upperID = uuid.uuidString                       // "A1B2C3D4-..."
-        let lowerID = uuid.uuidString.lowercased()          // "a1b2c3d4-..."
-
-        // Simulate what HybridRecall.recall() does AFTER the P3 fix:
-        // both hit.itemID (vector) and hit.id.uuidString (keyword) are parsed
-        // through UUID(uuidString:)?.uuidString so both produce upperID.
-        let canonicalVec = UUID(uuidString: upperID)!.uuidString
-        let canonicalKw  = UUID(uuidString: lowerID)!.uuidString
-
-        // Both canonical forms must be equal — that's the invariant the fix enforces.
-        #expect(canonicalVec == canonicalKw,
-            "UUID parse+reformat must yield the same canonical string regardless of input case")
-
-        // Feed both through Fusion.fuse using their canonical keys.
-        // A single item seen in BOTH lanes must fuse into ONE FusedHit.
-        let fused = Fusion.fuse(
-            rankedLists: [
-                .binaryDense: [(itemID: canonicalVec, rank: 1)],
-                .sparse:      [(itemID: canonicalKw,  rank: 1)]
-            ],
-            weights: [.binaryDense: 0.6, .sparse: 0.4]
-        )
-        #expect(fused.count == 1, "the same UUID in both lanes must fuse to exactly one entry")
     }
 }

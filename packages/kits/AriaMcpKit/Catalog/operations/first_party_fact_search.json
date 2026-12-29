@@ -1,0 +1,86 @@
+{
+  "identity": "first_party_fact_search",
+  "name": "moot_fact_search",
+  "lanes": [
+    "first_party"
+  ],
+  "effect": "read",
+  "description": "Search authorized facts by text or typed fact fields.",
+  "intents": [],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "filter": {
+        "enum": [
+          "provisional",
+          "accepted"
+        ],
+        "type": "string"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "object": {
+        "type": "string"
+      },
+      "predicate": {
+        "type": "string"
+      },
+      "query": {
+        "type": "string"
+      },
+      "source_id_exact": {
+        "type": "string"
+      },
+      "subject": {
+        "type": "string"
+      },
+      "subject_exact": {
+        "type": "string"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "meta": {
+        "additionalProperties": true,
+        "properties": {
+          "effect": {
+            "const": "read"
+          }
+        },
+        "required": [
+          "effect"
+        ],
+        "type": "object"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_fact_search"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

@@ -1,0 +1,513 @@
+{
+  "identity": "recall_composed",
+  "name": "moot_recall_composed",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Composed recall: one call names the operator for each step, with no presets. `gather` collects memory sets: `{search: {door, query?, limit}}` runs an existing recall door, `{chain: {anchor_memory_id | anchor_memory_ids, kinds, direction, depth}}` walks tunnels of the named kinds out of anchor memories; the sets combine by `union`, `intersect` or `feed` (each source scoped to the previous set). `sequence` orders the bounded rows by `event_time` or `{chain_position: kind}`, splits them into units (`whole`, `room_change`, `{time_gap: seconds}`, `{chain_break: kind}`) and orders the units by `first_time` or `last_time`. `select` scores each unit per signal (`bm25`, `span`, `fact`; one column each, never fused), keeps units by `thresholds` (`floor`, `top_n`, `top_band`, `time_window`, `last_units`; membership only, the order stays the sequence's), applies explicit `supersedes` revisions when `revisions` is true, and picks `latest`, `trace` or `change`. The picked units return whole and in order, each within `unit_budget_chars` (10000 when omitted); `limit` is the number of units (1 when omitted). `end_date` is the as-of bound. Each row is one returned member with its `unit` index, the unit's `scores` and the unit that revises it (`replacedBy`); `meta.composed` carries the per-stage counts. `gather`, `sequence.key` and `select.pick` are required.",
+  "intents": [
+    "Recall the latest version, every version, or the last change of something for an anchor memory as of a time, naming the operator for each step."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "combine": {
+        "enum": [
+          "union",
+          "intersect",
+          "feed"
+        ],
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "gather": {
+        "items": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "search": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "door": {
+                      "minLength": 1,
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "limit": {
+                      "maximum": 500,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "query": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "door",
+                    "limit"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "search"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "chain": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "anchor_memory_id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "anchor_memory_ids": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "depth": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "direction": {
+                      "enum": [
+                        "outgoing",
+                        "incoming",
+                        "both"
+                      ],
+                      "type": "string"
+                    },
+                    "kinds": {
+                      "items": {
+                        "enum": [
+                          "supersedes",
+                          "references",
+                          "blocks",
+                          "validates",
+                          "contradicts",
+                          "derives_from",
+                          "covers",
+                          "elaborates",
+                          "responds_to",
+                          "parent"
+                        ],
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "kinds",
+                    "direction",
+                    "depth"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "chain"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "minItems": 1,
+        "type": "array"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "query": {
+        "type": "string"
+      },
+      "select": {
+        "additionalProperties": false,
+        "properties": {
+          "aggregate": {
+            "enum": [
+              "max",
+              "sum",
+              "mean"
+            ],
+            "type": "string"
+          },
+          "pick": {
+            "enum": [
+              "latest",
+              "trace",
+              "change"
+            ],
+            "type": "string"
+          },
+          "revisions": {
+            "type": "boolean"
+          },
+          "score": {
+            "items": {
+              "enum": [
+                "bm25",
+                "span",
+                "fact"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "thresholds": {
+            "items": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "floor": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "signal": {
+                          "enum": [
+                            "bm25",
+                            "span",
+                            "fact"
+                          ],
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "signal",
+                        "value"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "floor"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "top_n": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "n": {
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "signal": {
+                          "enum": [
+                            "bm25",
+                            "span",
+                            "fact"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "signal",
+                        "n"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "top_n"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "top_band": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "fraction": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "signal": {
+                          "enum": [
+                            "bm25",
+                            "span",
+                            "fact"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "signal",
+                        "fraction"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "top_band"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "time_window": {
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "time_window"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "last_units": {
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "last_units"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "pick"
+        ],
+        "type": "object"
+      },
+      "sequence": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "oneOf": [
+              {
+                "enum": [
+                  "event_time"
+                ],
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "chain_position": {
+                    "enum": [
+                      "supersedes",
+                      "references",
+                      "blocks",
+                      "validates",
+                      "contradicts",
+                      "derives_from",
+                      "covers",
+                      "elaborates",
+                      "responds_to",
+                      "parent"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "chain_position"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "newest_first": {
+            "type": "boolean"
+          },
+          "split": {
+            "oneOf": [
+              {
+                "enum": [
+                  "whole",
+                  "room_change"
+                ],
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "time_gap": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "time_gap"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "chain_break": {
+                    "enum": [
+                      "supersedes",
+                      "references",
+                      "blocks",
+                      "validates",
+                      "contradicts",
+                      "derives_from",
+                      "covers",
+                      "elaborates",
+                      "responds_to",
+                      "parent"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "chain_break"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "unit_order": {
+            "enum": [
+              "first_time",
+              "last_time"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
+      "unit_budget_chars": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "wing": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "query",
+      "gather",
+      "sequence",
+      "select"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "results": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "bestSpan": {
+                  "type": "string"
+                },
+                "eventTime": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "replacedBy": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "retrievalSource": {
+                  "enum": [
+                    "composed"
+                  ],
+                  "type": "string"
+                },
+                "room": {
+                  "type": "string"
+                },
+                "scores": {
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "type": "object"
+                },
+                "sscFacts": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "unit": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "eventTime",
+                "retrievalSource",
+                "unit",
+                "scores"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_recall_composed"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 8
+}

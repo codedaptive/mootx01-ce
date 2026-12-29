@@ -1,0 +1,935 @@
+{
+  "identity": "recall_shaped",
+  "name": "moot_recall_shaped",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Recall memories with a named composition, or independently query a stored signal using signal plus mode only. `room` (a room name) narrows the recall to that room of `wing` and requires `wing`, since room names repeat across wings.",
+  "intents": [
+    "Recall memories with the selected shaped-retrieval composition.",
+    "Query one stored signal independently."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "oneOf": [
+      {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "signal"
+              ]
+            },
+            {
+              "required": [
+                "mode"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "not": {
+          "required": [
+            "preset"
+          ]
+        },
+        "properties": {
+          "frontier_k": {
+            "maximum": 256,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "limit": {
+            "maximum": 256,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signal",
+          "mode"
+        ]
+      }
+    ],
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "expand": {
+        "enum": [
+          "lexicon"
+        ],
+        "type": "string"
+      },
+      "filter": {
+        "type": "string"
+      },
+      "frontier_k": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "mode": {
+        "enum": [
+          "only"
+        ],
+        "type": "string"
+      },
+      "preset": {
+        "type": "string"
+      },
+      "query": {
+        "type": "string"
+      },
+      "room": {
+        "type": "string"
+      },
+      "room_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "signal": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "dense",
+              "centroid",
+              "topic",
+              "lexicon"
+            ],
+            "type": "string"
+          },
+          "model": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "scope": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "estate": {
+                    "const": true
+                  }
+                },
+                "required": [
+                  "estate"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "wing": {
+                    "minLength": 1,
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "wing"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "room": {
+                    "minLength": 1,
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "room"
+                ],
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "model",
+          "scope"
+        ],
+        "type": "object"
+      },
+      "wing": {
+        "type": "string"
+      },
+      "wing_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "capabilities": {
+                "additionalProperties": false,
+                "properties": {
+                  "discrimination": {
+                    "enum": [
+                      "low",
+                      "medium"
+                    ],
+                    "type": "string"
+                  },
+                  "routing": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "fallback": {
+                        "enum": [
+                          "none",
+                          "balanced"
+                        ],
+                        "type": "string"
+                      },
+                      "preset": {
+                        "enum": [
+                          "routed",
+                          "topic_routed",
+                          "lexicon_expanded"
+                        ],
+                        "type": "string"
+                      },
+                      "readReceipt": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "actualBudget": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "appliedSignal": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "kind": {
+                                "enum": [
+                                  "dense",
+                                  "centroid",
+                                  "topic",
+                                  "lexicon"
+                                ],
+                                "type": "string"
+                              },
+                              "model": {
+                                "minLength": 1,
+                                "pattern": "\\S",
+                                "type": "string"
+                              },
+                              "scope": {
+                                "oneOf": [
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "estate": {
+                                        "const": true
+                                      }
+                                    },
+                                    "required": [
+                                      "estate"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "wing": {
+                                        "minLength": 1,
+                                        "pattern": "\\S",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "wing"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "room": {
+                                        "minLength": 1,
+                                        "pattern": "\\S",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "room"
+                                    ],
+                                    "type": "object"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "model",
+                              "scope"
+                            ],
+                            "type": "object"
+                          },
+                          "availability": {
+                            "enum": [
+                              "available",
+                              "missing",
+                              "dirty",
+                              "unsupported",
+                              "blocked"
+                            ],
+                            "type": "string"
+                          },
+                          "candidateOrigin": {
+                            "enum": [
+                              "selected_signal"
+                            ],
+                            "type": "string"
+                          },
+                          "coverage": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "complete": {
+                                "type": "boolean"
+                              },
+                              "eligible": {
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "indexed": {
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "returned": {
+                                "minimum": 0,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "returned"
+                            ],
+                            "type": "object"
+                          },
+                          "elapsedMilliseconds": {
+                            "type": "number"
+                          },
+                          "fallback": {
+                            "enum": [
+                              "none"
+                            ],
+                            "type": "string"
+                          },
+                          "generation": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "representation": {
+                            "type": "string"
+                          },
+                          "requestedSignal": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "kind": {
+                                "enum": [
+                                  "dense",
+                                  "centroid",
+                                  "topic",
+                                  "lexicon"
+                                ],
+                                "type": "string"
+                              },
+                              "model": {
+                                "minLength": 1,
+                                "pattern": "\\S",
+                                "type": "string"
+                              },
+                              "scope": {
+                                "oneOf": [
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "estate": {
+                                        "const": true
+                                      }
+                                    },
+                                    "required": [
+                                      "estate"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "wing": {
+                                        "minLength": 1,
+                                        "pattern": "\\S",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "wing"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "room": {
+                                        "minLength": 1,
+                                        "pattern": "\\S",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "room"
+                                    ],
+                                    "type": "object"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "model",
+                              "scope"
+                            ],
+                            "type": "object"
+                          },
+                          "resolvedModelID": {
+                            "type": "string"
+                          },
+                          "scope": {
+                            "oneOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "estate": {
+                                    "const": true
+                                  }
+                                },
+                                "required": [
+                                  "estate"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "wing": {
+                                    "minLength": 1,
+                                    "pattern": "\\S",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "wing"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "room": {
+                                    "minLength": 1,
+                                    "pattern": "\\S",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "room"
+                                ],
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "scopeGenerations": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "actualBudget",
+                          "availability",
+                          "candidateOrigin",
+                          "coverage",
+                          "elapsedMilliseconds",
+                          "fallback",
+                          "requestedSignal",
+                          "scope"
+                        ],
+                        "type": "object"
+                      },
+                      "status": {
+                        "enum": [
+                          "applied",
+                          "unavailable"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "preset",
+                      "status",
+                      "fallback"
+                    ],
+                    "type": "object"
+                  },
+                  "temporal": {
+                    "$fragment": "lens_capabilities_temporal"
+                  },
+                  "walk": {
+                    "$fragment": "lens_capabilities_walk"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              },
+              "results": {
+                "items": {
+                  "$fragment": "lens_memory_row_schema"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "results"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "items": {
+                  "oneOf": [
+                    {
+                      "$fragment": "lens_memory_row_schema"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "evidence": {
+                          "items": {
+                            "$fragment": "lens_memory_row_schema"
+                          },
+                          "type": "array"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "scopeID": {
+                          "type": "string"
+                        },
+                        "score": {
+                          "type": "number"
+                        },
+                        "topic": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "labels": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "memberSourceIDs": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "topicSpace": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "labels",
+                            "memberSourceIDs",
+                            "topicSpace"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "label",
+                        "scopeID",
+                        "score",
+                        "evidence"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "score": {
+                          "type": "number"
+                        },
+                        "term": {
+                          "type": "string"
+                        },
+                        "wingID": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "score",
+                        "term",
+                        "wingID"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              "readReceipt": {
+                "additionalProperties": false,
+                "properties": {
+                  "actualBudget": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "appliedSignal": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "dense",
+                          "centroid",
+                          "topic",
+                          "lexicon"
+                        ],
+                        "type": "string"
+                      },
+                      "model": {
+                        "minLength": 1,
+                        "pattern": "\\S",
+                        "type": "string"
+                      },
+                      "scope": {
+                        "oneOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "estate": {
+                                "const": true
+                              }
+                            },
+                            "required": [
+                              "estate"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "wing": {
+                                "minLength": 1,
+                                "pattern": "\\S",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "wing"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "room": {
+                                "minLength": 1,
+                                "pattern": "\\S",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "room"
+                            ],
+                            "type": "object"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "model",
+                      "scope"
+                    ],
+                    "type": "object"
+                  },
+                  "availability": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "dirty",
+                      "unsupported",
+                      "blocked"
+                    ],
+                    "type": "string"
+                  },
+                  "candidateOrigin": {
+                    "enum": [
+                      "selected_signal"
+                    ],
+                    "type": "string"
+                  },
+                  "coverage": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "complete": {
+                        "type": "boolean"
+                      },
+                      "eligible": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "indexed": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "returned": {
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "returned"
+                    ],
+                    "type": "object"
+                  },
+                  "elapsedMilliseconds": {
+                    "type": "number"
+                  },
+                  "fallback": {
+                    "enum": [
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "generation": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "representation": {
+                    "type": "string"
+                  },
+                  "requestedSignal": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "dense",
+                          "centroid",
+                          "topic",
+                          "lexicon"
+                        ],
+                        "type": "string"
+                      },
+                      "model": {
+                        "minLength": 1,
+                        "pattern": "\\S",
+                        "type": "string"
+                      },
+                      "scope": {
+                        "oneOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "estate": {
+                                "const": true
+                              }
+                            },
+                            "required": [
+                              "estate"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "wing": {
+                                "minLength": 1,
+                                "pattern": "\\S",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "wing"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "room": {
+                                "minLength": 1,
+                                "pattern": "\\S",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "room"
+                            ],
+                            "type": "object"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "model",
+                      "scope"
+                    ],
+                    "type": "object"
+                  },
+                  "resolvedModelID": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "oneOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "estate": {
+                            "const": true
+                          }
+                        },
+                        "required": [
+                          "estate"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "wing": {
+                            "minLength": 1,
+                            "pattern": "\\S",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "wing"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "room": {
+                            "minLength": 1,
+                            "pattern": "\\S",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "room"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "scopeGenerations": {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "actualBudget",
+                  "availability",
+                  "candidateOrigin",
+                  "coverage",
+                  "elapsedMilliseconds",
+                  "fallback",
+                  "requestedSignal",
+                  "scope"
+                ],
+                "type": "object"
+              },
+              "resultKind": {
+                "enum": [
+                  "sources",
+                  "containers",
+                  "terms"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "items",
+              "readReceipt",
+              "resultKind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_recall_shaped"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 5
+}

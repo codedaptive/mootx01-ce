@@ -1,0 +1,87 @@
+{
+  "identity": "first_party_memory_confirm",
+  "name": "moot_confirm_memory",
+  "lanes": [
+    "first_party"
+  ],
+  "effect": "write",
+  "description": "Mark one authorized memory as user-confirmed.",
+  "intents": [],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "oneOf": [
+      {
+        "not": {
+          "required": [
+            "memory_id"
+          ]
+        },
+        "required": [
+          "id"
+        ]
+      },
+      {
+        "not": {
+          "required": [
+            "id"
+          ]
+        },
+        "required": [
+          "memory_id"
+        ]
+      }
+    ],
+    "properties": {
+      "id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "memory_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "meta": {
+        "additionalProperties": true,
+        "properties": {
+          "effect": {
+            "const": "write"
+          }
+        },
+        "required": [
+          "effect"
+        ],
+        "type": "object"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_confirm_memory"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

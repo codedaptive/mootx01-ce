@@ -1,9 +1,9 @@
 // EstateCloseCompletenessTests.swift
 //
-// Estate-close registry completeness — Swift twin of
-// `rust/tests/estate_close_completeness.rs`.
+// Estate-close registry completeness. The reopen regression test is the twin
+// of `rust/tests/estate_close_completeness.rs`.
 //
-// Three jobs, in order of how durable they are.
+// Two jobs, in order of how durable they are.
 //
 // 1. REGRESSION. `reopenDoesNotResurrectSubjectProducer` is the regression test
 //    for Codex finding `6ed2ab30948481919f147fae496f55b1`. It fails against
@@ -19,15 +19,10 @@
 //    per-estate registry holds an entry for the handle after close. It is
 //    structural: `residentRegistries(for:)` reflects over the actor's stored
 //    properties and selects `[EstateHandle: …]` dictionaries, so a registry
-//    added in a later mission is covered with no edit to this file. The
+//    added in a later change is covered with no edit to this file. The
 //    generalisable defect was never the one missing line — it was that nothing
 //    enforced close-path completeness, so every registry added since had been
 //    one act of memory away from leaking. Four had.
-//
-// 3. PATH SYMMETRY. `errorCloseClearsTheSameRegistriesAsSuccessClose` compares
-//    the two close paths at source level. See its own comment for why it is a
-//    source scan and not a runtime test: the error path is currently
-//    unreachable at runtime, and a runtime test for it would assert nothing.
 
 import Testing
 import Foundation
@@ -79,7 +74,7 @@ struct EstateCloseCompletenessTests {
         let storage = InMemoryStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .inMemory))
         let creds = OwnerCredentials(ownerIdentifier: owner)
-        _ = try await LocusKit.Estate.create(storage: storage, owner: creds)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: creds, now: t0)
         return (kit, storage, creds)
     }
 
@@ -88,7 +83,7 @@ struct EstateCloseCompletenessTests {
     ) async throws -> EstateHandle {
         try await kit.open(
             storage: storage, owner: creds,
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: t0)
     }
 
     private func seedDebt(
@@ -102,7 +97,7 @@ struct EstateCloseCompletenessTests {
                 latticeAnchor: LatticeAnchor(udcCode: "000"),
                 addedBy: "close-completeness-tests",
                 embeddingModelID: "test-model-v1")
-            _ = try await kit.capture(handle, frame)
+            _ = try await kit.capture(handle, frame, now: t0.addingTimeInterval(TimeInterval(i)))
         }
     }
 
@@ -124,7 +119,7 @@ struct EstateCloseCompletenessTests {
 
         // Reopen the same storage into the same kit. The handle is equal
         // across reopens by design — that stability is load-bearing and is NOT
-        // what this mission changes.
+        // what the close path changes.
         let reopened = try await open(kit, storage, creds)
         #expect(reopened == handle,
                 "precondition for the whole finding: handles are equal across reopens")
@@ -141,7 +136,7 @@ struct EstateCloseCompletenessTests {
 
         // And the drain lane is dark again — barrier safety: the benchmarker
         // gates unknown lanes, so a lane rendering as live is itself the damage.
-        let drains = try await kit.drainStatuses(reopened)
+        let drains = try await kit.drainStatuses(reopened, now: t0)
         #expect(!drains.contains { $0.name == DrainStatus.subjectBackfillName },
                 "subject_backfill lane must be dark on the reopened handle: \(drains)")
 
@@ -182,24 +177,28 @@ struct EstateCloseCompletenessTests {
         // F1/F9 regression: `dutyLimitsByHandle` and `dutyQueued` are
         // per-estate registries exactly like the others above, populated
         // through their own public API and never cleared by pre-fix `close`.
-        // `.retrainBasis` bypasses `enqueueDuty`'s debt gate (it is an
-        // on-demand duty, never inferred), so this populates `dutyQueued`
-        // without needing to manufacture real row debt first.
         await kit.configureDutyLimits(DutyLimits(factExtractionBatch: 4), for: handle)
-        _ = try await kit.enqueueDuty(.retrainBasis, in: handle, now: t0)
+        _ = try await kit.enqueueRetrainBasis(reason: .censusDebt, in: handle, now: t0)
+        #if MOOTX01_DEVELOPER
+        await kit.configureSignalLog(NSTemporaryDirectory() + UUID().uuidString, for: handle)
+        #endif
 
         let residentBefore = await kit.residentRegistries(for: handle)
-        // The four this mission closed, plus the three `open` populates, plus
-        // the two F1/F9 closed.
+        // The four cleared on close, plus the three `open` populates, plus
+        // the two more cleared on close.
         for expected in ["subjectProducers", "schedulers", "graphCaches",
                          "preferenceStores", "registry", "storages", "mountStates",
-                         "dutyLimitsByHandle", "dutyQueued"] {
+                         "dutyLimitsByHandle", "dutyQueued", "pendingRetrainReasons"] {
             let message = """
                 precondition: \(expected) must hold an entry before close — \
                 resident: \(residentBefore)
                 """
             #expect(residentBefore.contains(expected), Comment(rawValue: message))
         }
+
+        #if MOOTX01_DEVELOPER
+        #expect(residentBefore.contains("signalLogByHandle"))
+        #endif
 
         try await kit.close(handle)
 
@@ -209,95 +208,10 @@ struct EstateCloseCompletenessTests {
             for the handle: \(residentAfter).
             Handles are equal across reopens, so anything left here resolves on the \
             NEXT open of this estate as state the caller never registered. Clear it \
-            in BOTH close paths in EstateCoordinator.swift, teardown-ordered if the \
-            value owns a worker, a lease, or a connection.
+            in BOTH paths of close(_:) in GeniusLocusKit+close.swift (the one where \
+            the estate flush throws and the one where it succeeds), teardown-ordered \
+            if the value owns a worker, a lease, or a connection.
             """
         #expect(residentAfter.isEmpty, Comment(rawValue: leakMessage))
-    }
-
-    // MARK: - 3. Path symmetry: the error close path
-
-    /// `close`'s error path must clear exactly what its success path clears.
-    ///
-    /// This is a source comparison rather than a runtime test, deliberately.
-    /// The error path runs only when `try await estate.close()` throws, and
-    /// `LocusKit.Estate.close()` is an intentional no-op that cannot throw
-    /// (`LocusKit/Sources/LocusKit/Estate.swift:436`). So there is no way to
-    /// drive the error path at runtime today, and a runtime test for it would
-    /// assert nothing while looking like coverage.
-    ///
-    /// The drift this DOES catch is the realistic one: a later mission adds a
-    /// registry clear to the success path and forgets the error path. That
-    /// matters because a close which fails partway is exactly when a stale
-    /// producer is most likely to be reused.
-    @Test("error close path clears the same registries as the success path")
-    func errorCloseClearsTheSameRegistriesAsSuccessClose() throws {
-        let source = try String(
-            contentsOf: Self.estateCoordinatorURL, encoding: .utf8)
-
-        // The error path is the `catch` block inside `close`; the success path
-        // is everything after it up to the storage release. Slice on the two
-        // landmarks that bracket them.
-        guard let closeStart = source.range(of: "func close(_ handle: EstateHandle) async throws"),
-              let catchStart = source.range(
-                of: "} catch {", range: closeStart.upperBound..<source.endIndex),
-              let throwPoint = source.range(
-                of: "throw GeniusLocusKitError.underlyingEstateFailure",
-                range: catchStart.upperBound..<source.endIndex),
-              let successEnd = source.range(
-                of: "Self.log.info(\"closed estate",
-                range: throwPoint.upperBound..<source.endIndex)
-        else {
-            Issue.record("close's shape changed — update this test's landmarks")
-            return
-        }
-
-        let errorPath = String(source[catchStart.upperBound..<throwPoint.lowerBound])
-        let successPath = String(source[throwPoint.upperBound..<successEnd.lowerBound])
-
-        /// Registry names cleared by `<name>[handle] = nil` in a block.
-        func cleared(in block: String) -> Set<String> {
-            Set(block.split(separator: "\n").compactMap { line in
-                let trimmed = line.trimmingCharacters(in: .whitespaces)
-                guard !trimmed.hasPrefix("//"),
-                      let bracket = trimmed.range(of: "[handle] = nil")
-                else { return nil }
-                let name = String(trimmed[trimmed.startIndex..<bracket.lowerBound])
-                return name.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" }
-                    && !name.isEmpty ? name : nil
-            })
-        }
-
-        let errorCleared = cleared(in: errorPath)
-        let successCleared = cleared(in: successPath)
-
-        // Guard the scanner: if the slicing drifts, both sets go empty and the
-        // symmetry assertion would pass vacuously.
-        let scanDriftMessage = """
-            the source scan found only \(successCleared.count) clears in the success \
-            path — the scanner has drifted: \(successCleared.sorted())
-            """
-        #expect(successCleared.count >= 18, Comment(rawValue: scanDriftMessage))
-
-        let successOnly = successCleared.subtracting(errorCleared).sorted()
-        let errorOnly = errorCleared.subtracting(successCleared).sorted()
-        let asymmetryMessage = """
-            the two close paths clear different registry sets.
-            Only in the success path: \(successOnly)
-            Only in the error path: \(errorOnly)
-            A close that fails partway is exactly when a stale entry is most likely \
-            to be reused — both paths get every clear.
-            """
-        #expect(errorCleared == successCleared, Comment(rawValue: asymmetryMessage))
-    }
-
-    /// `EstateCoordinator.swift`, located relative to this test file so the
-    /// scan does not depend on the working directory the suite runs from.
-    private static var estateCoordinatorURL: URL {
-        URL(fileURLWithPath: #filePath)          // …/Tests/GeniusLocusKitTests/<this file>
-            .deletingLastPathComponent()          // …/Tests/GeniusLocusKitTests
-            .deletingLastPathComponent()          // …/Tests
-            .deletingLastPathComponent()          // …/GeniusLocusKit
-            .appendingPathComponent("Sources/GeniusLocusKit/EstateCoordinator.swift")
     }
 }

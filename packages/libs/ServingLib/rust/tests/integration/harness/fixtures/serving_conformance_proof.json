@@ -1,0 +1,25 @@
+{
+  "format": "serving-conformance-v1",
+  "cases": [
+    {
+      "name": "status_ok",
+      "request": {"jsonrpc": "2.0", "id": 1, "method": "status"},
+      "expect": {"status": 200}
+    },
+    {
+      "name": "body_matches",
+      "request": {"jsonrpc": "2.0", "id": 2, "method": "body"},
+      "expect": {"body": {"jsonrpc": "2.0", "id": 2, "result": {"value": "ready"}}}
+    },
+    {
+      "name": "body_bytes_match",
+      "request": {"jsonrpc": "2.0", "id": 3, "method": "bytes"},
+      "expect": {"bodyBytes": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":true}"}
+    },
+    {
+      "name": "wrong_field",
+      "request": {"jsonrpc": "2.0", "id": 4, "method": "fields"},
+      "expect": {"fields": {"jsonrpc": "2.0", "result.value": 999}}
+    }
+  ]
+}

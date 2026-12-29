@@ -1,0 +1,146 @@
+{
+  "identity": "file_dataset",
+  "name": "moot_file_dataset",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "File a structured dataset into the selected estate.",
+  "intents": [
+    "File a structured dataset into the selected estate."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "oneOf": [
+      {
+        "not": {
+          "required": [
+            "csv_path"
+          ]
+        },
+        "required": [
+          "rows"
+        ]
+      },
+      {
+        "not": {
+          "required": [
+            "rows"
+          ]
+        },
+        "required": [
+          "csv_path"
+        ]
+      }
+    ],
+    "properties": {
+      "columns": {
+        "type": "array"
+      },
+      "csv_path": {
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "location": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "rows": {
+        "type": "array"
+      },
+      "sensitivity": {
+        "enum": [
+          "normal",
+          "elevated",
+          "restricted",
+          "secret"
+        ],
+        "type": "string"
+      },
+      "wing": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "name",
+      "location"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "columns": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dataset_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "handle_memory_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "rows": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sensitivity": {
+            "enum": [
+              "normal",
+              "elevated",
+              "restricted",
+              "secret"
+            ],
+            "type": "string"
+          },
+          "signatures": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "handle_memory_id",
+          "columns",
+          "rows",
+          "signatures"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_file_dataset"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": false,
+  "open_world": false
+}

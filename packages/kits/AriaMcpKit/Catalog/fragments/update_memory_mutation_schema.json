@@ -1,0 +1,15 @@
+{
+  "enum": [
+    "confirm",
+    "reject",
+    "contest",
+    "resolve",
+    "supersede",
+    "revive",
+    "accept",
+    "set_subject",
+    "correct_sensitivity",
+    "correct_exportability"
+  ],
+  "type": "string"
+}

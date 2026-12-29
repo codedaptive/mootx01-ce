@@ -1,0 +1,120 @@
+{
+  "identity": "lens_precedence",
+  "name": "moot_lens_precedence",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Discover temporal precedence from audit-event lags.",
+  "intents": [
+    "Discover temporal precedence from audit-event lags."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "targetField": {
+        "type": "string"
+      },
+      "targetValue": {
+        "type": "string"
+      },
+      "windowEnd": {
+        "type": "string"
+      },
+      "windowStart": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "windowStart",
+      "windowEnd",
+      "targetField",
+      "targetValue"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "antecedents": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "count": {
+                  "type": "integer"
+                },
+                "lagBucket": {
+                  "type": "integer"
+                },
+                "source": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "fieldPath": {
+                      "type": "string"
+                    },
+                    "valueRepr": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "fieldPath",
+                    "valueRepr"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "source",
+                "lagBucket",
+                "count"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "entryCount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entryCount",
+          "antecedents"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_lens_precedence"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 32
+}

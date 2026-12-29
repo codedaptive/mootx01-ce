@@ -1,22 +1,20 @@
 import Foundation
 import AriaLexiconLib
 
-/// AriaLexicon conformance for the GeniusLocusKit nine-verb surface.
+/// AriaLexiconLib conformance for the GeniusLocusKit nine-verb surface.
 ///
-/// The GLK verb surface speaks AriaLexicon's vocabulary: each of the
+/// The GLK verb surface speaks AriaLexiconLib's vocabulary: each of the
 /// nine methods on `GeniusLocusKit` maps one-to-one onto a case of
-/// `AriaLexicon.Verb` (the lexicon's nine-case enum is the same nine,
+/// `AriaLexiconLib.Verb` (the lexicon's nine-case enum is the same nine,
 /// in the same names, per architecture spec §4.2 and ARIA_LEXICON.md).
 /// This file makes that mapping explicit and provides the §7.2
 /// acceptance-matrix conformance helpers a test suite or a future ARIA
 /// surface uses to validate that a given (verb, noun) call is legal.
 ///
 /// The conformance is data, not behavior. It does not gate verb
-/// dispatch — that is GLK-03 / Brain-layer territory. The point of
-/// the conformance is so the Swift and Rust ports agree on the
-/// vocabulary they implement (cookbook conformance gate) and so a
-/// caller above the GLK layer (ARIA_MCP, an iOS surface) can route by
-/// `(Verb, Noun)` without re-deriving the mapping.
+/// dispatch; that is Brain-layer work. It lets a caller above the GLK
+/// layer (ARIA_MCP, an iOS surface) route by `(Verb, Noun)` without
+/// re-deriving the mapping.
 public enum AriaLexiconConformance {
 
     /// The lexicon verb the GLK method named `verbName` maps to.
@@ -35,7 +33,7 @@ public enum AriaLexiconConformance {
     /// The set of `(Verb, Noun)` pairs the GLK surface routes against
     /// an existing operand noun.
     ///
-    /// Per AriaLexicon's §7.2 matrix, the six caller-driven verbs
+    /// Per AriaLexiconLib's §7.2 matrix, the six caller-driven verbs
     /// (capture, recall, mutate, withdraw, expunge, reanchor) operate
     /// on `.drawer`; the grounding-driven verb (learn) operates on
     /// `.learnedReference` (the matrix lists `.learn` only against
@@ -45,8 +43,8 @@ public enum AriaLexiconConformance {
     /// any noun, because both verbs create products without targeting
     /// an existing instance of a noun in the lexicon's matrix sense.
     /// The GLK surface still expresses these verbs (the Brain layer
-    /// invokes them in later sub-missions) but they have no
-    /// matrix-targeted operand noun to enumerate here.
+    /// invokes them) but they have no matrix-targeted operand noun to
+    /// enumerate here.
     public static let surfaceTargets: [(Verb, Noun)] = [
         (.capture, .drawer),
         (.recall, .drawer),
@@ -70,12 +68,11 @@ public enum AriaLexiconConformance {
     }
 
     /// The set of `(Verb, Noun)` combinations the lexicon's §7.2
-    /// matrix marks legal. Returned as a flattened list so a parity
-    /// test can compare against the Rust port's enumeration.
+    /// matrix marks legal. Returned as a flattened list.
     ///
     /// Order: outer loop nouns in `Noun.allCases` order, inner loop
-    /// verbs in `Verb.allCases` order. Stable across runs so the parity
-    /// fixture is deterministic.
+    /// verbs in `Verb.allCases` order. Stable across runs so conformance
+    /// fixtures are deterministic.
     public static var legalPairs: [(Noun, Verb)] {
         var out: [(Noun, Verb)] = []
         for noun in Noun.allCases {

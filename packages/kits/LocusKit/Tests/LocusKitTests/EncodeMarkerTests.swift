@@ -4,22 +4,19 @@ import SubstrateTypes
 import Testing
 @testable import LocusKit
 
-/// A2/A3 audit markers (benchmark reset 2026-08-13).
+/// Audit markers A2 and A3: encode-completion and dream-cycle brackets.
 ///
 /// A2: `appendEncodeCompleteMarker` seals ONE informational audit event per
 /// encode drain unit — verb `encodeComplete`, actor `encode_worker`,
 /// `reason: "session=<id> rows=<n>"` — anchored on the unit's first drawer,
 /// with before == after bitmaps (nothing mutates; no AuditGate involvement).
-/// This is the encode-END timestamp finding P2 said the audit log lacked:
-/// INGEST time becomes derivable as (marker HLC − capture HLC).
+/// The encode-END timestamp is what the audit log otherwise lacks: INGEST time
+/// becomes derivable as (marker HLC − capture HLC).
 ///
 /// A3: `appendDreamCycleMarker` brackets a dream cycle with `dreamStart` /
 /// `dreamEnd` events anchored on the ESTATE row id, both carrying the same
 /// session id, so CYCLE-dreamt time is attributable from the audit log alone.
-///
-/// The Rust suite `encode_marker_tests` mirrors this file case-for-case
-/// (twin-parity gate).
-@Suite("EncodeMarkerTests")
+@Suite("EncodeMarkerTests", .scratchDirectory)
 struct EncodeMarkerTests {
 
     private func t(_ epoch: TimeInterval) -> Date {
@@ -28,19 +25,13 @@ struct EncodeMarkerTests {
 
     private func makeTempURL() -> URL {
         let name = "locuskit-marker-test-\(UUID().uuidString).sqlite"
-        return URL(fileURLWithPath: NSTemporaryDirectory())
+        return TestScratch.directory
             .appendingPathComponent(name)
-    }
-
-    private func cleanup(_ url: URL) {
-        try? FileManager.default.removeItem(at: url)
-        try? FileManager.default.removeItem(at: url.appendingPathExtension("sqlite-wal"))
-        try? FileManager.default.removeItem(at: url.appendingPathExtension("sqlite-shm"))
     }
 
     private func makeStore() async throws -> (DrawerStore, URL) {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         return (store, url)
     }
 
@@ -60,9 +51,8 @@ struct EncodeMarkerTests {
     @Test("encode marker seals verb/actor/reason on the anchor row")
     func encodeMarkerSealsEvent() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         let d = sampleDrawer()
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
         let rowID = try #require(UUID(uuidString: d.id))
         let before = try await store.auditEventsForRow(rowID).count
 
@@ -87,7 +77,6 @@ struct EncodeMarkerTests {
     @Test("encode marker on an absent drawer is a silent no-op")
     func encodeMarkerAbsentRowNoOp() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         // Valid UUID, no such row: must not throw, must not seal an event —
         // the drawer may be expunged between encode completion and the
         // marker write, and a marker must never fail the drain worker.
@@ -101,9 +90,8 @@ struct EncodeMarkerTests {
     @Test("encode marker refuses an empty session id")
     func encodeMarkerEmptySessionRefused() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         let d = sampleDrawer(id: "m2")
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
         await #expect(throws: LocusKitError.self) {
             try await store.appendEncodeCompleteMarker(
                 drawerId: d.id, rowCount: 1, unitSessionID: "", at: t(1_700_000_300))
@@ -115,7 +103,6 @@ struct EncodeMarkerTests {
     @Test("dream brackets share a session id on the estate anchor row")
     func dreamBracketsShareSession() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         let estateRow = await store.estateUuid
 
         try await store.appendDreamCycleMarker(
@@ -129,11 +116,9 @@ struct EncodeMarkerTests {
         #expect(brackets.first?.verb == DrawerStore.DreamCyclePhase.start.rawValue)
         #expect(brackets.last?.verb == DrawerStore.DreamCyclePhase.end.rawValue)
         #expect(brackets.allSatisfy { $0.actor == "dreaming_daemon" })
-        // Start precedes end under HLC ordering — asserted via the array
-        // order (auditEventsForRow returns HLC-ascending). physicalTime alone
-        // is NOT comparable here: the store HLC's max(physical, last)
-        // semantics can collapse both markers onto one physical instant with
-        // a logical tie-break when the injected `now` sits behind the clock.
+        // Order is asserted by array position (auditEventsForRow is HLC-ascending),
+        // not physicalTime: the store HLC's max(physical, last) can give both
+        // markers one physical instant when the injected `now` is behind the clock.
     }
 
     // MARK: - C3 reindex-completion marker
@@ -141,7 +126,6 @@ struct EncodeMarkerTests {
     @Test("reindex marker seals verb/actor/reason on the estate row")
     func reindexMarkerSealsEventOnEstateRow() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         let estateRow = await store.estateUuid
 
         try await store.appendReindexCompleteMarker(
@@ -161,7 +145,6 @@ struct EncodeMarkerTests {
     @Test("reindex marker refuses an empty session id")
     func reindexMarkerEmptySessionRefused() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         await #expect(throws: LocusKitError.self) {
             try await store.appendReindexCompleteMarker(
                 rowCount: 1, unitSessionID: "", at: t(1_700_002_100))

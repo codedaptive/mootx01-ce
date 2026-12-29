@@ -1,9 +1,14 @@
-//! Tokenizer trait. Concrete implementations (BERT WordPiece for
-//! the MiniLM span encoder and the
-//! `DeterministicTokenizer` test stub) live in the sibling
-//! `corpus-kit-providers` crate -- matches Swift's split between
-//! `CorpusKit` and `CorpusKitProviders`. Core `corpus-kit` ships the trait
-//! and the default `keyword_tokens` helper only.
+// tokenizer.rs: the module index plus the `Tokenizer` trait (a child file named tokenizer.rs would repeat the module's name).
+//! Tokenizer trait. Concrete implementations (BERT WordPiece for the MiniLM span
+//! encoder, and the `DeterministicTokenizer` test stub) live in the sibling
+//! `corpus-kit-providers` crate. Core `corpus-kit` ships the trait, the default
+//! `keyword_tokens` helper, and the crate-private keyword scan behind it.
+
+mod default_keyword_tokens;
+mod scan_keyword_tokens;
+
+pub use default_keyword_tokens::default_keyword_tokens;
+pub(crate) use scan_keyword_tokens::scan_keyword_tokens;
 
 pub trait Tokenizer: Send + Sync {
     /// Stable identifier for the tokenizer's vocabulary. Bumped
@@ -31,22 +36,5 @@ pub trait Tokenizer: Send + Sync {
     }
 }
 
-/// Default keyword tokenization: lowercase and split on Unicode-alphabetic /
-/// ASCII-digit boundaries. The contextual Greek final-sigma form is folded to
-/// U+03C3 so the canonical token bytes do not depend on the platform Unicode
-/// engine.
-pub fn default_keyword_tokens(text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut current = String::new();
-    for c in text.to_lowercase().chars() {
-        if c.is_alphabetic() || c.is_ascii_digit() {
-            current.push(if c == '\u{03C2}' { '\u{03C3}' } else { c });
-        } else if !current.is_empty() {
-            out.push(std::mem::take(&mut current));
-        }
-    }
-    if !current.is_empty() {
-        out.push(current);
-    }
-    out
-}
+#[cfg(test)]
+mod tests;

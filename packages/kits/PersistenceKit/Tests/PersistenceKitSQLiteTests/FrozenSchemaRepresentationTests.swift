@@ -2,13 +2,13 @@ import Foundation
 import PersistenceKit
 import PersistenceKitSQLite
 import Testing
+import PersistenceKitTestSupport
 
+@Suite(.persistenceScratchDirectory)
 struct FrozenSchemaRepresentationTests {
     @Test("frozen admission accepts migrated TEXT JSON without rewriting it")
     func migratedJSONText() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = try PersistenceScratchDirectory.directory("frozen-schema")
         let storage = try SQLiteStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .sqlite(url: directory.appendingPathComponent("estate.sqlite"), busyTimeout: 5)))
         func schema(_ type: ColumnType) -> SchemaDeclaration {

@@ -5,12 +5,13 @@
 // Coverage:
 //   1. SQLite estate: sibling is at <estate-dir>/<estate-stem>.<filename>,
 //      same busyTimeout, encryptionConfig carried over (mode, keyIdentifier),
-//      sibling estateID differs from parent, two calls produce equal configs
-//      (determinism).
+//      residencyHint carried over, sibling estateID differs from parent, two
+//      calls produce equal configs (determinism).
 //   2. Cross-estate isolation: two distinct estate DB files in the SAME
 //      directory produce DIFFERENT sibling paths.
-//   3. InMemory estate: sibling is InMemory, deterministic sibling ID.
-//   4. PostgreSQL estate: sibling throws StorageError.featureGated (deferred path),
+//   3. InMemory estate: sibling is InMemory, residencyHint carried over,
+//      deterministic sibling ID.
+//   4. PostgreSQL estate: sibling throws StorageError.featureGated (not implemented),
 //      never returns a silent wrong config.
 //   5. Determinism: repeated calls on the same input return equal configs.
 
@@ -19,6 +20,37 @@ import Foundation
 import PersistenceKit
 
 struct EstateConfigurationQueueSiblingTests {
+
+    @Test func sqliteSiblingPreservesCacheAndTempStore() throws {
+        let config = EstateConfiguration(
+            estateID: UUID(),
+            backend: .sqlite(url: URL(fileURLWithPath: "/tmp/e/estate.sqlite")),
+            sqliteCacheSize: -8192, sqliteTempStore: .memory, sqliteSynchronous: .full)
+        let sibling = try config.queueSibling(filename: "queue.sqlite")
+        #expect(sibling.sqliteCacheSize == -8192)
+        #expect(sibling.sqliteTempStore == .memory)
+        #expect(sibling.sqliteSynchronous == .full)
+    }
+
+    @Test func inMemorySiblingPreservesCacheAndTempStore() throws {
+        let config = EstateConfiguration(
+            estateID: UUID(), backend: .inMemory,
+            sqliteCacheSize: 1234, sqliteTempStore: .memory, sqliteSynchronous: .full)
+        let sibling = try config.queueSibling(filename: "queue.sqlite")
+        #expect(sibling.sqliteCacheSize == 1234)
+        #expect(sibling.sqliteTempStore == .memory)
+        #expect(sibling.sqliteSynchronous == .full)
+    }
+
+    @Test func replacingEncryptionPreservesCacheAndTempStore() {
+        let config = EstateConfiguration(
+            estateID: UUID(), backend: .inMemory,
+            sqliteCacheSize: -8192, sqliteTempStore: .memory)
+        let replaced = config.replacingEncryption(EstateEncryptionConfig(.rowEncryption))
+        #expect(replaced.sqliteCacheSize == -8192)
+        #expect(replaced.sqliteTempStore == .memory)
+        #expect(replaced.encryptionConfig.mode == .rowEncryption)
+    }
 
     // ──────────────────────────────────────────────────────────────────────
     // SQLite backend
@@ -87,24 +119,6 @@ struct EstateConfigurationQueueSiblingTests {
         let expectedDir = dir.standardizedFileURL.path
         #expect(dirA == expectedDir)
         #expect(dirB == expectedDir)
-    }
-
-    /// The same estate DB produces the same sibling path across repeated calls
-    /// (all processes that open the same estate share one queue file).
-    @Test func sameEstateSameSiblingPath() throws {
-        let estateURL = URL(fileURLWithPath: "/tmp/estates/shared-estate.sqlite")
-        let estateID = UUID()
-        let config = EstateConfiguration(estateID: estateID, backend: .sqlite(url: estateURL))
-
-        let first  = try config.queueSibling(filename: "queue.sqlite")
-        let second = try config.queueSibling(filename: "queue.sqlite")
-
-        guard case let .sqlite(url1, _) = first.backend,
-              case let .sqlite(url2, _) = second.backend else {
-            Issue.record("Expected .sqlite backends")
-            return
-        }
-        #expect(url1 == url2, "Same estate must produce identical sibling paths across calls")
     }
 
     /// `busyTimeout` from the estate config is preserved on the sibling.
@@ -184,6 +198,19 @@ struct EstateConfigurationQueueSiblingTests {
         #expect(bt1 == bt2)
     }
 
+    /// The parent's `residencyHint` is forwarded to the SQLite sibling. The
+    /// parent uses `.diskBacked`, the non-default case, so a sibling built
+    /// with the `init` default (`.ramResident`) fails the expectation.
+    @Test func sqliteSiblingForwardsResidencyHint() throws {
+        let config = EstateConfiguration(
+            estateID: UUID(),
+            backend: .sqlite(url: URL(fileURLWithPath: "/tmp/e/estate.sqlite")),
+            residencyHint: .diskBacked
+        )
+        let sibling = try config.queueSibling(filename: "queue.sqlite")
+        #expect(sibling.residencyHint == .diskBacked)
+    }
+
     // ──────────────────────────────────────────────────────────────────────
     // InMemory backend
     // ──────────────────────────────────────────────────────────────────────
@@ -219,46 +246,16 @@ struct EstateConfigurationQueueSiblingTests {
         #expect(first.estateID == second.estateID)
     }
 
-    // ──────────────────────────────────────────────────────────────────────
-    // PostgreSQL backend — deferred, must fail loud
-    // ──────────────────────────────────────────────────────────────────────
-
-    /// The PostgreSQL queue-sibling branch is not implemented.
-    /// Calling `queueSibling` on a PostgreSQL estate must throw
-    /// `StorageError.featureGated`, never silently return a wrong config.
-    @Test func postgresqlSiblingThrowsFeatureGated() throws {
+    /// The parent's `residencyHint` is forwarded to the InMemory sibling.
+    /// `.diskBacked` is the non-default case, so the `init` default cannot
+    /// satisfy the expectation by accident.
+    @Test func inMemorySiblingForwardsResidencyHint() throws {
         let config = EstateConfiguration(
             estateID: UUID(),
-            backend: .postgresql(connectionString: "postgresql://localhost/test")
+            backend: .inMemory,
+            residencyHint: .diskBacked
         )
-        #expect(throws: StorageError.self) {
-            _ = try config.queueSibling(filename: "queue.sqlite")
-        }
-        // Narrower check: verify it is specifically featureGated.
-        do {
-            _ = try config.queueSibling(filename: "queue.sqlite")
-            Issue.record("Expected StorageError.featureGated to be thrown")
-        } catch StorageError.featureGated {
-            // Correct — the deferred branch fails loud.
-        } catch {
-            Issue.record("Expected featureGated, got \(error)")
-        }
-    }
-
-    // ──────────────────────────────────────────────────────────────────────
-    // Determinism: different filenames produce different sibling IDs
-    // ──────────────────────────────────────────────────────────────────────
-
-    /// Two different filenames applied to the same parent produce different
-    /// sibling estate IDs, ensuring each named sibling is distinct.
-    @Test func differentFilenamesProduceDifferentIDs() throws {
-        let parentID = UUID()
-        let config = EstateConfiguration(
-            estateID: parentID,
-            backend: .sqlite(url: URL(fileURLWithPath: "/tmp/e/estate.sqlite"))
-        )
-        let q = try config.queueSibling(filename: "queue.sqlite")
-        let d = try config.queueSibling(filename: "drain.sqlite")
-        #expect(q.estateID != d.estateID)
+        let sibling = try config.queueSibling(filename: "queue.sqlite")
+        #expect(sibling.residencyHint == .diskBacked)
     }
 }

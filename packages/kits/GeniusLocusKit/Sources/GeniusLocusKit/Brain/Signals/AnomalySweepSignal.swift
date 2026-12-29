@@ -3,19 +3,17 @@ import Foundation
 /// Anomaly-flag sweep standing signal — architecture spec §11.18,
 /// signal 12.
 ///
-/// Fires each hour; the live closure ENQUEUES the anomaly-sweep duty
+/// On each fire the live closure ENQUEUES the anomaly-sweep duty
 /// (§ DUTY_LIFECYCLE) and the resident's duty worker scores, off the tick,
 /// only the rooms touched since their last scoring. The scoring
-/// (`AnomalyFlagSweep.swift`) sets/clears bit 26 (`isAnomalous`) on each
+/// (`GeniusLocusKit+anomalyFlagSweep.swift`) sets/clears bit 26 (`isAnomalous`) on each
 /// drawer from char-3-shingle Jaccard z-scores against room peers
 /// (SubstrateML `ShingleSimilarity` + `AnomalyDetection`); rooms below
 /// `anomalySweepMinRoomSize` (3) have bit 26 cleared on all members.
 ///
-/// Mirrors `TemporalCausalitySignal` in structure: hourly cadence,
-/// `.single` concurrency, diagnostic-only emission, injected closure for
-/// the live cycle. Registered by `registerDefaultStandingSignals`.
+/// Registered by `registerDefaultStandingSignals`.
 ///
-/// Usage pattern (mirrors TemporalCausalitySignal):
+/// Usage pattern:
 ///
 ///     let spec = AnomalySweepSignal.spec { now in
 ///         _ = try await kit.enqueueDuty(.anomalySweep, in: handle, now: now)
@@ -27,9 +25,8 @@ import Foundation
 /// `defaultSpec()`, which fires a diagnostic-only no-op.
 public enum AnomalySweepSignal {
 
-    /// Hourly cadence in seconds — same family as the temporal-causality
-    /// fold and training-daemon tick (architecture spec §11.2).
-    public static let defaultCadenceSeconds: TimeInterval = 3_600
+    /// Default cadence in seconds.
+    public static let defaultCadenceSeconds: TimeInterval = 86_400
 
     /// Stable name surfaced in `SignalReport.name` and in
     /// `GeniusLocusKit.defaultStandingSignalNames` (registered by
@@ -78,7 +75,7 @@ public enum AnomalySweepSignal {
     /// Build a diagnostic-only spec for test and registration contexts
     /// where no live anomaly-sweep cycle is available.
     ///
-    /// The registered signal fires at the hourly cadence and emits a
+    /// The registered signal fires at the default cadence and emits a
     /// single diagnostic confirming the fire. No sweep work is performed.
     /// This is the correct spec for `registerDefaultStandingSignals`,
     /// which cannot supply a live closure without knowing the caller's

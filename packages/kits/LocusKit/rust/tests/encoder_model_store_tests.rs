@@ -1,13 +1,13 @@
-//! The span-encoder registry (ENCODER_RERANK_CONTRACT §2). Twin of Swift
-//! `EncoderModelStoreTests`.
+// codechi:test zit
+//! The span-encoder registry (ENCODER_RERANK_CONTRACT §2).
 //!
 //! Failure modes pinned:
 //!   1. `active()` is None on a fresh estate and returns the one row with
-//!      is_active = 1 after activation; activating a second model demotes
+//!      bit 0 of state_bitmap set after activation; activating a second model demotes
 //!      the first (never two active rows).
 //!   2. `activate` clears bit 27 on every drawer that carried it, in the
-//!      same call, so the duty re-encodes under the new model. A port that
-//!      flips is_active without touching drawers leaves stale span rows
+//!      same call, so the duty re-encodes under the new model. Flipping
+//!      the active bit without touching drawers would leave stale span rows
 //!      described as current.
 //!   3. Activating an unregistered id is refused.
 
@@ -33,7 +33,7 @@ fn spec(model_id: &str, window: i64) -> EncoderModelRow {
         overlap_divisor: 2,
         max_spans: 32,
         max_sequence: 256,
-        is_active: false,
+        state_bitmap: 0,
     }
 }
 
@@ -57,19 +57,19 @@ fn upsert_activate_and_read_back_the_single_active_row() {
     registry.activate("minilm-l6-v2-w60").unwrap();
     let active = registry.active().unwrap().expect("active");
     assert_eq!(active.model_id, "minilm-l6-v2-w60");
-    assert!(active.is_active);
+    assert!(active.is_active());
     assert_eq!(active.window_words, 60);
     assert_eq!(active.pooling, Pooling::Mean);
 
     registry.activate("minilm-l6-v2-w150").unwrap();
     let rows = registry.all().unwrap();
-    let active_ids: Vec<&str> = rows.iter().filter(|r| r.is_active).map(|r| r.model_id.as_str()).collect();
+    let active_ids: Vec<&str> = rows.iter().filter(|r| r.is_active()).map(|r| r.model_id.as_str()).collect();
     assert_eq!(active_ids, vec!["minilm-l6-v2-w150"], "exactly one active row after a switch");
 
     // An upsert of the active row keeps its identity and refreshes its fields.
     let mut refreshed = spec("minilm-l6-v2-w150", 150);
     refreshed.model_version = "r2".to_string();
-    refreshed.is_active = true;
+    refreshed.state_bitmap = EncoderModelRow::ACTIVE_FLAG;
     registry.upsert(&refreshed).unwrap();
     assert_eq!(registry.active().unwrap().unwrap().model_version, "r2");
 
@@ -89,7 +89,7 @@ fn activation_clears_bit_27_estate_wide() {
     for id in ids {
         store.add_drawer(&sample_drawer(id), NOW).unwrap();
     }
-    store.set_span_indexed(ids[0]).unwrap();
+    store.set_span_indexed_at(ids[0], NOW).unwrap();
     assert_eq!(store.count_span_index_debt().unwrap(), 1, "one indexed, one still owed");
 
     let cleared = registry.activate("bge-small-en-v15-w60").unwrap();

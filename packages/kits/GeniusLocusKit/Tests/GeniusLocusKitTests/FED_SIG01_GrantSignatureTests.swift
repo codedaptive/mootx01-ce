@@ -44,8 +44,8 @@ struct FED_SIG01_GrantSignatureTests {
         let storage = InMemoryStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .inMemory
         ))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        return try await kit.open(storage: storage, owner: owner, federate: true)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixedReferenceTime)
+        return try await kit.open(storage: storage, owner: owner, federate: true, now: fixedReferenceTime)
     }
 
     /// Recall frame that admits unconfirmed drawers (avoids the default
@@ -100,7 +100,7 @@ struct FED_SIG01_GrantSignatureTests {
         // federatedRecall must reject the grant at step 4.5 — the signature
         // fails verification against hB's registered identity key.
         let thrown = await #expect(throws: GeniusLocusKitError.self) {
-            try await kit.federatedRecall(unconfirmedFrame, from: hB, requestedBy: hA)
+            try await kit.federatedRecall(unconfirmedFrame, from: hB, requestedBy: hA, now: fixedReferenceTime)
         }
         guard case .crossEstateReadRefused(let source, let requester, let reason)? = thrown else {
             Issue.record("expected .crossEstateReadRefused, got \(String(describing: thrown))")
@@ -123,7 +123,7 @@ struct FED_SIG01_GrantSignatureTests {
         let hA = try await openEstate(in: kit, owner: owner)
         let hB = try await openEstate(in: kit, owner: owner)
 
-        // Issue through the normal path: VerbSurface.issueGrant signs the
+        // Issue through the normal path: GeniusLocusKit.issueGrant signs the
         // grant with hB's identity key. This is the positive D9 path.
         _ = try await kit.issueGrant(hB, GrantOptions(
             granteeEstateID: hA.estateUUID,
@@ -131,11 +131,11 @@ struct FED_SIG01_GrantSignatureTests {
             custodyMode: .handedOver,
             lifetime: .permanent,
             contentLevel: 0
-        ))
+        ), now: fixedReferenceTime)
 
         // federatedRecall must succeed — the grant's signature verifies
         // against hB's registered identity public key.
-        let result = try await kit.federatedRecall(unconfirmedFrame, from: hB, requestedBy: hA)
+        let result = try await kit.federatedRecall(unconfirmedFrame, from: hB, requestedBy: hA, now: fixedReferenceTime)
         #expect(result.sourceHandle == hB,
             "successful recall names the correct source estate")
         #expect(result.requesterHandle == hA,
@@ -170,7 +170,7 @@ struct FED_SIG01_GrantSignatureTests {
         // federatedRecall must succeed — empty signature is the legacy posture,
         // allowed with a logged warning on the local in-process path (I-13).
         // No error should be thrown.
-        let result = try await kit.federatedRecall(unconfirmedFrame, from: hB, requestedBy: hA)
+        let result = try await kit.federatedRecall(unconfirmedFrame, from: hB, requestedBy: hA, now: fixedReferenceTime)
         #expect(result.sourceHandle == hB,
             "legacy unsigned grant: recall must succeed on local I-13 path")
         #expect(result.requesterHandle == hA,

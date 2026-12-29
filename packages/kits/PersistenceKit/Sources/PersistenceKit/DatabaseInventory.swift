@@ -15,8 +15,7 @@
 // and characterization tests), not a cryptographic attestation; the
 // Merkle/content-hash lanes remain the attestation surface.
 //
-// Cross-port: mirrors Rust `database_inventory.rs`. The canonical value
-// encoding is defined to be byte-identical across ports:
+// The canonical value encoding is byte-identical across ports:
 //
 //   null        n
 //   bool        b:0 | b:1
@@ -37,22 +36,6 @@
 
 import Foundation
 import SubstrateTypes
-
-/// Inventory of one table: its live row count and deterministic content fold.
-public struct TableInventory: Sendable, Equatable {
-    public let table: String
-    public let rowCount: Int
-    /// Order-independent FNV-1a 64 fold over canonical row encodings,
-    /// lowercase hex. Two captures are equal iff the table holds the
-    /// same multiset of rows (up to FNV collision odds).
-    public let contentFold: String
-
-    public init(table: String, rowCount: Int, contentFold: String) {
-        self.table = table
-        self.rowCount = rowCount
-        self.contentFold = contentFold
-    }
-}
 
 /// Captures deterministic inventories of storage tables.
 public enum DatabaseInventory {
@@ -130,9 +113,8 @@ public enum DatabaseInventory {
         case .uuid(let u):
             return "u:\(u.uuidString.lowercased())"
         case .timestamp(let date):
-            // Epoch milliseconds, rounded — matches the Rust
-            // `TypedValue::Timestamp(i64)` millisecond representation.
-            return "s:\(Int64((date.timeIntervalSince1970 * 1000).rounded()))"
+            // Epoch milliseconds, rounded: one integer millisecond count per timestamp.
+            return "s:\(EpochMillis.from(date))"
         case .json(let data):
             return "j:\(data.count):" + (String(data: data, encoding: .utf8)
                 ?? data.map { String(format: "%02x", $0) }.joined())

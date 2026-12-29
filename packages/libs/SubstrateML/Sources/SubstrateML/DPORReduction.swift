@@ -22,8 +22,8 @@
 // Used by:
 //   § 12.6   DP definition (this file)
 //   § 12.4   Tier-ascending query protocol (consumer)
-//   § 9.4 of paper  Differential privacy at tier aggregation
-//   § 9.5 of paper  K-anonymity layered on top
+//   SUBSTRATEML_SPEC § 5.16  Differential privacy at tier aggregation
+//   SUBSTRATEML_SPEC § 5.16  K-anonymity layered on top
 
 import Foundation
 import SubstrateTypes

@@ -1,10 +1,10 @@
 // ClientConfigTests.swift
 //
-// Verifies the shape of the legacy MCPServerEntryBuilder stdio entry
-// and the localConfigPath values that drive --local mode. The Swift
-// installer (Installer.swift) writes client config directly; these
-// tests exercise MCPServerEntryBuilder, which is no longer used by
-// production install paths and is referenced only by this test suite.
+// Verifies the shape of the MCPServerEntryBuilder stdio entry and the
+// localConfigPath values that drive --local mode. It also covers MCPClient.wired
+// on a CRLF Codex config.toml. Production install paths
+// do not use MCPServerEntryBuilder (Installer+MergeIntoJSONConfig.swift writes client config
+// directly); only this suite references it.
 
 import Foundation
 import Testing
@@ -90,5 +90,36 @@ struct ClientConfigTests {
         // Claude Code reads .mcp.json from the project root for project-local
         // servers. The installer writes this file when --local is passed.
         #expect(client.localConfigPath == ".mcp.json")
+    }
+
+    // MARK: - MCPClient.wired on a CRLF config.toml
+
+    @Test("a CRLF Codex config.toml with the mootx01 table header counts as wired")
+    func tomlWiredDetectsCrlfTableHeader() throws {
+        let home = try makeSandboxHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let client = try #require(
+            MCPClients.supported.first(where: { $0.id == "codex" }),
+            "codex not found in MCPClients.supported"
+        )
+        let configURL = home.appendingPathComponent(".codex/config.toml")
+        try FileManager.default.createDirectory(
+            at: configURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try [
+            "model = \"o3\"",
+            "",
+            "[mcp_servers.mootx01]",
+            "url = \"http://127.0.0.1:4242\"",
+            "",
+        ].joined(separator: "\r\n").write(to: configURL, atomically: true, encoding: .utf8)
+        #expect(client.wired(homeDirectory: home),
+                "the CRLF header line must match the mootx01 table header")
+    }
+
+    private func makeSandboxHome() throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("client-config-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
     }
 }

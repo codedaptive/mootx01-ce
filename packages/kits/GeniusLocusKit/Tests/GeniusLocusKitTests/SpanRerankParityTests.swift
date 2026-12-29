@@ -1,12 +1,13 @@
 // SpanRerankParityTests.swift
 //
-// Cross-port pin for the span rerank stage (Encoder Rerank Program, contract
+// Cross-port pin for the span column (Encoder Rerank Program, contract
 // sheet §8/§10/§11). Reads the shared fixture
 // SynapseKit/Tests/Fixtures/encoder/span_rerank_parity.json (also asserted by
 // rust/tests/span_rerank_parity.rs): 50 dim-8 span rows over 20 items, 20 unit
-// query vectors, one BM25 head of 30 items (10 without span rows) and the fused
-// order per query. Failure mode: a port dequantises the int8 rows differently,
-// picks a different best span on a tie, or sorts the RRF ties differently.
+// query vectors, one list of 30 items (10 without span rows) and the span
+// order with each item's best span and cosine per query. Failure mode: a port
+// dequantises the int8 rows differently, picks a different best span on a tie,
+// or sorts the cosine ties differently.
 
 import Foundation
 import Testing
@@ -21,9 +22,9 @@ struct SpanRerankParityTests {
     }
     private struct FixtureQuery: Decodable { let vector: [Float] }
     private struct FixtureHit: Decodable { let item_id: String; let best_span_index: UInt32; let cosine: Float }
-    private struct FixtureOrder: Decodable { let order: [String]; let hits: [FixtureHit] }
+    private struct FixtureOrder: Decodable { let hits: [FixtureHit] }
     private struct Fixture: Decodable {
-        let model_id: String; let span_weight: Float
+        let model_id: String
         let span_vectors: [FixtureSpan]; let query_vectors: [FixtureQuery]
         let bm25_head: [String]; let expected_orders: [FixtureOrder]
     }
@@ -36,13 +37,6 @@ struct SpanRerankParityTests {
         }
     }
 
-    /// An encoder whose query vector is the fixture's (the model is out of the loop).
-    private struct FixtureEncoder: SpanRerankEncoding {
-        let modelID: String
-        let vector: [Float]
-        func encodeQuery(_ text: String) async throws -> [Float] { vector }
-    }
-
     /// packages/kits/GeniusLocusKit/Tests/GeniusLocusKitTests/<file> → packages/kits/ →
     /// SynapseKit/Tests/Fixtures/encoder/ (four components up: file, suite dir, Tests, kit).
     private func fixtureURL() -> URL {
@@ -52,8 +46,8 @@ struct SpanRerankParityTests {
             .appendingPathComponent("SynapseKit/Tests/Fixtures/encoder/span_rerank_parity.json")
     }
 
-    @Test("every query reproduces the fixture's fused order and best spans")
-    func fusedOrdersMatch() async throws {
+    @Test("every query reproduces the fixture's span order, best spans and cosines")
+    func spanOrdersMatch() async throws {
         let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: fixtureURL()))
         #expect(fixture.query_vectors.count == fixture.expected_orders.count)
         var rows: [String: [SpanRerankVector]] = [:]
@@ -66,19 +60,19 @@ struct SpanRerankParityTests {
         let head = fixture.bm25_head.enumerated().map { SpanRerankInput(itemID: $1, bm25Rank: $0 + 1) }
         for (qi, query) in fixture.query_vectors.enumerated() {
             let expected = fixture.expected_orders[qi]
-            let encoder = FixtureEncoder(modelID: fixture.model_id, vector: query.vector)
-            let hits = try await SpanRerankStage.spanRerank(
-                head: head, query: "fixture query \(qi)", encoder: encoder, store: store)
+            // The fixture's query vector stands in for the encoder, as the
+            // union-best fetch hands the stage an encoded query and the rows.
+            let readRows = try await store.spanVectors(itemIDs: head.map(\.itemID), modelID: fixture.model_id)
+            let hits = SpanRerankStage.score(head: head, queryVector: query.vector, rows: readRows)
             #expect(hits.map(\.itemID) == expected.hits.map(\.item_id), "query \(qi): span rank order")
             #expect(hits.map(\.bestSpanIndex) == expected.hits.map(\.best_span_index), "query \(qi): best span")
             for (hit, want) in zip(hits, expected.hits) {
                 #expect(abs(hit.cosine - want.cosine) < 1e-4, "query \(qi) \(hit.itemID): cosine \(hit.cosine) vs \(want.cosine)")
             }
-            let fused = SpanRerankStage.fuse(bm25Order: fixture.bm25_head, hits: hits, spanWeight: fixture.span_weight)
-            #expect(fused.map(\.id) == expected.order, "query \(qi): fused order")
-            // Items without span rows keep no hit; items with rows carry theirs.
-            for entry in fused {
-                #expect((entry.hit != nil) == (rows[entry.id] != nil), "query \(qi) \(entry.id): hit presence")
+            // Items without span rows produce no hit; items with rows carry theirs.
+            let scored = Set(hits.map(\.itemID))
+            for id in fixture.bm25_head {
+                #expect(scored.contains(id) == (rows[id] != nil), "query \(qi) \(id): hit presence")
             }
         }
     }

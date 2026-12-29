@@ -1,12 +1,12 @@
 // node_anomaly.rs
 //
 // The node-layer write-time anomaly read.
-// Rust port of NodeAnomaly.swift's pure classifier. Diffusion integrates cold
+// Diffusion integrates cold
 // (dreaming) but is read HOT: at/after a write, classify a node's motion into a
 // surfaceable anomaly — churning (rapid re-edits) or reanchored (topic moved).
 //
 // `classify` is pure and deterministic. The live read surface (folding the fresh
-// per-row audit trail) is Swift-side glue (storage orchestration), not ported.
+// per-row audit trail) is storage glue held outside this module.
 
 use genius_locus_kit::audit::log::EntryUUID;
 use crate::diffusion::node_motion::NodeMotion;
@@ -14,7 +14,7 @@ use crate::diffusion::node_motion::NodeMotion;
 /// Volatility at/above which a node is "churning". Subject to ablation.
 pub const DEFAULT_CHURN_THRESHOLD: f64 = 3.0;
 
-/// A node-layer anomaly verdict. Mirrors Swift `NodeAnomaly`.
+/// A node-layer anomaly verdict.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NodeAnomaly {
     pub row_id: EntryUUID,
@@ -31,8 +31,7 @@ impl NodeAnomaly {
     }
 }
 
-/// Classify a node's motion into a write-time anomaly verdict. Mirrors Swift
-/// `NodeAnomalyClassifier.classify`.
+/// Classify a node's motion into a write-time anomaly verdict.
 pub fn classify(motion: &NodeMotion, churn_threshold: f64) -> NodeAnomaly {
     NodeAnomaly {
         row_id: motion.row_id,

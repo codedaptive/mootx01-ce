@@ -2,10 +2,8 @@ import Foundation
 
 /// Training-daemon standing signal — architecture spec §11.2, signal 9.
 ///
-/// Fires the training-daemon `runOnce` pass on each hourly tick and surfaces
-/// the result as a diagnostic. Mirrors TemporalCausalitySignal in structure:
-/// hourly cadence, .single concurrency, injected closure for the live pass,
-/// diagnostic-only emission.
+/// Fires the training-daemon `runOnce` pass on each tick and surfaces
+/// the result as a diagnostic.
 ///
 /// The training daemon runs the enrichment pipeline over the post-watermark
 /// audit-log tail and folds transitions into the matrix tier. The daemon's
@@ -14,10 +12,6 @@ import Foundation
 /// scheduler-side trigger that invokes the daemon regardless — the gate
 /// short-circuits below the threshold so the emit always returns exactly one
 /// diagnostic.
-///
-/// Cadence: hourly (3 600 seconds), matching the temporal-causality-fold
-/// signal at §11.2 to keep the daemon in sync with the matrix-population
-/// rhythm.
 ///
 /// Usage pattern:
 ///
@@ -40,9 +34,8 @@ import Foundation
 /// `.off`.
 public enum TrainingSignal {
 
-    /// Hourly cadence in seconds — matches TemporalCausalitySignal at §11.2
-    /// for matrix-population rhythm.
-    public static let defaultCadenceSeconds: TimeInterval = 3_600
+    /// Default cadence in seconds.
+    public static let defaultCadenceSeconds: TimeInterval = 21_600
 
     /// Stable name surfaced in `SignalReport.name` and in
     /// `GeniusLocusKit.defaultStandingSignalNames` (signal 9, brain-layer governor ownership).

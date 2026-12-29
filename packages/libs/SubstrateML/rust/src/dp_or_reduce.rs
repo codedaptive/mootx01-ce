@@ -1,7 +1,6 @@
 // dp_or_reduce.rs
 //
-// Differentially-private OR-reduction per cookbook § 12.6. Mirror
-// of glref-swift-DPORReduction.swift.
+// Differentially-private OR-reduction per cookbook § 12.6.
 //
 // k-anonymity threshold + Laplace noise. Default ε = 1.0, δ = 1e-9,
 // k = 3.
@@ -45,7 +44,7 @@ impl DPORReduction {
         // Per-bit popcounts across contributors.
         let mut popcounts = [0_i32; 256];
         for fp in fingerprints {
-            for i in 0..256 {
+            for (i, count) in popcounts.iter_mut().enumerate() {
                 let block = match i / 64 {
                     0 => fp.block0,
                     1 => fp.block1,
@@ -53,7 +52,7 @@ impl DPORReduction {
                     _ => fp.block3,
                 };
                 if (block >> (i % 64)) & 1 == 1 {
-                    popcounts[i] += 1;
+                    *count += 1;
                 }
             }
         }
@@ -68,8 +67,8 @@ impl DPORReduction {
 
         // Apply k-anonymity threshold.
         let mut out = Fingerprint256::ZERO;
-        for i in 0..256 {
-            if perturbed[i] >= params.k_anonymity as f64 {
+        for (i, &value) in perturbed.iter().enumerate() {
+            if value >= params.k_anonymity as f64 {
                 let mask = 1_u64 << (i % 64);
                 match i / 64 {
                     0 => out.block0 |= mask,
@@ -88,5 +87,53 @@ impl DPORReduction {
         let u = ((raw >> 11) as f64 / (1_u64 << 53) as f64) - 0.5;
         let sign = if u >= 0.0 { 1.0 } else { -1.0 };
         -scale * sign * (1.0 - 2.0 * u.abs()).ln()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn low_noise(k: usize) -> DPParameters {
+        DPParameters::new(1000.0, 1e-9, k)
+    }
+
+    #[test]
+    fn empty_is_zero() {
+        assert_eq!(DPORReduction::reduce(&[], &low_noise(3), 1), Fingerprint256::ZERO);
+    }
+
+    #[test]
+    fn deterministic_for_seed() {
+        let fps = [Fingerprint256::new(1, 0, 0, 0), Fingerprint256::new(1, 0, 0, 0), Fingerprint256::new(1 << 5, 0, 0, 0)];
+        let a = DPORReduction::reduce(&fps, &low_noise(2), 0xABCD);
+        let b = DPORReduction::reduce(&fps, &low_noise(2), 0xABCD);
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn popular_bit_survives() {
+        let fps = vec![Fingerprint256::new(1, 0, 0, 0); 5];
+        let out = DPORReduction::reduce(&fps, &low_noise(3), 7);
+        assert_ne!(out.block0 & 1, 0);
+    }
+
+    #[test]
+    fn rare_bit_suppressed() {
+        let mut fps = vec![Fingerprint256::new(1, 0, 0, 0); 5];
+        fps[0] = Fingerprint256::new(1 | (1 << 5), 0, 0, 0);
+        let out = DPORReduction::reduce(&fps, &low_noise(3), 7);
+        assert_ne!(out.block0 & 1, 0);
+        assert_eq!(out.block0 & (1 << 5), 0);
+    }
+
+    #[test]
+    fn laplace_noise_deterministic() {
+        let mut rng_a = SplitMix64::new(42);
+        let mut rng_b = SplitMix64::new(42);
+        let a = DPORReduction::laplace_noise(1.0, &mut rng_a);
+        let b = DPORReduction::laplace_noise(1.0, &mut rng_b);
+        assert_eq!(a, b);
+        assert!(a.is_finite());
     }
 }

@@ -1,8 +1,8 @@
+// codechi:test zit
 //! Two-clock ingest conformance tests for the Rust port.
 //!
-//! Mirrors `TwoClockIngestTests.swift`. Asserts the same event_time
-//! semantics that Swift ships: round-trip, NULL→filed_at backfill,
-//! capture stamping, fingerprint bucket parity. (ING-01)
+//! Asserts the event_time semantics: round-trip, eager resolution to filed_at,
+//! capture stamping, fingerprint bucket parity.
 
 #![cfg(test)]
 
@@ -16,7 +16,7 @@ use crate::estate_types::{LatticeAnchor, OwnerCredentials};
 use crate::frames::CaptureFrame;
 use std::sync::Arc;
 
-// Epoch MILLISECONDS. NOW ≈ 2023-11-14; HISTORICAL = 2021-01-01.
+// Epoch milliseconds, not seconds. NOW is 2023-11-14 UTC.
 const NOW: i64 = 1_700_000_000_000;
 // A historical authorship date: 2021-01-01 00:00 UTC.
 const HISTORICAL: i64 = 1_609_459_200_000;
@@ -65,24 +65,24 @@ fn streaming_capture_stamps_now_as_event_time() {
 }
 
 // -----------------------------------------------------------------------
-// 3. NULL→filed_at backfill at the decode boundary (legacy row simulation)
+// 3. Eager resolution to filed_at (simulated NULL-eventTime row)
 //
-// Drawer.event_time is non-optional (i64), mirroring Swift. A row written
-// before the eventTime column existed would carry NULL in SQLite; the
-// decode boundary coalesces that NULL to filed_at. Here we verify the
-// eagerly-resolved behavior by storing a drawer with event_time == filed_at
-// and confirming it round-trips to the same value.
+// Drawer.event_time is non-optional (i64). A row with NULL in the
+// eventTime column is repaired to filedAt by the v22 → v23 hop, before the column
+// becomes NOT NULL, so the decode never sees a NULL. This test covers the
+// eager-resolution path: a drawer stored with event_time == filed_at
+// round-trips to the same value.
 // -----------------------------------------------------------------------
 #[test]
 fn legacy_row_event_time_decoded_as_filed_at() {
     // Drawer::new() resolves event_time to filed_at by default (eager
-    // resolution). This is what the decode boundary produces for a legacy
+    // resolution). This is the value the v22 → v23 hop leaves on a
     // row that carried NULL in the eventTime column.
     let id = "00000000-0000-0000-0000-000000000099";
     let store = InMemoryDrawerStore::new(NOW, None).unwrap();
     let mut d = Drawer::new(id, "content", "test-parent", "agent", NOW, "model-v1");
     // event_time is already == filed_at (== NOW) after Drawer::new().
-    // This mirrors the post-decode state for a legacy NULL-eventTime row.
+    // This matches the value the v22 → v23 hop writes to a NULL-eventTime row.
     assert_eq!(d.event_time, NOW);
     d.udc_code = "613".to_string();
     store.add_drawer(&d, NOW).unwrap();
@@ -97,7 +97,7 @@ fn legacy_row_event_time_decoded_as_filed_at() {
 }
 
 // -----------------------------------------------------------------------
-// 4. Fingerprint bucket uses event_time, not filed_at (ING-01)
+// 4. Fingerprint bucket uses event_time, not filed_at
 // -----------------------------------------------------------------------
 #[test]
 fn fingerprint_bucket_uses_event_time_not_filed_at() {
@@ -116,7 +116,8 @@ fn fingerprint_bucket_uses_event_time_not_filed_at() {
 // -----------------------------------------------------------------------
 #[test]
 fn fingerprint_differs_when_event_time_differs_from_filed_at() {
-    let estate_uuid = "00000000-0000-0000-0000-000000000001";
+    // Hex letters, in the uppercase form the stores hash (`uuid_text`).
+    let estate_uuid = "3C4D5E6F-1111-4111-A111-11111111111C";
     let families = EstateFingerprintFamilies::new(estate_uuid);
 
     // Two otherwise-identical drawers: one with historical event_time,

@@ -1,13 +1,13 @@
 // FactTimelineLifecycleTagTests.swift
 //
-// Conformance + parity suite for the G5 `moot_fact_timeline` lifecycle tag.
+// Conformance + parity suite for the `moot_fact_timeline` lifecycle tag.
 //
 // The tag's active/retired partition MUST derive from the canonical
 // `RowStateAutomaton` cluster (`cluster(s) = (s>>4)&0x3`, exposed as
-// `RowState.cluster`), never a hand-rolled raw-value boundary. The earlier
-// `(adjectiveBitmap & 0x3F) < 7` magic boundary was correct only for today's
-// ten states by coincidence; any state added in the undefined gap 4–15 would
-// have been mis-tagged "active". These tests pin the derivation to the
+// `RowState.cluster`), never a hand-rolled raw-value boundary. A boundary such
+// as `(adjectiveBitmap & 0x3F) < 7` is correct only for the ten defined
+// states by coincidence; any state added in the undefined gap 4–15 would
+// be mis-tagged "active". These tests pin the derivation to the
 // automaton for EVERY defined state across the full 6-bit state field.
 
 import Testing
@@ -45,7 +45,7 @@ struct FactTimelineLifecycleTagTests {
     /// Every defined raw across the full 6-bit state field classifies via the
     /// automaton; undefined gap raws (4–15, 20–31, 34–63) render
     /// "unknown(raw)" rather than being silently mis-tagged "active" — exactly
-    /// the failure the old `< 7` boundary would hit for a state added in 4–15.
+    /// the failure a `< 7` boundary would hit for a state added in 4–15.
     @Test("gap state raws render unknown, never active")
     func gapStateRawsRenderUnknownNotActive() {
         for raw in UInt8(0)...UInt8(63) {
@@ -66,8 +66,7 @@ struct FactTimelineLifecycleTagTests {
     }
 
     /// PARITY: the Swift tag for each defined state must equal the exact string
-    /// the Rust port emits (interface_tools.rs `lifecycle_tag_for_adjective_bitmap`
-    /// + its `lifecycle_tag_tests`). The expectations below are the byte-identical
+    /// the Rust port emits. The expectations below are the byte-identical
     /// tags both ports are conformance-pinned to; if either port drifts, one of
     /// the two suites fails.
     @Test("Swift tags are byte-identical to the Rust port's tags")

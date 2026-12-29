@@ -4,7 +4,7 @@ A universal (iOS + macOS) MOOTx01 SDK example that demonstrates the **sidecar
 pattern**: an ordinary to-do app keeps its own primary store (a tiny Codable
 JSON file) while mirroring every write into a **parallel MOOT** with about five
 lines of glue. The MOOT accumulates a full-text-searchable memory beside the
-app — surfaced by a "Search memory" field — showing that an app can gain memory
+app (surfaced by a "Search memory" field) showing that an app can gain memory
 "for free" by sidecaring.
 
 Open in Xcode via:

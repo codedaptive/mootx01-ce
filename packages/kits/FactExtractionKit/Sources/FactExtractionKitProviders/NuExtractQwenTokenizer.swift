@@ -1,14 +1,28 @@
 import Foundation
 
-/// Byte-level BPE tokenizer for NuExtract 1.5's Qwen2.5 tokenizer.json.
+/// Byte-level BPE tokenizer for a HF tokenizer.json: NuExtract 1.5's Qwen2.5
+/// tokenizer and the GLiClass (ModernBERT) tokenizer.
+///
+/// Added tokens are split out the way HF `AddedVocabulary` does it: first the
+/// tokens with `normalized: false` over the whole text, then those with
+/// `normalized: true` over what is left; within each pass the leftmost match
+/// wins and, at one position, the longest. Matching compares Unicode scalars,
+/// so a combining mark after a token does not hide it. `lstrip` / `rstrip`
+/// tokens absorb the whitespace (Unicode White_Space) on that side.
+/// `single_word` is not modelled; neither tokenizer sets it.
 final class NuExtractQwenTokenizer: Sendable {
-    private let vocab: [String: Int32]
-    private let idToToken: [Int32: String]
-    private let mergeRanks: [String: Int]
-    private let specials: [(token: String, id: Int32)]
-    private let pretokenizer: NSRegularExpression
-    private let byteToCharacter: [UInt8: Character]
-    private let characterToByte: [Character: UInt8]
+    struct AddedToken: Sendable {
+        let token: String; let scalars: [Unicode.Scalar]; let id: Int32
+        let lstrip: Bool; let rstrip: Bool; let normalized: Bool; let special: Bool
+    }
+    let vocab: [String: Int32]
+    let idToToken: [Int32: String]
+    let mergeRanks: [String: Int]
+    let specials: [AddedToken]
+    let normalizesToNFC: Bool
+    let pretokenizer: NSRegularExpression
+    let byteToCharacter: [UInt8: Character]
+    let characterToByte: [Character: UInt8]
 
     enum TokenizerError: Error, CustomStringConvertible {
         case unreadable(String)
@@ -22,7 +36,7 @@ final class NuExtractQwenTokenizer: Sendable {
         }
     }
 
-    init(tokenizerJSON url: URL) throws {
+    init(tokenizerJSON url: URL, byteLevel: Bool = false) throws {
         guard let data = try? Data(contentsOf: url) else {
             throw TokenizerError.unreadable(url.path)
         }
@@ -32,27 +46,42 @@ final class NuExtractQwenTokenizer: Sendable {
             throw TokenizerError.malformed("missing model.vocab")
         }
 
+        switch root["normalizer"] {
+        case nil, is NSNull: normalizesToNFC = false
+        case let normalizer as [String: Any] where normalizer["type"] as? String == "NFC": normalizesToNFC = true
+        default: throw TokenizerError.malformed("unsupported normalizer")
+        }
+
+        // Ids come from the file, so each is checked, never narrowed blindly: a
+        // negative id, one outside Int32 or one two tokens share is a malformed file.
         var vocabulary: [String: Int32] = [:]
         for (token, rawID) in rawVocabulary {
-            if let id = rawID as? Int { vocabulary[token] = Int32(id) }
+            guard let raw = rawID as? Int else { continue }
+            guard let id = Int32(exactly: raw), id >= 0 else { throw TokenizerError.malformed("vocab id \(raw) is out of range") }
+            vocabulary[token] = id
         }
         guard !vocabulary.isEmpty else {
             throw TokenizerError.malformed("empty model.vocab")
         }
         vocab = vocabulary
 
-        var reverse = Dictionary(uniqueKeysWithValues: vocabulary.map { ($0.value, $0.key) })
-        var addedTokens: [(String, Int32)] = []
+        var reverse: [Int32: String] = [:]
+        for (token, id) in vocabulary {
+            guard reverse.updateValue(token, forKey: id) == nil else { throw TokenizerError.malformed("vocab id \(id) is shared") }
+        }
+        var addedTokens: [AddedToken] = []
         if let added = root["added_tokens"] as? [[String: Any]] {
             for row in added {
-                guard let token = row["content"] as? String,
+                guard let token = row["content"] as? String, !token.isEmpty,
                       let rawID = row["id"] as? Int else { continue }
-                let id = Int32(rawID)
-                addedTokens.append((token, id))
+                guard let id = Int32(exactly: rawID), id >= 0 else { throw TokenizerError.malformed("added token id \(rawID) is out of range") }
+                addedTokens.append(AddedToken(token: token, scalars: Array(token.unicodeScalars), id: id,
+                    lstrip: row["lstrip"] as? Bool ?? false, rstrip: row["rstrip"] as? Bool ?? false,
+                    normalized: row["normalized"] as? Bool ?? false, special: row["special"] as? Bool ?? false))
                 reverse[id] = token
             }
         }
-        specials = addedTokens.sorted { $0.0.count > $1.0.count }
+        specials = addedTokens
         idToToken = reverse
 
         var ranks: [String: Int] = [:]
@@ -67,7 +96,9 @@ final class NuExtractQwenTokenizer: Sendable {
         }
         mergeRanks = ranks
 
-        pretokenizer = try NSRegularExpression(pattern:
+        pretokenizer = try NSRegularExpression(pattern: byteLevel
+            ? "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|\\s+(?!\\S)|\\s+"
+            :
             "(?i:'s|'t|'re|'ve|'m|'ll|'d)|" +
             "[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}|" +
             " ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+")
@@ -90,118 +121,5 @@ final class NuExtractQwenTokenizer: Sendable {
         }
         byteToCharacter = forward
         characterToByte = backward
-    }
-
-    func encode(_ text: String) -> [Int32] {
-        var segments: [(String, Int32?)] = [(text, nil)]
-        for (token, id) in specials {
-            var next: [(String, Int32?)] = []
-            for (segment, specialID) in segments {
-                if specialID != nil {
-                    next.append((segment, specialID))
-                    continue
-                }
-                var remainder = Substring(segment)
-                while let range = remainder.range(of: token) {
-                    next.append((String(remainder[..<range.lowerBound]), nil))
-                    next.append((token, id))
-                    remainder = remainder[range.upperBound...]
-                }
-                next.append((String(remainder), nil))
-            }
-            segments = next
-        }
-
-        var ids: [Int32] = []
-        for (segment, specialID) in segments {
-            if let specialID {
-                ids.append(specialID)
-                continue
-            }
-            guard !segment.isEmpty else { continue }
-            let bridged = segment as NSString
-            for match in pretokenizer.matches(
-                in: segment, range: NSRange(location: 0, length: bridged.length)) {
-                ids.append(contentsOf: bpe(bridged.substring(with: match.range)))
-            }
-        }
-        return ids
-    }
-
-    func decode(_ ids: [Int32]) -> String {
-        var bytes: [UInt8] = []
-        for id in ids {
-            guard let token = idToToken[id] else { continue }
-            if specials.contains(where: { $0.id == id }) {
-                bytes.append(contentsOf: token.utf8)
-            } else {
-                for character in token {
-                    if let byte = characterToByte[character] { bytes.append(byte) }
-                }
-            }
-        }
-        return String(decoding: bytes, as: UTF8.self)
-    }
-
-    func specialID(_ token: String) -> Int32? {
-        specials.first(where: { $0.token == token })?.id
-    }
-
-    private struct Pair: Hashable {
-        let left: Int
-        let right: Int
-    }
-
-    private func bpe(_ piece: String) -> [Int32] {
-        var names: [String] = []
-        var identifiers: [String: Int] = [:]
-        func intern(_ name: String) -> Int {
-            if let existing = identifiers[name] { return existing }
-            let id = names.count
-            names.append(name)
-            identifiers[name] = id
-            return id
-        }
-
-        var symbols = piece.utf8.map { intern(String(byteToCharacter[$0]!)) }
-        guard symbols.count > 1 else {
-            return symbols.compactMap { vocab[names[$0]] }
-        }
-        var rankCache: [Pair: Int?] = [:]
-        func rank(_ pair: Pair) -> Int? {
-            if let cached = rankCache[pair] { return cached }
-            let value = mergeRanks["\(names[pair.left]) \(names[pair.right])"]
-            rankCache[pair] = value
-            return value
-        }
-
-        while symbols.count > 1 {
-            var bestRank = Int.max
-            var bestPair: Pair?
-            for index in 0..<(symbols.count - 1) {
-                let pair = Pair(left: symbols[index], right: symbols[index + 1])
-                if let candidateRank = rank(pair), candidateRank < bestRank {
-                    bestRank = candidateRank
-                    bestPair = pair
-                }
-            }
-            guard let bestPair else { break }
-            let merged = intern(names[bestPair.left] + names[bestPair.right])
-            var next: [Int] = []
-            var index = 0
-            while index < symbols.count {
-                if index + 1 < symbols.count,
-                   symbols[index] == bestPair.left,
-                   symbols[index + 1] == bestPair.right {
-                    next.append(merged)
-                    index += 2
-                } else {
-                    next.append(symbols[index])
-                    index += 1
-                }
-            }
-            symbols = next
-        }
-        return symbols.compactMap { vocab[names[$0]] }
     }
 }

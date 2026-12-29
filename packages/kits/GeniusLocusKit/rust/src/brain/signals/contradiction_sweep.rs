@@ -1,11 +1,9 @@
-// brain/signals/contradiction_sweep.rs — Rust mirror of
-// `ContradictionSweepSignal.swift`.
+// brain/signals/contradiction_sweep.rs
 //
-// Hourly tiered conflict-tunnel proposer. Fires one
+// Tiered conflict-tunnel proposer. Fires one
 // `EstateCoordinator::propose_conflict_tunnels` pass per tick and surfaces
-// the proposed-tunnel count as a diagnostic. Same structure as
-// `AnomalySweepSignal`: hourly cadence, .single concurrency, diagnostic-only
-// emission, injected closure for the live cycle.
+// the proposed-tunnel count as a diagnostic. Single concurrency,
+// diagnostic-only emission, injected closure for the live cycle.
 //
 // Preference-gated: there is no `default_spec`. The host registers this
 // signal only when the estate's `contradiction_sweep` preference is not
@@ -25,12 +23,10 @@ use crate::brain::scheduler::api::*;
 pub struct ContradictionSweepSignal;
 
 impl ContradictionSweepSignal {
-    /// Hourly cadence in seconds (3 600 = 1 hour). Mirrors Swift
-    /// `ContradictionSweepSignal.defaultCadenceSeconds`.
-    pub const DEFAULT_CADENCE_SECONDS: u64 = 3_600;
+    /// Default cadence in seconds.
+    pub const DEFAULT_CADENCE_SECONDS: u64 = 86_400;
 
     /// Stable name surfaced in `SignalReport.name`.
-    /// Mirrors Swift `ContradictionSweepSignal.signalName`.
     pub const SIGNAL_NAME: &'static str = "contradiction-sweep";
 
     /// Build a signal spec that runs one conflict-tunnel proposal pass on

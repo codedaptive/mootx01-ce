@@ -1,0 +1,246 @@
+{
+  "description": "SYNAPSEKIT R-60: the float lane's DenseHit raw_distance is the f32 distance in order-preserving integer form (non-negative: the bit pattern; negative: the non-sign bits flipped; -0.0 encodes as +0.0), so integer order equals float order. Both ports read this file. 'encoding' pins the encoder and decoder value by value; 'search' pins the dot-metric order of negative, zero and near-tied distances through FloatBruteForceIndex and VectorStore.findNearestFloat. Every float is written as its IEEE-754 bit pattern in hex so no JSON number parsing is in play; every search distance is exact in f32 whatever the summation order.",
+  "encoding": [
+    {
+      "note": "negative two",
+      "distance_bits": "0xC0000000",
+      "raw": -1073741825,
+      "decoded_bits": "0xC0000000"
+    },
+    {
+      "note": "negative one",
+      "distance_bits": "0xBF800000",
+      "raw": -1065353217,
+      "decoded_bits": "0xBF800000"
+    },
+    {
+      "note": "negative near-tie below -0.5",
+      "distance_bits": "0xBF000010",
+      "raw": -1056964625,
+      "decoded_bits": "0xBF000010"
+    },
+    {
+      "note": "negative half",
+      "distance_bits": "0xBF000000",
+      "raw": -1056964609,
+      "decoded_bits": "0xBF000000"
+    },
+    {
+      "note": "tiny negative",
+      "distance_bits": "0xB5800000",
+      "raw": -897581057,
+      "decoded_bits": "0xB5800000"
+    },
+    {
+      "note": "largest negative subnormal",
+      "distance_bits": "0x80000001",
+      "raw": -2,
+      "decoded_bits": "0x80000001"
+    },
+    {
+      "note": "negative zero (canonicalised to +0)",
+      "distance_bits": "0x80000000",
+      "raw": 0,
+      "decoded_bits": "0x00000000"
+    },
+    {
+      "note": "zero",
+      "distance_bits": "0x00000000",
+      "raw": 0,
+      "decoded_bits": "0x00000000"
+    },
+    {
+      "note": "smallest positive subnormal",
+      "distance_bits": "0x00000001",
+      "raw": 1,
+      "decoded_bits": "0x00000001"
+    },
+    {
+      "note": "tiny positive",
+      "distance_bits": "0x35800000",
+      "raw": 897581056,
+      "decoded_bits": "0x35800000"
+    },
+    {
+      "note": "2^-14",
+      "distance_bits": "0x38800000",
+      "raw": 947912704,
+      "decoded_bits": "0x38800000"
+    },
+    {
+      "note": "half",
+      "distance_bits": "0x3F000000",
+      "raw": 1056964608,
+      "decoded_bits": "0x3F000000"
+    },
+    {
+      "note": "positive near-tie above 0.5",
+      "distance_bits": "0x3F000010",
+      "raw": 1056964624,
+      "decoded_bits": "0x3F000010"
+    },
+    {
+      "note": "one",
+      "distance_bits": "0x3F800000",
+      "raw": 1065353216,
+      "decoded_bits": "0x3F800000"
+    },
+    {
+      "note": "two",
+      "distance_bits": "0x40000000",
+      "raw": 1073741824,
+      "decoded_bits": "0x40000000"
+    },
+    {
+      "note": "positive infinity",
+      "distance_bits": "0x7F800000",
+      "raw": 2139095040,
+      "decoded_bits": "0x7F800000"
+    }
+  ],
+  "search": {
+    "metric": "dot",
+    "model_id": "raw-distance-model",
+    "model_version": "1",
+    "probe_bits": [
+      "0x3F800000",
+      "0x00000000",
+      "0x00000000",
+      "0x00000000"
+    ],
+    "candidates": [
+      {
+        "item_id": "p_tiny",
+        "vector_bits": [
+          "0xB8800000",
+          "0x40C00000",
+          "0x3FC00000",
+          "0xBF800000"
+        ]
+      },
+      {
+        "item_id": "n_half",
+        "vector_bits": [
+          "0x3F000000",
+          "0x40400000",
+          "0x3F400000",
+          "0xBF800000"
+        ]
+      },
+      {
+        "item_id": "p_half_up",
+        "vector_bits": [
+          "0xBF000010",
+          "0x41000000",
+          "0x40000000",
+          "0xBF800000"
+        ]
+      },
+      {
+        "item_id": "n_two",
+        "vector_bits": [
+          "0x40000000",
+          "0x3F800000",
+          "0x3E800000",
+          "0xBF800000"
+        ]
+      },
+      {
+        "item_id": "zero",
+        "vector_bits": [
+          "0x00000000",
+          "0x40A00000",
+          "0x3FA00000",
+          "0xBF800000"
+        ]
+      },
+      {
+        "item_id": "n_half_up",
+        "vector_bits": [
+          "0x3F000010",
+          "0x40000000",
+          "0x3F000000",
+          "0xBF800000"
+        ]
+      },
+      {
+        "item_id": "p_half",
+        "vector_bits": [
+          "0xBF000000",
+          "0x40E00000",
+          "0x3FE00000",
+          "0xBF800000"
+        ]
+      },
+      {
+        "item_id": "n_tiny",
+        "vector_bits": [
+          "0x35800000",
+          "0x40800000",
+          "0x3F800000",
+          "0xBF800000"
+        ]
+      }
+    ],
+    "expected_nearest": [
+      {
+        "item_id": "n_two",
+        "raw": -1073741825,
+        "distance_bits": "0xC0000000",
+        "vector_match_distance": -20000
+      },
+      {
+        "item_id": "n_half_up",
+        "raw": -1056964625,
+        "distance_bits": "0xBF000010",
+        "vector_match_distance": -5000
+      },
+      {
+        "item_id": "n_half",
+        "raw": -1056964609,
+        "distance_bits": "0xBF000000",
+        "vector_match_distance": -5000
+      },
+      {
+        "item_id": "n_tiny",
+        "raw": -897581057,
+        "distance_bits": "0xB5800000",
+        "vector_match_distance": 0
+      },
+      {
+        "item_id": "zero",
+        "raw": 0,
+        "distance_bits": "0x00000000",
+        "vector_match_distance": 0
+      },
+      {
+        "item_id": "p_tiny",
+        "raw": 947912704,
+        "distance_bits": "0x38800000",
+        "vector_match_distance": 1
+      },
+      {
+        "item_id": "p_half",
+        "raw": 1056964608,
+        "distance_bits": "0x3F000000",
+        "vector_match_distance": 5000
+      },
+      {
+        "item_id": "p_half_up",
+        "raw": 1056964624,
+        "distance_bits": "0x3F000010",
+        "vector_match_distance": 5000
+      }
+    ],
+    "expected_farthest_order": [
+      "p_half_up",
+      "p_half",
+      "p_tiny",
+      "zero",
+      "n_tiny",
+      "n_half",
+      "n_half_up",
+      "n_two"
+    ]
+  }
+}

@@ -1,29 +1,23 @@
 // hnsw_graph_maintenance.rs
 //
-// Seam for DreamingDaemon's HNSW graph maintenance duties: the two
-// cadence-bound operations that keep the approximate float-lane NN index
-// aligned with the current vector corpus across THETA and BETA cycles.
+// Seam for DreamingDaemon's HNSW graph maintenance duties: the two weekly
+// BETA operations (tombstone compaction, superseded-generation reclaim)
+// that keep the approximate float-lane NN index and the vector rows tidy.
 //
 // ── Design rationale ─────────────────────────────────────────────────────
 // HNSWIndex (SynapseKit) is an approximate nearest-neighbour index for the
 // float lane (Lane D). It activates at/above a configurable threshold
-// (default 5 000 vectors per modelID partition). Two dreaming cadences
-// have maintenance duties over this graph (THETA and BETA); ALPHA manages
-// the graph through the shadow-swap publish path, not through this seam:
+// (default 5 000 vectors per modelID partition). Only BETA calls this seam.
+// ALPHA and THETA graphs are rebuilt by CorpusKit, not through this seam:
 //
-//   ALPHA (30 s) — extreme vocabulary drift triggers a corpus shadow swap
-//     (via CorpusGrowthProbe.reindex). The shadow swap calls
-//     VectorStore.publishShadowGeneration, which atomically flips the
-//     serving generation and rebuilds the HNSW graph from the new serving
-//     rows inside the same operation. The graph is coherent immediately
-//     after the swap; no separate clear or lazy rebuild is needed through
-//     this seam. (D-7 + F-3, VEC-SHADOWSWAP-01 BRR.)
+//   ALPHA (30 s) — extreme vocabulary drift triggers a reindex (via
+//     CorpusGrowthProbe.reindex), which drains the THETA retrain path
+//     below.
 //
-//   THETA (24 h) — after the daily basis retrain the embedding space has
-//     shifted. All active HNSW graphs are rebuilt from the current float
-//     records so the graph topology matches the new vector geometry. A
-//     fresh rebuild also removes tombstone accumulation from the
-//     incremental insert path.
+//   THETA (24 h) — the daily basis retrain publishes through CorpusKit's
+//     `publish_shadow_registry_into`. CorpusKit's post-publish per-model
+//     loop then calls `vector_store.rebuild_hnsw_index(model_id)` for each
+//     trainable model. THETA calls nothing on this seam.
 //
 //   BETA (7 d) — tombstones accumulate when items are updated or deleted.
 //     BETA compaction rebuilds the live-node graph, discarding tombstoned
@@ -43,20 +37,27 @@
 // ── Failure handling ─────────────────────────────────────────────────────
 // Maintenance failures are non-fatal: a stale or missing HNSW graph
 // degrades nearest-query performance (falls back to exact scan) but does
-// not break correctness. Methods return `bool` — `false` signals a
-// captured failure so the caller can log and continue, matching the Swift
-// non-fatal behaviour.
+// not break correctness. Methods return `bool`; `false` signals a captured
+// failure so the caller can log and continue.
 
 // ── Trait ─────────────────────────────────────────────────────────────────
+
+mod in_memory_hnsw_graph_maintenance;
+mod in_memory_hnsw_graph_maintenance_impl;
+mod hnsw_graph_maintenance_for_in_memory_hnsw_graph_maintenance;
+mod hnsw_graph_maintenance_for_box;
+
+pub use in_memory_hnsw_graph_maintenance::InMemoryHNSWGraphMaintenance;
 
 /// Seam for `DreamingDaemon`'s HNSW graph maintenance duties.
 ///
 /// Injected into `DreamingDaemon`'s `_with_hnsw` method variants. The daemon
-/// calls the two methods at the appropriate REM cadences (THETA, BETA) to keep
-/// the approximate float-lane nearest-neighbour graph aligned with the current
-/// vector corpus. The ALPHA cadence maintains the graph through
-/// `VectorStore.publishShadowGeneration` (shadow swap), which does not go
-/// through this seam. Tests supply `InMemoryHNSWGraphMaintenance`.
+/// calls `compact_float_index_tombstones` and `reclaim_superseded_generations`
+/// at the BETA REM cadence. ALPHA and THETA call nothing on this seam: their
+/// retrain publishes through CorpusKit's `publish_shadow_registry_into`, and
+/// CorpusKit's post-publish per-model loop calls
+/// `vector_store.rebuild_hnsw_index(model_id)` for each trainable model.
+/// Tests supply `InMemoryHNSWGraphMaintenance`.
 ///
 /// All methods are synchronous: the Rust daemon has no async runtime.
 ///
@@ -64,24 +65,12 @@
 /// continues on failure (non-fatal, performance-degrading only) and emits
 /// an Intellectus counter for operator visibility.
 ///
-/// Mirrors Swift `HNSWGraphMaintenance` protocol (NeuronKit). The float-index
-/// duties (`rebuild_float_index`, `compact_float_index_tombstones`) exist only
-/// via the whole-record float lane:
-/// whole-record float rows, so the seam carries the generation reclaim alone
-/// there (ruling 2026-09-07).
-/// `clearFloatIndex` was removed from both ports in D-7 (VEC-SHADOWSWAP-01):
-/// the ALPHA clear duty is now handled atomically inside
-/// `publishShadowGeneration`. Zero production callers remain on this seam.
+/// Both duties run in every BETA cycle when a handle is wired; the daemon gates
+/// neither on a lane.
+/// The trait has no clear method: no cadence clears a graph. The production
+/// caller is `AutonomicGovernor`, which passes its host-injected
+/// `Box<dyn HNSWGraphMaintenance + Send>` handle to `run_beta_cycle_with_hnsw`.
 pub trait HNSWGraphMaintenance {
-    /// Rebuild all active HNSW graphs from current float records (THETA duty).
-    ///
-    /// Called after the daily basis retrain fires. Fetches current float32 rows
-    /// from the `vectors` table and re-inserts them into fresh HNSWIndex
-    /// instances, so graph topology matches the new embedding geometry.
-    ///
-    /// `now_epoch_secs` is the caller-injected cycle timestamp.
-    fn rebuild_float_index(&mut self, now_epoch_secs: f64) -> bool;
-
     /// Compact HNSW tombstones across all active graph partitions (BETA duty).
     ///
     /// Called weekly. Each active HNSWIndex rebuilds from its live nodes,
@@ -100,90 +89,10 @@ pub trait HNSWGraphMaintenance {
     /// captured failure (non-fatal — correctness is unaffected; the rows stay
     /// reclaimable by the next BETA cycle).
     ///
-    /// NO default implementation — an unwired conformer is invisible to the test
-    /// suite. Both production and test conformers must implement this explicitly
-    /// (F-2 reviewer ruling; mirrors the Swift `HNSWGraphMaintenance` protocol).
+    /// NO default implementation: an unwired conformer is invisible to the test
+    /// suite, so both production and test conformers must implement this explicitly.
     ///
     /// `now_epoch_secs` is the caller-injected cycle timestamp (unused by most
     /// implementations today but kept for future telemetry).
     fn reclaim_superseded_generations(&mut self, now_epoch_secs: f64) -> bool;
-}
-
-// ── In-memory test double ──────────────────────────────────────────────────
-
-/// In-memory `HNSWGraphMaintenance` for tests. Records calls without touching a
-/// live VectorStore. Mirrors Swift's `FakeHNSWMaintenance` test double pattern.
-///
-/// `clear_calls` is absent: `clearFloatIndex` was removed from the protocol in
-/// D-7 (VEC-SHADOWSWAP-01). The no-clear guarantee for ALPHA is compile-time.
-#[derive(Debug, Default)]
-pub struct InMemoryHNSWGraphMaintenance {
-    /// Timestamps of successful `rebuild_float_index` calls, in call order.
-    pub rebuild_calls: Vec<f64>,
-    /// Timestamps of successful `compact_float_index_tombstones` calls, in call order.
-    pub compact_calls: Vec<f64>,
-    /// Timestamps of successful `reclaim_superseded_generations` calls, in call order.
-    pub reclaim_calls: Vec<f64>,
-    /// When true, all methods return `false` (simulates captured failures).
-    pub fail_all: bool,
-}
-
-impl InMemoryHNSWGraphMaintenance {
-    /// Construct a maintenance fake with no failures.
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Construct a maintenance fake whose every call fails.
-    pub fn failing() -> Self {
-        Self { fail_all: true, ..Default::default() }
-    }
-}
-
-impl HNSWGraphMaintenance for InMemoryHNSWGraphMaintenance {
-    fn rebuild_float_index(&mut self, now_epoch_secs: f64) -> bool {
-        if self.fail_all {
-            return false;
-        }
-        self.rebuild_calls.push(now_epoch_secs);
-        true
-    }
-
-    fn compact_float_index_tombstones(&mut self, now_epoch_secs: f64) -> bool {
-        if self.fail_all {
-            return false;
-        }
-        self.compact_calls.push(now_epoch_secs);
-        true
-    }
-
-    fn reclaim_superseded_generations(&mut self, now_epoch_secs: f64) -> bool {
-        if self.fail_all {
-            return false;
-        }
-        self.reclaim_calls.push(now_epoch_secs);
-        true
-    }
-}
-
-// ── Blanket impl for boxed trait objects ──────────────────────────────────────
-
-/// Allow `Box<dyn HNSWGraphMaintenance + Send>` to satisfy the `M:
-/// HNSWGraphMaintenance` bound in `DreamingDaemon`'s generic `_with_hnsw`
-/// methods. Production callers that store a `Box<dyn HNSWGraphMaintenance +
-/// Send>` (e.g. `AutonomicGovernor`'s host-injected maintenance handle) can
-/// then pass `Option<&mut Box<dyn HNSWGraphMaintenance + Send>>` without
-/// introducing a wrapper type or changing the generic signatures.
-impl HNSWGraphMaintenance for Box<dyn HNSWGraphMaintenance + Send> {
-    fn rebuild_float_index(&mut self, now_epoch_secs: f64) -> bool {
-        (**self).rebuild_float_index(now_epoch_secs)
-    }
-
-    fn compact_float_index_tombstones(&mut self, now_epoch_secs: f64) -> bool {
-        (**self).compact_float_index_tombstones(now_epoch_secs)
-    }
-
-    fn reclaim_superseded_generations(&mut self, now_epoch_secs: f64) -> bool {
-        (**self).reclaim_superseded_generations(now_epoch_secs)
-    }
 }

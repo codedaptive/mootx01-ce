@@ -1,8 +1,6 @@
-//! Standalone Maximal Marginal Relevance (MMR) diversity rerank — Rust
-//! version of the Swift `MMREngine` / `mmrRank` in
-//! `NeuronKit/Sources/NeuronKit/MMRRank.swift` (NEURONKIT_SPEC § 4.1
-//! step 4). Per CLAUDE.md neither version leads; both run identical math and
-//! are gated against the shared hand-computed fixtures.
+//! Standalone Maximal Marginal Relevance (MMR) diversity rerank
+//! per NEURONKIT_SPEC § 2 (standalone MMR) and
+//! NEURONKIT_INTERFACE "Hybrid recall + standalone MMR".
 //!
 //! MMR re-orders a recall set to balance relevance against redundancy.
 //! Each selection step picks the candidate maximising
@@ -20,107 +18,26 @@
 //!
 //! so identical engrams score 1.0 and bit-inverses 0.0.
 //!
-//! PORT SHAPE: the Swift `mmrRank(candidates:query:lambda:k:fingerprint:)`
-//! wrapper threads `Drawer` rows + a caller-owned fingerprint closure. The
-//! Rust version has no `Drawer` (no LocusKit dependency), so it implements the
-//! PURE selection core — `mmr_select`, which operates directly on the
-//! engram fingerprints and returns selected indices. That is exactly the
-//! Swift `MMREngine.select` surface, and it is the conformance-gated unit
-//! the Swift `MMRRankTests` already pin. A `Drawer`-facing wrapper is not
-//! portable until a Rust estate row type exists; the index-returning core
-//! is the portable, gated reference.
+//! This crate has no `Drawer` type (no LocusKit dependency), so the pure
+//! selection core `mmr_select` works directly on engram fingerprints and
+//! returns selected indices. A `Drawer`-facing wrapper is not provided until
+//! an estate row type exists here; the index-returning core is the gated reference.
 //!
 //! Determinism: no clock, no randomness. Ties break on ascending input
 //! index (strict `>` over an ascending scan), reproduced bit-for-bit
 //! across versions.
+//
+// Over 150 lines: the inline tests, which stay in the module root so their test IDs hold.
 
-use engram_lib::{Engram, EngramLib};
+mod closeness;
+mod mmr_select;
 
-/// Maximum Hamming distance between two 256-bit engrams. `distance`
-/// returns 0..=256, so dividing by this maps any distance into [0, 1].
-/// Named (not inlined) so the normalisation basis matches the Swift
-/// `MMREngine.maxEngramDistance` constant exactly.
-const MAX_ENGRAM_DISTANCE: f32 = 256.0;
+use engram_lib::Engram;
 
-/// Hamming distance normalised into a [0, 1] closeness score:
-/// `1 − distance / MAX_ENGRAM_DISTANCE`. Identical engrams → 1.0, complete
-/// bit-inverses → 0.0. Serves both the relevance term (candidate vs query)
-/// and the similarity term (candidate vs selected).
-fn closeness(a: &Engram, b: &Engram) -> f32 {
-    1.0 - (EngramLib::distance(a, b) as f32) / MAX_ENGRAM_DISTANCE
-}
+pub use mmr_select::mmr_select;
 
-/// Greedy MMR selection. Returns selected indices into `fingerprints`, in
-/// MMR order, truncated to `k`. Mirrors the Swift `MMREngine.select`:
-///
-/// - Precondition: `lambda` must be in [0, 1] (the MMR score is a convex
-///   blend only on that interval); out-of-range lambda panics.
-/// - `k <= 0` or empty input → empty.
-/// - Complexity O(k · n): each round scans the remaining candidates and
-///   folds only the just-picked row into a running max-similarity vector
-///   (not recomputed against the whole selected set).
-/// - Tie-break: ascending input-index scan with strict `>` keeps the
-///   earliest candidate when scores are equal.
-pub fn mmr_select(fingerprints: &[Engram], query: &Engram, lambda: f32, k: i64) -> Vec<usize> {
-    // Lambda domain check: the MMR score is a convex blend only when
-    // lambda in [0, 1]. Out-of-range lambda produces out-of-spec scores.
-    // Mirrors the Swift MMREngine.select precondition.
-    assert!(
-        (0.0..=1.0).contains(&lambda),
-        "lambda must be in [0, 1] (got {})",
-        lambda
-    );
-    if k <= 0 || fingerprints.is_empty() {
-        return Vec::new();
-    }
-    let n = fingerprints.len();
-    let limit = std::cmp::min(k as usize, n);
-
-    // Relevance term per candidate — fixed across rounds.
-    let relevance: Vec<f32> = fingerprints.iter().map(|f| closeness(f, query)).collect();
-
-    // Running max similarity of each candidate to the selected set.
-    let mut max_sim_to_selected = vec![0.0f32; n];
-    let mut is_selected = vec![false; n];
-    let mut selected: Vec<usize> = Vec::with_capacity(limit);
-
-    while selected.len() < limit {
-        let mut best_idx: isize = -1;
-        let mut best_score = f32::NEG_INFINITY;
-        for i in 0..n {
-            if is_selected[i] {
-                continue;
-            }
-            // MMR(i) = λ·relevance(i) − (1−λ)·maxSim(i, selected).
-            let score = lambda * relevance[i] - (1.0 - lambda) * max_sim_to_selected[i];
-            // Strict `>` + ascending scan = input-index tie-break.
-            if score > best_score {
-                best_score = score;
-                best_idx = i as isize;
-            }
-        }
-
-        // best_idx is always valid: the loop runs only while an unselected
-        // candidate remains, and any finite score exceeds the -inf seed.
-        let pick = best_idx as usize;
-        is_selected[pick] = true;
-        selected.push(pick);
-
-        // Fold the new pick into every remaining candidate's running max.
-        let pick_fp = &fingerprints[pick];
-        for i in 0..n {
-            if is_selected[i] {
-                continue;
-            }
-            let sim = closeness(&fingerprints[i], pick_fp);
-            if sim > max_sim_to_selected[i] {
-                max_sim_to_selected[i] = sim;
-            }
-        }
-    }
-
-    selected
-}
+#[cfg(test)]
+use engram_lib::EngramLib;
 
 /// Convenience wrapper that returns the reranked fingerprints (cloned) in
 /// MMR order, rather than indices. Equivalent to applying `mmr_select`'s
@@ -136,9 +53,9 @@ pub fn mmr_rank(fingerprints: &[Engram], query: &Engram, lambda: f32, k: i64) ->
 
 #[cfg(test)]
 mod tests {
-    //! Conformance fixtures — mirror the Swift `MMRRankTests` hand-computed
-    //! vectors EXACTLY. Query = all-zero engram, so distance-to-query =
-    //! popcount, making every relevance/similarity term hand-checkable.
+    //! Conformance fixtures, hand-computed. Query = all-zero engram, so
+    //! distance-to-query = popcount, making every relevance/similarity term
+    //! hand-checkable.
     //! (Fenced as text so the indented arithmetic is not run as a doctest.)
     //!
     //! ```text
@@ -155,8 +72,7 @@ mod tests {
     //! ```
     use super::*;
 
-    /// Engram with the low `count` bits (0..count) set across the four
-    /// 64-bit blocks. Mirrors the Swift fixtures' bit ranges.
+    /// Engram with the low `count` bits (0..count) set across the four 64-bit blocks.
     fn low_bits(count: usize) -> Engram {
         let mut blocks = [0u64; 4];
         for bit in 0..count {

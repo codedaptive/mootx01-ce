@@ -7,13 +7,21 @@
 // the .pkg postinstall script; also usable standalone.
 //
 // Model layer is MootInstallerCore (from apps/mootx01), which already has
-// the full client registry, detection, and config-merge engine with zero
-// external dependencies. This app is a thin SwiftUI projection of that API.
+// the full client registry, detection, and config-merge engine. This app is
+// a thin SwiftUI projection of that API.
+//
+// This package declares only in-repo path dependencies (../mootx01 and
+// ../../packages/libs/MootProductIdentity). Third-party packages arrive
+// through them and are pinned in Package.resolved; swift-crypto is one:
+// MootInstallerCore -> AriaMCP (AriaMcpKit) -> GeniusLocusKit -> CorpusKit,
+// which depends on Crypto (swift-crypto). That is the declared target graph;
+// no built binary was checked.
 
 import PackageDescription
 
 let package = Package(
     name: "Mootx01-Setup",
+    defaultLocalization: "en",
     // Platform floor matches apps/mootx01 (MootInstallerCore lives in that
     // package and inherits its platform constraint).
     platforms: [
@@ -33,14 +41,13 @@ let package = Package(
                 .product(name: "MootInstallerCore", package: "mootx01"),
                 .product(name: "MootProductIdentity", package: "MootProductIdentity"),
             ],
-            path: "Sources/Mootx01Setup"
+            path: "Sources/Mootx01Setup",
+            resources: [.process("Resources")]
         ),
-        // Wave 6, Defect B: unit coverage for SetupViewModel's pure
-        // convergence-targeting logic (which clients get silently
-        // re-converged on launch). Tests the executable target directly
-        // (SPM builds it testable when a test target depends on it) rather
-        // than duplicating its logic into a library target — this app is
-        // thin enough that a second target would be pure ceremony.
+        // Covers convergence targeting, depth groups, outcomes, localized
+        // messages, and resource-bundle location. Tests the executable target
+        // directly, since SPM makes it testable when a test target depends on
+        // it; a library target for the logic would be ceremony.
         .testTarget(
             name: "Mootx01SetupTests",
             dependencies: [

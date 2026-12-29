@@ -1,33 +1,41 @@
-import Testing
 import Foundation
-import CorpusKit
+import Testing
 import GeniusLocusKit
 import LocusKit
-import PersistenceKit
-import PersistenceKitInMemory
 @testable import CognitionKit
+import CognitionKitTestSupport
 
-@Suite("TranscriptRecall", .serialized)
+@Suite("TranscriptRecall")
 struct TranscriptRecallTests {
     @Test("strict transcript recall with no active rerank source exposes no generic matches")
     func unavailableDoesNotReturnFusedMatches() async throws {
-        let kit = GeniusLocusKit()
-        let owner = OwnerCredentials(ownerIdentifier: "transcript-recall-test")
-        let storage = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner)
-        let corpusStorage = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        let corpus = try await CorpusContentEngine(standaloneOn: corpusStorage)
-        let drawer = try await kit.capture(handle, CaptureFrame(
-            content: "speaker: bring the file to tomorrow's review",
-            channel: .typed, room: "session", latticeAnchor: .udc("000"),
-            addedBy: "test", embeddingModelID: "test"))
-        try await corpus.ingest(drawer.content, contentID: drawer.id, now: .now)
-        await kit.registerCorpus(corpus, for: handle)
+        let reads = RecipeEstateReadsFake()
+        let handle = makeTestHandle()
+        let drawer = makeTestDrawer(content: "speaker: bring the file to tomorrow's review")
+        let outcome = StrictTranscriptRerankOutcome(
+            status: .unavailable, reason: .activeEncoderUnavailable,
+            encoderModelID: nil, encoderModelVersion: nil, queryDimension: nil,
+            freshHeadCandidates: 0, scoredHeadCandidates: 0)
+        let report = CrossEncoderReport(
+            status: .degraded, requested: true, reason: "activeEncoderUnavailable",
+            profileID: "transcript_strict", modelVersion: nil, backend: nil,
+            pool: 0, head: 0, spans: 0, scored: 0, coldLoad: false, stageMillis: nil,
+            strictTranscript: outcome)
+        await reads.scriptRecallRequest { _, request in
+            guard request.queryText == "file review", request.rerankDirective != nil else {
+                throw FakeUnscripted(verb: "recall(request)")
+            }
+            return makeRecallResult(request: request, hits: [makeRecallHit(drawer)], crossEncoder: report)
+        }
 
         let output = try await TranscriptRecall().run(
-            input: .init(query: "file review", filter: .currentlyBelieve), estate: handle, kit: kit)
+            input: .init(query: "file review", filter: .currentlyBelieve, now: Date(timeIntervalSince1970: 1_700_000_000)),
+            estate: handle, reads: reads)
         #expect(output.outcome.status == .unavailable)
         #expect(output.matches.isEmpty)
+        // The input's instant reaches the recall: the fake's now-form call line.
+        let recalls = await reads.calls.filter { $0.hasPrefix("recall(request):") }
+        #expect(recalls.count == 1)
+        #expect(recalls.allSatisfy { $0.hasSuffix(" now: 1700000000.0") })
     }
 }

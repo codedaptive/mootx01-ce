@@ -1,12 +1,12 @@
 // ThresholdGate.swift
 //
-// Mission GLK-07 — The training-daemon admission gate.
+// The training-daemon admission gate.
 //
 // Per the training transition threshold the training daemon
 // is gated on transition count. Below the threshold the daemon is
 // dormant — no enrichment, no matrix updates, no calibration work —
 // so a tiny estate pays zero training cost. At or above the threshold
-// the daemon is admitted and the pipeline runs on the GLK-04 scheduler.
+// the daemon is admitted and the pipeline runs under the standing-signal scheduler.
 //
 // The threshold is manifest-set: the consumer chooses a value at
 // estate instantiation and feeds it to the gate. The decision record
@@ -25,53 +25,11 @@
 // calibrated threshold against the audit log matches the cells the
 // matrices will see.
 //
-// Wall-clock age is **not** part of the gate. The decision record
-// explicitly downgrades age and row count to secondary signals; this
-// gate honors the transition-count-only primary per the mission's
-// "Known Ambiguities" §1 resolution.
+// Wall-clock age is not part of the gate. Only transition count is
+// considered; age and row count are secondary signals that do not trigger
+// activation.
 
 import Foundation
-
-// MARK: - Decision
-
-/// Outcome of one `TrainingThresholdGate.decide(...)` call. Carries
-/// the gate's verdict and the count it was measured against so the
-/// caller (the daemon, diagnostics) can surface a single value rather
-/// than re-deriving it.
-public enum TrainingThresholdDecision: Sendable, Equatable {
-    /// Estate has not yet crossed the configured threshold. The
-    /// training daemon must perform no enrichment work; it may surface
-    /// a diagnostic emission noting the dormant state.
-    case dormant(transitionCount: Int, threshold: Int)
-
-    /// Estate is at or above the configured threshold. The training
-    /// daemon admits the enrichment pipeline.
-    case active(transitionCount: Int, threshold: Int)
-
-    /// True when the gate admits the pipeline.
-    public var isActive: Bool {
-        if case .active = self { return true }
-        return false
-    }
-
-    /// Transition count the decision was measured against. Convenient
-    /// for diagnostic emissions that want to report progress toward
-    /// the threshold without unpacking the enum.
-    public var transitionCount: Int {
-        switch self {
-        case .dormant(let n, _): return n
-        case .active(let n, _): return n
-        }
-    }
-
-    /// Threshold the decision was measured against.
-    public var threshold: Int {
-        switch self {
-        case .dormant(_, let t): return t
-        case .active(_, let t): return t
-        }
-    }
-}
 
 // MARK: - Gate
 

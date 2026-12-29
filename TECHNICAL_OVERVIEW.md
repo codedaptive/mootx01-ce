@@ -37,7 +37,7 @@ The readable map of the whole repository is [`docs/concepts/TOPOLOGY.md`](docs/c
 
 ## For developers
 
-If you are building an application and you want it to have temporal knowledge — memory that survives sessions, links to AI, and participates in the user's life — you can embed MOOTx01 directly.
+If you are building an application and you want it to have temporal knowledge (memory that survives sessions, links to AI, and participates in the user's life) you can embed MOOTx01 directly.
 
 Most apps do not have a memory substrate because writing one is hard. The math debt is steep. The speed optimization is harder. MOOTx01 ships as a kit family, so your application can gain memory without rebuilding the substrate from scratch.
 
@@ -54,7 +54,7 @@ The interface is ARIA: consistent across implementations, surfaces, and language
 **The engines are open. The intelligence is the product.**
 
 Twenty-four libraries and kits from the MOOTx01 Framework are open source under
-Apache 2.0 — published today, not on a timer — through five standalone venue
+Apache 2.0 (published today, not on a timer) through five standalone venue
 repositories, installable directly with SwiftPM or Cargo:
 
 | Repo | The engines it gives you |
@@ -65,13 +65,13 @@ repositories, installable directly with SwiftPM or Cargo:
 | [`moot-core`](https://github.com/codedaptive/moot-core) | The typed substrate: 256-bit Engram math, kernel, learning + graph algorithms |
 | [`moot-cognition`](https://github.com/codedaptive/moot-cognition) | The cognitive layer: composed recall across estates, dreaming and trust, reasoning lenses |
 
-Those engines let you build your own memory system — and they're the same ones
+Those engines let you build your own memory system: and they're the same ones
 MOOTx01 runs on, the cognitive layer included. What this repository adds is the
 assembly: those engines wired into one another and tuned, plus the ARIA voice
 that lets any MCP client use it with zero integration code.
 
-The full map — every package, install snippets, what the product layer adds,
-and the decision guide — is in [`SDK.MD`](SDK.MD).
+The full map (every package, install snippets, what the product layer adds,
+and the decision guide) is in [`SDK.MD`](SDK.MD).
 
 ## For builders: the kit stack
 
@@ -117,8 +117,8 @@ Product surface (this repo):
 
 Every kit ships in two equal-status implementations, conformance-gated against shared test vectors:
 
-- **Swift** — Apple silicon, macOS 27+, iOS 27+
-- **Rust** — PC/Linux x86_64 and Linux aarch64
+- **Swift**: Apple silicon, macOS 27+, iOS 27+
+- **Rust**: PC/Linux x86_64 and Linux aarch64
 
 Neither port leads. Both must agree bit for bit.
 
@@ -155,7 +155,7 @@ mootx01/
 
 | Document | Purpose |
 |----------|---------|
-| [`ABOUT.md`](ABOUT.md) | What MOOTx01 is and why — the full story |
+| [`ABOUT.md`](ABOUT.md) | What MOOTx01 is and why: the full story |
 | [`ROADMAP.md`](ROADMAP.md) | The public path from personal agentic memory to Federation and Postgres scale |
 | [`AI_START_HERE.md`](AI_START_HERE.md) | For an AI assistant: explain MOOTx01 and install it for the user |
 | [`docs/start-here/END_USER_EXPLAINER.md`](docs/start-here/END_USER_EXPLAINER.md) | Plain-language explainer for a non-technical user |
@@ -172,10 +172,10 @@ mootx01/
 | [`docs/concepts/MOOTX01_AND_ARIA_CANON.md`](docs/concepts/MOOTX01_AND_ARIA_CANON.md) | Durable definitions of MOOTx01 and ARIA |
 | [`docs/concepts/ARIA_LEXICON.md`](docs/concepts/ARIA_LEXICON.md) | The ARIA grammar: one noun, nine verbs, four adjectives |
 | [`SDK.MD`](SDK.MD) | The framework SDKs: four Apache-2.0 venues, what they give you, what the product adds |
-| [`apps/moot-agent-skills/PLUGIN.MD`](apps/moot-agent-skills/PLUGIN.MD) | Why the plugin install depth matters — server vs. skills vs. plugin |
+| [`apps/moot-agent-skills/PLUGIN.MD`](apps/moot-agent-skills/PLUGIN.MD) | Why the plugin install depth matters: server vs. skills vs. plugin |
 | [`docs/reference/PLUGIN_SPEC.md`](docs/reference/PLUGIN_SPEC.md) | Plugin distribution specification |
 | [`docs/reference/GENIUSLOCUS_ARCHITECTURE_SPEC.md`](docs/reference/GENIUSLOCUS_ARCHITECTURE_SPEC.md) | Authoritative substrate specification |
-| [`EDITIONS.md`](EDITIONS.md) · [`LICENSING.md`](LICENSING.md) | Open core + commercial editions, in plain language |
+| [`EDITIONS.md`](EDITIONS.md) · [`LICENSING.md`](LICENSING.md) | Open source engine + commercial editions, in plain language |
 
 ## Standards
 

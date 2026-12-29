@@ -1,25 +1,23 @@
 // VerbsTests.swift
 //
 // Per-type coverage for the substrate verb surface (cookbook § 10),
-// the Substrate composition reference in Verbs.swift. Mirrors the
-// behavior set asserted by the Rust tests in
-// `packages/libs/SubstrateLib/rust/src/verbs.rs` so the two legs
-// pin the same verb semantics:
+// the Substrate composition reference in Verbs.swift.
 //
-//   capture / propose / mutate / withdraw / expunge / recall, plus
+//   capture / propose / reanchor / mutate / withdraw / expunge / recall, plus
 //   HLC advancement on audit emission and the forbidden-combination
-//   gate inside capture.
+//   gate inside capture. Associate and learn are exercised in
+//   VerbsParityVectorTests.swift.
 //
-// These six verbs are the subset exercised here. Cross-port audit
-// event ID parity (bit-identical content_id across Swift and Rust)
-// lives in AuditGateTests.
+// These seven verbs are the subset exercised here. Bit-identical
+// content_id values are pinned in AuditGateTests.
 //
-// PORT NOTE: Rust assigns deterministic RowId(u128) values across
-// identical call sequences. Swift assigns random UUID() per capture,
-// so row-ID determinism is Rust-only. However, audit event IDs are
-// now deterministic in BOTH ports: Swift's appendAudit computes the
-// same SHA-256 content_id as Rust's audit_gate::content_id, enabling
-// G-Set deduplication and federation convergence.
+// Row IDs are deterministic: each capture mints the estate's high 64 bits
+// followed by a per-substrate counter (Substrate.allocRowId), so two
+// substrates on one estate that see the same verb sequence mint the same
+// ids. The exact id sequence is pinned in VerbsParityVectorTests. Audit
+// event IDs are content hashes too: appendAudit computes the SHA-256
+// content ID via AuditGate.contentID, enabling G-Set deduplication and
+// federation convergence.
 
 import Foundation
 import Testing
@@ -79,7 +77,7 @@ struct VerbsTests {
     @Test func testMutateConfirmPendingToAccepted() {
         var s = freshSubstrate()
         // state=pending(1), trust=canonical(3) so accepted+trust is
-        // legal under S-1 (accepted ⇒ trust ≥ canonical).
+        // legal under S-1 (accepted ⇒ trust canonical, derived or proposed).
         let adjPending: Int64 = 1 | (3 << 18)
         guard case .success(let id) = s.capture(
             nounType: .proposal, adjectiveBitmap: adjPending, operationalBitmap: 0,
@@ -127,76 +125,143 @@ struct VerbsTests {
 
     // MARK: - forbidden-combination gate inside mutate (canonical
     // rule set: the oracle delegates to ForbiddenCombinations.check,
-    // so accepted rows are held to S-1 and S-4 — cookbook § 9.5.1 /
-    // § 9.5.4 — exactly as on the LocusKit mutation path)
+    // so accepted rows are held to S-1 and S-4 (SPEC § 5.2; cookbook § 9.5,
+    // § 2.3) exactly as on the LocusKit mutation path)
+    //
+    // These mirror the Rust accepted_* vectors in
+    // rust/tests/verbs_parity_vectors.rs at the same strictness: a
+    // refusal must name the rule that fired (the message leads with
+    // "S-1:" or "S-4:") and leave the row and the audit trail as they
+    // were; an allowed confirm must land the row in accepted with the
+    // requested bits and append exactly one audit event.
+
+    /// Everything a refused `mutate` must leave untouched, compared as
+    /// one value. Mirrors the Rust `RowSnapshot`.
+    private struct RowSnapshot: Equatable {
+        let state: RowState
+        let adjectiveBitmap: Int64
+        let operationalBitmap: Int64
+        let provenanceBitmap: Int64
+        let auditEventsCount: Int
+        let rowCountActive: Int64
+    }
+
+    private func rowSnapshot(_ s: Substrate, _ id: UUID) -> RowSnapshot? {
+        guard let row = s.rows[id] else { return nil }
+        return RowSnapshot(
+            state: row.state,
+            adjectiveBitmap: row.adjectiveBitmap,
+            operationalBitmap: row.operationalBitmap,
+            provenanceBitmap: row.provenanceBitmap,
+            auditEventsCount: s.auditEvents.count,
+            rowCountActive: s.rowCountActive)
+    }
 
     /// Capture a pending proposal carrying `upper` (sensitivity /
     /// exportability / trust bits), then confirm it to accepted with
-    /// the same upper bits. Returns the mutate result so tests can
-    /// assert the oracle's accepted-row verdict.
+    /// the same upper bits. Returns the substrate, the row id, a
+    /// snapshot taken just before the mutate, and the mutate result.
     private func confirmToAccepted(upperBits upper: Int64)
-            -> Result<(), SubstrateError>? {
+            -> (Substrate, UUID, RowSnapshot, Result<(), SubstrateError>)? {
         var s = freshSubstrate()
+        // Pending (state bits 1): S-1 and S-4 bind only while a row is
+        // accepted, so this capture is legal for every `upper` used here.
         guard case .success(let id) = s.capture(
             nounType: .proposal, adjectiveBitmap: upper | 1, operationalBitmap: 0,
             provenanceBitmap: 0, latticeAnchor: anchor(), fingerprint: dummyFP,
-            actor: "a") else {
+            actor: "a"), let before = rowSnapshot(s, id) else {
             Issue.record("expected pending capture success"); return nil
         }
-        return s.mutate(rowId: id, mutationKind: .confirm,
-                        newAdjectiveBitmap: upper | 3, actor: "user")
+        // Accepted (state bits 3).
+        let result = s.mutate(rowId: id, mutationKind: .confirm,
+                              newAdjectiveBitmap: upper | 3, actor: "user")
+        return (s, id, before, result)
+    }
+
+    /// Assert the confirm to accepted is refused with a
+    /// forbidden-combination error whose message leads with `rule`
+    /// ("S-1:" or "S-4:"), and that the refusal left the row and the
+    /// audit trail unchanged.
+    private func assertAcceptRefused(upperBits upper: Int64, rule: String) {
+        guard let (s, id, before, result) = confirmToAccepted(upperBits: upper) else { return }
+        guard case .failure(.forbiddenStateCombination(let message)) = result else {
+            Issue.record("upper=\(upper): expected forbiddenStateCombination(\"\(rule)...\"), got \(result)")
+            return
+        }
+        #expect(message.hasPrefix(rule),
+                "upper=\(upper): expected rule \(rule) to fire, got \(message)")
+        #expect(rowSnapshot(s, id) == before,
+                "upper=\(upper): a refused mutate must leave the row and the audit trail unchanged")
+    }
+
+    /// Assert the confirm to accepted succeeds, lands the row in
+    /// accepted with the requested bits, and appends one audit event.
+    private func assertAcceptAllowed(upperBits upper: Int64) {
+        guard let (s, id, before, result) = confirmToAccepted(upperBits: upper) else { return }
+        guard case .success = result else {
+            Issue.record("upper=\(upper): expected mutate success, got \(result)"); return
+        }
+        #expect(s.rows[id]?.state == .accepted)
+        #expect(s.rows[id]?.adjectiveBitmap == upper | 3)
+        #expect(s.auditEvents.count == before.auditEventsCount + 1,
+                "a successful mutate appends exactly one audit event")
     }
 
     @Test func testAcceptedVerbatimTrustRejected() {
-        // S-1: accepted + trust=verbatim(0) → illegal (both the old
-        // and the canonical policy forbade it).
-        guard case .failure(.forbiddenStateCombination) =
-                confirmToAccepted(upperBits: 0 << 18) else {
-            Issue.record("expected forbiddenStateCombination"); return
-        }
+        // S-1: accepted + trust=verbatim(0) → illegal.
+        assertAcceptRefused(upperBits: 0 << 18, rule: "S-1:")
     }
 
     @Test func testAcceptedObservedTrustRejected() {
-        // S-1: accepted + trust=observed(1) → illegal (was legal
-        // under the pre-convergence oracle).
-        guard case .failure(.forbiddenStateCombination) =
-                confirmToAccepted(upperBits: 1 << 18) else {
-            Issue.record("expected forbiddenStateCombination"); return
-        }
+        // S-1: accepted + trust=observed(1) → illegal.
+        assertAcceptRefused(upperBits: 1 << 18, rule: "S-1:")
     }
 
     @Test func testAcceptedImportedTrustRejected() {
-        // S-1: accepted + trust=imported(2) → illegal (was legal
-        // under the pre-convergence oracle).
-        guard case .failure(.forbiddenStateCombination) =
-                confirmToAccepted(upperBits: 2 << 18) else {
-            Issue.record("expected forbiddenStateCombination"); return
-        }
+        // S-1: accepted + trust=imported(2) → illegal.
+        assertAcceptRefused(upperBits: 2 << 18, rule: "S-1:")
+    }
+
+    @Test func testAcceptedUndeclaredTrustRejected() {
+        // S-1: accepted + trust raw 7 is not a declared trust (declared raws
+        // are 0-6), so it is refused. It is not admitted just because 7 is
+        // numerically above canonical(3).
+        assertAcceptRefused(upperBits: 7 << 18, rule: "S-1:")
+    }
+
+    @Test func testAcceptedAmbientTrustRejected() {
+        // S-1: accepted + trust=ambient(6) → illegal. Ambient is a declared
+        // trust, but S-1 admits only canonical(3), derived(4) and proposed(5)
+        // (SPEC § 5.2 S-1).
+        assertAcceptRefused(upperBits: 6 << 18, rule: "S-1:")
     }
 
     @Test func testAcceptedCanonicalTrustAllowed() {
         // S-1 boundary, inclusive: accepted + trust=canonical(3) → legal.
-        guard case .success = confirmToAccepted(upperBits: 3 << 18) else {
-            Issue.record("expected mutate success"); return
-        }
+        assertAcceptAllowed(upperBits: 3 << 18)
     }
 
     @Test func testAcceptedRestrictedSensitivityRejected() {
         // S-4: accepted + sensitivity=restricted(32) → illegal even
-        // with canonical trust (was legal under the pre-convergence
-        // oracle, which had no S-4).
-        guard case .failure(.forbiddenStateCombination) =
-                confirmToAccepted(upperBits: (32 << 6) | (3 << 18)) else {
-            Issue.record("expected forbiddenStateCombination"); return
+        // with canonical trust, so the rejection is S-4 and not S-1.
+        assertAcceptRefused(upperBits: (32 << 6) | (3 << 18), rule: "S-4:")
+    }
+
+    /// S-4 vector through the verb path: accepted + sensitivity=restricted(32)
+    /// with canonical trust. Pins the whole refusal text, byte for byte, as
+    /// the Rust port emits it (SPEC § 5.2 S-4).
+    @Test func testAcceptedRestrictedSensitivityRefusalText() {
+        guard let (_, _, _, result) = confirmToAccepted(upperBits: (32 << 6) | (3 << 18)) else { return }
+        guard case .failure(.forbiddenStateCombination(let message)) = result else {
+            Issue.record("expected forbiddenStateCombination, got \(result)")
+            return
         }
+        #expect(message == "S-4: accepted row must have sensitivity <= elevated")
     }
 
     @Test func testAcceptedElevatedSensitivityAllowed() {
         // S-4 boundary, inclusive: accepted + sensitivity=elevated(16) → legal.
-        guard case .success =
-                confirmToAccepted(upperBits: (16 << 6) | (3 << 18)) else {
-            Issue.record("expected mutate success"); return
-        }
+        assertAcceptAllowed(upperBits: (16 << 6) | (3 << 18))
     }
 
     // MARK: - parity: the Verbs oracle agrees with
@@ -284,6 +349,122 @@ struct VerbsTests {
         }
     }
 
+    @Test func testReanchorMovesAnchorAndRecordsEvent() throws {
+        var s = freshSubstrate()
+        let id = try s.capture(nounType: .drawer, adjectiveBitmap: 3 << 18,
+            operationalBitmap: 7, provenanceBitmap: 9, latticeAnchor: anchor(),
+            fingerprint: dummyFP).get()
+        let before = try #require(s.rows[id])
+        let count = s.auditEvents.count
+        let next = LatticeAnchor(udcCode: 42, qidPointer: 7)
+        try s.reanchor(rowId: id, newLatticeAnchor: next).get()
+        let after = try #require(s.rows[id])
+        #expect(after.latticeAnchor == next)
+        #expect(after.adjectiveBitmap == before.adjectiveBitmap)
+        #expect(after.operationalBitmap == before.operationalBitmap)
+        #expect(after.provenanceBitmap == before.provenanceBitmap)
+        #expect(s.auditEvents.count == count + 1)
+        let event = try #require(s.auditEvents.last)
+        #expect(event.verb == "reanchor")
+        #expect(event.beforeLatticeAnchor == before.latticeAnchor)
+        #expect(event.afterLatticeAnchor == next)
+    }
+
+    @Test func testReanchorUnknownRowFails() {
+        var s = freshSubstrate()
+        let id = UUID(uuidString: "00000000-0000-0000-0000-000000000099")!
+        let count = s.auditEvents.count
+        guard case .failure(let error) = s.reanchor(rowId: id, newLatticeAnchor: anchor()) else {
+            Issue.record("expected rowNotFound"); return
+        }
+        #expect(error == .rowNotFound(id))
+        #expect(s.auditEvents.count == count)
+    }
+
+    @Test func testMutateUnknownRowFails() {
+        var s = freshSubstrate()
+        let id = UUID(uuidString: "00000000-0000-0000-0000-000000000099")!
+        let count = s.auditEvents.count
+        guard case .failure(let error) = s.mutate(rowId: id, mutationKind: .confirm,
+                                                  newAdjectiveBitmap: 0) else {
+            Issue.record("expected rowNotFound"); return
+        }
+        #expect(error == .rowNotFound(id))
+        #expect(s.auditEvents.count == count)
+    }
+
+    @Test func testWithdrawUnknownRowFails() {
+        var s = freshSubstrate()
+        let id = UUID(uuidString: "00000000-0000-0000-0000-000000000099")!
+        let count = s.auditEvents.count
+        guard case .failure(let error) = s.withdraw(rowId: id) else {
+            Issue.record("expected rowNotFound"); return
+        }
+        #expect(error == .rowNotFound(id))
+        #expect(s.auditEvents.count == count)
+    }
+
+    @Test func testExpungeUnknownRowFails() {
+        var s = freshSubstrate()
+        let id = UUID(uuidString: "00000000-0000-0000-0000-000000000099")!
+        let count = s.auditEvents.count
+        guard case .failure(let error) = s.expunge(rowId: id, reason: "test") else {
+            Issue.record("expected rowNotFound"); return
+        }
+        #expect(error == .rowNotFound(id))
+        #expect(s.auditEvents.count == count)
+    }
+
+    @Test func testReanchorTombstonedRowFails() throws {
+        var s = freshSubstrate()
+        let id = try s.capture(nounType: .drawer, adjectiveBitmap: 0, operationalBitmap: 0,
+            provenanceBitmap: 0, latticeAnchor: anchor(), fingerprint: dummyFP).get()
+        try s.expunge(rowId: id, reason: "test").get()
+        guard case .failure(let error) = s.reanchor(rowId: id, newLatticeAnchor: anchor()) else {
+            Issue.record("expected alreadyTombstoned"); return
+        }
+        #expect(error == .alreadyTombstoned(id))
+    }
+
+    @Test func testReanchorWithoutAnchorFails() throws {
+        var s = freshSubstrate()
+        let id = try s.capture(nounType: .drawer, adjectiveBitmap: 0, operationalBitmap: 0,
+            provenanceBitmap: 0, latticeAnchor: anchor(), fingerprint: dummyFP).get()
+        guard case .failure(let error) = s.reanchor(rowId: id, newLatticeAnchor: LatticeAnchor(udcCode: 0)) else {
+            Issue.record("expected missingLatticeAnchor"); return
+        }
+        #expect(error == .missingLatticeAnchor)
+        #expect(s.rows[id]?.latticeAnchor == anchor())
+    }
+
+    @Test func testExpungeAcceptedRowIsRefused() throws {
+        var s = freshSubstrate()
+        let content = Data("preserve me".utf8)
+        let id = try s.capture(nounType: .proposal, adjectiveBitmap: 1 | (3 << 18),
+            operationalBitmap: 0, provenanceBitmap: 0, latticeAnchor: anchor(),
+            fingerprint: dummyFP, content: content).get()
+        try s.mutate(rowId: id, mutationKind: .confirm, newAdjectiveBitmap: 3 | (3 << 18)).get()
+        let count = s.auditEvents.count
+        guard case .failure(let error) = s.expunge(rowId: id, reason: "test") else {
+            Issue.record("expected invalidStateTransition"); return
+        }
+        #expect(error == .invalidStateTransition(from: .accepted, to: .tombstoned, verb: "expunge"))
+        #expect(s.rows[id]?.state == .accepted)
+        #expect(s.rows[id]?.content == content)
+        #expect(s.auditEvents.count == count)
+    }
+
+    @Test func testExpungeEventRecordsTombstonedState() throws {
+        var s = freshSubstrate()
+        let id = try s.capture(nounType: .drawer, adjectiveBitmap: 0, operationalBitmap: 0,
+            provenanceBitmap: 0, latticeAnchor: anchor(), fingerprint: dummyFP).get()
+        try s.expunge(rowId: id, reason: "test").get()
+        let event = try #require(s.auditEvents.last)
+        #expect(event.verb == "expunge")
+        #expect(event.afterBitmaps.adjective & 0x3F == Int64(RowState.tombstoned.rawValue))
+        #expect(RowState.tombstoned.rawValue == 33)
+    }
+
     // MARK: - expunge
 
     @Test func testExpungeTombstonesAndClearsContent() {
@@ -316,9 +497,8 @@ struct VerbsTests {
 
     // MARK: - withdraw
 
-    // WS2-F5 regression: withdraw must update matrixF and matrixO.
-    // Previously withdraw mutated the adjective bitmap but skipped the
-    // matrix delta, leaving the state-field bucket counts stale.
+    // Withdraw must update matrixF and matrixO so the state-field bucket
+    // counts stay current.
     @Test func testWithdrawUpdatesMatrix() {
         var s = freshSubstrate()
         guard case .success(let id) = s.capture(
@@ -336,11 +516,11 @@ struct VerbsTests {
 
         // The matrix must have changed: withdraw moves the state field from
         // active to withdrawn, which changes the bit-slice bucket counts.
-        // A no-op matrix update (the pre-fix bug) would leave them identical.
+        // A no-op matrix update would leave them identical.
         #expect(s.matrixF != matrixFBefore,
-                "WS2-F5: matrixF must be updated by withdraw")
+                "matrixF must be updated by withdraw")
         #expect(s.matrixO != matrixOBefore,
-                "WS2-F5: matrixO must be updated by withdraw")
+                "matrixO must be updated by withdraw")
     }
 
     @Test func testWithdrawActiveToWithdrawn() {
@@ -387,8 +567,7 @@ struct VerbsTests {
         #expect(h1 < h2)
     }
 
-    // MARK: - row identity (Swift-faithful counterpart to the Rust
-    // deterministic_row_ids test; see PORT NOTE at top of file)
+    // MARK: - row identity (deterministic counter per capture)
 
     @Test func testCaptureRowIdsAreUnique() {
         var s = freshSubstrate()
@@ -399,19 +578,20 @@ struct VerbsTests {
             nounType: .drawer, adjectiveBitmap: 0, operationalBitmap: 0,
             provenanceBitmap: 0, latticeAnchor: anchor(), fingerprint: dummyFP, actor: "a")
         else { Issue.record("expected two capture successes"); return }
-        // Swift assigns a fresh UUID per row; two captures never collide.
+        // Each capture mints the next counter value, so two captures on one
+        // substrate never collide.
         #expect(id1 != id2)
         #expect(s.rows.count == 2)
     }
 
-    // MARK: - deterministic event IDs (PAR-R2 parity)
+    // MARK: - deterministic event IDs
 
     @Test func testVerbAuditEventIdIsDeterministicNotRandom() {
-        // After PAR-R2, appendAudit computes a deterministic content-ID
-        // via AuditGate.contentID instead of random UUID(). Verify by
-        // capturing in one fresh substrate, then recomputing the expected
-        // contentID from the same estate/row/HLC fields and checking
-        // that the emitted event ID matches.
+        // appendAudit computes a deterministic content ID via
+        // AuditGate.contentID. Verify by capturing in one fresh substrate,
+        // then recomputing the expected contentID from the same
+        // estate/row/HLC fields and checking that the emitted event ID
+        // matches.
         var s = freshSubstrate()
         guard case .success = s.capture(
             nounType: .drawer, adjectiveBitmap: 0, operationalBitmap: 0,
@@ -428,24 +608,4 @@ struct VerbsTests {
                 "verb appendAudit must compute deterministic contentID")
     }
 
-    @Test func testVerbEventIdSharedVector() {
-        // Verb-path idempotence: same (estate, row, HLC, verb, bitmaps,
-        // anchor) tuple must produce the same event ID on every call.
-        // Cross-port hex parity — verifying the Swift UUID equals the
-        // Rust u128 for the same wire fields — is asserted in
-        // AuditGateTests.testSharedContentIDVector.
-        let estate = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
-        let row    = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
-        let hlc    = HLC(physicalTime: 7, logicalCount: 0, nodeID: 0)
-        let anch   = LatticeAnchor(udcCode: 1, qidPointer: 0)
-        let eid = AuditGate.contentID(
-            estateUuid: estate, rowId: row, hlc: hlc, verb: "mutate",
-            after: (0, 2, 0), afterAnchor: anch)
-        #expect(eid != UUID(), "contentID must be deterministic, not random")
-        // Verify idempotence: same inputs → same result.
-        let eid2 = AuditGate.contentID(
-            estateUuid: estate, rowId: row, hlc: hlc, verb: "mutate",
-            after: (0, 2, 0), afterAnchor: anch)
-        #expect(eid == eid2, "contentID must be idempotent")
-    }
 }

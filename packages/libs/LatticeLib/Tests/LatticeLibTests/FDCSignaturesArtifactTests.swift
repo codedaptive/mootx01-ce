@@ -3,7 +3,7 @@
 // The bundled FDCSignatures.json artifact contract
 // (FDC_ENCODER_CANONICAL § 2/§ 7-build, cookbook § 7): the runtime
 // artifact keeps source-owned term lists separate from inherited terms.
-// This is the v3 precision contract: article and ancestor recall cannot
+// This is the precision contract: article and ancestor recall cannot
 // masquerade as heading/alias evidence.
 
 import Foundation
@@ -45,6 +45,8 @@ struct FDCSignaturesArtifactTests {
 
     @Test("all 1075 unique frame codes ship, sorted, non-empty")
     func fullCodeCoverageSortedNonEmpty() throws {
+        // slow: end-to-end product validation (shipped signatures artifact)
+        // Every one of the 1075 codes in the shipped 6.9 MB artifact is checked; a subset would not prove full coverage.
         let artifact = try loadArtifact()
         #expect(artifact.codes.count == 1075)
         let codes = artifact.codes.map(\.code)
@@ -58,6 +60,9 @@ struct FDCSignaturesArtifactTests {
 
     @Test("every code's term list is sorted (deterministic artifact)")
     func termListsSorted() throws {
+        // slow: end-to-end product validation (shipped signatures artifact)
+        // Every term list of all 1075 codes in the shipped 6.9 MB artifact is sorted and
+        // checked for repeats; checking only some codes would not prove the point.
         let artifact = try loadArtifact()
         for entry in artifact.codes {
             for terms in [entry.label_terms, entry.alias_terms, entry.title_terms,

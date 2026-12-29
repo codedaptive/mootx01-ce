@@ -10,8 +10,11 @@ import Foundation
 /// of the storage record, not just the inference call.
 ///
 /// Implementations are expected to be `Sendable` because embedding
-/// jobs run on background tasks (capture path P99 < 100 ms per the
-/// SynapseKit spec) and providers are typically shared across actors.
+/// jobs run on background tasks so the capture path does not wait on
+/// inference (its P99 target is GENIUSLOCUS_ARCHITECTURE_SPEC.md §12.4,
+/// "Capture-path latency target", a capture-path target and not an
+/// embedding guarantee), and providers
+/// are typically shared across actors.
 public protocol EmbeddingProvider: Sendable {
     /// Stable identifier for this model (e.g. `"minilm-v6"`). Used
     /// to tag stored vectors and to filter queries to a single model.
@@ -30,14 +33,13 @@ public protocol EmbeddingProvider: Sendable {
     ///   cross-provider contract: every `EmbeddingProvider` in the
     ///   kit graph treats the empty string identically, so empty
     ///   rows from different providers collide on the same
-    ///   Hamming-distance-0 partition. The Rust `EmbeddingProvider`
-    ///   trait carries the identical rule.
+    ///   Hamming-distance-0 partition.
     /// - Throws: `SynapseKitError.embeddingFailed` on inference failure,
     ///   `SynapseKitError.modelUnavailable` if the model is not loaded.
     func embed(_ text: String) async throws -> Engram
 
     /// Generate the pooled dense float vector for the given text — the
-    /// float lane's source (Lane D).
+    /// float lane's source.
     ///
     /// This is the SAME vector the provider's `embed(_:)` already computes
     /// on the way to the SimHash projection. Providers that run a real
@@ -57,10 +59,10 @@ public protocol EmbeddingProvider: Sendable {
     /// - Returns: the pooled float embedding, or `[]` for empty input.
     /// - Throws: `SynapseKitError.embeddingFailed` by default — float
     ///   embeddings are opt-in. Providers that do not produce a dense
-    ///   float vector (the default implementation below) throw so callers
+    ///   float vector (the default implementation in
+    ///   EmbeddingProvider+Defaults.swift) throw so callers
     ///   must handle the unsupported case explicitly rather than receiving
-    ///   a silently-wrong projection of the binary fingerprint. The Rust
-    ///   `EmbeddingProvider` trait carries the identical opt-out rule.
+    ///   a silently-wrong projection of the binary fingerprint.
     func embedFloat(_ text: String) async throws -> [Float]
 
     /// Generate the binary engram AND the dense float vector for `text` from a
@@ -71,18 +73,19 @@ public protocol EmbeddingProvider: Sendable {
     /// caller that needs both (the Corpus ingest float lane) would otherwise run
     /// the provider's inference twice per chunk. Providers that compute-then-
     /// project SHOULD override this to run the inference ONCE and return both
-    /// outputs; the default implementation below preserves the historical two-
-    /// pass behaviour for providers that have not been migrated.
+    /// outputs; the default implementation (EmbeddingProvider+Defaults.swift)
+    /// runs the two passes separately
+    /// for providers that do not override it.
     ///
     /// - Returns: `(engram, floats)`. `floats` is `[]` when the provider opts
     ///   out of the float lane (binary-only providers) or for empty/unresolved
-    ///   input — identical to the `embedFloat(_:)` opt-out contract. The Rust
-    ///   `EmbeddingProvider` trait carries the identical `embed_pair` rule.
+    ///   input — identical to the `embedFloat(_:)` opt-out contract.
     func embedPair(_ text: String) async throws -> (engram: Engram, floats: [Float])
 
     /// Generate engrams for a batch of texts.
     ///
-    /// The default implementation (below) calls `embed` sequentially;
+    /// The default implementation (EmbeddingProvider+Defaults.swift) calls
+    /// `embed` sequentially;
     /// providers with batched CoreML graphs or other batch-aware
     /// inference paths SHOULD override for throughput. Order of
     /// outputs MUST match the order of inputs.
@@ -91,41 +94,4 @@ public protocol EmbeddingProvider: Sendable {
     /// string in the input array yields `Engram.zero` per the
     /// `embed` contract above.
     func embedBatch(_ texts: [String]) async throws -> [Engram]
-}
-
-public extension EmbeddingProvider {
-    /// Default opt-out for the float lane: a provider that does not
-    /// produce a dense float vector throws `embeddingFailed`. Float
-    /// embeddings are opt-in — only providers that override this method
-    /// (returning the pooled vector from their inference pass) support
-    /// the float lane. Throwing rather than synthesising a vector keeps
-    /// the contract explicit: a caller that asks for `embedFloat` on an
-    /// unsupporting provider learns so immediately instead of recalling
-    /// against meaningless coordinates.
-    func embedFloat(_ text: String) async throws -> [Float] {
-        throw SynapseKitError.embeddingFailed(
-            "embedFloat is not supported by this provider (modelID=\(modelID)); the float lane is opt-in")
-    }
-
-    /// Default `embedPair`: two inference passes (`embed` then `embedFloat`),
-    /// preserving the historical behaviour for providers that have not been
-    /// migrated to single-pass. The float-lane opt-out (a throwing `embedFloat`)
-    /// is swallowed to `[]`, matching the ingest call site's `try?` contract, so
-    /// this default is behaviour-identical to the pre-migration two-call code.
-    func embedPair(_ text: String) async throws -> (engram: Engram, floats: [Float]) {
-        let engram = try await embed(text)
-        let floats = (try? await embedFloat(text)) ?? []
-        return (engram, floats)
-    }
-
-    /// Default sequential implementation of `embedBatch`. Providers
-    /// with batched inference paths should override.
-    func embedBatch(_ texts: [String]) async throws -> [Engram] {
-        var out: [Engram] = []
-        out.reserveCapacity(texts.count)
-        for t in texts {
-            out.append(try await embed(t))
-        }
-        return out
-    }
 }

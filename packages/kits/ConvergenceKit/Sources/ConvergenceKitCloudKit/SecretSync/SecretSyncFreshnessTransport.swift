@@ -2,45 +2,6 @@ import CloudKit
 import ConvergenceKit
 import Foundation
 
-/// Device-local rollback-floor seam implemented by the AppleSecurity owner.
-///
-/// This protocol is deliberately not an external freshness anchor. It exposes
-/// only the exact highest protected local commitment already held by a device.
-public protocol SecretSyncProtectedHeadProviding: Sendable {
-    func protectedHead(
-        for scopeID: SecretScopeID
-    ) async throws -> SecretBootstrapFreshnessCommitment
-}
-
-/// Provenance-bearing normal-path freshness authorities.
-public enum SecretSyncFreshnessAuthority: Sendable {
-    case protectedLocal(any SecretSyncProtectedHeadProviding)
-    case authenticatedTrustedPeer(any ExternalBootstrapFreshnessAnchor)
-}
-
-/// A CloudKit-current value carried toward U6 recovery custody.
-///
-/// Its type exposes that transport succeeded while making no authorization or
-/// recovery claim. U6 must supply an unforgeable recovery capability.
-public struct SecretSyncRecoveryTransportCandidate: Sendable, Hashable {
-    public let commitment: SecretBootstrapFreshnessCommitment
-    public var authorizesRecovery: Bool { false }
-
-    public init(commitment: SecretBootstrapFreshnessCommitment) {
-        self.commitment = commitment
-    }
-}
-
-/// Fixed, payload-free freshness failures.
-public enum SecretSyncFreshnessTransportError: Error, Sendable, Equatable {
-    case rollbackOrRestoreMismatch
-    case forkDetected
-    case catchUpIncomplete
-    case cloudHeadUnavailable
-    case invalidCloudHead
-    case transportFailure
-}
-
 /// Opaque transport for normal freshness evidence and recovery candidates.
 ///
 /// CloudKit heads, account membership, zone presence, and change tokens are

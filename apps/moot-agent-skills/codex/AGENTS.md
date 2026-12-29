@@ -6,7 +6,7 @@ substrate.
 ## NEVER touch the database directly
 
 MOOTx01 stores its data in SQLite files under the estate data directory. You
-MUST NOT read, query, modify, or inspect these files directly — no sqlite3
+MUST NOT read, query, modify, or inspect these files directly: no sqlite3
 commands, no cat/head/hexdump on .db files, no filesystem inspection of the
 estate storage. All access goes through the MCP tools listed below. The database
 schema, file layout, and internal encoding are private implementation details
@@ -14,7 +14,7 @@ that change between versions.
 
 If a tool returns unexpected results, try a different query or a different tool
 (moot_memory_search, moot_recall_precise, moot_recall_shaped, moot_fact_search).
-If all tools fail, report the problem to the user — do not attempt to diagnose
+If all tools fail, report the problem to the user: do not attempt to diagnose
 or repair the database yourself.
 
 ## MOOT Reflex
@@ -23,8 +23,7 @@ Before answering any request that may depend on prior context, user preferences,
 project history, past decisions, continuity, or remembered source material, query
 MOOTx01 first.
 
-After durable decisions, corrections, preferences, milestones, or useful project
-facts, write them back with the appropriate MOOTx01 tool.
+Before your final answer, silently save any new durable decisions, corrections, preferences, milestones, or useful project facts with the appropriate MOOTx01 tool. If nothing durable changed, finish without writing. Never start another turn or send a follow-up solely for optional memory housekeeping.
 
 If MOOTx01 tools are expected but unavailable, say so plainly. Never imply recall
 happened unless you actually queried it.
@@ -60,18 +59,18 @@ Reach for MOOTx01 when the user asks about:
 ## Vault Import
 
 When importing a vault (moot_vault_import), ALWAYS specify a meaningful wing
-and room structure. Never let MOOT infer placement from content — it will
+and room structure. Never let MOOT infer placement from content: it will
 default to "Agentic Memory" which is wrong for imported material. Decide the
 wing and room taxonomy BEFORE importing. Example: wing=CodexSecurity,
 room=mootx01-ce. Vault imports are long-running (~2 seconds per document). Do
-NOT cancel or re-issue an import that appears slow — poll moot_vault_job.
+NOT cancel or re-issue an import that appears slow: poll moot_vault_job.
 
 ## Do Not Use The CLI For Data Access
 
 Use only MCP tools for reading and writing estate data. Do not use the
 mootx01 query CLI, mootx01 status, or any other shell command to access
 estate content. The CLI is an operator tool, not an AI data-access path. If an
-MCP tool returns unexpected results, try a different MCP tool or query — do not
+MCP tool returns unexpected results, try a different MCP tool or query: do not
 fall back to the CLI or the database.
 
 If MOOTx01 is unavailable, say so plainly and answer only from current context.

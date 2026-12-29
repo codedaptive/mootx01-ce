@@ -11,18 +11,6 @@ import Foundation
 @Suite("ServeCommand frozen gate (source shape)")
 struct ServeFrozenGateTests {
 
-    private func serveCommandSource() throws -> [String] {
-        let here = URL(fileURLWithPath: #filePath)
-        let source = here
-            .deletingLastPathComponent()   // strip the file name
-            .deletingLastPathComponent()   // MootInstallerCoreTests
-            .deletingLastPathComponent()   // Tests
-            .appendingPathComponent("Sources/mootx01/Commands/ServeCommand.swift")
-        return try String(contentsOf: source, encoding: .utf8)
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map(String.init)
-    }
-
     /// A stdio serve spawns no background process (GENIUSLOCUSKIT_SPEC
     /// § DUTY_LIFECYCLE): no dreamer, no drainer, no periodic timer.
     @Test func stdioServeSpawnsNoBackgroundWorker() throws {
@@ -37,7 +25,7 @@ struct ServeFrozenGateTests {
     @Test func frozenRefusesHTTPAndForwarding() throws {
         let source = try serveCommandSource().joined(separator: "\n")
         #expect(source.contains("EstatePosture.resolve(frozenFlag: frozen, environment: environment)"))
-        #expect(source.contains("cannot be combined with --http"))
+        #expect(source.contains("EstatePosture.frozenHTTPRefusalLine(host: \"mootx01 serve\")"))
         #expect(source.contains("a frozen serve cannot forward to a live daemon"))
         #expect(source.contains("posture: posture\n"), "the dispatcher must receive the resolved posture")
     }

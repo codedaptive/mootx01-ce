@@ -24,10 +24,11 @@ import PackageDescription
 
 let package = Package(
     name: "GeniusLocusTestHarness",
-    // macOS 26 required by SubstrateML and its transitive deps (SubstrateTypes,
-    // SubstrateKernel, IntellectusLib). Bumped from v14 when SubstrateML was
-    // added to validate association_rule_mining and formal_concept_analysis vectors.
-    platforms: [.macOS(.v26)],
+    // macOS 27 required by SubstrateML and its transitive deps (SubstrateTypes,
+    // SubstrateKernel, IntellectusLib), which moved to 27.0 with the Core AI
+    // runtime. Bumped from v14 when SubstrateML was added to validate
+    // association_rule_mining and formal_concept_analysis vectors.
+    platforms: [.macOS("27.0")],
     products: [
         .executable(name: "gen-vectors",      targets: ["GenVectors"]),
         .executable(name: "validate-vectors", targets: ["ValidateVectors"]),
@@ -71,7 +72,7 @@ let package = Package(
                 "PlatformCryptoCandidate",
                 // The bakeoff Merkle contract lives in Harness
                 // (MerkleCommitmentSpike.swift — recovered from the deleted
-                // SubstrateKernel spike, a7ee72763; the substrate's
+                // SubstrateKernel spike; the substrate's
                 // production Merkle is SubstrateLib/MerkleHash, NT-F2).
                 "Harness",
                 .product(name: "SubstrateTypes", package: "SubstrateTypes"),

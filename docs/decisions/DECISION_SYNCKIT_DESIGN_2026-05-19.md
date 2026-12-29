@@ -166,7 +166,7 @@ Queue jobs use `.lastWriterWinsByHLC` for state transitions (claimed, completed)
 
 Each estate generates an Ed25519 keypair on first launch. Pairing with another estate's owner happens through an out-of-band channel (QR code, NFC tap, AirDrop, or shared link with token) carrying the public key and the proposed hyperplane family parameters. Once paired, federated audit-event exchange is signed by the sender and verified by the receiver.
 
-> **Superseded — signature algorithm (see ADR-013, 2026-06-17).** The signature
+> **Superseded: signature algorithm (see ADR-013, 2026-06-17).** The signature
 > algorithm is **ECDSA P-256**, not Ed25519: Ed25519 is outside the approved
 > boundary of the FIPS-validated Apple CoreCrypto module EE must ship (SC-13).
 > The per-estate identity, out-of-band pairing, and signed-exchange design here

@@ -10,8 +10,7 @@ import Foundation
 ///
 /// `learn` brings an authoritative external reference into the estate.
 /// Every learned reference must carry a *genuine* lattice anchor — never
-/// a sentinel — per the P1 mandate ("a sentinel identity that persists IS
-/// a fabricated identity"). The anchor is a property of the *source*, not
+/// a sentinel: a sentinel identity that persists is a fabricated identity. The anchor is a property of the *source*, not
 /// of each individual handle: a web domain, a document corpus, a paired
 /// estate each classify to one lattice position, and every reference
 /// learned from that source inherits it. `SourceCatalogEntry` is where
@@ -45,8 +44,7 @@ import Foundation
 ///
 /// Like the other anchored content nouns it is `Equatable, Codable,
 /// Sendable` but deliberately **not** `Hashable` (the embedded
-/// `LatticeAnchor` is not `Hashable`). The Rust port mirrors this: it
-/// derives `PartialEq, Eq` but not `Hash`.
+/// `LatticeAnchor` is not `Hashable`).
 public struct SourceCatalogEntry: Equatable, Codable, Sendable {
 
     /// Stable source identifier — the value a `LearnedReference` carries
@@ -88,35 +86,5 @@ public struct SourceCatalogEntry: Equatable, Codable, Sendable {
         self.latticeAnchor = latticeAnchor
         self.firstSeen = firstSeen
         self.addedBy = addedBy
-    }
-}
-
-/// What class of external source a `SourceCatalogEntry` records.
-///
-/// Stored as its raw `Int` so the column round-trips a stable integer,
-/// and decoded with a fail-closed fallback to `.user` for unrecognised
-/// raws — the same safe-baseline convention every operational enum in
-/// LocusKit follows. The cases mirror `LearnedReferenceSource`
-/// (`LearnedReferenceOperational.swift`): the acquisition channel a
-/// reference was learned through is the same vocabulary as the kind of
-/// source it came from.
-public enum SourceKind: Int, Equatable, Codable, Sendable, CaseIterable {
-    /// A source the user supplied directly.
-    case user = 0
-    /// A federated peer estate.
-    case federation = 1
-    /// A source shared through household pairing.
-    case householdPairing = 2
-    /// A source shared through fleet pairing.
-    case fleetPairing = 3
-    /// A source inherited from a tier aggregator.
-    case tierInheritance = 4
-    /// A directly paired estate.
-    case pairedEstate = 5
-
-    /// Decode a stored raw with a fail-closed fallback to `.user` for
-    /// unrecognised values, matching the operational-enum convention.
-    public static func fromRaw(_ raw: Int) -> SourceKind {
-        SourceKind(rawValue: raw) ?? .user
     }
 }

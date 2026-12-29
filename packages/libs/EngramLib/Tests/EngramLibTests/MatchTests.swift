@@ -1,16 +1,27 @@
 // MatchTests.swift
 //
-// swift-testing suite for the Match type: ordering and sort
-// semantics (distance ascending, ties broken by index ascending).
-// Peer to EngramLibTests.swift; split per source type per
-// ENGRAM-TEST-01. Mirrors the Rust `match_ordering` test in
-// rust/tests/engram_lib_tests.rs.
+// swift-testing suite for Match ordering (distance ascending, ties broken
+// by index ascending) and the Codable JSON round trip. Peer to
+// EngramLibTests.swift, which covers the API functions.
 
+import Foundation
 import Testing
 @testable import EngramLib
 
 @Suite("Match ordering")
 struct MatchTests {
+
+    @Test("Match JSON round trip keeps index and distance")
+    func matchCodableRoundTrip() throws {
+        let original = Match(index: 42, distance: 7)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let data = try encoder.encode(original)
+        let json = try #require(String(data: data, encoding: .utf8))
+        #expect(json.contains("\"index\":42"))
+        #expect(json.contains("\"distance\":7"))
+        #expect(try JSONDecoder().decode(Match.self, from: data) == original)
+    }
 
     @Test("Match sorts by distance then index")
     func matchOrdering() {

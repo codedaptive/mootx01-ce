@@ -1,3 +1,4 @@
+// codechi:test rit
 // recall_union_profile_seed_parity.rs
 //
 // Rust pins for the `RecallUnionProfile` a UnionBest + MatrixAware recall
@@ -31,7 +32,7 @@
 
 use std::sync::Arc;
 
-use corpus_kit::{CorpusContentEngine, EmbeddingModelConfig};
+use corpus_kit::EmbeddingModelConfig;
 use engram_lib::Engram;
 use synapsekit::{EmbeddingProvider, SynapseKitError};
 use genius_locus_kit::coordinator::EstateCoordinator;
@@ -45,8 +46,8 @@ use locus_kit::drawer_store_inmemory::InMemoryDrawerStore;
 use locus_kit::estate_types::{LatticeAnchor, OwnerCredentials};
 use locus_kit::filter::{Filter, HydrationLevel, RecallFrame};
 use locus_kit::frames::CaptureFrame;
-use persistence_kit::inmemory::InMemoryStorage;
-use persistence_kit::{BackendConfiguration, EstateConfiguration, Storage};
+
+use crate::attached_corpus::{attached_corpus, register_attached};
 
 const NOW: i64 = 1_700_000_100;
 
@@ -58,7 +59,7 @@ fn open_one(suffix: &str) -> (EstateCoordinator, genius_locus_kit::handle::Estat
     let mut coord = EstateCoordinator::new();
     let store: Arc<dyn DrawerStore> = Arc::new(InMemoryDrawerStore::new(NOW, None).unwrap());
     let handle = coord
-        .open(store, OwnerCredentials::new(&format!("owner-profile-seed-{suffix}")), 0, 100)
+        .open(store, OwnerCredentials::new(format!("owner-profile-seed-{suffix}")), 0, 100)
         .expect("open estate");
     (coord, handle)
 }
@@ -124,7 +125,7 @@ impl EmbeddingProvider for MonotonicProvider {
 }
 
 fn minilm_monotonic_config() -> EmbeddingModelConfig {
-    EmbeddingModelConfig::CandleNL { provider: Box::new(MonotonicProvider) }
+    EmbeddingModelConfig::Pretrained { provider: Box::new(MonotonicProvider) }
 }
 
 /// The twenty drawer bodies, oldest first. Twin of the Swift `textEstateContents`.
@@ -152,21 +153,16 @@ fn text_estate_contents() -> Vec<String> {
 /// zdoc19, then 0.984375, 0.96875, 0.953125 and 0.9375 for the quiet drawers,
 /// so the top 16 by locus holds all four quiet drawers while the top 16 by
 /// `final` holds the sixteen query drawers and none of them.
-fn text_estate() -> (EstateCoordinator, genius_locus_kit::handle::EstateHandle, String) {
+pub(crate) fn text_estate() -> (EstateCoordinator, genius_locus_kit::handle::EstateHandle, String) {
     let (mut coord, h) = open_one("text");
-    let config = EstateConfiguration::new(uuid::Uuid::new_v4(), BackendConfiguration::InMemory);
-    let storage: Arc<dyn Storage> = Arc::new(InMemoryStorage::new(config));
-    let corpus = Arc::new(
-        CorpusContentEngine::standalone_on(storage, vec![minilm_monotonic_config()])
-            .expect("engine open"),
-    );
+    let corpus = attached_corpus(&coord, &h, vec![minilm_monotonic_config()]);
     for (i, content) in text_estate_contents().iter().enumerate() {
         let drawer = coord
             .capture(&h, capture_frame(content), NOW + i as i64)
             .expect("capture");
-        corpus.ingest(content, &drawer.id, NOW + i as i64).expect("ingest");
+        assert!(corpus.index_content(&drawer.id, NOW + i as i64).expect("index"), "captured drawer must index");
     }
-    coord.register_corpus(&h, corpus);
+    register_attached(&mut coord, &h, corpus);
     (coord, h, "queryword".to_string())
 }
 
@@ -211,6 +207,7 @@ fn matrix_aware_profile_on_text_free_estate() {
 
 /// Twin of Swift `matrixAwareProfileReadsTheLaneMaxFinalOnTextEstate`.
 #[test]
+// slow: text_estate captures its fixture through write_ssc_facts and eidetic_lib::lookup, and may wait for the once-per-process FDC load started in the background at estate open (first_capture_warmup.rs).
 fn matrix_aware_profile_reads_the_lane_max_final_on_text_estate() {
     let (coord, h, query) = text_estate();
 
@@ -221,16 +218,15 @@ fn matrix_aware_profile_reads_the_lane_max_final_on_text_estate() {
     let d = describe(&profile);
 
     assert!(!result.hits.is_empty(), "the recall returns hits");
-    // Three supply lanes (locus, bm25, dense) with the whole-record lane;
-    // sixteen candidates carry all three bits and four carry two:
-    // (16 * 3 + 4 * 2) / (20 * 3). Without it, two lanes: (16 * 2 + 4) / (20 * 2).
-    assert!((profile.signal_agreement - 56.0 / 60.0).abs() < 1e-5, "{d}");
+    // Two supply lanes under a question (bm25, dense): the locus lane
+    // supplies nothing and casts no vote (ruling 2026-09-28). Sixteen
+    // candidates carry both bits and four carry one: (16 * 2 + 4) / (20 * 2).
+    assert!((profile.signal_agreement - 36.0 / 40.0).abs() < 1e-5, "{d}");
     // The top 16 by `final` is the sixteen query drawers, one source mask.
     assert!((profile.redundancy - 1.0).abs() < 1e-6, "{d}");
-    // Locus column: twenty ramp values, normalised to i / 19; population
-    // standard deviation of that column.
-    let want_locus_sharpness = ((20.0_f64 * 20.0 - 1.0) / 12.0).sqrt() as f32 / 19.0;
-    assert!((profile.locus_sharpness - want_locus_sharpness).abs() < 1e-5, "{d}");
+    // Locus column: all zero under a question (no locus supply, no vote), so
+    // its sharpness is 0; time is data on the row, never a weight.
+    assert_eq!(profile.locus_sharpness, 0.0, "{d}");
     // BM25 column: sixteen scores and four zeros, normalised; the value the
     // Swift build produced, pinned in both ports.
     assert!((profile.bm25_sharpness - 0.38824).abs() < 2e-3, "{d}");

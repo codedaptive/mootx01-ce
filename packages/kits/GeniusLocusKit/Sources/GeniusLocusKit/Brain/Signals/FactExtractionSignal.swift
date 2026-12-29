@@ -3,7 +3,7 @@ import Foundation
 /// Bounded distilled-fact drain. It is inert unless a host has explicitly
 /// activated a recipe and supplied a live cycle closure.
 public enum FactExtractionSignal {
-    public static let defaultCadenceSeconds: TimeInterval = 300
+    public static let defaultCadenceSeconds: TimeInterval = 3_600
     public static let signalName = "fact-extraction"
 
     /// `cadenceSeconds` is the host's `duties.fact_extraction_cadence_seconds`

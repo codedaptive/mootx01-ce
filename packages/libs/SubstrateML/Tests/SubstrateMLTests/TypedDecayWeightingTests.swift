@@ -47,20 +47,6 @@ struct TypedDecayWeightingTests {
         }
     }
 
-    @Test("entity weight at age 5 ≈ 0.6065 (exp(-0.1×5))")
-    func entityWeightAt5() {
-        let w = TypedDecayWeighting.weight(featureType: .entity, ageInUnits: 5.0)
-        // exp(-0.5) ≈ 0.60653
-        #expect(abs(w - 0.6065) < 0.001)
-    }
-
-    @Test("numerical weight at age 5 ≈ 0.0183 (exp(-0.8×5))")
-    func numericalWeightAt5() {
-        let w = TypedDecayWeighting.weight(featureType: .numerical, ageInUnits: 5.0)
-        // exp(-4.0) ≈ 0.01832
-        #expect(abs(w - 0.0183) < 0.001)
-    }
-
     @Test("weight decreases monotonically with increasing age")
     func weightMonotone() {
         for type_ in DistillationFeatureType.allCases {

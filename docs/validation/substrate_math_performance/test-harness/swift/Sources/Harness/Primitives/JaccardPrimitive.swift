@@ -44,7 +44,7 @@ public enum JaccardPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "jaccard",
         cookbookSection: "§8.21",
-        referenceFile: "Jaccard.swift",
+        referenceFile: "SubstrateTypes/Sources/SubstrateTypes/Jaccard.swift",
         generate: generate,
         validate: validate
     )
@@ -102,7 +102,7 @@ public enum JaccardPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "Jaccard.swift"),
+                referenceFile: "SubstrateTypes/Sources/SubstrateTypes/Jaccard.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

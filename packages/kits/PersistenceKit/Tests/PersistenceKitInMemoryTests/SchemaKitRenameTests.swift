@@ -49,4 +49,12 @@ struct SchemaKitRenameTests {
         #expect(try await storage.currentSchemaVersion(for: "NewKit") == 4)
         #expect(try await storage.currentSchemaVersion() == 7)
     }
+
+    @Test func renameOnAbsentLedgerReturnsNoRow() async throws {
+        let storage = makeStorage()
+        #expect(try await storage.renameSchemaKit(from: "OldKit", to: "NewKit") == .noRow)
+        #expect(try await storage.schemaLedgerVersion(for: "OldKit") == .absent)
+        #expect(try await storage.schemaLedgerVersion(for: "NewKit") == .absent)
+        #expect(try await storage.hasNoTables())
+    }
 }

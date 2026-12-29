@@ -1,27 +1,32 @@
-//! moot-mgr binary — the Rust observer/manager host entry point.
+//! moot-mgr binary — the observer/manager host entry point.
 //!
 //! Parses the CLI command and dispatches. One-shot store commands
 //! (monitoring/retention/status) open the manager, run the command, print the
 //! result, and exit. `serve` brings up the resident multi-plane host (loopback
 //! HTTP read-API + gated local IPC control channel — UDS on Unix, named pipe on
-//! Windows) and runs the retention loop on the configured cadence until signalled.
+//! Windows) and runs the retention loop on the configured cadence until the process is
+//! terminated; no signal handler is installed (BUG-5, see MOOT_MGR_INTERFACE.md).
 //!
-//! Per the no-FFI law this binary is a COMPLETE Rust vertical — it never calls
-//! Swift, Swift never calls it. The macOS GUI is not ported; the host serves the
-//! same language-neutral web dashboard assets over loopback HTTP.
+//! There is no FFI between the ports (docs/reference/MOOT_MGR_SPEC.md), so the
+//! binary calls no Swift code. This crate's own source makes one set of
+//! foreign calls, the libc memory-lock calls in resident_host/lock_memory_from_swap.rs; its
+//! dependencies link C code (SQLCipher with a vendored OpenSSL, through
+//! rusqlite).
+//! It serves the language-neutral web dashboard assets over loopback HTTP and has no native GUI.
 
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use moot_mgr::fatal_line::fatal_line;
 use moot_mgr::manager::MootManager;
 use moot_mgr::manager_cli::{self, ManagerCommand};
 use moot_mgr::manager_config::ManagerConfig;
 use moot_mgr::resident_host::{ResidentHost, ResidentHostConfig};
 
-// Compile the app-layer native sink from its single source without pulling
-// the CLI and its command/dependency graph into the resident manager.
+// The native sink is needed only on Windows. Its unit tests run in mootx01,
+// which owns the file, so moot-mgr does not compile them again.
 #[path = "../../../mootx01/rust/src/core/platform_log.rs"]
-#[cfg(any(target_os = "windows", test))]
+#[cfg(target_os = "windows")]
 mod platform_log;
 
 fn main() -> ExitCode {
@@ -55,11 +60,17 @@ fn now_secs() -> f64 {
 }
 
 /// Open a manager, run a one-shot command, print the result, and exit.
+///
+/// A failure prints one fatal line on stderr (`moot_mgr::fatal_line`): the context
+/// "cannot open store" when the store does not open, "command failed" when the command
+/// fails, then the error's Display form with the config's private paths redacted.
 fn run_one_shot(command: &ManagerCommand) -> ExitCode {
     let config = ManagerConfig::from_environment();
+    // Collected before the config moves into the manager.
+    let private_paths = config.private_paths();
     let mut manager = MootManager::new(config);
     if let Err(e) = manager.start() {
-        eprintln!("moot-mgr: cannot open store: {e:?}");
+        eprintln!("{}", fatal_line("cannot open store", &e.to_string(), &private_paths));
         return ExitCode::FAILURE;
     }
     let result = manager_cli::run(command, &mut manager, now_secs());
@@ -70,7 +81,7 @@ fn run_one_shot(command: &ManagerCommand) -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(e) => {
-            eprintln!("moot-mgr: {e:?}");
+            eprintln!("{}", fatal_line("command failed", &e.to_string(), &private_paths));
             ExitCode::FAILURE
         }
     }
@@ -78,12 +89,19 @@ fn run_one_shot(command: &ManagerCommand) -> ExitCode {
 
 /// Bring up the resident host and block, running the retention loop on the
 /// configured cadence until the process is terminated.
+///
+/// A failed start prints one fatal line (`moot_mgr::fatal_line`): "cannot start resident
+/// host", then the error's Display form with the config's private paths redacted. The same
+/// line goes to stderr and, on Windows, to the Event Log (`platform_log::report_fatal`,
+/// which then applies its own word-level pass).
 fn run_serve() -> ExitCode {
     let config = ResidentHostConfig::from_environment();
     let cadence = config.manager.retention_cadence_secs.max(1);
+    // Collected before the config moves into the host.
+    let private_paths = config.private_paths();
     let mut host = ResidentHost::new(config, now_secs());
     if let Err(e) = host.start() {
-        let message = format!("moot-mgr: cannot start resident host: {e:?}");
+        let message = fatal_line("cannot start resident host", &e.to_string(), &private_paths);
         #[cfg(target_os = "windows")]
         platform_log::report_fatal(&message);
         eprintln!("{message}");

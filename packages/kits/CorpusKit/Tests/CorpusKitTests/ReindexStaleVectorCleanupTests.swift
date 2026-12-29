@@ -1,13 +1,12 @@
 // ReindexStaleVectorCleanupTests.swift
 //
-// Finding B (MEDIUM) regression coverage — CT-01 wave.
+// Regression coverage: reindex prunes stale vector rows for removed sources.
 //
-// `Corpus.reindex(now:)` Phase 2 skips non-trainable slots (FDC,
-// deterministic, NL) because their vectors are basis-invariant and
-// re-embedding them is wasted work. The bug: the skip also bypassed the
-// stale-vector cleanup that removes rows belonging to removed sources.
-// After the fix, non-trainable slots prune vector rows for removed sources
-// without re-embedding anything.
+// The re-embedding pass of `Corpus.reindex(now:)` skips non-trainable slots
+// (FDC, deterministic, NL) because their vectors are basis-invariant and
+// re-embedding them is wasted work. The stale-vector cleanup still runs for
+// those slots: it removes rows belonging to removed sources without
+// re-embedding anything.
 //
 // Test strategy: approach (b) — direct contract test. After a source is
 // removed its chunks still live in the append-only chunks table. We plant a
@@ -18,6 +17,7 @@
 // sufficient regardless of how residue arose (slot-set change across opens,
 // direct write, etc.).
 
+import CorpusKitTestSupport
 import Testing
 import Foundation
 @testable import CorpusKit
@@ -25,22 +25,23 @@ import CorpusKitProviders
 import EngramLib
 import PersistenceKit
 import PersistenceKitSQLite
-import SynapseKit
+@testable import SynapseKit
 
-@Suite("ReindexStaleVectorCleanup", .serialized)
+@Suite("ReindexStaleVectorCleanup", .serialized, .scratchDirectory)
 struct ReindexStaleVectorCleanupTests {
 
     private let now = Date(timeIntervalSince1970: 1_700_000_000)
 
     private func scratchURL() -> URL {
-        FileManager.default.temporaryDirectory
+        TestScratch.directory
             .appendingPathComponent("corpuskit-stale-vec-\(UUID().uuidString).sqlite3")
     }
 
-    private func makeStorage(at url: URL) throws -> any Storage {
-        try SQLiteStorage(configuration: EstateConfiguration(
-            estateID: UUID(),
-            backend: .sqlite(url: url, busyTimeout: 5.0)))
+    private func makeStorage(at url: URL) async throws -> any Storage {
+        try await runBlockingTestWork {
+            try SQLiteStorage(configuration: EstateConfiguration(
+                estateID: UUID(), backend: .sqlite(url: url, busyTimeout: 5.0)))
+        }
     }
 
     /// All vectors-table rows as "model|item|index" → payload encoding.
@@ -58,25 +59,24 @@ struct ReindexStaleVectorCleanupTests {
         return keys
     }
 
-    // MARK: - Finding B regression test
+    // MARK: - Stale non-trainable rows are pruned
 
     /// Verifies that `reindex` prunes stale non-trainable vector rows for
     /// removed sources.
     ///
     /// Contract test (approach b): a stale vector row is planted directly
     /// via VectorStore for a removed source's chunk under the deterministic
-    /// (non-trainable) modelID. Before the fix, reindex() left this row
-    /// intact. After the fix, it must be gone.
+    /// (non-trainable) modelID. reindex() must remove this row.
     ///
     /// The corpus holds ONE trainable slot (randomIndexing, freshBasisBlob ≠ nil)
     /// and ONE non-trainable slot (deterministic, freshBasisBlob = nil).
     /// reembedChunks covers the trainable slot; explicit cleanup in the
     /// non-trainable branch covers the deterministic slot.
     @Test func reindexPrunesNonTrainableVectorsForRemovedSources() async throws {
-        try await GlobalTestLock.shared.withLock {
+        try await GlobalTestLock.shared.withSharedLock {
             let url = scratchURL()
             defer { try? FileManager.default.removeItem(at: url) }
-            let storage = try makeStorage(at: url)
+            let storage = try await makeStorage(at: url)
 
             // Build a two-slot corpus: one trainable, one non-trainable.
             let corpus = try await Corpus(
@@ -88,11 +88,11 @@ struct ReindexStaleVectorCleanupTests {
 
             // Ingest two sources. Both get vectors under both modelIDs.
             try await corpus.ingest(
-                "The quick brown fox jumps over the lazy dog.",
+                "fox dog",
                 sourceID: "kept-source",
                 now: now)
             try await corpus.ingest(
-                "A document about ships and navigation on the sea.",
+                "ship sea",
                 sourceID: "gone-source",
                 now: now)
 
@@ -116,11 +116,11 @@ struct ReindexStaleVectorCleanupTests {
             // Plant a stale binary vector row for gone-source's chunk under the
             // deterministic (non-trainable) modelID. This simulates residue that
             // can arise when the slot set changes between corpus opens (the
-            // production-reachable scenario described in the mission brief) or
-            // via any other path that bypasses the remove() cleanup.
-            let vs = VectorStore(
-                storage: storage,
-                sidecarURL: VectorStore.defaultSidecarURL(for: storage))
+            // production-reachable scenario) or
+            // via any other path that bypasses the remove() cleanup. The planting
+            // store has no sidecar: the corpus's own store owns the sidecar file,
+            // and a second writer would race it on the shared temp file.
+            let vs = VectorStore(storage: storage, sidecarURL: nil)
             let staleEngram = Engram(blocks: 0xAA, 0xBB, 0xCC, 0xDD)
             try await vs.addVector(
                 itemID: staleChunkID,
@@ -135,7 +135,7 @@ struct ReindexStaleVectorCleanupTests {
             #expect(beforeKeys.contains(staleKey),
                     "stale deterministic vector row must be present before reindex")
 
-            // Trigger reindex. The fix must prune the stale deterministic row
+            // Trigger reindex. It must prune the stale deterministic row
             // in the non-trainable slot's cleanup pass, without re-embedding.
             try await corpus.reindex(now: now)
 

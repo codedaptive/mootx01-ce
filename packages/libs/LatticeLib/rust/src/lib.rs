@@ -1,8 +1,8 @@
 // lib.rs — LatticeLib Rust port
 //
 // This crate is the Rust-scalar port of LatticeLib's runtime FDC encode path.
-// Swift LEADS: this Rust code must agree byte-for-byte with the Swift engine
-// for the same input and the same pinned artifacts (Lexicon.json, FDCFrame.json,
+// Output must agree byte-for-byte with the shared conformance contract for the
+// same input and the same pinned artifacts (Lexicon.json, FDCFrame.json,
 // FDCSignatures.json).
 //
 // CONFORMANCE SCOPE
@@ -10,24 +10,19 @@
 // case-fold), Tokenizer (UAX #29 word boundaries), Stemmer (Porter2/Snowball),
 // Lexicon lookup (HashMap), bag scoring (inverted-index scan), and frame
 // descent (decimal-string ancestry). There is no vector/matrix dimension and
-// therefore no Metal / BLAS / NEON leg. The conformance contract is:
-//   Swift-scalar == Rust-scalar
-// The four-way conformance matrix (Swift-scalar, Swift-Metal, Rust-scalar,
-// Rust-BLAS/NEON) does not apply here; saying so rather than faking a
-// four-way matrix is the correct call per the substrate contract.
+// therefore no Metal / BLAS / NEON leg. The conformance contract is
+// Swift-scalar == Rust-scalar. The four-way matrix (Swift-scalar, Swift-Metal,
+// Rust-scalar, Rust-BLAS/NEON) does not apply here, so none is claimed.
 //
-// DEFERRED (not in this port)
+// NOT IN THIS CRATE
 // - LexRank.swift (build-time only; not in the runtime encode path)
 // - CodeSignature.swift (build-time only; seed/build artefact producer)
-// - Apple NLTagger fallback: the Swift code's `NaturalLanguage` branch is
-//   Apple-platform-only and is explicitly contract-excluded from Rust parity
-//   (cookbook §2.2 / §8: the Apple tagger and the non-Apple HMM are different
-//   engines and need not agree). The Rust port implements the static-table
-//   fast path AND the non-Apple HMM/Viterbi tagger (`word_class::hmm_tag`),
-//   which is byte-identical to the Swift `HMMTagger.tag`. The static table is
-//   the cross-platform-guaranteed surface for table tokens; the HMM is the
-//   bit-identical Swift↔Rust surface for novel tokens. Only the Apple NLTagger
-//   path is unported.
+// - Apple NLTagger: the NaturalLanguage branch is Apple-only and is excluded
+//   from Rust parity (cookbook §2.2 / §8: the Apple tagger and the
+//   HMM are different engines and need not agree). This crate implements the
+//   static-table fast path and the HMM/Viterbi tagger (`word_class::hmm_tag`).
+//   The static table is the cross-platform surface for table tokens; the HMM
+//   is bit-identical across ports for novel tokens.
 
 pub mod normalizer;
 pub mod stemmer;
@@ -41,6 +36,7 @@ pub mod fdc_semantic_ranker;
 pub mod concept_bag;
 pub mod fdc_matcher;
 pub mod fdc_runtime;
+pub mod lattice_scoring;
 pub mod fdc_code_language;
 pub mod code;
 pub mod novel_token_cache;
@@ -69,10 +65,9 @@ pub use word_class_table::{
     swap_global_table_from_precedence, seed_global_table, WordClassTableCache,
 };
 pub use pool_reducer::{reduce as pool_reduce, PoolReduceResult, PoolReducerError};
-// The Q-ID taxonomic-closure surface (mission #7b): transitive P31/P279
-// ancestors over the pinned `QIDClosureEdges.json` snapshot. Mirrors the
-// Swift `QIDClosure` enum. Consumed by LocusKit's DrawerFingerprint to fill
-// the lattice-block `qidClosureHash` slot.
+// The Q-ID taxonomic-closure surface: transitive P31/P279 ancestors over the
+// pinned `QIDClosureEdges.json` snapshot. Consumed by LocusKit's
+// DrawerFingerprint to fill the lattice-block `qidClosureHash` slot.
 pub use qid_closure::{
     ancestors as qid_ancestors, data_version as qid_closure_data_version,
     is_available as qid_closure_is_available,

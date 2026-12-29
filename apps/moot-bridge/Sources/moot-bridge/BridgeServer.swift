@@ -1,4 +1,7 @@
 import Foundation
+import OSLog
+
+// Stays whole past 150 lines: its members share the class's private state; a split would widen access (small-files rule 3).
 
 // BridgeServer.swift — the bridging MCP memory server.
 //
@@ -6,7 +9,7 @@ import Foundation
 // its stdio MCP transport here instead of at MemPalace or mootx01 directly. The
 // bridge then:
 //
-//   1. initialize — handshakes BOTH backends at startup (done in main.swift
+//   1. initialize — handshakes BOTH backends at startup (done in startBackend.swift
 //      before the loop), so the first write reaches two live, initialized
 //      servers.
 //
@@ -14,7 +17,8 @@ import Foundation
 //      bridge-owned tools injected into the list:
 //        - bridge_set_primary { backend: string } — flip which backend is primary
 //          (reads + returned response) mid-session, effective immediately.
-//        - bridge_status — report the current primary and per-backend health/stats.
+//        - bridge_status — report the primary and secondary, per-series latency, and one
+//          lifetime count of secondary write failures.
 //
 //   3. WRITE-classified tools/call — forward to the primary verbatim (its
 //      response, id-preserving, returns to the client) AND translate the call
@@ -45,49 +49,13 @@ import Foundation
 //      stale error instead of its own result — skewing every response from then
 //      on until the process restarts.
 //
-// SAFETY (dual-write rule): a WRITE fan-out re-issues the write to BOTH backends.
-// That is the whole point of the bridge — the AI's memory lands in MemPalace AND
-// mootx01 simultaneously. Both backends MUST therefore be writable targets the
-// operator intends to populate. For tests this means scratch backends only
-// (mempalace --palace /tmp/...; mootx01 serve --db /tmp/.../scratch).
-
-/// The classified call type for a tools/call, matched against a backend's
-/// verbMap. The bridge recognizes two verbs; everything else is unclassifiable and
-/// is served from the primary verbatim without any secondary fan-out.
-enum BridgeCallType: Equatable {
-    case write
-    case query
-}
-
-/// What the bridge decides to do with one raw client line, decided BEFORE any
-/// backend transport is touched.
-///
-/// There are THREE outcomes here, not two. Asking only "does it have an id?"
-/// collapses a genuine id-less notification together with a frame that could not
-/// be read at all, and routes both down the notification path — which is exactly
-/// how a single malformed line desynchronizes a whole session.
-enum FrameDisposition: Equatable {
-    /// A valid JSON-RPC envelope carrying an `id`. Served on the request path
-    /// with the client's id preserved. `method` and `id` are carried alongside
-    /// the parsed value because the classifier has already proved both present,
-    /// so no downstream site needs to re-check or supply a fallback.
-    case request(parsed: JSONValue, method: String, id: JSONValue)
-    /// A valid JSON-RPC envelope with no `id`: a real notification. Forwarded to
-    /// both backends; no response is owed to the client.
-    case notification
-    /// Unreadable, or readable but not a JSON-RPC envelope. Answered at the
-    /// bridge with a JSON-RPC error and forwarded to NO backend.
-    case reject(code: Int, message: String)
-}
-
-/// A handle to one configured backend: its live transport, its name, and its
-/// verbMap. Bundled so the bridge can swap "primary" by swapping which handle is
-/// designated primary, without re-deriving anything.
-struct BridgeBackend: Sendable {
-    let transport: RawMCPBackend
-    let name: String
-    let verbMap: VerbMap
-}
+// SAFETY (dual-write rule): a WRITE is mirrored to the secondary as a re-issued
+// call. The mirror is sent after the primary has replied and is awaited before
+// the next client line is read. That is the whole point of the bridge: the AI's
+// memory lands in MemPalace AND mootx01, one after the other. Both backends MUST
+// therefore be writable targets the operator intends to populate. For tests this
+// means scratch backends only (mempalace --palace /tmp/...; mootx01 serve --db
+// /tmp/.../scratch).
 
 /// The bridging MCP server. A `final class` (not a struct) because the primary
 /// pointer is mutable session state that the bridge_set_primary handler flips in
@@ -110,16 +78,28 @@ final class BridgeServer {
     /// the client's id space and never collide with a forwarded primary id.
     private var nextSecondaryID: Int = 1
 
-    /// The bridge's own protocol version echoed in bridge-owned responses, matching
-    /// the MCP version the backends were initialized with.
-    private static let protocolVersion = "2024-11-05"
+    /// Receives one line for each notification a backend could not take; the client session
+    /// survives that. Mirror failures are only counted in the stats, never sent here. The
+    /// default writes the line to standard error. The seam lets a test read the lines.
+    private let diagnostics: @Sendable (String) -> Void
 
-    init(backends: [BridgeBackend], primaryIndex: Int, stats: BridgeStats) {
+    /// Logger for backend notification failures. Subsystem and category follow the house
+    /// OSLog convention: subsystem `com.mootx01.kit`, category set to the module name.
+    private static let logger = Logger(subsystem: "com.mootx01.kit", category: "moot-bridge")
+
+    init(backends: [BridgeBackend], primaryIndex: Int, stats: BridgeStats,
+         diagnostics: @escaping @Sendable (String) -> Void = BridgeServer.writeToStandardError) {
         precondition(backends.count == 2, "bridge requires exactly two backends")
         precondition(primaryIndex == 0 || primaryIndex == 1, "primaryIndex must be 0 or 1")
         self.backends = backends
         self.primaryIndex = primaryIndex
         self.stats = stats
+        self.diagnostics = diagnostics
+    }
+
+    /// The default diagnostics sink: one line on standard error.
+    static func writeToStandardError(_ line: String) {
+        FileHandle.standardError.write(Data((line + "\n").utf8))
     }
 
     private var primary: BridgeBackend { backends[primaryIndex] }
@@ -133,10 +113,16 @@ final class BridgeServer {
     func run(clientIn: FileHandle, clientOut: FileHandle) async throws {
         var buffer = Data()
         while true {
-            guard let line = try await Self.nextLine(from: clientIn, buffer: &buffer) else {
+            guard let frame = try await Self.nextLine(from: clientIn, buffer: &buffer) else {
                 break  // client closed stdin → shut down
             }
-            try await handleClientMessage(line, clientOut: clientOut)
+            switch frame {
+            case .line(let line):
+                try await handleClientMessage(line, clientOut: clientOut)
+            case .overCap:
+                writeProtocolError(code: Self.parseErrorCode,
+                                   message: "client frame exceeds 4 MiB", to: clientOut)
+            }
         }
     }
 
@@ -156,18 +142,27 @@ final class BridgeServer {
             writeProtocolError(code: code, message: message, to: clientOut)
 
         case .notification:
-            // A real notification: valid envelope, no id, so no response is owed.
-            // Forward to BOTH backends so a backend that relies on, e.g.,
-            // `notifications/initialized` stays in sync.
+            // A valid notification has no id, so no response is owed. It goes to BOTH
+            // backends so each stays in step with the client, for example on
+            // `notifications/initialized`. A backend that cannot take it is reported, and
+            // the other backend still receives it.
             let primaryTransport = primary.transport
             let secondaryTransport = secondary.transport
-            try? await primaryTransport.sendNotification(line)
-            try? await secondaryTransport.sendNotification(line)
+            do {
+                try await primaryTransport.sendNotification(line)
+            } catch {
+                reportNotificationFailure(backend: primary.name, error: error)
+            }
+            do {
+                try await secondaryTransport.sendNotification(line)
+            } catch {
+                reportNotificationFailure(backend: secondary.name, error: error)
+            }
 
         case .request(let parsed, let method, let idValue):
             switch method {
             case "tools/list":
-                try await handleToolsList(line: line, clientOut: clientOut)
+                try await handleToolsList(line: line, clientID: idValue, clientOut: clientOut)
             case "tools/call":
                 let toolName = parsed["params"]?["name"]?.stringValue ?? ""
                 if toolName == Self.setPrimaryToolName {
@@ -176,57 +171,26 @@ final class BridgeServer {
                     try await handleStatus(clientID: idValue, clientOut: clientOut)
                 } else {
                     try await handleToolCall(line: line, parsed: parsed, toolName: toolName,
-                                             clientOut: clientOut)
+                                             clientID: idValue, clientOut: clientOut)
                 }
             default:
                 // initialize and any other id-bearing method: forward to primary
                 // verbatim, return its response. (Both backends are already
                 // initialized at startup; re-forwarding initialize to the primary
                 // is harmless and keeps the client's view consistent.)
-                try await forwardToPrimary(line: line, method: method, clientOut: clientOut)
+                try await forwardToPrimary(line: line, method: method,
+                                           clientID: idValue, clientOut: clientOut)
             }
         }
     }
 
-    // MARK: - Frame classification (the boundary)
-
-    /// JSON-RPC 2.0 code for a frame that is not valid JSON at all.
-    static let parseErrorCode = -32700
-    /// JSON-RPC 2.0 code for valid JSON that is not a valid JSON-RPC envelope.
-    static let invalidRequestCode = -32600
-
-    /// Classifies one raw client line into the bridge's three frame dispositions.
-    ///
-    /// The envelope test mirrors `JSONRPCRequest.decode` in AriaMcpKit
-    /// (JSONRPC.swift:68-79) exactly — an object, `jsonrpc` equal to the string
-    /// `"2.0"`, and a string `method`. Failing the JSON parse is `parseError`;
-    /// parsing but failing the envelope test is `invalidRequest`. The backends
-    /// draw the same line, so a frame refused here receives the same answer it
-    /// would have received had it been forwarded, minus the desynchronization.
-    /// Collapsing the two codes into one would tell a client "bad JSON" when the
-    /// JSON was fine and only the envelope was wrong.
-    ///
-    /// `id` is deliberately tested for PRESENCE, not for non-null: JSON-RPC 2.0
-    /// permits an id to be a string, a number, or null, and an explicit
-    /// `"id": null` is a request, not a notification.
-    ///
-    /// Exposed as `static` for direct unit testing without a live BridgeServer.
-    static func classifyFrame(_ line: Data) -> FrameDisposition {
-        guard let parsed = try? JSONDecoder().decode(JSONValue.self, from: line) else {
-            return .reject(code: parseErrorCode,
-                           message: "Parse error: client frame is not valid JSON")
-        }
-        // A non-object (bare array, string, number, bool, null) fails every
-        // subscript below, but the object test is written out so the envelope
-        // contract is legible rather than implied by JSONValue's subscript.
-        guard parsed.objectValue != nil,
-              parsed["jsonrpc"]?.stringValue == "2.0",
-              let method = parsed["method"]?.stringValue else {
-            return .reject(code: invalidRequestCode,
-                           message: "Invalid Request: malformed JSON-RPC envelope")
-        }
-        guard let id = parsed["id"] else { return .notification }
-        return .request(parsed: parsed, method: method, id: id)
+    /// Reports a notification that one backend could not take. A notification has no
+    /// response, so the failure goes to the diagnostics sink and to OSLog, and the
+    /// client session continues.
+    private func reportNotificationFailure(backend name: String, error: Error) {
+        let detail = "\(error)"
+        diagnostics("[bridge] notification to \(name) failed: \(detail)")
+        Self.logger.error("notification to \(name, privacy: .public) failed: \(detail, privacy: .public)")
     }
 
     // MARK: - tools/list (inject bridge-owned tools)
@@ -235,12 +199,18 @@ final class BridgeServer {
     /// into the returned tool array before relaying to the client. The client
     /// thus sees the primary's real tools PLUS bridge_set_primary and bridge_status.
     ///
-    /// The client's id needs no parameter here: the primary's own response
-    /// already carries it, and the splice edits only `result.tools`.
-    private func handleToolsList(line: Data, clientOut: FileHandle) async throws {
+    /// The splice edits only `result.tools`; the client's id is also needed to report an
+    /// oversized primary reply, which is discarded before it can supply a trustworthy id.
+    private func handleToolsList(line: Data, clientID: JSONValue, clientOut: FileHandle) async throws {
         let primaryBackend = primary
         let start = DispatchTime.now()
-        let response = try await primaryBackend.transport.sendAndReceive(line)
+        let response: Data
+        do {
+            response = try await primaryBackend.transport.sendAndReceive(line)
+        } catch let error as RawMCPBackend.ReplyTooLarge {
+            writeBackendReplyError(error, clientID: clientID, to: clientOut)
+            return
+        }
         await stats.recordLatency(Self.elapsedSeconds(since: start),
                                   label: "\(primaryBackend.name).tools/list")
 
@@ -268,7 +238,7 @@ final class BridgeServer {
     /// the client), and — only for WRITE-classified calls — translate and fan the
     /// call out to the secondary too.
     private func handleToolCall(line: Data, parsed: JSONValue, toolName: String,
-                                clientOut: FileHandle) async throws {
+                                clientID: JSONValue, clientOut: FileHandle) async throws {
         let primaryBackend = primary
         let secondaryBackend = secondary
 
@@ -276,7 +246,14 @@ final class BridgeServer {
         // to the client id-preserving. This covers reads, writes, and any
         // unclassifiable tool the primary exposes.
         let start = DispatchTime.now()
-        let response = try await primaryBackend.transport.sendAndReceive(line)
+        let response: Data
+        do {
+            response = try await primaryBackend.transport.sendAndReceive(line)
+        } catch let error as RawMCPBackend.ReplyTooLarge {
+            writeBackendReplyError(error, clientID: clientID, to: clientOut)
+            // A discarded primary reply cannot confirm the write, so do not mirror it.
+            return
+        }
         await stats.recordLatency(Self.elapsedSeconds(since: start),
                                   label: "\(primaryBackend.name).tools/call")
         writeLine(response, to: clientOut)
@@ -320,62 +297,40 @@ final class BridgeServer {
             // as success.
             if Self.isFailedToolResponse(response) {
                 await stats.recordSecondaryFailure()
-            } else {
+            } else if Self.confirmsWrite(response, format: secondaryBackend.verbMap.resultFormat) {
                 await stats.recordLatency(Self.elapsedSeconds(since: mirrorStart),
                                           label: "\(secondaryBackend.name).tools/call.mirror")
+            } else {
+                // Write confirmation (SPEC § 5 B-6): a reply that does not prove the write was
+                // stored is a mirror failure, counted with no mirror latency. It is read in
+                // the secondary's own resultFormat. The client's reply is already written and
+                // is unaffected; nothing is retried.
+                await stats.recordSecondaryFailure()
             }
         } catch {
             await stats.recordSecondaryFailure()
         }
     }
 
-    /// True when a backend's response line is a JSON-RPC `error` or a tool
-    /// result flagged `isError: true`. Exposed as `static` for unit testing.
-    static func isFailedToolResponse(_ response: Data) -> Bool {
-        guard let parsed = try? JSONDecoder().decode(JSONValue.self, from: response) else {
-            return true
-        }
-        if parsed["error"] != nil { return true }
-        if case .bool(true)? = parsed["result"]?["isError"] { return true }
-        return false
-    }
-
-    /// The subject the bridge derives for a write tool that requires one: the
-    /// content's first non-empty line, whitespace-trimmed, cut to the 120
-    /// UNICODE SCALARS mootx01 accepts. Exposed as `static` for unit testing.
-    ///
-    /// Scalars, not Characters. The receiving contract counts scalars (the
-    /// Rust server's `subject.chars().count()`), and a grapheme cluster can
-    /// carry several scalars, so a 120-Character cut could emit a subject the
-    /// server refuses — the mirror would be dropped for content whose first
-    /// line runs to combining marks or emoji. Cutting on the same unit the
-    /// receiver counts means whatever the bridge emits, the server accepts.
-    /// The two ports cut identically: Rust's `chars().take(...)` is the same
-    /// unit.
-    static let derivedSubjectLimit = 120
-    static func derivedSubject(from content: String) -> String {
-        let firstLine = content
-            .split(omittingEmptySubsequences: true, whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .first { !$0.isEmpty } ?? "memory"
-        return String(String.UnicodeScalarView(firstLine.unicodeScalars.prefix(derivedSubjectLimit)))
-    }
-
     /// Forwards an arbitrary id-bearing method (e.g. initialize) to the primary
     /// verbatim and relays its response to the client.
-    private func forwardToPrimary(line: Data, method: String, clientOut: FileHandle) async throws {
+    private func forwardToPrimary(line: Data, method: String,
+                                  clientID: JSONValue, clientOut: FileHandle) async throws {
         let primaryBackend = primary
         let start = DispatchTime.now()
-        let response = try await primaryBackend.transport.sendAndReceive(line)
+        let response: Data
+        do {
+            response = try await primaryBackend.transport.sendAndReceive(line)
+        } catch let error as RawMCPBackend.ReplyTooLarge {
+            writeBackendReplyError(error, clientID: clientID, to: clientOut)
+            return
+        }
         await stats.recordLatency(Self.elapsedSeconds(since: start),
                                   label: "\(primaryBackend.name).\(method)")
         writeLine(response, to: clientOut)
     }
 
     // MARK: - Bridge-owned tools
-
-    static let setPrimaryToolName = "bridge_set_primary"
-    static let statusToolName = "bridge_status"
 
     /// Handles bridge_set_primary { backend: string }. Flips which backend is
     /// primary, effective immediately (the next client call reads from the new
@@ -405,8 +360,9 @@ final class BridgeServer {
         writeToolText(clientID: clientID, text: confirmation, to: clientOut)
     }
 
-    /// Handles bridge_status. Reports the current primary, the secondary, and a
-    /// per-backend latency + failure-count summary from the stats actor.
+    /// Handles bridge_status. Reports the primary, the secondary, the backend names, per-series
+    /// latency from the stats actor, and one lifetime count of secondary write failures. The
+    /// failure count is not kept per backend.
     private func handleStatus(clientID: JSONValue, clientOut: FileHandle) async throws {
         let snap = await stats.snapshot()
         var lines: [String] = []
@@ -424,122 +380,6 @@ final class BridgeServer {
         }
         lines.append("secondary write failures (non-fatal): \(snap.secondaryFailureCount)")
         writeToolText(clientID: clientID, text: lines.joined(separator: "\n"), to: clientOut)
-    }
-
-    // MARK: - Classify + translate
-
-    /// Classifies a tools/call by tool name against a verbMap. Returns the call
-    /// type, or nil when the tool name matches neither verb (unclassifiable → no
-    /// secondary fan-out, served from primary alone).
-    ///
-    /// Exposed as `static` for direct unit testing without a live BridgeServer.
-    static func classifyCall(toolName: String, verbMap: VerbMap) -> BridgeCallType? {
-        if toolName == verbMap.write { return .write }
-        if toolName == verbMap.query { return .query }
-        return nil
-    }
-
-    /// Translates a primary-side tools/call into a secondary-side tools/call by
-    /// extracting the variable argument from the client's call under the primary's
-    /// arg-role key, then rebuilding the call with the secondary's tool name, arg
-    /// key, and constantArgs. Returns nil when the content/query cannot be
-    /// extracted (the call is then counted as a secondary failure, never sent).
-    ///
-    /// The `freshID` becomes the JSON-RPC id — never the client's original id —
-    /// so the secondary transport's id space stays disjoint. The returned Data is
-    /// a complete newline-free JSON-RPC tools/call ready for
-    /// `RawMCPBackend.sendAndReceive`.
-    ///
-    /// Exposed as `static` for direct unit testing without a live BridgeServer.
-    static func translateCall(clientParsed: JSONValue?,
-                              callType: BridgeCallType,
-                              primaryVerbMap: VerbMap,
-                              secondaryVerbMap: VerbMap,
-                              freshID: Int) -> Data? {
-        guard let clientArgs = clientParsed?["params"]?["arguments"]?.objectValue else {
-            return nil
-        }
-
-        // Start with the secondary's constantArgs (its fixed write context, e.g.
-        // mootx01's `location` or MemPalace's `wing`+`room`).
-        var secondaryArgs: [String: JSONValue] = Dictionary(
-            uniqueKeysWithValues: secondaryVerbMap.constantArgs.map { ($0.key, JSONValue.string($0.value)) }
-        )
-
-        let secondaryTool: String
-        switch callType {
-        case .write:
-            // Extract content under the primary's contentArg; inject under the
-            // secondary's. Without content there is nothing to mirror → nil.
-            guard let value = clientArgs[primaryVerbMap.contentArg] else { return nil }
-            secondaryArgs[secondaryVerbMap.contentArg] = value
-            // A write tool that requires a subject gets one derived from the
-            // content when the client's call carries none under that key.
-            if let subjectArg = secondaryVerbMap.subjectArg, secondaryArgs[subjectArg] == nil {
-                if let given = clientArgs[subjectArg], given.stringValue != nil {
-                    secondaryArgs[subjectArg] = given
-                } else if let text = value.stringValue {
-                    secondaryArgs[subjectArg] = .string(Self.derivedSubject(from: text))
-                }
-            }
-            secondaryTool = secondaryVerbMap.write
-        case .query:
-            // Queries are not fanned out in normal operation (reads are
-            // primary-only), but the translation is defined for completeness and
-            // unit-testability. Map query text from primary key to secondary key.
-            guard let value = clientArgs[primaryVerbMap.queryArg] else { return nil }
-            secondaryArgs[secondaryVerbMap.queryArg] = value
-            secondaryTool = secondaryVerbMap.query
-        }
-
-        let envelope = JSONValue.object([
-            "jsonrpc": .string("2.0"),
-            "id":      .number(Double(freshID)),
-            "method":  .string("tools/call"),
-            "params":  .object([
-                "name":      .string(secondaryTool),
-                "arguments": .object(secondaryArgs),
-            ]),
-        ])
-        return try? JSONEncoder().encode(envelope)
-    }
-
-    // MARK: - Bridge tool schemas
-
-    /// The JSON schema object for the bridge_set_primary tool, as it appears in
-    /// tools/list. Mirrors the MCP tool-descriptor shape
-    /// (`{ name, description, inputSchema }`).
-    static func bridgeSetPrimaryToolSchema() -> JSONValue {
-        .object([
-            "name": .string(setPrimaryToolName),
-            "description": .string(
-                "Switch which memory backend is PRIMARY (serves reads and returns its response to you). " +
-                "Writes always fan out to BOTH backends regardless. Effective immediately, mid-session."),
-            "inputSchema": .object([
-                "type": .string("object"),
-                "properties": .object([
-                    "backend": .object([
-                        "type": .string("string"),
-                        "description": .string("The name of the backend to make primary."),
-                    ]),
-                ]),
-                "required": .array([.string("backend")]),
-            ]),
-        ])
-    }
-
-    /// The JSON schema object for the bridge_status tool, as it appears in
-    /// tools/list.
-    static func bridgeStatusToolSchema() -> JSONValue {
-        .object([
-            "name": .string(statusToolName),
-            "description": .string(
-                "Report the current primary backend and a per-backend latency + failure-count summary."),
-            "inputSchema": .object([
-                "type": .string("object"),
-                "properties": .object([:]),
-            ]),
-        ])
     }
 
     // MARK: - Response writers
@@ -583,10 +423,9 @@ final class BridgeServer {
     /// The id is null because a refused frame has no id the bridge can trust: it
     /// either failed to parse, or failed the envelope test, so any `id` bytes
     /// inside it are not a JSON-RPC id. JSON-RPC 2.0 prescribes a null id for
-    /// exactly this case, and AriaMcpKit's StdioServer answers the same way
-    /// (Server.swift:349-379) — the bridge and the backends must give a client
-    /// the same answer, or the client sees two different protocols depending on
-    /// how far its frame happened to travel.
+    /// exactly this case. The bridge and its backends must give a client the same
+    /// answer, or the client sees two different protocols depending on how far its
+    /// frame happened to travel.
     ///
     /// This is distinct from `writeToolError`, which reports bridge-TOOL misuse
     /// as a successful call carrying `isError: true`. A frame that is not a valid
@@ -603,47 +442,26 @@ final class BridgeServer {
         if let data = try? JSONEncoder().encode(envelope) { writeLine(data, to: clientOut) }
     }
 
+    /// Reports only the recoverable, fully drained reply-cap failure. Unlike a rejected
+    /// client frame, this error belongs to a valid request and therefore carries its id.
+    private func writeBackendReplyError(_ error: RawMCPBackend.ReplyTooLarge,
+                                        clientID: JSONValue, to clientOut: FileHandle) {
+        let envelope = JSONValue.object([
+            "jsonrpc": .string("2.0"),
+            "id": clientID,
+            "error": .object([
+                // JSON-RPC internal error: the backend could not supply a bounded reply.
+                "code": .number(-32603),
+                "message": .string(error.description),
+            ]),
+        ])
+        if let data = try? JSONEncoder().encode(envelope) { writeLine(data, to: clientOut) }
+    }
+
     /// Writes one response line (appending the newline framing) to the client.
     private func writeLine(_ data: Data, to clientOut: FileHandle) {
         var out = data
         out.append(0x0A)
         clientOut.write(out)
-    }
-
-    // MARK: - Line framing + timing
-
-    /// Monotonic elapsed seconds since a start mark.
-    static func elapsedSeconds(since start: DispatchTime) -> Double {
-        Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1_000_000_000
-    }
-
-    /// Reads one newline-delimited line from a FileHandle, buffering partial reads
-    /// across calls. Returns nil at EOF (client closed stdin).
-    static func nextLine(from handle: FileHandle, buffer: inout Data) async throws -> Data? {
-        while true {
-            if let nl = buffer.firstIndex(of: 0x0A) {
-                let lineData = buffer[buffer.startIndex..<nl]
-                buffer.removeSubrange(buffer.startIndex...nl)
-                if lineData.isEmpty { continue }
-                return Data(lineData)
-            }
-            let chunk = await readChunk(from: handle)
-            if chunk.isEmpty {
-                if buffer.isEmpty { return nil }
-                let rest = Data(buffer)
-                buffer.removeAll()
-                return rest
-            }
-            buffer.append(chunk)
-        }
-    }
-
-    private static func readChunk(from handle: FileHandle) async -> Data {
-        await withCheckedContinuation { continuation in
-            Thread.detachNewThread {
-                let data = handle.availableData
-                continuation.resume(returning: data)
-            }
-        }
     }
 }

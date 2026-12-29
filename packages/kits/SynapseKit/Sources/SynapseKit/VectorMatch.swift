@@ -6,27 +6,24 @@ import Foundation
 /// vector is tagged with the model that produced it; the same tag
 /// is carried back on every match).
 ///
-/// Lane F rename: `drawerID` → `itemID` (mirrors the `drawer_id` →
-/// `item_id` column rename in the vectors table schema, arch spec §4.1).
-///
 /// `VectorMatch` conforms to `Comparable` ordered by `distance`
 /// ascending — smaller distance is "closer," so a sorted array of
-/// matches reads near → far from front to back. Ties on distance
-/// use `itemID` ascending for deterministic output (universal tie-break
-/// rule, retrieval algorithms reference §0.3).
+/// matches reads near → far from front to back. Its own `<` breaks
+/// distance ties by `itemID` ascending. That is a local comparator, not
+/// the store's result order: `findNearest` returns matches in the
+/// engines' (distance, vecHash, key) order (SPEC B-6), which can differ
+/// from `itemID` order on ties.
 ///
 /// `Sendable` — value type, safe across actor boundaries.
 public struct VectorMatch: Sendable, Comparable, Equatable {
     /// The item this match refers to (drawer UUID or chunk UUID string).
-    ///
-    /// Previously named `drawerID`; renamed to `itemID` to match the
-    /// `item_id` column rename. CorpusKit callers that use
-    /// `VectorMatch.drawerID` must update to `VectorMatch.itemID`.
     public let itemID: String
 
-    /// Hamming distance from the probe to the stored engram, in the
-    /// inclusive range 0…256. 0 means identical engrams; 256 means
-    /// bit-inverses.
+    /// Distance from the probe to the stored vector. For binary matches
+    /// this is the Hamming distance in the inclusive range 0…256 (0 means
+    /// identical engrams; 256 means bit-inverses). For RI-representation
+    /// matches (`findNearestRIRepresentation`) it is the cosine distance
+    /// scaled by 10 000 and rounded.
     public let distance: Int
 
     /// Stable model identifier of the embedding that produced the
@@ -40,7 +37,7 @@ public struct VectorMatch: Sendable, Comparable, Equatable {
     public let generation: Int64
 
     /// Metric-native similarity in [0, 1] when the producing metric is
-    /// not Hamming (W2.5 M1: Jaccard). nil for Hamming matches — their
+    /// not Hamming (Jaccard). nil for Hamming matches — their
     /// score is derived from `distance` by the caller ((256-d)/256), and
     /// `distance` remains the ordering key in both cases (additive-only
     /// rule: defaulted so existing memberwise callers do not break).

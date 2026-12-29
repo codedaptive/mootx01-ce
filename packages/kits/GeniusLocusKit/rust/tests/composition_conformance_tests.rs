@@ -1,18 +1,19 @@
-// composition_conformance_tests.rs — Rust mirror of the Mission GLK-08
-// composition fixtures. The Swift reference is
+// codechi:test rit
+// composition_conformance_tests.rs — Rust mirror of the composition fixtures.
+// The Swift reference is
 // `Tests/GeniusLocusKitTests/CompositionConformanceTests.swift`.
 //
 // The `EstateCoordinator` dispatches all nine verbs through to a live
-// `locus_kit::Estate` (verb bodies wired; see coordinator.rs MARK: propose,
+// `locus_kit::Estate` (verb bodies wired; see coordinator/ propose,
 // associate, learn, mutate, capture, recall, etc.). These composition
 // fixtures exercise the surfaces beyond direct verb dispatch:
 //
 //   - Multi-estate coordinator open/close, handle issuance,
-//     fan-out routing by lattice overlap (GLK-01 surface).
+//     fan-out routing by lattice overlap.
 //   - Unified audit log projection across both tiers + enrichment
-//     into the matrix tier (GLK-03 + GLK-06).
+//     into the matrix tier.
 //   - Training daemon composes with the enrichment pipeline +
-//     threshold gate (GLK-07).
+//     threshold gate.
 //
 // Verb-surface composition tests live in the Swift fixture
 // (CompositionConformanceTests.swift); the Rust coordinator's verb
@@ -41,8 +42,9 @@ use uuid::Uuid;
 // HammingNN top-K, HLC tick, AuditGate admit, MatrixDecay, audit-
 // log fold, Bradley-Terry update, NMF, FFT, eigenvalue centrality,
 // or any other substrate primitive, it's already in substrate-types,
-// substrate-kernel, or substrate-ml. CI catches drift four ways.
-// See packages/libs/Substrate{Types,Kernel,ML}/AGENTS.md.
+// substrate-kernel, or substrate-ml.
+// Specs: SUBSTRATETYPES_SPEC, SUBSTRATEKERNEL_SPEC and SUBSTRATEML_SPEC.
+// Drift is caught by `make harness-validate-vectors`.
 // ─────────────────────────────────────────────────────────────────
 use genius_locus_kit::training::{EnrichmentPipeline, TrainingDaemon, TrainingThresholdGate};
 use substrate_types::hlc::HLC;

@@ -1,9 +1,10 @@
+// codechi:test rit
 
 use aria_mcp::v2::estate_diagnostics::{
-    DiagnosticsFact, DiagnosticsLifecycle, DiagnosticsMemory, EstateDiagnosticsAuthority,
+    DiagnosticsLifecycle, DiagnosticsMemory, EstateDiagnosticsAuthority,
     EstateDiagnosticsContext, EstateDiagnosticsFailure, EstateDiagnosticsGrant, EstateDiagnosticsOperation,
     EstateDiagnosticsRequest, EstateDiagnosticsService, EstateDiagnosticsSnapshot, EstateDrain,
-    EstateDrainState, EstateRebuildState, EstateTiming,
+    EstateDrainState, EstateEncoder, EstateFactModel, EstateRebuildState, EstateTiming,
 };
 use serde_json::json;
 use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
@@ -35,14 +36,14 @@ fn snapshot(mounted: bool) -> EstateDiagnosticsSnapshot {
             DiagnosticsMemory { wing: "Private".to_owned(), room: "secrets".to_owned(), lifecycle: DiagnosticsLifecycle::CurrentClusterA, bulk_exportable: false },
             DiagnosticsMemory { wing: "Archived".to_owned(), room: "old".to_owned(), lifecycle: DiagnosticsLifecycle::Other, bulk_exportable: true },
         ],
-        facts: vec![
-            DiagnosticsFact { lifecycle: DiagnosticsLifecycle::CurrentClusterA, bulk_exportable: true },
-            DiagnosticsFact { lifecycle: DiagnosticsLifecycle::CurrentClusterA, bulk_exportable: false },
-            DiagnosticsFact { lifecycle: DiagnosticsLifecycle::Other, bulk_exportable: true },
-        ],
+        // The store counts these under the status ceiling (LocusKit
+        // `count_status_drawers` / `count_status_kg_facts`): two public
+        // memories of the four above, one active accepted fact.
+        memory_count: 2,
+        fact_count: 1,
         drains: vec![EstateDrain { name: "corpus_encode".to_owned(), state: EstateDrainState::Draining, pending: 4, detail: None, rejected: None }],
         rebuild: EstateRebuildState::Running,
-        matrix: None,
+        matrix: None, last_maintenance: None, rebuild_progress: None,
         timing: EstateTiming { watermark_ms: 1_700_000_123_456, truncated: true },
         recall_trace_count: Some(7),
         sync_state: "local-only".to_owned(),
@@ -51,6 +52,9 @@ fn snapshot(mounted: bool) -> EstateDiagnosticsSnapshot {
         subjects_eligible: 2,
         shared_content_migration: None,
         fdc_floor: None,
+        fact_confidence_floor: 0.0,
+        encoders: Vec::new(),
+        fact_models: Vec::new(),
     }
 }
 
@@ -117,10 +121,16 @@ impl EstateDiagnosticsAuthority for Authority {
 
 #[test]
 fn request_accepts_only_optional_estate_id() {
-    let decoded = EstateDiagnosticsRequest::decode(&json!({"estate_id": estate_id().to_string()})).unwrap();
+    let decode = |value: serde_json::Value| {
+        EstateDiagnosticsRequest::decode(&serving_lib::JsonValue::try_from(value).expect("arguments convert"))
+    };
+    let decoded = decode(json!({"estate_id": estate_id().to_string()})).unwrap();
     assert_eq!(decoded.estate_id, Some(estate_id()));
-    assert!(EstateDiagnosticsRequest::decode(&json!({"since_ms": 0})).is_err());
-    assert!(EstateDiagnosticsRequest::decode(&json!({"estate_id": 7})).is_err());
+    // Worded as the shared argument decoder words it; the path is JSONPath.
+    let unknown = decode(json!({"since_ms": 0})).unwrap_err();
+    assert_eq!((unknown.path.as_str(), unknown.message.as_str()), ("$.since_ms", "Unknown argument 'since_ms'."));
+    let wrong_type = decode(json!({"estate_id": 7})).unwrap_err();
+    assert_eq!((wrong_type.path.as_str(), wrong_type.message.as_str()), ("$.estate_id", "Argument 'estate_id' must be a string."));
 }
 
 #[test]
@@ -138,6 +148,8 @@ fn status_and_map_apply_cluster_a_and_public_bulk_ceiling() {
         "estate_name": "Test Estate",
         "memory_count": 2,
         "fact_count": 1,
+        "fact_confidence_floor": 0.0,
+        "signals": [],
         "fdc_recalculation": "missing",
         "drains": [{"name": "corpus_encode", "state": "draining", "pending": 4}],
         // recall_trace_count is present because the fixture supplies one.
@@ -147,7 +159,14 @@ fn status_and_map_apply_cluster_a_and_public_bulk_ceiling() {
         "sync_state": "local-only",
         "subjects_bearing": 1,
         "subjects_eligible": 2,
+        // No encoder activated: present and empty.
+        "encoders": [],
+        // No fact-chain model loaded: present and empty.
+        "fact_models": [],
     }));
+
+    // On the wire the whole floor is written `0`, not serde's `0.0`.
+    assert!(serving_lib::wire_json_to_string(&serde_json::to_value(&status).unwrap()).contains(r#""fact_confidence_floor":0,"#));
 
     let map = service.map(request(), &context()).unwrap();
     assert_eq!(map.wings.len(), 1);
@@ -158,6 +177,61 @@ fn status_and_map_apply_cluster_a_and_public_bulk_ceiling() {
         "estate_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         "wings": [{"name": "Agents", "rooms": [{"name": "inbox", "memory_count": 2}]}],
     }));
+}
+
+/// Status carries each encoder's kind, lane, model, requested unit, unit and
+/// fallback reason, the reason omitted when there is none.
+#[test]
+fn estate_status_carries_encoders() {
+    let mut fixture = snapshot(true);
+    fixture.encoders = vec![
+        EstateEncoder { kind: "span".to_owned(), lane: "recall".to_owned(), model_id: "arctic-embed-xs".to_owned(),
+            requested_unit: "neural-engine".to_owned(), unit: "gpu".to_owned(), fallback_reason: Some("engine refused".to_owned()) },
+        EstateEncoder { kind: "span".to_owned(), lane: "bulk".to_owned(), model_id: "arctic-embed-xs".to_owned(),
+            requested_unit: "gpu".to_owned(), unit: "not-loaded".to_owned(), fallback_reason: None },
+    ];
+    let service = EstateDiagnosticsService::new(Authority::new(fixture));
+    let status = serde_json::to_value(service.status(request(), &context()).unwrap()).unwrap();
+    assert_eq!(status["encoders"], json!([
+        {"kind": "span", "lane": "recall", "model_id": "arctic-embed-xs", "requested_unit": "neural-engine",
+         "unit": "gpu", "fallback_reason": "engine refused"},
+        {"kind": "span", "lane": "bulk", "model_id": "arctic-embed-xs", "requested_unit": "gpu", "unit": "not-loaded"},
+    ]));
+}
+
+/// Status carries each fact-chain model's requested unit, unit and fallback
+/// reason, the reason omitted when there is none; a ModelRuntimeKit
+/// placement maps field for field.
+#[test]
+fn estate_status_carries_fact_models() {
+    let mut fixture = snapshot(true);
+    fixture.fact_models = vec![
+        EstateFactModel { model: "gliclass finder member age".to_owned(), requested_unit: "neural-engine".to_owned(),
+            unit: "gpu".to_owned(), fallback_reason: Some("neural-engine: engine refused".to_owned()) },
+        EstateFactModel { model: "tiny".to_owned(), requested_unit: "gpu".to_owned(), unit: "gpu".to_owned(), fallback_reason: None },
+    ];
+    let service = EstateDiagnosticsService::new(Authority::new(fixture));
+    let status = serde_json::to_value(service.status(request(), &context()).unwrap()).unwrap();
+    assert_eq!(status["fact_models"], json!([
+        {"model": "gliclass finder member age", "requested_unit": "neural-engine", "unit": "gpu",
+         "fallback_reason": "neural-engine: engine refused"},
+        {"model": "tiny", "requested_unit": "gpu", "unit": "gpu"},
+    ]));
+    use model_runtime_kit::{ModelComputeUnit, ModelPlacement};
+    let placement = ModelPlacement { model: "bonsai heads".into(), requested_unit: ModelComputeUnit::Gpu,
+        unit: ModelComputeUnit::Cpu, fallback_reason: Some("gpu: no device".into()) };
+    assert_eq!(EstateFactModel::from(placement), EstateFactModel { model: "bonsai heads".to_owned(),
+        requested_unit: "gpu".to_owned(), unit: "cpu".to_owned(), fallback_reason: Some("gpu: no device".to_owned()) });
+}
+
+/// The fact chain's unit spelling is the encoders' (corpus-kit `PlacementUnit`), so a status reader sees one
+/// vocabulary.
+#[test]
+fn the_fact_chain_unit_spelling_is_the_encoders() {
+    use corpus_kit::encoder::PlacementUnit;
+    use model_runtime_kit::ModelComputeUnit;
+    let encoders = [PlacementUnit::NeuralEngine, PlacementUnit::Gpu, PlacementUnit::Cpu].map(PlacementUnit::as_str);
+    assert_eq!(ModelComputeUnit::ALL.map(ModelComputeUnit::as_str), encoders);
 }
 
 #[test]

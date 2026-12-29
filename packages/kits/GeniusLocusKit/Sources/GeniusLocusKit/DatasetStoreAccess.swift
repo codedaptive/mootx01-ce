@@ -2,13 +2,7 @@
 // GeniusLocusKit
 //
 // Public DatasetStore accessor for callers outside the GeniusLocusKit module
-// (specifically AriaMcpKit/DatasetTools — MX-TAB-7).
-//
-// Why a separate file (not added to an existing source):
-//   The concurrent-agent constraint on MX-TAB-4/5 bars modification of
-//   existing GeniusLocusKit sources while that agent's work is in flight.
-//   This extension adds exactly one new public method and touches no
-//   existing code path; a new file avoids any diff collision.
+// (specifically AriaMcpKit/DatasetTools).
 //
 // Design note — why DatasetStore is not on Estate:
 //   LocusKit.Estate is the actor owning the drawer/tunnel/KG layer.
@@ -40,9 +34,7 @@ public extension GeniusLocusKit {
     ///     Storage). The caller is responsible for propagating this as a
     ///     clear tool error, not an internal crash.
     func datasetStore(for handle: EstateHandle) throws -> any DatasetStore {
-        guard let storage = storages[handle] else {
-            throw GeniusLocusKitError.estateNotOpen(estateUUID: handle.estateUUID)
-        }
+        let storage = try openStorage(handle)
         // `storage.datasetStore` is throwing at the protocol level because the
         // default protocol-extension implementation throws `featureGated`.
         // Concrete backends (SQLiteStorage, InMemoryStorage) expose it as a

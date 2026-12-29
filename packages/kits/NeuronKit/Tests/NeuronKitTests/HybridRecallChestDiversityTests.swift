@@ -3,8 +3,7 @@
 // ADR-027 D3: with chest-aware diversity in force, two drawers in one
 // container score 1.0 in the MMR similarity, so the rerank reaches for a
 // drawer from another container before a container-mate. Off, the shingle
-// term alone decides and input order stands. Twin of the Rust
-// `hybrid_recall_chest_diversity` tests.
+// term alone decides and input order stands.
 
 import Testing
 import Foundation
@@ -34,7 +33,7 @@ struct HybridRecallChestDiversityTests {
 
     @Test("on: a container-mate is held back behind a drawer from another container")
     func onHoldsBackTheContainerMate() async throws {
-        try await withIntellectusLock {
+        try await withSharedIntellectusLock {
             let tuning = RecallFrameTuning(mmrLambda: 0.5, chestDiversity: true)
             let out = HybridRecallEngine.rerank(drawers: pool, tuning: tuning)
             #expect(out.map(\.id) == ["a", "c", "b"], "container ids compare case-insensitively")
@@ -43,7 +42,7 @@ struct HybridRecallChestDiversityTests {
 
     @Test("off: the shingle term alone decides and input order stands")
     func offKeepsInputOrder() async throws {
-        try await withIntellectusLock {
+        try await withSharedIntellectusLock {
             let tuning = RecallFrameTuning(mmrLambda: 0.5, chestDiversity: false)
             let out = HybridRecallEngine.rerank(drawers: pool, tuning: tuning)
             #expect(out.map(\.id) == ["a", "b", "c"])

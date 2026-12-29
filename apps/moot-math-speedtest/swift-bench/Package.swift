@@ -4,7 +4,8 @@
 //
 // Five executables:
 //   stress-test  — sweeps every (op, batch_size, mode) cell across
-//                  all kernel backends, producing structured JSON
+//                  the default kernels (scalar, simd; any other
+//                  kernel by --kernel), producing structured JSON
 //                  for hardware comparison
 //   topk-bench   — sweeps K and N across `hamming_top_k`
 //   ml-bench     — sweeps SubstrateML algorithms
@@ -19,8 +20,87 @@
 // where the conformance bins (gen-vectors, validate-vectors) also
 // live. This split keeps bit-identity tests separate from speed
 // tests but shares the registry of available backends.
+//
+// Tests: BenchPathsTests is the unit group. BenchFailureTests, which runs
+// the built executables, is the integration group and is declared only
+// when GROUP=integration.
 
 import PackageDescription
+import Foundation
+
+let group = ProcessInfo.processInfo.environment["GROUP"]
+
+var targets: [Target] = [
+        // Default results-folder resolution, platform identity and the default
+        // kernel sweep, shared by every executable; a library so BenchPathsTests
+        // can import it. Harness supplies KernelRegistry for the default sweep.
+        .target(
+            name: "BenchPaths",
+            dependencies: [
+                .product(name: "Harness", package: "swift"),
+                .product(name: "GeniusLocusReference", package: "GeniusLocusReference"),
+            ]
+        ),
+        .testTarget(name: "BenchPathsTests", dependencies: ["BenchPaths"]),
+        .executableTarget(
+            name: "StressTest",
+            dependencies: [
+                "BenchPaths",
+                .product(name: "Harness", package: "swift"),
+                .product(name: "GeniusLocusReference", package: "GeniusLocusReference"),
+            ]
+        ),
+        .executableTarget(
+            name: "TopKBench",
+            dependencies: [
+                "BenchPaths",
+                .product(name: "Harness", package: "swift"),
+                .product(name: "GeniusLocusReference", package: "GeniusLocusReference"),
+                // Jaccard metric variant benches the production
+                // SubstrateTypes.Jaccard scan (no kernel op exists;
+                // the product serves Jaccard from the brute-force
+                // engine only).
+                .product(name: "SubstrateTypes", package: "SubstrateTypes"),
+            ]
+        ),
+        .executableTarget(
+            name: "MLBench",
+            dependencies: [
+                "BenchPaths",
+                .product(name: "Harness", package: "swift"),
+                .product(name: "SubstrateTypes", package: "SubstrateTypes"),
+                .product(name: "SubstrateML", package: "SubstrateML"),
+                .product(name: "GeniusLocusKit", package: "GeniusLocusKit"),
+            ]
+        ),
+        .executableTarget(
+            name: "CatalogBench",
+            dependencies: [
+                "BenchPaths",
+                .product(name: "Harness", package: "swift"),
+            ]
+        ),
+        .executableTarget(
+            name: "FDCBench",
+            dependencies: [
+                "BenchPaths",
+                .product(name: "Harness", package: "swift"),
+                .product(name: "LatticeLib", package: "LatticeLib"),
+            ]
+        ),
+]
+// moot-test exports GROUP for group runs and unsets it for unit, so a unit run never declares or compiles this target.
+if group == "integration" {
+    // Runs the built bench executables as subprocesses and pins how each one
+    // ends on bad input and which kernels a default sweep writes. The
+    // dependencies make the build produce them beside the test bundle, which
+    // is where the tests look for them.
+    targets.append(.testTarget(
+        name: "BenchFailureTests",
+        dependencies: ["MLBench", "TopKBench", "CatalogBench", "FDCBench", "StressTest", "BenchPaths"],
+        path: "Tests/Integration/BenchFailureTests"
+    ))
+}
 
 let package = Package(
     name: "moot-math-speedtest",
@@ -38,51 +118,9 @@ let package = Package(
         .package(path: "../../../packages/libs/SubstrateTypes"),
         .package(path: "../../../packages/libs/SubstrateML"),
         .package(path: "../../../packages/libs/LatticeLib"),
-        // ml-bench matrix_decayed_projection cells time the production
-        // S4-C maintenance-pass math (MatrixTier decayed projections).
+        // decayed-projection cells (matrix_decayed_projection) time the
+        // GeniusLocusKit maintenance pass.
         .package(path: "../../../packages/kits/GeniusLocusKit"),
     ],
-    targets: [
-        .executableTarget(
-            name: "StressTest",
-            dependencies: [
-                .product(name: "Harness", package: "swift"),
-                .product(name: "GeniusLocusReference", package: "GeniusLocusReference"),
-            ]
-        ),
-        .executableTarget(
-            name: "TopKBench",
-            dependencies: [
-                .product(name: "Harness", package: "swift"),
-                .product(name: "GeniusLocusReference", package: "GeniusLocusReference"),
-                // Jaccard metric variant benches the production
-                // SubstrateTypes.Jaccard scan (no kernel op exists;
-                // the product serves Jaccard from the brute-force
-                // engine only).
-                .product(name: "SubstrateTypes", package: "SubstrateTypes"),
-            ]
-        ),
-        .executableTarget(
-            name: "MLBench",
-            dependencies: [
-                .product(name: "Harness", package: "swift"),
-                .product(name: "SubstrateTypes", package: "SubstrateTypes"),
-                .product(name: "SubstrateML", package: "SubstrateML"),
-                .product(name: "GeniusLocusKit", package: "GeniusLocusKit"),
-            ]
-        ),
-        .executableTarget(
-            name: "CatalogBench",
-            dependencies: [
-                .product(name: "Harness", package: "swift"),
-            ]
-        ),
-        .executableTarget(
-            name: "FDCBench",
-            dependencies: [
-                .product(name: "Harness", package: "swift"),
-                .product(name: "LatticeLib", package: "LatticeLib"),
-            ]
-        ),
-    ]
+    targets: targets
 )

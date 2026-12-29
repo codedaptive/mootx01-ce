@@ -1,10 +1,11 @@
 import Foundation
+import PersistenceKitSQLite
 import SQLite3
 import Testing
 @testable import LocusKit
 
-/// Lattice anchor coverage — the four `Drawer` fields introduced
-/// by spec § 5.8 and I-5 ("Every drawer carries a lattice anchor"):
+/// Lattice anchor coverage for the four `Drawer` fields defined by spec § 5.8
+/// and I-5 ("Every drawer carries a lattice anchor"):
 /// `udcCode` (required TEXT with default `""`), `udcFacets`,
 /// `wikidataQID`, and `wikidataQidsSecondary` (all optional TEXT).
 ///
@@ -14,26 +15,20 @@ import Testing
 /// 3. Default behavior of `Drawer.init` — `udcCode` defaults to `""`,
 ///    the three optionals default to nil.
 /// 4. `CREATE INDEX IF NOT EXISTS idx_drawers_udcCode` is applied.
-@Suite("LatticeAnchorTests")
+@Suite("LatticeAnchorTests", .scratchDirectory)
 struct LatticeAnchorTests {
 
     // MARK: - Helpers (mirror DrawerStoreTests to keep this suite self-contained)
 
     private func makeTempURL() -> URL {
         let name = "locuskit-lattice-test-\(UUID().uuidString).sqlite"
-        return URL(fileURLWithPath: NSTemporaryDirectory())
+        return TestScratch.directory
             .appendingPathComponent(name)
-    }
-
-    private func cleanup(_ url: URL) {
-        try? FileManager.default.removeItem(at: url)
-        try? FileManager.default.removeItem(at: url.appendingPathExtension("sqlite-wal"))
-        try? FileManager.default.removeItem(at: url.appendingPathExtension("sqlite-shm"))
     }
 
     private func indexNames(at url: URL, table: String) throws -> [String] {
         var handle: OpaquePointer?
-        guard sqlite3_open_v2(url.path, &handle, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK,
+        guard try SQLiteOpen.sqliteOpenV2(url.path, &handle, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK,
               let opened = handle else {
             if let h = handle { sqlite3_close_v2(h) }
             return []
@@ -57,11 +52,8 @@ struct LatticeAnchorTests {
 
     // MARK: - Drawer value-type defaults
 
-    /// `udcCode` defaults to the empty string and the three optional
-    /// fields default to nil when callers omit them at construction.
-    /// This mirrors the SQLite column defaults so callers that ingest
-    /// content without a lattice anchor produce drawers byte-equal to
-    /// what the migration backfills.
+    /// Mirrors the SQLite column defaults, so a drawer built without an
+    /// anchor matches what the migration backfills.
     @Test("Drawer.init defaults udcCode to \"\" and the three Q-ID/facet fields to nil")
     func latticeAnchorDefaults() {
         let d = Drawer(
@@ -79,15 +71,13 @@ struct LatticeAnchorTests {
 
     // MARK: - Round-trip — fully populated lattice anchor
 
-    /// All four fields populated. `udcCode: "547"` is the canonical
-    /// UDC code for organic chemistry per spec § 5.8 worked example;
-    /// the facets and Wikidata anchors carry independent values that
-    /// must survive the round-trip without rewrite or truncation.
+    /// All four fields populated. `udcCode: "547"` is the spec § 5.8 worked
+    /// example (organic chemistry). The facets and Wikidata anchors must
+    /// survive the round-trip without rewrite or truncation.
     @Test("addDrawer persists all four lattice anchor fields and fetch returns them verbatim")
     func latticeAnchorFullRoundTrip() async throws {
         let url = makeTempURL()
-        defer { cleanup(url) }
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
         let d = Drawer(
             id: TestStorage.tid("la-full"),
@@ -101,7 +91,7 @@ struct LatticeAnchorTests {
             wikidataQID: "Q11351",
             wikidataQidsSecondary: "Q41487,Q170978"
         )
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
 
         let loaded = try await store.getDrawer(id: TestStorage.tid("la-full"))
         #expect(loaded?.udcCode == "547")
@@ -112,16 +102,12 @@ struct LatticeAnchorTests {
 
     // MARK: - Round-trip — optionals nil, udcCode empty
 
-    /// A drawer constructed without a lattice anchor must round-trip
-    /// with `udcCode == ""` and the three optional fields nil. The
-    /// SQLite column for `udcCode` is `NOT NULL DEFAULT ''`, so the
-    /// empty string is the only valid no-anchor sentinel; the three
-    /// optional columns persist NULL.
+    /// `udcCode` is `NOT NULL DEFAULT ''`, so the empty string is the only
+    /// valid no-anchor sentinel. The three optional columns persist NULL.
     @Test("addDrawer persists empty udcCode and nil optionals, fetch returns them unchanged")
     func latticeAnchorEmptyRoundTrip() async throws {
         let url = makeTempURL()
-        defer { cleanup(url) }
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
         let d = Drawer(
             id: TestStorage.tid("la-empty"),
@@ -131,7 +117,7 @@ struct LatticeAnchorTests {
             filedAt: Date(timeIntervalSince1970: 1_700_000_000),
             embeddingModelID: "minilm-v6"
         )
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
 
         let loaded = try await store.getDrawer(id: TestStorage.tid("la-empty"))
         #expect(loaded?.udcCode == "")
@@ -148,8 +134,7 @@ struct LatticeAnchorTests {
     @Test("idx_drawers_udcCode index is created on a fresh DrawerStore")
     func udcCodeIndexExists() async throws {
         let url = makeTempURL()
-        defer { cleanup(url) }
-        _ = try await DrawerStore(storage: TestStorage.sqlite(url))
+        _ = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         let indexes = try indexNames(at: url, table: "drawers")
         #expect(indexes.contains("idx_drawers_udcCode"))
     }

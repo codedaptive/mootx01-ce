@@ -1,12 +1,14 @@
 // TwentyRowEstateFixtureTests.swift
 //
-// Self-test for the twenty-row plaintext estate generator. A fixture that other
-// missions build their assertions on has to be trustworthy first: if the
-// generator silently produced 19 rows or an encrypted file, every downstream
-// test would be asserting against the wrong ground truth.
+// Self-test for the twenty-row plaintext estate generator. Other tests build
+// their assertions on this fixture, so the generator has to be trustworthy
+// first: if it silently produced 19 rows or an encrypted file, every downstream
+// test would assert against the wrong ground truth.
 //
 // The refuse-to-run test is the one that matters most. It is the mechanical
-// enforcement of Bob's ruling that no test touches the production estate.
+// enforcement of the rule that no test touches the production estate.
+//
+// One suite of TwentyRowEstateFixture's tests only: over 150 lines and under the 300-line limit for one symbol's tests, so it stays whole.
 
 import Foundation
 import LocusKit
@@ -18,15 +20,15 @@ import Testing
 import Security
 #endif
 
-@Suite("Twenty-row plaintext estate fixture")
+@Suite("Twenty-row plaintext estate fixture", .scratchDirectory)
 struct TwentyRowEstateFixtureTests {
 
     // MARK: - 1. Counts match the manifest
 
     @Test("Generated estate matches its manifest, and the manifest matches the contract")
     func generatedCountsMatchManifest() async throws {
-        let manifest = try await TwentyRowEstateFixture.generateInTemporaryDirectory()
-        defer { TwentyRowEstateFixture.cleanup(manifest) }
+        let manifest = try await TwentyRowEstateFixture.generate(
+            at: TestScratch.directory.appendingPathComponent("estate.sqlite"))
 
         // The manifest is the assertion surface, so first prove the manifest
         // itself reports the shape the fixture contract promises.
@@ -43,7 +45,9 @@ struct TwentyRowEstateFixtureTests {
         // a fresh store so nothing is trusted from the generation session.
         let configuration = EstateConfiguration(
             estateID: UUID(), backend: .sqlite(url: manifest.estateURL))
-        let store = try await DrawerStore(storage: try SQLiteStorage(configuration: configuration))
+        let store = try await DrawerStore(
+            storage: try SQLiteStorage(configuration: configuration),
+            now: TwentyRowEstateFixture.fixedFactInstant)
 
         let drawers = try await store.allDrawers()
         #expect(drawers.count == manifest.drawerCount,
@@ -66,8 +70,8 @@ struct TwentyRowEstateFixtureTests {
 
     @Test("Generated estate file is plaintext SQLite, not ciphertext")
     func generatedFileIsPlaintextSQLite() async throws {
-        let manifest = try await TwentyRowEstateFixture.generateInTemporaryDirectory()
-        defer { TwentyRowEstateFixture.cleanup(manifest) }
+        let manifest = try await TwentyRowEstateFixture.generate(
+            at: TestScratch.directory.appendingPathComponent("estate.sqlite"))
 
         let handle = try #require(FileHandle(forReadingAtPath: manifest.estateURL.path))
         defer { try? handle.close() }
@@ -83,8 +87,8 @@ struct TwentyRowEstateFixtureTests {
 
     @Test("All four provenance sensitivity tiers are present and map to distinct drawers")
     func fourSensitivityTiersArePresentAndDistinct() async throws {
-        let manifest = try await TwentyRowEstateFixture.generateInTemporaryDirectory()
-        defer { TwentyRowEstateFixture.cleanup(manifest) }
+        let manifest = try await TwentyRowEstateFixture.generate(
+            at: TestScratch.directory.appendingPathComponent("estate.sqlite"))
 
         let tiers: [Sensitivity] = [.normal, .elevated, .restricted, .secret]
         var seen: [String] = []
@@ -99,7 +103,9 @@ struct TwentyRowEstateFixtureTests {
         // Prove the tiers are real on disk, not just manifest bookkeeping.
         let configuration = EstateConfiguration(
             estateID: UUID(), backend: .sqlite(url: manifest.estateURL))
-        let store = try await DrawerStore(storage: try SQLiteStorage(configuration: configuration))
+        let store = try await DrawerStore(
+            storage: try SQLiteStorage(configuration: configuration),
+            now: TwentyRowEstateFixture.fixedFactInstant)
         let drawers = try await store.allDrawers()
         let byID = Dictionary(uniqueKeysWithValues: drawers.map { ($0.id, $0) })
 
@@ -191,10 +197,13 @@ struct TwentyRowEstateFixtureTests {
 
         // Fact ids are derived from labels, so they are identical across two
         // independent generations even though drawer ids come from capture.
-        let first = try await TwentyRowEstateFixture.generateInTemporaryDirectory()
-        defer { TwentyRowEstateFixture.cleanup(first) }
-        let second = try await TwentyRowEstateFixture.generateInTemporaryDirectory()
-        defer { TwentyRowEstateFixture.cleanup(second) }
+        // Two generations in two subdirectories of this test case's scratch
+        // directory, so their file names cannot collide.
+        let scratch = TestScratch.directory
+        let first = try await TwentyRowEstateFixture.generate(
+            at: scratch.appendingPathComponent("first/estate.sqlite"))
+        let second = try await TwentyRowEstateFixture.generate(
+            at: scratch.appendingPathComponent("second/estate.sqlite"))
 
         #expect(first.factIDs == second.factIDs,
             "fact ids are label-derived and must be stable across generations")
@@ -207,8 +216,8 @@ struct TwentyRowEstateFixtureTests {
 
     @Test("Exactly two tunnels, one of them a precedes edge")
     func tunnelShapeMatchesContract() async throws {
-        let manifest = try await TwentyRowEstateFixture.generateInTemporaryDirectory()
-        defer { TwentyRowEstateFixture.cleanup(manifest) }
+        let manifest = try await TwentyRowEstateFixture.generate(
+            at: TestScratch.directory.appendingPathComponent("estate.sqlite"))
 
         #expect(manifest.tunnelCount == 2)
         #expect(!manifest.precedesTunnelID.isEmpty,
@@ -217,7 +226,9 @@ struct TwentyRowEstateFixtureTests {
 
         let configuration = EstateConfiguration(
             estateID: UUID(), backend: .sqlite(url: manifest.estateURL))
-        let store = try await DrawerStore(storage: try SQLiteStorage(configuration: configuration))
+        let store = try await DrawerStore(
+            storage: try SQLiteStorage(configuration: configuration),
+            now: TwentyRowEstateFixture.fixedFactInstant)
         let tunnels = try await store.allTunnels()
         #expect(tunnels.count == 2, "exactly two tunnels on disk")
 
@@ -262,7 +273,12 @@ struct TwentyRowEstateFixtureTests {
             }
         }
         guard let countBefore = identityItemCount() else { return }
+        // The one test that calls the in-temporary-directory entry point. That
+        // entry point makes its own folder, which the scratch trait does not
+        // cover, so this test removes the folder itself.
         let manifest = try await TwentyRowEstateFixture.generateInTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(
+            at: manifest.estateURL.deletingLastPathComponent()) }
         TwentyRowEstateFixture.cleanup(manifest)
         guard let countAfter = identityItemCount() else { return }
         #expect(countAfter == countBefore,

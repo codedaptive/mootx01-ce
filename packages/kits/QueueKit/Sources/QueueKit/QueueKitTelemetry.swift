@@ -1,4 +1,5 @@
 // QueueKitTelemetry.swift
+// Kept whole past 150 lines: reportQueueStats is one function, under the queue.* metric list.
 //
 // Self-report telemetry for QueueKit — emits queue depth, throughput,
 // latency, and backpressure metrics via IntellectusLib.
@@ -9,117 +10,28 @@
 //
 // Metric namespace: queue.*
 //   queue.depth              — pending job count at snapshot time
+//   queue.depth_unavailable  — 1 when the pending-count read failed (no queue.depth that cycle)
 //   queue.drain_count        — jobs claimed in the last drain call
 //   queue.idle_nonempty      — 1.0 when depth>0 but drain returned 0
 //   queue.latency_p50_ms     — median drain latency (ms) over recent window
 //   queue.latency_p95_ms     — 95th-pct drain latency (ms) over recent window
-//   queue.head_of_line_age_s — age of oldest drained job (seconds), or 0.0 when drain returned no jobs
+//   queue.head_of_line_age_s — age of oldest drained job (seconds), or 0.0 when work is pending but drain returned no jobs
 //
 // Tags: estate (estate UUID string), kit ("QueueKit")
 
 import Foundation
 import IntellectusLib
-import Synchronization
-
-// MARK: - Latency window
-
-/// A rolling window of drain-latency samples for percentile computation.
-/// Maintained by the QueueKit caller across drain calls.
-///
-/// The struct itself is NOT synchronised — concurrent access goes through
-/// `QueueLatencyWindowBox` below.
-public struct QueueLatencyWindow: Sendable {
-    private var samples: [Double] = []
-    private let capacity: Int
-
-    public init(capacity: Int = 100) { self.capacity = capacity }
-
-    public mutating func append(_ ms: Double) {
-        samples.append(ms)
-        if samples.count > capacity { samples.removeFirst() }
-    }
-
-    /// Returns the p-th percentile of the current window (0–100).
-    /// Returns 0 when the window is empty or `p` is out of range / non-finite.
-    ///
-    /// P7-secfix: a NaN or out-of-range `p` produced an out-of-bounds index crash
-    /// (`Int(nan) == 0` but `Int(inf)` traps; `p < 0` or `p > 100` produces
-    /// indices outside [0, count-1]). Guard added before the index computation.
-    public func percentile(_ p: Double) -> Double {
-        guard p.isFinite, p >= 0, p <= 100 else { return 0 }
-        guard !samples.isEmpty else { return 0 }
-        let sorted = samples.sorted()
-        let idx = Int((p / 100.0) * Double(sorted.count - 1))
-        return sorted[max(0, min(idx, sorted.count - 1))]
-    }
-}
-
-/// Thread-safe holder for the rolling drain-latency window.
-///
-/// Concurrent drainers on one `QueueKit` instance are LEGITIMATE — the
-/// encode worker and the discrete import worker share the per-estate
-/// queue, and each `drain(stream:)` call reports into the same window.
-/// An unguarded `var` window under that concurrency corrupts the sample
-/// array's heap buffer (observed as a SIGSEGV in `Array.append` from
-/// `reportQueueStats` under full-suite test load). Rust twin already
-/// guards: `facade.rs` `latency_window: Mutex<QueueLatencyWindow>`.
-///
-/// Combined inner state — latency window AND emission throttle — guarded
-/// by a single Mutex so sample-and-check-throttle is one atomic operation.
-/// This prevents a concurrent drain from racing between "shouldEmit=true"
-/// and the subsequent emission gate update.
-public final class QueueLatencyWindowBox: Sendable {
-    /// Inner state: mutable under the Mutex lock.
-    private struct Inner {
-        var window: QueueLatencyWindow
-        /// Epoch-seconds of the last Intellectus.report emission for this
-        /// stream. Starts at 0.0 (guaranteed to fire on the first call when
-        /// monitoring is enabled, since now >> 0 + interval for any real clock).
-        var lastEmissionEpoch: Double = 0.0
-    }
-
-    private let inner: Mutex<Inner>
-
-    public init(capacity: Int = 100) {
-        inner = Mutex(Inner(window: QueueLatencyWindow(capacity: capacity)))
-    }
-
-    /// Append a latency sample, then check the emission throttle.
-    ///
-    /// The sample is ALWAYS appended so the rolling window accumulates every
-    /// drain tick — the aggregate p50/p95 reflects all ticks, not just the
-    /// ones that fire an emission.
-    ///
-    /// - Parameters:
-    ///   - ms: Drain latency in milliseconds.
-    ///   - now: Current epoch-seconds (caller-supplied; never calls Date()).
-    ///   - interval: Minimum seconds between emissions (pass 30.0 from the
-    ///               `EMISSION_INTERVAL_S` constant at the call site).
-    /// - Returns: `(p50, p95, shouldEmit)` — percentiles from the current
-    ///            window plus a flag that is `true` at most once per `interval`.
-    ///            When `shouldEmit` is `true`, `lastEmissionEpoch` is updated
-    ///            to `now` inside the lock.
-    public func sample(_ ms: Double, now: Double, interval: Double) -> (p50: Double, p95: Double, shouldEmit: Bool) {
-        inner.withLock { state in
-            state.window.append(ms)
-            let p50 = state.window.percentile(50)
-            let p95 = state.window.percentile(95)
-            let shouldEmit = now - state.lastEmissionEpoch >= interval
-            if shouldEmit { state.lastEmissionEpoch = now }
-            return (p50, p95, shouldEmit)
-        }
-    }
-}
 
 // MARK: - Report entry point
 
-// Minimum seconds between queue.* metric emissions per estate stream.
+// Minimum seconds between queue.* metric emissions per QueueKit instance (one
+// throttle shared by every stream the instance drains).
 //
 // A busy queue drains 100+ times per second; without rate-limiting every
-// drain tick emits five metrics (depth, drain_count, idle_nonempty, p50, p95),
-// flooding the metric_samples table at ~116 rows/sec — observed to reach
-// 6 M rows in 3 hours in production. 30 s is long enough to keep the
-// dashboard responsive without producing millions of rows per day.
+// drain tick emits up to six metrics (depth or depth_unavailable, drain_count,
+// idle_nonempty, p50, p95, head_of_line_age_s),
+// flooding the metric_samples table. 30 s keeps the dashboard responsive
+// without producing millions of rows per day.
 //
 // The latency window ACCUMULATES on every tick regardless (see
 // QueueLatencyWindowBox.sample); emission carries the aggregate over the
@@ -131,8 +43,8 @@ private let EMISSION_INTERVAL_S: Double = 30.0
 /// Off-path cost is a single `Atomic<Bool>` load + branch when monitoring
 /// is disabled — effectively zero overhead. When enabled, samples the
 /// latency window every tick but rate-limits all Intellectus.report calls
-/// to at most once per `EMISSION_INTERVAL_S` (30 s) per estate stream,
-/// preventing the metric-flood observed in production (6 M rows / 3 h).
+/// to at most once per `EMISSION_INTERVAL_S` (30 s) per `window` (one per
+/// QueueKit instance, shared by every stream it drains), preventing a metric flood.
 ///
 /// - Parameters:
 ///   - backend:    The QueueBackend whose pending count to read.
@@ -171,8 +83,9 @@ public func reportQueueStats(
     // observer "all drained" when the truth is "could not read the depth".
     // On failure we emit NO depth metric (the consumer sees a gap, not a false
     // floor) and a dedicated `queue.depth_unavailable` error counter so the
-    // read fault is itself observable. Depth-derived metrics (idle_nonempty,
-    // head_of_line_age) are likewise skipped when depth is unknown.
+    // read fault is itself observable. When depth is unknown, idle_nonempty and
+    // the 0.0 head-of-line sentinel are skipped; head_of_line_age_s from the
+    // drained jobs is still emitted, since it does not depend on the depth.
     let depthOpt = try? await backend.pendingCount()
     if let depth = depthOpt {
         Intellectus.report(.metric(
@@ -229,9 +142,10 @@ public func reportQueueStats(
         ts: now
     ))
 
-    // Head-of-line age: age of the oldest pending job when drain returned
-    // nothing despite a non-empty queue. When drain returned jobs, use the
-    // oldest drained job's submit time as a proxy for pipeline latency.
+    // Head-of-line age. When drain returned nothing despite a non-empty queue
+    // the age is unknown, so a 0.0 sentinel is emitted. When drain returned
+    // jobs, use the oldest drained job's submit time as a proxy for pipeline
+    // latency.
     // HLC physicalTime is milliseconds since epoch.
     // The depth>0-and-idle branch is only honest when depth is known; if depth
     // could not be read, fall through to the drained-jobs proxy (or nothing).

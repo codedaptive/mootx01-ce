@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "claim": "Grounding tokens, one definition in both ports: a token is a maximal run of alphanumeric scalars (Unicode Alphabetic, or general category Nd, Nl or No: Rust char::is_alphanumeric), lowercased with the full lowercase mapping and the final-sigma rule (Rust str::to_lowercase). Swift SourceAttributionProof.groundingTokens and Rust grounding_tokens must each produce exactly these sets.",
+  "cases": [
+    {
+      "text": "Ada lives in Paris",
+      "tokens": [
+        "ada",
+        "lives",
+        "in",
+        "paris"
+      ]
+    },
+    {
+      "text": "cafe\u0301",
+      "tokens": [
+        "cafe"
+      ],
+      "note": "U+0301 is a combining mark, not Alphabetic: it splits"
+    },
+    {
+      "text": "caf\u00e9",
+      "tokens": [
+        "caf\u00e9"
+      ]
+    },
+    {
+      "text": "\u039f\u0394\u039f\u03a3",
+      "tokens": [
+        "\u03bf\u03b4\u03bf\u03c2"
+      ],
+      "note": "final sigma: a capital sigma ending a cased word lowercases to U+03C2"
+    },
+    {
+      "text": "\u03a3\u0391\u03a3 \u03a3",
+      "tokens": [
+        "\u03c3\u03b1\u03c2",
+        "\u03c3"
+      ],
+      "note": "a sigma with no cased letter before it is U+03C3"
+    },
+    {
+      "text": "a\u20ddb",
+      "tokens": [
+        "a",
+        "b"
+      ],
+      "note": "U+20DD is an enclosing mark: it splits"
+    },
+    {
+      "text": "\u0130stanbul",
+      "tokens": [
+        "i\u0307stanbul"
+      ],
+      "note": "full lowercase mapping of U+0130"
+    },
+    {
+      "text": "\u216b \u0663 x2",
+      "tokens": [
+        "\u217b",
+        "\u0663",
+        "x2"
+      ],
+      "note": "letter and decimal numbers are alphanumeric"
+    },
+    {
+      "text": "J\u2019ai couru",
+      "tokens": [
+        "j",
+        "ai",
+        "couru"
+      ]
+    },
+    {
+      "text": "x\uf882y",
+      "tokens": [
+        "x",
+        "y"
+      ],
+      "note": "private use is never alphanumeric (Swift's tables mark U+F882 Alphabetic; Rust's do not)"
+    }
+  ]
+}

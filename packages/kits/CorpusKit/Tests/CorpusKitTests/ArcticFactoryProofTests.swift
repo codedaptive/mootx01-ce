@@ -1,6 +1,6 @@
 // Real-artifact proof for the registry-driven Arctic span encoder.
-// Enabled only when the parent task supplies the pinned model, ONNX reference,
-// and an output path. The ordinary kit suite never loads model weights.
+// Runs only when the caller supplies the pinned model, ONNX reference, and
+// output path. The ordinary kit suite never loads model weights.
 
 import Foundation
 import Testing

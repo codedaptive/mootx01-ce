@@ -25,7 +25,6 @@ struct ThemeWeatherLensTests {
         #expect(abs(twoHalfLives - 0.25) < 1e-9, "two half-lives ⇒ 0.25")
     }
 
-    // Monotonic: older ⇒ smaller weight.
     @Test("recencyWeight: monotonically decreasing in elapsed time")
     func recencyWeightMonotonic() {
         let hl = 50.0
@@ -56,7 +55,6 @@ struct ThemeWeatherLensTests {
         #expect(abs(rising.momentum + fading.momentum) < 1e-9, "shares are zero-sum across the set")
     }
 
-    // Result is sorted by momentum descending (hottest first), ties by category name.
     @Test("themeWeather: sorted hottest-first, ties by category name")
     func themeWeatherSorted() {
         let categories = [

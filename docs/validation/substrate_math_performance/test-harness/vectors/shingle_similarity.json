@@ -356,11 +356,11 @@
   ],
   "cookbook_section": "§8.20",
   "format_version": "1",
-  "generated_at": "2026-06-13T19:10:35Z",
+  "generated_at": "2026-10-18T11:24:29Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "ShingleSimilarity.swift"
+    "reference_file": "SubstrateML/Sources/SubstrateML/ShingleSimilarity.swift"
   },
   "output_crc32": "0x8a5d8888",
   "primitive": "shingle_similarity",

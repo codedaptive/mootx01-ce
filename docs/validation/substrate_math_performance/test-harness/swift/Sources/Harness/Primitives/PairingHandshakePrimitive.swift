@@ -37,7 +37,7 @@ public enum PairingHandshakePrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "pairing_handshake",
         cookbookSection: "§12.2",
-        referenceFile: "glref-swift-PairingHandshake.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-PairingHandshake.swift",
         generate: generate,
         validate: validate
     )
@@ -118,7 +118,7 @@ public enum PairingHandshakePrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-PairingHandshake.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-PairingHandshake.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

@@ -8,7 +8,7 @@
       "arguments": {},
       "result": {
         "contractID": "com.simple-machines.mootx01.community",
-        "contractVersion": "1.1.0",
+        "contractVersion": "1.4.0",
         "fixtureDigestAlgorithm": "sha256",
         "fixtureDigest": "@fixture-bundle.sha256",
         "daemonInstanceID": "10000000-0000-0000-0000-000000000001",
@@ -23,7 +23,7 @@
       "arguments": {},
       "result": {
         "contractID": "com.simple-machines.mootx01.community",
-        "contractVersion": "1.1.0",
+        "contractVersion": "1.4.0",
         "fixtureDigestAlgorithm": "sha256",
         "fixtureDigest": "0000000000000000000000000000000000000000000000000000000000000000",
         "daemonInstanceID": "10000000-0000-0000-0000-000000000001",

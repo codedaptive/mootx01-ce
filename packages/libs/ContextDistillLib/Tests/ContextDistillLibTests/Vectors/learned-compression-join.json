@@ -1,0 +1,1903 @@
+{
+ "description": "Shared learned-evidence compression join vectors (SPEC 'Optional learned recall compression', INTERFACE section 16). Written by hand: there is no learned-compression Python oracle (Oracle/gen_g16_vectors.py records this). Expected values follow the join rule: adjacent kept words keep the source text between them; non-adjacent kept words are separated by ' \u2026 ', or by '\\n\u2026\\n' when the source gap between them contains U+000A; text before the first and after the last kept word is dropped. Checked against the Rust port. Cases avoid score ties and fallback reasons, which learned-compression-labels.json and the reason-prefix tests cover. One case, speaker_lines_nonadjacent_newline_gap, has known-speaker lines ('user:' and 'assistant:'); its first word is protected by the first-word colon rule, and its 'assistant:' label word is also scored, so the speaker-label rule does not decide that output. The other cases keep the word-protection heuristic (G-13: lowercase letters only, no digits or negations); no query is set (G-3).",
+ "request": {
+  "sourceID": "join",
+  "sourceRevision": "1",
+  "attribution": "speaker",
+  "strategy": "learnedRequired",
+  "tokenizerBudgetID": "cl100k_base",
+  "workLimit": 100,
+  "retentionRate": 1.0
+ },
+ "scorer": {
+  "packageID": "join-vectors",
+  "tokenizerID": "fixed-python-word-spans",
+  "recipeID": "fixed-keep-scores",
+  "contract": "score() returns coveredSpans equal to the case's spans and one TokenKeepScore per span in order (tokenIndex = position, keepScore from the case); countBudgetTokens and scoreLLMLingua return nil (defaults); truncated is false."
+ },
+ "spanLayout": "[startScalar, endScalar, startUTF8Byte, endUTF8Byte]",
+ "cases": [
+  {
+   "name": "adjacent_space",
+   "source": "alpha beta gamma",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      6,
+      10,
+      6,
+      10
+     ],
+     "keepScore": 0.8
+    },
+    {
+     "span": [
+      11,
+      16,
+      11,
+      16
+     ],
+     "keepScore": 0.1
+    }
+   ],
+   "targetTokens": 2,
+   "expected": {
+    "text": "alpha beta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      6,
+      10,
+      6,
+      10
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 2
+   }
+  },
+  {
+   "name": "adjacent_tab",
+   "source": "alpha\tbeta\tgamma",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      6,
+      10,
+      6,
+      10
+     ],
+     "keepScore": 0.8
+    },
+    {
+     "span": [
+      11,
+      16,
+      11,
+      16
+     ],
+     "keepScore": 0.1
+    }
+   ],
+   "targetTokens": 2,
+   "expected": {
+    "text": "alpha\tbeta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      6,
+      10,
+      6,
+      10
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 2
+   }
+  },
+  {
+   "name": "adjacent_three_spaces",
+   "source": "alpha   beta   gamma",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      8,
+      12,
+      8,
+      12
+     ],
+     "keepScore": 0.8
+    },
+    {
+     "span": [
+      15,
+      20,
+      15,
+      20
+     ],
+     "keepScore": 0.1
+    }
+   ],
+   "targetTokens": 2,
+   "expected": {
+    "text": "alpha   beta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      8,
+      12,
+      8,
+      12
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 2
+   }
+  },
+  {
+   "name": "adjacent_newline",
+   "source": "alpha\nbeta\ngamma",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      6,
+      10,
+      6,
+      10
+     ],
+     "keepScore": 0.8
+    },
+    {
+     "span": [
+      11,
+      16,
+      11,
+      16
+     ],
+     "keepScore": 0.1
+    }
+   ],
+   "targetTokens": 2,
+   "expected": {
+    "text": "alpha\nbeta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      6,
+      10,
+      6,
+      10
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 2
+   }
+  },
+  {
+   "name": "adjacent_crlf",
+   "source": "alpha\r\nbeta\r\ngamma",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      7,
+      11,
+      7,
+      11
+     ],
+     "keepScore": 0.8
+    },
+    {
+     "span": [
+      13,
+      18,
+      13,
+      18
+     ],
+     "keepScore": 0.1
+    }
+   ],
+   "targetTokens": 2,
+   "expected": {
+    "text": "alpha\r\nbeta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      7,
+      11,
+      7,
+      11
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 2
+   }
+  },
+  {
+   "name": "adjacent_u001c",
+   "source": "alpha\u001cbeta\u001cgamma",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      6,
+      10,
+      6,
+      10
+     ],
+     "keepScore": 0.8
+    },
+    {
+     "span": [
+      11,
+      16,
+      11,
+      16
+     ],
+     "keepScore": 0.1
+    }
+   ],
+   "targetTokens": 2,
+   "expected": {
+    "text": "alpha\u001cbeta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      6,
+      10,
+      6,
+      10
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 2
+   }
+  },
+  {
+   "name": "adjacent_u001d",
+   "source": "alpha\u001dbeta\u001dgamma",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      6,
+      10,
+      6,
+      10
+     ],
+     "keepScore": 0.8
+    },
+    {
+     "span": [
+      11,
+      16,
+      11,
+      16
+     ],
+     "keepScore": 0.1
+    }
+   ],
+   "targetTokens": 2,
+   "expected": {
+    "text": "alpha\u001dbeta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      6,
+      10,
+      6,
+      10
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 2
+   }
+  },
+  {
+   "name": "adjacent_u001e",
+   "source": "alpha\u001ebeta\u001egamma",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      6,
+      10,
+      6,
+      10
+     ],
+     "keepScore": 0.8
+    },
+    {
+     "span": [
+      11,
+      16,
+      11,
+      16
+     ],
+     "keepScore": 0.1
+    }
+   ],
+   "targetTokens": 2,
+   "expected": {
+    "text": "alpha\u001ebeta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      6,
+      10,
+      6,
+      10
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 2
+   }
+  },
+  {
+   "name": "adjacent_u001f",
+   "source": "alpha\u001fbeta\u001fgamma",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      6,
+      10,
+      6,
+      10
+     ],
+     "keepScore": 0.8
+    },
+    {
+     "span": [
+      11,
+      16,
+      11,
+      16
+     ],
+     "keepScore": 0.1
+    }
+   ],
+   "targetTokens": 2,
+   "expected": {
+    "text": "alpha\u001fbeta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      6,
+      10,
+      6,
+      10
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 2
+   }
+  },
+  {
+   "name": "adjacent_u0085",
+   "source": "alpha\u0085beta\u0085gamma",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      6,
+      10,
+      7,
+      11
+     ],
+     "keepScore": 0.8
+    },
+    {
+     "span": [
+      11,
+      16,
+      13,
+      18
+     ],
+     "keepScore": 0.1
+    }
+   ],
+   "targetTokens": 2,
+   "expected": {
+    "text": "alpha\u0085beta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      6,
+      10,
+      7,
+      11
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 2
+   }
+  },
+  {
+   "name": "adjacent_u2028",
+   "source": "alpha\u2028beta\u2028gamma",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      6,
+      10,
+      8,
+      12
+     ],
+     "keepScore": 0.8
+    },
+    {
+     "span": [
+      11,
+      16,
+      15,
+      20
+     ],
+     "keepScore": 0.1
+    }
+   ],
+   "targetTokens": 2,
+   "expected": {
+    "text": "alpha\u2028beta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      6,
+      10,
+      8,
+      12
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 2
+   }
+  },
+  {
+   "name": "adjacent_u2029",
+   "source": "alpha\u2029beta\u2029gamma",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      6,
+      10,
+      8,
+      12
+     ],
+     "keepScore": 0.8
+    },
+    {
+     "span": [
+      11,
+      16,
+      15,
+      20
+     ],
+     "keepScore": 0.1
+    }
+   ],
+   "targetTokens": 2,
+   "expected": {
+    "text": "alpha\u2029beta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      6,
+      10,
+      8,
+      12
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 2
+   }
+  },
+  {
+   "name": "adjacent_mixed",
+   "source": "alpha \t\n beta \t\n gamma",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      9,
+      13,
+      9,
+      13
+     ],
+     "keepScore": 0.8
+    },
+    {
+     "span": [
+      17,
+      22,
+      17,
+      22
+     ],
+     "keepScore": 0.1
+    }
+   ],
+   "targetTokens": 2,
+   "expected": {
+    "text": "alpha \t\n beta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      9,
+      13,
+      9,
+      13
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 2
+   }
+  },
+  {
+   "name": "nonadjacent_gap_space",
+   "source": "alpha beta gamma delta",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      6,
+      10,
+      6,
+      10
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      11,
+      16,
+      11,
+      16
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      17,
+      22,
+      17,
+      22
+     ],
+     "keepScore": 0.8
+    }
+   ],
+   "targetTokens": 3,
+   "expected": {
+    "text": "alpha \u2026 delta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      17,
+      22,
+      17,
+      22
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 3
+   }
+  },
+  {
+   "name": "nonadjacent_gap_tab",
+   "source": "alpha beta\tgamma delta",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      6,
+      10,
+      6,
+      10
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      11,
+      16,
+      11,
+      16
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      17,
+      22,
+      17,
+      22
+     ],
+     "keepScore": 0.8
+    }
+   ],
+   "targetTokens": 3,
+   "expected": {
+    "text": "alpha \u2026 delta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      17,
+      22,
+      17,
+      22
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 3
+   }
+  },
+  {
+   "name": "nonadjacent_gap_newline",
+   "source": "alpha beta\ngamma delta",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      6,
+      10,
+      6,
+      10
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      11,
+      16,
+      11,
+      16
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      17,
+      22,
+      17,
+      22
+     ],
+     "keepScore": 0.8
+    }
+   ],
+   "targetTokens": 3,
+   "expected": {
+    "text": "alpha\n\u2026\ndelta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      17,
+      22,
+      17,
+      22
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 3
+   }
+  },
+  {
+   "name": "nonadjacent_gap_crlf",
+   "source": "alpha beta\r\ngamma delta",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      6,
+      10,
+      6,
+      10
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      12,
+      17,
+      12,
+      17
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      18,
+      23,
+      18,
+      23
+     ],
+     "keepScore": 0.8
+    }
+   ],
+   "targetTokens": 3,
+   "expected": {
+    "text": "alpha\n\u2026\ndelta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      18,
+      23,
+      18,
+      23
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 3
+   }
+  },
+  {
+   "name": "nonadjacent_gap_cr",
+   "source": "alpha beta\rgamma delta",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      6,
+      10,
+      6,
+      10
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      11,
+      16,
+      11,
+      16
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      17,
+      22,
+      17,
+      22
+     ],
+     "keepScore": 0.8
+    }
+   ],
+   "targetTokens": 3,
+   "expected": {
+    "text": "alpha \u2026 delta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      17,
+      22,
+      17,
+      22
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 3
+   }
+  },
+  {
+   "name": "nonadjacent_gap_u0085",
+   "source": "alpha beta\u0085gamma delta",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      6,
+      10,
+      6,
+      10
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      11,
+      16,
+      12,
+      17
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      17,
+      22,
+      18,
+      23
+     ],
+     "keepScore": 0.8
+    }
+   ],
+   "targetTokens": 3,
+   "expected": {
+    "text": "alpha \u2026 delta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      17,
+      22,
+      18,
+      23
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 3
+   }
+  },
+  {
+   "name": "nonadjacent_gap_u2028",
+   "source": "alpha beta\u2028gamma delta",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      6,
+      10,
+      6,
+      10
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      11,
+      16,
+      13,
+      18
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      17,
+      22,
+      19,
+      24
+     ],
+     "keepScore": 0.8
+    }
+   ],
+   "targetTokens": 3,
+   "expected": {
+    "text": "alpha \u2026 delta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      17,
+      22,
+      19,
+      24
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 3
+   }
+  },
+  {
+   "name": "nonadjacent_gap_u2029",
+   "source": "alpha beta\u2029gamma delta",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      6,
+      10,
+      6,
+      10
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      11,
+      16,
+      13,
+      18
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      17,
+      22,
+      19,
+      24
+     ],
+     "keepScore": 0.8
+    }
+   ],
+   "targetTokens": 3,
+   "expected": {
+    "text": "alpha \u2026 delta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      17,
+      22,
+      19,
+      24
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 3
+   }
+  },
+  {
+   "name": "nonadjacent_newline_at_gap_start",
+   "source": "alpha\nbeta gamma delta",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      6,
+      10,
+      6,
+      10
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      11,
+      16,
+      11,
+      16
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      17,
+      22,
+      17,
+      22
+     ],
+     "keepScore": 0.8
+    }
+   ],
+   "targetTokens": 3,
+   "expected": {
+    "text": "alpha\n\u2026\ndelta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      17,
+      22,
+      17,
+      22
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 3
+   }
+  },
+  {
+   "name": "nonadjacent_newline_at_gap_end",
+   "source": "alpha beta gamma\ndelta",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      6,
+      10,
+      6,
+      10
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      11,
+      16,
+      11,
+      16
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      17,
+      22,
+      17,
+      22
+     ],
+     "keepScore": 0.8
+    }
+   ],
+   "targetTokens": 3,
+   "expected": {
+    "text": "alpha\n\u2026\ndelta",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      17,
+      22,
+      17,
+      22
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 3
+   }
+  },
+  {
+   "name": "leading_and_trailing_gaps_adjacent",
+   "source": "  alpha beta gamma  ",
+   "scores": [
+    {
+     "span": [
+      2,
+      7,
+      2,
+      7
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      8,
+      12,
+      8,
+      12
+     ],
+     "keepScore": 0.8
+    },
+    {
+     "span": [
+      13,
+      18,
+      13,
+      18
+     ],
+     "keepScore": 0.1
+    }
+   ],
+   "targetTokens": 2,
+   "expected": {
+    "text": "alpha beta",
+    "originalSpans": [
+     [
+      2,
+      7,
+      2,
+      7
+     ],
+     [
+      8,
+      12,
+      8,
+      12
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 2
+   }
+  },
+  {
+   "name": "leading_and_trailing_newline_gaps_adjacent",
+   "source": "\n\talpha\tbeta\n",
+   "scores": [
+    {
+     "span": [
+      2,
+      7,
+      2,
+      7
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      8,
+      12,
+      8,
+      12
+     ],
+     "keepScore": 0.8
+    }
+   ],
+   "targetTokens": 2,
+   "expected": {
+    "text": "alpha\tbeta",
+    "originalSpans": [
+     [
+      2,
+      7,
+      2,
+      7
+     ],
+     [
+      8,
+      12,
+      8,
+      12
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 2
+   }
+  },
+  {
+   "name": "leading_and_trailing_newline_gaps_nonadjacent",
+   "source": "\nalpha beta gamma delta\n",
+   "scores": [
+    {
+     "span": [
+      1,
+      6,
+      1,
+      6
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      7,
+      11,
+      7,
+      11
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      12,
+      17,
+      12,
+      17
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      18,
+      23,
+      18,
+      23
+     ],
+     "keepScore": 0.8
+    }
+   ],
+   "targetTokens": 3,
+   "expected": {
+    "text": "alpha \u2026 delta",
+    "originalSpans": [
+     [
+      1,
+      6,
+      1,
+      6
+     ],
+     [
+      18,
+      23,
+      18,
+      23
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 3
+   }
+  },
+  {
+   "name": "all_kept_mixed_gaps",
+   "source": "alpha beta\tgamma",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.5
+    },
+    {
+     "span": [
+      6,
+      10,
+      6,
+      10
+     ],
+     "keepScore": 0.5
+    },
+    {
+     "span": [
+      11,
+      16,
+      11,
+      16
+     ],
+     "keepScore": 0.5
+    }
+   ],
+   "targetTokens": 3,
+   "expected": {
+    "text": "alpha beta\tgamma",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      6,
+      10,
+      6,
+      10
+     ],
+     [
+      11,
+      16,
+      11,
+      16
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 3
+   }
+  },
+  {
+   "name": "adjacent_then_nonadjacent_newline",
+   "source": "alpha  beta\ngamma delta\tepsilon",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      7,
+      11,
+      7,
+      11
+     ],
+     "keepScore": 0.8
+    },
+    {
+     "span": [
+      12,
+      17,
+      12,
+      17
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      18,
+      23,
+      18,
+      23
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      24,
+      31,
+      24,
+      31
+     ],
+     "keepScore": 0.7
+    }
+   ],
+   "targetTokens": 4,
+   "expected": {
+    "text": "alpha  beta\n\u2026\nepsilon",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      7,
+      11,
+      7,
+      11
+     ],
+     [
+      24,
+      31,
+      24,
+      31
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 4
+   }
+  },
+  {
+   "name": "adjacent_then_nonadjacent_plain",
+   "source": "alpha  beta gamma delta\tepsilon",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      7,
+      11,
+      7,
+      11
+     ],
+     "keepScore": 0.8
+    },
+    {
+     "span": [
+      12,
+      17,
+      12,
+      17
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      18,
+      23,
+      18,
+      23
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      24,
+      31,
+      24,
+      31
+     ],
+     "keepScore": 0.7
+    }
+   ],
+   "targetTokens": 4,
+   "expected": {
+    "text": "alpha  beta \u2026 epsilon",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      7,
+      11,
+      7,
+      11
+     ],
+     [
+      24,
+      31,
+      24,
+      31
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 4
+   }
+  },
+  {
+   "name": "multibyte_adjacent_u2028",
+   "source": "zo\u00eb\u2028caf\u00e9 na\u00efve",
+   "scores": [
+    {
+     "span": [
+      0,
+      3,
+      0,
+      4
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      4,
+      8,
+      7,
+      12
+     ],
+     "keepScore": 0.8
+    },
+    {
+     "span": [
+      9,
+      14,
+      13,
+      19
+     ],
+     "keepScore": 0.1
+    }
+   ],
+   "targetTokens": 2,
+   "expected": {
+    "text": "zo\u00eb\u2028caf\u00e9",
+    "originalSpans": [
+     [
+      0,
+      3,
+      0,
+      4
+     ],
+     [
+      4,
+      8,
+      7,
+      12
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 2
+   }
+  },
+  {
+   "name": "multibyte_nonadjacent",
+   "source": "zo\u00eb \u00fcber na\u00efve caf\u00e9",
+   "scores": [
+    {
+     "span": [
+      0,
+      3,
+      0,
+      4
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      4,
+      8,
+      5,
+      10
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      9,
+      14,
+      11,
+      17
+     ],
+     "keepScore": 0.1
+    },
+    {
+     "span": [
+      15,
+      19,
+      18,
+      23
+     ],
+     "keepScore": 0.8
+    }
+   ],
+   "targetTokens": 3,
+   "expected": {
+    "text": "zo\u00eb \u2026 caf\u00e9",
+    "originalSpans": [
+     [
+      0,
+      3,
+      0,
+      4
+     ],
+     [
+      15,
+      19,
+      18,
+      23
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 3
+   }
+  },
+  {
+   "name": "speaker_lines_nonadjacent_newline_gap",
+   "source": "user: alpha beta\nassistant: gamma delta",
+   "scores": [
+    {
+     "span": [
+      0,
+      5,
+      0,
+      5
+     ],
+     "keepScore": 0.95
+    },
+    {
+     "span": [
+      6,
+      11,
+      6,
+      11
+     ],
+     "keepScore": 0.4
+    },
+    {
+     "span": [
+      12,
+      16,
+      12,
+      16
+     ],
+     "keepScore": 0.3
+    },
+    {
+     "span": [
+      17,
+      27,
+      17,
+      27
+     ],
+     "keepScore": 0.7
+    },
+    {
+     "span": [
+      28,
+      33,
+      28,
+      33
+     ],
+     "keepScore": 0.9
+    },
+    {
+     "span": [
+      34,
+      39,
+      34,
+      39
+     ],
+     "keepScore": 0.6
+    }
+   ],
+   "targetTokens": 4,
+   "expected": {
+    "text": "user:\n\u2026\nassistant: gamma",
+    "originalSpans": [
+     [
+      0,
+      5,
+      0,
+      5
+     ],
+     [
+      17,
+      27,
+      17,
+      27
+     ],
+     [
+      28,
+      33,
+      28,
+      33
+     ]
+    ],
+    "status": "compressed",
+    "actualTokens": 4
+   }
+  }
+ ]
+}

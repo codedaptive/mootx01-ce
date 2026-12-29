@@ -1,20 +1,21 @@
+@testable import ConvergenceKitCloudKitTestSupport
 // SkewIntegrationTests.swift
 //
-// CloudKit integration tests for schema-skew pending queue (R9, CVK-ICLOUD P3-M4).
+// CloudKit integration tests for the schema-skew pending queue.
 //
 // Tests exercise the full pull() → enqueue → enable() → replay → apply path
 // using a single-estate CloudKitSyncEngine with an injected CloudZoneFake.
 // CKRecords are crafted with specific schemaVersions via CKRecordMapping.record().
 //
-// Test matrix (mission spec):
+// Test matrix:
 //   1. hold-then-replay: future-schema record held in _ck_pending_skew during pull;
 //      applied to user table after re-enable() with upgraded manifest.
 //   2. downgrade-rejected: record with schemaVersion < manifest.schemaVersion counted
 //      as conflict (not enqueued in the skew queue).
 //   3. echo-suppressed: outbox stays empty after replay (upsertSync uses .syncApply
 //      origin; observer skips outbox append per echo-suppression contract, I-10).
-//   4. event emission: pull() emits recordsHeldForMigration when future-schema records
-//      are held; enable() emits it again when still-held records remain.
+//   The event-emission tests are in SkewIntegrationTests+Events.swift; the shared
+//   storage and cloud seeding is in SkewIntegrationTestSupport.swift.
 
 import Testing
 import Foundation
@@ -26,31 +27,6 @@ import ConvergenceKit
 @testable import ConvergenceKitCloudKit
 
 // MARK: - Helpers
-
-/// Open InMemoryStorage with the `items` table schema shared by all skew tests.
-/// CKSideSchema.ensure is called inside CloudKitStateActor.enable(), so it is
-/// NOT called here — that mirrors the production path. The test app schema is
-/// version 1; the manifest schemaVersion is supplied separately per test.
-private func makeSkewStorage() async throws -> any Storage {
-    let storage = InMemoryStorage(configuration: EstateConfiguration(
-        estateID: UUID(),
-        backend: .inMemory
-    ))
-    try await storage.open(schema: SchemaDeclaration(
-        kitID: "TestKit",
-        version: 1,
-        tables: [
-            TableDeclaration(
-                name: "items",
-                columns: [.uuid("id"), .text("title")],
-                primaryKey: ["id"]
-            )
-        ],
-        indices: [],
-        migrations: []
-    ))
-    return storage
-}
 
 /// Build a manifest for the `items` table with a given sync schemaVersion.
 private func makeManifest(schemaVersion: Int) -> SyncManifest {
@@ -67,82 +43,6 @@ private func makeManifest(schemaVersion: Int) -> SyncManifest {
             )
         ]
     )
-}
-
-private let testZoneID = CKRecordZone.ID(
-    zoneName: "CVK-SKEW-TEST",
-    ownerName: CKCurrentUserDefaultName
-)
-
-/// Build and seed a CKRecord with the given schemaVersion into a cloud fake.
-/// Returns the rowKey used so callers can query the user table afterward.
-@discardableResult
-private func seedRecord(
-    into cloud: CloudZoneFake,
-    schemaVersion: Int,
-    title: String = "Held item"
-) async throws -> UUID {
-    let rowKey = UUID()
-    let hlc = HLC(physicalTime: 5000, logicalCount: 0, nodeID: 1)
-    let record = try CKRecordMapping.record(
-        from: ["id": .uuid(rowKey), "title": .text(title)],
-        table: "items",
-        rowKey: rowKey,
-        hlc: hlc,
-        schemaVersion: schemaVersion,
-        kitID: "TestKit",
-        zone: testZoneID
-    )
-    await cloud.seed(record: record)
-    return rowKey
-}
-
-// MARK: - Event collection helper
-
-/// Actor-based collector for SyncEvents. Safely captures events from a
-/// Task closure in Swift 6's strict concurrency model.
-private actor EventCollector {
-    private var collected: [SyncEvent] = []
-    func add(_ event: SyncEvent) { collected.append(event) }
-    func getAll() -> [SyncEvent] { collected }
-}
-
-/// Collect all SyncEvents emitted during an async block.
-///
-/// Subscribes to the engine's event stream before the block, then YIELDS
-/// to let `attachSubscriber` run on the state actor (critical ordering),
-/// then runs the block, yields again to let buffered events flush, cancels
-/// the collector task, and returns whatever events were recorded.
-///
-/// The collector actor ensures the Task closure captures no non-Sendable
-/// state (Swift 6 strict concurrency safe).
-///
-/// WHY yield before the block: `subscribe()` launches a Task internally
-/// that calls `stateActor.attachSubscriber(continuation)`. If we call
-/// `pull()` before that task runs, the actor has no registered subscriber
-/// and all emitted events are discarded. Yielding 20+ times lets the
-/// subscriber-attachment task execute before any events are emitted.
-private func collectEvents(
-    from engine: CloudKitSyncEngine,
-    during block: () async throws -> Void
-) async throws -> [SyncEvent] {
-    let collector = EventCollector()
-    let stream = engine.subscribe()
-    // Start the collector task immediately so it blocks on the stream.
-    let task = Task { [collector] in
-        for await event in stream {
-            await collector.add(event)
-        }
-    }
-    // Yield to let the attachSubscriber task on the state actor run before
-    // the block produces any events. Without this yield the actor may not
-    // have processed the subscription yet and events are silently dropped.
-    for _ in 0..<30 { await Task.yield() }
-    try await block()
-    // Yield again to let any queued event deliveries flush before we stop.
-    for _ in 0..<30 { await Task.yield() }
-    task.cancel()
-    return await collector.getAll()
 }
 
 // MARK: - Integration tests
@@ -265,84 +165,27 @@ struct SkewIntegrationTests {
         try await engine.disable()
         try await engine.enable(manifest: makeManifest(schemaVersion: 2), storage: storage)
 
-        // Allow any observer tasks to flush (yield multiple times).
-        for _ in 0..<30 { await Task.yield() }
+        // Order the check after the items observer. The table has one in-order
+        // observer task, so once a later local marker write has its own outbox
+        // entry, every change the observer could have seen from the replay has been
+        // handled. The marker's entry is then dropped, leaving only replay echoes.
+        let marker = UUID()
+        _ = try await storage.rowStore.upsert(
+            table: "items", values: ["id": .uuid(marker), "title": .text("ordering marker")],
+            conflictColumns: ["id"]
+        )
+        try #require(try await waitUntil {
+            try await OutboxStore.readBatch(from: storage).contains { $0.rowKey == marker.uuidString }
+        }, "the marker write must reach the outbox")
+        _ = try await storage.transaction { txn in
+            try await OutboxStore.deleteEntries(tableName: "items", rowKeys: [marker], in: txn)
+        }
 
         // Outbox must still be empty — replay writes via upsertSync (.syncApply origin)
         // which the observer ignores (echo-suppression invariant, I-10).
         let outboxAfterReplay = try await OutboxStore.readBatch(from: storage)
         #expect(outboxAfterReplay.isEmpty,
                 "outbox must stay empty after replay (echo-suppression must hold)")
-    }
-
-    // MARK: 4. event emission
-
-    @Test("event emission: pull emits recordsHeldForMigration for future-schema records")
-    func eventEmittedOnPull() async throws {
-        let storage = try await makeSkewStorage()
-        let cloud   = CloudZoneFake()
-        let engine  = CloudKitSyncEngine(containerIdentifier: nil)
-        await engine.stateActor.setTestDatabase(cloud)
-
-        // Seed two future-schema records.
-        try await seedRecord(into: cloud, schemaVersion: 2, title: "Hold A")
-        try await seedRecord(into: cloud, schemaVersion: 2, title: "Hold B")
-
-        try await engine.enable(manifest: makeManifest(schemaVersion: 1), storage: storage)
-
-        let events = try await collectEvents(from: engine) {
-            _ = try await engine.pull()
-        }
-
-        // Exactly one recordsHeldForMigration event must be emitted with count=2.
-        let heldEvents = events.compactMap { event -> Int? in
-            if case .recordsHeldForMigration(let count) = event { return count }
-            return nil
-        }
-        #expect(!heldEvents.isEmpty,
-                "pull must emit at least one recordsHeldForMigration event")
-        #expect(heldEvents.first == 2,
-                "event count must equal number of held records (2), got \(String(describing: heldEvents.first))")
-    }
-
-    @Test("event emission: enable emits recordsHeldForMigration when future records remain unharvested")
-    func eventEmittedOnEnableWhenStillHeld() async throws {
-        let storage = try await makeSkewStorage()
-        let cloud   = CloudZoneFake()
-        let engine  = CloudKitSyncEngine(containerIdentifier: nil)
-        await engine.stateActor.setTestDatabase(cloud)
-
-        // Seed one v2 record and one v3 record.
-        // After re-enable with v2 manifest, the v2 record is drained but v3 stays held.
-        try await seedRecord(into: cloud, schemaVersion: 2, title: "v2 row")
-        try await seedRecord(into: cloud, schemaVersion: 3, title: "v3 row")
-
-        // Phase 1: pull with v1 → both held.
-        try await engine.enable(manifest: makeManifest(schemaVersion: 1), storage: storage)
-        _ = try await engine.pull()
-        let beforeReplay = try await SkewReplay.countHeld(from: storage, sideTable: CKSideSchema.pendingSkewTable)
-        #expect(beforeReplay == 2)
-
-        // Phase 2: re-enable with v2 → drains the v2 entry, v3 stays.
-        try await engine.disable()
-
-        let enableEvents = try await collectEvents(from: engine) {
-            try await engine.enable(manifest: makeManifest(schemaVersion: 2), storage: storage)
-        }
-
-        // v3 row still in queue.
-        let afterReplay = try await SkewReplay.countHeld(from: storage, sideTable: CKSideSchema.pendingSkewTable)
-        #expect(afterReplay == 1, "v3 row must remain held after v2 enable")
-
-        // enable() must emit recordsHeldForMigration because 1 entry still held.
-        let heldFromEnable = enableEvents.compactMap { event -> Int? in
-            if case .recordsHeldForMigration(let count) = event { return count }
-            return nil
-        }
-        #expect(!heldFromEnable.isEmpty,
-                "enable() must emit recordsHeldForMigration when queue is non-empty after replay")
-        #expect(heldFromEnable.first == 1,
-                "event count must equal still-held count (1), got \(String(describing: heldFromEnable.first))")
     }
 
     // MARK: 5. correct-version record unaffected (sanity gate)

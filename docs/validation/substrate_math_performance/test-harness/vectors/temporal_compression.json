@@ -1405,11 +1405,11 @@
   ],
   "cookbook_section": "§8.14",
   "format_version": "1",
-  "generated_at": "2026-05-17T15:10:25Z",
+  "generated_at": "2026-10-18T11:24:35Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "glref-swift-TemporalCompression.swift"
+    "reference_file": "GeniusLocusReference/glref-swift-TemporalCompression.swift"
   },
   "output_crc32": "0xdc3144c0",
   "primitive": "temporal_compression",

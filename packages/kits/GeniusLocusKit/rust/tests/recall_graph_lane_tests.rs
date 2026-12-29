@@ -1,3 +1,4 @@
+// codechi:test rit
 // recall_graph_lane_tests.rs
 //
 // Rust attribution gate for the graph/tunnel-expansion lane (step 4.35 in
@@ -41,7 +42,7 @@ fn open_one(suffix: &str) -> (EstateCoordinator, genius_locus_kit::handle::Estat
     let store: Arc<dyn DrawerStore> =
         Arc::new(InMemoryDrawerStore::new(NOW, None).unwrap());
     let handle = coord
-        .open(store, OwnerCredentials::new(&format!("owner-graph-lane-{suffix}")), 0, 100)
+        .open(store, OwnerCredentials::new(format!("owner-graph-lane-{suffix}")), 0, 100)
         .expect("open estate");
     (coord, handle)
 }

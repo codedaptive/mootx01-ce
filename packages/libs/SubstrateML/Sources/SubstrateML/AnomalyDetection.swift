@@ -15,6 +15,10 @@
 //                med, MAD)
 //   anomalous(z; T)   = |z| ≥ T            T default 3.0
 //
+// Median convention: for an even-length window the median and MAD take the
+// UPPER middle element, sorted[count / 2], not the mean of the two middle
+// elements. This applies to rollingModifiedZScore.
+//
 // Used by:
 //   § 8.13   Anomaly detection definition (this file)
 //   § 3.9    Ambient stream ingest (per-sample anomaly tag)
@@ -75,70 +79,6 @@ public enum AnomalyDetection {
             tags: [
                 "estate": estate,
                 "method": "z_score",
-                "window_size": "\(window.count)",
-            ],
-            ts: ts
-        ))
-
-        return score
-    }
-
-    /// Modified z-score using median absolute deviation. More
-    /// robust to outliers and heavy-tailed distributions than
-    /// the classic mean/stddev approach. The 0.6745 constant
-    /// makes the score consistent with the normal-distribution
-    /// z-score (so the same threshold applies on normal data).
-    public static func modifiedZScore(value: Float32,
-                                      median: Float32,
-                                      mad: Float32) -> Float32 {
-        guard mad > 0 else { return 0 }
-        return 0.6745 * (value - median) / mad
-    }
-
-    /// Rolling modified z-score. Computes median and MAD from
-    /// the window in-place.
-    ///
-    /// VizGraph telemetry: when monitoring is enabled, emits
-    /// `VizGraphSignals.anomalyFlag` with the absolute modified z-score,
-    /// tagged by estate, method ("modified_z_score"), and window size.
-    /// Off-path is a single atomic-bool load.
-    ///
-    /// - Parameters:
-    ///   - window: Historical baseline sample window.
-    ///   - current: Value to score against the window.
-    ///   - estate: Estate identifier for VizGraph telemetry.
-    ///   - ts: Caller-supplied epoch seconds for telemetry.
-    public static func rollingModifiedZScore(window: [Float32],
-                                             current: Float32,
-                                             estate: String = "",
-                                             ts: Double = 0) -> Float32 {
-        guard !window.isEmpty else { return 0 }
-        // In-place sort on a single mutable copy instead of
-        // `.sorted()` (which allocates a fresh array per call).
-        // At n=100k Swift's .sorted() was allocating ~400KB per
-        // call on top of the sort work; doing sort() in place on
-        // a single clone is ~5x faster on the bench. Sort order
-        // identical to Rust's `sort_by(partial_cmp().unwrap_or(Equal))`
-        // for all non-NaN inputs (which is every conformance
-        // vector case). anomaly CRC 0x6c6fda4d unchanged.
-        var sortedWindow = window
-        sortedWindow.sort()
-        let median = sortedWindow[sortedWindow.count / 2]
-        var deviations = window.map { abs($0 - median) }
-        deviations.sort()
-        let mad = deviations[deviations.count / 2]
-        let score = modifiedZScore(value: current, median: median, mad: mad)
-
-        // VizGraph emit: anomaly.flag — modified z-score computation complete.
-        // Method tag distinguishes this from the classic z-score path so the
-        // Topology view can apply different highlighting rules for heavy-tailed
-        // distributions (where modified z-score is more reliable).
-        Intellectus.report(.metric(
-            name: VizGraphSignals.anomalyFlag,
-            value: Double(abs(score)),
-            tags: [
-                "estate": estate,
-                "method": "modified_z_score",
                 "window_size": "\(window.count)",
             ],
             ts: ts

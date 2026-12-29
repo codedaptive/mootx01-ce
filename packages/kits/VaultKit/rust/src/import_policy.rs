@@ -1,33 +1,24 @@
-//! import_policy.rs — the single source of truth for the import write-strategy
-//! policy shared by EVERY source gate: MemPalace (palace_bridge), Obsidian / OKF
-//! / Markdown vaults (vault_bridge). Gates differ only in how they READ a source
-//! and build CaptureFrames; the downstream is identical for all of them
-//! (capture → enqueue → drain → encode). This module holds the one policy knob
-//! they share, so a new gate never re-invents the write strategy ("the ingest
-//! module is just a different gate"). Mirrors Swift `ImportPolicy`.
+//! import_policy.rs — the two write-strategy knobs shared by the import bridges.
+//!
+//! Three bridges write imports: `PalaceBridge` (palace_bridge, MemPalace read
+//! directly), `JsonImportBridge` (json_import_bridge, the JSON seed file), and
+//! `VaultBridge` (vault_bridge, Obsidian / OKF / Markdown vaults and the
+//! MemPalace-through-NoteIR import). Each reads its own source and builds
+//! CaptureFrames; the downstream is identical for all of them
+//! (capture → enqueue → drain → encode). This module holds the knobs they
+//! share, so no bridge re-invents the write strategy.
+//!
+//! Knob 1, `BULK_WINDOW`, sizes the bulk transactions of `PalaceBridge` and
+//! `JsonImportBridge`: both submit their frames in `BULK_WINDOW` windows. Knob 2,
+//! `STREAM_THRESHOLD` with `use_bulk`, is the source-size gate that picks bulk or
+//! per-item streaming, and only `VaultBridge` consults it. A source at or below
+//! the gate is one `capture_batch` transaction in `VaultBridge`, with no
+//! windowing; above it, `VaultBridge` streams per item.
 
-/// Rows per bulk `capture_batch` transaction (NOT user-controlled). The palace
-/// bulk path submits frames in windows of this size — one transaction per
-/// window — so no single transaction materializes an unbounded classified batch
-/// in memory or holds the SQLite write lock across an arbitrarily large source
-/// (codex 26c7a364). A source at or under the window is one transaction,
-/// identical to the pre-window behavior; larger sources split into
-/// ceil(n / 125_000) sequential transactions. Atomicity is per WINDOW: a
-/// failure rolls back the current window only (earlier windows stay committed
-/// — acceptable for import, which is lineage-idempotent and re-runnable).
-pub const BULK_WINDOW: usize = 125_000;
+mod bulk_window;
+mod stream_threshold;
+mod use_bulk;
 
-/// Source-size gate for the RETIRED per-item streaming write strategy. The
-/// stream branch is disabled (2026-07-02, see palace_bridge) and queued for
-/// removal at the 1.1 release gate; this constant and `use_bulk` are kept so
-/// the preserved-verbatim disabled branch still reads true at the 1.1 review.
-/// The ACTIVE large-source safety valve is `BULK_WINDOW` above. The Obsidian /
-/// OKF gate (vault_bridge) still consults `use_bulk` live.
-pub const STREAM_THRESHOLD: usize = 250_000;
-
-/// Whether a source of `item_count` items should be written bulk (`true`) or
-/// streamed per-item (`false`). Live for vault_bridge; palace_bridge's copy of
-/// this gate is disabled (bulk unconditional, windowed by `BULK_WINDOW`).
-pub fn use_bulk(item_count: usize) -> bool {
-    item_count <= STREAM_THRESHOLD
-}
+pub use bulk_window::BULK_WINDOW;
+pub use stream_threshold::STREAM_THRESHOLD;
+pub use use_bulk::use_bulk;

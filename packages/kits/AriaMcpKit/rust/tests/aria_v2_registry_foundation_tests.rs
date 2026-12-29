@@ -1,17 +1,15 @@
-//! Dormant parity source for the v2 registry foundation.
-//!
-//! The serialized integration owner exposes `aria_mcp::v2` and activates this
-//! file with the `aria-v2` feature.  This unit must not add that module export.
-
+// codechi:test rit
+//! Coverage for the v2 registry foundation: availability filtering, strict
+//! argument decoding, UUID normalization and the result renderer's caps.
 
 use std::collections::BTreeSet;
 
-use aria_mcp::jsonrpc::JsonValue;
+use serving_lib::JsonValue;
 use aria_mcp::v2::codec::{canonical_uuid, decode_uuid, strict_object};
 use aria_mcp::v2::help::{resolve_help, V2HelpRequest};
 use aria_mcp::v2::operation::{
     V2Availability, V2AvailabilityInputs, V2DirectoryRecord, V2HelpMetadata,
-    V2OperationDescriptor, V2OperationEffect, V2ResultProjection,
+    V2OperationDescriptor, V2OperationEffect, V2ResultProjection, V2ToolAnnotations,
 };
 use aria_mcp::v2::registry::{V2CatalogInput, V2EffectiveRegistry};
 use aria_mcp::v2::render::{compact_text, refusal, success, V2OperationalRefusal, V2ResultMeta};
@@ -35,6 +33,7 @@ fn descriptor() -> V2OperationDescriptor {
         },
         lens_lane_member: false,
         recipe_bindings: Vec::new(),
+        annotations: V2ToolAnnotations::default(),
     }
 }
 

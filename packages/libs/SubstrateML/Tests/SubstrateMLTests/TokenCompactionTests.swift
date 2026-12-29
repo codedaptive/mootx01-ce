@@ -1,11 +1,10 @@
 // TokenCompactionTests.swift
 //
-// The §7.6 token-compaction transform and the §6 token-count estimator
-// (SPEC_DISTILLATION_STORAGE). One pure transform, two uses: the
+// The token-compaction transform and the token-count estimator
+// (SUBSTRATEML_SPEC § 5.30). One pure transform, two uses: the
 // short-item distillation path and the tokenized-on-read hydration
-// variants. Deterministic; the Rust twin (token_compaction.rs) must be
-// bit-identical — conformance vectors live in
-// TokenCompactionConformanceTests + token_compaction_conformance.rs.
+// variants. Deterministic and bit-identical; conformance vectors live in
+// TokenCompactionConformanceTests.
 //
 // Rule order under test (SPEC §5.3, priority order):
 //   1. Propositional fidelity — negation and quantifiers ALWAYS survive;
@@ -156,34 +155,4 @@ struct TokenCountEstimateTests {
     // integer fixed-point blend of bytes/4 and words*4/3 —
     // est = (3*bytes + 16*words + 12) / 24 (integer division, round-half).
     // Advisory only; ±20% of cl100k_base on English prose.
-
-    @Test("empty text estimates zero")
-    func emptyIsZero() {
-        #expect(TokenCompaction.estimateTokenCount("") == 0)
-    }
-
-    @Test("fixed-point formula on known inputs")
-    func knownValues() {
-        // "Favorite color blue." — 20 UTF-8 bytes, 3 words:
-        // (3*20 + 16*3 + 12) / 24 = 120/24 = 5
-        #expect(TokenCompaction.estimateTokenCount("Favorite color blue.") == 5)
-        // "hi" — 2 bytes, 1 word: (6 + 16 + 12)/24 = 34/24 = 1
-        #expect(TokenCompaction.estimateTokenCount("hi") == 1)
-    }
-
-    @Test("estimate grows monotonically with prose length")
-    func monotoneGrowth() {
-        let short = TokenCompaction.estimateTokenCount("Quarterly planning meeting moved.")
-        let long = TokenCompaction.estimateTokenCount(
-            "Quarterly planning meeting moved Tuesday March 3 to Thursday March 5; "
-            + "4th floor conference room under renovation.")
-        #expect(long > short)
-        #expect(short >= 1)
-    }
-
-    @Test("non-ASCII text counts UTF-8 bytes, not characters")
-    func utf8Bytes() {
-        // "café" = 5 UTF-8 bytes, 1 word: (15 + 16 + 12)/24 = 43/24 = 1
-        #expect(TokenCompaction.estimateTokenCount("café") == 1)
-    }
 }

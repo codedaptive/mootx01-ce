@@ -1,0 +1,97 @@
+# One workspace for every Rust crate in the repo (2026-09-28). Before this
+# each crate was its own root: cargo resolved features per root, so a kit was
+# compiled once per root that used it, and every root kept its own lockfile.
+# Here every kit compiles once, one lockfile governs every crate, and a build
+# only recompiles what changed. The Makefile and scripts/moot-test still run
+# cargo from inside a crate directory; cargo finds this root on its own.
+[workspace]
+resolver = "2"
+members = [
+    "apps/aria-mcp-server/rust",
+    "apps/moot-bridge/rust",
+    "apps/moot-math-speedtest/rust-bench",
+    "apps/moot-mgr/rust",
+    "apps/mootx01/rust",
+    "packages/kits/AriaMcpKit/rust",
+    "packages/kits/CognitionKit/rust",
+    "packages/kits/ConvergenceKit/rust",
+    "packages/kits/CorpusKit/rust/providers",
+    "packages/kits/CorpusKit/rust",
+    "packages/kits/FactExtractionKit/rust/providers",
+    "packages/kits/FactExtractionKit/rust",
+    "packages/kits/GeniusLocusKit/rust",
+    "packages/kits/LocusKit/rust",
+    "packages/kits/ModelRuntimeKit/rust/providers",
+    "packages/kits/ModelRuntimeKit/rust",
+    "packages/kits/NeuronKit/rust",
+    "packages/kits/PersistenceKit/rust",
+    "packages/*/*/rust/schema-migrations",
+    "packages/kits/QueueKit/rust",
+    "packages/kits/SynapseKit/rust",
+    "packages/kits/VaultKit/rust",
+    "packages/libs/AriaLexiconLib/rust",
+    "packages/libs/ContextDistillLib/rust",
+    "packages/libs/EideticLib/rust",
+    "packages/libs/EngramLib/rust",
+    "packages/libs/EstateEncryption/rust",
+    "packages/libs/IntellectusLib/rust",
+    "packages/libs/LatticeLib/rust/providers",
+    "packages/libs/LatticeLib/rust",
+    "packages/libs/LoopbackHTTP/rust",
+    "packages/libs/MootProductIdentity/rust",
+    "packages/libs/ObserverSink/rust",
+    "packages/libs/OnnxRuntimeLib/rust",
+    "packages/libs/ServingLib/rust",
+    "packages/libs/SubstrateKernel/rust",
+    "packages/libs/SubstrateLib/rust",
+    "packages/libs/SubstrateML/rust",
+    "packages/libs/SubstrateTypes/rust",
+]
+# The benchmark harness carries its own copies of the libs (a second
+# `estate-encryption`), so its crates stay their own roots, under either of
+# the two names its directory has.
+exclude = ["benchmarks",
+# The substrate validation harness and validator pin their own nightly
+# toolchain (rust-toolchain.toml), so they stay their own roots, and so do
+# their public twins under docs/_public (make public-docs).
+"docs/validation", "docs/_public/validation",
+# mootlib's PyO3 extension is built by maturin from its own pyproject.toml
+# and keeps its own Cargo.lock, so it is its own root.
+"port/mootlib/native"]
+
+# serde_json is declared once here; every member that uses it inherits it with
+# `serde_json = { workspace = true }`. `float_roundtrip` makes its float parse
+# correctly rounded: the default parse reads some 17-digit shortest
+# representations (0.48256706998837917) one unit in the last place off, so
+# the Rust port read a different double from the text the Swift port reads
+# exactly. Features unify only over the graph cargo builds, so a member that
+# declared serde_json on its own would build without it; every member that
+# uses it inherits this line except MootProductIdentity, which an excluded root (the
+# benchmark harness) reaches by a path outside the workspace and so declares
+# the same features itself. The shared vector
+# packages/kits/LocusKit/Tests/Conformance/json_float_parse_v1.json pins the
+# parse in both ports. The roots excluded above keep their own declarations.
+[workspace.dependencies]
+serde_json = { version = "1", features = ["float_roundtrip"] }
+rusqlite = { version = "0.44", default-features = false, features = ["cache", "sqlcipher", "limits", "modern_sqlite"] }
+
+# Test and dev builds carry line tables only: enough for a panic location,
+# a fraction of the size of full debug information in every statically
+# linked test executable.
+[profile.dev]
+debug = "line-tables-only"
+[profile.test]
+debug = "line-tables-only"
+
+# The first lookup in a dev or test build spends its time in lattice-lib's,
+# substrate-kernel's and serde_json's hot loops: at opt-level 0 it took
+# 6-22 s per test process, at opt-level 3 under 1 s. Only these three
+# packages are optimised, so the rest of the workspace keeps fast debug
+# builds; [profile.test] inherits these overrides from [profile.dev], and
+# debug assertions and overflow checks stay on.
+[profile.dev.package.lattice-lib]
+opt-level = 3
+[profile.dev.package.substrate-kernel]
+opt-level = 3
+[profile.dev.package.serde_json]
+opt-level = 3

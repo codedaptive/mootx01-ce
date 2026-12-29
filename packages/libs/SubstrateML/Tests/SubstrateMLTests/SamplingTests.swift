@@ -1,12 +1,10 @@
 // SamplingTests.swift
 //
-// Sampling primitives per cookbook §8.17. swift-testing peer suite for
-// Sources/SubstrateML/Sampling.swift, mirroring rust/src/sampling.rs
-// (the #[test] set there). Both suites use the canonical conformance
+// Sampling primitives per cookbook §8.17. Test suite for
+// Sources/SubstrateML/Sampling.swift. Tests use the canonical conformance
 // seed 0xCAFEBABEDEADBEEF and assert exact-bit determinism plus the
 // distributional moments (Normal mean ≈ 0, Gamma mean ≈ shape, Beta
-// mean ≈ α/(α+β)). Cross-port bit-identity is gated separately by the
-// `sampling` conformance vector.
+// mean ≈ α/(α+β)). Bit-identity is gated by the `sampling` conformance vector.
 
 import Foundation
 import Testing
@@ -16,7 +14,7 @@ import SubstrateTypes
 @Suite("Sampling")
 struct SamplingTests {
 
-    /// The canonical conformance seed (matches sampling.json + Rust).
+    /// The canonical conformance seed (matches sampling.json).
     static let seed: UInt64 = 0xCAFE_BABE_DEAD_BEEF
 
     // MARK: - Normal (Box-Muller)
@@ -25,7 +23,7 @@ struct SamplingTests {
     func normalConsumesTwoUniforms() {
         // Advancing through one sampleNormal must leave the RNG in the
         // same state as two uniform01 draws — the fixed-consumption
-        // property that keeps the cross-port stream aligned.
+        // property that keeps the stream aligned.
         var a = SplitMix64(seed: Self.seed)
         _ = Sampling.sampleNormal(rng: &a)
 

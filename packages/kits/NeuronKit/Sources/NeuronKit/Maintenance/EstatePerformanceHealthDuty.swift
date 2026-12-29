@@ -1,10 +1,11 @@
 // EstatePerformanceHealthDuty.swift
+// Over 150 lines: the duty's methods read its private `handle` and `kit`, and its private helpers stay with them (S-551 item 4).
 //
 // Production adapter that binds `PerformanceHealthDuty` to a live
-// GeniusLocusKit estate (A7 / Phase-4 §6).
+// GeniusLocusKit estate.
 //
 // ── Why this lives in NeuronKit, not GeniusLocusKit ────────────────────────
-// `PerformanceHealthDuty` is declared in NeuronKit (MaintenanceSeams.swift).
+// `PerformanceHealthDuty` is declared in NeuronKit (PerformanceHealthDuty.swift).
 // A conforming type must import NeuronKit. GeniusLocusKit is a downstream
 // dependency of NeuronKit (GLK sits below NK in the stack), so GLK cannot
 // import NK without a circular package dependency. NeuronKit is the only
@@ -18,9 +19,9 @@
 // and feeds the full window to `deriveTimings(events:sinceExclusiveMs:)`.
 // Results are emitted via `Intellectus.report(.metric(...))` — the same
 // PersistenceStatsSink write path the resident observer uses for live samples
-// (D6 boundary expansion, docs/decisions/DECISION_OBSERVER_AGGREGATION_2026-08-14.md).
+// (docs/decisions/DECISION_OBSERVER_AGGREGATION_2026-08-14.md).
 //
-// ── Watermark discipline (A6) ─────────────────────────────────────────────
+// ── Watermark discipline ─────────────────────────────────────────────
 // Paging cursor: HLC(physicalTime: watermarkMs, logicalCount: 0, nodeID: 0).
 // Because HLC ordering is (physicalTime, logicalCount, nodeID), this cursor
 // sits at the very start of the given millisecond. Events whose physicalTime
@@ -30,14 +31,14 @@
 // safe.
 //
 // ── Page size ────────────────────────────────────────────────────────────
-// PAGE_SIZE = 2 000 events: a day of moderate activity (< 2000 audit writes/day)
+// pageSize = 2 000 events: a day of moderate activity (< 2000 audit writes/day)
 // fits in a single page; busier estates drain in successive pages within one
 // duty call. The daily duty is best-effort; each call is bounded to at most
-// MAX_PAGES pages so a pathologically large estate does not stall the daemon.
+// maxPages pages so a pathologically large estate does not stall the daemon.
 //
 // ── Failure handling ─────────────────────────────────────────────────────
 // Store and derivation failures throw to the daemon's catch block, where they
-// are logged and swallowed — a stale health sample degrades trend accuracy; it
+// are reported as a metric and swallowed — a stale health sample degrades trend accuracy; it
 // does not break the daemon's proposal and diary functions.
 
 import Foundation
@@ -157,12 +158,12 @@ public struct EstatePerformanceHealthDuty: PerformanceHealthDuty {
 
         // Run the pure derivation engine. `sinceExclusiveMs = watermarkMs` ensures
         // captures at or before the prior watermark are excluded from measurement
-        // (A6 exactly-once contract).
+        // (exactly-once contract).
         let derivation = deriveTimings(events: allEvents, sinceExclusiveMs: watermarkMs)
 
         // Emit derived samples via the existing Intellectus path.
         // The receiver is the resident observer's PersistenceStatsSink, which
-        // forwards to the stats store (D6 boundary expansion).
+        // forwards to the stats store.
         let ts = now.timeIntervalSince1970
         let tags: [String: String] = ["estate": handle.estateUUID.uuidString]
 

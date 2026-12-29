@@ -6,8 +6,7 @@
 // primitive-catalog.md.
 //
 // Mirror of Swift's EigenvalueCentralityPrimitive.swift. Calls the
-// real reference at glref-rust-eigenvalue_centrality.rs via the
-// substrate-kit crate.
+// production EigenvalueCentrality in substrate_ml::eigenvalue_centrality.
 //
 // Input schema:
 //   n              : u32  (decimal integer)
@@ -49,7 +48,7 @@ impl EigenvalueCentralityPrimitive {
         PrimitiveDescriptor {
             name: "eigenvalue_centrality",
             cookbook_section: "§7.2",
-            reference_file: "glref-rust-eigenvalue_centrality.rs",
+            reference_file: "SubstrateML/rust/src/eigenvalue_centrality.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -104,7 +103,7 @@ impl EigenvalueCentralityPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-eigenvalue_centrality.rs".to_string(),
+                reference_file: "SubstrateML/rust/src/eigenvalue_centrality.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

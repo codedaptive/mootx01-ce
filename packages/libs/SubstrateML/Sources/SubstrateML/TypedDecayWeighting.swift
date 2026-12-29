@@ -1,6 +1,6 @@
 // TypedDecayWeighting.swift
 //
-// Type-specific exponential decay weights per DISTILLATION_MATH_DIFFUSION.md §2.
+// Type-specific exponential decay weights per SUBSTRATEML_SPEC § 5.24.1.
 //
 // The distillation pipeline treats different feature categories as analogous to
 // frequency bands in diffusion noise schedules — high-frequency features (NUM)
@@ -11,20 +11,19 @@
 // Implements the type-aware temporal weight:
 //   w_i(f) = exp(-λ_{type(f)} × Δt_i)
 //
-// And the weighted document frequency per DISTILLATION_MATH_DIFFUSION.md §2:
+// And the weighted document frequency per SUBSTRATEML_SPEC § 5.24.1:
 //   W(type(f)) = Σ_{i=1}^{M} exp(-λ × age_i)            type-aware normalizer
 //   df_w(f)    = [Σ_{i: X_{if}=1} exp(-λ × age_i)] / W(type(f))
 //
 // Used by:
-//   DistillationScorer — Stage 4 temporal weighting
-//   DistillationPipeline — feature score computation
+//   DistillationPipeline.run — temporal weighting of document frequency
+//                              (the only production caller of weightedDocFrequency)
 
 import Foundation
 
 /// Feature type classification for distillation scoring.
 ///
-/// Raw values are the canonical on-wire type tags shared with the Rust
-/// twin's conformance vectors.
+/// Raw values are the canonical on-wire type tags.
 ///
 /// Decay rates mirror diffusion noise schedules: high-frequency features
 /// (numerical, e.g. version numbers) become stale quickly; low-frequency
@@ -36,7 +35,7 @@ public enum DistillationFeatureType: String, Sendable, Codable, CaseIterable {
     case numerical = "NUM"
 
     /// Exponential decay rate λ for this feature type.
-    /// Higher λ means faster staleness. Values from DISTILLATION_MATH_DIFFUSION.md §2.
+    /// Higher λ means faster staleness. Values from SUBSTRATEML_SPEC § 5.24.1.
     public var decayLambda: Float32 {
         switch self {
         case .entity:    return 0.1
@@ -66,7 +65,7 @@ public enum TypedDecayWeighting {
         exp(-featureType.decayLambda * max(0, ageInUnits))
     }
 
-    /// Weighted document frequency df_w(f) per DISTILLATION_MATH_DIFFUSION.md §2.
+    /// Weighted document frequency df_w(f) per SUBSTRATEML_SPEC § 5.24.1.
     ///
     /// Computes how much of the cluster's total temporal weight is attributable
     /// to observations where feature f is present:

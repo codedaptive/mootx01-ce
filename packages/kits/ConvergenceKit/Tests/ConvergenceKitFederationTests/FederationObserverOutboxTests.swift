@@ -1,25 +1,15 @@
 // FederationObserverOutboxTests.swift
 //
-// Parity force-tests for the observer-driven outbox auto-population.
+// Observer-driven outbox auto-population. A storage write to a federation-enabled
+// estate populates the outbox without any explicit enqueue, and disable() stops that.
 //
-// These mirror federation_observer_outbox_tests.rs and assert IDENTICAL
-// behavior across both ports:
-//   1. write-auto-populates-outbox: an insert/update/delete to a
-//      federation-enabled estate auto-populates the outbox WITHOUT any
-//      explicit enqueue — push then delivers the record to the peer.
-//   3. disable-stops-auto-population: after disable, a later write does NOT
-//      auto-populate the outbox (lifecycle: observer tasks cancelled, no leak).
+//   1. write-auto-populates-outbox: an insert, update or delete populates the outbox
+//      without an explicit enqueue. push then delivers the record to the peer.
+//   2. disable-stops-auto-population: after disable, a later write does NOT populate
+//      the outbox. The lifecycle must not leak an observer after disable().
 //
-// Case 2 of the Rust file (explicit-enqueue regression) has no Swift analogue:
-// the Swift engine has always been observer-only and exposes no public
-// `enqueue`. The Rust port keeps an explicit `enqueue` for direct-record
-// callers (no-removal), so its regression test guards that extra path; the
-// auto-population and lifecycle behavior asserted here is identical on both
-// ports.
-//
-// The observer maps each storage write to a SyncRecord on a background Task.
-// A bounded retry loop calls push() and yields until the outbox is populated;
-// the same pattern as the Rust test's bounded poll.
+// The observer maps each storage write to a SyncRecord on a background Task, so the
+// tests use a bounded retry loop around push().
 
 import Testing
 import Foundation
@@ -101,19 +91,7 @@ struct FederationObserverOutboxTests {
         return n > 0
     }
 
-    /// Push until a non-zero pushed count is observed or the deadline passes.
-    /// The observer Task populates the outbox asynchronously, so the first
-    /// push can race ahead of it — bounded retry mirrors the Rust test's poll.
-    func pushUntilNonzero(_ engine: FederationSyncEngine) async throws -> Int {
-        let deadline = Date().addingTimeInterval(2.0)
-        while true {
-            let pushed = try await engine.push().pushed
-            if pushed > 0 || Date() >= deadline { return pushed }
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
-    }
-
-    // MARK: - 1. auto-population
+    // MARK: - Auto-population
 
     @Test("a write auto-populates the outbox for insert (no explicit enqueue)")
     func writeAutoPopulatesOutboxForInsert() async throws {
@@ -174,28 +152,27 @@ struct FederationObserverOutboxTests {
                 "delete must propagate to peer")
     }
 
-    // MARK: - 3. lifecycle: disable stops auto-population
+    // MARK: - Disable stops auto-population
 
     @Test("disable stops auto-population (no leaked observer)")
     func disableStopsAutoPopulation() async throws {
-        let storageA = try await makeStorage()
+        let tally = StreamTally()
+        let storageA = ObserverTallyStorage(base: try await makeStorage(), tally: tally)
         let storageB = try await makeStorage()
         let (engineA, engineB) = try await makePair(storageA: storageA, storageB: storageB)
         defer { Task { try? await engineB.disable() } }
 
         // Disable A — its observer tasks must be cancelled.
+        try #require(tally.observed == 1, "the enabled table must have an observer")
         try await engineA.disable()
+        try await waitForTermination(tally)
+        try #require(tally.terminated == tally.observed, "disable must terminate every observer stream")
 
         // A write after disable must not be captured.
         let rowID = UUID()
         try await writeRow(storageA, id: rowID, note: "after-disable")
-        // Give any (incorrectly) surviving observer task a chance to run.
-        try await Task.sleep(nanoseconds: 200_000_000)
 
-        // Re-enable and push: the outbox must be empty — the pre-disable state
-        // was cleared and the post-disable write was never captured.
-        // WC6: peers are reloaded from _fed_peers on re-enable, so explicit
-        // re-pair is not required. Calling pair() again is idempotent (upsert).
+        // Re-enable, re-pair, and push. No write from the disabled window was captured.
         try await engineA.enable(manifest: makeManifest(), storage: storageA)
         try await engineA.pair(with: engineB, family: HyperplaneFamilySpec(seed: 0xBEEF_CAFE))
         let pushed = try await engineA.push().pushed

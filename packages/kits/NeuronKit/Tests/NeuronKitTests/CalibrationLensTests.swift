@@ -17,7 +17,6 @@ struct CalibrationLensTests {
         #expect(result.isEmpty)
     }
 
-    // No-data curve: all values pass through uncalibrated.
     @Test("calibrate: no-data curve produces isCalibrated = false for every value")
     func noDataCurveUncalibrated() {
         let curve = MatrixCalibrationCurve()   // all bins empty
@@ -27,7 +26,6 @@ struct CalibrationLensTests {
         #expect(result.allSatisfy { !$0.isCalibrated })
     }
 
-    // No-data curve: claimed value passes through unchanged.
     @Test("calibrate: no-data curve returns claimed value unchanged")
     func noDataCurvePassThrough() {
         let curve = MatrixCalibrationCurve()
@@ -36,7 +34,6 @@ struct CalibrationLensTests {
         #expect(result[0].claimed == 0.4)
     }
 
-    // After recording a success outcome, the matching bin has data.
     @Test("calibrate: bin with observations produces isCalibrated = true")
     func dataBackedBinIsCalibrated() {
         var curve = MatrixCalibrationCurve()
@@ -46,7 +43,6 @@ struct CalibrationLensTests {
         #expect(result[0].isCalibrated)
     }
 
-    // Calibrated value matches what MatrixCalibrationCurve.calibrate returns.
     @Test("calibrate: calibrated value matches curve.calibrate output")
     func calibratedValueMatchesCurve() {
         var curve = MatrixCalibrationCurve()
@@ -58,7 +54,6 @@ struct CalibrationLensTests {
         #expect(abs(result[0].calibrated - direct) < 1e-6)
     }
 
-    // One-per-input: result length equals claimed length.
     @Test("calibrate: result length equals claimed length")
     func resultLengthMatchesClaimed() {
         let curve = MatrixCalibrationCurve()
@@ -67,7 +62,6 @@ struct CalibrationLensTests {
         #expect(result.count == claimed.count)
     }
 
-    // claimed field is preserved verbatim.
     @Test("calibrate: claimed field preserved verbatim in result")
     func claimedFieldPreserved() {
         let curve = MatrixCalibrationCurve()

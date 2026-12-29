@@ -1,12 +1,9 @@
 // ConflictCueTests.swift
 //
-// Pinned cross-leg vectors for the ConflictCue pairwise conflict screen.
-// The SAME (a, b, kind, scoreBits) cases are mirrored verbatim in
-// rust/src/conflict_cue.rs tests — a change to either leg's lexicons,
-// tokenizer, or scoring must update BOTH mirrors or the legs have
-// diverged. Scores are asserted by f32 bit pattern (they derive from
-// the conformance-gated ShingleSimilarity plus integer ratios, so
-// bit-identity holds across ports).
+// Pinned conformance vectors for the ConflictCue pairwise conflict screen.
+// Scores are asserted by f32 bit pattern (they derive from the
+// conformance-gated ShingleSimilarity plus integer ratios). Any change to the
+// lexicons, tokenizer, or scoring must update these pins.
 
 import Testing
 import Foundation
@@ -26,33 +23,33 @@ struct ConflictCueTests {
         // U+0130 İ (LATIN CAPITAL LETTER I WITH DOT ABOVE) lowercases to
         // "i" + U+0307 (COMBINING DOT ABOVE). The combining scalar must act
         // as a token separator — NOT be swallowed into an ASCII token.
-        // Expected: identical to "i1 x2 y3 z4" (plain i), mirrored in Rust.
+        // Expected: identical to "i1 x2 y3 z4" (plain i).
         #expect(ConflictCue.tokenize("İ1 x2 y3 z4") == ["i", "1", "x2", "y3", "z4"])
         #expect(ConflictCue.tokenize("i1 x2 y3 z4") == ["i1", "x2", "y3", "z4"])
     }
 
-    // MARK: - Unicode scalar conformance (İ cross-leg)
+    // MARK: - Unicode scalar conformance (İ)
 
     @Test("İ (U+0130) tokenizer divergence regression — must match Rust output")
     func unicodeCombiningMarkTokenizer() {
         // İ lowercases to i + U+0307 (combining dot). The combining mark
-        // is NOT ascii_lowercase, so Rust treats it as a separator: "İ1 ..."
+        // is not ASCII lowercase, so it acts as a separator: "İ1 ..."
         // tokenizes to ["i", "1", ...] not ["i\u{0307}1", ...].
-        // Swift must agree (scalar-level iteration, not grapheme-cluster).
+        // Iteration is at scalar level, not grapheme-cluster.
         let withDotAbove = ConflictCue.tokenize("İ1 x2 y3 z4")
         let plainI       = ConflictCue.tokenize("i1 x2 y3 z4")
         // Not the same token stream — İ1 splits, i1 does not.
         #expect(withDotAbove != plainI)
         #expect(withDotAbove == ["i", "1", "x2", "y3", "z4"])
 
-        // evaluate() must also agree across legs for this input.
+        // evaluate() must also agree for this input.
         // "İ1 x2 y3 z4" vs "i1 x2 y3 z4" — different token streams, but
         // neither carries negation/marker/digit-only diffs, so no cue fires.
         let r = ConflictCue.evaluate("İ1 x2 y3 z4", "i1 x2 y3 z4")
         #expect(r.kind == .none)
     }
 
-    // MARK: - Cue detection (mirrored vectors)
+    // MARK: - Cue detection (pinned vectors)
 
     @Test("negation asymmetry fires on the same claim negated on one side")
     func negationAsymmetry() {
@@ -132,7 +129,7 @@ struct ConflictCueTests {
         #expect(ConflictCue.evaluate("", "Bob lives in Paris").kind == .none)
     }
 
-    // MARK: - Word exclusion (mirrored vectors)
+    // MARK: - Word exclusion (pinned vectors)
 
     @Test("word exclusion fires on the four corpus attribute classes in the borderline band")
     func wordExclusionCorpusClasses() {
@@ -223,16 +220,15 @@ struct ConflictCueTests {
         #expect(ConflictCueKind.markerRevision.contradictionTier == 2)
         #expect(ConflictCueKind.wordExclusion.contradictionTier == 2)
         #expect(ConflictCueKind.none.contradictionTier == nil)
-        // Wire-stable raw value, mirrored in Rust as_str.
+        // Wire-stable raw value.
         #expect(ConflictCueKind.wordExclusion.rawValue == "word_exclusion")
     }
 
-    // MARK: - Bit-pinned score vectors (cross-leg conformance)
+    // MARK: - Bit-pinned score vectors (conformance)
 
     @Test("pinned score bit patterns match the Rust mirror")
     func pinnedScoreBits() {
-        // These bit patterns are asserted VERBATIM in the Rust mirror
-        // (conflict_cue.rs::pinned_score_bits). Regenerate both together.
+        // Regenerate these bit patterns together with any change to the scoring.
         let v1 = ConflictCue.evaluate(
             "the API timeout is 30 seconds",
             "the API timeout is 90 seconds"
@@ -252,7 +248,7 @@ struct ConflictCueTests {
 
         // wordExclusion scores are borderline + bandWidth * anchorFraction
         // (anchor tokens / longer stream length), computed in f32 in this
-        // exact op order in both legs. Pin the bits per corpus class.
+        // exact op order is fixed. Pin the bits per corpus class.
         func wordExclusionScore(anchor: Int, total: Int) -> Float {
             min(
                 ConflictCue.borderlineThreshold

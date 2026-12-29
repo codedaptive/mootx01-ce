@@ -1,22 +1,23 @@
-// consolidation_sqlite_tests.rs — Wave-2 consolidation cycle on a SQLite
+// codechi:test rit
+// consolidation_sqlite_tests.rs — the consolidation cycle on a SQLite
 // (durable) estate backend.
 //
-// Proves that the parity gap is closed: Parts 1 and 2 of the
-// rust-consolidation-persistence mission added the four consolidation method
-// delegations to SqliteDrawerStore (and PostgresDrawerStore), so the same
-// consolidation paths that work in-memory now also work on a WAL-mode SQLite
-// estate.
+// SqliteDrawerStore (and PostgresDrawerStore) implement the four
+// consolidation method delegations, so the consolidation paths that work
+// in-memory also work on a WAL-mode SQLite estate.
 //
 // Coverage:
 //   T-SQ1  act + constituent marking on SQLite estate
 //   T-SQ2  fold-in on SQLite estate
 //   T-SQ3  defrag (expunge + reconsolidate) on SQLite estate
 //
-// Construction pattern mirrors provision_lifecycle_parity.rs helpers:
-//   - SqliteDrawerStore::from_path with a unique temp path
-//   - cleanup_sqlite_file for WAL and SHM sidecars
+// Construction pattern mirrors provision_lifecycle_parity/sqlite_backend.rs helpers:
+//   - SqliteDrawerStore::from_path in a scratch directory the test holds,
+//     removed with its WAL and SHM sidecars when the test ends, pass or fail
 
 use std::sync::Arc;
+
+use crate::scratch::ScratchDir;
 
 use genius_locus_kit::brain::consolidation_cycle::ConsolidationConfig;
 use genius_locus_kit::EstateCoordinator;
@@ -25,13 +26,15 @@ use locus_kit::drawer_store::DrawerStore;
 use locus_kit::drawer_store_sqlite::SqliteDrawerStore;
 use locus_kit::estate_types::{LatticeAnchor, OwnerCredentials};
 use locus_kit::frames::CaptureFrame;
-use corpus_kit::{CorpusContentEngine, EmbeddingModelConfig};
+use corpus_kit::EmbeddingModelConfig;
+use crate::attached_corpus::{attached_corpus, register_attached};
 use persistence_kit::inmemory::InMemoryStorage;
 use uuid::Uuid;
 use synapsekit::vector_store::VectorStore;
 
-const NOW: i64 = 1_700_000_000;
-const DAY: i64 = 86_400;
+// Fixture clock is epoch milliseconds; offsets are milliseconds.
+const NOW: i64 = 1_700_000_000_000;
+const DAY: i64 = 86_400_000;
 
 /// Cluster bodies that will form a vague item — same fixtures as the
 /// in-memory consolidation_cycle_tests.
@@ -47,21 +50,14 @@ const DISTINCT_BODIES: [&str; 2] = [
     "The telescope needs a new focuser knob. Jupiter rises after midnight this week. Collimation drifts in cold air.",
 ];
 
-/// Build a SQLite estate store at a unique temp path. Returns (store, path)
-/// for cleanup after the test. Mirrors provision_lifecycle_parity.rs.
-fn make_sqlite_drawer_store() -> (SqliteDrawerStore, std::path::PathBuf) {
-    let path = std::env::temp_dir()
-        .join(format!("glk-consol-sqlite-{}.sqlite", Uuid::new_v4()));
+/// Build a SQLite estate store in its own scratch directory. Returns
+/// (store, guard); the test holds the guard for its whole body.
+fn make_sqlite_drawer_store() -> (SqliteDrawerStore, ScratchDir) {
+    let scratch = ScratchDir::new("consol-sqlite");
+    let path = scratch.join("estate.sqlite");
     let store = SqliteDrawerStore::from_path(path.to_string_lossy().as_ref(), NOW, None, 5.0)
         .expect("SqliteDrawerStore::from_path must succeed");
-    (store, path)
-}
-
-/// Remove a SQLite file and its WAL/SHM sidecars.
-fn cleanup_sqlite_file(path: &std::path::Path) {
-    let _ = std::fs::remove_file(path);
-    let _ = std::fs::remove_file(format!("{}-wal", path.display()));
-    let _ = std::fs::remove_file(format!("{}-shm", path.display()));
+    (store, scratch)
 }
 
 /// Open an in-memory VectorStore (not persisted; vector similarity uses the
@@ -71,21 +67,13 @@ fn make_inmem_vector_store() -> Arc<VectorStore> {
     Arc::new(VectorStore::open(storage).expect("VectorStore::open"))
 }
 
-/// Open an in-memory Corpus (needed for the cross-kit vector delete path in
-/// defrag/expunge).
-fn make_inmem_corpus() -> Arc<CorpusContentEngine> {
-    let storage = Arc::new(InMemoryStorage::with_estate(Uuid::new_v4()));
-    Arc::new(
-        CorpusContentEngine::standalone_on(storage, vec![EmbeddingModelConfig::Deterministic])
-            .expect("Corpus::open"),
-    )
-}
-
-/// Open a SQLite-backed estate with in-memory VectorStore and Corpus.
-/// Returns (coord, handle, estate_path) so the caller can run assertions
-/// and then clean up the SQLite file.
-fn open_sqlite_estate() -> (EstateCoordinator, genius_locus_kit::EstateHandle, std::path::PathBuf) {
-    let (sqlite_store, path) = make_sqlite_drawer_store();
+/// Open a SQLite-backed estate with an in-memory VectorStore and an attached
+/// Corpus over the estate's SQLite storage (the Corpus is needed for the
+/// cross-kit vector delete path in defrag/expunge).
+/// Returns (coord, handle, guard); the estate's directory goes when the
+/// caller drops the guard.
+fn open_sqlite_estate() -> (EstateCoordinator, genius_locus_kit::EstateHandle, ScratchDir) {
+    let (sqlite_store, scratch) = make_sqlite_drawer_store();
     let store: Arc<dyn DrawerStore> = Arc::new(sqlite_store);
     let mut coord = EstateCoordinator::new();
     let handle = coord
@@ -93,9 +81,9 @@ fn open_sqlite_estate() -> (EstateCoordinator, genius_locus_kit::EstateHandle, s
         .expect("open SQLite estate");
     let vs = make_inmem_vector_store();
     coord.register_vector_store(&handle, vs);
-    let corpus = make_inmem_corpus();
-    coord.register_corpus(&handle, corpus);
-    (coord, handle, path)
+    let corpus = attached_corpus(&coord, &handle, vec![EmbeddingModelConfig::Deterministic]);
+    register_attached(&mut coord, &handle, corpus);
+    (coord, handle, scratch)
 }
 
 fn capture_at(
@@ -112,7 +100,9 @@ fn capture_at(
         "test-sqlite-consol",
         "test-model-v1",
     );
-    coord.capture(handle, frame, at).expect("capture").id
+    // Consolidation reads source bodies and the fingerprint lane populated below,
+    // not the coordinator capture's SSC enrichment.
+    coord.estate_for(handle).expect("estate").capture(frame, at).expect("capture").id
 }
 
 
@@ -139,34 +129,33 @@ fn consolidated_sqlite_estate() -> (
     Vec<String>,
     i64,
     usize,
-    std::path::PathBuf,
+    ScratchDir,
 ) {
-    let (coord, handle, path) = open_sqlite_estate();
+    let (coord, handle, scratch) = open_sqlite_estate();
     let mut cluster_ids = Vec::new();
     for (i, body) in CLUSTER_BODIES.iter().enumerate() {
-        cluster_ids.push(capture_at(&coord, &handle, body, NOW + i as i64));
+        cluster_ids.push(capture_at(&coord, &handle, body, NOW + i as i64 * 1000));
     }
     for (i, body) in DISTINCT_BODIES.iter().enumerate() {
-        let _ = capture_at(&coord, &handle, body, NOW + 100 + i as i64);
+        let _ = capture_at(&coord, &handle, body, NOW + (100 + i as i64) * 1000);
     }
     fingerprint_all(&coord, &handle, NOW);
     let aged = NOW + 91 * DAY;
     let produced = coord
         .consolidation_sweep(&handle, aged, &ConsolidationConfig::default(), None)
         .expect("consolidation sweep on SQLite estate");
-    (coord, handle, cluster_ids, aged, produced, path)
+    (coord, handle, cluster_ids, aged, produced, scratch)
 }
 
 /// T-SQ1: consolidation act on SQLite estate marks constituents with bit-21
 /// and produces exactly one vague item from the similar cluster.
 ///
-/// This is the primary parity test: proves that Parts 1/2 of the mission
-/// (adding consolidate_transactionally et al. to SqliteDrawerStore) resolve
-/// the parity gap. Before the fix, this test would panic with
-/// Err(DatabaseUnavailable) from the trait default.
+/// This is the primary parity test: it proves SqliteDrawerStore implements
+/// consolidate_transactionally et al. rather than falling through to the
+/// trait default, which returns Err(DatabaseUnavailable).
 #[test]
 fn t_sq1_sweep_consolidates_cluster_on_sqlite_estate() {
-    let (coord, handle, cluster_ids, _aged, produced, path) = consolidated_sqlite_estate();
+    let (coord, handle, cluster_ids, _aged, produced, _scratch) = consolidated_sqlite_estate();
 
     assert_eq!(produced, 1, "exactly the one similar cluster consolidates");
 
@@ -188,24 +177,22 @@ fn t_sq1_sweep_consolidates_cluster_on_sqlite_estate() {
         );
         assert!(!d.content.is_empty(), "constituent content must be preserved");
     }
-
-    cleanup_sqlite_file(&path);
 }
 
 /// T-SQ2: fold-in reconsolidation on SQLite estate enlarges the vague
 /// lineage to include the fifth neighbour.
 #[test]
 fn t_sq2_fold_in_enlarges_vague_lineage_on_sqlite_estate() {
-    let (coord, handle, cluster_ids, aged, produced, path) = consolidated_sqlite_estate();
+    let (coord, handle, cluster_ids, aged, produced, _scratch) = consolidated_sqlite_estate();
     assert_eq!(produced, 1);
 
     let fifth = capture_at(
         &coord,
         &handle,
         "Project Falcon deadline moved to March. Falcon deploy target is the staging cluster. Maria still owns the Falcon rollout checklist.",
-        NOW + 200,
+        NOW + 200_000,
     );
-    fingerprint_all(&coord, &handle, aged + 3_600);
+    fingerprint_all(&coord, &handle, aged + 3_600_000);
 
     // Explicit D4 ceiling — matches the in-memory twin in consolidation_cycle_tests.
     let mut config = ConsolidationConfig::default();
@@ -225,15 +212,13 @@ fn t_sq2_fold_in_enlarges_vague_lineage_on_sqlite_estate() {
     want.push(fifth.as_str());
     let want: std::collections::BTreeSet<&str> = want.into_iter().collect();
     assert_eq!(got, want, "enlarged constituent set hydrates on SQLite estate");
-
-    cleanup_sqlite_file(&path);
 }
 
 /// T-SQ3: defrag (expunge prior vague + reconsolidate) on SQLite estate
 /// produces a fresh vague item without orphaned constituents.
 #[test]
 fn t_sq3_defrag_recomposes_without_orphans_on_sqlite_estate() {
-    let (coord, handle, cluster_ids, aged, produced, path) = consolidated_sqlite_estate();
+    let (coord, handle, cluster_ids, aged, produced, _scratch) = consolidated_sqlite_estate();
     assert_eq!(produced, 1);
 
     let hit = coord
@@ -241,9 +226,19 @@ fn t_sq3_defrag_recomposes_without_orphans_on_sqlite_estate() {
         .expect("initial recall on SQLite");
     let vague_id = hit.vague_hits.first().expect("vague hit").id.clone();
 
+    // A fractional second discriminates unchanged millisecond forwarding.
+    let defrag_at_ms = aged + DAY + 123;
     let report = coord
-        .defrag_vague_item(&handle, &vague_id, aged + DAY, &ConsolidationConfig::default())
+        .defrag_vague_item(&handle, &vague_id, defrag_at_ms, &ConsolidationConfig::default())
         .expect("defrag on SQLite estate");
+    let tombstones: Vec<_> = coord.audit_events(&handle, None, 10_000).expect("audit_events")
+        .into_iter()
+        .filter(|e| e.verb == "tombstone"
+            && e.row_id.0 == Uuid::parse_str(&vague_id).expect("vague id is a UUID").as_u128())
+        .collect();
+    assert_eq!(tombstones.len(), 1, "defrag expunges the drifted vague row exactly once");
+    assert_eq!(tombstones[0].hlc.physical_time, defrag_at_ms);
+    assert_eq!(tombstones[0].reason.as_deref(), Some("defrag: cluster drift exceeded the D10 threshold"));
     assert_eq!(
         report.new_vague_items, 1,
         "defrag must produce exactly one new vague item on SQLite"
@@ -253,6 +248,12 @@ fn t_sq3_defrag_recomposes_without_orphans_on_sqlite_estate() {
         .vague_recall(&handle, "Project Falcon rollout checklist", 8, 8, 32)
         .expect("recall after defrag on SQLite");
     assert_eq!(rebuilt.vague_hits.len(), 1);
+    assert_eq!(rebuilt.vague_hits[0].filed_at, defrag_at_ms);
+    assert_eq!(rebuilt.vague_hits[0].subject_at, Some(defrag_at_ms));
+    assert_eq!(coord.vector_store_for(&handle).expect("vector store")
+        .vectors_for_item(&rebuilt.vague_hits[0].id).expect("rebuilt vectors")
+        .iter().filter(|v| v.model_id == "distillation-features-v1")
+        .map(|v| v.filed_at).collect::<Vec<_>>(), vec![defrag_at_ms]);
     assert_ne!(
         rebuilt.vague_hits[0].id, vague_id,
         "drifted vague item must have been expunged"
@@ -262,6 +263,4 @@ fn t_sq3_defrag_recomposes_without_orphans_on_sqlite_estate() {
     let want: std::collections::BTreeSet<&str> =
         cluster_ids.iter().map(|s| s.as_str()).collect();
     assert_eq!(got, want, "constituents represented by the rebuilt item on SQLite");
-
-    cleanup_sqlite_file(&path);
 }

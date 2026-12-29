@@ -26,7 +26,7 @@ public enum BitFieldMaskedEqualsPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "bit_field_masked_equals",
         cookbookSection: "§2.8",
-        referenceFile: "glref-swift-BitField.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-BitField.swift",
         generate: generate,
         validate: validate
     )
@@ -99,7 +99,7 @@ public enum BitFieldMaskedEqualsPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-BitField.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-BitField.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

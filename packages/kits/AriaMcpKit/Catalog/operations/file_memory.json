@@ -1,0 +1,142 @@
+{
+  "identity": "file_memory",
+  "name": "moot_file_memory",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "File a durable memory with explicit subject and placement.",
+  "intents": [
+    "file memory",
+    "remember"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "content": {
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "event_time": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "exportability": {
+        "enum": [
+          "private",
+          "public"
+        ],
+        "type": "string"
+      },
+      "impatient": {
+        "type": "boolean"
+      },
+      "kind": {
+        "enum": [
+          "prose",
+          "code",
+          "transcript",
+          "list",
+          "structured_json",
+          "image_caption"
+        ],
+        "type": "string"
+      },
+      "location": {
+        "type": "string"
+      },
+      "sensitivity": {
+        "enum": [
+          "normal",
+          "elevated",
+          "restricted",
+          "secret"
+        ],
+        "type": "string"
+      },
+      "subject": {
+        "type": "string"
+      },
+      "wing": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "content",
+      "subject",
+      "location"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "event_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "memory_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "placement": {
+            "additionalProperties": false,
+            "properties": {
+              "wing": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "wing"
+            ],
+            "type": "object"
+          },
+          "sensitivity": {
+            "enum": [
+              "normal",
+              "elevated",
+              "restricted",
+              "secret"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "memory_id"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_file_memory"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": false,
+  "open_world": false
+}

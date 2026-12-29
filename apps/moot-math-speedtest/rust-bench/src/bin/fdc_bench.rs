@@ -1,106 +1,30 @@
 use std::env;
-use std::fs;
 use std::hint::black_box;
 use std::path::PathBuf;
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 use harness::hardware;
 use lattice_lib::{Fdc, FdcContentKind};
-use serde::Serialize;
 
-#[derive(Serialize)]
-struct Measurement {
-    operation: String,
-    workload: String,
-    bytes: usize,
-    tokens: usize,
-    iterations: usize,
-    ns_per_call_min: u128,
-    ns_per_call_mean: u128,
-    ns_per_call_stddev: u128,
+mod fdc_bench {
+    pub(crate) mod git_commit;
+    pub(crate) mod measurement;
+    pub(crate) mod report;
+    pub(crate) mod timed;
+    pub(crate) mod timing;
+    pub(crate) mod usage;
 }
 
-#[derive(Serialize)]
-struct Timing {
-    warmup_ms: u64,
-    measure_ms: u64,
-}
-
-#[derive(Serialize)]
-struct Report {
-    schema_version: &'static str,
-    language: &'static str,
-    op: &'static str,
-    date: String,
-    generated_at: String,
-    hardware_tag: String,
-    commit_sha: String,
-    classifier_version: String,
-    data_version: String,
-    semantic_model_version: String,
-    semantic_model_sha256: String,
-    cold_start_ns: u128,
-    timing: Timing,
-    quick_mode: bool,
-    measurements: Vec<Measurement>,
-}
-
-fn usage() -> ! {
-    eprintln!("usage: fdc-bench [--out <path>] [--quick]");
-    std::process::exit(2)
-}
-
-fn git_commit() -> String {
-    Command::new("git")
-        .args(["rev-parse", "HEAD"])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .map(|s| s.trim().to_owned())
-        .unwrap_or_else(|| "unknown".into())
-}
-
-fn stats(samples: &[u128]) -> (u128, u128, u128) {
-    let min = *samples.iter().min().unwrap_or(&0);
-    if samples.is_empty() {
-        return (min, 0, 0);
-    }
-    let mean = samples.iter().map(|&x| x as f64).sum::<f64>() / samples.len() as f64;
-    let variance = samples
-        .iter()
-        .map(|&x| {
-            let d = x as f64 - mean;
-            d * d
-        })
-        .sum::<f64>()
-        / samples.len() as f64;
-    (min, mean.round() as u128, variance.sqrt().round() as u128)
-}
-
-fn timed<F>(warmup: Duration, window: Duration, mut body: F) -> (usize, u128, u128, u128)
-where
-    F: FnMut() -> usize,
-{
-    let warm = Instant::now();
-    while warm.elapsed() < warmup {
-        black_box(body());
-    }
-    let begin = Instant::now();
-    let mut samples = Vec::new();
-    while begin.elapsed() < window {
-        let start = Instant::now();
-        black_box(body());
-        samples.push(start.elapsed().as_nanos());
-    }
-    let (min, mean, stddev) = stats(&samples);
-    (samples.len(), min, mean, stddev)
-}
+use fdc_bench::git_commit::git_commit;
+use fdc_bench::measurement::Measurement;
+use fdc_bench::report::Report;
+use fdc_bench::timed::timed;
+use fdc_bench::timing::Timing;
+use fdc_bench::usage::usage;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut quick = false;
-    let mut out = PathBuf::from("fdc-rust.json");
+    let mut out: Option<PathBuf> = None;
     let args: Vec<String> = env::args().collect();
     let mut i = 1;
     while i < args.len() {
@@ -111,20 +35,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if i >= args.len() {
                     usage()
                 };
-                out = PathBuf::from(&args[i]);
+                out = Some(PathBuf::from(&args[i]));
             }
             "--help" | "-h" => usage(),
             _ => usage(),
         };
         i += 1;
     }
-    let long = vec!["The memory substrate combines deterministic classification, bitmap filtering, semantic ranking, graph traversal, temporal scoring, and durable audit records."; 10].join(" ");
-    let workloads: Vec<(&str, String)> = vec![
-        ("short_resolved", "graph algorithms and information retrieval".into()),
-        ("medium_resolved", "A deterministic local memory system classifies documents, stores fingerprints, and retrieves related evidence with graph centrality and matrix scoring.".into()),
-        ("long_mixed", long), ("unresolved", "florble quux zibble wump snarkle".into()),
-        ("code", "fn hamming(a: u64, b: u64) -> u32 { (a ^ b).count_ones() }".into()),
-    ];
+    let workloads = moot_math_speedtest::fdc_workloads();
     let cold = Instant::now();
     black_box(Fdc::encode(&workloads[0].1));
     let cold_start_ns = cold.elapsed().as_nanos();
@@ -207,10 +125,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         quick_mode: quick,
         measurements: rows,
     };
-    if let Some(parent) = out.parent() {
-        fs::create_dir_all(parent)?;
+    // Default: the dated folder under apps/moot-math-speedtest/results/. The
+    // report date is UTC, the same date the folder name carries.
+    let out = out.unwrap_or_else(|| {
+        moot_math_speedtest::default_output_file(
+            &report.date,
+            &report.hardware_tag,
+            "fdc-rust.json",
+        )
+    });
+    let contents = serde_json::to_string_pretty(&report)? + "\n";
+    if let Err(failure) = moot_math_speedtest::write_report(
+        "fdc-bench",
+        &out,
+        &contents,
+        moot_math_speedtest::write_output_file,
+    ) {
+        eprintln!("{}", failure.message);
+        std::process::exit(failure.exit_code);
     }
-    fs::write(&out, serde_json::to_string_pretty(&report)? + "\n")?;
     println!("  wrote {}", out.display());
     Ok(())
 }

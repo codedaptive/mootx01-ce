@@ -1,0 +1,158 @@
+{
+  "identity": "vault_job",
+  "name": "moot_vault_job",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Fetch the status of one vault job. Returns running, complete, or failed status with progress details.",
+  "intents": [
+    "Fetch the status of one vault job."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "job_id": {
+        "description": "Job ID returned by moot_vault_import or moot_vault_export.",
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "drawers_skipped_tombstoned": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "drawers_skipped_unchanged": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "drawers_updated": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "drawers_written": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "elapsed_ms": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "exported_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fdc_classified": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fdc_unclassified": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "items_skipped": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "job_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "export",
+              "import"
+            ],
+            "type": "string"
+          },
+          "note_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "progress": {
+            "additionalProperties": false,
+            "properties": {
+              "processed": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "total": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "processed",
+              "total"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "complete",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "tunnels_created": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "vault_path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "kind",
+          "vault_path",
+          "elapsed_ms",
+          "status"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_vault_job"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [
+    "vault"
+  ],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

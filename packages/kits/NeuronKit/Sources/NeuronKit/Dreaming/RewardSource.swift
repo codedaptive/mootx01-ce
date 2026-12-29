@@ -1,23 +1,23 @@
 // RewardSource.swift
 //
-// The dreaming daemon's reward-source seam (NEURONKIT_SPEC § 3.1 tick
-// step 1, conformance C-15).
+// The dreaming daemon's reward-source seam (NEURONKIT_SPEC § 9
+// C-15).
 //
 // The spec describes a TWO-SOURCE reward:
 //   1a. explicit: DiaryEntry.reward — a quality score the substrate or
 //       user assigned; populated by write-time callers (user rating,
 //       model confidence, or an explicit recall signal). Present on
-//       DiaryEntry since LocusKit schema v1.
+//       DiaryEntry.
 //   1b. implicit: RecallTraceItem.used — what callers actually acted on.
 //
 // PRECEDENCE: when a diary entry carries a non-nil `reward`,
 // `ExplicitDiaryRewardSource` returns it directly; when nil it falls
 // back to the trace-derived `RecallTraceRewardSource` value (1.0 when
 // the trace item was used, 0.0 otherwise). The daemon's default
-// wiring is `RecallTraceRewardSource` — no change to existing behaviour
-// for callers that never set DiaryEntry.reward.
+// wiring is `RecallTraceRewardSource`; callers that never set
+// `DiaryEntry.reward` get the trace-derived value.
 //
-// Wiring diagram (NEURONKIT_SPEC § 3.1 step 1):
+// Wiring diagram (NEURONKIT_SPEC § 9 C-15):
 //   DreamingDaemon ──uses──> RewardSource protocol
 //       ├── RecallTraceRewardSource  (default, implicit, C-15)
 //       └── ExplicitDiaryRewardSource  (explicit, when reward present)
@@ -28,9 +28,9 @@ import LocusKit
 
 /// Which reward signal a `RewardSource` derives reward from.
 ///
-/// Both cases are now live: `recallTrace` is the default implicit source
+/// Both cases are live: `recallTrace` is the default implicit source
 /// (RecallTraceItem.used); `explicitDiaryReward` is backed by
-/// DiaryEntry.reward, which exists on the substrate since schema v1.
+/// DiaryEntry.reward.
 public enum RewardSourceKind: String, Sendable, Codable, CaseIterable, Equatable {
 
     /// Implicit relevance: `RecallTraceItem.used`. Default source (C-15).
@@ -60,7 +60,7 @@ public protocol RewardSource: Sendable {
 
 /// The implicit recall-trace reward: `RecallTraceItem.used`.
 ///
-/// Derivation per NEURONKIT_SPEC § 3.1 step 1b: `used == true → 1.0`,
+/// Derivation per NEURONKIT_SPEC § 9 C-15: `used == true → 1.0`,
 /// `used == false → 0.0`. This is the default live implicit relevance
 /// signal — rows callers actually acted on score 1.0, rows returned but
 /// ignored score 0.0. Non-conformant to ignore this source (C-15).
@@ -77,8 +77,8 @@ public struct RecallTraceRewardSource: RewardSource {
     }
 }
 
-/// The explicit diary reward: `DiaryEntry.reward` (NEURONKIT_SPEC § 3.1
-/// step 1a). Reads `DiaryEntry.reward` from diary entries keyed by
+/// The explicit diary reward: `DiaryEntry.reward` (NEURONKIT_SPEC § 9
+/// C-15). Reads `DiaryEntry.reward` from diary entries keyed by
 /// `RecallTraceItem.target` and returns the explicit quality score when
 /// present.
 ///
@@ -116,8 +116,8 @@ public struct ExplicitDiaryRewardSource: RewardSource {
 
     /// Returns the explicit diary reward when present, otherwise delegates
     /// to `fallback`. Precedence: explicit → fallback. This matches the
-    /// spec's two-source taxonomy: explicit diary reward (step 1a) overrides
-    /// implicit trace signal (step 1b) when available.
+    /// spec's two-source taxonomy: explicit diary reward overrides implicit
+    /// trace signal when available.
     public func reward(for item: RecallTraceItem) -> Float {
         if let explicit = rewardsByTarget[item.target] {
             return explicit

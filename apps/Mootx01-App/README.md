@@ -4,12 +4,17 @@ MOOTx01 Community is the open desktop application for a single-owner local
 estate. It provides Capture, Recall, Review, graph and engine visibility,
 Product Dock attachment, and an explicitly enabled portable MCP listener.
 
-The Community application is physically composed from two open library modules
-and its executable target:
+The Community application is physically composed from two open library modules,
+the shared `MootProductIdentity` and `ServingLib` libraries, and its executable
+target:
 
 ```text
 MootCommunityGateway → MootCommunityUI → CommunityApp
 ```
+
+`MootProductIdentity` and `ServingLib` are linked by both library modules.
+`ServingLib` supplies the MCP and JSON-RPC frames, the first-party protocol
+values, and `ProviderVersionVector`.
 
 It contains no iPhone or iPad app, App Intents or Shortcuts catalog, CloudKit
 sync, personal federation, Calendar or Contacts miners, Foundation Models

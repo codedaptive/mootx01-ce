@@ -1,11 +1,8 @@
-// merkle_domain.rs
-//
 // Domain-separation byte constants from node-tree integrity. These are
 // the one-byte prefixes prepended before hashing to prevent
 // cross-domain collisions in the Merkle content-integrity tree.
 //
-// Values are frozen by the NT-P0 reconciled bakeoff and
-// conformance-pinned forever.
+// Values are conformance-pinned and must never change.
 
 /// Domain-separation tags for the Merkle content-integrity tree.
 ///
@@ -13,8 +10,7 @@
 /// bytes when computing a hash, ensuring a leaf hash can never
 /// collide with or be substituted for an interior hash.
 ///
-/// These values are conformance-frozen — they MUST be identical
-/// across Swift and Rust, and MUST NOT change after NT-P0.
+/// These values are conformance-frozen and MUST NOT change.
 pub struct MerkleDomain;
 
 impl MerkleDomain {

@@ -1,0 +1,12 @@
+{
+  "description": "Output instants floor epoch milliseconds to whole UTC seconds. Input acceptance and stored stamps are unchanged.",
+  "vectors": [
+    { "epoch_millis": 1700000000123, "expected": "2023-11-14T22:13:20Z" },
+    { "epoch_millis": 0, "expected": "1970-01-01T00:00:00Z" },
+    { "epoch_millis": 999, "expected": "1970-01-01T00:00:00Z" },
+    { "epoch_millis": 1000, "expected": "1970-01-01T00:00:01Z" },
+    { "epoch_millis": -1, "expected": "1969-12-31T23:59:59Z" },
+    { "epoch_millis": -1000, "expected": "1969-12-31T23:59:59Z" },
+    { "epoch_millis": -1001, "expected": "1969-12-31T23:59:58Z" }
+  ]
+}

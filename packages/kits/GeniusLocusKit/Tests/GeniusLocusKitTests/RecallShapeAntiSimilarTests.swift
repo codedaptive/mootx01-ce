@@ -33,21 +33,22 @@ import Foundation
 import LocusKit
 import CorpusKit
 import CorpusKitWholeRecordDense
-import SynapseKit
+@testable import SynapseKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import GeniusLocusKit
+import GeniusLocusKitTestSupport
 
 @Suite("RecallShape.antiSimilarLanes — farthest objective in unionBest (6b-modifiers-antisim)", .serialized)
 struct RecallShapeAntiSimilarTests {
 
     private static let t0 = Date(timeIntervalSince1970: 1_700_000_000)
-    private static let miniLMID = "minilm-v6"
+    static let miniLMID = "minilm-v6"
 
     /// Number of drawers — must exceed the dense frontierK (pinned to the 64
     /// floor below) so the nearest and farthest passes keep DIFFERENT top-K
     /// source sets and the dense lane drops a most-dissimilar tail.
-    private static let drawerCount = 80
+    static let drawerCount = 80
 
     /// The dense candidate-pool depth, PINNED to the engine floor (64) via the
     /// RecallShape `frontierK` override so it is independent of the request
@@ -62,7 +63,7 @@ struct RecallShapeAntiSimilarTests {
     /// supplies any per-test lane weights / anti-similar lanes; `frontierK` is
     /// always merged in. A nil `extra` still yields a shape (frontierK only),
     /// which the back-compat test treats as the neutral baseline.
-    private func unionBestRRF(
+    func unionBestRRF(
         query: String,
         laneWeights: [String: Float] = [:],
         antiSimilarLanes: Set<String> = [],
@@ -77,7 +78,7 @@ struct RecallShapeAntiSimilarTests {
             frame: RecallFrame(
                 filterChain: [.unconfirmed],
                 hydrationLevel: .structured,
-                ordering: .byCaptureTimeDesc
+                ordering: .byEventTimeDesc
             ),
             mode: .unionBest,
             scoring: .rrf,
@@ -96,17 +97,15 @@ struct RecallShapeAntiSimilarTests {
     ///
     /// Returns the kit, handle, the captured drawer ids (index-aligned), and the
     /// query string aligned to drawer 0.
-    private func openLargeEstate(owner ownerID: String)
+    func openLargeEstate(owner ownerID: String)
         async throws -> (kit: GeniusLocusKit, handle: EstateHandle, ids: [String], query: String) {
         let kit = GeniusLocusKit()
         let owner = OwnerCredentials(ownerIdentifier: ownerID)
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: Self.t0)
+        let handle = try await kit.open(storage: storage, owner: owner, now: Self.t0)
 
-        let corpusStorage = InMemoryStorage(
-            configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
         // MONOTONIC cosine spread: a drawer's direction is [cos θ, sin θ, 0…] with
         // θ proportional to its WORD count (WordCountAngleProvider). The query has
         // the fewest words (θ≈0), so cosine-to-query decreases monotonically as a
@@ -116,10 +115,8 @@ struct RecallShapeAntiSimilarTests {
         // pass keeps a well-defined head. The query's own count is pinned smallest
         // below. The provider is registered under `miniLMID` so the dense lane
         // key the tests steer is its own.
-        let corpus = try await CorpusContentEngine(
-            standaloneOn: corpusStorage,
-            models: [.lsa(provider: WordCountAngleProvider(modelID: Self.miniLMID))]
-        )
+        let corpus = try await attachedCorpus(
+            kit, handle, models: [.lsa(provider: WordCountAngleProvider(modelID: Self.miniLMID))])
         let vsStorage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
         try await vsStorage.migrate(to: VectorStore.schemaDeclaration)
@@ -142,15 +139,15 @@ struct RecallShapeAntiSimilarTests {
                 addedBy: "recall-shape-antisim-tests",
                 embeddingModelID: "test-model-v1"
             )
-            let drawer = try await kit.capture(handle, frame)
+            let drawer = try await kit.capture(handle, frame, now: Self.t0.addingTimeInterval(TimeInterval(i)))
             ids.append(drawer.id)
-            try await corpus.ingest(content, contentID: drawer.id, now: Self.t0)
+            try await corpus.indexContent(id: drawer.id, now: Self.t0)
             let engram = try await corpus.embed(content)
             try await vectorStore.addVector(
                 itemID: drawer.id, engram: engram, modelID: hammingModelID,
                 modelVersion: "1.0", filedAt: Self.t0)
         }
-        await kit.registerCorpus(corpus, for: handle)
+        try await kit.registerCorpus(corpus, for: handle)
         await kit.registerVectorStore(vectorStore, for: handle)
         // Query: a single token → θ≈0 → closest to the low-index drawers, farthest
         // from the high-index drawers (the most-dissimilar tail the dense top-K
@@ -161,7 +158,7 @@ struct RecallShapeAntiSimilarTests {
 
     /// Whether the dense lane voted for `id` (the `vectorDense:<miniLMID>`
     /// provenance token is present on that hit's explanation).
-    private func hasDenseProvenance(_ id: String, in result: GLKRecallResult) -> Bool {
+    func hasDenseProvenance(_ id: String, in result: GLKRecallResult) -> Bool {
         (result.hits.first { $0.id == id }?.explanation ?? [])
             .joined(separator: " | ")
             .contains("vectorDense:\(Self.miniLMID)")
@@ -171,152 +168,12 @@ struct RecallShapeAntiSimilarTests {
     /// but is present in the corpus — i.e. a most-dissimilar tail drawer. Returns
     /// its id, or nil if the truncation did not drop any provenance (corpus too
     /// small — a test setup error).
-    private func someNearestDroppedDrawer(_ result: GLKRecallResult, ids: [String]) -> String? {
+    func someNearestDroppedDrawer(_ result: GLKRecallResult, ids: [String]) -> String? {
         // Scan from the most-dissimilar end (high indices) for a drawer present in
         // the result but WITHOUT dense provenance under nearest.
         for id in ids.reversed() where result.hits.contains(where: { $0.id == id }) {
             if !hasDenseProvenance(id, in: result) { return id }
         }
         return nil
-    }
-
-    // MARK: - (a) anti-similar lane surfaces dissimilar drawers
-
-    /// A drawer in the most-dissimilar tail is DROPPED from the dense top-K under
-    /// nearest (no dense provenance), but RETRIEVED under anti-similarity (the
-    /// lane now keeps the farthest sources) — so it gains `vectorDense` provenance.
-    /// A reweighting cannot move provenance to a drawer the lane never retrieved,
-    /// so this is the anti-similarity signature.
-    @Test("an anti-similar dense lane surfaces dissimilar drawers in unionBest")
-    func antiSimilarLaneSurfacesDissimilar() async throws {
-        let (kit, handle, ids, query) = try await openLargeEstate(owner: "antisim-surface-owner")
-
-        let nearest = try await kit.recall(handle, unionBestRRF(query: query))
-        let dropped = someNearestDroppedDrawer(nearest, ids: ids)
-        let droppedID = try #require(dropped,
-            "test setup: the corpus must exceed frontierK so the dense top-K drops a dissimilar tail")
-        // Sanity: the dropped drawer has no dense provenance under nearest.
-        #expect(!hasDenseProvenance(droppedID, in: nearest))
-
-        let anti = try await kit.recall(
-            handle, unionBestRRF(query: query, antiSimilarLanes: ["dense:\(Self.miniLMID)"]))
-        // Under anti-similarity the most-dissimilar drawers are now the dense
-        // lane's top-K, so the tail drawer nearest dropped now gains dense provenance.
-        #expect(hasDenseProvenance(droppedID, in: anti),
-            "anti-similar dense lane must surface the dissimilar drawer that nearest dropped")
-    }
-
-    // MARK: - (b) DISTINCTNESS — anti-sim+positive ≠ nearest+negative
-
-    /// The mission's core invariant: anti-similarity (forward the dissimilar) and
-    /// a negative weight (demote the similar) are DISTINCT operations and produce
-    /// DIFFERENT results on the same fixture.
-    ///
-    ///   • anti-similar + positive weight — the store returns the FARTHEST sources
-    ///     and FORWARDS them: a most-dissimilar tail drawer GAINS dense provenance.
-    ///   • nearest + negative weight       — the store returns the NEAREST sources
-    ///     and SUBTRACTS their mass: a most-dissimilar tail drawer gains NO dense
-    ///     provenance (it was never retrieved — only its rank mass, had it been
-    ///     near, would be subtracted).
-    ///
-    /// The decisive, fixture-robust distinction is dense provenance on the
-    /// dissimilar drawer: present under anti-similarity, absent under a negative
-    /// weight.
-    @Test("anti-similar+positive weight differs from nearest+negative weight")
-    func antiSimilarDistinctFromNegativeWeight() async throws {
-        let (kit, handle, ids, query) = try await openLargeEstate(owner: "antisim-distinct-owner")
-        let denseKey = "dense:\(Self.miniLMID)"
-
-        let baseline = try await kit.recall(handle, unionBestRRF(query: query))
-        let droppedID = try #require(someNearestDroppedDrawer(baseline, ids: ids),
-            "test setup: the corpus must exceed frontierK so a dissimilar tail drawer is dropped")
-
-        // anti-similar + positive (forward the dissimilar).
-        let antiResult = try await kit.recall(
-            handle, unionBestRRF(query: query, laneWeights: [denseKey: 1.0],
-                                 antiSimilarLanes: [denseKey]))
-
-        // nearest + negative (demote the similar). NOT anti-similar.
-        let negResult = try await kit.recall(
-            handle, unionBestRRF(query: query, laneWeights: [denseKey: -1.0]))
-
-        // Anti-similarity gives the dissimilar drawer dense provenance…
-        #expect(hasDenseProvenance(droppedID, in: antiResult),
-            "anti-similar path must give the dissimilar drawer dense provenance (it forwards the farthest)")
-        // …whereas the negative-weight path never retrieves it — no dense provenance.
-        #expect(!hasDenseProvenance(droppedID, in: negResult),
-            "negative-weight path must NOT give the dissimilar drawer dense provenance (never retrieved)")
-    }
-
-    // MARK: - (c) anti-similar composes with a signed weight
-
-    /// A lane can be anti-similar AND signed — the store returns the FARTHEST
-    /// sources, then the lane FORWARDS (w>0) or SUPPRESSES (w<0) them. Both target
-    /// the dissimilar (farthest) drawer — the anti-similar RETRIEVAL is the same;
-    /// only the vote sign differs. Both therefore give the dissimilar drawer dense
-    /// provenance (a w<0 signal still contributed — subtracted — mass).
-    @Test("anti-similar composes with a signed weight")
-    func antiSimilarComposesWithWeight() async throws {
-        let (kit, handle, ids, query) = try await openLargeEstate(owner: "antisim-compose-owner")
-        let denseKey = "dense:\(Self.miniLMID)"
-
-        let baseline = try await kit.recall(handle, unionBestRRF(query: query))
-        let droppedID = try #require(someNearestDroppedDrawer(baseline, ids: ids),
-            "test setup: the corpus must exceed frontierK so a dissimilar tail drawer is dropped")
-
-        let forwardResult = try await kit.recall(
-            handle, unionBestRRF(query: query, laneWeights: [denseKey: 1.0],
-                                 antiSimilarLanes: [denseKey]))
-        let suppressResult = try await kit.recall(
-            handle, unionBestRRF(query: query, laneWeights: [denseKey: -1.0],
-                                 antiSimilarLanes: [denseKey]))
-
-        // Both anti-similar paths retrieved the dissimilar drawer (same farthest
-        // scan) — proving the anti-similar RETRIEVAL is independent of vote sign.
-        #expect(hasDenseProvenance(droppedID, in: forwardResult),
-            "anti-similar+forward must give the dissimilar drawer dense provenance")
-        #expect(hasDenseProvenance(droppedID, in: suppressResult),
-            "anti-similar+suppress still contributed (negative) mass to the dissimilar drawer")
-    }
-
-    // MARK: - (d) back-compat — nil/empty antiSimilarLanes is byte-identical
-
-    /// nil shape and an explicit empty-anti-similar shape must produce
-    /// BYTE-IDENTICAL unionBest output — ids, order, fused finals, and dense
-    /// column. This is the back-compat contract: no anti-similar lane ⇒ every
-    /// dense lane is nearest ⇒ today's behaviour.
-    @Test("nil shape and empty antiSimilarLanes are byte-identical in unionBest")
-    func emptyAntiSimilarEqualsNil() async throws {
-        let (kit, handle, _, query) = try await openLargeEstate(owner: "antisim-backcompat-owner")
-
-        // A genuinely nil shape (the pre-antisim production path) and an explicit
-        // empty-anti-similar shape with otherwise-neutral weights must produce
-        // BYTE-IDENTICAL output. Both use the engine's default frontierK (no
-        // override) so the whole corpus is in the dense pool — a pure back-compat
-        // comparison with no truncation involved.
-        func req(_ shape: RecallShape?) -> GLKRecallRequest {
-            GLKRecallRequest(
-                frame: RecallFrame(
-                    filterChain: [.unconfirmed],
-                    hydrationLevel: .structured,
-                    ordering: .byCaptureTimeDesc),
-                mode: .unionBest, scoring: .rrf, limit: Self.drawerCount,
-                fallback: .failClosed,
-                queryText: query, origin: .internal, recallShape: shape)
-        }
-        let emptyShape = RecallShape(antiSimilarLanes: [])
-
-        let nilResult = try await kit.recall(handle, req(nil))
-        let emptyResult = try await kit.recall(handle, req(emptyShape))
-
-        #expect(nilResult.hits.map(\.id) == emptyResult.hits.map(\.id),
-            "empty antiSimilarLanes must produce the same unionBest id order as nil shape")
-        for (a, b) in zip(nilResult.hits, emptyResult.hits) {
-            #expect(a.id == b.id)
-            #expect(a.score.final == b.score.final,
-                "unionBest fused final must be byte-identical; \(a.id): nil=\(a.score.final) empty=\(b.score.final)")
-            #expect(a.score.dense == b.score.dense,
-                "unionBest dense column must be byte-identical; \(a.id): nil=\(a.score.dense) empty=\(b.score.dense)")
-        }
     }
 }

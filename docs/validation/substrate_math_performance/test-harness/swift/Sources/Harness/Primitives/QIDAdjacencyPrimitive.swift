@@ -50,7 +50,7 @@ public enum QIDAdjacencyPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "qid_adjacency",
         cookbookSection: "§8.3",
-        referenceFile: "LatticeDistance.swift",
+        referenceFile: "SubstrateML/Sources/SubstrateML/LatticeDistance.swift",
         generate: generate,
         validate: validate
     )
@@ -132,7 +132,7 @@ public enum QIDAdjacencyPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "LatticeDistance.swift"),
+                referenceFile: "SubstrateML/Sources/SubstrateML/LatticeDistance.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

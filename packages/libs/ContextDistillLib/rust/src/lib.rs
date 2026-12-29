@@ -1,16 +1,23 @@
-//! context-distill-lib — Rust port of the CDL-01 distillation classifier
-//! and converter.
-//!
-//! Provides a deterministic, ML-free structural classifier (`shape`) and
-//! the converter identity layer (`converter`) for the `intent-span` and
-//! related distillation candidates. Conformance-gated against shared oracle
-//! vectors in Tests/ContextDistillLibTests/Vectors/ alongside the Swift port.
+//! context-distill-lib: deterministic, model-free text distillation, the Rust port
+//! of ContextDistillLib. Conformance-gated against the shared oracle vectors in
+//! Tests/ContextDistillLibTests/Vectors/.
+//! Callers supply reference-expansion limits and the compressor's Unix epoch
+//! time in milliseconds; engines read neither settings files nor the clock.
 //!
 //! ## Modules
-//! - [`shape`] — Record-shape classification. Port of `record_shape_classifier.py`.
-//! - [`converter`] — Converter identity enum. Port of converter constants
-//!   in `distill_plus_converter.py`.
+//! - [`atoms`] — Intent atomization: speaker turns, atoms, dependency closure.
+//! - [`converter`] — Converter identity enum and its version strings.
+//! - [`complete_content`] — Complete-form reducer (`CompleteFormV6`).
+//! - [`passage_views`] — Order reducer and skim over distilled text.
+//! - [`digest`] — Source digest, token estimate, enrichment-trailer split.
+//! - [`distiller`] — Dispatch and output envelope (`ContextDistiller`).
 //! - [`input`] — Input contract for the distillation algorithms.
+//! - [`python_text`] — Python `str` and `re` semantics helpers.
+//! - [`scanners`] — Hand-written scanners mirroring the Python patterns.
+//! - [`selection`] — Intent-span selection, with and without a byte budget.
+//! - [`shape`] — Record-shape classification (port of `record_shape_classifier.py`).
+//! - [`terms`] — Term normalization: stopwords, stemming, query terms.
+//! - [`learned_evidence_compression`] — Scorer-injected compression contract.
 //!
 //! ## No regex, no external ML
 //! All pattern matching uses hand-written scanners mirroring Python Unicode
@@ -28,3 +35,5 @@ pub mod scanners;
 pub mod selection;
 pub mod shape;
 pub mod terms;
+
+pub mod learned_evidence_compression;

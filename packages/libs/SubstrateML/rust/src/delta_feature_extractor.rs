@@ -1,257 +1,52 @@
 // delta_feature_extractor.rs
 //
-// Delta feature analysis per DISTILLATION_MATH_DIFFUSION.md §6.
-// Rust port of DeltaFeatureExtractor.swift. Parity conformance to be verified in Dp1.
+// Delta feature analysis per SUBSTRATEML_SPEC § 5.24.2.
 //
 // Analyzes an ordered sequence of (value, timestamp) observations for a
 // single feature (REL, ENT, or NUM schema) and classifies the sequence's
 // trajectory. Feeds Stage 2.5 of the distillation pipeline, rescuing
-// CONVERGENT and MONOTONE features that fail the majority-vote threshold
-// because no single value reaches df >= τ_maj.
+// CONVERGENT features that fail the structural threshold because no single
+// value reaches df >= τ_struct.
 //
-// DeltaType classification:
-//   STATIC      — all values identical; handled by Stage 2 majority vote
+// DeltaType classification (SUBSTRATEML_SPEC § 5.24.2):
+//   STATIC      — all values identical; handled by Stage 2 recurrence threshold
 //   CONVERGENT  — categorical sequence converges to a stable terminal value
 //   MONOTONE    — numerical sequence trends monotonically (all diffs same sign)
-//   OSCILLATING — period-2 pattern detected (A→B→A→B); flag as unstable
+//   OSCILLATING — categorical: period-2 pattern on the last 4 observations
+//                 (A→B→A→B). Numerical: signs strictly alternate across every
+//                 step for any M >= 3; a zero difference breaks the alternation.
 //   DIVERGENT   — no classifiable pattern; drop
 //
-// Default decay lambdas: categorical = 0.5, numerical = 0.8 (from §2 type table).
+// Default decay lambdas (SUBSTRATEML_SPEC § 5.24.2): categorical = 0.5,
+// numerical = 0.8.
 //
-// Timestamps are f64 Unix epoch seconds. Confidence: 1.0 for STATIC, C for
-// CONVERGENT, decay_lambda for MONOTONE, 0.0 for OSCILLATING/DIVERGENT. Full
-// temporal weighting applied upstream in DistillationPipeline.
+// Timestamps are f64 Unix epoch seconds. Confidence: 1.0 for STATIC (both
+// paths), C for categorical CONVERGENT, decay_lambda for numerical MONOTONE,
+// 0.0 for OSCILLATING and DIVERGENT. Full temporal weighting applied upstream
+// in DistillationPipeline.
+//
+// This root is over 150 lines only because of its inline tests.
 
-/// Five-class trajectory label for a feature sequence.
-/// String representation is uppercase ASCII, matching Swift DeltaType.rawValue.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DeltaType {
-    Static,
-    Convergent,
-    Monotone,
-    Oscillating,
-    Divergent,
-}
+mod decimal_layout;
+mod delta_analysis;
+mod delta_feature_extractor_impl;
+mod delta_feature_extractor_numerical;
+mod delta_type;
+mod delta_type_impl;
+mod display_for_delta_type;
+mod split_lower_exp;
+mod swift_double_description;
+mod swift_shortest_digits;
 
-impl DeltaType {
-    /// Returns the canonical uppercase string representation.
-    /// Matches Swift `DeltaType.rawValue` exactly — required for Dp1 conformance.
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            DeltaType::Static => "STATIC",
-            DeltaType::Convergent => "CONVERGENT",
-            DeltaType::Monotone => "MONOTONE",
-            DeltaType::Oscillating => "OSCILLATING",
-            DeltaType::Divergent => "DIVERGENT",
-        }
-    }
-}
+pub use delta_analysis::DeltaAnalysis;
+pub use delta_type::DeltaType;
 
-impl std::fmt::Display for DeltaType {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-/// Output of a single delta feature analysis pass.
-/// `slope` is Some only for MONOTONE sequences (average rate of change).
-/// `confidence` is a simplified estimate; DistillationPipeline applies full
-/// temporal weighting via TypedDecayWeighting before scoring.
-#[derive(Debug, Clone, PartialEq)]
-pub struct DeltaAnalysis {
-    pub delta_type: DeltaType,
-    /// Most recent value in the sequence (string-encoded for categorical;
-    /// Display-formatted f64 for numerical).
-    pub terminal_value: String,
-    /// C = k / M where k = consecutive trailing observations matching terminal_value.
-    /// 1.0 for STATIC; 0.0 for OSCILLATING and DIVERGENT.
-    pub convergence_score: f32,
-    /// Average rate of change across differences. Some only when delta_type == Monotone.
-    pub slope: Option<f32>,
-    /// Confidence: 1.0 for STATIC, C for CONVERGENT, decay_lambda for MONOTONE,
-    /// 0.0 for OSCILLATING and DIVERGENT. Mirrors Swift semantics.
-    pub confidence: f32,
-}
+#[cfg(test)]
+use swift_double_description::swift_double_description;
 
 /// Pure-function namespace for delta feature extraction.
-/// No state, no I/O. Mirrors Swift `enum DeltaFeatureExtractor` namespace pattern.
+/// No state, no I/O.
 pub struct DeltaFeatureExtractor;
-
-impl DeltaFeatureExtractor {
-    /// Classify an ordered categorical sequence (REL.object, ENT.value).
-    ///
-    /// - `sequence`: (value, timestamp_epoch_seconds) pairs in chronological order.
-    /// - `decay_lambda`: type-specific decay rate (default 0.5 for REL/ENT per §2).
-    ///
-    /// Detection order: STATIC → OSCILLATING → CONVERGENT → DIVERGENT.
-    pub fn analyze_categorical(sequence: &[(String, f64)], decay_lambda: f32) -> DeltaAnalysis {
-        let m = sequence.len();
-
-        if m <= 1 {
-            let terminal = sequence.first().map(|(v, _)| v.clone()).unwrap_or_default();
-            return DeltaAnalysis {
-                delta_type: DeltaType::Static,
-                terminal_value: terminal,
-                convergence_score: 1.0,
-                slope: None,
-                confidence: 1.0,
-            };
-        }
-
-        // STATIC: all values identical.
-        let first = &sequence[0].0;
-        if sequence.iter().all(|(v, _)| v == first) {
-            return DeltaAnalysis {
-                delta_type: DeltaType::Static,
-                terminal_value: first.clone(),
-                convergence_score: 1.0,
-                slope: None,
-                confidence: 1.0,
-            };
-        }
-
-        let terminal_value = sequence[m - 1].0.clone();
-
-        // OSCILLATING: period-2 pattern on last 4 observations (A→B→A→B).
-        // Checked BEFORE convergence (matching Swift detection order) so an
-        // oscillating sequence with low decay_lambda isn't misclassified as
-        // CONVERGENT.
-        if m >= 4 {
-            let last4 = &sequence[m - 4..];
-            let (a0, b0, a1, b1) = (&last4[0].0, &last4[1].0, &last4[2].0, &last4[3].0);
-            if a0 == a1 && b0 == b1 && a0 != b0 {
-                return DeltaAnalysis {
-                    delta_type: DeltaType::Oscillating,
-                    terminal_value,
-                    convergence_score: 0.0,
-                    slope: None,
-                    confidence: 0.0,
-                };
-            }
-        }
-
-        // Convergence score: k = length of consecutive trailing run matching terminal.
-        let mut k = 0usize;
-        for (val, _) in sequence.iter().rev() {
-            if val == &terminal_value {
-                k += 1;
-            } else {
-                break;
-            }
-        }
-        let convergence_score = k as f32 / m as f32;
-
-        // CONVERGENT: convergence score meets or exceeds decay_lambda threshold.
-        if convergence_score >= decay_lambda {
-            return DeltaAnalysis {
-                delta_type: DeltaType::Convergent,
-                terminal_value,
-                convergence_score,
-                slope: None,
-                confidence: convergence_score,
-            };
-        }
-
-        // DIVERGENT: no classifiable pattern.
-        DeltaAnalysis {
-            delta_type: DeltaType::Divergent,
-            terminal_value,
-            convergence_score: 0.0,
-            slope: None,
-            confidence: 0.0,
-        }
-    }
-
-    /// Classify an ordered numerical sequence (NUM.value).
-    ///
-    /// - `sequence`: (value, timestamp_epoch_seconds) pairs in chronological order.
-    /// - `decay_lambda`: type-specific decay rate (default 0.8 for NUM per §2).
-    ///
-    /// Detection order: STATIC → MONOTONE → OSCILLATING → DIVERGENT.
-    /// Slope = average of consecutive differences (f64→f32 cast).
-    pub fn analyze_numerical(sequence: &[(f64, f64)], decay_lambda: f32) -> DeltaAnalysis {
-        let m = sequence.len();
-
-        if m <= 1 {
-            let terminal = sequence
-                .first()
-                .map(|(v, _)| format!("{}", v))
-                .unwrap_or_default();
-            return DeltaAnalysis {
-                delta_type: DeltaType::Static,
-                terminal_value: terminal,
-                convergence_score: 1.0,
-                slope: None,
-                confidence: decay_lambda,
-            };
-        }
-
-        let terminal_value = format!("{}", sequence[m - 1].0);
-
-        // Compute consecutive differences.
-        let diffs: Vec<f64> = sequence.windows(2).map(|w| w[1].0 - w[0].0).collect();
-
-        let positive = diffs.iter().filter(|&&d| d > 0.0).count();
-        let negative = diffs.iter().filter(|&&d| d < 0.0).count();
-
-        // STATIC: all values identical (all differences are zero).
-        if positive == 0 && negative == 0 {
-            return DeltaAnalysis {
-                delta_type: DeltaType::Static,
-                terminal_value,
-                convergence_score: 1.0,
-                slope: None,
-                confidence: decay_lambda,
-            };
-        }
-
-        // MONOTONE: all differences share the same sign (all up or all down).
-        // Slope = average rate of change across the sequence.
-        if positive == m - 1 || negative == m - 1 {
-            let slope = (diffs.iter().sum::<f64>() / diffs.len() as f64) as f32;
-            return DeltaAnalysis {
-                delta_type: DeltaType::Monotone,
-                terminal_value,
-                convergence_score: 1.0,
-                slope: Some(slope),
-                confidence: decay_lambda,
-            };
-        }
-
-        // OSCILLATING: alternating sign pattern on last 4 differences (±∓±).
-        // Requires at least 5 observations (4 differences) to detect.
-        if m >= 5 {
-            let last4: Vec<f64> = diffs[diffs.len() - 4..].to_vec();
-            let signs: Vec<i32> = last4
-                .iter()
-                .map(|&d| if d > 0.0 { 1 } else if d < 0.0 { -1 } else { 0 })
-                .collect();
-            // Strict alternation: no zero differences, each sign opposes the prior.
-            if signs.iter().all(|&s| s != 0)
-                && signs[0] == -signs[1]
-                && signs[1] == -signs[2]
-                && signs[2] == -signs[3]
-            {
-                return DeltaAnalysis {
-                    delta_type: DeltaType::Oscillating,
-                    terminal_value,
-                    convergence_score: 0.0,
-                    slope: None,
-                    confidence: 0.0,
-                };
-            }
-        }
-
-        // DIVERGENT: no classifiable pattern.
-        DeltaAnalysis {
-            delta_type: DeltaType::Divergent,
-            terminal_value,
-            convergence_score: 0.0,
-            slope: None,
-            confidence: 0.0,
-        }
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -261,6 +56,72 @@ mod tests {
     const T1: f64 = 1.0;
     const T2: f64 = 2.0;
     const T3: f64 = 3.0;
+
+    #[test]
+    fn categorical_convergent_at_threshold() {
+        let seq = [("A".to_string(), 0.0), ("A".to_string(), 86400.0), ("B".to_string(), 172800.0), ("B".to_string(), 259200.0)];
+        let result = DeltaFeatureExtractor::analyze_categorical(&seq, 0.5);
+        assert_eq!(result.delta_type, DeltaType::Convergent);
+        assert_eq!(result.terminal_value, "B");
+        assert!((result.convergence_score - 0.5).abs() < 1e-5);
+    }
+
+    #[test]
+    fn categorical_below_lambda_is_divergent() {
+        let seq = [("A".to_string(), 0.0), ("B".to_string(), 86400.0), ("B".to_string(), 172800.0)];
+        let result = DeltaFeatureExtractor::analyze_categorical(&seq, 0.9);
+        assert_eq!(result.delta_type, DeltaType::Divergent);
+    }
+
+    #[test]
+    fn numerical_monotone_decreasing() {
+        let seq = [(10.0, 0.0), (7.0, 86400.0), (4.0, 172800.0), (1.0, 259200.0)];
+        let result = DeltaFeatureExtractor::analyze_numerical(&seq, 0.8);
+        assert_eq!(result.delta_type, DeltaType::Monotone);
+        assert!(result.slope.unwrap_or(0.0) < 0.0);
+    }
+
+    #[test]
+    fn numerical_oscillating() {
+        let seq = [(1.0, 0.0), (3.0, 86400.0), (1.0, 172800.0), (3.0, 259200.0)];
+        let result = DeltaFeatureExtractor::analyze_numerical(&seq, 0.8);
+        assert_eq!(result.delta_type, DeltaType::Oscillating);
+    }
+
+    #[test]
+    fn categorical_empty_sequence() {
+        let result = DeltaFeatureExtractor::analyze_categorical(&[], 0.5);
+        assert_eq!(result.delta_type, DeltaType::Static);
+        assert_eq!(result.terminal_value, "");
+    }
+
+    #[test]
+    fn categorical_m_2_at_threshold_is_convergent() {
+        let seq = [("A".to_string(), 0.0), ("B".to_string(), 86400.0)];
+        let result = DeltaFeatureExtractor::analyze_categorical(&seq, 0.5);
+        assert_eq!(result.delta_type, DeltaType::Convergent);
+        assert_eq!(result.terminal_value, "B");
+        assert!((result.convergence_score - 0.5).abs() < 1e-5);
+    }
+
+    #[test]
+    fn categorical_never_monotone() {
+        let shapes: &[&[&str]] = &[&["A", "B"], &["A", "B", "C"], &["A", "B", "C", "D"],
+            &["A", "A", "B", "B"], &["A", "B", "A", "B"], &["A", "A", "A", "B"]];
+        let stamps = [0.0, 86400.0, 172800.0, 259200.0];
+        for values in shapes {
+            let seq: Vec<_> = values.iter().zip(stamps).map(|(v, t)| (v.to_string(), t)).collect();
+            let result = DeltaFeatureExtractor::analyze_categorical(&seq, 0.5);
+            assert_ne!(result.delta_type, DeltaType::Monotone);
+        }
+    }
+
+    #[test]
+    fn categorical_m_3_alternating_shorter() {
+        let seq = [("A".to_string(), 0.0), ("B".to_string(), 86400.0), ("A".to_string(), 172800.0)];
+        let result = DeltaFeatureExtractor::analyze_categorical(&seq, 0.5);
+        assert_eq!(result.delta_type, DeltaType::Divergent);
+    }
 
     // --- analyze_categorical ---
 
@@ -350,5 +211,182 @@ mod tests {
         assert_eq!(format!("{}", DeltaType::Monotone), "MONOTONE");
         assert_eq!(format!("{}", DeltaType::Oscillating), "OSCILLATING");
         assert_eq!(format!("{}", DeltaType::Divergent), "DIVERGENT");
+    }
+
+    // --- R-113 numerical rules (SUBSTRATEML_SPEC § 5.24.2) ---
+
+    #[test]
+    fn numerical_three_point_alternation_is_oscillating() {
+        // [1, 3, 1]: diffs [+2, -2] strictly alternate over M = 3, so OSCILLATING.
+        let seq = vec![(1.0, T0), (3.0, T1), (1.0, T2)];
+        let result = DeltaFeatureExtractor::analyze_numerical(&seq, 0.8);
+        assert_eq!(result.delta_type, DeltaType::Oscillating);
+        assert_eq!(result.convergence_score, 0.0);
+        assert_eq!(result.confidence, 0.0);
+        assert!(result.slope.is_none());
+    }
+
+    #[test]
+    fn numerical_alternation_must_hold_across_every_step() {
+        // [1, 2, 4, 3, 4, 3]: diffs [+1, +2, -1, +1, -1]. The first two steps share
+        // a sign, so the signs do not strictly alternate and the sequence is DIVERGENT,
+        // even though its last four diffs alternate.
+        let seq: Vec<(f64, f64)> = [1.0, 2.0, 4.0, 3.0, 4.0, 3.0]
+            .iter()
+            .enumerate()
+            .map(|(i, &v)| (v, i as f64))
+            .collect();
+        let result = DeltaFeatureExtractor::analyze_numerical(&seq, 0.8);
+        assert_eq!(result.delta_type, DeltaType::Divergent);
+        assert_eq!(result.convergence_score, 0.0);
+        assert_eq!(result.confidence, 0.0);
+        assert!(result.slope.is_none());
+    }
+
+    #[test]
+    fn numerical_zero_difference_breaks_alternation() {
+        // [1, 3, 3, 1]: diffs [+2, 0, -2]. The zero step has no sign, so the
+        // alternation breaks and the sequence is DIVERGENT.
+        let seq = vec![(1.0, T0), (3.0, T1), (3.0, T2), (1.0, T3)];
+        let result = DeltaFeatureExtractor::analyze_numerical(&seq, 0.8);
+        assert_eq!(result.delta_type, DeltaType::Divergent);
+        assert_eq!(result.confidence, 0.0);
+
+        // [1, 1, 3, 1, 3, 1]: diffs [0, +2, -2, +2, -2]. The leading zero sits outside
+        // the last four differences, so only an all-steps check reaches it.
+        let seq: Vec<(f64, f64)> = [1.0, 1.0, 3.0, 1.0, 3.0, 1.0]
+            .iter()
+            .enumerate()
+            .map(|(i, &v)| (v, i as f64))
+            .collect();
+        let result = DeltaFeatureExtractor::analyze_numerical(&seq, 0.8);
+        assert_eq!(result.delta_type, DeltaType::Divergent);
+        assert_eq!(result.confidence, 0.0);
+    }
+
+    #[test]
+    fn numerical_static_confidence_is_one_not_decay_lambda() {
+        // A sequence that does not move is fully determined: confidence 1.0 even
+        // with decay_lambda 0.8. Covers the zero-difference path and the M = 1 path.
+        let flat = vec![(5.0, T0), (5.0, T1), (5.0, T2)];
+        let flat_result = DeltaFeatureExtractor::analyze_numerical(&flat, 0.8);
+        assert_eq!(flat_result.delta_type, DeltaType::Static);
+        assert_eq!(flat_result.confidence, 1.0);
+
+        let single = vec![(42.0, T0)];
+        let single_result = DeltaFeatureExtractor::analyze_numerical(&single, 0.8);
+        assert_eq!(single_result.delta_type, DeltaType::Static);
+        assert_eq!(single_result.confidence, 1.0);
+    }
+
+    #[test]
+    fn numerical_empty_sequence_is_static_with_zero_terminal() {
+        // An empty sequence is STATIC with terminal value "0.0" (Swift's
+        // Double.description of 0.0), full score and full confidence.
+        let result = DeltaFeatureExtractor::analyze_numerical(&[], 0.8);
+        assert_eq!(result.delta_type, DeltaType::Static);
+        assert_eq!(result.terminal_value, "0.0");
+        assert_eq!(result.convergence_score, 1.0);
+        assert_eq!(result.confidence, 1.0);
+        assert!(result.slope.is_none());
+    }
+
+    // --- R-113 categorical DIVERGENT (SUBSTRATEML_SPEC § 5.24.2) ---
+
+    #[test]
+    fn categorical_divergent_reports_trailing_match_score() {
+        // A, B, C, D: the terminal D matches only the final observation, so k = 1,
+        // M = 4, C = 0.25 < 0.5 and the sequence is DIVERGENT. C is reported in
+        // convergence_score; confidence stays 0.0.
+        let seq = vec![
+            ("A".to_string(), T0),
+            ("B".to_string(), T1),
+            ("C".to_string(), T2),
+            ("D".to_string(), T3),
+        ];
+        let result = DeltaFeatureExtractor::analyze_categorical(&seq, 0.5);
+        assert_eq!(result.delta_type, DeltaType::Divergent);
+        assert!((result.convergence_score - 0.25).abs() < 1e-6,
+            "expected convergence_score = C = 0.25, got {}", result.convergence_score);
+        assert_eq!(result.confidence, 0.0);
+    }
+
+    // --- R-113 terminal_value formatting (Swift Double.description) ---
+
+    #[test]
+    fn swift_double_description_decimal_boundary_at_1e_minus_4() {
+        // 1e-4 is the lowest magnitude in decimal form; 9.9999e-5 is just below it.
+        assert_eq!(swift_double_description(1e-4), "0.0001");
+        assert_eq!(swift_double_description(9.9999e-5), "9.9999e-05");
+    }
+
+    #[test]
+    fn swift_double_description_integer_boundary_at_2_pow_53() {
+        // 2^53 is the largest decimal integer; 2^53 + 2 switches to exponent form.
+        assert_eq!(swift_double_description(9007199254740992.0), "9007199254740992.0");
+        assert_eq!(swift_double_description(9007199254740994.0), "9.007199254740994e+15");
+    }
+
+    #[test]
+    fn swift_double_description_specials() {
+        assert_eq!(swift_double_description(f64::NAN), "nan");
+        assert_eq!(swift_double_description(f64::INFINITY), "inf");
+        assert_eq!(swift_double_description(f64::NEG_INFINITY), "-inf");
+        assert_eq!(swift_double_description(0.0), "0.0");
+        assert_eq!(swift_double_description(-0.0), "-0.0");
+    }
+
+    #[test]
+    fn swift_double_description_decimal_with_point_zero() {
+        assert_eq!(swift_double_description(1.0), "1.0");
+        assert_eq!(swift_double_description(-2.0), "-2.0");
+        assert_eq!(swift_double_description(0.00012), "0.00012");
+        assert_eq!(swift_double_description(1000000000000000.0), "1000000000000000.0");
+    }
+
+    #[test]
+    fn swift_double_description_exponent_form_has_signed_two_digit_exponent() {
+        assert_eq!(swift_double_description(1e16), "1e+16");
+        assert_eq!(swift_double_description(-1e16), "-1e+16");
+        assert_eq!(swift_double_description(1e-5), "1e-05");
+        assert_eq!(swift_double_description(-1e-5), "-1e-05");
+        assert_eq!(swift_double_description(1e-100), "1e-100");
+        assert_eq!(swift_double_description(1e22), "1e+22");
+        assert_eq!(swift_double_description(5e-324), "5e-324");
+        assert_eq!(swift_double_description(f64::MAX), "1.7976931348623157e+308");
+    }
+
+    /// Exact ties: the value sits exactly midway between two shortest candidates, and
+    /// Swift keeps the candidate whose last digit is even. Rust's shortest form keeps the
+    /// upper candidate in both layouts, so the lower-even cases fail without the tie rule.
+    /// The upper-even cases are controls that pass either way. The expected strings are
+    /// Swift's Double.description output for the same input.
+    #[test]
+    fn swift_double_description_exact_ties_take_even_last_digit() {
+        // The inputs are written as strings and parsed, so each literal is the exact double
+        // the shared table names. A Rust float literal with this many digits trips clippy's
+        // excessive_precision lint. Parsing is correctly rounded, the same as the table path.
+        let exact = |s: &str| s.parse::<f64>().expect("tie input is a valid f64");
+        // Decimal layout, lower candidate is even.
+        assert_eq!(swift_double_description(exact("1000000000000000.25")), "1000000000000000.2");
+        // Decimal layout, upper candidate is even. Control.
+        assert_eq!(swift_double_description(exact("1000000000000000.75")), "1000000000000000.8");
+        assert_eq!(swift_double_description(exact("90907150651167.625")), "90907150651167.62");
+        assert_eq!(swift_double_description(exact("270185706852.828125")), "270185706852.82812");
+        assert_eq!(swift_double_description(exact("-15673956658564.5625")), "-15673956658564.562");
+        // Exponent layout (below 1e-4), lower candidate is even.
+        assert_eq!(
+            swift_double_description(exact("0.000061511993408203125")),
+            "6.151199340820312e-05"
+        );
+        assert_eq!(
+            swift_double_description(exact("-0.000061511993408203125")),
+            "-6.151199340820312e-05"
+        );
+        // Exponent layout, upper candidate is even. Control.
+        assert_eq!(
+            swift_double_description(exact("0.000062465667724609375")),
+            "6.246566772460938e-05"
+        );
     }
 }

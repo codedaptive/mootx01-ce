@@ -1,18 +1,20 @@
 // CognitionVectorConformanceTests.swift
 //
-// The shared-vector conformance gate for the migration_ranking family
-// (CognitionKit, BYCOPY_MIGRATION_001). One artifact —
+// The Swift leg of the shared-vector conformance gate for the migration_ranking
+// family: the shared migration-ranking vectors, read by the Rust port too. One artifact —
 // Fixtures/cognition_vectors.json — holds the inputs AND the expected
 // outputs for every pure migration-ranking operation. This suite and
-// the Rust `rust/tests/cognition_conformance.rs` both read it, so the
+// the Rust `rust/tests/cognition_conformance/migration_ranking.rs` both read it, so the
 // two versions are gated against the SAME vectors instead of
 // mirrored-by-copy literals. Floats are carried as bit-pattern hex
 // strings ("0x3f800000") so equality is exact and JSON-precision-safe.
 //
 // Regenerate (after a DELIBERATE behavioral change only):
-//   RECORD_COGNITION_VECTORS=1 swift test --filter CognitionVectorConformance
+//   RECORD_COGNITION_VECTORS=1 make test-one DIR=packages/kits/CognitionKit SWIFT_TEST_ARGS="--filter CognitionVectorConformance"
+//   (the record run fails by design, "RECORD MODE", after it rewrites the fixture)
 // then re-run both legs in verify mode. A mismatch in verify mode is a
 // cross-version drift signal, never something to silence by re-recording.
+// Over 150 lines: one suite's tests; the small-files rule starts a new test file past 300 lines.
 
 import Testing
 import Foundation
@@ -23,7 +25,7 @@ import Foundation
 private func hex(_ value: Float) -> String { String(format: "0x%08x", value.bitPattern) }
 private func float(_ s: String) -> Float { Float(bitPattern: UInt32(s.dropFirst(2), radix: 16)!) }
 
-// MARK: - Vector schema (mirrored by rust/tests/cognition_conformance.rs)
+// MARK: - Vector schema (mirrored by rust/tests/cognition_conformance/support.rs)
 
 private struct CognitionVectors: Codable {
 
@@ -81,7 +83,7 @@ private struct CognitionVectors: Codable {
 
 // MARK: - The gate
 
-@Suite("Cognition vector conformance (shared artifact, BYCOPY_MIGRATION_001)", .serialized)
+@Suite("Cognition vector conformance (shared artifact, BYCOPY_MIGRATION_001)")
 struct CognitionVectorConformanceTests {
 
     private static var fixtureURL: URL {

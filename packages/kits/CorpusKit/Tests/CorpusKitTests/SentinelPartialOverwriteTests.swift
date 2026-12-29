@@ -3,21 +3,16 @@
 // The migration invalidation sentinel must survive every write path except the
 // full-corpus retrain that is entitled to replace it.
 //
-// The gap these cover: the original guard skipped the flush only when the
-// in-memory accumulator was EMPTY, on the reasoning that "an accumulator with
-// even one term is a genuine flush". In the window this sentinel exists to
-// cover — after `mootx01 upgrade` writes it, before the queued full reindex
-// runs — a single ingest is enough to put a term in the fresh accumulator. The
-// flush then proceeded and wrote a valid PARTIAL blob over the sentinel.
+// A flush must not overwrite the migration invalidation sentinel. The flush is
+// skipped only when the in-memory accumulator is empty. After `mootx01 upgrade`
+// writes the sentinel and before the queued full reindex runs, a single ingest
+// fills the accumulator, so the guard must key on the sentinel instead.
 //
-// What made that expensive rather than merely wasteful: the migration preserves
-// the old `doc_count` anchor. A later population guard could therefore see
-// document count equal to the active chunk count, accept the partial counts as
-// complete, and publish a basis trained only on post-migration content. The
-// preexisting corpus silently stopped contributing to the index.
+// The migration keeps the old `doc_count` anchor. A partial overwrite would let
+// a later population guard see a count equal to the active chunk count, accept
+// the partial counts as complete, and publish a basis trained only on
+// post-migration content.
 //
-// Every test here FAILS against the previous guard, which is the point of
-// writing them: a regression test that passes before the fix tests nothing.
 
 import Testing
 import Foundation
@@ -25,8 +20,9 @@ import PersistenceKit
 import PersistenceKitSQLite
 import CorpusKitProviders
 @testable import CorpusKit
+import CorpusKitTestSupport
 
-@Suite("Sentinel survives partial persists", .serialized)
+@Suite("Sentinel survives partial persists", .serialized, .scratchDirectory)
 struct SentinelPartialOverwriteTests {
 
     private let modelID = "random-indexing-v1"
@@ -37,7 +33,7 @@ struct SentinelPartialOverwriteTests {
         let storage = try SQLiteStorage(configuration: EstateConfiguration(
             estateID: UUID(),
             backend: .sqlite(
-                url: FileManager.default.temporaryDirectory
+                url: TestScratch.directory
                     .appendingPathComponent("sentinel-partial-\(UUID().uuidString).sqlite3"))))
         try await storage.migrate(to: CorpusProviderCountsStore.schemaDeclaration)
         return (storage, CorpusProviderCountsStore(storage: storage))
@@ -61,6 +57,24 @@ struct SentinelPartialOverwriteTests {
 
     private func storedCounts(_ store: CorpusProviderCountsStore) async throws -> Data? {
         try await store.load(modelID: modelID, modelVersion: modelVersion)?.counts
+    }
+
+    /// SPEC:1714; twin: rust/tests/corpus_counts_blob_sentinel_tests/sentinel_recovery.rs t2_sentinel_recovery_with_v4_term_residue.
+    @Test func t2SentinelRecoveryWithV4TermResidue() async throws {
+        let (storage, store) = try await openStore()
+        defer { Task { await storage.close() } }
+        try await seedPostMigrationRow(store, storage.rowStore, preservedDocumentCount: 10)
+        try await store.replaceTermPayloads(
+            modelID: modelID,
+            terms: [("alpha", Data(repeating: 1, count: 8)), ("beta", Data(repeating: 2, count: 8))],
+            into: storage.rowStore)
+        #expect(try await store.loadTermPayloads(modelID: modelID).count == 2)
+
+        let provider = RandomIndexingProvider()
+        let restored = try await store.restoreCounts(
+            into: provider, modelID: modelID, modelVersion: modelVersion)
+        #expect(!restored)
+        #expect(provider.countsVocabularySize == 0)
     }
 
     /// The reported case: one ingest lands between the migration and the queued

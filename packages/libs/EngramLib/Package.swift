@@ -1,12 +1,12 @@
 // swift-tools-version:6.2
 //
 // EngramLib — product-facing Swift library for 256-bit engram
-// similarity and retrieval. Wraps SubstrateLib's kernel layer
-// behind a stable, minimal API. Consumers do not see kernel
-// selection, dispatcher logic, or substrate internals.
+// similarity and retrieval. Wraps SubstrateKernel behind a stable,
+// minimal API. Consumers do not see kernel selection, dispatcher
+// logic, or substrate internals.
 //
-// Refactored 2026-05-19 to depend on the promoted SubstrateLib
-// package instead of the upstream-staging GeniusLocusReference.
+// Depends on ../SubstrateTypes (Fingerprint256, Jaccard) and
+// ../SubstrateKernel (PortableKernel).
 
 import PackageDescription
 

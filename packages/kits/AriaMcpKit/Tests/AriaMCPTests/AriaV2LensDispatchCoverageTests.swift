@@ -1,3 +1,5 @@
+// AriaV2LensDispatchCoverageTests.swift: lens operations dispatched through the production ToolDispatcher: happy paths and the unknown-estate refusal.
+
 import AriaMCPWire
 import Foundation
 import GeniusLocusKit
@@ -5,18 +7,21 @@ import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 import Testing
+import AriaMCPTestSupport
+import ServingLib
 @testable import AriaMCP
 
-/// Dispatch-surface coverage for the 7 ARIA v2 lens operations that route through
+/// Dispatch-surface coverage for the ARIA v2 lens operations that route through
 /// AriaV2LensLower.supported → AriaV2LensLowerService.execute() in the production
 /// ToolDispatcher. Each happy-path test calls the production dispatcher and asserts
 /// on payload values that would change if the handler were swapped for a stub.
 ///
-/// FINDING — moot_lens_overlap: the production dispatcher always passes an empty
-/// comparisonHandles dict to AriaV2LensLowerService (ToolDispatch.swift
-/// executeV2Core, line ~726), so every overlap request resolves to isError:true.
-/// This is recorded as current behaviour; a fix requires wiring the registered
-/// estates map into lensLower.context.comparisonHandles in executeV2Core.
+/// Comparison lenses (`moot_lens_overlap`, `moot_lens_divergence`) resolve their
+/// `comparison_estate_id` only from the estates registered with the dispatcher
+/// (`ToolDispatcher.registering(_:)`). A registered peer is compared; an estate
+/// that is open in the same GeniusLocusKit but not registered (the shape of a
+/// resident mount) and the serving estate's own id are refused as
+/// `lens_unavailable`.
 @Suite("ARIA v2 lens operations dispatched through production ToolDispatcher")
 struct AriaV2LensDispatchCoverageTests {
 
@@ -26,31 +31,30 @@ struct AriaV2LensDispatchCoverageTests {
 
     /// Creates a production ToolDispatcher backed by an in-memory estate.
     /// Mirrors the makeDispatcher helper in AriaSurfaceV2Tests.
-    private func makeDispatcher() async throws -> ToolDispatcher {
-        let kit = GeniusLocusKit()
+    func makeDispatcher(kit: GeniusLocusKit = GeniusLocusKit()) async throws -> ToolDispatcher {
         let owner = OwnerCredentials(ownerIdentifier: "aria-v2-lens-dispatch-coverage-tests")
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
         let handle = try await kit.open(
             storage: storage, owner: owner,
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: pinnedCaptureInstant)
         return ToolDispatcher(kit: kit, handle: handle, environment: Self.pinnedEnvironment)
     }
 
     /// Reads the tool name from structuredContent — the field that changes when
     /// the wrong handler runs.
-    private func tool(_ result: JSONValue) -> String {
+    func tool(_ result: JSONValue) -> String {
         result.objectValue?["structuredContent"]?.objectValue?["tool"]?.stringValue ?? ""
     }
 
     /// Reads the data object from structuredContent.
-    private func data(_ result: JSONValue) -> [String: JSONValue] {
+    func data(_ result: JSONValue) -> [String: JSONValue] {
         result.objectValue?["structuredContent"]?.objectValue?["data"]?.objectValue ?? [:]
     }
 
     /// Returns the isError flag; defaults to true so missing fields count as errors.
-    private func isError(_ result: JSONValue) -> Bool {
+    func isError(_ result: JSONValue) -> Bool {
         result.objectValue?["isError"]?.boolValue ?? true
     }
 
@@ -175,88 +179,23 @@ struct AriaV2LensDispatchCoverageTests {
             "structuredContent.data must carry periods key; got: \(data(result))")
     }
 
-    // MARK: - Overlap current-behaviour finding
+    // MARK: - Unknown estate refusal
 
-    /// FINDING: moot_lens_overlap always returns isError:true through the production
-    /// ToolDispatcher because executeV2Core (ToolDispatch.swift) constructs the
-    /// AriaV2LensLowerService with context.comparisonHandles = [:] (always empty).
-    /// The comparisonHandle() helper immediately throws a refusal when the supplied
-    /// UUID is absent from the map, which AriaV2LensLowerService catches and converts
-    /// to isError:true. This test records current behaviour — NOT correct behaviour.
-    /// Fix: wire the dispatcher's registered estates into lensLower.context.comparisonHandles.
-    @Test("moot_lens_overlap returns isError:true in production dispatcher (empty comparisonHandles — FINDING)")
-    func overlapCurrentBehaviourIsRefusal() async throws {
+    /// A lens operation naming an estate id no estate carries is refused as the
+    /// standalone lens_unavailable refusal. Twin: the Rust test of the same name.
+    @Test func selectedLensUnknownEstateIsALensUnavailableRefusal() async throws {
         let d = try await makeDispatcher()
-        // A well-formed UUID that is NOT registered in this dispatcher.
-        // The lower service cannot resolve it from the empty comparisonHandles map,
-        // so it refuses — which AriaV2LensLowerService converts to isError:true.
         let result = try await d.dispatch(
-            name: "moot_lens_overlap",
-            arguments: .object(["comparison_estate_id": .string("33333333-3333-4333-8333-333333333333")]))
-        // CURRENT BEHAVIOUR: always isError:true (lower-authority refusal, not a throw).
-        // The assertion on isError alone would pass if a stub handler returned any
-        // isError:true result — including one with a wrong error code.  Asserting the
-        // specific error code ensures the comparisonHandle() refusal path ran, not a
-        // different failure.
-        #expect(isError(result), "overlap must return isError:true when comparisonHandles is empty (current behaviour); got: \(result)")
-        let errorCode = result.objectValue?["structuredContent"]?.objectValue?["error"]?.objectValue?["code"]?.stringValue
-        #expect(
-            errorCode == "lens_unavailable",
-            "overlap refusal must carry code lens_unavailable (comparisonHandle refusal path); got: \(String(describing: errorCode))")
-    }
-
-    // MARK: - Error paths (dispatch() throws for missing required args)
-
-    // These paths exercise the schema-decode layer: AriaV2RecallLensRequest
-    // validates required args during init, throwing JSONRPCError before the
-    // lower service is ever invoked. dispatch() propagates that throw to the caller.
-
-    @Test("moot_lens_anticipate throws when targetKind is absent")
-    func anticipateMissingTargetKindThrows() async throws {
-        let d = try await makeDispatcher()
-        await #expect(throws: (any Error).self, "dispatch must throw for missing required arg targetKind") {
-            try await d.dispatch(name: "moot_lens_anticipate", arguments: .object([:]))
-        }
-    }
-
-    @Test("moot_lens_constellation throws when wing is absent")
-    func constellationMissingWingThrows() async throws {
-        let d = try await makeDispatcher()
-        await #expect(throws: (any Error).self, "dispatch must throw for missing required arg wing") {
-            try await d.dispatch(name: "moot_lens_constellation", arguments: .object([:]))
-        }
-    }
-
-    @Test("moot_lens_drift throws when splitAt is absent")
-    func driftMissingSplitAtThrows() async throws {
-        let d = try await makeDispatcher()
-        await #expect(throws: (any Error).self, "dispatch must throw for missing required arg splitAt") {
-            try await d.dispatch(name: "moot_lens_drift", arguments: .object([:]))
-        }
-    }
-
-    @Test("moot_lens_rhythm throws when required args are absent")
-    func rhythmMissingRequiredArgsThrows() async throws {
-        let d = try await makeDispatcher()
-        await #expect(throws: (any Error).self, "dispatch must throw for missing required rhythm args") {
-            try await d.dispatch(name: "moot_lens_rhythm", arguments: .object([:]))
-        }
-    }
-
-    /// The comparison lenses need a SECOND estate the caller can read; the
-    /// serving estate's own id is refused exactly like an unregistered one, in
-    /// both ports (Rust twin: selected_comparison_lenses_refuse_the_estate_itself).
-    @Test("moot_lens_overlap and moot_lens_divergence refuse the serving estate itself")
-    func comparisonLensesRefuseTheEstateItself() async throws {
-        let d = try await makeDispatcher()
-        let status = try await d.dispatch(name: "moot_estate_status", arguments: .object([:]))
-        let ownID = try #require(data(status)["estate_id"]?.stringValue)
-        for name in ["moot_lens_overlap", "moot_lens_divergence"] {
-            let result = try await d.dispatch(
-                name: name, arguments: .object(["comparison_estate_id": .string(ownID)]))
-            #expect(isError(result), "\(name) must refuse a self comparison; got: \(result)")
-            let code = result.objectValue?["structuredContent"]?.objectValue?["error"]?.objectValue?["code"]?.stringValue
-            #expect(code == "lens_unavailable", "\(name): got \(String(describing: code))")
-        }
+            name: "moot_lens_keystones",
+            arguments: .object([
+                "wing": .string("Agentic Memory"),
+                "estate_id": .string("ffffffff-ffff-ffff-ffff-ffffffffffff"),
+            ]))
+        #expect(isError(result), "an unknown estate must be refused; got: \(result)")
+        #expect(result.objectValue?["structuredContent"]?.objectValue?["error"] == .object([
+            "code": .string("lens_unavailable"),
+            "message": .string("The requested estate is not available to this caller."),
+            "retryable": .bool(false),
+        ]), "refusal must carry the full lens_unavailable error object; got: \(result)")
     }
 }

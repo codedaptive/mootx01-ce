@@ -15,12 +15,6 @@
 // actor-isolated `DreamingDaemon` state in an escaping closure without complex
 // Sendable gymnastics. Instead, `RemCycleKind` is the discriminant; the driver
 // switches on it to call the appropriate `DreamingDaemon` method.
-//
-// T12 (BETA) is complete: `runBetaCycle` is filled and the variant is
-// renamed `.beta` (was `.betaSeam` before T14). No re-plumbing of the governor
-// or dream_runner was needed. T13 (OMEGA) is complete — `.omega` is live.
-//
-// Mirror: Rust `rem_cycle_table.rs` (same entry shape, same four entries).
 
 import Foundation
 
@@ -32,17 +26,17 @@ import Foundation
 public enum RemCycleKind: Sendable, Equatable, CaseIterable {
     /// 30-second queue-drain cycle: form fresh co-recall tunnels from the
     /// dreaming queue. Due iff the queue has pending items AND the timer
-    /// interval has elapsed. Implemented in T9/T8; run-fn is `DreamingDaemon.pump`.
+    /// interval has elapsed. Run-fn is `DreamingDaemon.pump`.
     case alpha
     /// Daily consolidation: cross-event links over the last 24 h of recall_trace;
-    /// EWC decay; bump attempts. Implemented in T11; run-fn is
+    /// EWC decay; bump attempts. Run-fn is
     /// `DreamingDaemon.runThetaCycle`.
     case theta
-    /// Weekly prune / GC of consolidated + co-recall-counts stores (memory-only).
-    /// Implemented in T12; run-fn is `DreamingDaemon.runBetaCycle`.
+    /// Weekly prune / GC of consolidated + co-recall-counts + last-co-recall-time stores (memory-only).
+    /// Run-fn is `DreamingDaemon.runBetaCycle`.
     case beta
     /// Biweekly retire of dreamed tunnels no longer reinforced by recall.
-    ///  / recall-driven dreaming — implemented; run-fn is `DreamingDaemon.runOmegaCycle`.
+    /// Recall-driven; run-fn is `DreamingDaemon.runOmegaCycle`.
     case omega
 }
 
@@ -58,7 +52,7 @@ public struct RemCycleEntry: Sendable {
     /// Human-readable name for log messages (e.g. "REM-ALPHA").
     public let name: String
     /// Default cadence in seconds (documentation; the daemon's due-check is
-    /// authoritative). 30 s / 86400 s / 604800 s / 1209600 s.
+    /// authoritative). 300 s / 86400 s / 604800 s / 1209600 s.
     public let cadenceSecs: Double
     /// Discriminant the driver switches on to call the right daemon method.
     public let kind: RemCycleKind
@@ -76,7 +70,7 @@ public struct RemCycleEntry: Sendable {
 public let remCycleTable: [RemCycleEntry] = [
     RemCycleEntry(
         name: "REM-ALPHA",
-        cadenceSecs: 30,
+        cadenceSecs: 300,
         kind: .alpha
     ),
     RemCycleEntry(

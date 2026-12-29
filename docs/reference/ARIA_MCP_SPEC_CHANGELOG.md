@@ -1,11 +1,153 @@
 ---
-version: 4.5.1
-date: 2026-09-15
+version: 4.11.4
+date: 2026-11-09
 description: "Historical changes to the ARIA MCP SPEC document."
 status: active
 ---
 
-# ARIA MCP Specification — Changelog
+# ARIA MCP Specification: Changelog
+
+### 4.11.4 -- 2026-11-09 (this changelog document)
+
+Adds the spec 12.0.1 entry.
+
+### 12.0.1 -- 2026-11-09
+
+12.0.1 is the kit version, shared with ARIA_MCP_INTERFACE.md (VERSIONING § 5).
+PATCH (VERSIONING § 3.3): the version aligns with ARIA_MCP_INTERFACE 12.0.1,
+whose § 5.2 `moot_recall_connected` entry states that with `wing` omitted the
+walk follows the whole estate's tunnels under the same sensitivity ceiling
+(S-446). The specification text is unchanged.
+
+### 4.11.3 -- 2026-11-04 (this changelog document)
+
+Historical entries no longer name internal workflow stages (wave labels) or review
+agents (R-137, K-713). Versions, ids and recorded behaviour are unchanged.
+
+### 4.11.2 -- 2026-10-24 (this changelog document)
+
+Records Spec 8.2.1 (documentation only): § 12.2 states the topology snapshot key rule,
+the estate id in uppercase hyphenated form, read case-sensitively, and records the Rust
+governor's lowercase write as open defect `BUG K-580`. No wire, catalog or behaviour change.
+
+### 4.11.1 -- 2026-10-20 (this changelog document)
+
+The 2.0.0 entry describes the archived proposal without naming a private file.
+
+### 4.11.0 -- 2026-10-16 (this changelog document)
+
+Adds the 5.47.2 entry.
+
+### 4.10.0 -- 2026-10-15 (this changelog document)
+
+Adds the 5.47.1 entry.
+
+### 4.9.0 -- 2026-10-14 (this changelog document)
+
+Adds the 5.47.0 entry.
+
+### 4.8.1 -- 2026-10-14 (this changelog document)
+
+Adds the 5.46.2 entry.
+
+### 4.8.0 -- 2026-10-14 (this changelog document)
+
+Adds the 5.37.1 entry. Two older entries name the client's installed-plugins
+registry by file name instead of by a per-user filesystem path. No contract
+change.
+
+### 5.47.2 -- 2026-10-16
+
+§ 7.3: Swift `aria-mcp` now refuses a frozen PostgreSQL open too, so the
+Swift open defect is closed; Swift `mootx01 serve` never opens PostgreSQL.
+The refusal line is stated once, here, and both ports print it byte for byte:
+Rust `FROZEN_POSTGRES_OPEN_REFUSED` now carries the `ARIA_MCP fatal: `
+prefix and says "recall migrations", as the Swift line does.
+
+### 5.47.1 -- 2026-10-15
+
+§ 7.3: the reason a frozen PostgreSQL open is refused is restated. One
+database holds one estate and an open reopens it; the open is refused because
+it writes before it serves (schema, manifest defaults, estate migrations,
+default encoder, charter wings), not because it cannot tell an existing estate
+from a new one. The refusal itself is unchanged.
+
+### 5.47.0 -- 2026-10-14
+
+§ 7.3: the frozen posture never writes to the estate, on any backend or
+transport. A frozen serve over HTTP is refused at startup in both hosts; a
+frozen PostgreSQL open is refused before the store is built and before any
+connection writes; a frozen SQLite open of a missing estate is refused before
+the file is created, and the serve open creates no estate directory; a frozen
+open of an existing SQLite estate leaves the estate manifest as found (no
+refresh). Rust: both PostgreSQL entry points and the additional SQLite entry
+point now apply these refusals, and the serve open skips the directory
+creation and the manifest refresh under the frozen posture. The Swift hosts
+do not refuse a frozen PostgreSQL open: recorded as an open defect.
+
+### 5.46.2 -- 2026-10-14
+
+Version set to the kit version, one number shared with ARIA_MCP_INTERFACE.md. No content change.
+
+### 5.37.1 -- 2026-10-14
+
+Corrections to match the code; no contract change. The selected catalog is 92
+operations (85 with the vault off) in both ports.
+
+- Front matter: the DESIGN_CONSTRAINTS citation carries its path.
+- § 6.2, § 6.3, § 11.1: the resident's clock-reading loop is named as the
+  autonomic governor's tick loop (NeuronKit `AutonomicGovernor`); stdio does
+  not run it.
+- § 7.1: the common estate argument is `estate_id`, which may name only the
+  served estate.
+- § 8: the decision-basis line naming an unpublished analysis is removed.
+- § 8.3: the sscFacts column renders the drawer's stored value (`-` when
+  absent or withheld), no longer a stub.
+- § 8.5.2: a ruling identifier is dropped from the citation.
+- § 12.4: the partial-erasure cross-reference is § 9.2.
+- § 11.1 is headed "Governor tick loop ownership".
+- Documented behaviour the code lacks stays in the contract, marked as an
+  open defect: `teachme` (§ 7.1, § 10.1, § 10.2), the status protocol block
+  (§ 10.1), the sensitivity advisory, which no surface carries (not the
+  search or get description, not the estate-status body or its orientation
+  guide; § 8.4, § 12.4), and the `MOOTX01_MINERS` switch (§ 8.9).
+
+### 4.7.0 -- 2026-10-13 (this changelog document)
+
+Adds the 5.37.0 entry.
+
+### 5.37.0 -- 2026-10-13
+
+- § 12.4: the Community grant authority is the live sensitivity
+  unlock grant; the control endpoints serve on the community daemon; an owner session reviews up to the grant and
+  back at `.elevated` after expiry; a restricted exportable-only session never rises above `.elevated`; stable-provider
+  operations keep the no-grant policy.
+
+### 4.6.1 -- 2026-10-13 (this changelog document)
+
+Changelog wording: process references removed. No contract change.
+
+### 5.6.0 -- 2026-09-24
+
+- Search row excerpts are the matched passage, not the record head (§ Search
+  row excerpts). Ranking and scores unchanged.
+
+### 5.4.0 -- 2026-09-18
+
+§8 gains the serialized-payload invariant: every v2 result with
+`structuredContent` carries its serialized JSON as the last `content` text
+block, appended by the final egress transform after redaction, refusals
+included, both ports byte-identical. Measured cause: Claude Desktop feeds
+the model only the text blocks, so every v2 read reached it as a one-line
+completion sentence with no data.
+
+### 4.5.2 -- 2026-09-16
+
+The Claude Code plugin package registers its MCP server under the key `"memory"`,
+giving all tools the prefix `mcp__plugin_mootx01_memory__*`. Direct installs
+continue to use the key `"mootx01"`, so the two install paths carry distinct
+prefixes. On upgrade, existing `mcp__plugin_mootx01_mootx01__` entries in allow
+and deny lists are migrated to `mcp__plugin_mootx01_memory__` by the remove pass.
 
 ### 4.5.1 -- 2026-09-15
 
@@ -73,8 +215,8 @@ refused with the ceiling named. Full entry in ARIA_MCP_SPEC.md § Changelog.
 
 ### 2.0.1 -- 2026-08-26
 
-Vocabulary (mission SSC-RENAME): the § 8.3 fourth column's acronym is
-now defined at its definition site — Semantic Search Candle (SSC).
+Vocabulary: the § 8.3 fourth column's acronym is
+now defined at its definition site, Semantic Search Candle (SSC).
 Terminology only; no behavioral change; rendered payloads and the
 structured `ssc` key are byte-identical.
 
@@ -82,9 +224,9 @@ structured `ssc` key are byte-identical.
 
 Adopted consolidation (Bob approval 2026-08-25) replacing the 1.55.2
 document body with the consolidated behavioral specification drafted as
-ARIA_PROPOSED_SPEC.md 0.1.0–0.3.0 (now archived): Spec/Interface
+the earlier proposed ARIA specification 0.1.0–0.3.0 (now archived): Spec/Interface
 authority split; six-family external organization; § 8 retrieval
-contract — return-shape taxonomy S1–S7, composer invariant, canonical
+contract, return-shape taxonomy S1–S7, composer invariant, canonical
 seven-column candidate row with fixed `-` absence columns, deviation-only
 control lines with absolute trailing order and the degradation
 predicate, structured base-row-plus-extensions contract with the
@@ -92,7 +234,7 @@ machine-MUST/AI-MAY consumption rule, fact/edge/tabular semantics,
 empty-result rule; runtime-active zero/one/many adornment composition
 over LocusKit's normalized adornment store (LOCUSKIT_SPEC 2.0.0);
 sensitivity-advisory relocation to tool descriptions + estate-status;
-the known-gap category deleted (spec leads, code follows — deviations
+the known-gap category deleted (spec leads, code follows, deviations
 are conformance-backlog defects).
 
 ### 1.55.2 -- 2026-08-25
@@ -107,55 +249,55 @@ table of contents added; this changelog externalized from the spec body
 (was 46.8% of the file); category labels defined in § 2; design notes
 moved to the rationale appendix; known conformance defects and Rust
 deviations moved to the gaps appendix. Behavioral text preserved
-verbatim — reorganization, not rewriting; zero body lines dropped
+verbatim: reorganization, not rewriting; zero body lines dropped
 (verified against the prior version line-by-line).
 
 ### 1.55.1 -- 2026-08-25
 
-Language ruling (Bob 2026-08-25): hedging vocabulary removed — "honesty",
+Language ruling (Bob 2026-08-25): hedging vocabulary removed, "honesty",
 "honest", "truth", "truthful" replaced with factual statements throughout
 (12 occurrences; e.g. "Partial-erase honesty" § is now "Partial-erase
 reporting"). Facts are stated as facts; no behavioral change.
 
 ### 1.55.0 -- 2026-08-25
 
-Result-surface rulings (Bob 2026-08-25) — canonical candidate row + Samples.
+Result-surface rulings (Bob 2026-08-25): canonical candidate row + Samples.
 
-**New § 12.9 Canonical candidate row (normative):** one line per memory —
-UUID · subject · first sentence · SSC facts · adornment · event time ·
-score — header `found N candidate memories, one per line`; mandatory for
+**New § 12.9 Canonical candidate row (normative):** one line per memory
+(UUID · subject · first sentence · SSC facts · adornment · event time ·
+score) header `found N candidate memories, one per line`; mandatory for
 every list/candidate-returning tool; Sample blocks required in every
 response-shape section of this spec.
 
 **Adornment weld corrections (supersedes the 1.53.0 wording):** the
-adornment AUGMENTS its record's line/excerpt — it never replaces it — and
+adornment AUGMENTS its record's line/excerpt (it never replaces it) and
 carries NO label (the former `adornment:` prefix is scaffold vocabulary
 that taints the calling AI's context). Shipped in ContextSynthesizer both
 ports 2026-08-25.
 
 **moot_synthesize surface:** the digest's record list is renamed from
 `keyInsights` to the candidate-memories form and emits canonical rows.
-(The digest's remaining scaffold — summary/patterns/successRate/
-recommendations — is under review; not yet changed by this entry.)
+(The digest's remaining scaffold (summary/patterns/successRate/
+recommendations) is under review; not yet changed by this entry.)
 
 ### 1.54.0 -- 2026-08-24
 
-SCORE-ORDERING mission (Score-Transparent Ordering contract).
+Score-Transparent Ordering contract.
 
-**`moot_memory_search` — score field on every dense row:**
+**`moot_memory_search`: score field on every dense row:**
 Every row in the search response now carries the final recall score as a
 suffix in the format ` · %.4f`. The score field is always present for
 hits from a scoring-enabled lane; it is never zero for a hit that was
 actually ranked.
 
-**`moot_memory_search` — limit semantics:**
+**`moot_memory_search`: limit semantics:**
 The `limit` parameter is now a **relevance floor**, not an exact row count.
 Equal-scored results at the boundary are all returned, so the actual count
 may exceed `limit` (pool-exhaustion expansion, disclosed in the payload) or be below `limit`
 (determinate-prefix when a tie group straddles the window and the pool has
 more items). The tool description is updated to reflect this contract.
 
-**`moot_memory_search` — tie-disclosure message:**
+**`moot_memory_search`: tie-disclosure message:**
 When `GLKRecallResult.degradedStages` contains `"tie.nonDeterminate"`, the
 response appends the message: "note: additional results share this score on
 a non-deterministic tie; refine the query". Both the Swift (`ToolDispatch.swift`)
@@ -163,14 +305,14 @@ and Rust (`interface_tools.rs`) ports render this message.
 
 ### 1.53.0 -- 2026-08-23
 
-ADORNMENT mission — payload rendering and dark tool.
+Adornment payload rendering and dark tool.
 
 **Candidate-list payload §:**
 All candidate payloads returned by `moot_memory_search`, `moot_memory_get`,
 and the recall tools ALWAYS include the adornment short form when present
 (SPEC_ADORNMENT §5). The adornment line appears immediately after the content
 line in the dense-row format. Suppression is a benchmark-internal seam only
-(`MOOT_SUPPRESS_ADORNMENT` env var, `EstateSeams` pattern) — NOT a tool
+(`MOOT_SUPPRESS_ADORNMENT` env var, `EstateSeams` pattern): NOT a tool
 argument and NOT part of the public ARIA surface. No schema text anywhere
 in `tools/list` may mention suppression.
 
@@ -188,9 +330,9 @@ means the product default (`ADORNMENT_MAX_LENGTH` from AdornmentLib) applies.
 
 ### 1.52.0 -- 2026-08-22
 
-MODES-PREFS mission: estate-provisioned modes preferences.
+Estate-provisioned modes preferences.
 
-**New spec invariant — estate-provisioned modes preferences:**
+**New spec invariant: estate-provisioned modes preferences:**
 
 The estate manifest key `"modes_config"` stores a JSON object with two optional fields:
 - `sticky_enabled` (bool, default true): when false, mode declarations are accepted
@@ -223,13 +365,13 @@ Corrects the sticky-session-state description (§Sticky session state): the
 claim that HTTP mode state is per-request was wrong. HTTP state is currently
 process-global and shared across all clients in the same server process.
 A per-client-id map with TTL for HTTP is noted as a planned follow-up with
-the resident HTTP server. No behavioral change — this entry corrects the
+the resident HTTP server. No behavioral change: this entry corrects the
 documentation to match the implementation. Both ports' teachme text
 (`estate_status_guide()` / `modesTeachmeGuide`) updated to match.
 
 ### 1.51.0 -- 2026-08-22
 
-Moot Modes (MODES mission): five advisory tool-bundle modes at the ARIA door.
+Moot Modes: five advisory tool-bundle modes at the ARIA door.
 Modes are fail-open and advisory; every tool keeps working in every mode.
 
 - New `mode` arg on every tool: accepts `"ModeName"` or `"ModeName=Variant"` strings.
@@ -238,7 +380,7 @@ Modes are fail-open and advisory; every tool keeps working in every mode.
   (answer:never), `Recall=Answer` (answer:always). Other modes have no variants.
 - Unknown mode names and unknown variants: accepted (fail-open) with advisory hint.
 - Sticky session state: last-declared mode wins for the session. An unrecognized
-  mode declaration is IGNORED ENTIRELY — it does not clobber valid sticky state.
+  mode declaration is IGNORED ENTIRELY: it does not clobber valid sticky state.
 - Periodic coaching: every X calls (default 25, 0=off), a deterministic coaching
   block rendered from `CoachingSnapshot` is appended to the response.
 - `modesStatusSection` added to every `moot_estate_status` response; rendered
@@ -246,7 +388,7 @@ Modes are fail-open and advisory; every tool keeps working in every mode.
 - New `modes.sticky_enabled` provisioned preference (default true) controls
   whether mode declarations persist across calls; the seam is wired but a
   provisioned manifest family (`provisionedModesManifest`) is a planned
-  follow-up (Finding 6 — deferred).
+  follow-up (Finding 6: deferred).
 - Gate tests: 23 Swift tests (ModesDispatchTests, PeriodicCoachTests),
   20 Rust tests (modes_tests); shared conformance fixtures for coaching
   golden-pin and modesStatusSection byte-identity.
@@ -262,7 +404,7 @@ tests (AnswerArgDispatchTests), 9 Rust tests (packager_tests).
 
 ### 1.49.0 -- 2026-08-22
 
-Additive (front-door family, step 2 — `door` argument + A1 manifest):
+Additive (front-door family, step 2: `door` argument + A1 manifest):
 `moot_memory_search` now accepts an optional `door` adjective argument
 implementing the front-door family scoring-selection hierarchy:
 
@@ -273,8 +415,8 @@ explicit door arg > explicit scoring arg > A1 DoorManifest (provisioned) > matri
 Valid door values: `guess` (reads the per-estate `DoorManifest` provisioned
 by the quality optimizer; falls back to `matrixAware` when absent), `rrf`,
 `matrixAware`, `raw`, `discriminative` (direct scoring overrides). Unknown
-strings including reserved `hedge`/`thorough` fail CLOSED (`invalidParams`)
-— they will be wired at the recipe layer in a future build.
+strings including reserved `hedge`/`thorough` fail CLOSED (`invalidParams`):
+they will be wired at the recipe layer in a future build.
 
 When neither `door` nor `scoring` is supplied, the A1 per-corpus
 `DoorManifest` is read from the estate manifest store; an un-provisioned
@@ -289,20 +431,20 @@ new Swift tests, 9 new Rust tests (DoorDispatchTests, dispatch_tests).
 
 ### 1.48.0 -- 2026-08-21
 
-Changelog ladder repair (merge of develop/1.1.x, 2026-08-21): the
+Changelog ladder repair: the
 moot_recall_temporal notes below were previously mis-filed as bullet
 lines inside the 1.28.0 entry, self-labeled with version numbers
-that the develop stream legitimately minted for unrelated changes.
+that the other line legitimately minted for unrelated changes.
 They are re-homed here verbatim with their original self-labels
 preserved as historical text; the labels do NOT refer to entries in
 this ladder. No behavioral change in this entry.
 
-- **v1.41.0 (2026-08-20)** — moot_recall_temporal: date-seeking questions with no stated date rank real-dated memories first; narration line `temporal: <mode> date-seeking — …read the answer from each row's event_time`; description carries the steering sentence.
-- **v1.40.0 (2026-08-19)** — moot_recall_temporal v2: new `grab` argument (pool default | dated — unions a date-indexed store fetch into the candidate pool); sliding-window widening ±1..±10 days when the stated window holds fewer than limit matches, rows ranked date-proximity-first then text affinity; the temporal: narration line now names the grab arm and any applied widening (±Nd).
-- **v1.39.0 (2026-08-19)** — Added moot_recall_temporal (recipe tier): reads the absolute date stated in the query — or an explicit from/to window, which wins — and matches it against drawer event_time; window=loose ranks in-window first keeping everything, window=tight returns in-window only and errors without a window. Dense-row reply plus a temporal: narration line. Tool counts: Swift 79 (14 recipe tools), Rust 75 vault-on / 68 vault-off.
+- **v1.41.0 (2026-08-20)**: moot_recall_temporal: date-seeking questions with no stated date rank real-dated memories first; narration line `temporal: <mode> date-seeking — …read the answer from each row's event_time`; description carries the steering sentence.
+- **v1.40.0 (2026-08-19)**, moot_recall_temporal v2: new `grab` argument (pool default | dated, unions a date-indexed store fetch into the candidate pool); sliding-window widening ±1..±10 days when the stated window holds fewer than limit matches, rows ranked date-proximity-first then text affinity; the temporal: narration line now names the grab arm and any applied widening (±Nd).
+- **v1.39.0 (2026-08-19)**, Added moot_recall_temporal (recipe tier): reads the absolute date stated in the query, or an explicit from/to window, which wins, and matches it against drawer event_time; window=loose ranks in-window first keeping everything, window=tight returns in-window only and errors without a window. Dense-row reply plus a temporal: narration line. Tool counts: Swift 79 (14 recipe tools), Rust 75 vault-on / 68 vault-off.
 
 ### 1.47.0 -- 2026-08-21
-Additive (D10 — walk_recall escalation ladder): `moot_recall_walk` tool exposes
+Additive (D10: walk_recall escalation ladder): `moot_recall_walk` tool exposes
 `WalkRecall.run` to the MCP surface. Cheap Stage 1 (ShapedRecall /
 `session_hybrid` preset, pool 20) runs first; if the top-gap confidence margin
 `(s0 - s1) / max(|s0|, ε) ≥ 0.25` is met, results are returned immediately
@@ -318,10 +460,10 @@ vault-on 76, vault-off 69. Conformance: `WalkRecallTests.swift` (Swift CK, 7
 tests) + Rust in-module tests (5); `RecipeToolsTests.swift` (3 new ARIA tests).
 
 ### 1.46.0 -- 2026-08-20
-Additive (WIRE 1 — P4 study gap): `moot_memory_search` and `moot_recall_shaped`
+Additive (WIRE 1: P4 study gap): `moot_memory_search` and `moot_recall_shaped`
 gain an optional integer argument `frontier_k`. When present it overrides the
 per-call candidate-pool depth in `GLKRecallRequest.frontierK` /
-`frontier_k` — the same engine field that `RecallShape` presets can set, but
+`frontier_k`: the same engine field that `RecallShape` presets can set, but
 overridable at call time without changing the preset or shape. The engine clamps
 the value to `[RecallShape.frontierKFloor, RecallShape.frontierKCeiling]` ([64,
 256]). Absent or null → engine formula `min(max(limit × 4, 64), 256)`,
@@ -338,13 +480,13 @@ non-integer × 2).
 
 ### 1.45.0 -- 2026-08-20
 
-- `moot_json_import` seed schema v1.2 (mission P2a). Each record in the
+- `moot_json_import` seed schema v1.2. Each record in the
   `records[]` array may carry an optional `"capture_date"` key (UTC ISO8601,
   REQUIRED trailing `Z`; same two accepted shapes as `event_time`; offset
   forms are rejected for cross-port parity). When present, that record's
   drawer receives the given instant as its `filedAt` ingest clock (the CRDT
   ordering stamp, audit HLC physical time, and the capture-spread benchmark
-  seam). Absent records use the batch wall-clock — byte-identical legacy
+  seam). Absent records use the batch wall-clock: byte-identical legacy
   behavior. Unknown-key guard error message updated from "schema v1.1" to
   "schema v1.2". Golden pin: `capture_date "2026-01-15T10:00:00Z"` →
   `filedAt = 1 768 471 200 000 ms` (both ports). New tests: 10 Swift
@@ -352,7 +494,7 @@ non-integer × 2).
   parse, pipeline wiring, legacy bracket, and golden pin.
 
 ### 1.44.0 -- 2026-08-20
-M3: `moot_memory_search` `scoring` parameter gains a fourth valid value `discriminative`. The mode computes RRF fusion and scales the composite score by the dense-lane saturation discount (factor ∈ [0, 1]) with no matrix steer. Decode remains fail-closed — the accepted value list is now `raw`, `rrf`, `matrixAware`, `discriminative`.
+M3: `moot_memory_search` `scoring` parameter gains a fourth valid value `discriminative`. The mode computes RRF fusion and scales the composite score by the dense-lane saturation discount (factor ∈ [0, 1]) with no matrix steer. Decode remains fail-closed: the accepted value list is now `raw`, `rrf`, `matrixAware`, `discriminative`.
 
 ### 1.43.0 -- 2026-08-20
 
@@ -368,7 +510,7 @@ M3: `moot_memory_search` `scoring` parameter gains a fourth valid value `discrim
 
 ### 1.42.0 -- 2026-08-20
 
-- `moot_memory_get` is now a B-10a dereference verb (W1 mission). When it
+- `moot_memory_get` is now a B-10a dereference verb. When it
   successfully returns a drawer body that was previously surfaced by
   `moot_memory_search` in the same session, it calls `noteUsage` /
   `note_usage` → `markRecallUsed` / `mark_recall_used` to flip the
@@ -386,10 +528,10 @@ M3: `moot_memory_search` `scoring` parameter gains a fourth valid value `discrim
 
 ### 1.41.0 -- 2026-08-17
 
-- **Descriptor v2 FILE format (MACD-2c2).** The published first-party
+- **Descriptor v2 FILE format.** The published first-party
   descriptor is a single canonical JSON object at
   `<App Group container>/Library/Application Support/MOOTx01/daemon-descriptor.v2.json`
-  (beside — not inside — the provider directory; its readers are clients).
+  (beside (not inside) the provider directory; its readers are clients).
   Exactly sixteen keys: `schemaVersion`, `providerIdentifier`,
   `serviceIdentifier`, `endpoint`, `authProtocol`, `authKeyIdentifier`,
   `publishedAt`, `instanceIdentifier`, `estateIdentifier`, `binaryVersion`,
@@ -399,16 +541,16 @@ M3: `moot_memory_search` `scoring` parameter gains a fourth valid value `discrim
   base64url without padding; capabilities sorted. A reader refuses any record
   with a different key set, non-canonical spellings, or >64 KiB.
 
-- **Attended migration grant (MACD-2c2), first-party lane.** Cross-process
+- **Attended migration grant, first-party lane.** Cross-process
   contract for converging a legacy default estate onto the canonical App
   Group estate. The provider (holding the exclusive provider lock, census
   showing exactly one otherwise-valid candidate) writes a CHALLENGE file
-  `migration-challenge.v1.json` beside the descriptor: exactly nine keys —
+  `migration-challenge.v1.json` beside the descriptor: exactly nine keys,
   `challengeIdentifier`, `providerInstance`, `candidateClass`, `nonce`
   (base64url, 32 bytes), `issuedAt`, `expiresAt`, `credentialGeneration`,
   `providerGeneration`, `descriptorGeneration` (decimal strings). The signed
   first-party app answers with a GRANT ENVELOPE `migration-grant.v1.json`
-  (the ONE place opaque bookmark bytes exist): exactly thirteen keys —
+  (the ONE place opaque bookmark bytes exist): exactly thirteen keys,
   `grantIdentifier`, `providerInstance`, `candidateClass`,
   `challengeIdentifier`, the three generations copied from the challenge,
   `issuedAt`, `expiresAt`, `bookmarkDigest`, `bookmark` (both base64url),
@@ -422,7 +564,7 @@ M3: `moot_memory_search` `scoring` parameter gains a fourth valid value `discrim
   verifies only against the exact outstanding challenge and the exact
   generations it named. The MAC input covers every envelope field except the
   raw bookmark bytes, which participate via `bookmarkDigest`. Bookmarks are
-  created with `bookmarkData(options: [])` exactly — no security scope.
+  created with `bookmarkData(options: [])` exactly: no security scope.
   Possession of K_install (read via the READ-ONLY data-protection Keychain
   root provider) is the provenance proof; a nonce never authenticates.
   Consumption is one-use, journal-first (durable record fsynced before the
@@ -444,7 +586,7 @@ M3: `moot_memory_search` `scoring` parameter gains a fourth valid value `discrim
   remains dark: no shipping GUI consumes the transport, and no production
   build opens the canonical estate through it. The daemon provider bundle
   registers DISABLED; its `resident` mode refuses with exit 4 until
-  estate routing lands (MACD-3).
+  estate routing lands.
 
 ### 1.40.0 -- 2026-08-16
 
@@ -459,7 +601,7 @@ implementation did not honour.
 
 - **The identity reported on the first-party lane is derived from the
   live authenticator**, never configured alongside it. Two independent
-  settings that had to agree could disagree — and did, in both
+  settings that had to agree could disagree: and did, in both
   directions: an unauthenticated `initialize` advertising the capability
   and publishing daemon identifiers, or an authenticated one omitting
   them. It also tracks descriptor republication, so a stale generation
@@ -496,14 +638,14 @@ implementation did not honour.
 
 ### 1.39.0 -- 2026-08-16
 
-- **Authenticated first-party wire (MACD-2b), dark.** Adds a second HTTP
+- **Authenticated first-party wire, dark.** Adds a second HTTP
   lane on the resident server at the exact endpoint
   `http://127.0.0.1:4242/mcp/first-party`, alongside the existing
   third-party lane, whose behaviour is unchanged. The lane is
   UNAVAILABLE unless a first-party authenticator is explicitly
-  configured; no shipping build configures one. MACD-2c supplies the
+  configured; no shipping build configures one. a later release supplies the
   signed provider, the provider lock, and descriptor publication;
-  MACD-3 performs production routing.
+  a later release performs production routing.
 
 - **Descriptor schema 2, contract revision 2.** The descriptor gains
   `authProtocol` (`hmac-sha256-hkdf-v1`), `authKeyIdentifier`
@@ -520,7 +662,7 @@ implementation did not honour.
   their 16 RFC 4122 bytes, byte arrays length-prefixed, capability
   sets sorted by wire spelling then counted. Delimiter concatenation,
   JSON key order, locale-dependent formatting, and platform-native
-  integer encoding are all prohibited — `"a" || "bc"` and
+  integer encoding are all prohibited: `"a" || "bc"` and
   `"ab" || "c"` concatenate identically, so a MAC over a delimited
   concatenation authenticates neither field.
 
@@ -548,7 +690,7 @@ implementation did not honour.
   (canonical unsigned decimal, no leading zero, never 0), and
   `Mootx01-Request-MAC`. The request MAC covers the protocol domain,
   session identifier, sequence, uppercase method, exact path, exact
-  content type, and SHA-256 of the exact body — not the body alone.
+  content type, and SHA-256 of the exact body: not the body alone.
   Every response carries `Mootx01-Response-MAC` over the domain,
   session identifier, request sequence, HTTP status, content type,
   and SHA-256 of the body, including the empty 204 a notification
@@ -604,18 +746,18 @@ implementation did not honour.
 ### 1.37.3 -- 2026-08-14
 
 - §12 tier decomposition now reconciles to the stated totals: Tier 7 is
-  9 (recipe is thirteen tools, not twelve — `moot_recall_connected` was
+  9 (recipe is thirteen tools, not twelve: `moot_recall_connected` was
   missing from the §2 enumeration and from the remaining-recipe count),
-  and the four non-tier FAB5-I2 packet tools are named with an explicit
+  and the four non-tier work-packet tools are named with an explicit
   reconciliation line (74 + 4 packet = 78). Found by Bob's audit: the
   corrected Tier-5 line still summed to 73 against a stated 78.
 
 ### 1.37.2 -- 2026-08-14
 
 - §12 Tier 5 breakdown corrected: "(7 always + 1 vault-gated)" →
-  "(8 always + 2 vault-gated)" — `moot_timing_report` (+1 always) and
+  "(8 always + 2 vault-gated)": `moot_timing_report` (+1 always) and
   `moot_json_import` (+1 vault-gated) had landed since the text was
-  set. Found by the pinned-model Adams re-run of rounds 3–4.
+  set. Found in review.
 
 ### 1.37.1 -- 2026-08-13
 
@@ -629,7 +771,7 @@ implementation did not honour.
 
 - New maintenance tool `moot_timing_report` (C3+A6, benchmark reset):
   derives INGEST and CYCLE timing metrics from the estate's audit markers
-  via NeuronKit's single derivation engine — the same derivation the
+  via NeuronKit's single derivation engine, the same derivation the
   performance-health duty will consume (§6b one-derivation-two-consumers).
   Read-only and stateless server-side: the caller keeps the returned
   `watermark_ms` and passes it back as `since_ms` for incremental scans.
@@ -647,12 +789,12 @@ implementation did not honour.
 
 ### 1.34.0 -- 2026-08-07
 
-- Tiered contradiction surface (MXE-CT3 P3). `moot_hunt_contradictions`
+- Tiered contradiction surface. `moot_hunt_contradictions`
   gains optional `tier` (1|2|3|"all", default "all") and `top_k`
   (1...50, default 5): default mode appends a tiered synthesis digest
   after the unchanged legacy report; a single tier is a read-only
   purpose search. `moot_review_tunnel` gains `reviewed_by` (default
-  "user") and the `endorse` verdict — the review ladder: accept is
+  "user") and the `endorse` verdict: the review ladder: accept is
   user-only, a model reject is an objection (withdraw or contest),
   endorse records a vote without activating. `moot_dream` files
   tier-labeled conflict-tunnel candidates (`proposeConflictTunnels`)
@@ -662,10 +804,10 @@ implementation did not honour.
 ### 1.33.0 -- 2026-08-06
 
 - New recipe tool `moot_recall_connected`: multi-hop retrieval by graph
-  diffusion — a scored anchor search seeds a deterministic
+  diffusion, a scored anchor search seeds a deterministic
   walk-with-restart over tunnels (validated) ∪ dream-produced pending
   associations (Bob's 2026-08-06 ruling: pending edges are walkable,
-  ~2–3% less confident; the discount is recorded, not applied — below
+  ~2–3% less confident; the discount is recorded, not applied, below
   Monte Carlo visit-count resolution). RRF fusion with the anchor
   ranking; memory_search output shape + a `connected:` lane-provenance
   line. The EXPENSIVE recall path; escalation is caller-side. Tool
@@ -689,7 +831,7 @@ Cue-ranking grounding contract extension for `moot_synthesize`:
 - The dispatch layer extracts `cueTerms` from the grounding terms and passes
   them through to `GroundedSynthesis.Input` so the HybridRecallEngine's
   cue-term lane can rank the pool before the cap is applied.
-- Empty `cueTerms` (no query) preserves previous output exactly — no change
+- Empty `cueTerms` (no query) preserves previous output exactly: no change
   to the whole-estate digest path.
 
 ### 1.30.0 -- 2026-08-06
@@ -705,25 +847,25 @@ Cue-ranking grounding contract extension for `moot_synthesize`:
 - moot_dream gains the association sweep (step 3.5): `associates`
   argument `all` (full-estate coverage, for post-import runs) /
   `recent` (default, the standing-signal window) / `off`. Report line
-  appends `associationsWritten: N (probed: P, deduplicated: D)` —
+  appends `associationsWritten: N (probed: P, deduplicated: D)`:
   additive and zero-gated (silent when nothing was probed or written).
   Dreaming now triggers every cognition layer: matrix, proposals,
   contradiction hunt, associations, subject backfill.
 
 ### 1.28.0 -- 2026-08-04
 
-- **Structured recall results (MXE-SS).** New § 11 subsection: the recall
+- **Structured recall results.** New § 11 subsection: the recall
   family (`moot_memory_search`, `moot_memory_get`, `moot_recall_shaped`,
   `moot_recall_precise`) declares an `outputSchema` and returns
   `structuredContent` (`results[]` of `id`/`room`/`content`/`subject`)
   alongside a byte-identical text block, with redaction parity as an
   invariant: no structured field ever carries what the text withheld.
-  Both ports, one shared schema. No consumer changed (that is MXE-DF).
+  Both ports, one shared schema. No consumer changed.
 
 
 ### 1.27.0 -- 2026-08-04
 
-- **Partial-erase reporting (MXE-FA).** New § documenting the
+- **Partial-erase reporting.** New § documenting the
   `moot_erase_memory` response contract: full erasure keeps
   `erased memory <id>` byte-identical; a lineage expunge the audit gate
   refused for accepted siblings responds
@@ -737,13 +879,13 @@ Every drawer-derived aggregate in the `moot_estate_status` response now reads
 the sensitivity-filtered set. `subjects: N/M (K missing)` and
 `memories: N active (M total)` previously counted the raw cluster-A and
 non-tombstoned sets, so an ungranted caller learned how many live rows were
-hidden from it and how many of those carried content and a subject — on a
+hidden from it and how many of those carried content and a subject: on a
 surface whose neighbouring `wings:` line was already filtered for exactly that
 reason, and whose sibling `moot_memory_list filter:missing_subject` enumerator
 already filtered before listing. The counter and that enumerator now describe
 one population. On an estate holding restricted/secret rows these numbers drop;
 that is the correction, not a regression. No sensitivity-grant plumbing is
-added — `moot_estate_status` has none, and a grant-lifted true count remains a
+added: `moot_estate_status` has none, and a grant-lifted true count remains a
 feature request. Non-drawer aggregates on the same surface (`kg facts:`,
 `trace_rows:`, `sync:`, `fdc_recalculation*`, `shared_content_migration:`) are
 unchanged: they count no drawer set. Both ports, with the ceiling rule stated
@@ -751,8 +893,8 @@ in-code so aggregates added later inherit it.
 
 ### 1.25.0 -- 2026-08-03
 The sensitivity advisory on `moot_memory_search` and `moot_memory_get` is now
-emitted on grant state alone. Its previous second condition — an estate-contents
-check for `restricted`/`secret` rows — made advisory presence an estate-wide
+emitted on grant state alone. Its previous second condition (an estate-contents
+check for `restricted`/`secret` rows) made advisory presence an estate-wide
 existence oracle for those rows, readable by a caller with no grant, and the
 check itself defeated the sensitivity ceiling to run (an explicit sensitivity
 filter suppresses `BitmapEvaluator`'s `sensitivityAtMost(elevated)` default).
@@ -783,7 +925,7 @@ both ports.
 - Lens evidence addresses (PR-05): lens findings that name memories cite
   them as dense rows via the shared renderer (7 memory-listing arms,
   golden-tested byte-identical both ports); concepts extent ids capped
-  at 20, association exemplar ids capped at 5 — every lens claim is
+  at 20, association exemplar ids capped at 5: every lens claim is
   hydratable via moot_memory_get.
 
 ### 1.22.0 -- 2026-08-02
@@ -805,7 +947,7 @@ both ports.
 
 - Recall surface (progressive recall PR-03). The DEFAULT reply row for
   every recall-family hit and citation is the DENSE ROW:
-  `uuid · subject · fdc:<code> · qid:<QID> · <event_time ISO8601>` —
+  `uuid · subject · fdc:<code> · qid:<QID> · <event_time ISO8601>`,
   adopted by moot_memory_search, moot_recall_precise, moot_recall_shaped,
   moot_recall_vague (hits and originals), moot_recall_distilled (row then
   distilled text), moot_federated_search, moot_memory_list, and
@@ -817,31 +959,31 @@ both ports.
   ("source: content (not yet distilled)" appears on fallback hits ONLY);
   the discrimination line appears only at effective low/medium; the
   recall_provenance line appears only when the dense lane is dark or
-  stages degraded — absence means nominal.
+  stages degraded: absence means nominal.
 - Anchor pivot: moot_memory_search and moot_recall_shaped accept
   `near:<uuid>` as an alternative to `query:` (exactly one required,
-  runtime-enforced) — the anchor's content re-queries the same scored
+  runtime-enforced): the anchor's content re-queries the same scored
   pipeline, the anchor is excluded from its own neighbors, and a gated
   anchor reads as not-found (oracle-free, no grant lift).
 - Hydration depth: moot_memory_get gains `ids:[...]` batch and
-  `depth: subject|distilled|full` (default full — the single-id full
+  `depth: subject|distilled|full` (default full: the single-id full
   record keeps its original shape, now with a `subject:` line when
   present). Batch gate failures render as per-row "not found:" lines.
 - BitmapOnly hydration now strips the distilled quad and subject trio in
-  BOTH ports (the Rust leg previously cleared only `content` — a
+  BOTH ports (the Rust leg previously cleared only `content`: a
   pre-existing parity divergence surfaced by the dense row on federated
   bitmapOnly reads).
 
 ### 1.20.0 -- 2026-08-02
 
 - Subject surface (progressive recall PR-02): `moot_file_memory` now REQUIRES
-  a `subject` argument (one sentence ≤120 chars, AI-facing register —
+  a `subject` argument (one sentence ≤120 chars, AI-facing register:
   returned in recall rows, never searched; LocusKit SPEC § 14).
   `moot_update_memory` gains `mutation=setSubject` with a dedicated `subject`
   argument (the backfill/correction path). `moot_memory_list` gains
   `filter=missing_subject` (id-only subject-debt enumerator). Intake verbs
   (palace_import, vault_import, file_dataset, file_packet) deliberately file
-  NULL subjects — absence flows to the debt counter. The consolidation
+  NULL subjects: absence flows to the debt counter. The consolidation
   vague-tier writer emits its own deterministic subject at creation
   (pipeline `consolidation-v1`). Session protocol line updated.
 
@@ -868,9 +1010,9 @@ evaluate lazily behind a host-owned 24h-TTL cache (Swift
 `MootInstallerCore.UpdateAdvisor`; Rust `mootx01-cli::core::update_advisor`).
 Probe bounded (4s) and failure-cached; resident daemons only (stdio
 one-shots and aria-mcp dev never probe); disabled by
-`MOOTX01_NO_UPDATE_CHECK` — the same kill switch as the Claude Code plugin's
+`MOOTX01_NO_UPDATE_CHECK`: the same kill switch as the Claude Code plugin's
 SessionStart update hook. Line text: ``v<latest> is available (installed
-<current>) — upgrade with `mootx01 upgrade` ``. Both ports at parity. New
+<current>): upgrade with `mootx01 upgrade` ``. Both ports at parity. New
 tests: `testUpdateAdvisorySurfacesInPingAndStatus`,
 `testNilUpdateAdvisoryOmitsField` (Swift `ServerTests.swift`);
 `update_advisory_surfaces_when_wired_and_omitted_when_none` (Rust
@@ -881,7 +1023,7 @@ tests: `testUpdateAdvisorySurfacesInPingAndStatus`,
 Rust leg Anthropic memory_20250818 adapter parity (M-MEMTOOL-1): the `memory` tool
 is now at full parity in both ports. `memory_adapter.rs` implements all six commands
 (view, create, str_replace, insert, delete, rename), the `MOOTX01_MEMORY_TOOL=1`
-opt-in gate (off by default — 71/65 baseline unchanged), the Normal-tier sensitivity
+opt-in gate (off by default: 71/65 baseline unchanged), the Normal-tier sensitivity
 gate (Restricted/Secret drawers not visible), and sensitivity-tier carry-forward on
 edit/rename so elevated drawers are not silently downgraded. Wire contract is
 byte-identical to the Swift `MemoryToolAdapter.swift` adapter per the no-FFI law.
@@ -891,7 +1033,7 @@ byte-identical to the Swift `MemoryToolAdapter.swift` adapter per the no-FFI law
 Tier 6: 18→27, Tier 8: 4→5, Total: 56→71/65) and expands from nine to ten
 tiers (adds Tier 8 Dataset, Tier 7 Extended Cognition, renumbers Vault→Tier 9
 and Federation→Tier 10). The guide is now a computed var deriving all counts
-from ToolProjection.tools() at call time — it can never silently drift from
+from ToolProjection.tools() at call time: it can never silently drift from
 the shipped surface. Adds moot_memory_list to Tier 1 listing and its teachme
 guide. Adds moot_review_tunnel to Tier 2 listing. Adds moot_vault_job to the
 vault generic guide. New test (sp-3b) pins that the guide's count matches the
@@ -918,18 +1060,18 @@ default, flagged). Total tool count: 68 (was 66). Permission tier `ask`
 for both new tools. Both Swift and Rust ports at parity.
 
 ### 1.13.0 -- 2026-07-05
-the sensitivity-grant contract wave 8.2: adds `moot_monitoring_status` to the interface-tool surface.
+the sensitivity-grant contract: adds `moot_monitoring_status` to the interface-tool surface.
 Reifies the ARIA `read` verb on the monitoring object (estate-scoped, daemon
 daemon-global flag). Args: absent `enabled` → read current state; present
 `enabled: bool` → write flag + echo new state with `monitoring_source: user`.
 When no telemetry store is wired (stdio, test harnesses, provision-less
-contexts), reports `monitoring: unavailable` — never fabricates enabled/disabled.
+contexts), reports `monitoring: unavailable`: never fabricates enabled/disabled.
 Permission tier: `ask` in both `mcp__mootx01__` and `mcp__plugin_mootx01_mootx01__`
 namespaces. Total tool count: 64 (was 63). Both Swift and Rust ports at parity.
 
 ### 1.12.0 -- 2026-07-05
 the sensitivity-grant contract: sensitivity unlock/lock control endpoints (§19). Adds
-`POST /api/control/unlock` and `POST /api/control/lock` — loopback-only
+`POST /api/control/unlock` and `POST /api/control/lock`: loopback-only
 endpoints for out-of-band sensitivity-tier grants and revocations. Grant
 TTLs: restricted → next local midnight; secret → 30 minutes. Proof
 freshness gate ±10s. Platform identity: macOS/Swift via LocalAuthentication;
@@ -941,15 +1083,15 @@ redaction advisory (`sensitivity_advisory:` trailing line) to
 the estate has restricted/secret rows.
 
 ### 1.11.0 -- 2026-07-04
-Added `moot_memory_get` (§11) — fetch-drawer-by-ID, build-now per Bob's
+Added `moot_memory_get` (§11), fetch-drawer-by-ID, build-now per Bob's
 ruling on the parking-lot gap ("no verb to fetch a full drawer by UUID on
-the MCP surface — recollect covers distilled factoids only"). Reifies the
+the MCP surface, recollect covers distilled factoids only"). Reifies the
 `recall` verb, named as a `moot_memory_search` sibling per the lexicon's
 `<noun>_<verb>` query-tool naming discipline. Routes through the existing
 frame-faithful by-id load (`Estate.getDrawers(ids:matchingFrame:
 hydrationLevel:)` / Rust `Estate::get_drawers_matching_frame`) with an
 empty filter chain, so it inherits `moot_memory_search`'s default
-containment gate unchanged — a drawer that exists but fails the gate is
+containment gate unchanged, a drawer that exists but fails the gate is
 reported not-found identically to a genuinely absent id, closing off the
 by-id door as a gate-bypass vector. Returns verbatim content plus the full
 adjective-axis metadata and a linked-tunnel summary. Tool surface: 19 -> 20
@@ -963,14 +1105,14 @@ dedupe): `moot_estate_ping` / `moot_estate_status` gain an opt-in
 `version_skew:` line when the host has detected a mismatch between an
 installed plugin (currently Claude Code's `mootx01@mootx01`) and this
 running binary's version. Runtime detection (rather than only at install
-time) catches skew regardless of install order — plugin-then-binary or
+time) catches skew regardless of install order: plugin-then-binary or
 binary-then-plugin both leave a point-in-time version pinned in
-`~/.claude/plugins/installed_plugins.json` that can drift as either side
+the client's installed-plugins registry (`installed_plugins.json`) that can drift as either side
 upgrades independently. Computed once at server startup (Swift
 `ServeCommand`; Rust `commands::serve::run`), never per-call, and threaded
 through the dispatcher (`ToolDispatcher.versionSkewAdvisory` / Rust
 `Dispatcher.version_skew`) exactly like the existing build-serial pattern
-(§ 14). Empty/`nil` when no plugin is detected or versions match — the
+(§ 14). Empty/`nil` when no plugin is detected or versions match: the
 common case, which leaves the response shape byte-identical to before this
 change. Both ports at parity. New tests:
 `testVersionSkewAdvisorySurfacesInPingAndStatus`,
@@ -981,23 +1123,23 @@ tests in `MootInstallerCore` (Swift) and `mootx01-cli::core::mcp_ownership`
 (Rust).
 
 ### 1.9.0 -- 2026-06-28
-Security hardening — three ARIA tool gate changes (secfix/batch2-aria). Framed as
+Security hardening: three ARIA tool gate changes (secfix/batch2-aria). Framed as
 planned hardening to lock down prompt-injection attack surfaces.
 
-(1) **`moot_erase_memory` gate** — the `confirmed=true` + `reason` requirement is
+(1) **`moot_erase_memory` gate**: the `confirmed=true` + `reason` requirement is
 now enforced at the AriaMcpKit boundary BEFORE calling the substrate. A prompt-injected
 agent that receives `confirmed=false` (or omits `confirmed`) cannot trigger irreversible
 erasure regardless of any other argument. Tool stays on the surface; gate is the defense.
 Both ports updated. Schema unchanged; field was already present.
 
-(2) **Federated-search requester anti-spoof** — `requesterEstateID` in
+(2) **Federated-search requester anti-spoof**: `requesterEstateID` in
 `moot_federated_search` is now OPTIONAL. When omitted the requester is bound to the
 default (authenticated caller) estate. When supplied it must match the default estate's
 UUID exactly; a different UUID is refused (anti-spoof gate). This prevents a prompt-injected
 agent from spoofing another estate's identity to escalate cross-estate read scope.
 `required` array changed from `["requesterEstateID"]` to `[]`. Both ports updated.
 
-(3) **Direct estate routing restricted to default estate** — `estateID` in direct MCP
+(3) **Direct estate routing restricted to default estate**: `estateID` in direct MCP
 tool calls (all Tier 1–5 interface tools, recipe tools, vault tools, lens primary estate)
 is restricted to the default estate. A present `estateID` that names any registered
 non-default estate is refused with `invalidParams`. Callers must use `moot_federated_search`
@@ -1006,9 +1148,9 @@ for grant-authorized cross-estate reads. Lens comparison tools (`moot_lens_overl
 updated.
 
 ### 1.8.1 -- 2026-06-28
-Security (HTTP transport — both ports, both surfaces):
+Security (HTTP transport: both ports, both surfaces):
 
-(1) **Origin-check hardening** — `HTTPServer.isOriginAllowed` and `HTTPReadAPI.isOriginAllowed`
+(1) **Origin-check hardening**: `HTTPServer.isOriginAllowed` and `HTTPReadAPI.isOriginAllowed`
 now validate the suffix after the loopback scheme+host prefix (must be empty or `:PORT`) instead
 of a bare prefix check. A bare prefix check accepted attacker-owned names like `localhost.evil`
 or `127.0.0.1.evil` DNS-resolved to loopback (the DNS-rebinding prefix-spoof vector). Both
@@ -1016,19 +1158,19 @@ ports (Swift + Rust) updated in lockstep: AriaMcpKit `HTTPServer`, moot-mgr `HTT
 Tests added in `HTTPServerTests`, `HTTPReadAPITests`, `http_transport_tests.rs`,
 `http_control_tests.rs`.
 
-(2) **`moot_palace_import` vault gate** — `moot_palace_import` is now hidden from `tools/list`
+(2) **`moot_palace_import` vault gate**: `moot_palace_import` is now hidden from `tools/list`
 and refused at dispatch when `MOOTX01_VAULT=0` (installed with `--vault-off`). The tool opens
 arbitrary SQLite files from the local filesystem; gating it under the vault surface matches the
 security posture of vault import/export and mitigates an arbitrary-path-traversal vector
 (a caller could pass any filesystem path). Vault-off tool count: 57 → 56. Both ports updated.
 
 ### 1.8.0 -- 2026-06-25
-Changed (T5 — drain lifecycle): (1) **daemon resume-on-restart** — opening an
+Changed (T5, drain lifecycle): (1) **daemon resume-on-restart**, opening an
 estate now EAGER-mounts the corpus's lease-gated drain worker, so a restarted
 resident drains a non-empty persisted queue immediately instead of waiting for a
 fresh capture. (Swift already eager-mounted via `wireSubstores`; Rust now mounts
-in `wire_sqlite_semantic_recall` rather than lazily on first capture — a fixed
-Swift/Rust parity gap.) (2) **detached stdio finisher** — a direct-open stdio
+in `wire_sqlite_semantic_recall` rather than lazily on first capture, a fixed
+Swift/Rust parity gap.) (2) **detached stdio finisher**, a direct-open stdio
 `serve`, on exit with encode work still queued, spawns a detached `mootx01 drain`
 that takes the T3 lease and drains to empty, so a client SIGKILL on disconnect no
 longer abandons the queue. The finisher detaches via `setsid` (unix) /
@@ -1036,7 +1178,7 @@ longer abandons the queue. The finisher detaches via `setsid` (unix) /
 work. Both ports.
 
 ### 1.7.0 -- 2026-06-25
-Changed (T4 — serve lease-aware transport): an stdio `serve` now **forwards** to a
+Changed (T4: serve lease-aware transport): an stdio `serve` now **forwards** to a
 live resident that serves the same estate instead of opening a second direct
 writer. On start it checks a resident-written estate marker (`mootx01.estate`)
 against its own estate and, on match, probes the resident port (`daemon.port`);
@@ -1044,24 +1186,24 @@ if the resident answers it runs the stdin→loopback-HTTP bridge (the `proxy`
 path), so all traffic funnels through the one resident writer and the resident's
 in-RAM derived state stays coherent. If no resident answers (stale marker) it
 opens the estate directly. Detection is a port probe + estate-marker match
-(uniform Swift↔Rust, dep-free) — not PID-liveness. Both ports.
+(uniform Swift↔Rust, dep-free): not PID-liveness. Both ports.
 
 ### 1.6.0 -- 2026-06-25
-Changed (T1 — encode mode): `moot_palace_import`'s caller-facing knob is now
+Changed (T1: encode mode): `moot_palace_import`'s caller-facing knob is now
 `mode` (foreground/background encode SPEED), not `batch`. Contract: the caller
 declares SPEED only; the server chooses the WRITE strategy automatically by
 source size. Foreground/background select the drain's embed concurrency (all
-cores vs ~a quarter) and never change the encoded output — byte-identical either
+cores vs ~a quarter) and never change the encoded output: byte-identical either
 way. Unknown `mode` is a fail-closed invalid-params error. Both ports conform.
 
 ### 1.5.0 -- 2026-06-25
-Additive (T6 — drain status): new maintenance tool `moot_drain_status` joins the
+Additive (T6: drain status): new maintenance tool `moot_drain_status` joins the
 behavioral surface. It is a read-only observer of the estate's long-running
 background drains (today only `corpus_encode`, the encode/ingest queue): it reads
 each drain's pending + in-flight frontiers and reports a draining/idle state plus
-optional detail, never claiming or draining. Contract guarantees: (1) read-only —
+optional detail, never claiming or draining. Contract guarantees: (1) read-only,
 polling it has no effect on drain progress and is safe from any process; (2)
-factual empties — `drains: none` (no drain registered, e.g. a bare estate) is
+factual empties, `drains: none` (no drain registered, e.g. a bare estate) is
 distinct from a drain listed at `pending: 0, in_flight: 0` (idle); (3) no
 session-protocol block, so it is cheap to poll. Both ports conform.
 
@@ -1076,7 +1218,7 @@ a specific serial. New unit and dispatch tests added for serial threading and
 the env override path.
 
 ### 1.3.0 -- 2026-06-17
-Additive (mission BRAIN-PREF-PRODUCER — Bradley-Terry preference producer, both
+Additive (Bradley-Terry preference producer, both
 ports). Documents the new preference PRODUCER DUTY on the `AutonomicGovernor`, the
 sibling of the graph-centrality producer: on a cadence (default 10 min) it reads
 the estate's recall-trace reward history (`RecallTraceItem` target+used), shapes it
@@ -1084,7 +1226,7 @@ into per-drawer `(endorsements, dismissals)` curation records (surfaced-and-used
 endorsement, surfaced-and-passed → dismissal), fits per-drawer Bradley-Terry
 preference strengths via the NeuronKit `learnedPreference` / `learned_preference`
 anchor-reduction fitter (I-17, no math reinvented), and registers a
-`PreferenceStore` — taking the `unionBest`/`matrixAware` recall `preference` column
+`PreferenceStore`: taking the `unionBest`/`matrixAware` recall `preference` column
 from dark to live on BOTH ports. `GovernorReport` gains `preferenceFired` /
 `preference_fired`. The outcome source is the existing recall reward cycle; no new
 substrate data was required. Both recall-cache producer boundaries (graph +
@@ -1092,11 +1234,11 @@ preference) are now closed. Swift + Rust at parity; conformance
 `PreferenceProducerTests.swift` / `preference_producer_parity.rs`.
 
 ### 1.2.0 -- 2026-06-17
-Additive (mission BRAIN-GRAPH-PRODUCER — graph-centrality producer, both ports).
+Additive (graph-centrality producer, both ports).
 Documents the new graph-centrality PRODUCER DUTY on the `AutonomicGovernor`: on a
 cadence (default 10 min) it reads the estate structure graph (drawers + tunnels +
 kg_facts), computes per-drawer eigenvalue centrality via the NeuronKit `keystones`
-oracle, and registers a `GraphCache` — taking the `unionBest`/`matrixAware` recall
+oracle, and registers a `GraphCache`: taking the `unionBest`/`matrixAware` recall
 `graph` column from dark to live on BOTH ports. `GovernorReport` gains
 `graphCentralityFired` / `graph_centrality_fired`. Corrects the prior text that
 implied the recall-cache producers plug into the standing-signal registration
@@ -1107,14 +1249,14 @@ parity; conformance `GraphCentralityProducerTests.swift` /
 `graph_centrality_parity.rs`.
 
 ### 1.50.0 -- 2026-08-22
-PACKAGER mission: `answer` arg on `moot_memory_search` + GLKResultsPackager response shaping.
+`answer` arg on `moot_memory_search` + GLKResultsPackager response shaping.
 
 **New `answer` argument on `moot_memory_search`:**
 - Type: string, optional (default `"never"`).
 - Valid values: `"never"` / `"always"` / `"auto"`.
 - Unknown value → `invalidParams` (fail-closed); never silently coerces to `"never"`.
 - `"never"` (default): dense rows only, byte-identical to the pre-packager path.
-- `"always"`: compose an answer block (via GroundedSynthesis — Swift only; Rust path
+- `"always"`: compose an answer block (via GroundedSynthesis: Swift only; Rust path
   carries block with empty text) plus rows at minimum L1-full level.
 - `"auto"`: server selects level by GLKResultsPackager confidence gate:
   - CONFIDENT → L0AnswerOnly (answer block, no rows).
@@ -1138,11 +1280,11 @@ composed_answer=summary). Its output shape (summary/patterns/recommendations/
 keyInsights) is UNCHANGED. The packager result is discarded.
 
 ### 1.1.0 -- 2026-06-17
-Additive + correction (#8 Track 1 — Brain harness, Rust side). §17.1
+Additive + correction (#8 Track 1, Brain harness, Rust side). §17.1
 standing-signal activation now specifies BOTH ports: the Rust
 `AutonomicGovernor` owns and ticks the estate's standing-signal scheduler (a GLK
 `SerialLaneScheduler<CoordinatorDispatcher>`) and the resident HTTP bootstrap
-registers the §11.2 default signals once at startup — corrects the prior text
+registers the §11.2 default signals once at startup, corrects the prior text
 that claimed "Rust has no standing-signal scheduler by design", which is no
 longer true. Documents WHY the Rust scheduler lives in the governor (dispatcher
 reference-cycle avoidance) and that the registration methods are the producer
@@ -1151,30 +1293,30 @@ seam for the graph-centrality / Bradley-Terry tracks. Swift behavior unchanged.
 ### 1.0.0 -- 2026-06-14
 Established under VERSIONING.md: version number removed from the filename; front matter normalized; baselined at 1.0.0.
 
-## Re-homed from develop/1.1.x (2026-08-26)
+## Re-homed from another development line (2026-08-26)
 
-These entries were minted by the develop/1.1.x stream while this
-document was reorganized to 2.x on the benchmark stream. Their version
+These entries were minted on one development line while this
+document was reorganized to 2.x on another. Their version
 labels collide with labels this ladder already used for different
 changes; they are preserved verbatim as historical text and are not
 index entries for this ladder.
 
 ### 1.48.0 -- 2026-08-21
 
-Changelog ladder repair (merge of develop/1.1.x, 2026-08-21): the
+Changelog ladder repair: the
 moot_recall_temporal notes below were previously mis-filed as bullet
 lines inside the 1.28.0 entry, self-labeled with version numbers
-that the develop stream legitimately minted for unrelated changes.
+that the other line legitimately minted for unrelated changes.
 They are re-homed here verbatim with their original self-labels
 preserved as historical text; the labels do NOT refer to entries in
 this ladder. No behavioral change in this entry.
 
-- **v1.41.0 (2026-08-20)** — moot_recall_temporal: date-seeking questions with no stated date rank real-dated memories first; narration line `temporal: <mode> date-seeking — …read the answer from each row's event_time`; description carries the steering sentence.
-- **v1.40.0 (2026-08-19)** — moot_recall_temporal v2: new `grab` argument (pool default | dated — unions a date-indexed store fetch into the candidate pool); sliding-window widening ±1..±10 days when the stated window holds fewer than limit matches, rows ranked date-proximity-first then text affinity; the temporal: narration line now names the grab arm and any applied widening (±Nd).
-- **v1.39.0 (2026-08-19)** — Added moot_recall_temporal (recipe tier): reads the absolute date stated in the query — or an explicit from/to window, which wins — and matches it against drawer event_time; window=loose ranks in-window first keeping everything, window=tight returns in-window only and errors without a window. Dense-row reply plus a temporal: narration line. Tool counts: Swift 79 (14 recipe tools), Rust 75 vault-on / 68 vault-off.
+- **v1.41.0 (2026-08-20)**: moot_recall_temporal: date-seeking questions with no stated date rank real-dated memories first; narration line `temporal: <mode> date-seeking — …read the answer from each row's event_time`; description carries the steering sentence.
+- **v1.40.0 (2026-08-19)**, moot_recall_temporal v2: new `grab` argument (pool default | dated, unions a date-indexed store fetch into the candidate pool); sliding-window widening ±1..±10 days when the stated window holds fewer than limit matches, rows ranked date-proximity-first then text affinity; the temporal: narration line now names the grab arm and any applied widening (±Nd).
+- **v1.39.0 (2026-08-19)**, Added moot_recall_temporal (recipe tier): reads the absolute date stated in the query, or an explicit from/to window, which wins, and matches it against drawer event_time; window=loose ranks in-window first keeping everything, window=tight returns in-window only and errors without a window. Dense-row reply plus a temporal: narration line. Tool counts: Swift 79 (14 recipe tools), Rust 75 vault-on / 68 vault-off.
 
 ### 1.47.0 -- 2026-08-21
-Additive (D10 — walk_recall escalation ladder): `moot_recall_walk` tool exposes
+Additive (D10: walk_recall escalation ladder): `moot_recall_walk` tool exposes
 `WalkRecall.run` to the MCP surface. Cheap Stage 1 (ShapedRecall /
 `session_hybrid` preset, pool 20) runs first; if the top-gap confidence margin
 `(s0 - s1) / max(|s0|, ε) ≥ 0.25` is met, results are returned immediately
@@ -1190,10 +1332,10 @@ vault-on 76, vault-off 69. Conformance: `WalkRecallTests.swift` (Swift CK, 7
 tests) + Rust in-module tests (5); `RecipeToolsTests.swift` (3 new ARIA tests).
 
 ### 1.46.0 -- 2026-08-20
-Additive (WIRE 1 — P4 study gap): `moot_memory_search` and `moot_recall_shaped`
+Additive (WIRE 1: P4 study gap): `moot_memory_search` and `moot_recall_shaped`
 gain an optional integer argument `frontier_k`. When present it overrides the
 per-call candidate-pool depth in `GLKRecallRequest.frontierK` /
-`frontier_k` — the same engine field that `RecallShape` presets can set, but
+`frontier_k`: the same engine field that `RecallShape` presets can set, but
 overridable at call time without changing the preset or shape. The engine clamps
 the value to `[RecallShape.frontierKFloor, RecallShape.frontierKCeiling]` ([64,
 256]). Absent or null → engine formula `min(max(limit × 4, 64), 256)`,
@@ -1210,13 +1352,13 @@ non-integer × 2).
 
 ### 1.45.0 -- 2026-08-20
 
-- `moot_json_import` seed schema v1.2 (mission P2a). Each record in the
+- `moot_json_import` seed schema v1.2. Each record in the
   `records[]` array may carry an optional `"capture_date"` key (UTC ISO8601,
   REQUIRED trailing `Z`; same two accepted shapes as `event_time`; offset
   forms are rejected for cross-port parity). When present, that record's
   drawer receives the given instant as its `filedAt` ingest clock (the CRDT
   ordering stamp, audit HLC physical time, and the capture-spread benchmark
-  seam). Absent records use the batch wall-clock — byte-identical legacy
+  seam). Absent records use the batch wall-clock: byte-identical legacy
   behavior. Unknown-key guard error message updated from "schema v1.1" to
   "schema v1.2". Golden pin: `capture_date "2026-01-15T10:00:00Z"` →
   `filedAt = 1 768 471 200 000 ms` (both ports). New tests: 10 Swift
@@ -1224,7 +1366,7 @@ non-integer × 2).
   parse, pipeline wiring, legacy bracket, and golden pin.
 
 ### 1.44.0 -- 2026-08-20
-M3: `moot_memory_search` `scoring` parameter gains a fourth valid value `discriminative`. The mode computes RRF fusion and scales the composite score by the dense-lane saturation discount (factor ∈ [0, 1]) with no matrix steer. Decode remains fail-closed — the accepted value list is now `raw`, `rrf`, `matrixAware`, `discriminative`.
+M3: `moot_memory_search` `scoring` parameter gains a fourth valid value `discriminative`. The mode computes RRF fusion and scales the composite score by the dense-lane saturation discount (factor ∈ [0, 1]) with no matrix steer. Decode remains fail-closed: the accepted value list is now `raw`, `rrf`, `matrixAware`, `discriminative`.
 
 ### 1.43.0 -- 2026-08-20
 
@@ -1240,7 +1382,7 @@ M3: `moot_memory_search` `scoring` parameter gains a fourth valid value `discrim
 
 ### 1.42.0 -- 2026-08-20
 
-- `moot_memory_get` is now a B-10a dereference verb (W1 mission). When it
+- `moot_memory_get` is now a B-10a dereference verb. When it
   successfully returns a drawer body that was previously surfaced by
   `moot_memory_search` in the same session, it calls `noteUsage` /
   `note_usage` → `markRecallUsed` / `mark_recall_used` to flip the
@@ -1257,22 +1399,22 @@ M3: `moot_memory_search` `scoring` parameter gains a fourth valid value `discrim
   making the dereference reward path unreachable for those rows. Both ports.
 ### 1.49.0 -- 2026-08-26
 
-- **Durable provider preference contract (MACD-3B2, dark Wave 1).** The
+- **Durable provider preference contract (dark).** The
   self-report's `digestInput()` gains additive tail entries after the
-  MACD-3B1 schema-3 entries: the preference MAC domain constant
+  descriptor schema-3 entries: the preference MAC domain constant
   `"MOOTX01-PROVIDER-PREFERENCE-v1"` followed by each of the 7
   `ProviderPreference.macTranscriptFields` names, so a transcript-field rename
   changes the module digest.  `canonicalReport()` gains the corresponding
   `"preferenceDomain"` and `"preferenceTranscriptFields"` JSON keys
   (ordered by `.sortedKeys`).  The
   module digest changes by construction; both shells emit the same new digest.
-  No new `ProviderArbiterState` wire encoding — the twelve frozen states are
+  No new `ProviderArbiterState` wire encoding: the twelve frozen states are
   sufficient; the preference influences the policy layer above the arbiter
   rather than producing a 13th state.
 
-#### Descriptor schema 3 (MACD-3B1)
+#### Descriptor schema 3
 
-- **Descriptor schema 3 (MACD-3B1, dark Wave 1).** `descriptorSchemaVersion`
+- **Descriptor schema 3 (dark).** `descriptorSchemaVersion`
   advances from 2 to 3. The published record gains 7 new wire keys alongside
   the existing 16 (total 23): `providerReleaseGeneration` (decimal string
   UInt64), `managementRevisionMinimum`, `managementRevisionMaximum`,
@@ -1282,19 +1424,19 @@ M3: `moot_memory_search` `scoring` parameter gains a fourth valid value `discrim
   arbitration.  The `descriptorMAC` now covers all 23 fields: the schema-2
   `macInput()` bytes followed by the 7 new scalar fields in fixed frozen
   order.  Schema-2 records decode as nil (exact-set check against 23-key
-  `fieldNames` fails) — fail-closed behaviour.  App-side
-  `DaemonContract.schemaVersion` remains 2 (dark); Wave 2 will flip it.
+  `fieldNames` fails): fail-closed behaviour.  App-side
+  `DaemonContract.schemaVersion` remains 2 (dark); a later release flips it.
   The `ProviderVersionVector` companion type also carries
   `migrationTargetSchema` (optional) and `capabilityRevisions` ([String:UInt64])
-  for the Wave 2 MAC extension and evaluator, but these are not Wave 1 wire
-  fields.  `CanonicalEncoder.appendSortedMap` added for the Wave 2 MAC
+  for the later MAC extension and evaluator, but these are not wire fields
+  in this release.  `CanonicalEncoder.appendSortedMap` added for the later MAC
   encoding of `capabilityRevisions`.
 ### 1.41.0 -- 2026-08-17
 
-- **Descriptor v2 FILE format (MACD-2c2).** The published first-party
+- **Descriptor v2 FILE format.** The published first-party
   descriptor is a single canonical JSON object at
   `<App Group container>/Library/Application Support/MOOTx01/daemon-descriptor.v2.json`
-  (beside — not inside — the provider directory; its readers are clients).
+  (beside (not inside) the provider directory; its readers are clients).
   Exactly sixteen keys: `schemaVersion`, `providerIdentifier`,
   `serviceIdentifier`, `endpoint`, `authProtocol`, `authKeyIdentifier`,
   `publishedAt`, `instanceIdentifier`, `estateIdentifier`, `binaryVersion`,
@@ -1304,16 +1446,16 @@ M3: `moot_memory_search` `scoring` parameter gains a fourth valid value `discrim
   base64url without padding; capabilities sorted. A reader refuses any record
   with a different key set, non-canonical spellings, or >64 KiB.
 
-- **Attended migration grant (MACD-2c2), first-party lane.** Cross-process
+- **Attended migration grant, first-party lane.** Cross-process
   contract for converging a legacy default estate onto the canonical App
   Group estate. The provider (holding the exclusive provider lock, census
   showing exactly one otherwise-valid candidate) writes a CHALLENGE file
-  `migration-challenge.v1.json` beside the descriptor: exactly nine keys —
+  `migration-challenge.v1.json` beside the descriptor: exactly nine keys,
   `challengeIdentifier`, `providerInstance`, `candidateClass`, `nonce`
   (base64url, 32 bytes), `issuedAt`, `expiresAt`, `credentialGeneration`,
   `providerGeneration`, `descriptorGeneration` (decimal strings). The signed
   first-party app answers with a GRANT ENVELOPE `migration-grant.v1.json`
-  (the ONE place opaque bookmark bytes exist): exactly thirteen keys —
+  (the ONE place opaque bookmark bytes exist): exactly thirteen keys,
   `grantIdentifier`, `providerInstance`, `candidateClass`,
   `challengeIdentifier`, the three generations copied from the challenge,
   `issuedAt`, `expiresAt`, `bookmarkDigest`, `bookmark` (both base64url),
@@ -1327,7 +1469,7 @@ M3: `moot_memory_search` `scoring` parameter gains a fourth valid value `discrim
   verifies only against the exact outstanding challenge and the exact
   generations it named. The MAC input covers every envelope field except the
   raw bookmark bytes, which participate via `bookmarkDigest`. Bookmarks are
-  created with `bookmarkData(options: [])` exactly — no security scope.
+  created with `bookmarkData(options: [])` exactly: no security scope.
   Possession of K_install (read via the READ-ONLY data-protection Keychain
   root provider) is the provenance proof; a nonce never authenticates.
   Consumption is one-use, journal-first (durable record fsynced before the
@@ -1349,7 +1491,7 @@ M3: `moot_memory_search` `scoring` parameter gains a fourth valid value `discrim
   remains dark: no shipping GUI consumes the transport, and no production
   build opens the canonical estate through it. The daemon provider bundle
   registers DISABLED; its `resident` mode refuses honestly (exit 4) until
-  estate routing lands (MACD-3).
+  estate routing lands.
 
 ### 1.40.0 -- 2026-08-16
 
@@ -1364,7 +1506,7 @@ implementation did not honour.
 
 - **The identity reported on the first-party lane is derived from the
   live authenticator**, never configured alongside it. Two independent
-  settings that had to agree could disagree — and did, in both
+  settings that had to agree could disagree: and did, in both
   directions: an unauthenticated `initialize` advertising the capability
   and publishing daemon identifiers, or an authenticated one omitting
   them. It also tracks descriptor republication, so a stale generation
@@ -1401,14 +1543,14 @@ implementation did not honour.
 
 ### 1.39.0 -- 2026-08-16
 
-- **Authenticated first-party wire (MACD-2b), dark.** Adds a second HTTP
+- **Authenticated first-party wire, dark.** Adds a second HTTP
   lane on the resident server at the exact endpoint
   `http://127.0.0.1:4242/mcp/first-party`, alongside the existing
   third-party lane, whose behaviour is unchanged. The lane is
   UNAVAILABLE unless a first-party authenticator is explicitly
-  configured; no shipping build configures one. MACD-2c supplies the
+  configured; no shipping build configures one. a later release supplies the
   signed provider, the provider lock, and descriptor publication;
-  MACD-3 performs production routing.
+  a later release performs production routing.
 
 - **Descriptor schema 2, contract revision 2.** The descriptor gains
   `authProtocol` (`hmac-sha256-hkdf-v1`), `authKeyIdentifier`
@@ -1425,7 +1567,7 @@ implementation did not honour.
   their 16 RFC 4122 bytes, byte arrays length-prefixed, capability
   sets sorted by wire spelling then counted. Delimiter concatenation,
   JSON key order, locale-dependent formatting, and platform-native
-  integer encoding are all prohibited — `"a" || "bc"` and
+  integer encoding are all prohibited: `"a" || "bc"` and
   `"ab" || "c"` concatenate identically, so a MAC over a delimited
   concatenation authenticates neither field.
 
@@ -1453,7 +1595,7 @@ implementation did not honour.
   (canonical unsigned decimal, no leading zero, never 0), and
   `Mootx01-Request-MAC`. The request MAC covers the protocol domain,
   session identifier, sequence, uppercase method, exact path, exact
-  content type, and SHA-256 of the exact body — not the body alone.
+  content type, and SHA-256 of the exact body: not the body alone.
   Every response carries `Mootx01-Response-MAC` over the domain,
   session identifier, request sequence, HTTP status, content type,
   and SHA-256 of the body, including the empty 204 a notification
@@ -1509,18 +1651,18 @@ implementation did not honour.
 ### 1.37.3 -- 2026-08-14
 
 - §12 tier decomposition now reconciles to the stated totals: Tier 7 is
-  9 (recipe is thirteen tools, not twelve — `moot_recall_connected` was
+  9 (recipe is thirteen tools, not twelve: `moot_recall_connected` was
   missing from the §2 enumeration and from the remaining-recipe count),
-  and the four non-tier FAB5-I2 packet tools are named with an explicit
+  and the four non-tier work-packet tools are named with an explicit
   reconciliation line (74 + 4 packet = 78). Found by Bob's audit: the
   corrected Tier-5 line still summed to 73 against a stated 78.
 
 ### 1.37.2 -- 2026-08-14
 
 - §12 Tier 5 breakdown corrected: "(7 always + 1 vault-gated)" →
-  "(8 always + 2 vault-gated)" — `moot_timing_report` (+1 always) and
+  "(8 always + 2 vault-gated)": `moot_timing_report` (+1 always) and
   `moot_json_import` (+1 vault-gated) had landed since the text was
-  set. Found by the pinned-model Adams re-run of rounds 3–4.
+  set. Found in review.
 
 ### 1.37.1 -- 2026-08-13
 
@@ -1534,7 +1676,7 @@ implementation did not honour.
 
 - New maintenance tool `moot_timing_report` (C3+A6, benchmark reset):
   derives INGEST and CYCLE timing metrics from the estate's audit markers
-  via NeuronKit's single derivation engine — the same derivation the
+  via NeuronKit's single derivation engine, the same derivation the
   performance-health duty will consume (§6b one-derivation-two-consumers).
   Read-only and stateless server-side: the caller keeps the returned
   `watermark_ms` and passes it back as `since_ms` for incremental scans.
@@ -1552,12 +1694,12 @@ implementation did not honour.
 
 ### 1.34.0 -- 2026-08-07
 
-- Tiered contradiction surface (MXE-CT3 P3). `moot_hunt_contradictions`
+- Tiered contradiction surface. `moot_hunt_contradictions`
   gains optional `tier` (1|2|3|"all", default "all") and `top_k`
   (1...50, default 5): default mode appends a tiered synthesis digest
   after the unchanged legacy report; a single tier is a read-only
   purpose search. `moot_review_tunnel` gains `reviewed_by` (default
-  "user") and the `endorse` verdict — the review ladder: accept is
+  "user") and the `endorse` verdict: the review ladder: accept is
   user-only, a model reject is an objection (withdraw or contest),
   endorse records a vote without activating. `moot_dream` files
   tier-labeled conflict-tunnel candidates (`proposeConflictTunnels`)
@@ -1567,10 +1709,10 @@ implementation did not honour.
 ### 1.33.0 -- 2026-08-06
 
 - New recipe tool `moot_recall_connected`: multi-hop retrieval by graph
-  diffusion — a scored anchor search seeds a deterministic
+  diffusion, a scored anchor search seeds a deterministic
   walk-with-restart over tunnels (validated) ∪ dream-produced pending
   associations (Bob's 2026-08-06 ruling: pending edges are walkable,
-  ~2–3% less confident; the discount is recorded, not applied — below
+  ~2–3% less confident; the discount is recorded, not applied, below
   Monte Carlo visit-count resolution). RRF fusion with the anchor
   ranking; memory_search output shape + a `connected:` lane-provenance
   line. The EXPENSIVE recall path; escalation is caller-side. Tool
@@ -1594,7 +1736,7 @@ Cue-ranking grounding contract extension for `moot_synthesize`:
 - The dispatch layer extracts `cueTerms` from the grounding terms and passes
   them through to `GroundedSynthesis.Input` so the HybridRecallEngine's
   cue-term lane can rank the pool before the cap is applied.
-- Empty `cueTerms` (no query) preserves previous output exactly — no change
+- Empty `cueTerms` (no query) preserves previous output exactly: no change
   to the whole-estate digest path.
 
 ### 1.30.0 -- 2026-08-06
@@ -1610,25 +1752,25 @@ Cue-ranking grounding contract extension for `moot_synthesize`:
 - moot_dream gains the association sweep (step 3.5): `associates`
   argument `all` (full-estate coverage, for post-import runs) /
   `recent` (default, the standing-signal window) / `off`. Report line
-  appends `associationsWritten: N (probed: P, deduplicated: D)` —
+  appends `associationsWritten: N (probed: P, deduplicated: D)`:
   additive and zero-gated (silent when nothing was probed or written).
   Dreaming now triggers every cognition layer: matrix, proposals,
   contradiction hunt, associations, subject backfill.
 
 ### 1.28.0 -- 2026-08-04
 
-- **Structured recall results (MXE-SS).** New § 11 subsection: the recall
+- **Structured recall results.** New § 11 subsection: the recall
   family (`moot_memory_search`, `moot_memory_get`, `moot_recall_shaped`,
   `moot_recall_precise`) declares an `outputSchema` and returns
   `structuredContent` (`results[]` of `id`/`room`/`content`/`subject`)
   alongside a byte-identical text block, with redaction parity as an
   invariant: no structured field ever carries what the text withheld.
-  Both ports, one shared schema. No consumer changed (that is MXE-DF).
+  Both ports, one shared schema. No consumer changed.
 
 
 ### 1.27.0 -- 2026-08-04
 
-- **Partial-erase honesty (MXE-FA).** New § documenting the
+- **Partial-erase honesty.** New § documenting the
   `moot_erase_memory` response contract: full erasure keeps
   `erased memory <id>` byte-identical; a lineage expunge the audit gate
   refused for accepted siblings responds
@@ -1642,13 +1784,13 @@ Every drawer-derived aggregate in the `moot_estate_status` response now reads
 the sensitivity-filtered set. `subjects: N/M (K missing)` and
 `memories: N active (M total)` previously counted the raw cluster-A and
 non-tombstoned sets, so an ungranted caller learned how many live rows were
-hidden from it and how many of those carried content and a subject — on a
+hidden from it and how many of those carried content and a subject: on a
 surface whose neighbouring `wings:` line was already filtered for exactly that
 reason, and whose sibling `moot_memory_list filter:missing_subject` enumerator
 already filtered before listing. The counter and that enumerator now describe
 one population. On an estate holding restricted/secret rows these numbers drop;
 that is the correction, not a regression. No sensitivity-grant plumbing is
-added — `moot_estate_status` has none, and a grant-lifted true count remains a
+added: `moot_estate_status` has none, and a grant-lifted true count remains a
 feature request. Non-drawer aggregates on the same surface (`kg facts:`,
 `trace_rows:`, `sync:`, `fdc_recalculation*`, `shared_content_migration:`) are
 unchanged: they count no drawer set. Both ports, with the ceiling rule stated
@@ -1656,8 +1798,8 @@ in-code so aggregates added later inherit it.
 
 ### 1.25.0 -- 2026-08-03
 The sensitivity advisory on `moot_memory_search` and `moot_memory_get` is now
-emitted on grant state alone. Its previous second condition — an estate-contents
-check for `restricted`/`secret` rows — made advisory presence an estate-wide
+emitted on grant state alone. Its previous second condition (an estate-contents
+check for `restricted`/`secret` rows) made advisory presence an estate-wide
 existence oracle for those rows, readable by a caller with no grant, and the
 check itself defeated the sensitivity ceiling to run (an explicit sensitivity
 filter suppresses `BitmapEvaluator`'s `sensitivityAtMost(elevated)` default).
@@ -1688,7 +1830,7 @@ both ports.
 - Lens evidence addresses (PR-05): lens findings that name memories cite
   them as dense rows via the shared renderer (7 memory-listing arms,
   golden-tested byte-identical both ports); concepts extent ids capped
-  at 20, association exemplar ids capped at 5 — every lens claim is
+  at 20, association exemplar ids capped at 5: every lens claim is
   hydratable via moot_memory_get.
 
 ### 1.22.0 -- 2026-08-02
@@ -1710,7 +1852,7 @@ both ports.
 
 - Recall surface (progressive recall PR-03). The DEFAULT reply row for
   every recall-family hit and citation is the DENSE ROW:
-  `uuid · subject · fdc:<code> · qid:<QID> · <event_time ISO8601>` —
+  `uuid · subject · fdc:<code> · qid:<QID> · <event_time ISO8601>`,
   adopted by moot_memory_search, moot_recall_precise, moot_recall_shaped,
   moot_recall_vague (hits and originals), moot_recall_distilled (row then
   distilled text), moot_federated_search, moot_memory_list, and
@@ -1722,31 +1864,31 @@ both ports.
   ("source: content (not yet distilled)" appears on fallback hits ONLY);
   the discrimination line appears only at effective low/medium; the
   recall_provenance line appears only when the dense lane is dark or
-  stages degraded — absence means nominal.
+  stages degraded: absence means nominal.
 - Anchor pivot: moot_memory_search and moot_recall_shaped accept
   `near:<uuid>` as an alternative to `query:` (exactly one required,
-  runtime-enforced) — the anchor's content re-queries the same scored
+  runtime-enforced): the anchor's content re-queries the same scored
   pipeline, the anchor is excluded from its own neighbors, and a gated
   anchor reads as not-found (oracle-free, no grant lift).
 - Hydration depth: moot_memory_get gains `ids:[...]` batch and
-  `depth: subject|distilled|full` (default full — the single-id full
+  `depth: subject|distilled|full` (default full: the single-id full
   record keeps its original shape, now with a `subject:` line when
   present). Batch gate failures render as per-row "not found:" lines.
 - BitmapOnly hydration now strips the distilled quad and subject trio in
-  BOTH ports (the Rust leg previously cleared only `content` — a
+  BOTH ports (the Rust leg previously cleared only `content`: a
   pre-existing parity divergence surfaced by the dense row on federated
   bitmapOnly reads).
 
 ### 1.20.0 -- 2026-08-02
 
 - Subject surface (progressive recall PR-02): `moot_file_memory` now REQUIRES
-  a `subject` argument (one sentence ≤120 chars, AI-facing register —
+  a `subject` argument (one sentence ≤120 chars, AI-facing register:
   returned in recall rows, never searched; LocusKit SPEC § 14).
   `moot_update_memory` gains `mutation=setSubject` with a dedicated `subject`
   argument (the backfill/correction path). `moot_memory_list` gains
   `filter=missing_subject` (id-only subject-debt enumerator). Intake verbs
   (palace_import, vault_import, file_dataset, file_packet) deliberately file
-  NULL subjects — absence flows to the debt counter. The consolidation
+  NULL subjects: absence flows to the debt counter. The consolidation
   vague-tier writer emits its own deterministic subject at creation
   (pipeline `consolidation-v1`). Session protocol line updated.
 
@@ -1773,9 +1915,9 @@ evaluate lazily behind a host-owned 24h-TTL cache (Swift
 `MootInstallerCore.UpdateAdvisor`; Rust `mootx01-cli::core::update_advisor`).
 Probe bounded (4s) and failure-cached; resident daemons only (stdio
 one-shots and aria-mcp dev never probe); disabled by
-`MOOTX01_NO_UPDATE_CHECK` — the same kill switch as the Claude Code plugin's
+`MOOTX01_NO_UPDATE_CHECK`: the same kill switch as the Claude Code plugin's
 SessionStart update hook. Line text: ``v<latest> is available (installed
-<current>) — upgrade with `mootx01 upgrade` ``. Both ports at parity. New
+<current>): upgrade with `mootx01 upgrade` ``. Both ports at parity. New
 tests: `testUpdateAdvisorySurfacesInPingAndStatus`,
 `testNilUpdateAdvisoryOmitsField` (Swift `ServerTests.swift`);
 `update_advisory_surfaces_when_wired_and_omitted_when_none` (Rust
@@ -1786,7 +1928,7 @@ tests: `testUpdateAdvisorySurfacesInPingAndStatus`,
 Rust leg Anthropic memory_20250818 adapter parity (M-MEMTOOL-1): the `memory` tool
 is now at full parity in both ports. `memory_adapter.rs` implements all six commands
 (view, create, str_replace, insert, delete, rename), the `MOOTX01_MEMORY_TOOL=1`
-opt-in gate (off by default — 71/65 baseline unchanged), the Normal-tier sensitivity
+opt-in gate (off by default: 71/65 baseline unchanged), the Normal-tier sensitivity
 gate (Restricted/Secret drawers not visible), and sensitivity-tier carry-forward on
 edit/rename so elevated drawers are not silently downgraded. Wire contract is
 byte-identical to the Swift `MemoryToolAdapter.swift` adapter per the no-FFI law.
@@ -1796,7 +1938,7 @@ byte-identical to the Swift `MemoryToolAdapter.swift` adapter per the no-FFI law
 Tier 6: 18→27, Tier 8: 4→5, Total: 56→71/65) and expands from nine to ten
 tiers (adds Tier 8 Dataset, Tier 7 Extended Cognition, renumbers Vault→Tier 9
 and Federation→Tier 10). The guide is now a computed var deriving all counts
-from ToolProjection.tools() at call time — it can never silently drift from
+from ToolProjection.tools() at call time: it can never silently drift from
 the shipped surface. Adds moot_memory_list to Tier 1 listing and its teachme
 guide. Adds moot_review_tunnel to Tier 2 listing. Adds moot_vault_job to the
 vault generic guide. New test (sp-3b) pins that the guide's count matches the
@@ -1823,18 +1965,18 @@ default, flagged). Total tool count: 68 (was 66). Permission tier `ask`
 for both new tools. Both Swift and Rust ports at parity.
 
 ### 1.13.0 -- 2026-07-05
-the sensitivity-grant contract wave 8.2: adds `moot_monitoring_status` to the interface-tool surface.
+the sensitivity-grant contract: adds `moot_monitoring_status` to the interface-tool surface.
 Reifies the ARIA `read` verb on the monitoring object (estate-scoped, daemon
 daemon-global flag). Args: absent `enabled` → read current state; present
 `enabled: bool` → write flag + echo new state with `monitoring_source: user`.
 When no telemetry store is wired (stdio, test harnesses, provision-less
-contexts), reports `monitoring: unavailable` — never fabricates enabled/disabled.
+contexts), reports `monitoring: unavailable`: never fabricates enabled/disabled.
 Permission tier: `ask` in both `mcp__mootx01__` and `mcp__plugin_mootx01_mootx01__`
 namespaces. Total tool count: 64 (was 63). Both Swift and Rust ports at parity.
 
 ### 1.12.0 -- 2026-07-05
 the sensitivity-grant contract: sensitivity unlock/lock control endpoints (§19). Adds
-`POST /api/control/unlock` and `POST /api/control/lock` — loopback-only
+`POST /api/control/unlock` and `POST /api/control/lock`: loopback-only
 endpoints for out-of-band sensitivity-tier grants and revocations. Grant
 TTLs: restricted → next local midnight; secret → 30 minutes. Proof
 freshness gate ±10s. Platform identity: macOS/Swift via LocalAuthentication;
@@ -1846,15 +1988,15 @@ redaction advisory (`sensitivity_advisory:` trailing line) to
 the estate has restricted/secret rows.
 
 ### 1.11.0 -- 2026-07-04
-Added `moot_memory_get` (§11) — fetch-drawer-by-ID, build-now per Bob's
+Added `moot_memory_get` (§11), fetch-drawer-by-ID, build-now per Bob's
 ruling on the parking-lot gap ("no verb to fetch a full drawer by UUID on
-the MCP surface — recollect covers distilled factoids only"). Reifies the
+the MCP surface, recollect covers distilled factoids only"). Reifies the
 `recall` verb, named as a `moot_memory_search` sibling per the lexicon's
 `<noun>_<verb>` query-tool naming discipline. Routes through the existing
 frame-faithful by-id load (`Estate.getDrawers(ids:matchingFrame:
 hydrationLevel:)` / Rust `Estate::get_drawers_matching_frame`) with an
 empty filter chain, so it inherits `moot_memory_search`'s default
-containment gate unchanged — a drawer that exists but fails the gate is
+containment gate unchanged, a drawer that exists but fails the gate is
 reported not-found identically to a genuinely absent id, closing off the
 by-id door as a gate-bypass vector. Returns verbatim content plus the full
 adjective-axis metadata and a linked-tunnel summary. Tool surface: 19 -> 20
@@ -1868,14 +2010,14 @@ dedupe): `moot_estate_ping` / `moot_estate_status` gain an opt-in
 `version_skew:` line when the host has detected a mismatch between an
 installed plugin (currently Claude Code's `mootx01@mootx01`) and this
 running binary's version. Runtime detection (rather than only at install
-time) catches skew regardless of install order — plugin-then-binary or
+time) catches skew regardless of install order: plugin-then-binary or
 binary-then-plugin both leave a point-in-time version pinned in
-`~/.claude/plugins/installed_plugins.json` that can drift as either side
+the client's installed-plugins registry (`installed_plugins.json`) that can drift as either side
 upgrades independently. Computed once at server startup (Swift
 `ServeCommand`; Rust `commands::serve::run`), never per-call, and threaded
 through the dispatcher (`ToolDispatcher.versionSkewAdvisory` / Rust
 `Dispatcher.version_skew`) exactly like the existing build-serial pattern
-(§ 14). Empty/`nil` when no plugin is detected or versions match — the
+(§ 14). Empty/`nil` when no plugin is detected or versions match: the
 common case, which leaves the response shape byte-identical to before this
 change. Both ports at parity. New tests:
 `testVersionSkewAdvisorySurfacesInPingAndStatus`,
@@ -1886,23 +2028,23 @@ tests in `MootInstallerCore` (Swift) and `mootx01-cli::core::mcp_ownership`
 (Rust).
 
 ### 1.9.0 -- 2026-06-28
-Security hardening — three ARIA tool gate changes (secfix/batch2-aria). Framed as
+Security hardening: three ARIA tool gate changes (secfix/batch2-aria). Framed as
 planned hardening to lock down prompt-injection attack surfaces.
 
-(1) **`moot_erase_memory` gate** — the `confirmed=true` + `reason` requirement is
+(1) **`moot_erase_memory` gate**: the `confirmed=true` + `reason` requirement is
 now enforced at the AriaMcpKit boundary BEFORE calling the substrate. A prompt-injected
 agent that receives `confirmed=false` (or omits `confirmed`) cannot trigger irreversible
 erasure regardless of any other argument. Tool stays on the surface; gate is the defense.
 Both ports updated. Schema unchanged; field was already present.
 
-(2) **Federated-search requester anti-spoof** — `requesterEstateID` in
+(2) **Federated-search requester anti-spoof**: `requesterEstateID` in
 `moot_federated_search` is now OPTIONAL. When omitted the requester is bound to the
 default (authenticated caller) estate. When supplied it must match the default estate's
 UUID exactly; a different UUID is refused (anti-spoof gate). This prevents a prompt-injected
 agent from spoofing another estate's identity to escalate cross-estate read scope.
 `required` array changed from `["requesterEstateID"]` to `[]`. Both ports updated.
 
-(3) **Direct estate routing restricted to default estate** — `estateID` in direct MCP
+(3) **Direct estate routing restricted to default estate**: `estateID` in direct MCP
 tool calls (all Tier 1–5 interface tools, recipe tools, vault tools, lens primary estate)
 is restricted to the default estate. A present `estateID` that names any registered
 non-default estate is refused with `invalidParams`. Callers must use `moot_federated_search`
@@ -1911,9 +2053,9 @@ for grant-authorized cross-estate reads. Lens comparison tools (`moot_lens_overl
 updated.
 
 ### 1.8.1 -- 2026-06-28
-Security (HTTP transport — both ports, both surfaces):
+Security (HTTP transport: both ports, both surfaces):
 
-(1) **Origin-check hardening** — `HTTPServer.isOriginAllowed` and `HTTPReadAPI.isOriginAllowed`
+(1) **Origin-check hardening**: `HTTPServer.isOriginAllowed` and `HTTPReadAPI.isOriginAllowed`
 now validate the suffix after the loopback scheme+host prefix (must be empty or `:PORT`) instead
 of a bare prefix check. A bare prefix check accepted attacker-owned names like `localhost.evil`
 or `127.0.0.1.evil` DNS-resolved to loopback (the DNS-rebinding prefix-spoof vector). Both
@@ -1921,19 +2063,19 @@ ports (Swift + Rust) updated in lockstep: AriaMcpKit `HTTPServer`, moot-mgr `HTT
 Tests added in `HTTPServerTests`, `HTTPReadAPITests`, `http_transport_tests.rs`,
 `http_control_tests.rs`.
 
-(2) **`moot_palace_import` vault gate** — `moot_palace_import` is now hidden from `tools/list`
+(2) **`moot_palace_import` vault gate**: `moot_palace_import` is now hidden from `tools/list`
 and refused at dispatch when `MOOTX01_VAULT=0` (installed with `--vault-off`). The tool opens
 arbitrary SQLite files from the local filesystem; gating it under the vault surface matches the
 security posture of vault import/export and mitigates an arbitrary-path-traversal vector
 (a caller could pass any filesystem path). Vault-off tool count: 57 → 56. Both ports updated.
 
 ### 1.8.0 -- 2026-06-25
-Changed (T5 — drain lifecycle): (1) **daemon resume-on-restart** — opening an
+Changed (T5, drain lifecycle): (1) **daemon resume-on-restart**, opening an
 estate now EAGER-mounts the corpus's lease-gated drain worker, so a restarted
 resident drains a non-empty persisted queue immediately instead of waiting for a
 fresh capture. (Swift already eager-mounted via `wireSubstores`; Rust now mounts
-in `wire_sqlite_semantic_recall` rather than lazily on first capture — a fixed
-Swift/Rust parity gap.) (2) **detached stdio finisher** — a direct-open stdio
+in `wire_sqlite_semantic_recall` rather than lazily on first capture, a fixed
+Swift/Rust parity gap.) (2) **detached stdio finisher**, a direct-open stdio
 `serve`, on exit with encode work still queued, spawns a detached `mootx01 drain`
 that takes the T3 lease and drains to empty, so a client SIGKILL on disconnect no
 longer abandons the queue. The finisher detaches via `setsid` (unix) /
@@ -1941,7 +2083,7 @@ longer abandons the queue. The finisher detaches via `setsid` (unix) /
 work. Both ports.
 
 ### 1.7.0 -- 2026-06-25
-Changed (T4 — serve lease-aware transport): an stdio `serve` now **forwards** to a
+Changed (T4: serve lease-aware transport): an stdio `serve` now **forwards** to a
 live resident that serves the same estate instead of opening a second direct
 writer. On start it checks a resident-written estate marker (`mootx01.estate`)
 against its own estate and, on match, probes the resident port (`daemon.port`);
@@ -1949,24 +2091,24 @@ if the resident answers it runs the stdin→loopback-HTTP bridge (the `proxy`
 path), so all traffic funnels through the one resident writer and the resident's
 in-RAM derived state stays coherent. If no resident answers (stale marker) it
 opens the estate directly. Detection is a port probe + estate-marker match
-(uniform Swift↔Rust, dep-free) — not PID-liveness. Both ports.
+(uniform Swift↔Rust, dep-free): not PID-liveness. Both ports.
 
 ### 1.6.0 -- 2026-06-25
-Changed (T1 — encode mode): `moot_palace_import`'s caller-facing knob is now
+Changed (T1: encode mode): `moot_palace_import`'s caller-facing knob is now
 `mode` (foreground/background encode SPEED), not `batch`. Contract: the caller
 declares SPEED only; the server chooses the WRITE strategy automatically by
 source size. Foreground/background select the drain's embed concurrency (all
-cores vs ~a quarter) and never change the encoded output — byte-identical either
+cores vs ~a quarter) and never change the encoded output: byte-identical either
 way. Unknown `mode` is a fail-closed invalid-params error. Both ports conform.
 
 ### 1.5.0 -- 2026-06-25
-Additive (T6 — drain status): new maintenance tool `moot_drain_status` joins the
+Additive (T6: drain status): new maintenance tool `moot_drain_status` joins the
 behavioral surface. It is a read-only observer of the estate's long-running
 background drains (today only `corpus_encode`, the encode/ingest queue): it reads
 each drain's pending + in-flight frontiers and reports a draining/idle state plus
-optional detail, never claiming or draining. Contract guarantees: (1) read-only —
+optional detail, never claiming or draining. Contract guarantees: (1) read-only,
 polling it has no effect on drain progress and is safe from any process; (2)
-honest empties — `drains: none` (no drain registered, e.g. a bare estate) is
+honest empties, `drains: none` (no drain registered, e.g. a bare estate) is
 distinct from a drain listed at `pending: 0, in_flight: 0` (idle); (3) no
 session-protocol block, so it is cheap to poll. Both ports conform.
 
@@ -1981,7 +2123,7 @@ a specific serial. New unit and dispatch tests added for serial threading and
 the env override path.
 
 ### 1.3.0 -- 2026-06-17
-Additive (mission BRAIN-PREF-PRODUCER — Bradley-Terry preference producer, both
+Additive (Bradley-Terry preference producer, both
 ports). Documents the new preference PRODUCER DUTY on the `AutonomicGovernor`, the
 sibling of the graph-centrality producer: on a cadence (default 10 min) it reads
 the estate's recall-trace reward history (`RecallTraceItem` target+used), shapes it
@@ -1989,7 +2131,7 @@ into per-drawer `(endorsements, dismissals)` curation records (surfaced-and-used
 endorsement, surfaced-and-passed → dismissal), fits per-drawer Bradley-Terry
 preference strengths via the NeuronKit `learnedPreference` / `learned_preference`
 anchor-reduction fitter (I-17, no math reinvented), and registers a
-`PreferenceStore` — taking the `unionBest`/`matrixAware` recall `preference` column
+`PreferenceStore`: taking the `unionBest`/`matrixAware` recall `preference` column
 from dark to live on BOTH ports. `GovernorReport` gains `preferenceFired` /
 `preference_fired`. The outcome source is the existing recall reward cycle; no new
 substrate data was required. Both recall-cache producer boundaries (graph +
@@ -1997,11 +2139,11 @@ preference) are now closed. Swift + Rust at parity; conformance
 `PreferenceProducerTests.swift` / `preference_producer_parity.rs`.
 
 ### 1.2.0 -- 2026-06-17
-Additive (mission BRAIN-GRAPH-PRODUCER — graph-centrality producer, both ports).
+Additive (graph-centrality producer, both ports).
 Documents the new graph-centrality PRODUCER DUTY on the `AutonomicGovernor`: on a
 cadence (default 10 min) it reads the estate structure graph (drawers + tunnels +
 kg_facts), computes per-drawer eigenvalue centrality via the NeuronKit `keystones`
-oracle, and registers a `GraphCache` — taking the `unionBest`/`matrixAware` recall
+oracle, and registers a `GraphCache`: taking the `unionBest`/`matrixAware` recall
 `graph` column from dark to live on BOTH ports. `GovernorReport` gains
 `graphCentralityFired` / `graph_centrality_fired`. Corrects the prior text that
 implied the recall-cache producers plug into the standing-signal registration
@@ -2012,11 +2154,11 @@ parity; conformance `GraphCentralityProducerTests.swift` /
 `graph_centrality_parity.rs`.
 
 ### 1.1.0 -- 2026-06-17
-Additive + correction (#8 Track 1 — Brain harness, Rust side). §17.1
+Additive + correction (#8 Track 1, Brain harness, Rust side). §17.1
 standing-signal activation now specifies BOTH ports: the Rust
 `AutonomicGovernor` owns and ticks the estate's standing-signal scheduler (a GLK
 `SerialLaneScheduler<CoordinatorDispatcher>`) and the resident HTTP bootstrap
-registers the §11.2 default signals once at startup — corrects the prior text
+registers the §11.2 default signals once at startup, corrects the prior text
 that claimed "Rust has no standing-signal scheduler by design", which is no
 longer true. Documents WHY the Rust scheduler lives in the governor (dispatcher
 reference-cycle avoidance) and that the registration methods are the producer

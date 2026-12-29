@@ -1,8 +1,6 @@
 // ArgvDispatchTests.swift
 //
-// Wave 6 addendum: argv0-based `mootx01-proxy` dispatch, plus the
-// pre-existing bare-pipe → `serve` default it was extracted alongside
-// (previously inline and untested in MootMain.swift).
+// argv0-based `mootx01-proxy` dispatch, and the bare-pipe → `serve` default.
 
 import Testing
 @testable import MootInstallerCore
@@ -70,7 +68,7 @@ struct ArgvDispatchTests {
         ) == ["--version"])
     }
 
-    // MARK: — botLink argv0 dispatch (BL-1)
+    // MARK: — botLink argv0 dispatch
 
     @Test("argv0 basename mootx01-botLink with no args injects botlink")
     func argv0BotLinkBasenameInjectsBotlink() {

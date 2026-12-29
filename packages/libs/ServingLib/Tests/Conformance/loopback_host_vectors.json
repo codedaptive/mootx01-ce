@@ -1,0 +1,294 @@
+{
+  "format": "aria-loopback-host-v1",
+  "description": "Exact loopback Host grammar for the AriaMcpKit HTTP transport's DNS-rebinding guard, read by both ports. Leading and trailing SP and HTAB are trimmed (HTTP optional whitespace); nothing else is trimmed. A null (absent) or empty value is loopback, because non-browser clients omit Host. Otherwise the value must be exactly HOST or HOST \":\" PORT, where HOST is `127.0.0.1`, `localhost` in any ASCII case, or `[::1]`, and PORT is one to five ASCII digits whose decimal value is 1 to 65535. Any other value is non-loopback and the transport refuses the request with 421 and the body {\"error\":\"misdirected_request\"}.",
+  "cases": [
+    {
+      "host": null,
+      "loopback": true
+    },
+    {
+      "host": "",
+      "loopback": true
+    },
+    {
+      "host": " ",
+      "loopback": true
+    },
+    {
+      "host": "\t",
+      "loopback": true
+    },
+    {
+      "host": "127.0.0.1",
+      "loopback": true
+    },
+    {
+      "host": "127.0.0.1:4242",
+      "loopback": true
+    },
+    {
+      "host": "localhost",
+      "loopback": true
+    },
+    {
+      "host": "LOCALHOST",
+      "loopback": true
+    },
+    {
+      "host": "LocalHost:9000",
+      "loopback": true
+    },
+    {
+      "host": "localhost:1",
+      "loopback": true
+    },
+    {
+      "host": "localhost:65535",
+      "loopback": true
+    },
+    {
+      "host": "localhost:00080",
+      "loopback": true
+    },
+    {
+      "host": "[::1]",
+      "loopback": true
+    },
+    {
+      "host": "[::1]:8080",
+      "loopback": true
+    },
+    {
+      "host": " localhost:4242 ",
+      "loopback": true
+    },
+    {
+      "host": "\t[::1]:1\t",
+      "loopback": true
+    },
+    {
+      "host": " \t ",
+      "loopback": true
+    },
+    {
+      "host": "LOCALhost",
+      "loopback": true
+    },
+    {
+      "host": " localhost:1\t",
+      "loopback": true
+    },
+    {
+      "host": "127.0.0.1:65535",
+      "loopback": true
+    },
+    {
+      "host": "[::1]:00080",
+      "loopback": true
+    },
+    {
+      "host": "[::1]evil",
+      "loopback": false
+    },
+    {
+      "host": "[::1].evil.com",
+      "loopback": false
+    },
+    {
+      "host": "[::1]:abc",
+      "loopback": false
+    },
+    {
+      "host": "[::1]:",
+      "loopback": false
+    },
+    {
+      "host": "[::1",
+      "loopback": false
+    },
+    {
+      "host": "::1",
+      "loopback": false
+    },
+    {
+      "host": "[::1]:0",
+      "loopback": false
+    },
+    {
+      "host": "[0:0:0:0:0:0:0:1]",
+      "loopback": false
+    },
+    {
+      "host": "[::ffff:127.0.0.1]",
+      "loopback": false
+    },
+    {
+      "host": "localhost:abc",
+      "loopback": false
+    },
+    {
+      "host": "localhost:",
+      "loopback": false
+    },
+    {
+      "host": "localhost:0",
+      "loopback": false
+    },
+    {
+      "host": "localhost:00000",
+      "loopback": false
+    },
+    {
+      "host": "localhost:65536",
+      "loopback": false
+    },
+    {
+      "host": "localhost:99999",
+      "loopback": false
+    },
+    {
+      "host": "localhost:000080",
+      "loopback": false
+    },
+    {
+      "host": "localhost:+80",
+      "loopback": false
+    },
+    {
+      "host": "localhost:-1",
+      "loopback": false
+    },
+    {
+      "host": "localhost:8 0",
+      "loopback": false
+    },
+    {
+      "host": "localhost :80",
+      "loopback": false
+    },
+    {
+      "host": "localhost: 80",
+      "loopback": false
+    },
+    {
+      "host": "local host",
+      "loopback": false
+    },
+    {
+      "host": "localhost\u00a0",
+      "loopback": false
+    },
+    {
+      "host": "\u00a0localhost",
+      "loopback": false
+    },
+    {
+      "host": "localhost\r",
+      "loopback": false
+    },
+    {
+      "host": "localhost\n",
+      "loopback": false
+    },
+    {
+      "host": "localhost.",
+      "loopback": false
+    },
+    {
+      "host": "localhost.evil",
+      "loopback": false
+    },
+    {
+      "host": "127.0.0.1.evil",
+      "loopback": false
+    },
+    {
+      "host": "127.0.0.1:abc",
+      "loopback": false
+    },
+    {
+      "host": "127.0.0.1:80:80",
+      "loopback": false
+    },
+    {
+      "host": "127.0.0.2",
+      "loopback": false
+    },
+    {
+      "host": "127.1",
+      "loopback": false
+    },
+    {
+      "host": "0.0.0.0",
+      "loopback": false
+    },
+    {
+      "host": "evil.example.com",
+      "loopback": false
+    },
+    {
+      "host": "evil.example.com:8080",
+      "loopback": false
+    },
+    {
+      "host": "192.168.1.5",
+      "loopback": false
+    },
+    {
+      "host": "user@localhost",
+      "loopback": false
+    },
+    {
+      "host": "localhost/path",
+      "loopback": false
+    },
+    {
+      "host": "localhost:80/x",
+      "loopback": false
+    },
+    {
+      "host": "localhost:\u0663",
+      "loopback": false
+    },
+    {
+      "host": "\u0130localhost",
+      "loopback": false
+    },
+    {
+      "host": "localhost:80\u0000",
+      "loopback": false
+    },
+    {
+      "host": "localhost:000001",
+      "loopback": false
+    },
+    {
+      "host": "localhost:80:1",
+      "loopback": false
+    },
+    {
+      "host": "localhost.example.com",
+      "loopback": false
+    },
+    {
+      "host": "localho\u017ft",
+      "loopback": false
+    },
+    {
+      "host": "localhost:\uff18\uff10",
+      "loopback": false
+    },
+    {
+      "host": "\nlocalhost",
+      "loopback": false
+    },
+    {
+      "host": "example.com",
+      "loopback": false
+    },
+    {
+      "host": "[::2]",
+      "loopback": false
+    }
+  ]
+}

@@ -1,34 +1,16 @@
 // CorpusCountsSentinelPredicateTests.swift
 //
-// MG-02 predicate gate: T5 (sentinel predicate self-check), isolated from the
-// behavioural gates in CorpusCountsSentinelContractTests.swift.
+// Self-check of the invalidated-counts sentinel predicate. The test asserts:
+//   - CorpusProviderCountsStore.invalidatedCountsSentinel is empty Data, the
+//     value the counts migration writes as TypedValue.blob(Data()).
+//   - CorpusProviderCountsStore.isInvalidatedCounts(_:) returns true for that
+//     sentinel and false for any non-empty byte sequence.
 //
-// WHY THIS IS A SEPARATE FILE:
-// T5 names two production symbols that do not exist at the pre-fix SHA
-// (6bdc6071e):
-//   CorpusProviderCountsStore.invalidatedCountsSentinel
-//   CorpusProviderCountsStore.isInvalidatedCounts(_:)
+// The sentinel's format is pinned here, so a change to it (for example a
+// magic header prefix) fails this test and needs a deliberate, reviewed decision.
 //
-// Keeping T5 in the main file would prevent the entire test target from
-// compiling against pre-fix source, turning T1/T2/T6/T8 from assertion
-// failures into compile failures. Those four gates must fail on their
-// assertions (missing sentinel intercept, missing flush guard) to constitute
-// strong behavioural evidence. A compile failure only shows the API changed,
-// not that the behaviour did.
-//
-// T5's compile failure against pre-fix source IS a legitimate gate: it
-// proves that invalidatedCountsSentinel and isInvalidatedCounts did not
-// exist. Running this file alone against pre-fix source will produce a
-// compile error; that is the expected and correct outcome for T5.
-//
-// T5 is also what licenses the Data() literal in seedSentinelRow (in
-// CorpusCountsSentinelContractTests.swift): T5 asserts that
-// invalidatedCountsSentinel is empty Data and that isInvalidatedCounts
-// returns true for it. With T5 in the suite, the contract has exactly one
-// canonical definition, and the literal in seedSentinelRow cannot drift
-// without T5 catching it.
-//
-// Mirrors Rust sentinel_predicate_is_consistent.
+// Both symbols are production API. If either is absent, this file does not
+// compile, which is the expected failure for a missing symbol.
 
 import Foundation
 import Testing
@@ -40,22 +22,19 @@ import Testing
 @Suite("CorpusCountsSentinelPredicate")
 struct CorpusCountsSentinelPredicateTests {
 
-    // MARK: - T5: sentinel predicate self-check
+    // MARK: - Sentinel predicate self-check
 
-    /// T5 -- the sentinel predicate is consistent with the migration's write pattern.
+    /// The sentinel predicate is consistent with the migration's write pattern.
     ///
-    /// Pins the shared contract so a future format change (e.g. a 4-byte magic
-    /// header on the sentinel) requires a deliberate, reviewed decision and cannot
-    /// happen silently. Also licenses the Data() literal in seedSentinelRow:
-    /// because T5 asserts that invalidatedCountsSentinel == Data() (isEmpty is
-    /// true) and isInvalidatedCounts(Data()) == true, the behavioural gates may
-    /// seed with the literal and remain correct.
+    /// Pins the sentinel format so a future change (e.g. a 4-byte magic header)
+    /// requires a deliberate, reviewed decision and cannot happen silently. The
+    /// sentinel is empty Data; isInvalidatedCounts accepts it and rejects any
+    /// non-empty input.
     ///
-    /// Pre-fix (6bdc6071e): fails to compile -- invalidatedCountsSentinel and
-    /// isInvalidatedCounts are the production symbols this mission adds.
-    /// This compile failure is the correct and expected gate for symbol existence.
+    /// Fails to compile while invalidatedCountsSentinel or isInvalidatedCounts is
+    /// absent from the production source.
     ///
-    /// Post-fix: all four assertions pass.
+    /// With both symbols present, every assertion in the test passes.
     @Test("T5: sentinel predicate is consistent with the migration's write contract")
     func t5SentinelPredicateIsConsistent() {
         // The sentinel is empty Data -- migration writes TypedValue.blob(Data()).

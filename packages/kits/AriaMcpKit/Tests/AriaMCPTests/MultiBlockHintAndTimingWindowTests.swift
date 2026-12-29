@@ -1,20 +1,17 @@
 // MultiBlockHintAndTimingWindowTests.swift
 //
-// Regression suite for MISSION_AT_01 — two independent ToolDispatch defects:
+// Suite for two independent ToolDispatch behaviours:
 //
-//   Finding B: the hint appenders (appendUnknownArgsHint / applyHint) read
-//   content[0] only and rebuilt a single-block result, silently destroying
-//   every block after the first. Any moot_json_import call with
-//   return_id_map: true that also tripped a hint lost its id_map block.
-//   The fix appends the hint to the first block's text and carries all
-//   subsequent blocks through unchanged (mirroring the Rust port, which
-//   mutates content[0]["text"] in place and never had the defect).
+//   Hint appending: `AriaV2Envelope.applyHint` appends the hint to the first
+//   block's text and carries all subsequent blocks
+//   through unchanged, so a moot_json_import call with return_id_map: true that
+//   also trips a hint keeps its id_map block.
 //
-//   Finding A: the estate-diagnostics timing window collected the
-//   caller-requested audit history with no call-level bound — since_ms: 0
-//   forced the entire audit log into memory before deriving. The selected-v2
-//   provider caps collection per call and reports truncation, with the
-//   existing watermark_ms contract paging the remainder.
+//   Timing window: the estate-diagnostics timing window bounds the
+//   caller-requested audit history per call, so since_ms: 0 cannot force the
+//   entire audit log into memory before deriving. The selected-v2 provider caps
+//   collection per call and reports truncation, with the watermark_ms contract
+//   paging the remainder.
 
 import Testing
 import Foundation
@@ -23,10 +20,18 @@ import GeniusLocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import AriaMCP
+import AriaMCPTestSupport
+import ServingLib
+
+/// A fresh storage did not classify as new, so there is no token to create its
+/// estate's current layout with.
+private struct NotANewEstateDatabase: Error {
+    let state: EstateDatabaseState
+}
 
 /// `.serialized`: tests open live in-memory estates; serial execution avoids
 /// contention between concurrent GLK estate opens.
-@Suite("Multi-block hint preservation and bounded timing window", .serialized)
+@Suite("Multi-block hint preservation and bounded timing window", .serialized, .scratchDirectory)
 struct MultiBlockHintAndTimingWindowTests {
 
     // MARK: - Harness
@@ -38,17 +43,19 @@ struct MultiBlockHintAndTimingWindowTests {
         let owner = OwnerCredentials(ownerIdentifier: "multiblock-hint-tests")
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
+        let state = try await EstateDatabaseClassifier.classify(storage: storage)
+        guard case .new(let newDatabase) = state else { throw NotANewEstateDatabase(state: state) }
         let params = EstateProvisionParams(
             estateName: "MultiBlock Hint Test Estate",
             kind: .glk,
             zoomWindowLow: 1,
             zoomWindowHigh: 10,
             frameworkProfile: "KnowledgeWork",
-            syncMode: .none
+            syncMode: .none, lifetime: .ephemeral
         )
         let handle = try await kit.provision(
-            storage: storage, owner: owner, params: params,
-            embeddingModels: [.deterministic])
+            newDatabase: newDatabase, storage: storage, owner: owner, params: params,
+            embeddingModels: [.deterministic], now: pinnedCaptureInstant)
         let dispatcher = ToolDispatcher(
             kit: kit, handle: handle,
             environment: ["MOOTX01_VAULT": "1"])
@@ -61,10 +68,10 @@ struct MultiBlockHintAndTimingWindowTests {
         let owner = OwnerCredentials(ownerIdentifier: "timing-window-tests")
         let storage = InMemoryStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
         let handle = try await kit.open(
             storage: storage, owner: owner,
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: pinnedCaptureInstant)
         return (ToolDispatcher(kit: kit, handle: handle), kit, handle)
     }
 
@@ -94,30 +101,25 @@ struct MultiBlockHintAndTimingWindowTests {
     }
 
     private func tempSeedFile(_ json: String) throws -> URL {
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("mcp-multiblock-hint-\(UUID().uuidString).json")
+        let url = scratchURL("mcp-multiblock-hint", "json")
         try Data(json.utf8).write(to: url)
         return url
     }
 
-    // MARK: - Finding B: multi-block result + hint → all blocks survive
+    // MARK: - Multi-block result + hint → all blocks survive
 
     /// `return_id_map: true` must append a SECOND text block carrying the
     /// id_map JSON, and absent must leave the reply at the single prose
-    /// receipt. The structured data carries `id_map` either way — the flag
-    /// gates the extra block only, for callers that cannot read
-    /// structuredContent.
+    /// receipt. The structured data carries `id_map` only when opted in.
     ///
-    /// Rust twin: surface_selection_tests
-    /// v2_json_import_return_id_map_appends_a_second_text_block. Both ports
-    /// must emit byte-identical block text.
+    /// Both ports must emit byte-identical block text.
     @Test("moot_json_import return_id_map appends a second text block")
     func jsonImportReturnIDMapAppendsSecondBlock() async throws {
         let (dispatcher, kit, handle) = try await makeVaultDispatcher()
         defer { Task { try? await kit.close(handle) } }
 
-        // Two distinct seeds: re-importing one seed into the same estate is not
-        // a fresh write and the lower refuses it.
+        // Two distinct seeds, so each call files its own record and the id map
+        // it returns names exactly the drawer that call wrote.
         func seed(_ record: String) throws -> URL {
             try tempSeedFile("""
             {"format_version":1,"name":"idmap","records":[{"id":"\(record)","content":"id map seed \(record)","event_time":"2026-09-09T00:00:00Z","room":"handoff/room","exportability":"public"}]}
@@ -137,10 +139,9 @@ struct MultiBlockHintAndTimingWindowTests {
         #expect(blocks(of: plain).count == 2,
                 "absent return_id_map must leave the reply at one block; got \(blocks(of: plain))")
 
-        // The structured data carries id_map even when the flag is absent.
         let plainData = data(of: plain)
-        #expect(plainData?["id_map"] != nil,
-                "structured data must carry id_map even when the flag is absent")
+        #expect(plainData?["id_map"] == nil,
+                "structured data must omit id_map when the flag is absent")
 
         // return_id_map:true: a second block whose text is the exact id_map JSON.
         let mappedSeed = try seed("seed/mapped")
@@ -174,11 +175,7 @@ struct MultiBlockHintAndTimingWindowTests {
     // MARK: - id_map block key ordering with multiple records
 
     /// A two-record import with reverse-sorted IDs must produce an id_map block
-    /// whose keys are emitted in sorted order. This pins the BTreeMap-collect
-    /// path in the Rust port and the sorted-keys path in the Swift port.
-    ///
-    /// Rust twin: v2_json_import_id_map_two_records_sorted
-    /// (rust/tests/surface_selection_tests.rs).
+    /// whose keys are emitted in sorted order.
     @Test("moot_json_import id_map second block keys are sorted when importing two records")
     func jsonImportIDMapTwoRecordsAreSorted() async throws {
         let (dispatcher, kit, handle) = try await makeVaultDispatcher()
@@ -224,9 +221,9 @@ struct MultiBlockHintAndTimingWindowTests {
                 "id_map block keys must be in sorted order; got \(contentBlocks[1])")
     }
 
-    // MARK: - Finding B guard: error results stay untouched by the hint path
+    // MARK: - Error results stay untouched by the hint path
 
-    // MARK: - Finding A: the timing window is bounded at the call level
+    // MARK: - The timing window is bounded at the call level
 
     @Test("collectTimingWindow truncates at maxEvents and reports it; an uncapped window does not")
     func timingWindowTruncatesAtCap() async throws {
@@ -260,7 +257,7 @@ struct MultiBlockHintAndTimingWindowTests {
         #expect(exact.count == total)
         #expect(!exactTruncated, "cap == window size with a short final page is not a truncation")
 
-        // The defect scenario: the window exceeds the cap. Collection must
+            // Over-cap scenario: the window exceeds the cap. Collection must
         // stop AT the cap and say so.
         let cap = total - 2
         let (capped, cappedTruncated) = try await dispatcher.collectTimingWindow(

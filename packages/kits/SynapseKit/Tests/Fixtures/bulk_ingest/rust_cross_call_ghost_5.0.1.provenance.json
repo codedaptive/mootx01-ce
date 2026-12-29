@@ -1,0 +1,43 @@
+{
+  "fixture": "rust_cross_call_ghost_5.0.1",
+  "purpose": "Pre-fix ghost: a Rust sidecar that SynapseKit 5.0.1 code wrote for a cross-call revision of one logical position (v1 then v2, new model_version). Read-only source; copy before opening.",
+  "captured_by": "bulk_ingest_tests::capture_rust_cross_call_ghost_fixture (#[ignore]; run once with --ignored through make test-one)",
+  "captured_on": "2026-10-25",
+  "production_code": {
+    "lineage": "SynapseKit 5.0.1: logical-position memory-only merge",
+    "worktree_head": "00010a26c5",
+    "rust_src_diff_at_capture": "empty (git diff HEAD -- packages/kits/SynapseKit/rust)"
+  },
+  "call_sequence": [
+    "VectorStore::new(sqlite at scratch path, Some(sidecar at scratch path)) after open_schema",
+    "add_payloads([item_id=versioned, vector_index=0, model_id=test-model, model_version=1, Engram(0,0,0,0)])",
+    "add_payloads([item_id=versioned, vector_index=0, model_id=test-model, model_version=2, Engram(7,0,0,0)])",
+    "store and storage dropped; no -wal or -shm left beside the copied database"
+  ],
+  "files": {
+    "rust_cross_call_ghost_5.0.1.vec": {
+      "sha256": "230847f33d1b90728b717bbbf486aaaa539ac78a23cf07de2451797c0d46734d",
+      "bytes": 197,
+      "magic": "VEC1",
+      "version": "0x0004",
+      "expected_live_slots": 2,
+      "expected_live_slots_basis": "call sequence: the second immediate call appends v2 without tombstoning v1, because the replacement set is built from full keys"
+    },
+    "rust_cross_call_ghost_5.0.1.sqlite3": {
+      "sha256": "69072c78e8f59821275a3730633305e69516000216a56bdd95b329fac7a67f9b",
+      "bytes": 86016,
+      "journal_mode_in_header": "wal",
+      "vectors_rows": 1,
+      "vectors_row": {
+        "item_id": "versioned",
+        "vector_index": 0,
+        "model_id": "test-model",
+        "model_version": "2",
+        "generation": 0,
+        "kind": 0
+      }
+    }
+  },
+  "expected_open_behaviour": "The table holds one row, so the sidecar live count (2) disagrees with the table count (1). ensure_index_built_locked must reject the sidecar and rebuild from the table, leaving one live slot holding model_version 2.",
+  "immutable": "Do not regenerate, edit or re-hash. The capture refuses to overwrite. A capture run on post-fix code would write a clean sidecar and prove nothing about the old state."
+}

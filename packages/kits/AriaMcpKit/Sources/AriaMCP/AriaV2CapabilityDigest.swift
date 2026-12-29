@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import AriaMCPWire
+import ServingLib
 
 /// Canonical, build-independent identity of an effective ARIA v2 capability
 /// catalog.  This core is intentionally independent of selected-surface
@@ -116,11 +117,13 @@ public enum AriaV2CapabilityDigest {
     }
 
     private static func canonicalString(_ value: String) throws -> String {
-        let data = try JSONSerialization.data(
-            withJSONObject: value,
-            options: [.fragmentsAllowed, .withoutEscapingSlashes]
-        )
-        return String(decoding: data, as: UTF8.self)
+        try drainingAutoreleasePool {
+            let data = try JSONSerialization.data(
+                withJSONObject: value,
+                options: [.fragmentsAllowed, .withoutEscapingSlashes]
+            )
+            return String(decoding: data, as: UTF8.self)
+        }
     }
 
     private static func descriptorPrecedes(
@@ -136,8 +139,4 @@ public enum AriaV2CapabilityDigest {
     private static func utf8Precedes(_ lhs: String, _ rhs: String) -> Bool {
         lhs.utf8.lexicographicallyPrecedes(rhs.utf8)
     }
-}
-
-public enum AriaV2CapabilityDigestError: Error, Equatable {
-    case nonFiniteDouble(Double)
 }

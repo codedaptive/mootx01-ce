@@ -1,8 +1,6 @@
 // Observer.swift
 //
-// The resident observer program (DEBT-3, Bob's ruling 2026-06-10).
-//
-// This is the live observer loop the IntellectusLib comments promised. It:
+// The resident observer program: the live observer loop over IntellectusLib. It:
 //   1. Decides whether monitoring is on, from config: the ARIA_MCP_OBSERVER
 //      env var (explicit operator opt-in) OR the persisted stats-store
 //      monitoring flag (moot-mgr's broadcast signal). Either being on enables.
@@ -15,18 +13,15 @@
 //      gated off, the window stops growing, and `isEnabled` reports false. Off
 //      is observable, not silent.
 //
-// Scope (Bob's DEBT-3 ruling): a minimal live observer loop, NOT a telemetry
-// platform. No aggregation, no alerting, no query surface — the window is a
-// bounded recent buffer and nothing more.
+// Scope: a minimal live observer loop, NOT a telemetry platform. No
+// aggregation, no alerting, no query surface — the window is a bounded recent
+// buffer and nothing more.
 //
-// Boundary update (D6, 2026-08-14, Phase-4 brief §6): the daily
-// performance-health duty (A7) derives INGEST/CYCLE timing samples from the
-// audit log and persists them through the existing PersistenceStatsSink write
-// path — this is aggregation, approved by Bob as necessary for CYCLE-creep
-// trend detection (P6/P7 early warning). The DEBT-3 no-alerting and no-general-
-// query-surface constraints remain in force. See
-// docs/decisions/DECISION_OBSERVER_AGGREGATION_2026-08-14.md for the full
-// boundary definition.
+// The one exception is the daily performance-health duty, which derives
+// INGEST/CYCLE timing samples from the audit log and persists them through the
+// existing PersistenceStatsSink write path; that aggregation exists for
+// CYCLE-creep trend detection. The no-alerting and no-general-query-surface
+// constraints remain in force.
 //
 // The bounded window is the contractual piece: it holds at most `windowCapacity`
 // samples (default 256). On overflow the oldest is evicted (RecentWindowSink

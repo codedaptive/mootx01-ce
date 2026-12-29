@@ -1,0 +1,49 @@
+{
+  "source": "S-574: Swift decodeIfPresent(UUID.self) semantics for the mootID key: hyphenated UUIDs decode in either case; simple, braced and urn forms fail; absent and null are absent.",
+  "cases": [
+    {
+      "name": "hyphenated_lower",
+      "claim": "A lowercase hyphenated UUID decodes.",
+      "json": "{\"mootID\":\"e621e1f8-c36c-495a-93fc-0c247a3e6e5f\"}",
+      "expect": "decodes",
+      "uuid": "E621E1F8-C36C-495A-93FC-0C247A3E6E5F"
+    },
+    {
+      "name": "hyphenated_upper",
+      "claim": "An uppercase hyphenated UUID decodes.",
+      "json": "{\"mootID\":\"E621E1F8-C36C-495A-93FC-0C247A3E6E5F\"}",
+      "expect": "decodes",
+      "uuid": "E621E1F8-C36C-495A-93FC-0C247A3E6E5F"
+    },
+    {
+      "name": "simple",
+      "claim": "A 32-hex simple UUID fails decoding.",
+      "json": "{\"mootID\":\"e621e1f8c36c495a93fc0c247a3e6e5f\"}",
+      "expect": "fails"
+    },
+    {
+      "name": "braced",
+      "claim": "A braced UUID fails decoding.",
+      "json": "{\"mootID\":\"{e621e1f8-c36c-495a-93fc-0c247a3e6e5f}\"}",
+      "expect": "fails"
+    },
+    {
+      "name": "urn",
+      "claim": "A UUID urn fails decoding.",
+      "json": "{\"mootID\":\"urn:uuid:e621e1f8-c36c-495a-93fc-0c247a3e6e5f\"}",
+      "expect": "fails"
+    },
+    {
+      "name": "absent",
+      "claim": "An absent mootID key decodes as absent.",
+      "json": "{}",
+      "expect": "absent"
+    },
+    {
+      "name": "null",
+      "claim": "A null mootID decodes as absent.",
+      "json": "{\"mootID\":null}",
+      "expect": "absent"
+    }
+  ]
+}

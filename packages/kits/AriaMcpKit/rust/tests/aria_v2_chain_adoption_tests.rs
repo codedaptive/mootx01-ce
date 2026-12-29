@@ -1,52 +1,53 @@
+// codechi:test rit
 //! Integration-level adoption tests for the V2CallChain wiring.
 //!
 //! The call chain has three phases with independent position spaces:
 //! transform (pre-decode), ingress/record (post-guard, post-decode), egress.
 //!
-//! The GATE 1 slot-reservation proof (egress position 1 unoccupied in the
+//! The slot-reservation proof (egress position 1 unoccupied in the
 //! production registrations) lives in the in-crate unit test at
-//! `src/v2/chain_registry.rs #[cfg(test)]` because it requires access to the
+//! `src/v2/chain_registry/aria_v2_production_registrations_tests.rs` because it requires access to the
 //! `pub(crate)` production factory.
 //!
-//! The GATE 2 record-phase proofs live in the in-crate module at
-//! `src/dispatcher.rs #[cfg(test)]::frozen_command_tests`.
+//! The record-phase proofs live in the in-crate module at
+//! `src/dispatcher/frozen_command_tests.rs`.
 //!
 //! This file proves the chain is WIRED into the running Dispatcher through
 //! observable behaviour at the integration level, using the public API only.
 //!
 //! ## What these tests prove
 //!
-//! GATE 5 (wiring): A `moot_monitoring_status` call on its 25th invocation
+//! Wiring: a `moot_monitoring_status` call on its 25th invocation
 //! returns a coaching block in the response text.  Without the egress
 //! transform the block never fires.
 //!
-//! GATE 2 (record-phase placement): The 24th `moot_monitoring_status` call does
+//! Record-phase placement: the 24th `moot_monitoring_status` call does
 //! NOT carry a coaching block; the 25th DOES.  This proves `record_call`
 //! advanced the counter exactly once per admitted call — if the record phase
 //! were never running, the counter stays at 0 and should_coach never fires.
 //! If the record phase were running twice per call, coaching would fire at
 //! call 13, not 25.
 //!
-//! GATE 6 (transform wiring): A hook registered on the transform phase strips
+//! Transform wiring: a hook registered on the transform phase strips
 //! a decoder-rejected key before decode runs, and the call succeeds.  This
 //! test fails if the transform phase is not wired before decode.
 
 use aria_mcp::dispatcher::Dispatcher;
 use aria_mcp::estate_posture::EstatePosture;
 use aria_mcp::estate_registry::EstateRegistry;
-use aria_mcp::jsonrpc::JSONRPCRequest;
+use serving_lib::JSONRPCRequest;
 
 fn tools_call(dispatcher: &Dispatcher, tool: &str, args: serde_json::Value) -> serde_json::Value {
     let raw = serde_json::json!({
         "jsonrpc": "2.0", "id": 1, "method": "tools/call",
         "params": { "name": tool, "arguments": args }
     });
-    let request = JSONRPCRequest::decode(&raw).expect("request must decode");
-    serde_json::to_value(dispatcher.handle(&request)).expect("response must serialize")
+    let request = JSONRPCRequest::decode(&serving_lib::JsonValue::try_from(raw.clone()).unwrap()).expect("request must decode");
+    serde_json::from_slice::<serde_json::Value>(&dispatcher.handle(&request).encoded()).expect("response must serialize")
 }
 
 fn make_live_dispatcher() -> Dispatcher {
-    Dispatcher::new(EstateRegistry::new_inmemory(), "ARIA_MCP_Rust", "test", "test-serial", None)
+    Dispatcher::new(EstateRegistry::new_inmemory_bare(), "ARIA_MCP_Rust", "test", "test-serial", None)
 }
 
 /// Returns true if the response carries a periodic coaching block.
@@ -63,8 +64,7 @@ fn has_coaching_block(response: &serde_json::Value) -> bool {
     text.contains("[Moot coaching")
 }
 
-/// GATE 5 (integration, wiring): the egress transform fires at the default
-/// cadence of 25 calls.
+/// Wiring: the egress transform fires at the default cadence of 25 calls.
 ///
 /// If the chain were not wired, `should_coach()` and `render_block` would
 /// never be called and the coaching block would never appear.
@@ -91,13 +91,12 @@ fn gate5_chain_is_wired_egress_fires_coaching_block_at_call_25() {
     );
 }
 
-/// GATE 2 (integration, record phase once per call): the coaching block fires
-/// at exactly call 25, not earlier.  This proves `record_call` runs exactly
-/// once per admitted call.  If the record phase ran twice per call the counter
-/// would hit 25 after 13 calls; if it never ran the block never appears.
+/// Record phase runs once per call: the coaching block fires at exactly call 25,
+/// not earlier.  This proves `record_call` runs exactly once per admitted call.
+/// If the record phase ran twice per call the counter would hit 25 after 13
+/// calls; if it never ran the block never appears.
 ///
-/// This is a subset of GATE 5 — the firing-at-25 assertion also implicitly
-/// proves once-per-call record-phase execution.
+/// The call-25 assertion in the wiring test above also implicitly proves this.
 #[test]
 fn gate2_record_phase_fires_record_call_exactly_once_per_admitted_v2_call() {
     let dispatcher = make_live_dispatcher();
@@ -119,7 +118,7 @@ fn gate2_record_phase_fires_record_call_exactly_once_per_admitted_v2_call() {
     );
 }
 
-/// GATE 2 (integration, frozen): a frozen v2 mutation does not trigger the
+/// Frozen refusals: a frozen v2 mutation does not trigger the
 /// coaching block even after 25 refusals.
 ///
 /// This is the integration-level proof that the record phase does not run on
@@ -129,7 +128,7 @@ fn gate2_record_phase_fires_record_call_exactly_once_per_admitted_v2_call() {
 #[test]
 fn gate2_frozen_v2_mutations_do_not_feed_the_coaching_counter() {
     let frozen = Dispatcher::new(
-        EstateRegistry::new_inmemory(), "ARIA_MCP_Rust", "test", "test-serial", None,
+        EstateRegistry::new_inmemory_bare(), "ARIA_MCP_Rust", "test", "test-serial", None,
     ).with_posture(EstatePosture::Frozen);
 
     // 25 frozen mutations — counter must never reach 25, so no coaching block.
@@ -143,7 +142,6 @@ fn gate2_frozen_v2_mutations_do_not_feed_the_coaching_counter() {
                 "location": "gate2",
             }),
         );
-        // The call is refused.
         assert_eq!(
             resp["result"]["isError"],
             serde_json::json!(true),
@@ -157,7 +155,7 @@ fn gate2_frozen_v2_mutations_do_not_feed_the_coaching_counter() {
     }
 }
 
-/// GATE 6 (integration, transform wiring): a hook on the transform phase strips
+/// Transform wiring: a hook on the transform phase strips
 /// a decoder-rejected key before decode runs, and the call succeeds.
 ///
 /// `moot_file_memory`'s allowed-key set does not include "inject_key".  Without
@@ -178,8 +176,8 @@ fn gate6_transform_hook_strips_decoder_rejected_key_and_call_succeeds() {
     // rejects it with invalidParams if it arrives at the decode step.
     // PreDecodeHook is Arc<dyn Fn> so registrations can be reused across
     // multiple handle calls on a shared-reference dispatcher.
-    let hook: PreDecodeHook = std::sync::Arc::new(|_tool_name: &str, mut args: aria_mcp::jsonrpc::JsonValue| {
-        if let aria_mcp::jsonrpc::JsonValue::Object(ref mut map) = args {
+    let hook: PreDecodeHook = std::sync::Arc::new(|_tool_name: &str, mut args: serving_lib::JsonValue| {
+        if let serving_lib::JsonValue::Object(ref mut map) = args {
             map.remove("inject_key");
         }
         Ok(args)

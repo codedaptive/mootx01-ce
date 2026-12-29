@@ -27,7 +27,7 @@ public enum AnomalyPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "anomaly",
         cookbookSection: "§8.13",
-        referenceFile: "glref-swift-AnomalyDetection.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-AnomalyDetection.swift",
         generate: generate,
         validate: validate
     )
@@ -75,7 +75,7 @@ public enum AnomalyPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-AnomalyDetection.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-AnomalyDetection.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

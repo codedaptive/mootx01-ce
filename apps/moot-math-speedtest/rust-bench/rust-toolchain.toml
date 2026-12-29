@@ -1,20 +1,16 @@
-# Pin the Rust harness to a nightly toolchain.
+# Pin the rust-bench crate to a nightly toolchain.
 #
-# Rationale: the harness depends on
-# `geniuslocus-reference` with the `simd-nightly` feature, which
-# in turn requires the unstable `portable_simd` library feature
-# (tracking issue rust-lang/rust#86656). Stable Rust can build
-# the reference crate without the feature flag, but the harness
-# needs the SIMD kernel available for the conformance gate to
-# run `--kernel=simd`.
+# The `simd-nightly` feature is off by default. `make test-one` enables
+# it through the crate's moot-test test-features; the bench make targets and
+# the nightly branch of submit-results.sh pass `--features simd-nightly`.
+# It enables `harness/simd-nightly` and `substrate-kernel/simd-nightly`,
+# which require the unstable `portable_simd` library feature (tracking issue
+# rust-lang/rust#86656). Without it there is no SIMD kernel to time.
 #
 # We pin to a specific nightly date for reproducibility. Bump
 # the date when std::simd APIs change or a newer nightly is
 # needed for unrelated reasons; otherwise, keep this stable so
-# the harness's behavior is deterministic across machines.
-#
-# See measured SIMD OR-reduce selection
-# for the rationale on nightly Rust in this project.
+# the bench's behavior is deterministic across machines.
 
 [toolchain]
 channel = "nightly-2026-05-16"

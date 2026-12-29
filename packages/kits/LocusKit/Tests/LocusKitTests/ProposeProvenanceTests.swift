@@ -4,7 +4,7 @@ import SubstrateKernel
 import Foundation
 @testable import LocusKit
 
-/// A-3: the `propose` verb wires the three provenance operational axes
+/// The `propose` verb wires the three provenance operational axes
 /// (confirmation source 12–17, generated-by class 18–23, confidence bucket
 /// 24–29) from `ProposeFrame` into the proposal's `operationalBitmap`, at the
 /// exact positions the read accessors in `ProposalOperational.swift` decode.
@@ -14,21 +14,20 @@ import Foundation
 ///      written values after a SQLite store round-trip (`getProposal`), so the
 ///      bits survive persistence, not just in-memory construction.
 ///   2. Default byte-identity — a frame that omits the three provenance slots
-///      produces the exact same `operationalBitmap` the verb wrote before the
-///      slots were wired (kind | target only), proving the additive change is
-///      behavior-preserving for existing callers.
-@Suite("Propose provenance axes (A-3) — wire confirmation/generatedBy/confidence")
+///      writes only the kind and target bits.
+@Suite("Propose provenance axes (A-3) — wire confirmation/generatedBy/confidence", .scratchDirectory)
 struct ProposeProvenanceTests {
 
     /// Build a fresh estate on a unique temp path.
     private func makeEstate() async throws -> (Estate, URL) {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestScratch.directory
             .appendingPathComponent("locuskit-propose-prov-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let path = dir.appendingPathComponent("estate.sqlite3")
         let estate = try await Estate.create(
             storage: TestStorage.sqlite(path),
-            owner: OwnerCredentials(ownerIdentifier: "test-owner")
+            owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+            now: TestInstant.now
         )
         return (estate, path)
     }
@@ -43,7 +42,7 @@ struct ProposeProvenanceTests {
             addedBy: "test-agent",
             embeddingModelID: "minilm-v6"
         )
-        return try await estate.capture(frame).id
+        return try await estate.capture(frame, now: Date(timeIntervalSince1970: 1_700_000_000)).id
     }
 
     @Test("non-default provenance round-trips through the store")
@@ -122,8 +121,8 @@ struct ProposeProvenanceTests {
         let target = try await captureTarget(estate)
         let now = Date(timeIntervalSince1970: 1_700_000_000)
 
-        // The pre-A-3 propose verb wrote ONLY kind (bits 0–5) and target object
-        // type .drawer=0 (bits 6–11); the three provenance windows were zeroed.
+        // A default-provenance propose writes only kind (bits 0–5) and target
+        // object type .drawer=0 (bits 6–11); the three provenance windows stay zero.
         // Reconstruct that exact value independently.
         var expected = BitField.writeField(Int64(ProposalKind.mutateDrawer.rawValue), into: 0, shift: 0, width: 6)
         expected = BitField.writeField(Int64(ProposalTargetObjectType.drawer.rawValue), into: expected, shift: 6, width: 6)
@@ -134,7 +133,7 @@ struct ProposeProvenanceTests {
         let p = try await estate.propose(frame, now: now)
 
         #expect(p.operationalBitmap == expected)
-        // And the upper provenance windows are all zero.
+        // The three accessors read those defaults back.
         #expect(p.confirmationSource == .human)
         #expect(p.generatedByClass == .dreamingDaemon)
         #expect(p.confidenceBucket == .null)

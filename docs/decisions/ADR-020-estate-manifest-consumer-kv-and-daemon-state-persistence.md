@@ -17,7 +17,7 @@ context:
   - The dreaming/maintenance daemon-internal state had NO persistence seam at all.
 ---
 
-# ADR-020 — Estate-manifest consumer key-value surface + daemon-state persistence
+# ADR-020: Estate-manifest consumer key-value surface + daemon-state persistence
 
 ## Context
 
@@ -38,7 +38,7 @@ had no persistence seam whatsoever. Every process restart therefore:
 
 This is the "state-in-RAM-rebuilt-on-restart" class the persistence-on-disk
 pass (matrix tier, BM25/InvertedIndexStore, VectorStore sidecar, ingest queue,
-topology fingerprint) exists to close — here for the Brain layer.
+topology fingerprint) exists to close: here for the Brain layer.
 
 ## Decision
 
@@ -48,7 +48,7 @@ topology fingerprint) exists to close — here for the Brain layer.
 
 The LocusKit store layer already had arbitrary key-value persistence
 (`DrawerStore.setMeta`/`getMeta`, Swift; `set_meta`/`get_meta`, Rust), backed
-by the durable `manifest` table on every backend (SQLite, InMemory, Postgres) —
+by the durable `manifest` table on every backend (SQLite, InMemory, Postgres):
 `Estate.create` already writes through it. Only the public `Estate` surface was
 missing; the code even flagged it as the "future verb surface." We surface it:
 
@@ -66,8 +66,8 @@ STORAGE; the consumer owns the typed SERIALIZATION of what goes in it.
 
 - NeuronKit gains manifest-backed implementations of the existing
   `DreamingPolicyStore` / `MaintenancePolicyStore` seams (policy + bandit),
-  reached through `GeniusLocusKit.estate(for:)` → `LocusKit.Estate` meta surface
-  — the public interface, no layering inversion (CognitionKit → NeuronKit → GLK
+  reached through `GeniusLocusKit.estate(for:)` → `LocusKit.Estate` meta surface:
+  the public interface, no layering inversion (CognitionKit → NeuronKit → GLK
   → LocusKit; ADR-018).
 - The daemon-internal state gains explicit persistence seams (load on init /
   first cycle, save after each cycle), serialized as namespaced manifest JSON:
@@ -75,7 +75,7 @@ STORAGE; the consumer owns the typed SERIALIZATION of what goes in it.
   consolidated, cycleCount }` and `MaintenanceDaemonState { lastTickAt,
   lastAuditCheckAt, proposedKeys, cycleCount, fingerprintBaselines }`. The seam
   methods carry default no-op implementations so existing in-memory conformers
-  (tests) compile unchanged — the same additive pattern the bandit seam used.
+  (tests) compile unchanged: the same additive pattern the bandit seam used.
 - The production `AutonomicGovernor` wiring constructs the manifest-backed
   stores instead of the in-memory ones.
 
@@ -83,7 +83,7 @@ STORAGE; the consumer owns the typed SERIALIZATION of what goes in it.
 
 - **(A) Host-side estate-backed store in AriaMcpKit/AriaResident**, owning a
   SQLite table beside the estate db (the pattern ObserverSink/StatsStore uses
-  for topology snapshots). **Rejected:** AriaMcpKit is the interface surface —
+  for topology snapshots). **Rejected:** AriaMcpKit is the interface surface,
   the TOP of the topology tree. Having it persist substrate-owned daemon state
   inverts ownership (the Interface Rules: features owned at the lowest level;
   data flows up/down through public interfaces; a kit must not reach around the

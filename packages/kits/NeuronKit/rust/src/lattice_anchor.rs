@@ -1,125 +1,22 @@
-//! The output of the deterministic linguistic pipeline (per
-//! MISSION_AE_01_LINGUISTIC_PIPELINE.md). Pure data; identical
-//! shape to the Swift version's `LatticeAnchorInference` struct so
-//! callers can serialize and conformance-test cross-language.
+//! The output of the deterministic linguistic pipeline. Pure data, so callers
+//! can serialize it and conformance-test it cross-language.
 //!
 //! Consumed by GeniusLocusKit's capture verb path and by the
-//! standing-signal enrichment scheduler (GLK-04). The enrichment
+//! standing-signal enrichment scheduler. The enrichment
 //! status bits are OR'd into the provenance column's bits 36-41
 //! per cookbook section 2.5.
 
-use serde::{Deserialize, Serialize};
+mod lattice_anchor_inference;
+mod linguistic_pipeline_mode;
+mod anchor_confidence;
+mod anchor_confidence_impl;
+mod enrichment_status;
+mod enrichment_status_impl;
 
-/// The result of inferring a lattice anchor from a drawer's
-/// content. Carries the MDCC code, the optional Wikidata Q-ID, a
-/// confidence score, and the provenance enrichment-status bit
-/// transition the caller should apply.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LatticeAnchorInference {
-    /// The MDCC code at the deepest level the classifier reached
-    /// with sufficient evidence. Empty string means
-    /// classification failed; the caller should leave the
-    /// drawer's anchor code unset or fall back to a default.
-    pub code: String,
-
-    /// The Wikidata Q-ID for the drawer's primary concept, or
-    /// `None` if the resolver could not find a confident match.
-    /// When `None`, the enrichment status records `QidPending`
-    /// so a later enrichment pass can retry.
-    pub wikidata_qid: Option<String>,
-
-    /// Confidence in the inference, packed into the 6-bit
-    /// provenance confidence field's value set (0=null, 16=low,
-    /// 32=medium, 48=high, 56=verified). Reported as a `u8` so
-    /// the caller can OR it into the provenance bitmap directly.
-    pub confidence: u8,
-
-    /// The value to OR into bits 36-41 of the provenance column
-    /// to record the enrichment status. Values per cookbook
-    /// section 2.5: 0=none, 1=qid_pending, 2=qid_completed,
-    /// 3=closure_cached, 4=qid_proposed, 5-63 reserved.
-    pub enrichment_status_bits: u8,
-
-    /// The pipeline mode that produced this inference. The Rust
-    /// version is always `DeterministicReference`; the Swift version
-    /// may also report `AppleNLAccel` per MISSION_AE_02.
-    pub pipeline_mode: LinguisticPipelineMode,
-}
-
-/// The compile-time mode of the linguistic pipeline. Recorded in
-/// the estate manifest so callers can audit and federate
-/// accordingly.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum LinguisticPipelineMode {
-    /// Deterministic in-tree pipeline. Cross-language
-    /// conformance guaranteed against the Swift version.
-    /// Federation-compatible.
-    DeterministicReference,
-
-    /// Apple NaturalLanguage acceleration path. Swift-only.
-    /// Federation-disabled. The Rust version never produces this
-    /// mode; it appears only on anchors produced by an
-    /// Apple-accelerated Swift build.
-    AppleNlAccel,
-}
-
-/// Confidence values mapped to the 6-bit provenance confidence
-/// field's value set. Provided as a convenience for the
-/// linguistic pipeline implementation; mirrors cookbook section
-/// 2.5.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u8)]
-pub enum AnchorConfidence {
-    Null = 0,
-    Low = 16,
-    Medium = 32,
-    High = 48,
-    Verified = 56,
-}
-
-impl AnchorConfidence {
-    pub const fn raw(self) -> u8 {
-        self as u8
-    }
-}
-
-/// Enrichment status values for bits 36-41 of the provenance
-/// column. Mirrors cookbook section 2.5.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u8)]
-pub enum EnrichmentStatus {
-    /// The drawer has not been processed by the enrichment
-    /// pipeline yet.
-    None = 0,
-
-    /// UDC resolved; Q-ID resolution pending (the resolver did
-    /// not find a confident match and the maintenance daemon
-    /// should retry).
-    QidPending = 1,
-
-    /// UDC and Q-ID both resolved.
-    QidCompleted = 2,
-
-    /// Q-ID resolved and the Wikidata subclass closure has been
-    /// cached for graph-distance queries.
-    ClosureCached = 3,
-
-    /// Deterministic re-inference could not resolve the Q-ID and the
-    /// maintenance daemon filed an enrichment proposal for human/agent
-    /// review. A terminal "in workflow" state, NOT passive pending: the
-    /// daemon's `qid_pending` retry scan does not re-pick these rows.
-    /// Proposal acceptance flips the row to `QidCompleted` (cookbook
-    /// §2.5; Q-ID-completion terminal workflow).
-    QidProposed = 4,
-}
-
-impl EnrichmentStatus {
-    pub const fn raw(self) -> u8 {
-        self as u8
-    }
-}
+pub use lattice_anchor_inference::LatticeAnchorInference;
+pub use linguistic_pipeline_mode::LinguisticPipelineMode;
+pub use anchor_confidence::AnchorConfidence;
+pub use enrichment_status::EnrichmentStatus;
 
 #[cfg(test)]
 mod tests {

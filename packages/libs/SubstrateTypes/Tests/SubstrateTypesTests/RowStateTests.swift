@@ -1,12 +1,13 @@
 // RowStateTests.swift
 //
-// Per-type suite for RowState / RowVerb / RowStateError (cookbook
-// §2.3 / §9.1). The Rust `row_state.rs` module carries no inline
-// tests; this suite asserts the contract from source: the scale-gapped
-// raw values, the single-shift cluster predicate, CaseIterable
-// completeness, and Codable round-trip. (The transition automaton lives
-// in SubstrateLib and is out of scope here — these are the pure-data
-// types only.)
+// Per-type suite for RowState (cookbook §2.3 / §9.1); RowVerbTests and
+// RowStateErrorTests hold the RowVerb and RowStateError tests. The Rust
+// `row_state/cluster_tests.rs` tests cover raw values
+// and the cluster partition; wire tests have same-name Rust twins. This suite asserts
+// the contract from source: the scale-gapped raw values, the single-shift
+// cluster predicate, CaseIterable completeness, and Codable round-trip.
+// (The transition automaton lives in SubstrateLib and is out of scope
+// here; these are the pure-data types only.)
 
 import Foundation
 import Testing
@@ -14,6 +15,37 @@ import Testing
 
 @Suite("RowState / RowVerb pure-data types")
 struct RowStateTests {
+
+    /// Twin of `row_state_wire_raw_values` in the Rust row_state/cluster_tests.rs.
+    @Test func rowStateWireRawValues() throws {
+        let cases: [(RowState, String)] = [
+            (.active, "0"), (.pending, "1"), (.contested, "2"), (.accepted, "3"),
+            (.superseded, "16"), (.decayed, "17"), (.withdrawn, "18"), (.expired, "19"),
+            (.rejected, "32"), (.tombstoned, "33"),
+        ]
+        for (state, raw) in cases {
+            let json = Data(raw.utf8)
+            #expect(try JSONEncoder().encode(state) == json)
+            #expect(try JSONDecoder().decode(RowState.self, from: json) == state)
+        }
+    }
+
+    /// Twin of `row_state_decode_refuses_undefined_raws` in the Rust row_state/cluster_tests.rs.
+    @Test func rowStateDecodeRefusesUndefinedRaws() {
+        for raw in [4, 15, 20, 31, 34, 255] {
+            #expect(throws: (any Error).self) {
+                try JSONDecoder().decode(RowState.self, from: Data("\(raw)".utf8))
+            }
+        }
+    }
+
+    /// Twin of `row_state_from_raw_refusals` in the Rust row_state/cluster_tests.rs.
+    @Test func rowStateFromRawRefusals() {
+        let defined: Set<UInt8> = [0, 1, 2, 3, 16, 17, 18, 19, 32, 33]
+        for raw in UInt8.min...UInt8.max {
+            #expect((RowState(rawValue: raw) != nil) == defined.contains(raw))
+        }
+    }
 
     @Test("states carry their scale-gapped raw values (0/16/32 clusters)")
     func scaleGappedRawValues() {
@@ -46,66 +78,6 @@ struct RowStateTests {
         }
     }
 
-    @Test("public RowState.cluster matches the (raw>>4)&0x3 partition for every state")
-    func publicClusterAccessorMatchesShiftAndMask() {
-        // The public accessor must equal the canonical shift-and-mask for
-        // every defined state — no hand-rolled boundary may diverge from it.
-        for s in RowState.allCases {
-            let expected = RowStateCluster(rawValue: (s.rawValue >> 4) & 0x3)!
-            #expect(s.cluster == expected)
-        }
-        // Cluster A is the believed/active partition; B and C are retired.
-        for s in [RowState.active, .pending, .contested, .accepted] {
-            #expect(s.cluster == .a)
-            #expect(s.isActiveCluster)
-        }
-        for s in [RowState.superseded, .decayed, .withdrawn, .expired] {
-            #expect(s.cluster == .b)
-            #expect(!s.isActiveCluster)
-        }
-        for s in [RowState.rejected, .tombstoned] {
-            #expect(s.cluster == .c)
-            #expect(!s.isActiveCluster)
-        }
-    }
-
-    @Test("cluster(ofRawState:) classifies every defined raw and nils every gap raw")
-    func clusterOfRawStateCoversAllRaws() {
-        // Across the ENTIRE 6-bit state field (0...63), the classifier must
-        // return the automaton's cluster for the ten defined states and nil
-        // for every undefined gap raw (4–15, 20–31, 34–63). A future state
-        // added to a defined cluster will classify correctly; an undefined
-        // raw is explicitly nil, never silently mis-bucketed as "active".
-        let defined: Set<UInt8> = Set(RowState.allCases.map(\.rawValue))
-        for raw in UInt8(0)...UInt8(63) {
-            let got = RowState.cluster(ofRawState: raw)
-            if let state = RowState(rawValue: raw) {
-                #expect(defined.contains(raw))
-                #expect(got == state.cluster)
-            } else {
-                #expect(!defined.contains(raw))
-                #expect(got == nil, "gap raw \(raw) must classify as nil, not a cluster")
-            }
-        }
-    }
-
-    @Test("activeClusterUpperBoundRaw == cluster-B floor and a `< bound` predicate matches the automaton for every defined raw")
-    func activeBoundaryMatchesClusterForDefinedRaws() {
-        // The named boundary is the cluster-B floor (superseded == 16),
-        // not a bare magic number. Storage predicates can't call
-        // cluster(ofRawState:), so they filter `g_state_cluster < bound`;
-        // this pins that predicate to the same automaton boundary.
-        #expect(RowState.activeClusterUpperBoundRaw == 16)
-        #expect(RowState.activeClusterUpperBoundRaw == RowState.superseded.rawValue)
-        for raw in UInt8(0)...UInt8(63) {
-            guard let cluster = RowState.cluster(ofRawState: raw) else { continue }
-            let predicate = raw < RowState.activeClusterUpperBoundRaw
-            #expect(
-                predicate == cluster.isActive,
-                "defined raw \(raw): storage predicate (< \(RowState.activeClusterUpperBoundRaw)) must match automaton active-cluster")
-        }
-    }
-
     @Test("all ten states and twelve verbs are enumerable")
     func caseIterableCompleteness() {
         #expect(RowState.allCases.count == 10)
@@ -118,13 +90,5 @@ struct RowStateTests {
             let data = try JSONEncoder().encode(s)
             #expect(try JSONDecoder().decode(RowState.self, from: data) == s)
         }
-    }
-
-    @Test("RowStateError is Equatable over its associated values")
-    func rowStateErrorEquatable() {
-        #expect(RowStateError.illegalTransition(.active, .retract)
-                == RowStateError.illegalTransition(.active, .retract))
-        #expect(RowStateError.illegalTransition(.active, .retract)
-                != RowStateError.illegalTransition(.pending, .retract))
     }
 }

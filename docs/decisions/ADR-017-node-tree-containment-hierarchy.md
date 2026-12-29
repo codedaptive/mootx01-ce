@@ -2,8 +2,8 @@
 status: decided
 question: The estate was designed as a tree of nodes (estate, wing, room, drawer) where every entity is a node and nodes contain other nodes. During implementation the hierarchy was abandoned in favor of flat string tags on the drawer table, so wings and rooms have no independent existence, the containment tree does not exist in storage, and the substrate cannot traverse or reason about its own structure. How does the system recover the node tree, and what storage-layer properties (snapshots, content-integrity, erasure) must land with it so they are not bolted on later?
 authors: MOOTx01 maintainers
-date: 2026-06-28
-version: 1.5.0
+date: 2026-10-26
+version: 1.5.3
 relates_to:
   - docs/decisions/ADR-016-wings-provenance-role-axis.md
   - docs/decisions/DECISION_LOCUSKIT_BUNDLE_HIERARCHY_2026-05-20.md
@@ -16,11 +16,11 @@ description: The estate's containment hierarchy (estate, wing, room, drawer) is 
 
 # ADR-017: Node tree containment hierarchy, with snapshots, Merkle integrity, and erasure
 
-## Mission header summary (the layer map — read before authoring or implementing any NT mission)
+## Layer map (read before implementing any part of this decision)
 
-Every NT-family mission carries this block in its header. It exists so agents
-build to the layer map rather than inventing placement. Two hard rules govern
-the whole family:
+Every implementation step of this decision follows this block. It exists so
+implementations build to the layer map rather than inventing placement. Two hard
+rules govern every step:
 
 1. **No primitive may be pushed up out of its layer.** Merkle hashing is not a
    LocusKit feature. It is a SubstrateLib hash function, plus a PersistenceKit
@@ -45,7 +45,7 @@ the whole family:
 | Standalone substrate | LocusKit | Node tree, drawer parent_node_id, node lifecycle + no-resurrection guard, lineage-wide expunge, containment roll-up chain (room→wing→estate), per-wing + per-estate Merkle roots, snapshot verbs | append-and-supersede drawers, lineage, state automaton, expunge (head-scrub today) |
 | Standalone substrate | CorpusKit | **First-class peer.** BundleStore + remove adopt the PersistenceKit primitives; own roll-up chain; per-corpus Merkle root; corpus snapshots | append-only BundleStore, BM25, VectorStore fan-out, remove(sourceID:) |
 | Composition | GeniusLocusKit | Composes LocusKit + CorpusKit; verbs; coordinates the cross-kit erasure it already choreographs | nine verbs, cross-kit expunge orchestration |
-| Consumers | NeuronKit, CognitionKit, AriaMcpKit, VaultKit | Consume node tree + snapshots; own no new primitive | — |
+| Consumers | NeuronKit, CognitionKit, AriaMcpKit, VaultKit | Consume node tree + snapshots; own no new primitive | n/a |
 
 The write-surface fork is canon (TOPOLOGY.md): in estate mode every write goes
 through GLK; in standalone-SDK mode a CorpusKit/LocusKit/VectorKit write goes
@@ -98,11 +98,11 @@ This ADR also commits three capabilities that are not the node tree but must be
 built with it, because each is a property of *how writes and reads happen*, not
 a feature layered above the tree. Adding any of them after the node tree ships
 would re-open the write path of all three backends and re-open the node and
-drawer schema a second time — the exact bolt-on this project avoids.
+drawer schema a second time: the exact bolt-on this project avoids.
 
 - **Snapshots** (ZFS-inspired copy-on-write): an estate-wide consistency root
   that lets a reader see the whole memory as it was at a point in time. This is
-  an as-of read filter plus a registry plus a GC pin — all storage-contract
+  an as-of read filter plus a registry plus a GC pin: all storage-contract
   behaviors.
 - **Merkle content-integrity**: a content hash per payload, rolled up to
   per-wing and per-estate roots, giving tamper-evidence and bit-rot detection.
@@ -167,7 +167,7 @@ single creation HLC plus a wall-clock tombstone. This is required for snapshots:
 an as-of-T read must decide whether a node was active *at T*, which is an
 HLC comparison (`created_hlc <= T AND (tombstoned_hlc IS NULL OR
 tombstoned_hlc > T)`), not a wall-clock comparison. `tombstoned_at` is a
-display-only mirror and is never used in temporal filtering — wall time is not
+display-only mirror and is never used in temporal filtering: wall time is not
 comparable to HLC. Node lifecycle is therefore append-and-supersede in the same
 sense drawers are: a tombstone is an HLC-stamped transition, not an in-place flag
 flip, so the as-of filter and the replication watermark operate identically over
@@ -244,7 +244,7 @@ silent resurrection of an erased container by create-on-demand resolution.
   supported, is an explicit audited management operation, never a capture or
   import side effect.
 
-This makes no-resurrection structural, established in NT-L1 with the first
+This makes no-resurrection structural, established with the first
 version of the node store, not patched at the import boundary.
 
 ### 6. Read path: tree-scoped queries
@@ -311,7 +311,7 @@ The estate's containment tree becomes the canonical implementation of
 from `nodes` plus `drawers.parent_node_id`. The host-side adapter remains
 available for external trees, but the estate's tree is no longer delegated.
 
-**NT-G0 rename (2026-06-21):** The GLK Swift protocol was renamed from
+**GLK protocol rename (2026-06-21):** The GLK Swift protocol was renamed from
 `NodeTopologyProvider` to `GLKNodeTopologyProvider` to resolve a naming
 collision with LocusKit's substrate-native `NodeTopologyProvider` protocol
 (which uses UUID identifiers rather than String). The Rust trait retains
@@ -348,8 +348,8 @@ materialized path recomputed on the rare reparent), not a recursive subtree
 scan. Depth lives in edges; containment stays four.
 
 A first-class typed `parent`/outline edge (with an order key for sibling
-ordering) is the clean primitive for such outlines, and it is built in this run
-(mission NT-L5). The decision is deliberate: the Fulcrum-on-mootx01 case is the
+ordering) is the clean primitive for such outlines, and it is built alongside
+this hierarchy. The decision is deliberate: the Fulcrum-on-mootx01 case is the
 proof that validated fixed-depth containment in the first place, and that proof
 depends on the edge graph being able to express an ordered parent relationship
 between flat drawers. Deferring the edge would leave the central architectural
@@ -466,11 +466,11 @@ must replicate atomically as a unit. This is *not* assumed to fall out of the
 existing HLC cursor for free: the StorageObserver delivery contract differs per
 backend (the InMemory observer is an `mpsc` channel hub; SQLite has its own
 observer registry; the ConvergenceKit engines yield to subscriber/continuation
-lists), so per-backend timing and ordering must be proven. NT-P3 carries an
+lists), so per-backend timing and ordering must be proven. The snapshot registry carries an
 explicit conformance test for atomic registry-plus-attestations-plus-pinned-rows
 replication across all three backends. A prior package audit found Swift
 InMemory observer timing drift; the live observer tree is re-checked as part of
-NT-P3 rather than trusted.
+the snapshot registry work rather than trusted.
 
 ### 16. Merkle content-integrity: per-wing and per-estate roots
 
@@ -502,7 +502,7 @@ primitives; the hash function is SubstrateLib; the meaning of the roll-up chain
 chain) and independently by CorpusKit (its own source/chunk chain, per-corpus
 root). The primitive is shared; the semantics are per-kit.
 
-**Merkle determinism specification (required before NT-P2; conformance-gated).**
+**Merkle determinism specification (required before the content-hash-on-write hook; conformance-gated).**
 A hash that is not byte-deterministic across ports and backends turns the
 four-way conformance test into a ghost hunt. The following are fixed and frozen:
 
@@ -514,7 +514,7 @@ four-way conformance test into a ghost hunt. The following are fixed and frozen:
   vector_index | u32 BE float-count | IEEE-754 LE floats. A drawer with no vectors
   hashes only the u32 BE count prefix zero. The v2 layout writes vector identity
   (model_id + vector_index) into the preimage before the float payload, binding
-  the vector's provenance to the hash. v1 used these fields only for sort order —
+  the vector's provenance to the hash. v1 used these fields only for sort order:
   a binding gap that allowed keyed commitments to accept vector substitutions
   without hash mismatch (security finding WS2-F4). The exact per-vector field
   order and prefix widths are pinned in the conformance vectors; v2 cross-port
@@ -529,7 +529,7 @@ four-way conformance test into a ghost hunt. The following are fixed and frozen:
   leaf hash can never collide with or be substituted for an interior hash.
 - **Tombstone hash.** An expunged payload's leaf hash is a fixed tombstone hash:
   the tombstone domain tag followed by the drawer id, and nothing else (no
-  content, no vectors — they are destroyed). This is what re-roots the live tree
+  content, no vectors: they are destroyed). This is what re-roots the live tree
   after expunge (§17) and is identical across ports.
 - **Hash function.** SubstrateLib SHA256, the existing implementation, with the
   four-way conformance gate (Swift scalar, Swift Metal, Rust scalar, Rust NEON)
@@ -566,9 +566,9 @@ implementation, not an open question.** `expunge_gated` (drawer store, all three
 backends) tombstones a single drawer id and scrubs only that one row's content
 via a `WHERE id = ?` update; it does not walk the lineage chain. Today, without
 snapshots, a superseded predecessor retaining its content is latent. The moment
-NT-P1 ships the as-of read filter, an as-of-T read can resolve to a superseded
+the as-of read filter ships, an as-of-T read can resolve to a superseded
 lineage row whose content was never scrubbed, resurfacing legally-destroyed
-payload — a live data-governance defect. NT-L4 therefore carries a hard
+payload: a live data-governance defect. Lineage-wide expunge therefore carries a hard
 requirement: expunge walks the lineage chain and scrubs content plus deletes
 vectors for every version, and a conformance test proves a superseded
 predecessor's content is empty after expunge, on all three backends.
@@ -576,7 +576,7 @@ predecessor's content is empty after expunge, on all three backends.
 **Erasure is a global overlay, applied outside normal temporal filtering.**
 Lineage-wide scrubbing is the destruction mechanism; the overlay is the read-time
 guarantee that makes destruction impossible to bypass through any temporal path.
-Every read — present or as-of-T — is two-phase:
+Every read (present or as-of-T) is two-phase:
 
 1. **As-of row selection.** Select the rows active at the requested HLC
    (present, or snapshot T) by the normal temporal filter.
@@ -595,7 +595,7 @@ replication lag window), no temporal read can surface it. The erasure ledger is 
 grow-only, HLC-stamped table; it is itself skeleton (it records *that* an id was
 erased, never the content) and is GC-pinned and replicated like other skeleton.
 
-**ZFS divergence (stated explicitly):** ZFS has no expunge — it chose
+**ZFS divergence (stated explicitly):** ZFS has no expunge, it chose
 immutability over erasure and cannot destroy a block a snapshot references.
 mootx01 has a data-destruction obligation ZFS lacks, so it inherits ZFS's
 temporal model for the skeleton and *adds* an erasure primitive on the
@@ -612,8 +612,8 @@ verification therefore checks the *live* estate against the *live* root; the
 Merkle-verify destroyed content.
 
 **Provenance and key lifecycle (decided knob).** The audit entry for an expunge
-retains a **keyed commitment** — HMAC-SHA256 over the canonical leaf payload
-bytes (§16), keyed by an estate-held secret — not the raw prior hash, so
+retains a **keyed commitment**, HMAC-SHA256 over the canonical leaf payload
+bytes (§16), keyed by an estate-held secret, not the raw prior hash, so
 tamper-evidence survives without retaining a reversible fingerprint of destroyed
 personal data. The keyed-commitment entry kind is added to SubstrateLib's
 grow-only audit log. The key lifecycle is specified, not left implicit:
@@ -632,7 +632,7 @@ grow-only audit log. The key lifecycle is specified, not left implicit:
 - **Loss.** If a key version is lost, commitments written under it become
   unverifiable, but the **fact** of erasure survives independently in the
   grow-only audit log and the erasure ledger. The commitment is a tamper-evidence
-  enhancement on top of the erasure record, never the erasure record itself —
+  enhancement on top of the erasure record, never the erasure record itself:
   losing the key weakens proof, it does not resurrect content or erase the
   audit fact.
 
@@ -675,7 +675,7 @@ primitives (not LocusKit features), CorpusKit inherits them by adopting the same
 primitives: its BundleStore and `remove` route through the hash-on-write hook,
 the as-of filter, the snapshot registry, and the keyed-commitment destruction
 mechanics; it carries a per-corpus Merkle root and supports corpus snapshots.
-This is its own mission track, parallel to LocusKit's, both standing on the
+This is its own change track, parallel to LocusKit's, both standing on the
 PersistenceKit layer. The cost (CorpusKit adopting the primitives) is real but is
 strictly less than building Merkle and snapshots twice with implementations that
 drift.
@@ -702,9 +702,9 @@ type changes from string composites to node-ID references.
   resurrected from a past snapshot (lineage-wide expunge, §17).
 - Recall scoping is gate-safe (I-NT-6) and more canonical (node-ID index lookups
   instead of string hash-map walks); whether it is faster is measured at the
-  read-path mission, not asserted.
+  read-path change, not asserted.
 - The estate has point-in-time snapshots, a capability no markdown-file or
-  flat-pool competitor has — the differentiating wedge for an AI memory product.
+  flat-pool competitor has: the differentiating wedge for an AI memory product.
 - The estate has content-integrity verification (bit-rot and tamper detection),
   with per-wing and per-estate roots.
 - Expunge satisfies data-destruction obligations without defeating temporal
@@ -718,7 +718,7 @@ type changes from string composites to node-ID references.
   arguments, resolved to node IDs internally.
 - Blast radius is mechanical, not architectural. Every `WHERE wing=? AND room=?`
   predicate becomes a `parent_node_id` join. Every test constructing drawers with
-  string wings/rooms updates to resolve through the node store — a large but
+  string wings/rooms updates to resolve through the node store: a large but
   mechanical test-code change, mitigated by a shared test helper. The math
   (bitmaps, fingerprints, matrices, vectors) is untouched. The new write-path
   costs (node resolution, content hashing, roll-up) are absorbed by QueueKit.
@@ -728,119 +728,119 @@ type changes from string composites to node-ID references.
 The family is layered strictly bottom-up, matching the canonical kit stack
 (TOPOLOGY.md): the storage-contract primitives land first, then the two
 standalone-substrate consumers in parallel, then composition, then the remaining
-consumers, then cleanup. Every mission records the full baseline test count of
+consumers, then cleanup. Every change records the full baseline test count of
 both ports at start; no compatibility shim reconstructing `wing`/`room` strings
 is permitted in any diff; the shared test-skeleton helper is used by all
-tree-touching missions; resolution and conformance logic live in the shared core.
+tree-touching changes; resolution and conformance logic live in the shared core.
 
 **Layer 0 (design lock):** This ADR.
 
-**Layer 1 — Foundation primitives (serial):**
-- NT-F1: SubstrateTypes — snapshot-id / as-of coordinate value type; confirm HLC
+**Layer 1: Foundation primitives (serial):**
+- SubstrateTypes, snapshot-id / as-of coordinate value type; confirm HLC
   and RowState carry everything snapshots and lineage need. Both ports.
-- NT-F2: SubstrateLib — keyed-commitment audit entry kind on the grow-only audit
+- SubstrateLib, keyed-commitment audit entry kind on the grow-only audit
   log; confirm SHA256 is exposed for the hash-on-write hook with four-way
   conformance. Both ports.
 
-**Layer 2 — PersistenceKit primitives (serial; the orthogonal center):**
-- NT-P1: HLC append-and-supersede write mode as a first-class storage behavior;
+**Layer 2: PersistenceKit primitives (serial; the orthogonal center):**
+- HLC append-and-supersede write mode as a first-class storage behavior;
   as-of read filter on the RowStore query surface (HLC-space selection over
   `created_hlc`/`tombstoned_hlc` and lineage HLCs). All three backends,
   conformance-gated. **The as-of read surface ships feature-gated OFF and stays
-  off until NT-L4 lands** (see sequencing constraint below).
-- NT-P2: content-hash-on-write hook with up-chain aggregate invalidation via
+  off until lineage-wide expunge lands** (see sequencing constraint below).
+- Content-hash-on-write hook with up-chain aggregate invalidation via
   StorageObserver (generic; no kit semantics). The Merkle determinism spec (§16)
   is implemented and conformance-gated here: canonical leaf bytes, child
   ordering, domain separation, tombstone hash. All three backends.
-- NT-P3: snapshot registry + `snapshot_attestations` table + GC pin; erasure
+- Snapshot registry + `snapshot_attestations` table + GC pin; erasure
   ledger (grow-only, HLC-stamped) and the global erasure overlay (§17, two-phase
   fail-closed read); keyed-commitment destruction mechanics with key-version
   tagging. **Atomic registry-plus-attestations-plus-pinned-rows replication is
   conformance-tested across all three backends** (the observer delivery contract
   differs per backend; re-check the live observer tree, do not assume). All three
   backends.
-- NT-P4: cache temporal-awareness (temporal cache key incorporating the read's
+- Cache temporal-awareness (temporal cache key incorporating the read's
   HLC coordinate; Merkle-aggregate invalidation edge). All three backends.
 
-**Sequencing constraint (hard):** the NT-P1 as-of read surface must not become
-callable before NT-L4 lineage-wide expunge and the NT-P3 global erasure overlay
-are in place, or the run ships the exact governance defect this ADR identifies
+**Sequencing constraint (hard):** the as-of read surface must not become
+callable before lineage-wide expunge and the global erasure overlay
+are in place, or a release ships the exact governance defect this ADR identifies
 (an as-of read resurfacing un-erased payload). Enforce by one of: (a) a single
-integration train that lands NT-P1's as-of surface, NT-P3's overlay, and NT-L4
-together before the surface is enabled; or (b) the as-of surface stays
-feature-gated off (NT-P1) until both NT-P3 and NT-L4 merge. Nagatha treats any
-mission that enables as-of reads ahead of NT-L4 as a blocked prerequisite, not a
-mergeable change.
+integration train that lands the as-of surface, the erasure overlay, and lineage-wide
+expunge together before the surface is enabled; or (b) the as-of surface stays
+feature-gated off until both the erasure overlay and lineage-wide expunge merge. A
+change that enables as-of reads ahead of lineage-wide expunge is a blocked prerequisite,
+not a mergeable change.
 
-**Layer 3 — Standalone substrate, two PARALLEL tracks on Layer 2:**
+**Layer 3: Standalone substrate, two PARALLEL tracks on Layer 2:**
 
 LocusKit track (serial within track):
-- NT-L1: Node entity (HLC-versioned lifecycle: `created_hlc`/`tombstoned_hlc`;
+- Node entity (HLC-versioned lifecycle: `created_hlc`/`tombstoned_hlc`;
   `display_name`/`lookup_name` split; `merkle_root`), `nodes` table, NodeStore,
   CRUD, tree navigation, active-only create-on-demand resolution keyed on
   `lookup_name` with the no-resurrection guard, shared test-skeleton helper. Both
   ports.
-- NT-L2: Drawer schema change — remove `wing`/`room`, add `parent_node_id NOT
+- Drawer schema change, remove `wing`/`room`, add `parent_node_id NOT
   NULL`; capture-path resolution (§7). Both ports.
-- NT-L3: Read-path queries join through `parent_node_id`;
+- Read-path queries join through `parent_node_id`;
   `container_fingerprints` and `node_bundles` rekeyed to node IDs;
-  per-wing/per-estate Merkle roll-up wired into the NT-P2 hook; recall
+  per-wing/per-estate Merkle roll-up wired into the content-hash-on-write hook; recall
   performance baseline. Both ports.
-- NT-L4: Lineage-wide expunge (walk the lineage chain; scrub content and delete
+- Lineage-wide expunge (walk the lineage chain; scrub content and delete
   vectors for every version; conformance test proving a superseded predecessor's
   content is empty post-expunge, all three backends); snapshot verbs over the
-  NT-P3 registry. Both ports.
-- NT-L5: Typed `parent`/outline edge in the tunnel graph (parent reference +
+  snapshot registry. Both ports.
+- Typed `parent`/outline edge in the tunnel graph (parent reference +
   order key for sibling ordering); does not touch the node schema; the primitive
   the Fulcrum-on-mootx01 outline depends on (§11). Both ports.
 
 CorpusKit track (parallel to LocusKit track, serial within):
-- NT-C1: BundleStore + `remove` adopt the NT-P1/P2/P3 primitives (as-of filter,
+- BundleStore + `remove` adopt the PersistenceKit primitives (as-of filter,
   hash-on-write, keyed-commitment destruction). Both ports.
-- NT-C2: per-corpus Merkle root; corpus snapshots over the NT-P3 registry. Both
+- Per-corpus Merkle root; corpus snapshots over the snapshot registry. Both
   ports.
 
-**Layer 4 — Composition (serial after Layer 3):**
-- NT-G1: GeniusLocusKit — VerbSurface/EstateCoordinator updated for node IDs;
+**Layer 4: Composition (serial after Layer 3):**
+- GeniusLocusKit, VerbSurface/EstateCoordinator updated for node IDs;
   node-scoped recall with I-NT-6; estate-init seeding of ADR-016 wings/charters
   as nodes (§13); cross-kit expunge confirmed lineage-wide across LocusKit and
   CorpusKit. Both ports.
-- NT-G2: RecallDirector node integration; substrate-native NodeTopologyProvider;
+- RecallDirector node integration; substrate-native NodeTopologyProvider;
   grant scope migration; snapshot/Merkle exposure through the verb surface. Both
   ports.
 
-**Layer 5 — Consumers (parallel after Layer 4):**
-- NT-N1: NeuronKit — dreaming/maintenance adapters; maintenance-daemon
+**Layer 5: Consumers (parallel after Layer 4):**
+- NeuronKit, dreaming/maintenance adapters; maintenance-daemon
   verification of node invariants (I-NT-1..6) and Merkle-root consistency; GC-pin
   enforcement in dream-aging.
-- NT-K1: CognitionKit recipes (Consolidate, DistilledRecall, ExpandMemory,
+- CognitionKit recipes (Consolidate, DistilledRecall, ExpandMemory,
   ShapedRecall, ExploratoryRecall).
-- NT-K2: CognitionKit lenses (Complexity, Drift, Bias, LatentThemes,
+- CognitionKit lenses (Complexity, Drift, Bias, LatentThemes,
   FormalConcepts, EstateDivergence, Constellation, Keystones).
-- NT-A1: AriaMcpKit — tool dispatch, string-to-node-ID resolution at the MCP
+- AriaMcpKit, tool dispatch, string-to-node-ID resolution at the MCP
   boundary, snapshot/Merkle tool descriptors.
-- NT-V1: VaultKit — import/export mapping through the node tree, including the §5
+- VaultKit, import/export mapping through the node tree, including the §5
   no-resurrection guard at the import boundary.
 
 **Layer 6 (cleanup, serial):**
-- NT-Z1: Final parity sweep, test coverage audit, dead code removal,
+- Final parity sweep, test coverage audit, dead code removal,
   Merkle/snapshot conformance-vector audit across all backends.
 
-## Findings carried into the missions
+## Findings carried into the changes
 
 The design questions are resolved (v1.4 closed the six storage-contract gaps an
-independent review identified). What remains are facts the missions must honor,
+independent review identified). What remains are facts the changes must honor,
 not decisions to make.
 
-- **Lineage-wide expunge is a confirmed gap (§17), fixed in NT-L4.**
+- **Lineage-wide expunge is a confirmed gap (§17), fixed by lineage-wide expunge.**
   `expunge_gated` scrubs only the head row's content; it must walk the lineage
-  chain. Stated as a hard NT-L4 requirement with a conformance test, on all
+  chain. Stated as a hard requirement of lineage-wide expunge, with a conformance test, on all
   three backends.
-- **The typed parent/outline edge is built in NT-L5 (§11).** Decided, not
+- **The typed parent/outline edge is built as its own step (§11).** Decided, not
   deferred: the Fulcrum-on-mootx01 proof that validated fixed-depth containment
   depends on it.
 - **FDC "LatticeKit" vs "LatticeLib" vocabulary drift is reassigned to the
-  documentation custodian (Nagatha), out of ADR scope.** It is a canon
+  documentation custodian, out of ADR scope.** It is a canon
   vocabulary fix between a diagram and prose; it gates nothing in this run and is
   handled as a custodian task during run setup, not as a design item.
 
@@ -852,20 +852,20 @@ not decisions to make.
 - 1.1.0 (2026-06-20): Code-review amendments. Invariants I-NT-1..5; name
   normalization; concurrent create-on-demand contract; legacy string columns
   removed; container-vs-leaf split; lifecycle section; performance claims
-  softened; NT-02 split; VaultKit import collision handling.
+  softened; the drawer-schema plan step split; VaultKit import collision handling.
 - 1.2.0 (2026-06-20): Team-review amendments (three conditions). §13 ADR-016
   reconciliation (seeded wings/charters as nodes; complemented not superseded);
   §5 node lifecycle + no-resurrection guard; I-NT-6 gate-ordering invariant.
   Baseline-count requirement, shared test-skeleton helper, shared-core
   conformance-gated resolution, no-shim rule recorded.
-- 1.3.0 (2026-06-20): Scope expansion — three storage capabilities folded in to
+- 1.3.0 (2026-06-20): Scope expansion, three storage capabilities folded in to
   be built in the same pass, because each is a write- or read-path property that
   cannot be added later without re-opening the schema. Added: §15 ZFS-inspired
   copy-on-write snapshots (registry, as-of filter, GC pin); §16 Merkle
   content-integrity with per-wing and per-estate roots; §17 lineage-wide expunge
   with keyed-commitment provenance and the explicit ZFS divergence; §18 backend
   orthogonality (InMemory first-class) and cache temporal-awareness; §19 CorpusKit
-  as a first-class peer. Added the mission-header layer map with the two hard
+  as a first-class peer. Added the change-header layer map with the two hard
   rules (no primitive leaves its layer; no capability is single-backend). Added
   HLC and merkle_root columns to the nodes table (§2). Re-layered the
   implementation plan PersistenceKit-first (Layers 1–2 foundation/storage
@@ -876,11 +876,11 @@ not decisions to make.
   vocabulary reconciliation. Confirmed against the v1.1 topology SVG: layer order,
   CorpusKit-as-peer, and InMemory-as-first-class-backend all match the canonical
   diagram. Closed all three open items: lineage-wide expunge confirmed as a gap
-  in `expunge_gated` (single-row scrub, no lineage walk) and made a hard NT-L4
-  requirement; typed parent/outline edge decided as NT-L5 (the Fulcrum proof
+  in `expunge_gated` (single-row scrub, no lineage walk) and made a hard lineage-wide-expunge
+  requirement; typed parent/outline edge decided as its own step (the Fulcrum proof
   depends on it); FDC vocabulary drift reassigned to the documentation custodian.
   The ADR now carries no open design questions.
-- 1.4.0 (2026-06-20): Independent-review (Codex) amendments — six storage-contract
+- 1.4.0 (2026-06-20): Independent-review (Codex) amendments: six storage-contract
   details tightened, one claim downgraded to a conformance requirement, one
   sequencing gate added. (1) HLC-versioned node lifecycle: `created_hlc` +
   `tombstoned_hlc` replace single creation HLC + wall-clock tombstone, so the
@@ -899,15 +899,15 @@ not decisions to make.
   key-version tagging, loss semantics (audit fact survives; only proof weakens)
   (§17). (7) ConvergenceKit snapshot replication downgraded from assumption to a
   per-backend conformance requirement (atomic registry+attestations+pinned-rows;
-  observer delivery differs per backend; re-check the live tree) (§15, NT-P3).
-  Mission plan: hard sequencing constraint — the as-of read surface ships gated
-  off and stays off until NT-L4 (lineage-wide expunge) and NT-P3 (erasure overlay)
-  land. Updated NT-P1/P2/P3 and NT-L1 scopes accordingly.
+  observer delivery differs per backend; re-check the live tree) (§15).
+  Implementation plan: hard sequencing constraint, the as-of read surface ships gated
+  off and stays off until lineage-wide expunge and the erasure overlay
+  land. Updated the PersistenceKit and node-store scopes accordingly.
 - 1.5.0 (2026-06-28): Security-fix amendments (WS2 findings). (1) §16 leaf
   payload bytes upgraded to v2 encoding: per-vector layout now writes model_id
   (u32 BE length + UTF-8 bytes) and vector_index (u32 BE) into the preimage
   BEFORE the float payload, binding vector provenance to the hash. v1 used these
-  fields only for sort order — a binding gap that allowed keyed-commitment vector
+  fields only for sort order: a binding gap that allowed keyed-commitment vector
   substitution (WS2-F4). Cross-port conformance pin:
   cb18e8a5dcff4eb955f731bf75c078b9390a175ff225cc67a1ff0f1d3fa192dc. (2) §16
   snapshot completeness: computeRoomMerkleRoot now excludes withdrawn drawers
@@ -919,3 +919,7 @@ not decisions to make.
   row without waiting for the next insert (WS2-F3). (5) Withdraw matrix fix:
   withdraw verb now updates MatrixF and MatrixO with the state delta, matching
   the mutate/expunge pattern (WS2-F5).
+- 1.5.1 (2026-10-13): Changelog wording: process references removed. No contract change.
+- 1.5.2 (2026-10-25): Wording: team agent name removed (machinery, R-137). No contract change.
+- 1.5.3 (2026-10-26): Team-process words reworded for publication (K-722).
+

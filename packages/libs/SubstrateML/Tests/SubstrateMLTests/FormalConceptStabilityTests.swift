@@ -1,6 +1,6 @@
 // FormalConceptStabilityTests.swift
 //
-// Tests for the sampled stability estimator introduced in MX-3B.
+// Tests for the sampled stability estimator.
 //
 // Hand-verified fixture (dense-3):
 //   Context: 3 rows each carrying {A, B}.
@@ -186,9 +186,8 @@ struct StabilityEstimatorTests {
     // -- conformance vector pin ----------------------------------------
 
     /// Conformance vector fcs-002-nested (fca_stability.json): verifies
-    /// Swift and Rust produce bit-identical output. Uses namespace "cv" to
-    /// match the vector file. Expected value 0.519 is pinned by the Rust
-    /// test `conformance_fcs002_nested_matches_swift`.
+    /// Produces bit-identical output. Uses namespace "cv" to match the
+    /// vector file. Expected value 0.519 is pinned by the conformance vector.
     @Test("conformance fcs-002-nested: stability matches canonical vector (0.519)")
     func conformanceFcs002NestedMatchesVector() {
         // Fixtures use "cv" namespace to match fca_stability.json exactly.
@@ -198,8 +197,8 @@ struct StabilityEstimatorTests {
         let concept = FormalConcept(extent: [0, 1], intent: [k1], support: 2)
         let s = StabilityEstimator.estimate(
             concept: concept, context: context, budget: 1000, seed: canonicalSeed)
-        // Exact pin — same deterministic PRNG seed and key as the Rust
-        // conformance test and the fca_stability.json fcs-002-nested vector.
+        // Exact pin — same deterministic PRNG seed and key as the
+        // fca_stability.json fcs-002-nested vector.
         #expect(s == 0.519,
             "fcs-002-nested: Swift must match canonical vector value 0.519, got \(s)")
     }
@@ -210,7 +209,7 @@ struct StabilityEstimatorTests {
 @Suite("BoundedConceptMiner stability wiring")
 struct MinerStabilityTests {
 
-    // -- budget=0 preserves v1 nil behavior ---------------------------------
+    // -- budget=0 leaves stability nil ---------------------------------
 
     /// Default miner leaves stability nil on every emitted concept.
     @Test("budget zero preserves nil stability (v1 behavior)")

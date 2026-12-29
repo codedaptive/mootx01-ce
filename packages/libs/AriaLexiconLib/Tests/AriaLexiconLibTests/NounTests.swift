@@ -1,12 +1,10 @@
 // NounTests.swift
 //
-// Per-type peer suite for `Noun` and its `NounRole`. Mirrors the Rust
-// `drawer_is_primary` and `non_drawer_shapes_have_roles` #[test] functions and
-// adds the type-local surface the combined conformance suite does not assert:
-// the shape count, the full per-case role mapping, the role partition, the
-// `NounRole` category set, and rawValue identity (the enums are `String`-backed
-// and `Codable`, so their wire identity is part of the contract).
+// Per-type peer suite for `Noun` and its `NounRole`: the shape count, the
+// primary noun, the role partition, the `NounRole` category set, `Noun`
+// rawValue identity, and JSON wire-string round trips for both enums.
 
+import Foundation
 import Testing
 @testable import AriaLexiconLib
 
@@ -51,6 +49,42 @@ struct NounTests {
     @Test("There are four noun roles")
     func roleCategoryCount() {
         #expect(NounRole.allCases.count == 4)
+    }
+
+    @Test("Noun encodes to its camelCase wire string in JSON and decodes back")
+    func nounWireStringsRoundTrip() throws {
+        let cases: [(Noun, String)] = [
+            (.drawer, "drawer"),
+            (.tunnel, "tunnel"),
+            (.kgFact, "kgFact"),
+            (.vector, "vector"),
+            (.diaryEntry, "diaryEntry"),
+            (.proposal, "proposal"),
+            (.association, "association"),
+            (.learnedReference, "learnedReference"),
+        ]
+        #expect(cases.map(\.0) == Noun.allCases)
+        for (noun, wireString) in cases {
+            let data = try JSONEncoder().encode(noun)
+            #expect(String(decoding: data, as: UTF8.self) == "\"\(wireString)\"")
+            #expect(try JSONDecoder().decode(Noun.self, from: data) == noun)
+        }
+    }
+
+    @Test("NounRole encodes to its camelCase wire string in JSON and decodes back")
+    func nounRoleWireStringsRoundTrip() throws {
+        let cases: [(NounRole, String)] = [
+            (.primary, "primary"),
+            (.rung, "rung"),
+            (.structure, "structure"),
+            (.product, "product"),
+        ]
+        #expect(cases.map(\.0) == NounRole.allCases)
+        for (role, wireString) in cases {
+            let data = try JSONEncoder().encode(role)
+            #expect(String(decoding: data, as: UTF8.self) == "\"\(wireString)\"")
+            #expect(try JSONDecoder().decode(NounRole.self, from: data) == role)
+        }
     }
 
     @Test("Noun raw values are stable and round-trip")

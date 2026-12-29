@@ -1,7 +1,7 @@
 ---
 status: accepted
 created: 2026-05-22
-last_updated: 2026-06-20
+last_updated: 2026-10-19
 phase: B
 ---
 
@@ -76,50 +76,78 @@ language.
 
 ## Running the harness
 
-```sh
-# Swift
-cd swift
-swift build
-swift run gen-vectors --primitive simhash --seed 0xCAFEBABEDEADBEEF
-swift run validate-vectors ../vectors/simhash.json
+Run these from the repository root through `make`. The Makefile owns
+the shared Rust build tree and the Rust toolchain pin for the harness
+crate.
 
-# Rust
-cd rust
-cargo build --release
-cargo run --release --bin gen-vectors -- --primitive simhash --seed 0xCAFEBABEDEADBEEF --out /tmp/simhash-rust.json
-cargo run --release --bin validate-vectors -- ../vectors/simhash.json
+```sh
+# Regenerate one vector file with the Swift generator.
+# Writes test-harness/vectors/<primitive>.json. The default seed is
+# 0xcafebabedeadbeef; override it with HARNESS_SEED.
+make harness-gen-vectors PRIM=simhash
+make harness-gen-vectors PRIM=simhash HARNESS_SEED=0xcafebabedeadbeef
+
+# Validate vectors with the Swift validate-vectors, then the Rust one.
+# VECTORS is a space-separated list of repo-relative paths; the default
+# is every file in test-harness/vectors/. The target stops at the first
+# vector either port rejects.
+make harness-validate-vectors
+make harness-validate-vectors VECTORS="docs/validation/substrate_math_performance/test-harness/vectors/simhash.json"
 ```
 
-The conformance gate is CRC32 byte equality. A Swift-generated vector
-file must validate in Rust and vice versa for every committed primitive.
-CI (`.github/workflows/geniuslocus-conformance.yml`) runs the full
-four-way matrix across all conformant primitives on every push and PR.
+```sh
+# The same regeneration with the Rust gen-vectors (same PRIM, HARNESS_SEED
+# and output path; release build, run under the harness crate's
+# rust-toolchain.toml pin).
+make harness-gen-vectors-rust PRIM=simhash
+
+# Compare the CRCs quoted in primitive-catalog.md, HARNESS_REFERENCE.md
+# and the cookbook §18.2 with the vector files.
+make harness-check-catalog-drift
+```
+
+After `harness-gen-vectors` or `harness-gen-vectors-rust`, review the
+result with `git diff`. A regenerated file differs from the tracked one in
+`generated_at`, and a file written by the other port's generator also
+differs in `generator`. Any other field that moved is a change to explain.
+
+`association_rule_mining` and `formal_concept_analysis` are
+hand-crafted: neither generator writes them, and both ports' `generate()`
+refuse them. See `test-vector-format.md`.
+
+The conformance gate is CRC32 byte equality. Every generated vector file
+must validate in both ports, whichever port's generator wrote it, and
+the two hand-crafted files must validate in both ports as well.
+`make conformance` runs only check-lockstep.py (Swift/Rust public-type
+parity). The committed vectors are validated in both ports by
+`make harness-validate-vectors`. Kit tests that embed individual harness
+vectors run in `make test-swift` / `make test-rust`. Both make targets
+run locally; no GitHub workflow runs them.
 
 ## Stress test
 
-A third binary, `stress-test`, measures per-(op, batch_size, mode)
+The `stress-test` binary measures per-(op, batch_size, mode)
 latency for the three batched kernel ops in the
 kernel-learned-dispatch architecture. It is independent of
-the conformance gate.
+the conformance gate. It is not part of this harness: it lives in
+`apps/moot-math-speedtest` (`swift-bench` and `rust-bench`), and
+`make bench-stress-test` runs it.
 
 ```sh
-# Swift
-cd swift
-swift build -c release
-.build/release/stress-test --out /tmp/stress-swift.json
-
-# Rust
-cd rust
-cargo run --release --bin stress-test -- --out /tmp/stress-rust.json
+# BENCH_PORT is swift (the default) or rust; BENCH_ARGS goes to the
+# binary unchanged.
+make bench-stress-test BENCH_PORT=swift BENCH_ARGS="--quick --out /tmp/stress"
+make bench-stress-test BENCH_PORT=rust  BENCH_ARGS="--quick --out /tmp/stress"
 ```
 
-The stress-test output is hardware-specific and is NOT committed
-to the repo. The schema is documented in `test-vector-format.md`
-under the stress-test entry.
+The output is hardware-specific. Without `--out`, each binary writes
+into `apps/moot-math-speedtest/results/`, which is tracked, so a run
+leaves new files in git status. The output schema (`2`) is documented
+in `apps/moot-math-speedtest/SCHEMA.md`.
 
 ## Top-K benchmark (historical instrument)
 
-A fourth binary, `topk-bench`, sweeps `hamming_top_k` latency
+The `topk-bench` binary, also in `apps/moot-math-speedtest`, sweeps `hamming_top_k` latency
 across K and N for every kernel in the registry. It is the
 instrument that produced the kernel-dispatch selection
 measurement recorded in the baselines table below.
@@ -134,17 +162,13 @@ dominates on aarch64. The binaries are retained as historical
 instruments rather than active sweep participants: they are not
 invoked by CI, they do not contribute to the recurring stress-test
 output, and the schema they emit (`topk-1`) is parallel to but
-distinct from the stress-test schema (`2`).
+distinct from the stress-test schema (`2`). `make bench-topk` runs it,
+with the same `BENCH_PORT` and `BENCH_ARGS` as `bench-stress-test`; its
+`--out` takes a file path.
 
 ```sh
-# Swift
-cd swift
-swift build -c release
-.build/release/topk-bench --out /tmp/topk-swift.json
-
-# Rust
-cd rust
-cargo run --release --bin topk-bench -- --out /tmp/topk-rust.json
+make bench-topk BENCH_PORT=swift BENCH_ARGS="--quick --out /tmp/topk-swift.json"
+make bench-topk BENCH_PORT=rust  BENCH_ARGS="--quick --out /tmp/topk-rust.json"
 ```
 
 ### Baselines

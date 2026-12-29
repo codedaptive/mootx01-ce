@@ -1,19 +1,11 @@
-import Foundation
-
 // JSONValue.swift — the loosely-typed JSON value the bridge uses to parse and
 // rebuild JSON-RPC messages whose shapes are not known at compile time.
 //
-// Carried over verbatim (our code) from the proven benchmarker skeleton
-// (tools/mcp-benchmarker/.../MCPClient.swift). The bridge is engine-agnostic: it
+// The bridge is engine-agnostic: it
 // does not know the two backends' tool names or result shapes at compile time,
 // so it parses just enough of each message to classify + translate it and
 // re-encodes the rest. A full typed model would couple the bridge to one server's
 // schema; this stays decoupled.
-
-/// An error raised while talking to an MCP backend.
-struct MCPError: Error, Sendable, CustomStringConvertible {
-    let description: String
-}
 
 /// A loosely-typed JSON value, used both to build tool-call arguments and to
 /// parse tool results from servers whose result shapes are not known at compile

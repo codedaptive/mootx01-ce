@@ -1,0 +1,67 @@
+{
+  "_comment": "Shared cross-encoder reference logits (CROSSENCODER_SPEC \u00a7 7). Each pair's expected logit is the float32 PyTorch model (cross-encoder/ms-marco-MiniLM-L-6-v2 at revision 233902d25c440f23af6f7d6e94d2946bac0bee0a, BertForSequenceClassification on CPU) over the HuggingFace tokenizer with truncation=longest_first at 512; the last pair truncates to 512 tokens. Both packaged fp16 seams must reproduce every logit within `tolerance` and rank each query's pairs as float32 does: Swift Core AI (PairScorerFactoryTests.swift, MOOT_CROSS_ENCODER_ASSETS) and Rust ONNX Runtime (onnx_encoder_tests.rs, MOOT_ONNX_ENCODER_ASSETS + ORT_DYLIB_PATH). Measured 2026-10-11 on the staged assets: max |delta| 0.005 Swift on the GPU, 0.022 Swift on the Neural Engine, 0.022 Rust ONNX (Core ML provider, Neural Engine). Texts are invented, not benchmark data.",
+  "model_id": "ms-marco-minilm-l6-cross-v1",
+  "tolerance": 0.05,
+  "pairs": [
+    {
+      "query": "When did Maya start volunteering at the animal shelter?",
+      "span": "I started volunteering at the animal shelter last March, mostly walking the older dogs on Saturday mornings.",
+      "tokens": 34,
+      "logit": 2.436697
+    },
+    {
+      "query": "When did Maya start volunteering at the animal shelter?",
+      "span": "My sister moved to Denver for a new job in the spring and I helped her pack the truck.",
+      "tokens": 34,
+      "logit": -11.170599
+    },
+    {
+      "query": "What instrument does Leo play in the band?",
+      "span": "Leo has played the bass guitar in our band since college; he also sings backup on the slower songs.",
+      "tokens": 33,
+      "logit": 8.603716
+    },
+    {
+      "query": "What instrument does Leo play in the band?",
+      "span": "The band rehearses on Thursdays in the garage, and the neighbours have started to complain about the drums.",
+      "tokens": 35,
+      "logit": -8.869378
+    },
+    {
+      "query": "Where did Priya go on her honeymoon?",
+      "span": "For our honeymoon we flew to Lisbon, then took the train down the coast to the Algarve for a week of beaches.",
+      "tokens": 38,
+      "logit": -3.740678
+    },
+    {
+      "query": "Where did Priya go on her honeymoon?",
+      "span": "The wedding was small, just family in the backyard, and the cake was lemon with raspberry filling.",
+      "tokens": 34,
+      "logit": -10.598893
+    },
+    {
+      "query": "Why did Sam quit his job at the bakery?",
+      "span": "Sam left the bakery because the early shifts were wrecking his sleep, and he wanted time to finish his nursing degree.",
+      "tokens": 37,
+      "logit": 8.819117
+    },
+    {
+      "query": "Why did Sam quit his job at the bakery?",
+      "span": "The bakery on the corner makes the best sourdough in town; there is a line out the door every Sunday.",
+      "tokens": 37,
+      "logit": -9.0585
+    },
+    {
+      "query": "How many kids does Elena have?",
+      "span": "Elena has three kids now, the youngest was born in October, and the twins just started kindergarten.",
+      "tokens": 30,
+      "logit": 9.520624
+    },
+    {
+      "query": "What did the group do at the lake house?",
+      "span": "we spent the whole weekend at the lake house with my cousins and their two dogs, swimming in the morning and grilling fish every evening while the sun went down over the water. we spent the whole weekend at the lake house with my cousins and their two dogs, swimming in the morning and grilling fish every evening while the sun went down over the water. we spent the whole weekend at the lake house with my cousins and their two dogs, swimming in the morning and grilling fish every evening while the sun went down over the water. we spent the whole weekend at the lake house with my cousins and their two dogs, swimming in the morning and grilling fish every evening while the sun went down over the water. we spent the whole weekend at the lake house with my cousins and their two dogs, swimming in the morning and grilling fish every evening while the sun went down over the water. we spent the whole weekend at the lake house with my cousins and their two dogs, swimming in the morning and grilling fish every evening while the sun went down over the water. we spent the whole weekend at the lake house with my cousins and their two dogs, swimming in the morning and grilling fish every evening while the sun went down over the water. we spent the whole weekend at the lake house with my cousins and their two dogs, swimming in the morning and grilling fish every evening while the sun went down over the water. we spent the whole weekend at the lake house with my cousins and their two dogs, swimming in the morning and grilling fish every evening while the sun went down over the water. we spent the whole weekend at the lake house with my cousins and their two dogs, swimming in the morning and grilling fish every evening while the sun went down over the water. we spent the whole weekend at the lake house with my cousins and their two dogs, swimming in the morning and grilling fish every evening while the sun went down over the water. we spent the whole weekend at the lake house with my cousins and their two dogs, swimming in the morning and grilling fish every evening while the sun went down over the water. we spent the whole weekend at the lake house with my cousins and their two dogs, swimming in the morning and grilling fish every evening while the sun went down over the water. we spent the whole weekend at the lake house with my cousins and their two dogs, swimming in the morning and grilling fish every evening while the sun went down over the water.",
+      "tokens": 512,
+      "logit": 2.198674
+    }
+  ]
+}

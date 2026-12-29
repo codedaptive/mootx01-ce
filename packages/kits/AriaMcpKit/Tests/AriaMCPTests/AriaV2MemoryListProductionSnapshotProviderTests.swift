@@ -4,21 +4,15 @@ import GeniusLocusKit
 import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
+import ServingLib
 import Testing
 @testable import AriaMCP
 
+// Pin fixture filing independently of wall-clock dispatch and trace reads.
+private let fixtureCaptureInstant = Date(timeIntervalSince1970: 1_700_000_000)
+
 @Suite("ARIA v2 production memory-list snapshot provider")
 struct AriaV2MemoryListProductionSnapshotProviderTests {
-    @Test("capture provenance admits only raw normal and elevated")
-    func captureProvenanceAdmission() {
-        for raw in [0, 16] {
-            #expect(AriaV2MemoryListProductionSnapshotProvider.isPublicCaptureProvenance(Int64(raw) << 30))
-        }
-        for raw in [32, 48, 63] {
-            #expect(!AriaV2MemoryListProductionSnapshotProvider.isPublicCaptureProvenance(Int64(raw) << 30))
-        }
-    }
-
     @Test("projects only current bulk-exportable rows in the requested scope")
     func filtersAndProjectsCompleteSnapshot() async throws {
         let fixture = try await makeFixture()
@@ -36,7 +30,12 @@ struct AriaV2MemoryListProductionSnapshotProviderTests {
         #expect(publicRow.visibilityState == "bulk_exportable")
         #expect(publicRow.eligibilityState == "current")
         #expect(publicRow.ancestryNames == ["Memory", "Inbox"])
-        #expect(publicRow.projection == [
+        // Every list row carries when its event happened;
+        // the fixture's drawers carry their own event times, so the key is
+        // required and the rest of the projection compared without it.
+        #expect(publicRow.projection["event_time"] != nil)
+        var publicProjection = publicRow.projection; publicProjection["event_time"] = nil
+        #expect(publicProjection == [
             "fetch": fetch(memoryID: publicRow.memoryID),
             "provenance": .string("federation_aggregate"),
             "subject": .string("Public subject"),
@@ -46,7 +45,9 @@ struct AriaV2MemoryListProductionSnapshotProviderTests {
             estateID: fixture.handle.estateUUID, wing: "Memory", room: "Inbox", filter: "missing_subject",
             authorization: fixture.authorization)
         #expect(debt.rows.count == 1)
-        #expect(debt.rows[0].projection == [
+        #expect(debt.rows[0].projection["event_time"] != nil)
+        var debtProjection = debt.rows[0].projection; debtProjection["event_time"] = nil
+        #expect(debtProjection == [
             "fetch": fetch(memoryID: debt.rows[0].memoryID),
         ])
 
@@ -55,6 +56,32 @@ struct AriaV2MemoryListProductionSnapshotProviderTests {
             authorization: fixture.authorization)
         #expect(elevated.rows.count == 1)
         #expect(elevated.rows[0].projection["subject"] == .string("Elevated provenance control"))
+    }
+
+    @Test("exportable selects the public adjective, beyond the bulk-exportable sensitivity gate")
+    func exportableFilterSelectsPublicAdjectiveOnly() async throws {
+        let fixture = try await makeFixture()
+        let authority = TestAuthorizationAuthority(states: [fixture.state, fixture.state, fixture.state])
+        let provider = AriaV2MemoryListProductionSnapshotProvider(
+            kit: fixture.kit, handle: fixture.handle, authorizationAuthority: authority)
+
+        // Memory wing, bulk-exportable: public record, subject debt, elevated
+        // control and the private-exportability record. Restricted and secret
+        // provenance and restricted sensitivity fall to the bulk gate.
+        // The private record has normal sensitivity, so it is bulk-exportable
+        // and only the exportable selector can drop it.
+        let unfiltered = try await provider.immutableAuthorizedSnapshot(
+            estateID: fixture.handle.estateUUID, wing: "Memory", room: nil, filter: nil,
+            authorization: fixture.authorization)
+        #expect(unfiltered.rows.count == 4)
+        #expect(unfiltered.rows.contains { $0.projection["subject"] == .string("Private subject") })
+
+        let exportable = try await provider.immutableAuthorizedSnapshot(
+            estateID: fixture.handle.estateUUID, wing: "Memory", room: nil, filter: "exportable",
+            authorization: fixture.authorization)
+        #expect(exportable.rows.count == 3)
+        #expect(!exportable.rows.contains { $0.projection["subject"] == .string("Private subject") })
+        #expect(exportable.rows.allSatisfy { $0.visibilityState == "bulk_exportable" })
     }
 
     @Test("refuses if authorization generation changes around snapshot capture")
@@ -86,36 +113,41 @@ struct AriaV2MemoryListProductionSnapshotProviderTests {
     ) {
         let storage = InMemoryStorage(configuration: .init(estateID: UUID(), backend: .inMemory))
         let kit = GeniusLocusKit()
-        let handle = try await kit.open(storage: storage, owner: .init(ownerIdentifier: "provider-test"))
+        let handle = try await kit.open(storage: storage, owner: .init(ownerIdentifier: "provider-test"), identityKeyStore: InMemoryEstateIdentityKeyStore(), now: fixtureCaptureInstant)
         _ = try await kit.capture(handle, CaptureFrame(
             content: "public record", channel: .typed, room: "Inbox", latticeAnchor: .udc("004"),
             addedBy: "test", embeddingModelID: "test-model", sourceType: .federationAggregate,
             exportability: .public_, wing: "Memory", subject: "Public subject"
-        ))
+        ), now: fixtureCaptureInstant)
         _ = try await kit.capture(handle, CaptureFrame(
             content: "subject debt", channel: .typed, room: "Inbox", latticeAnchor: .udc("004"),
             addedBy: "test", embeddingModelID: "test-model", exportability: .public_, wing: "Memory"
-        ))
+        ), now: fixtureCaptureInstant)
         _ = try await kit.capture(handle, CaptureFrame(
             content: "restricted record", channel: .typed, room: "Inbox", latticeAnchor: .udc("004"),
             addedBy: "test", embeddingModelID: "test-model", sensitivity: .restricted,
             exportability: .public_, wing: "Memory"
-        ))
+        ), now: fixtureCaptureInstant)
         _ = try await kit.capture(handle, CaptureFrame(
             content: "elevated provenance control", channel: .typed, room: "Other", latticeAnchor: .udc("004"),
             addedBy: "test", embeddingModelID: "test-model", provenanceSensitivity: .elevated,
             exportability: .public_, wing: "Memory", subject: "Elevated provenance control"
-        ))
+        ), now: fixtureCaptureInstant)
         _ = try await kit.capture(handle, CaptureFrame(
             content: "restricted provenance hidden", channel: .typed, room: "Inbox", latticeAnchor: .udc("004"),
             addedBy: "test", embeddingModelID: "test-model", provenanceSensitivity: .restricted,
             exportability: .public_, wing: "Memory", subject: "Restricted provenance hidden"
-        ))
+        ), now: fixtureCaptureInstant)
         _ = try await kit.capture(handle, CaptureFrame(
             content: "secret provenance hidden", channel: .typed, room: "Inbox", latticeAnchor: .udc("004"),
             addedBy: "test", embeddingModelID: "test-model", provenanceSensitivity: .secret,
             exportability: .public_, wing: "Memory", subject: "Secret provenance hidden"
-        ))
+        ), now: fixtureCaptureInstant)
+        _ = try await kit.capture(handle, CaptureFrame(
+            content: "private record", channel: .typed, room: "Private", latticeAnchor: .udc("004"),
+            addedBy: "test", embeddingModelID: "test-model", exportability: .private_, wing: "Memory",
+            subject: "Private subject"
+        ), now: fixtureCaptureInstant)
         let authorization = AriaV2MemoryListAuthorization(
             callerID: "caller", contextID: "context", policyVersion: "memory-list-v1")
         let state = AriaV2MemoryListAuthorizationState(

@@ -1,12 +1,12 @@
-// novel_token_tagger_tests.rs — Layer-2a: NovelTokenTaggerChoice on Rust
+// codechi:test zit
+// novel_token_tagger_tests.rs — NovelTokenTaggerChoice on Rust
 //
 // Verifies:
 //   (a) EstateConfiguration::new defaults to Hmm
 //   (b) EstateConfiguration::new_with_tagger(Hmm) succeeds
 //   (c) EstateConfiguration::new_with_tagger(NlTagger) returns InvalidConfiguration
 //   (d) NovelTokenTaggerChoice default is Hmm
-//   (e) NovelTokenTaggerChoice enum cases are distinct
-//   (f) StorageError::InvalidConfiguration exists and carries reason
+//   (e) StorageError::InvalidConfiguration exists and carries reason
 
 use persistence_kit::{
     BackendConfiguration, EstateConfiguration, NovelTokenTaggerChoice, StorageError,
@@ -71,16 +71,7 @@ fn novel_token_tagger_choice_default_is_hmm() {
     assert_eq!(choice, NovelTokenTaggerChoice::Hmm);
 }
 
-// (e) NovelTokenTaggerChoice enum cases are distinct.
-#[test]
-fn novel_token_tagger_choice_cases_are_distinct() {
-    assert_ne!(
-        NovelTokenTaggerChoice::Hmm,
-        NovelTokenTaggerChoice::NlTagger
-    );
-}
-
-// (f) StorageError::InvalidConfiguration exists and carries a reason.
+// (e) StorageError::InvalidConfiguration exists and carries a reason.
 #[test]
 fn storage_error_invalid_configuration_variant_exists() {
     let err = StorageError::InvalidConfiguration {

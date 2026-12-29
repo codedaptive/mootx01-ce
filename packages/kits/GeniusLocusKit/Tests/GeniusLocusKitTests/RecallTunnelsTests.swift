@@ -12,6 +12,7 @@ import PersistenceKitInMemory
 /// reasoning-lens recipes read the drawer graph through.
 @Suite("GLK recallTunnels")
 struct RecallTunnelsTests {
+    private static let captureNow = Date(timeIntervalSince1970: 1_709_618_828)
 
     private func makeStorage() -> InMemoryStorage {
         let config = EstateConfiguration(estateID: UUID(), backend: .inMemory)
@@ -22,8 +23,8 @@ struct RecallTunnelsTests {
         let kit = GeniusLocusKit()
         let owner = OwnerCredentials(ownerIdentifier: "owner-recall-tunnels")
         let storage = makeStorage()
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: Self.captureNow)
+        let handle = try await kit.open(storage: storage, owner: owner, now: Self.captureNow)
         return (kit, handle)
     }
 
@@ -41,8 +42,8 @@ struct RecallTunnelsTests {
     func returnsOutgoing() async throws {
         let (kit, handle) = try await openOneEstate()
         let estate = try await kit.estate(for: handle)
-        _ = try await estate.capture(tunnelFrame(source: "study", target: "kitchen", label: "links"))
-        _ = try await estate.capture(tunnelFrame(source: "study", target: "garden", label: "relates"))
+        _ = try await estate.capture(tunnelFrame(source: "study", target: "kitchen", label: "links"), now: Self.captureNow)
+        _ = try await estate.capture(tunnelFrame(source: "study", target: "garden", label: "relates"), now: Self.captureNow.addingTimeInterval(1))
 
         let tunnels = try await kit.recallTunnels(handle, wing: "study")
         #expect(tunnels.count == 2)
@@ -55,7 +56,7 @@ struct RecallTunnelsTests {
     func emptyForUnlinkedWing() async throws {
         let (kit, handle) = try await openOneEstate()
         let estate = try await kit.estate(for: handle)
-        _ = try await estate.capture(tunnelFrame(source: "study", target: "kitchen", label: "links"))
+        _ = try await estate.capture(tunnelFrame(source: "study", target: "kitchen", label: "links"), now: Self.captureNow)
 
         let tunnels = try await kit.recallTunnels(handle, wing: "attic")
         #expect(tunnels.isEmpty)

@@ -1,13 +1,11 @@
 /// The two source fields that every converter variant receives.
 ///
-/// Mirrors the ``original`` and ``enrichment_trailer`` fields extracted from
-/// each estate record before conversion begins.  The ``original`` field is
-/// the raw source text passed to ``ContextShape.classify``.  The
-/// ``enrichment_trailer`` is the grammar-v1 enrichment suffix (may be empty).
+/// Extracted from each estate record before conversion. ``original`` is the raw
+/// source text passed to ``ContextShape.classify``. ``enrichmentTrailer`` is the
+/// grammar-v1 enrichment suffix (may be empty).
 public struct DistillationInput: Sendable, Equatable {
 
-    /// Raw source text of the estate record.  This is the string that
-    /// ``ContextShape.classify(_:)`` receives as its argument.
+    /// Raw source text of the estate record.
     public var original: String
 
     /// Exact grammar-v1 enrichment trailer stripped from the stored p2.3

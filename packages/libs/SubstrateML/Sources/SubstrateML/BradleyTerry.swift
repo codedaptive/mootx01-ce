@@ -25,21 +25,6 @@
 import Foundation
 import SubstrateTypes
 
-/// One preference observation from a RecallTrace. The `winner`
-/// was selected by the user/agent; the `losers` were surfaced in
-/// the same candidate set but ignored.
-public struct PreferenceObservation: Sendable {
-    public let winnerID: UUID
-    public let losers: [UUID]
-    public let weight: Double          // typically 1.0 per RecallTrace
-
-    public init(winnerID: UUID, losers: [UUID], weight: Double = 1.0) {
-        self.winnerID = winnerID
-        self.losers = losers
-        self.weight = weight
-    }
-}
-
 /// Online Bradley-Terry estimator. Maintains the strength vector
 /// `w[i]` indexed by row ID. Updates via stochastic gradient
 /// ascent on the BT log-likelihood per observation.
@@ -55,8 +40,8 @@ public struct BradleyTerryEstimator: Sendable {
     /// Log-strength per row ID. Default 0.0 ⇒ strength 1.0.
     private(set) public var theta: [UUID: Double]
 
-    /// Learning rate. Cookbook § 8.12.3 recommends 0.05 for the
-    /// substrate's expected feedback rate (~10-100 obs/day).
+    /// Learning rate. Default 0.05 (see `init`); applied as a constant
+    /// step on every observation.
     public let learningRate: Double
 
     /// L2 regularization coefficient. Pulls theta toward 0
@@ -81,8 +66,7 @@ public struct BradleyTerryEstimator: Sendable {
         // gradient contributions rather than overwriting only the
         // last loser's. Each per-loser gradient is computed against
         // the running `winnerNew` value to match the cookbook's
-        // sequential update semantics. The Rust mirror uses the
-        // same construction.
+        // sequential update semantics.
         let winnerTheta = theta[obs.winnerID] ?? 0.0
         var winnerNew = winnerTheta
         for loserID in obs.losers {
@@ -138,11 +122,10 @@ private func sigmoid(_ x: Double) -> Double {
 //   trace.usedRowID       — what they actually selected (nil if abandoned)
 //   trace.timestamp       — HLC at the time of decision
 //
-// The dreaming daemon (§ 15) batches RecallTraces and feeds them
-// to BradleyTerryEstimator.observeBatch. The resulting W_ranking
-// is written back to the row's calibration field (§ 6.6). Future
-// recalls multiply candidate similarity by `strength(rowID)` to
-// produce ranked output.
+// EndOfDayTournament (GeniusLocusKit Brain) feeds the day's observations
+// to `observeBatch`. Each strength is stored in `recall_ratings`. Future
+// recalls multiply candidate similarity by `strength(rowID)` to produce
+// ranked output.
 //
 // The cookbook § 11.18 specifies that traces where usedRowID is
 // nil produce NO preference observation (no signal). Traces where
@@ -154,9 +137,11 @@ private func sigmoid(_ x: Double) -> Double {
 
 // MARK: - Properties
 //
-//   convergence:    stochastic gradient ascent with diminishing
-//                   updates (via L2 regularization) converges to
-//                   the MAP estimate of the BT posterior.
+//   convergence:    stochastic gradient ascent with a constant
+//                   learning rate and an L2 shrinkage term. The
+//                   iterate settles near the regularized optimum; it
+//                   does not converge exactly because the step size
+//                   does not decay.
 //   determinism:    given the same observation sequence, two
 //                   estimators produce bit-identical theta.
 //   bounded:        L2 keeps theta in [-1/l2 * ln(N), 1/l2 * ln(N)]

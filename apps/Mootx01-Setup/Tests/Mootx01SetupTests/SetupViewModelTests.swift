@@ -1,26 +1,16 @@
 // SetupViewModelTests.swift
 //
-// Wave 6, Defect B: the .pkg install path bypassed convergence entirely
-// whenever nothing new needed selecting — the setup assistant only ever
-// invoked `mootx01 install` from the interactive "Connect" flow, which is
-// gated on the user selecting at least one client, and `detect()`
-// deliberately pre-deselects already-wired clients. A machine upgraded via
-// the .pkg with an already-wired Claude Code (Bob's exact case) therefore
-// got zero convergence unless the user happened to select something anyway.
-//
-// This file tests `SetupViewModel.convergenceTargetIDs(for:)`, the pure
-// function behind the fix: it decides which clients get silently
-// re-converged the moment detection completes, independent of the
-// interactive selection UI. It does NOT spawn the `mootx01` subprocess —
-// `convergeAlreadyWired()`/`runInstall` remain untested at that level,
-// matching the rest of this codebase's convention of not process-spawning
-// in unit tests.
+// Unit tests for SetupViewModel.convergenceTargetIDs(for:), used by the shipped
+// convergenceGroups path: which clients are re-converged without prompting when
+// detection completes, independent of the interactive selection UI. Already-wired
+// clients are targeted even though detect() pre-deselects them; the outcome is
+// reported in the window. These tests do not spawn the `mootx01` subprocess.
 
 import Testing
 import MootInstallerCore
 @testable import Mootx01Setup
 
-@Suite("SetupViewModel convergence targeting (Wave 6, Defect B)")
+@Suite("SetupViewModel convergence targeting")
 struct SetupViewModelTests {
 
     private func client(_ id: String) -> MCPClient {
@@ -37,8 +27,8 @@ struct SetupViewModelTests {
     @Test("already-wired clients are included regardless of selection state")
     func alreadyWiredIncludedRegardlessOfSelection() {
         let items = [
-            // Bob's exact case: detected, already wired (via the plugin),
-            // and — per detect()'s own pre-selection rule — NOT selected.
+            // Detected and already wired (e.g. via the plugin), so detect()
+            // leaves it unselected.
             item("claude-code", selected: false, detected: true, wired: true),
         ]
         #expect(SetupViewModel.convergenceTargetIDs(for: items) == ["claude-code"])

@@ -6,7 +6,9 @@
 // mismatched submission quarantine, cross-file dedup, NOUN/VERB-only expansion,
 // table-resident token skip, snapshot_date update, cross-file and intra-file
 // noun/verb conflict resolution, older-file-wins precedence, resident-token
-// reclassification rejection, and absent pool directory edge case.
+// reclassification rejection, absent pool directory edge case, and (S-25) a
+// writable artifact stamped with another table version being quarantined and
+// reseeded from the bundled table before the reducer merges.
 
 import Foundation
 import Testing
@@ -14,10 +16,22 @@ import Testing
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
-/// A minimal WordClassTable JSON artifact for test use.
+/// The bundled table's version. Every fixture and submission in this file is
+/// stamped with it: the reducer's version gate (S-25) compares against the
+/// bundled version, so a fixture stamped with any other version would be
+/// reseeded from the bundled table before the merge. Read from the shipped
+/// resource rather than hard-coded, so a table bump does not touch these tests.
+private let fixtureTableVersion: String = WordClassTable.loadBundled()!.tableVersion
+
+/// A version that differs from the bundled one. Stands in for the version an
+/// older bundled table left on a writable artifact. Each S-25 test asserts that
+/// it differs from `fixtureTableVersion` before relying on it.
+private let staleTableVersion = "0.9.0"
+
+/// A minimal WordClassTable JSON artifact for test use, stamped with the bundled version.
 private let fixtureTableJSON = """
 {
-  "table_version": "1.0.0",
+  "table_version": "\(fixtureTableVersion)",
   "min_os_version": "17.0",
   "snapshot_date": "2026-01-01",
   "nouns": ["dog", "house"],
@@ -57,6 +71,26 @@ private func writeSubmission(
     try data.write(to: dir.appendingPathComponent(name))
 }
 
+/// Writes a WordClassTable artifact at `url` stamped with `version`. Models a
+/// writable artifact left behind by an older bundled table (S-25).
+private func writeArtifact(at url: URL, version: String, nouns: [String], verbs: [String]) throws {
+    let table = WordClassTable(
+        tableVersion: version,
+        minOSVersion: "17.0",
+        snapshotDate: "2026-01-01",
+        nouns: nouns,
+        verbs: verbs
+    )
+    try JSONEncoder().encode(table).write(to: url, options: .atomic)
+}
+
+/// Reads the WordClassTable at `url`, or nil when the file is absent or unreadable.
+/// Lets a test report "file missing" as a named failure instead of a thrown error.
+private func tryReadTable(at url: URL) -> WordClassTable? {
+    guard let data = try? Data(contentsOf: url) else { return nil }
+    return try? JSONDecoder().decode(WordClassTable.self, from: data)
+}
+
 /// Reads the WordClassTable artifact at `url`.
 private func readTable(at url: URL) throws -> WordClassTable {
     let data = try Data(contentsOf: url)
@@ -92,7 +126,7 @@ struct PoolReducerTests {
 
             // Land 1 submission containing "quasar" as NOUN.
             let submission = PoolSubmission(
-                tableVersion: "1.0.0",
+                tableVersion: fixtureTableVersion,
                 platform: "apple",
                 taggerVersion: "15.0.0",
                 entries: [
@@ -129,6 +163,50 @@ struct PoolReducerTests {
         }
     }
 
+    @Test("table write replaces the artifact without writing in place")
+    func tableWriteReplacesArtifactWithoutWritingInPlace() throws {
+        try withTempDir("atomic_replace") { poolDir, tableFile in
+            let observer = poolDir.appendingPathComponent("artifact_observer")
+            let originalBytes = try Data(contentsOf: tableFile)
+            // A hard link keeps the same inode: an in-place write would change
+            // the observer too, while atomic replacement leaves its bytes intact.
+            try FileManager.default.linkItem(at: tableFile, to: observer)
+
+            let submission = PoolSubmission(
+                tableVersion: fixtureTableVersion,
+                platform: "apple",
+                taggerVersion: "15.0.0",
+                entries: [PoolEntry(token: "quasar", tag: "NOUN")]
+            )
+            try writeSubmission(submission, to: poolDir, name: "pool_atomic_replace.json")
+
+            let result = try PoolReducer.reduce(
+                poolDirectory: poolDir,
+                tableArtifactURL: tableFile,
+                now: fixtureNow,
+                maxFiles: .max
+            )
+
+            #expect(result.consumed == 1)
+            #expect(result.quarantined == 0)
+            #expect(result.nounsAdded == 1)
+            #expect(result.verbsAdded == 0)
+            #expect(try Data(contentsOf: observer) == originalBytes,
+                    "the observer must retain the exact bytes of the initial artifact")
+            #expect(try Data(contentsOf: tableFile) != originalBytes)
+            let merged = try readTable(at: tableFile)
+            #expect(merged.tableVersion == fixtureTableVersion)
+            #expect(merged.snapshotDate == "2026-06-12")
+            #expect(merged.nouns == ["dog", "house", "quasar"])
+            #expect(merged.verbs == ["eat", "run"])
+            let entries = try FileManager.default.contentsOfDirectory(atPath: poolDir.path)
+            #expect(Set(entries) == ["WordClassTable.json", "artifact_observer", "archive", "quarantine"],
+                    "only the artifact, observer, and reducer directories may remain; no temp file")
+            #expect(try countFiles(in: poolDir, subdir: "archive") == 1)
+            #expect(try countFiles(in: poolDir, subdir: "quarantine") == 0)
+        }
+    }
+
     // MARK: - 2b. Batch cap bounds the drain (bounded near-realtime backlog drain)
 
     @Test("batch cap drains oldest-first over multiple runs; backlog never wedges")
@@ -137,7 +215,7 @@ struct PoolReducerTests {
             // Three submissions; filename order (pool_a < pool_b < pool_c) is the
             // chronological order the reducer sorts by (oldest wins).
             func sub(_ token: String) -> PoolSubmission {
-                PoolSubmission(tableVersion: "1.0.0", platform: "apple", taggerVersion: "15.0.0",
+                PoolSubmission(tableVersion: fixtureTableVersion, platform: "apple", taggerVersion: "15.0.0",
                                entries: [PoolEntry(token: token, tag: "NOUN")])
             }
             try writeSubmission(sub("alpha"), to: poolDir, name: "pool_a.json")
@@ -187,7 +265,7 @@ struct PoolReducerTests {
 
             // Land one submission and reduce.
             let submission = PoolSubmission(
-                tableVersion: "1.0.0",
+                tableVersion: fixtureTableVersion,
                 platform: "apple",
                 taggerVersion: "15.0.0",
                 entries: [PoolEntry(token: "pulsar", tag: "NOUN")]
@@ -225,7 +303,7 @@ struct PoolReducerTests {
 
             // Write one valid file alongside it.
             let good = PoolSubmission(
-                tableVersion: "1.0.0",
+                tableVersion: fixtureTableVersion,
                 platform: "apple",
                 taggerVersion: "15.0.0",
                 entries: [PoolEntry(token: "photon", tag: "NOUN")]
@@ -267,13 +345,13 @@ struct PoolReducerTests {
         try withTempDir("dedup") { poolDir, tableFile in
             // Two submissions both containing "comet" — should be added once.
             let s1 = PoolSubmission(
-                tableVersion: "1.0.0",
+                tableVersion: fixtureTableVersion,
                 platform: "apple",
                 taggerVersion: "15.0.0",
                 entries: [PoolEntry(token: "comet", tag: "NOUN")]
             )
             let s2 = PoolSubmission(
-                tableVersion: "1.0.0",
+                tableVersion: fixtureTableVersion,
                 platform: "apple",
                 taggerVersion: "15.0.0",
                 entries: [PoolEntry(token: "comet", tag: "NOUN")]
@@ -307,7 +385,7 @@ struct PoolReducerTests {
         try withTempDir("version") { poolDir, tableFile in
             // Submission with wrong table_version.
             let stale = PoolSubmission(
-                tableVersion: "0.9.0",  // does not match fixture table "1.0.0"
+                tableVersion: staleTableVersion,  // does not match the bundled table version
                 platform: "apple",
                 taggerVersion: "15.0.0",
                 entries: [PoolEntry(token: "asteroid", tag: "NOUN")]
@@ -337,7 +415,7 @@ struct PoolReducerTests {
     func otherTagSkipped() throws {
         try withTempDir("other_tag") { poolDir, tableFile in
             let submission = PoolSubmission(
-                tableVersion: "1.0.0",
+                tableVersion: fixtureTableVersion,
                 platform: "other",
                 taggerVersion: "hmm-viterbi-1",
                 entries: [
@@ -374,7 +452,7 @@ struct PoolReducerTests {
         try withTempDir("resident") { poolDir, tableFile in
             // "dog" and "run" are already in the fixture table.
             let submission = PoolSubmission(
-                tableVersion: "1.0.0",
+                tableVersion: fixtureTableVersion,
                 platform: "apple",
                 taggerVersion: "15.0.0",
                 entries: [
@@ -409,7 +487,7 @@ struct PoolReducerTests {
     func snapshotDateUpdated() throws {
         try withTempDir("date") { poolDir, tableFile in
             let submission = PoolSubmission(
-                tableVersion: "1.0.0",
+                tableVersion: fixtureTableVersion,
                 platform: "apple",
                 taggerVersion: "15.0.0",
                 entries: [PoolEntry(token: "supernova", tag: "NOUN")]
@@ -432,23 +510,19 @@ struct PoolReducerTests {
 
     @Test("conflict: same token NOUN in earlier file, VERB in later file → earlier file's NOUN tag wins, single entry")
     func sameTokenNounAndVerbAcrossFiles() throws {
-        // Run-global first-occurrence-wins, with files processed in
-        // filename-chronological order. "spark" is tagged NOUN in the
-        // earlier-named file (pool_a) and VERB in the later-named file
-        // (pool_b). Because pool_a sorts before pool_b, the NOUN occurrence
-        // is seen first and wins; the later VERB occurrence is a duplicate
-        // token and is skipped. The token must NOT be double-counted (it is
-        // added exactly once) and must NOT be double-tagged (it lands only
-        // in the noun set, never the verb set).
+        // Run-global first-occurrence-wins, with files processed in filename
+        // order. "spark" is NOUN in the earlier-named file and VERB in the
+        // later one. The NOUN occurrence is seen first and wins; the VERB is
+        // skipped as a duplicate, so the token is added once, to the noun set only.
         try withTempDir("noun_verb_conflict") { poolDir, tableFile in
             let fileA = PoolSubmission(
-                tableVersion: "1.0.0",
+                tableVersion: fixtureTableVersion,
                 platform: "apple",
                 taggerVersion: "15.0.0",
                 entries: [PoolEntry(token: "spark", tag: "NOUN")]
             )
             let fileB = PoolSubmission(
-                tableVersion: "1.0.0",
+                tableVersion: fixtureTableVersion,
                 platform: "apple",
                 taggerVersion: "15.0.0",
                 entries: [PoolEntry(token: "spark", tag: "VERB")]
@@ -492,7 +566,7 @@ struct PoolReducerTests {
         // in the noun set, with no duplicate.
         try withTempDir("intra_file_conflict") { poolDir, tableFile in
             let submission = PoolSubmission(
-                tableVersion: "1.0.0",
+                tableVersion: fixtureTableVersion,
                 platform: "apple",
                 taggerVersion: "15.0.0",
                 entries: [
@@ -526,20 +600,20 @@ struct PoolReducerTests {
 
     @Test("conflict: same token in older-named vs newer-named file → older file wins")
     func olderFileWinsOverNewerFile() throws {
-        // Same token with DIFFERENT tags in an older-named and a newer-named
+        // Same token with different tags in an older-named and a newer-named
         // file, so the winner is observable. Pool file names carry a
-        // chronological prefix; the lexicographically smaller name is the older
-        // observation and wins. "ripple" is NOUN in the older file (2026-06-10)
-        // and VERB in the newer file (2026-06-11); the older NOUN wins.
+        // chronological prefix, so the lexicographically smaller name is the
+        // older observation and wins. "ripple" is NOUN in the older file and
+        // VERB in the newer; the older NOUN wins.
         try withTempDir("older_vs_newer") { poolDir, tableFile in
             let older = PoolSubmission(
-                tableVersion: "1.0.0",
+                tableVersion: fixtureTableVersion,
                 platform: "apple",
                 taggerVersion: "15.0.0",
                 entries: [PoolEntry(token: "ripple", tag: "NOUN")]
             )
             let newer = PoolSubmission(
-                tableVersion: "1.0.0",
+                tableVersion: fixtureTableVersion,
                 platform: "apple",
                 taggerVersion: "15.0.0",
                 entries: [PoolEntry(token: "ripple", tag: "VERB")]
@@ -574,7 +648,7 @@ struct PoolReducerTests {
         // the verb set and is NOT duplicated.
         try withTempDir("no_reclassify") { poolDir, tableFile in
             let submission = PoolSubmission(
-                tableVersion: "1.0.0",
+                tableVersion: fixtureTableVersion,
                 platform: "apple",
                 taggerVersion: "15.0.0",
                 entries: [
@@ -610,7 +684,7 @@ struct PoolReducerTests {
         // Use a real temp dir for the table file but a non-existent pool dir.
         let base = FileManager.default.temporaryDirectory
         let poolDir = base.appendingPathComponent("pool_reducer_absent_\(Int(Date().timeIntervalSince1970 * 1_000_000))")
-        let tableFile = base.appendingPathComponent("WordClassTable_absent_test.json")
+        let tableFile = base.appendingPathComponent("WordClassTable_absent_test_\(UUID().uuidString).json")
         defer {
             try? FileManager.default.removeItem(at: tableFile)
             // poolDir does not exist, nothing to remove
@@ -626,5 +700,132 @@ struct PoolReducerTests {
             maxFiles: .max
         )
         #expect(result.isNoop, "absent pool dir must be a no-op")
+    }
+
+    // MARK: - 14. S-25 lazy seed: stale writable artifact reconciled before the merge (T2)
+
+    @Test("S-25 lazy seed: a stale artifact is quarantined and a bundled-stamped submission merges into the bundled copy")
+    func lazySeedQuarantinesStaleArtifactAndMergesIntoBundledCopy() throws {
+        // S-25: the reducer's lazy seed checks the writable artifact's version
+        // before it loads it. An artifact stamped with another version moves to
+        // <pool>/quarantine/, a fresh copy of the bundled table takes its place,
+        // and the learned tokens of the old artifact are not carried forward.
+        try withTempDir("lazy_seed_stale") { poolDir, tableFile in
+            let bundled = try #require(WordClassTable.loadBundled())
+            #expect(bundled.tableVersion != staleTableVersion,
+                    "precondition: the stale version differs from the bundled one")
+            #expect(!bundled.nouns.contains("zorblaxnoun"), "precondition: zorblaxnoun absent from bundled table")
+
+            // Plant the stale artifact where the reducer looks for it (overwrites the fixture).
+            try writeArtifact(
+                at: tableFile,
+                version: staleTableVersion,
+                nouns: bundled.nouns + ["zorblaxnoun"],
+                verbs: bundled.verbs
+            )
+
+            // One submission stamped with the bundled version, naming a novel noun.
+            let submission = PoolSubmission(
+                tableVersion: fixtureTableVersion,
+                platform: "apple",
+                taggerVersion: "15.0.0",
+                entries: [PoolEntry(token: "flimwhistle", tag: "NOUN")]
+            )
+            try writeSubmission(submission, to: poolDir, name: "pool_lazy_seed.json")
+
+            let result = try PoolReducer.reduce(
+                poolDirectory: poolDir,
+                tableArtifactURL: tableFile,
+                now: fixtureNow,
+                maxFiles: .max
+            )
+
+            #expect(result.consumed == 1, "the bundled-stamped submission is consumed")
+            #expect(result.quarantined == 0, "no pool file is quarantined")
+
+            // The writable artifact was reseeded from the bundled table, then merged.
+            let merged = try readTable(at: tableFile)
+            #expect(merged.tableVersion == bundled.tableVersion,
+                    "the artifact carries the bundled version after the reseed")
+            #expect(merged.nouns.contains("flimwhistle"), "the submission's token is merged")
+            #expect(!merged.nouns.contains("zorblaxnoun"),
+                    "the stale artifact's learned token is not carried forward")
+
+            // The stale artifact is kept in quarantine under its own file name.
+            let quarantined = try #require(
+                tryReadTable(at: poolDir.appendingPathComponent("quarantine/WordClassTable.json")),
+                "the stale artifact must be moved to <pool>/quarantine/WordClassTable.json"
+            )
+            #expect(quarantined.tableVersion == staleTableVersion, "quarantined copy keeps its stale version")
+            #expect(quarantined.nouns.contains("zorblaxnoun"), "quarantined copy keeps the stale learned token")
+        }
+    }
+
+    // MARK: - 15. S-25 B3 gate after reseed: only the bundled stamp merges (T3)
+
+    @Test("S-25 B3 gate: admits the bundled version and quarantines a stale submission, after the reseed")
+    func gateAdmitsBundledVersionAndQuarantinesStaleSubmission() throws {
+        // S-25: once the stale artifact is reseeded, the version gate (merge rule 1)
+        // compares each submission against the bundled version, not against the
+        // stale artifact's version. The artifact move is not a pool file, so it is
+        // not counted in `quarantined`.
+        try withTempDir("gate_stale") { poolDir, tableFile in
+            let bundled = try #require(WordClassTable.loadBundled())
+            #expect(bundled.tableVersion != staleTableVersion,
+                    "precondition: the stale version differs from the bundled one")
+            #expect(!bundled.nouns.contains("zorblaxnoun"), "precondition: zorblaxnoun absent from bundled table")
+
+            try writeArtifact(
+                at: tableFile,
+                version: staleTableVersion,
+                nouns: bundled.nouns + ["zorblaxnoun"],
+                verbs: bundled.verbs
+            )
+
+            // pool_a sorts first and carries the bundled stamp. pool_b carries the stale stamp.
+            let good = PoolSubmission(
+                tableVersion: fixtureTableVersion,
+                platform: "apple",
+                taggerVersion: "15.0.0",
+                entries: [PoolEntry(token: "flimwhistle", tag: "NOUN")]
+            )
+            let stale = PoolSubmission(
+                tableVersion: staleTableVersion,
+                platform: "apple",
+                taggerVersion: "15.0.0",
+                entries: [PoolEntry(token: "stalepebble", tag: "NOUN")]
+            )
+            try writeSubmission(good, to: poolDir, name: "pool_a.json")
+            try writeSubmission(stale, to: poolDir, name: "pool_b.json")
+
+            let result = try PoolReducer.reduce(
+                poolDirectory: poolDir,
+                tableArtifactURL: tableFile,
+                now: fixtureNow,
+                maxFiles: .max
+            )
+
+            #expect(result.consumed == 1, "only the bundled-stamped submission is consumed")
+            #expect(result.quarantined == 1,
+                    "only the stale-stamped pool file is quarantined; the artifact move is not counted")
+            #expect(result.nounsAdded == 1, "flimwhistle is the only token merged")
+
+            let table = try readTable(at: tableFile)
+            #expect(table.tableVersion == bundled.tableVersion, "the artifact carries the bundled version")
+            #expect(table.nouns.contains("flimwhistle"), "the bundled-stamped submission's token is merged")
+            #expect(!table.nouns.contains("stalepebble"),
+                    "the stale-stamped submission's token must not be merged")
+            #expect(!table.nouns.contains("zorblaxnoun"),
+                    "the stale artifact's learned token is not carried forward")
+
+            let quarantineDir = poolDir.appendingPathComponent("quarantine", isDirectory: true)
+            #expect(FileManager.default.fileExists(atPath: quarantineDir.appendingPathComponent("pool_b.json").path),
+                    "the stale-stamped pool file sits in quarantine")
+            let oldArtifact = try #require(
+                tryReadTable(at: quarantineDir.appendingPathComponent("WordClassTable.json")),
+                "the stale artifact must be moved into quarantine"
+            )
+            #expect(oldArtifact.tableVersion == staleTableVersion, "the quarantined artifact keeps its stale version")
+        }
     }
 }

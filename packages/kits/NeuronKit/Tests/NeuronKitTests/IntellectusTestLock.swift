@@ -1,67 +1,85 @@
 // IntellectusTestLock.swift
 //
-// Process-wide mutex serialising every NeuronKit test that either:
-//   (a) touches the Intellectus global singleton (install/setEnabled), or
-//   (b) calls a telemetry-emitting function (bradleyTerry,
-//       HybridRecallEngine.rerank, DreamingDaemon.triggerDreamingCycle).
+// Intellectus has one process-wide sink and enabled flag. Tests that install
+// a sink, set the enabled flag, or read/assert singleton state (including a
+// capture's samples) must hold withIntellectusLock exclusively. Keep the lock
+// from sink installation and gate changes through the emitting call, sample
+// inspection, and restoration, so another test cannot interfere mid-capture.
+// Prepare non-emitting inputs outside that section; use shared for setup that
+// may emit without changing or inspecting the singleton.
 //
-// WHY THIS IS NECESSARY
-// Swift Testing runs test functions from different suites concurrently.
-// The `.serialized` trait on a suite serialises tests WITHIN that suite
-// but does not prevent tests from OTHER suites running in parallel.
-// The Intellectus singleton (enabled flag + installed sink) is
-// process-wide state. A telemetry test that installs a capturing sink
-// and enables monitoring, running concurrently with a BradleyTerry or
-// DreamingDaemon test that emits into that same sink, corrupts the
-// telemetry test's exact-count assertions — producing intermittent
-// failures under the default parallel runner.
+// Emit-only tests hold withSharedIntellectusLock. Emitting entry points include
+// bradleyTerry / learnedPreference, hybridRecall, latentThemes (`nmf.factor`),
+// ALPHA cycle/pump/trigger paths, maintenance cycles, THETA with a retrain hook,
+// growth probe or HNSW maintenance, and BETA with HNSW maintenance. Keystones
+// emits `centrality.score`; constellations emits `community.assignment`;
+// graphTopology emits both over live drawers. Estate open reports metrics, and
+// capture/propose report events; the estate tests are in the integration target,
+// whose copy of this file adds a warm-up helper so no holder sits through the FDC
+// load. Shared holders may run together: a sample emitted under shared cannot
+// land in a capture because the capture holds the lock exclusively.
 //
-// SOLUTION (mirrors Rust)
-// This is the Swift equivalent of the `GLOBAL_LOCK: Mutex<()>` held by
-// every test in neuronkit_telemetry_tests.rs, including disabled-path
-// tests. A disabled-path test that runs lock-free can interleave with
-// a lock-held enabled-path test and corrupt it — so the lock is
-// unconditional on all emitting-function callers.
+// Governor tick/run tests also hold shared. The public init wires a THETA
+// retrain hook that reports even on the no-data path; fake-backed governors may
+// not emit. tick() spawns duties as detached Tasks; such tests call
+// `await gov.stop()` inside the lock to join every spawned duty before release,
+// on a throwing path too: a statement that can throw between the first tick
+// (or run task) and the join sits in a do/catch whose catch joins, then rethrows.
+// A direct scan/topology duty over no live drawers returns before SubstrateML
+// emits. BETA without HNSW maintenance, OMEGA with non-emitting seams, and THETA
+// without a probe, retrain hook, HNSW maintenance or emitting proposal sink
+// need no lock. A pre-stopped governor's run() never ticks and needs no lock.
 //
-// IMPLEMENTATION (Swift 6 strict concurrency)
-// All affected test functions are declared `async` (Swift Testing
-// supports both sync and async test functions). This allows a single
-// async mutex to be used uniformly, with no sync/async bridge.
+// Swift Testing's suite-level `.serialized` trait does not isolate suites
+// from one another. Both lock modes suspend cooperatively without blocking
+// a thread. Emitting work takes shared even when monitoring starts disabled:
+// an exclusive telemetry test may enable it during an unlocked call. Paths
+// proven to return before every report need no lock.
 //
-// `withIntellectusLock` suspends the calling task cooperatively (no
-// thread is blocked) and ensures mutual exclusion across all test
-// functions that touch the singleton or call emitting functions.
-//
-// The underlying actor uses a FIFO continuation queue — no task starves.
+// Queued callers are admitted FIFO, with consecutive shared waiters batched.
+// A queued exclusive waiter blocks later readers, so readers cannot starve it;
+// progress still requires holders to finish. An exclusive holder excludes all
+// other holders. Both helpers release on return and throw.
 
 import Foundation
 
 // MARK: - Actor-based mutex
 
-/// Serialises all NeuronKit tests that share the Intellectus singleton.
-/// Fair FIFO queue of waiting continuations — no task starves.
+/// Process-wide shared/exclusive isolation for NeuronKit's Intellectus tests.
+/// FIFO hand-off batches consecutive shared waiters ahead of the next writer.
 final actor IntellectusTestMutex {
-    private var held = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var exclusiveHeld = false
+    private var sharedHolders = 0
+    private var waiters: [(exclusive: Bool, continuation: CheckedContinuation<Void, Never>)] = []
 
-    /// Acquire the mutex. Suspends the calling task until available.
-    func acquire() async {
-        if !held {
-            held = true
+    /// Allows the lock's own tests to wait until a caller is queued; not for production ordering.
+    var queuedWaiterCount: Int { waiters.count }
+
+    /// Acquire in the given mode without overtaking queued callers.
+    func acquire(exclusive: Bool = true) async {
+        if waiters.isEmpty && !exclusiveHeld && (!exclusive || sharedHolders == 0) {
+            if exclusive { exclusiveHeld = true } else { sharedHolders += 1 }
             return
         }
         await withCheckedContinuation { continuation in
-            waiters.append(continuation)
+            waiters.append((exclusive, continuation))
         }
     }
 
-    /// Release the mutex and resume the oldest waiter, if any.
-    func release() {
-        if let next = waiters.first {
+    /// Release the acquired mode, admitting one writer or the next reader batch.
+    func release(exclusive: Bool = true) {
+        if exclusive { exclusiveHeld = false } else { sharedHolders -= 1 }
+        guard !exclusiveHeld && sharedHolders == 0 else { return }
+        while let next = waiters.first {
+            if next.exclusive {
+                guard sharedHolders == 0 else { return }
+                exclusiveHeld = true
+            } else {
+                sharedHolders += 1
+            }
             waiters.removeFirst()
-            next.resume()
-        } else {
-            held = false
+            next.continuation.resume()
+            if next.exclusive { return }
         }
     }
 }
@@ -69,27 +87,38 @@ final actor IntellectusTestMutex {
 /// Singleton — one instance per process, shared across all test suites.
 let intellectusTestMutex = IntellectusTestMutex()
 
-// MARK: - Lock helper
+// MARK: - Lock helpers
 
-/// Acquire the mutex, run `body`, release on return or throw.
-///
-/// ALL affected test functions are declared `async` to use this helper
-/// uniformly. Swift Testing supports async test functions; the runner
-/// handles them correctly and no behaviour changes are visible to tests.
-///
-/// Using a cooperative async mutex (not DispatchSemaphore) ensures
-/// correctness under Swift 6 strict concurrency and avoids blocking
-/// any thread in the cooperative thread pool.
+/// Runs the body under the supplied mutex in the requested mode, releasing it
+/// on return or throw so callers and isolated lock tests share the same path.
+func withIntellectusTestMutex<R>(
+    _ mutex: IntellectusTestMutex,
+    exclusive: Bool,
+    _ body: () async throws -> R
+) async throws -> R {
+    await mutex.acquire(exclusive: exclusive)
+    do {
+        let result = try await body()
+        await mutex.release(exclusive: exclusive)
+        return result
+    } catch {
+        await mutex.release(exclusive: exclusive)
+        throw error
+    }
+}
+
+/// Exclusive: change global Intellectus state or inspect singleton/capture state.
+/// Releases on both return and throw without blocking a cooperative-pool thread.
 func withIntellectusLock<R>(
     _ body: () async throws -> R
 ) async throws -> R {
-    await intellectusTestMutex.acquire()
-    do {
-        let result = try await body()
-        await intellectusTestMutex.release()
-        return result
-    } catch {
-        await intellectusTestMutex.release()
-        throw error
-    }
+    try await withIntellectusTestMutex(intellectusTestMutex, exclusive: true, body)
+}
+
+/// Shared: emit without changing or inspecting global Intellectus state.
+/// Releases on both return and throw without blocking a cooperative-pool thread.
+func withSharedIntellectusLock<R>(
+    _ body: () async throws -> R
+) async throws -> R {
+    try await withIntellectusTestMutex(intellectusTestMutex, exclusive: false, body)
 }

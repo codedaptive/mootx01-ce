@@ -1,13 +1,10 @@
-//! SyncEngine trait. Mirror of Swift's SyncEngine protocol.
+//! SyncEngine trait. Backends conform to this trait to provide replication.
 //!
-//! Backends conform to this trait to provide replication. Two
-//! ship at v1.0: NoSyncEngine (passthrough) and
-//! FederationSyncEngine (Ed25519-authenticated peer-to-peer).
+//! The Rust backends are NoSyncEngine (passthrough) and FederationSyncEngine
+//! (Ed25519-authenticated peer-to-peer).
 //!
-//! Like PersistenceKit's Rust version, the trait is synchronous; the
-//! Swift side is async because Swift actors require it.
-//! Subscribe returns a std::sync::mpsc::Receiver<SyncEvent>;
-//! the Swift side returns AsyncStream<SyncEvent>.
+//! The trait is synchronous, as PersistenceKit's Rust trait is.
+//! `subscribe` returns a std::sync::mpsc::Receiver<SyncEvent>.
 
 use crate::types::{SyncEvent, SyncReceipt, SyncResult, SyncState};
 use crate::SyncManifest;

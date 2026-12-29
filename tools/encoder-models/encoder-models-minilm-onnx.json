@@ -1,0 +1,65 @@
+{
+  "model_id": "minilm-l6-v2-w60",
+  "model_version": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+  "dim": 384,
+  "pooling": "mean",
+  "query_prefix": "",
+  "doc_prefix": "",
+  "window_words": 60,
+  "overlap_divisor": 2,
+  "max_spans": 32,
+  "max_sequence": 256,
+  "tokenizer_hash": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
+  "files": [
+    {
+      "path": "vocab.txt",
+      "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+    },
+    {
+      "path": "MiniLM-L6-v2",
+      "sha256": "b808028465db4b0caf6820d3c2f52ff4ec6be42734e07d5ce8921c443c9e7ea7",
+      "type": "onnx_dir"
+    }
+  ],
+  "ext": {
+    "hf_repo": "sentence-transformers/all-MiniLM-L6-v2",
+    "hf_revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+    "source": "pinned-onnx-artifact",
+    "directory_hash_algorithm": "mootx01-directory-sha256-v1",
+    "onnx_source": {
+      "artifact": "VEM-all-minilm-l6-onnx-fp16-mean",
+      "graph": {
+        "path": "VEM-all-minilm-l6-onnx-fp16-mean-r1_l256.onnx",
+        "sha256": "754f952d59fd299d0d5a8c6e01f25ddf84b8bd0ea153965926c25d95f4188767"
+      },
+      "weights": {
+        "path": "VEM-all-minilm-l6-onnx-fp16-mean.weights",
+        "sha256": "236ac752a5bb2f59b8c3a97ba6df8cd92b524e95d2a9a45c86254047b43830ff"
+      },
+      "external_tensors": 47,
+      "exporter": "torch.onnx.export, opset 18",
+      "torch": "2.9.0",
+      "transformers": "5.12.1",
+      "onnx": "1.23.1"
+    },
+    "onnx_export": {
+      "dtype": "float16",
+      "shapes": [
+        "r1_l256"
+      ],
+      "inputs": {
+        "input_high": "float16",
+        "input_mid": "float16",
+        "input_low": "float16",
+        "attention_mask": "float16"
+      },
+      "output": "pooled",
+      "weights_file": "MiniLM-L6-v2.weights",
+      "graph_sha256": {
+        "MiniLM-L6-v2-r1_l256.onnx": "5408ef1853c2fc47140dd7719dbcde3bf89037e8791a2ec9e8871238dcdb4a35"
+      },
+      "importer": "tools/encoder-models/import-onnx-source.py",
+      "onnx": "1.23.2"
+    }
+  }
+}

@@ -1,10 +1,7 @@
 import Testing
 @testable import SubstrateML
 
-/// DCP normalizer overflow rejection — Swift leg. Mirrored by
-/// `rust/tests/conflict_projection_overflow.rs`, which asserts the same
-/// inputs produce the same nothing/something answer in the Rust port. The
-/// two files are a CROSS-PORT FIXTURE: an input accepted by one port and
+/// DCP normalizer overflow rejection. An input accepted by one port and
 /// refused by the other is a conformance break at exactly the values an
 /// attacker picks.
 ///
@@ -13,10 +10,8 @@ import Testing
 /// is not a range policy — `Int64.max` seconds is still accepted, because
 /// it does not overflow.
 ///
-/// Before the fix these multiplies were unchecked. Swift traps on integer
-/// overflow, so each of these inputs crashed the test process rather than
-/// returning `nil`; the Rust port's release build wrapped instead and
-/// returned a silently negative value.
+/// Unchecked multiplies trap on integer overflow in Swift and wrap silently
+/// in a release build, so the normalizers use checked arithmetic.
 @Suite struct ConflictProjectionOverflowTests {
 
     /// The duration suffixes the normalizer accepts, with their
@@ -33,8 +28,7 @@ import Testing
 
     /// `Int64.max` and `Int64.min` against every suffix. `s` has multiplier
     /// 1, so the extremes are exactly representable and must still be
-    /// ACCEPTED — this mission rejects overflow, it does not impose a
-    /// maximum duration.
+    /// ACCEPTED: overflow is rejected, but no maximum duration is imposed.
     @Test func durationExtremesRejectedOnlyWhereTheyOverflow() {
         for (suffix, mult) in Self.durationSuffixes {
             for extreme in [Int64.max, Int64.min] {
@@ -51,9 +45,8 @@ import Testing
         }
     }
 
-    /// Ordinary durations normalize exactly as they did before the fix. The
-    /// expected bytes are the same literals `ConflictProjectionGoldenTests`
-    /// pins, so a checked-arithmetic change cannot quietly alter results.
+    /// Ordinary durations normalize exactly as the golden corpus pins them,
+    /// so a checked-arithmetic change cannot quietly alter results.
     @Test func durationValidInputsUnchanged() {
         #expect(ConflictNormalize.duration("1h")?.canonicalBytes == "dur:3600")
         #expect(ConflictNormalize.duration("60 min")?.canonicalBytes == "dur:3600")

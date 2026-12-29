@@ -1,7 +1,7 @@
 ---
 status: in_progress
 created: 2026-05-18
-last_updated: 2026-06-20
+last_updated: 2026-10-18
 phase: B
 ---
 
@@ -24,8 +24,6 @@ substrate_math_performance/
 ├── V1_1_IMPLEMENTATION_BAKEOFFS_2026-06-17.md
 │                                             v1.1 tests for choosing between
 │                                             competing correct implementations
-├── V1_1_BAKEOFF_FINDINGS_2026-06-17.md
-│                                             generated B1-B10 findings
 ├── bakeoffs/
 │   └── run_v1_1_bakeoffs.py                 deterministic B1-B10 runner
 ├── benchmarks/results/                       generated measurement JSON
@@ -71,12 +69,11 @@ SIMD), `packages/libs/SubstrateML/rust/` (ML primitives), and
 constitutional spec is `docs/engineering/GENIUSLOCUS_ENGINEERING_COOKBOOK.md`
 (the v0.36 cookbook is archived).
 
-The benchmark sweep (`stress-test`, `topk-bench`, Rust `stress_test`) is
-NOT present in this repo: the `StressTest/` and `TopKBench/` Swift sources
-and the Rust `stress_test` bin were not carried over from the prior
-`mootx01-rc` tree. Until they are ported, only the conformance binaries
-(`gen-vectors`, `validate-vectors`) build and run here. Porting the sweep
-is tracked as future work.
+The benchmark sweep (`stress-test`, `topk-bench`) is not part of this
+harness: both binaries live in `apps/moot-math-speedtest` (the
+`swift-bench` Swift package and the `rust-bench` Rust crate) and run
+through `make bench-stress-test` and `make bench-topk`. The harness here
+builds the conformance binaries (`gen-vectors`, `validate-vectors`).
 
 ## What lives where
 
@@ -149,21 +146,27 @@ swift test                         # DispatcherTests + HarnessTests, all pass
 # Each prints CRC expected/actual and PASS or FAIL.
 ```
 
-The benchmark sweep (`stress-test`, `topk-bench`) is not yet ported to
-this repo (see the directory-layout note above). The commands below are
-the intended interface once those executables land:
+The benchmark sweep (`stress-test`, `topk-bench`) lives in
+`apps/moot-math-speedtest` (see the directory-layout note above). Run it
+from the repository root:
 
 ```sh
-# Benchmark sweep (produces JSON in benchmarks/results/{date}-{hw}/)
-.build/release/stress-test                     # full sweep, ~5 minutes
-.build/release/stress-test --quick             # 1-minute version
-.build/release/stress-test --op hamming        # one op only
-.build/release/stress-test --kernel simd       # one kernel only
+# BENCH_PORT is swift (the default) or rust; BENCH_ARGS goes to the
+# binary unchanged.
+make bench-stress-test BENCH_PORT=swift BENCH_ARGS="--quick --out /tmp/stress"
+make bench-stress-test BENCH_PORT=rust  BENCH_ARGS="--quick --out /tmp/stress"
 
 # Phase 2.δ-1 top-K sweep (sweeps K × N independently)
-.build/release/topk-bench --quick              # ~30 seconds
-.build/release/topk-bench --n 1024,1048576 --k 10
+make bench-topk BENCH_PORT=swift BENCH_ARGS="--quick --out /tmp/topk-swift.json"
+make bench-topk BENCH_PORT=rust  BENCH_ARGS="--quick --out /tmp/topk-rust.json"
+make bench-topk BENCH_PORT=swift BENCH_ARGS="--n 1024,1048576 --k 10 --out /tmp/topk-swift.json"
 ```
+
+The output is hardware-specific. Without `--out`, each binary writes
+into `apps/moot-math-speedtest/results/`, which is tracked, so a run
+leaves new files in git status. Both binaries live in `apps/moot-math-speedtest`
+(`swift-bench` Swift package, `rust-bench` Rust crate). stress-test schema (`2`)
+and topk-bench schema (`topk-1`) are documented in `apps/moot-math-speedtest/SCHEMA.md`.
 
 ### Rust reference + harness
 
@@ -283,12 +286,12 @@ settings, or recall steering paths compete. The plan is
 is `bakeoffs/run_v1_1_bakeoffs.py`.
 
 ```sh
-python3 bakeoffs/run_v1_1_bakeoffs.py --scale quick
-python3 bakeoffs/run_v1_1_bakeoffs.py --scale standard
+python3 bakeoffs/run_v1_1_bakeoffs.py --scale quick --report-dir <dir>
+python3 bakeoffs/run_v1_1_bakeoffs.py --scale standard --report-dir <dir>
 ```
 
-The generated findings are written to
-`V1_1_BAKEOFF_FINDINGS_2026-06-17.md`, with per-scale JSON in
+The findings report is written to the folder `--report-dir` names; the
+runner refuses to start without one. Per-scale JSON goes to
 `benchmarks/results/20260617-{hardware}/`.
 
 ## Kernel sweep sample sizes and noise

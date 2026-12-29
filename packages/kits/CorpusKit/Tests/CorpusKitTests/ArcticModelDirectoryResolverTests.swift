@@ -1,11 +1,12 @@
 import Foundation
 import Testing
 @testable import CorpusKitProviders
+import CorpusKitTestSupport
 
-@Suite("Arctic model-directory resolution")
+@Suite("Arctic model-directory resolution", .scratchDirectory)
 struct ArcticModelDirectoryResolverTests {
     private func temporaryDirectory(_ label: String) throws -> URL {
-        let directory = FileManager.default.temporaryDirectory
+        let directory = TestScratch.directory
             .appendingPathComponent("\(label)-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
@@ -43,8 +44,8 @@ struct ArcticModelDirectoryResolverTests {
         return (try #require(Bundle(url: bundleURL)), modelDirectory)
     }
 
-    @Test("active Arctic seed resolves from the download slot")
-    func seededArcticDownloadSlotResolves() throws {
+    @Test("active Arctic seed resolves from the configured slot")
+    func seededArcticConfiguredSlotResolves() throws {
         #expect(EncoderModelSeed.modelID == "arctic-embed-s-w60")
         let dataDirectory = try temporaryDirectory("arctic-resolver")
         defer { try? FileManager.default.removeItem(at: dataDirectory) }
@@ -73,28 +74,28 @@ struct ArcticModelDirectoryResolverTests {
         #expect(resolved?.resolvingSymlinksInPath() == modelDirectory.resolvingSymlinksInPath())
     }
 
-    @Test("download slot takes precedence over a valid bundle")
-    func seededArcticDownloadPrecedesBundle() throws {
+    @Test("configured slot takes precedence over a valid bundle")
+    func seededArcticConfiguredPrecedesBundle() throws {
         let root = try temporaryDirectory("arctic-precedence")
         defer { try? FileManager.default.removeItem(at: root) }
         let (bundle, _) = try makeArcticResourceBundle(in: root)
         let dataDirectory = root.appendingPathComponent("data", isDirectory: true)
-        let download = dataDirectory
+        let configured = dataDirectory
             .appendingPathComponent("models", isDirectory: true)
             .appendingPathComponent(EncoderModelSeed.modelID, isDirectory: true)
-        try writeArcticModelDirectory(download)
+        try writeArcticModelDirectory(configured)
 
         let resolved = ModelDirectoryResolver.encoderModelDirectory(
             for: EncoderModelSeed.modelID,
             dataDirectory: dataDirectory,
             bundle: bundle)
-        #expect(resolved == download)
+        #expect(resolved == configured)
     }
 
-    // MARK: - Installer share slot (§7.5 slot 3)
+    // MARK: - Installed share (§7.5 slot 3)
 
-    /// Produces a fake "binary directory" at <root>/bin and populates the share
-    /// slot at <root>/share/mootx01/models/<modelID>. Returns the bin-dir URL
+    /// Produces a fake binary at <root>/bin/mootx01 and populates the installed
+    /// share at <root>/share/mootx01/models/<modelID>. Returns the binary's URL
     /// so it can be passed as `executableURL` to the resolver.
     private func makeShareLayout(in root: URL) throws -> URL {
         let binDir = root.appendingPathComponent("bin", isDirectory: true)
@@ -111,7 +112,7 @@ struct ArcticModelDirectoryResolverTests {
         return exeURL
     }
 
-    @Test("active Arctic seed resolves from the installer share slot")
+    @Test("active Arctic seed resolves from the installed share")
     func seededArcticInstalledShareSlotResolves() throws {
         let root = try temporaryDirectory("arctic-share-slot")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -130,23 +131,73 @@ struct ArcticModelDirectoryResolverTests {
         #expect(resolved?.resolvingSymlinksInPath() == expected)
     }
 
-    @Test("download slot takes precedence over the installer share slot")
-    func seededArcticDownloadPrecedesShareSlot() throws {
-        let root = try temporaryDirectory("arctic-download-vs-share")
+    @Test("configured slot takes precedence over the installed share")
+    func seededArcticConfiguredPrecedesShareSlot() throws {
+        let root = try temporaryDirectory("arctic-configured-vs-share")
         defer { try? FileManager.default.removeItem(at: root) }
         let exeURL = try makeShareLayout(in: root)
         let dataDirectory = root.appendingPathComponent("data", isDirectory: true)
-        let download = dataDirectory
+        let configured = dataDirectory
             .appendingPathComponent("models", isDirectory: true)
             .appendingPathComponent(EncoderModelSeed.modelID, isDirectory: true)
-        try writeArcticModelDirectory(download)
+        try writeArcticModelDirectory(configured)
 
         let resolved = ModelDirectoryResolver.encoderModelDirectory(
             for: EncoderModelSeed.modelID,
             dataDirectory: dataDirectory,
             bundle: Bundle(url: root)!,  // no bundle slot hit
             executableURL: exeURL)
-        #expect(resolved == download)
+        #expect(resolved == configured)
+    }
+
+    /// A fresh-install layout under a fixture home: the CLI at
+    /// `.mootx01/bin/mootx01`, the daemon provider bundle beside it, and the
+    /// span encoder installed in `.mootx01/share/mootx01/models`. Asked from
+    /// the bundle's executable and from the CLI's, the resolver answers the
+    /// installed copy.
+    @Test("fresh install: the bundle and the CLI resolve the installed share")
+    func freshInstallBundleAndCLIFindTheInstalledShare() throws {
+        let home = try temporaryDirectory("arctic-fresh-install")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let bin = home.appendingPathComponent(".mootx01/bin", isDirectory: true)
+        let cli = bin.appendingPathComponent("mootx01")
+        let bundleExe = bin.appendingPathComponent("Mootx01DaemonProvider.app/Contents/MacOS/Mootx01DaemonProvider")
+        for exe in [cli, bundleExe] {
+            try FileManager.default.createDirectory(at: exe.deletingLastPathComponent(), withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: exe.path, contents: Data("placeholder".utf8))
+        }
+        let installed = home.appendingPathComponent(".mootx01/share/mootx01/models", isDirectory: true)
+            .appendingPathComponent(EncoderModelSeed.modelID, isDirectory: true)
+        try writeArcticModelDirectory(installed)
+
+        for exe in [bundleExe, cli] {
+            let resolved = ModelDirectoryResolver.encoderModelDirectory(
+                for: EncoderModelSeed.modelID,
+                dataDirectory: home.appendingPathComponent("config", isDirectory: true),
+                bundle: Bundle(url: home)!,  // no bundle resource
+                executableURL: exe)
+            #expect(resolved?.resolvingSymlinksInPath() == installed.resolvingSymlinksInPath(), "\(exe.path)")
+        }
+    }
+
+    /// With no installed copy the model is missing, even when a valid copy sits
+    /// inside the bundle at `Contents/share/mootx01/models/<id>`.
+    @Test("no installed copy: missing, never a path inside the bundle")
+    func noInstalledCopyIsMissingNeverTheBundleInterior() throws {
+        let home = try temporaryDirectory("arctic-bundle-interior")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let contents = home.appendingPathComponent(".mootx01/bin/Mootx01DaemonProvider.app/Contents", isDirectory: true)
+        let bundleExe = contents.appendingPathComponent("MacOS/Mootx01DaemonProvider")
+        try FileManager.default.createDirectory(at: bundleExe.deletingLastPathComponent(), withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: bundleExe.path, contents: Data("placeholder".utf8))
+        try writeArcticModelDirectory(contents.appendingPathComponent("share/mootx01/models", isDirectory: true)
+            .appendingPathComponent(EncoderModelSeed.modelID, isDirectory: true))
+
+        #expect(ModelDirectoryResolver.encoderModelDirectory(
+            for: EncoderModelSeed.modelID,
+            dataDirectory: home.appendingPathComponent("config", isDirectory: true),
+            bundle: Bundle(url: home)!,
+            executableURL: bundleExe) == nil)
     }
 
     @Test("active Arctic seed rejects a missing compiled model")

@@ -1,0 +1,12 @@
+{
+  "source": "VAULTKIT_SPEC § 6 Watching",
+  "cases": [
+    {"name": "empty", "previous": {}, "current": {}, "changed": [], "deleted": []},
+    {"name": "new file", "previous": {}, "current": {"new.md": 100}, "changed": ["new.md"], "deleted": []},
+    {"name": "unchanged", "previous": {"same.md": 100}, "current": {"same.md": 100}, "changed": [], "deleted": []},
+    {"name": "changed date", "previous": {"edit.md": 100}, "current": {"edit.md": 101}, "changed": ["edit.md"], "deleted": []},
+    {"name": "deleted", "previous": {"gone.md": 100}, "current": {}, "changed": [], "deleted": ["gone.md"]},
+    {"name": "mixed", "previous": {"edit.md": 100, "gone.md": 101, "same.md": 102}, "current": {"edit.md": 103, "new.md": 104, "same.md": 102}, "changed": ["edit.md", "new.md"], "deleted": ["gone.md"]},
+    {"name": "nested paths", "previous": {"A/B/old.md": 1}, "current": {"A/B/new.md": 2}, "changed": ["A/B/new.md"], "deleted": ["A/B/old.md"]}
+  ]
+}

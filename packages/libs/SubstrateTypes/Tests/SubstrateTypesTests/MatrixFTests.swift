@@ -1,12 +1,12 @@
 // MatrixFTests.swift
 //
 // Per-type suite for MatrixF (field-presence matrix). Mirrors the Rust
-// `matrix_f.rs` inline #[test] set: fresh_matrix_zero,
+// `matrix_f/tests.rs` set, among them: fresh_matrix_zero,
 // apply_row_all_set_capture, apply_row_inverse, never_set_is_noop,
-// wire_round_trip.
+// wire_round_trip (the wire tests are in MatrixF+WireTests.swift).
 //
-// Signature note: the Swift applyRow takes a BitVector216 (Phase 5,
-// §6.5) where the Rust port takes an (field,bit)->bool closure. The
+// Signature note: the Swift applyRow takes a BitVector216 where
+// the Rust port takes an (field,bit)->bool closure. The
 // behaviors asserted are the same; the Swift suite drives them through
 // the typed bit-vector view.
 
@@ -77,18 +77,5 @@ struct MatrixFTests {
         #expect(m.totalCount == 0)
         m.applyRow(delta: 0, bitVector: sixBitVector)
         #expect(m.totalCount == 0)
-    }
-
-    @Test("wire encoding round-trips, including negative and large cells")
-    func wireRoundTrip() throws {
-        var m = MatrixF()
-        m[0, 0] = 42
-        m[35, 5] = -7
-        m[17, 3] = 1_000_000
-        var bytes = [UInt8]()
-        m.writeWire(into: &bytes)
-        #expect(bytes.count == MatrixF.wireBytes)
-        let back = try #require(MatrixF.readWire(bytes))
-        #expect(back == m)
     }
 }

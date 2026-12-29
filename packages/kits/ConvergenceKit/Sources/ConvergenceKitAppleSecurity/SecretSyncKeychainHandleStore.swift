@@ -1,205 +1,20 @@
 import ConvergenceKit
 import Foundation
-import MootProductIdentity
-import Security
-
-/// Fixed, payload-free failures emitted by Apple SecretSync custody.
-public enum SecretSyncCustodyError: Error, Sendable, Equatable {
-  case missingHandle
-  case corruptHandle
-  case duplicateHandle
-  case authorizationFailed
-  case hardwareUnavailable
-  case cryptographicFailure
-  case invalidProof
-  case backgroundOperationDenied
-  case missingProtectedHead
-  case corruptProtectedHead
-  case rollbackDetected
-  case missingEntitlement
-}
-
-enum SecretSyncStoredKeyRole: String, Sendable, Codable {
-  case signing
-  case agreement
-
-  var service: String {
-    switch self {
-    case .signing:
-      MootProductIdentity.Keychain.secretSyncSigningHandleService
-    case .agreement:
-      MootProductIdentity.Keychain.secretSyncAgreementHandleService
-    }
-  }
-}
-
-struct SecretSyncStoredKeyRecord: Sendable, Codable, Equatable {
-  let credentialID: DeviceCredentialID
-  let handleID: UUID
-  let role: SecretSyncStoredKeyRole
-  let opaqueKeyRepresentation: Data
-  let publicKeyBytes: Data
-}
-
-enum SecretSyncKeychainAccessibility: Sendable, Equatable {
-  case whenUnlockedThisDeviceOnly
-}
-
-struct SecretSyncKeychainRequest: Sendable, Equatable {
-  let service: String
-  let account: String?
-  let data: Data?
-  let accessibility: SecretSyncKeychainAccessibility
-  let synchronizable: Bool
-  let usesDataProtectionKeychain: Bool
-
-  // A nil group is intentional: omission selects the default application
-  // access group without requiring a sharing entitlement.
-  let accessGroup: String? = nil
-
-  var storageKey: String { service + "\u{0}" + (account ?? "*") }
-}
-
-enum SecretSyncKeychainResult: Sendable, Equatable {
-  case success(Data?)
-  case notFound
-  case duplicate
-  case missingEntitlement
-  case failure
-}
-
-enum SecretSyncKeychainItemsResult: Sendable, Equatable {
-  case success([Data])
-  case notFound
-  case missingEntitlement
-  case failure
-}
-
-protocol SecretSyncKeychainOperating: Sendable {
-  func add(
-    _ request: SecretSyncKeychainRequest
-  ) async -> SecretSyncKeychainResult
-
-  func read(
-    _ request: SecretSyncKeychainRequest
-  ) async -> SecretSyncKeychainResult
-
-  func readAll(
-    _ request: SecretSyncKeychainRequest
-  ) async -> SecretSyncKeychainItemsResult
-
-  func delete(
-    _ request: SecretSyncKeychainRequest
-  ) async -> SecretSyncKeychainResult
-}
-
-actor SecretSyncSystemKeychain: SecretSyncKeychainOperating {
-  func add(
-    _ request: SecretSyncKeychainRequest
-  ) -> SecretSyncKeychainResult {
-    guard let data = request.data else { return .failure }
-    var attributes = baseAttributes(request)
-    attributes[kSecValueData as String] = data
-    attributes[kSecAttrAccessible as String] =
-      kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-    return Self.classifiedResult(
-      for: SecItemAdd(attributes as CFDictionary, nil)
-    )
-  }
-
-  func read(
-    _ request: SecretSyncKeychainRequest
-  ) -> SecretSyncKeychainResult {
-    var query = baseAttributes(request)
-    query[kSecReturnData as String] = kCFBooleanTrue
-    query[kSecMatchLimit as String] = kSecMatchLimitOne
-    var returned: CFTypeRef?
-    let status = SecItemCopyMatching(query as CFDictionary, &returned)
-    guard status == errSecSuccess else {
-      return Self.classifiedResult(for: status)
-    }
-    guard let data = returned as? Data else { return .failure }
-    return .success(data)
-  }
-
-  func readAll(
-    _ request: SecretSyncKeychainRequest
-  ) -> SecretSyncKeychainItemsResult {
-    var query = baseAttributes(request)
-    query[kSecReturnData as String] = kCFBooleanTrue
-    query[kSecMatchLimit as String] = kSecMatchLimitAll
-    var returned: CFTypeRef?
-    let status = SecItemCopyMatching(query as CFDictionary, &returned)
-    switch status {
-    case errSecSuccess:
-      if let values = returned as? [Data], !values.isEmpty {
-        return .success(values)
-      }
-      if let value = returned as? Data {
-        return .success([value])
-      }
-      return .failure
-    case errSecItemNotFound:
-      return .notFound
-    case errSecMissingEntitlement:
-      return .missingEntitlement
-    default:
-      return .failure
-    }
-  }
-
-  func delete(
-    _ request: SecretSyncKeychainRequest
-  ) -> SecretSyncKeychainResult {
-    Self.classifiedResult(
-      for: SecItemDelete(baseAttributes(request) as CFDictionary)
-    )
-  }
-
-  private func baseAttributes(
-    _ request: SecretSyncKeychainRequest
-  ) -> [String: Any] {
-    var attributes: [String: Any] = [
-      kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: request.service,
-      kSecAttrSynchronizable as String:
-        request.synchronizable ? kCFBooleanTrue! : kCFBooleanFalse!,
-    ]
-    if let account = request.account {
-      attributes[kSecAttrAccount as String] = account
-    }
-    #if os(macOS)
-      if request.usesDataProtectionKeychain {
-        attributes[kSecUseDataProtectionKeychain as String] = kCFBooleanTrue
-      }
-    #endif
-    return attributes
-  }
-
-  nonisolated static func classifiedResult(
-    for status: OSStatus
-  ) -> SecretSyncKeychainResult {
-    switch status {
-    case errSecSuccess:
-      .success(nil)
-    case errSecItemNotFound:
-      .notFound
-    case errSecDuplicateItem:
-      .duplicate
-    case errSecMissingEntitlement:
-      .missingEntitlement
-    default:
-      .failure
-    }
-  }
-}
 
 actor SecretSyncKeychainHandleStore {
   private static let maximumRecordByteCount = 16_384
   private let keychain: any SecretSyncKeychainOperating
+  /// R-327 test-service seam; nil preserves each role's production service.
+  private let serviceOverride: String?
 
-  init(keychain: any SecretSyncKeychainOperating = SecretSyncSystemKeychain()) {
+  /// Creates the R-327 test-service seam: an override uses `<override>.<role>`;
+  /// nil keeps the production signing and agreement services unchanged.
+  init(
+    keychain: any SecretSyncKeychainOperating = SecretSyncSystemKeychain(),
+    serviceOverride: String? = nil
+  ) {
     self.keychain = keychain
+    self.serviceOverride = serviceOverride
   }
 
   func insert(_ record: SecretSyncStoredKeyRecord) async throws {
@@ -321,7 +136,7 @@ actor SecretSyncKeychainHandleStore {
     data: Data?
   ) -> SecretSyncKeychainRequest {
     SecretSyncKeychainRequest(
-      service: role.service,
+      service: serviceOverride.map { $0 + "." + role.rawValue } ?? role.service,
       account: credentialID.rawValue.uuidString.lowercased(),
       data: data,
       accessibility: .whenUnlockedThisDeviceOnly,

@@ -13,10 +13,7 @@
 // The convergence proof in cookbook § 5.4 depends on HLC
 // providing a total ordering that all replicas agree on.
 //
-// CONSTITUTIONAL: HLC supersedes v0.35's wall-clock `updatedAt`
-// ordering. Existing v0.35 audit rows are upgraded at migration
-// by treating `updatedAt` as physical_time, logical_count = 0,
-// and node_id = legacy_node_id (cookbook § 16.2).
+// CONSTITUTIONAL: HLC is the audit ordering; wall-clock `updatedAt` is not.
 
 import Foundation
 
@@ -24,8 +21,8 @@ import Foundation
 /// (physical, logical, node) order.
 ///
 /// `physicalTime`: wall-clock milliseconds since Unix epoch. May
-///   be skewed across replicas; HLC tolerates skew up to the
-///   logical-component cap.
+///   be skewed across replicas. The type does not bound the skew; the
+///   ordering stays total either way.
 ///
 /// `logicalCount`: monotonic counter that increments when
 ///   physical time does not advance (or when receiving a
@@ -35,16 +32,21 @@ import Foundation
 ///   identical (physical, logical) still order deterministically.
 ///   Typically the low 32 bits of a UUID-derived hash.
 public struct HLC: Hashable, Sendable, Codable, Comparable {
+    /// Wall-clock milliseconds since the Unix epoch.
     public let physicalTime: Int64
+    /// Logical counter. Breaks ties when physical time does not advance.
     public let logicalCount: Int32
+    /// Replica identifier. Breaks ties on identical (physical, logical).
     public let nodeID: Int32
 
+    /// Creates a timestamp from its three components. No validation.
     public init(physicalTime: Int64, logicalCount: Int32, nodeID: Int32) {
         self.physicalTime = physicalTime
         self.logicalCount = logicalCount
         self.nodeID = nodeID
     }
 
+    /// Lexicographic order on (physicalTime, logicalCount, nodeID).
     public static func < (lhs: HLC, rhs: HLC) -> Bool {
         if lhs.physicalTime != rhs.physicalTime {
             return lhs.physicalTime < rhs.physicalTime
@@ -55,14 +57,10 @@ public struct HLC: Hashable, Sendable, Codable, Comparable {
         return lhs.nodeID < rhs.nodeID
     }
 
+    /// The all-zero timestamp.
     public static let zero = HLC(physicalTime: 0, logicalCount: 0, nodeID: 0)
 
-    // MARK: - Adapter API used by Block 2a/2b reference files
-    //
-    // These extensions let Block 2a/2b code use the canonical HLC
-    // without further drift. The `nodeId` (camelCase 'd') label is
-    // accepted as an alias for the canonical `nodeID` so files
-    // authored before the package landed compile unchanged.
+    // MARK: - Adapter API
 
     /// Alias initializer using `nodeId` (camelCase 'd'). Forwards
     /// to the canonical `nodeID` field.
@@ -72,12 +70,29 @@ public struct HLC: Hashable, Sendable, Codable, Comparable {
                   nodeID: nodeId)
     }
 
-    /// Advance the logical counter by one; physical clock and
-    /// node id are preserved.
-    public func advanced() -> HLC {
-        return HLC(physicalTime: self.physicalTime,
-                   logicalCount: self.logicalCount &+ 1,
-                   nodeID: self.nodeID)
+    /// The carry successor of this stamp on the same node (strictly greater
+    /// than it). The carry rule lives only here; every counter-advancing
+    /// branch of the generator's send and receive computes its stamp here.
+    ///
+    /// - Counter below Int32.max: logical + 1, physical and node preserved.
+    /// - Counter at Int32.max: carry into the next millisecond, giving
+    ///   (physical + 1, 0, node). Restarting the counter without the
+    ///   physical bump would give a stamp below its predecessor and break
+    ///   the strict order SPEC § 5.2 requires.
+    /// - Physical at Int64.max with counter at Int32.max: no successor is
+    ///   representable, so this throws `HLCError.counterExhausted`.
+    public func advanced() throws -> HLC {
+        if logicalCount < Int32.max {
+            return HLC(physicalTime: physicalTime,
+                       logicalCount: logicalCount + 1,
+                       nodeID: nodeID)
+        }
+        if physicalTime < Int64.max {
+            return HLC(physicalTime: physicalTime + 1,
+                       logicalCount: 0,
+                       nodeID: nodeID)
+        }
+        throw HLCError.counterExhausted
     }
 
     /// Physical time, converted from the canonical milliseconds-
@@ -86,16 +101,17 @@ public struct HLC: Hashable, Sendable, Codable, Comparable {
         return self.physicalTime / 1000
     }
 
-    /// Pack to a canonical 8-byte representation per cookbook
-    /// § 12.3 (wire-format for tier contribution fingerprints):
+    /// Pack to a compact 8-byte representation:
     ///
     ///   top 8 bits     = nodeID (low 8 bits)
     ///   next 16 bits   = logicalCount (low 16 bits)
     ///   bottom 40 bits = physicalTime (low 40 bits)
     ///
-    /// 40 bits of milliseconds covers ~34 years. The 16-byte
-    /// wireBytes form is the lossless format; `packed` is the
-    /// lossy compact form federation messages use.
+    /// The 40 physical bits hold 2^40 ms, about 34.8 years. Current
+    /// Unix-epoch milliseconds (~1.8e12) exceed that range, so `packed`
+    /// keeps only the low 40 bits of present-day timestamps. The 16-byte
+    /// `wireBytes` form is the lossless format; `packed` is the lossy
+    /// compact form.
     public var packed: UInt64 {
         let node = UInt64(UInt8(truncatingIfNeeded: self.nodeID))
         let logical = UInt64(UInt16(truncatingIfNeeded: self.logicalCount))
@@ -103,150 +119,15 @@ public struct HLC: Hashable, Sendable, Codable, Comparable {
         return (node << 56) | (logical << 40) | phys
     }
 
-    /// Recover an HLC from its 8-byte packed form. Inverse of
-    /// `packed`.
+    /// Recover an HLC from its 8-byte packed form. Not an exact inverse of
+    /// `packed`: the node field is sign-extended from 8 bits, so node
+    /// values 128...255 come back as nodeID - 256. physicalTime is the
+    /// 40-bit field read as non-negative, and logicalCount is the 16-bit
+    /// field read as 0...65535.
     public init(packed: UInt64) {
         let node = Int32(Int8(bitPattern: UInt8(truncatingIfNeeded: (packed >> 56) & 0xFF)))
         let logical = Int32(UInt16(truncatingIfNeeded: (packed >> 40) & 0xFFFF))
         let phys = Int64(packed & 0xFF_FFFF_FFFF)
         self.init(physicalTime: phys, logicalCount: logical, nodeID: node)
     }
-}
-
-/// Per-replica HLC generator. Thread-safe via the actor isolation
-/// of the substrate's audit-writer; the reference here is the
-/// pure-state machine.
-///
-/// Three operations follow the HLC paper (Kulkarni et al., 2014):
-///
-///   send(now):              "I'm emitting an event at wall time `now`."
-///   receive(remote, now):   "I'm consuming an event; advance local."
-///   currentTime():          read-only snapshot.
-public struct HLCGenerator: Sendable {
-    public let nodeID: Int32
-    private var lastPhysical: Int64
-    private var lastLogical: Int32
-
-    public init(nodeID: Int32, lastPhysical: Int64 = 0,
-                lastLogical: Int32 = 0) {
-        self.nodeID = nodeID
-        self.lastPhysical = lastPhysical
-        self.lastLogical = lastLogical
-    }
-
-    /// Generate a timestamp for a locally-originated event. `now`
-    /// is the current wall-clock time in milliseconds.
-    public mutating func send(now: Int64) -> HLC {
-        if now > lastPhysical {
-            lastPhysical = now
-            lastLogical = 0
-        } else {
-            // Physical clock didn't advance; bump logical.
-            lastLogical &+= 1
-        }
-        return HLC(physicalTime: lastPhysical,
-                   logicalCount: lastLogical,
-                   nodeID: nodeID)
-    }
-
-    /// Update local state from a remote timestamp received over
-    /// the network (e.g. CloudKit sync), then generate the local
-    /// timestamp at which we processed the receive. `now` is our
-    /// current wall-clock.
-    public mutating func receive(remote: HLC, now: Int64) -> HLC {
-        let maxPhysical = max(max(lastPhysical, remote.physicalTime), now)
-        if maxPhysical == lastPhysical && maxPhysical == remote.physicalTime {
-            // Both ours and theirs are at maxPhysical; logical is
-            // max + 1.
-            lastLogical = max(lastLogical, remote.logicalCount) &+ 1
-        } else if maxPhysical == lastPhysical {
-            lastLogical &+= 1
-        } else if maxPhysical == remote.physicalTime {
-            lastLogical = remote.logicalCount &+ 1
-        } else {
-            // maxPhysical == now: physical advanced.
-            lastLogical = 0
-        }
-        lastPhysical = maxPhysical
-        return HLC(physicalTime: lastPhysical,
-                   logicalCount: lastLogical,
-                   nodeID: nodeID)
-    }
-
-    /// Read-only snapshot of the current generator state.
-    public func currentTime() -> HLC {
-        return HLC(physicalTime: lastPhysical,
-                   logicalCount: lastLogical,
-                   nodeID: nodeID)
-    }
-}
-
-// MARK: - Properties
-//
-//   monotonic per replica: every send() returns an HLC > previous.
-//   causality preserved:    if A → B (send before receive),
-//                           then HLC(A) < HLC(B).
-//   total order:            any two HLCs compare unambiguously
-//                           via Comparable.
-//   skew tolerance:         physical-clock skew up to ~Int32.max
-//                           milliseconds (~25 days); beyond that
-//                           logical counter wraps (via `&+`) and
-//                           causality assertions weaken.
-//
-// In practice the substrate runs an NTP-synchronized wall clock
-// across replicas; skew is bounded by seconds and HLC behaves
-// indistinguishably from wall-clock with conflict resolution.
-
-// MARK: - Serialization
-//
-// Wire format is 16 bytes: 8 bytes physicalTime LE + 4 bytes
-// logicalCount LE + 4 bytes nodeID LE.
-
-extension HLC {
-    public var wireBytes: [UInt8] {
-        var bytes = [UInt8]()
-        bytes.reserveCapacity(16)
-        for shift in stride(from: 0, through: 56, by: 8) {
-            bytes.append(UInt8((physicalTime >> shift) & 0xFF))
-        }
-        for shift in stride(from: 0, through: 24, by: 8) {
-            bytes.append(UInt8((logicalCount >> shift) & 0xFF))
-        }
-        for shift in stride(from: 0, through: 24, by: 8) {
-            bytes.append(UInt8((nodeID >> shift) & 0xFF))
-        }
-        return bytes
-    }
-
-    /// Recover an HLC from its 16-byte canonical wire form
-    /// (the lossless format; inverse of `wireBytes`).
-    /// Throws `HLCError.invalidWireLength` if the buffer is
-    /// not exactly 16 bytes. Mirrors Rust `HLC::from_wire_bytes`.
-    public init(wireBytes bytes: [UInt8]) throws {
-        guard bytes.count == 16 else {
-            throw HLCError.invalidWireLength(bytes.count)
-        }
-        var physicalTime: Int64 = 0
-        for i in 0..<8 {
-            physicalTime |= Int64(bytes[i]) << (i * 8)
-        }
-        var logicalCount: Int32 = 0
-        for i in 0..<4 {
-            logicalCount |= Int32(bytes[8 + i]) << (i * 8)
-        }
-        var nodeID: Int32 = 0
-        for i in 0..<4 {
-            nodeID |= Int32(bytes[12 + i]) << (i * 8)
-        }
-        self.init(physicalTime: physicalTime,
-                  logicalCount: logicalCount,
-                  nodeID: nodeID)
-    }
-}
-
-/// Errors thrown by HLC wire decoding. Mirrors Rust `HLCError`
-/// (lockstep contract per the v1.0 Swift/Rust 1:1 audit).
-public enum HLCError: Error, Sendable, Equatable {
-    /// Wire buffer was not exactly 16 bytes.
-    case invalidWireLength(Int)
 }

@@ -1,298 +1,69 @@
 // temporal_causality_fold.rs
 //
 // Temporal causality fold — cookbook §6.4 algorithm implementation.
-// Rust port of TemporalCausalityFold.swift; conformance-gated against
-// shared test vectors at docs/engineering/substrate_reference/
-// test-harness/vectors/temporal_causality_fold.json.
+// Conformance-gated against the test vectors at
+// docs/engineering/substrate_reference/test-harness/vectors/temporal_causality_fold.json.
 //
-// Design council 2026-06-04 decision: hourly batch cadence (3600 s),
-// superseding the weekly cadence in cookbook §6.4.
-// See hourly temporal-matrix scheduling.
+// The fold has no cadence of its own. The GeniusLocusKit caller,
+// TemporalCausalitySignal, runs it on its `defaultCadenceSeconds` (3600 s,
+// hourly by default; packages/kits/GeniusLocusKit/Sources/GeniusLocusKit/Brain/Signals/TemporalCausalitySignal.swift).
+// The default is a value on that signal, not a guarantee of this fold.
 //
-// Types mirror the Swift port: TemporalFieldCoord, TemporalAuditEntry,
+// Types: TemporalFieldCoord, TemporalAuditEntry,
 // TemporalCausalityKey, TemporalCausalityFold. The caller maps
 // GeniusLocusKit UnifiedAuditEntry → TemporalAuditEntry on input and
-// TemporalCausalityKey → MatrixTemporalKey on output, same as Swift.
+// TemporalCausalityKey → MatrixTemporalKey on output.
 //
-// Algorithm contracts (must match Swift bit-for-bit on the canonical
+// Algorithm contracts (bit-for-bit on the canonical
 // test vectors, seed 0xCAFEBABEDEADBEEF):
 //
-//   1. entries must be pre-sorted ascending by HLC (physicalTime,
-//      logicalCount, nodeID). The fold does not re-sort.
-//   2. Only entries with HLC > startWatermark are "new" and generate
-//      deltas. Entries at or before startWatermark within windowMinutes
+//   1. entries must be pre-sorted ascending by HLC (physical_time,
+//      logical_count, node_id). The fold does not re-sort.
+//   2. Only entries with HLC > start_watermark are "new" and generate
+//      deltas. Entries at or before start_watermark within window_minutes
 //      serve as sources for pair-matching.
 //   3. lagBucket(deltaMinutes) → smallest boundary in
 //      {1,2,4,8,16,32,64,128} >= deltaMinutes; clamped to 128 above.
 //   4. 0-ms delta rounds to deltaMin = max(1, 0) = 1; maps to bucket 1.
 //   5. deltaMap aggregates per-key; output in stable insertion order.
+//
+// This root is over 150 lines only because of its inline tests.
 
-use std::collections::HashMap;
-use substrate_types::HLC;
+mod default_window_minutes;
+mod fold;
+mod fold_result;
+mod fold_with_decay;
+mod lag_bucket;
+mod lag_buckets;
+mod max_window_occupancy;
+mod temporal_audit_entry;
+mod temporal_audit_entry_impl;
+mod temporal_causality_fold_impl;
+mod temporal_causality_key;
+mod temporal_causality_key_impl;
+mod temporal_field_coord;
+mod temporal_field_coord_impl;
 
-// ---------------------------------------------------------------------------
-// Input types
-// ---------------------------------------------------------------------------
-
-/// A field-value coordinate as seen by TemporalCausalityFold.
-/// Maps to MatrixValueCoord in GeniusLocusKit (via TemporalFieldCoord
-/// in the Swift port).
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct TemporalFieldCoord {
-    /// Field identifier — same string as UnifiedAuditEntry.field_path.
-    pub field_path: String,
-    /// Stable string representation of the after-value. Encoding:
-    ///   bitmap v  → "bitmap:{v}"
-    ///   string s  → "string:{s}"
-    ///   integer v → "integer:{v}"
-    ///   bytes     → "bytes:{count}:..."
-    ///   null      → "null"
-    pub value_repr: String,
-}
-
-impl TemporalFieldCoord {
-    pub fn new(field_path: impl Into<String>, value_repr: impl Into<String>) -> Self {
-        TemporalFieldCoord {
-            field_path: field_path.into(),
-            value_repr: value_repr.into(),
-        }
-    }
-}
-
-/// One entry presented to TemporalCausalityFold. Maps to
-/// TemporalAuditEntry in the Swift port; only capture/expunge verb
-/// entries with non-empty field coords contribute to T.
-#[derive(Debug, Clone)]
-pub struct TemporalAuditEntry {
-    /// HLC of the event — used for ordering and minute-delta math.
-    pub hlc: HLC,
-    /// Field-value coordinate set for this entry.
-    pub field_coords: Vec<TemporalFieldCoord>,
-}
-
-impl TemporalAuditEntry {
-    pub fn new(hlc: HLC, field_coords: Vec<TemporalFieldCoord>) -> Self {
-        TemporalAuditEntry { hlc, field_coords }
-    }
-}
+pub use default_window_minutes::DEFAULT_WINDOW_MINUTES;
+pub use fold::fold;
+pub use fold_result::FoldResult;
+pub use fold_with_decay::fold_with_decay;
+pub use lag_bucket::lag_bucket;
+pub use lag_buckets::LAG_BUCKETS;
+pub use max_window_occupancy::MAX_WINDOW_OCCUPANCY;
+pub use temporal_audit_entry::TemporalAuditEntry;
+pub use temporal_causality_key::TemporalCausalityKey;
+pub use temporal_field_coord::TemporalFieldCoord;
 
 // ---------------------------------------------------------------------------
-// Output type
+// Convenience wrapper
 // ---------------------------------------------------------------------------
 
-/// A directional lag-bucketed key for the T matrix, as produced by
-/// TemporalCausalityFold. Maps to MatrixTemporalKey in GeniusLocusKit
-/// (via TemporalCausalityKey in the Swift port).
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct TemporalCausalityKey {
-    pub source: TemporalFieldCoord,
-    pub target: TemporalFieldCoord,
-    /// Log-spaced lag bucket in minutes: one of {1,2,4,8,16,32,64,128}.
-    pub lag_bucket: i32,
-}
-
-impl TemporalCausalityKey {
-    pub fn new(source: TemporalFieldCoord, target: TemporalFieldCoord, lag_bucket: i32) -> Self {
-        TemporalCausalityKey { source, target, lag_bucket }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// The fold
-// ---------------------------------------------------------------------------
-
-/// Log-spaced lag bucket boundaries in minutes (cookbook §6.4).
-/// Must mirror MatrixTier.lagBuckets and TemporalCausalityFold.lagBuckets
-/// in Swift exactly.
-pub const LAG_BUCKETS: [i32; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
-
-/// Window cap for T — pairs > defaultWindowMinutes apart are excluded.
-pub const DEFAULT_WINDOW_MINUTES: i32 = 256;
-
-/// Occupancy cap for the pairing buffer (cookbook §6.4, occupancy-cap
-/// amendment). A new entry pairs against at most the `MAX_WINDOW_OCCUPANCY`
-/// most-recent in-window sources; older in-window entries are dropped as
-/// sources. This bounds the fold to O(entries × MAX_WINDOW_OCCUPANCY),
-/// converting the otherwise-quadratic cost on a degenerate window (e.g. a
-/// bulk historical import where tens of thousands of events fall inside one
-/// 256-minute window) into a linear pass. The dropped sources are the oldest
-/// in the window — the weakest temporal proximity — so the near-lag causal
-/// signal the T matrix exists to capture is preserved. Must mirror Swift
-/// `TemporalCausalityFold.maxWindowOccupancy` exactly for bit-identical
-/// conformance. See the 512-source temporal-matrix bound.
-pub const MAX_WINDOW_OCCUPANCY: usize = 512;
-
-/// Map a minute delta to the smallest lag bucket >= deltaMinutes.
-/// Mirrors Swift TemporalCausalityFold.lagBucket(forMinutes:) exactly.
-pub fn lag_bucket(minutes: i32) -> i32 {
-    for &b in &LAG_BUCKETS {
-        if minutes <= b {
-            return b;
-        }
-    }
-    // Clamp: values above 128 map to 128. Normally unreachable after
-    // the buffer eviction excludes entries > window_minutes apart.
-    *LAG_BUCKETS.last().unwrap_or(&128)
-}
-
-/// Result of a fold pass.
-pub struct FoldResult {
-    /// Aggregated per-key deltas in stable insertion order.
-    pub deltas: Vec<(TemporalCausalityKey, i64)>,
-    /// HLC of the last new entry processed, or startWatermark if none.
-    pub new_watermark: HLC,
-    /// DECAYED per-key weights (§8.13, W2.5 S4-C): each pair occurrence
-    /// contributes exp(−age·ln2/τ), age measured from the pair's NEWER
-    /// entry to the decay clock. Empty unless `fold_with_decay` was used.
-    /// Mirrors Swift `FoldResult.weightedDeltas`.
-    pub weighted_deltas: HashMap<TemporalCausalityKey, f64>,
-}
-
-/// Process a sorted entry sequence and return T-matrix deltas.
-///
-/// Mirrors Swift `TemporalCausalityFold.fold(entries:windowMinutes:startWatermark:)`
-/// exactly. Same algorithm; Rust idioms only in syntax.
-///
-/// Preconditions (same as Swift):
-/// - entries is sorted ascending by HLC.
-/// - Only entries with hlc > start_watermark are "new".
-/// - Entries at or before the watermark within window_minutes serve as
-///   sources for pair-matching.
-pub fn fold(
-    entries: &[TemporalAuditEntry],
-    window_minutes: i32,
-    start_watermark: HLC,
-) -> FoldResult {
-    fold_with_decay(entries, window_minutes, start_watermark, None, crate::decay::half_lives::TEMPORAL_CAUSALITY_SECONDS)
-}
-
-/// `fold` plus the §8.13 decayed projection (W2.5 S4-C): when
-/// `decay_now_ms` is Some, `weighted_deltas` accumulates
-/// exp(−age·ln2/τ) per pair, age clamped at 0 (future-stamped pairs are
-/// treated as "now" — the TypedDecayWeighting convention). Mirrors the
-/// Swift `fold(entries:windowMinutes:startWatermark:decayNowMs:decayHalfLifeSeconds:)`.
-pub fn fold_with_decay(
-    entries: &[TemporalAuditEntry],
-    window_minutes: i32,
-    start_watermark: HLC,
-    decay_now_ms: Option<i64>,
-    decay_half_life_seconds: f64,
-) -> FoldResult {
-    // Rolling buffer of earlier entries within window_minutes.
-    let mut buffer: Vec<&TemporalAuditEntry> = Vec::new();
-
-    // Aggregated delta map.
-    let mut delta_map: HashMap<TemporalCausalityKey, i64> = HashMap::new();
-    // Decayed projection accumulator (§8.13); populated only with a decay clock.
-    let mut weighted_map: HashMap<TemporalCausalityKey, f64> = HashMap::new();
-
-    // Stable insertion-order tracking.
-    let mut key_order: Vec<TemporalCausalityKey> = Vec::new();
-    let mut key_index: HashMap<TemporalCausalityKey, usize> = HashMap::new();
-
-    let mut new_watermark = start_watermark;
-
-    for entry in entries {
-        // Evict entries too old to pair with this entry.
-        buffer.retain(|older| {
-            let delta_ms = entry.hlc.physical_time - older.hlc.physical_time;
-            let delta_min = (delta_ms / 60_000) as i32;
-            delta_min <= window_minutes
-        });
-
-        if entry.hlc > start_watermark {
-            // New entry — generate deltas against buffer.
-            if !entry.field_coords.is_empty() {
-                for older in &buffer {
-                    if older.field_coords.is_empty() {
-                        continue;
-                    }
-                    let delta_ms = entry.hlc.physical_time - older.hlc.physical_time;
-                    // Clamp to 1 minimum (same-ms → 1-minute bucket).
-                    let delta_min = std::cmp::max(1, (delta_ms / 60_000) as i32);
-                    let bucket = lag_bucket(delta_min);
-                    for src in &older.field_coords {
-                        for tgt in &entry.field_coords {
-                            let key = TemporalCausalityKey::new(
-                                src.clone(),
-                                tgt.clone(),
-                                bucket,
-                            );
-                            if !key_index.contains_key(&key) {
-                                let idx = key_order.len();
-                                key_index.insert(key.clone(), idx);
-                                key_order.push(key.clone());
-                            }
-                            if let Some(now_ms) = decay_now_ms {
-                                let age_seconds =
-                                    ((now_ms - entry.hlc.physical_time) as f64 / 1000.0).max(0.0);
-                                *weighted_map.entry(key.clone()).or_insert(0.0) += (-age_seconds
-                                    * std::f64::consts::LN_2
-                                    / decay_half_life_seconds)
-                                    .exp();
-                            }
-                            *delta_map.entry(key).or_insert(0) += 1;
-                        }
-                    }
-                }
-            }
-            if entry.hlc > new_watermark {
-                new_watermark = entry.hlc;
-            }
-        }
-
-        buffer.push(entry);
-
-        // Occupancy cap: retain only the MAX_WINDOW_OCCUPANCY most-recent
-        // in-window entries as pairing sources. The buffer is ascending by
-        // clock, so the oldest sit at the front — drop them. This keeps the
-        // per-entry eviction scan and pairing loop bounded regardless of how
-        // many events share a window, and is applied identically in Swift.
-        if buffer.len() > MAX_WINDOW_OCCUPANCY {
-            let excess = buffer.len() - MAX_WINDOW_OCCUPANCY;
-            buffer.drain(0..excess);
-        }
-    }
-
-    // Reconstruct deltas in stable insertion order, filtering zero counts.
-    let deltas: Vec<(TemporalCausalityKey, i64)> = key_order
-        .into_iter()
-        .filter_map(|key| {
-            let count = delta_map.get(&key).copied().unwrap_or(0);
-            if count > 0 { Some((key, count)) } else { None }
-        })
-        .collect();
-
-    FoldResult {
-        deltas,
-        new_watermark,
-        weighted_deltas: weighted_map,
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Convenience wrapper matching the Swift enum API style
-// ---------------------------------------------------------------------------
-
-/// Namespace wrapper — mirrors the Swift `TemporalCausalityFold` enum.
+/// Namespace wrapper.
 pub struct TemporalCausalityFold;
 
-impl TemporalCausalityFold {
-    pub const LAG_BUCKETS: [i32; 8] = LAG_BUCKETS;
-    pub const DEFAULT_WINDOW_MINUTES: i32 = DEFAULT_WINDOW_MINUTES;
-
-    pub fn lag_bucket(minutes: i32) -> i32 {
-        lag_bucket(minutes)
-    }
-
-    pub fn fold(
-        entries: &[TemporalAuditEntry],
-        window_minutes: i32,
-        start_watermark: HLC,
-    ) -> FoldResult {
-        fold(entries, window_minutes, start_watermark)
-    }
-}
+#[cfg(test)]
+use substrate_types::HLC;
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -312,6 +83,39 @@ mod tests {
 
     fn entry(ms: i64, coords: Vec<TemporalFieldCoord>) -> TemporalAuditEntry {
         TemporalAuditEntry::new(hlc(ms), coords)
+    }
+
+    #[test]
+    fn watermark_advances() {
+        let entries = vec![entry(0, vec![coord("a", "bitmap:1")]),
+                           entry(60_000, vec![coord("b", "bitmap:2")]),
+                           entry(120_000, vec![coord("c", "bitmap:3")])];
+        let result = fold(&entries, 256, HLC::ZERO);
+        assert_eq!(result.new_watermark, hlc(120_000));
+    }
+
+    #[test]
+    fn determinism() {
+        let entries = vec![entry(0, vec![coord("f1", "bitmap:1"), coord("f2", "string:x")]),
+                           entry(120_000, vec![coord("g1", "bitmap:5")]),
+                           entry(240_000, vec![coord("h1", "integer:99")])];
+        let r1 = fold(&entries, 256, HLC::ZERO);
+        let r2 = fold(&entries, 256, HLC::ZERO);
+        assert_eq!(r1.new_watermark, r2.new_watermark);
+        assert_eq!(r1.deltas.len(), r2.deltas.len());
+        for ((k1, c1), (k2, c2)) in r1.deltas.iter().zip(&r2.deltas) {
+            assert_eq!(k1, k2);
+            assert_eq!(c1, c2);
+        }
+    }
+
+    #[test]
+    fn cross_product_delta_count() {
+        let earlier = entry(0, vec![coord("field-a", "bitmap:1"), coord("field-b", "bitmap:2")]);
+        let newer = entry(60_000, vec![coord("field-c", "bitmap:3"), coord("field-d", "bitmap:4")]);
+        let result = fold(&[earlier, newer], 256, HLC::ZERO);
+        assert_eq!(result.deltas.len(), 4);
+        assert!(result.deltas.iter().all(|(_, count)| *count == 1));
     }
 
     #[test]
@@ -403,10 +207,10 @@ mod tests {
         // (index 513) must pair against only the MAX_WINDOW_OCCUPANCY (512)
         // most-recent in-window sources — indices 1..=512 — because the cap
         // drops the oldest as the buffer fills. Source 0 is dropped; source 1
-        // and source 512 survive. This bounds the fold to O(entries × cap) on a
-        // degenerate window and must be byte-identical to the Swift port.
-        let wm = HLC::ZERO;
+        // and source 512 survive. The watermark makes only the last entry new,
+        // so the test proves the cap with one pairing pass.
         let n = MAX_WINDOW_OCCUPANCY + 2; // 514
+        let wm = hlc(((n - 2) as i64) * 1000);
         let entries: Vec<TemporalAuditEntry> = (0..n)
             .map(|i| entry((i as i64) * 1000, vec![coord("s", &format!("{i}"))]))
             .collect();
@@ -468,8 +272,7 @@ mod decay_projection_tests {
 
     #[test]
     fn weighted_delta_exact_half_life() {
-        // Mirrors the Swift weightedDeltaExactValue pin: age exactly one
-        // half-life → weight exp(-ln2) = 0.5.
+        // Age exactly one half-life → weight exp(-ln2) = 0.5.
         let entries = vec![
             entry(0, vec![coord("src", "bitmap:1")]),
             entry(600_000, vec![coord("tgt", "bitmap:2")]),

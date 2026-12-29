@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Keyed records: SQLite fidelity, publication isolation, independent calibration.
 use genius_locus_kit::audit::*;
 use genius_locus_kit::matrix::*;
@@ -8,7 +9,10 @@ use uuid::Uuid;
 
 #[test]
 fn records_round_trip_without_publishing_partial_or_clobbering_calibration() {
-    let path = std::env::temp_dir().join(format!("matrix-records-{}.sqlite", Uuid::new_v4()));
+    // Held for the whole test: the database and its sidecars go on pass and
+    // on panic.
+    let scratch = crate::scratch::ScratchDir::new("matrix-records");
+    let path = scratch.join("matrix-records.sqlite");
     let id = Uuid::new_v4();
     let storage: Arc<dyn Storage> = Arc::new(
         SqliteStorage::new(EstateConfiguration::new(
@@ -75,7 +79,7 @@ fn records_round_trip_without_publishing_partial_or_clobbering_calibration() {
         ..Default::default()
     };
     let (_, ticket) = worker.request(180_000, limits, false).unwrap();
-    assert!(ticket.wait().unwrap_err().contains("deferred:"));
+    assert!(matches!(ticket.wait().unwrap_err(), MatrixRecordError::WorkingSetLimit(_)));
     assert_eq!(worker.status().phase, "deferred");
     assert_eq!(
         store.active_generation(&id).unwrap().as_deref(),
@@ -87,7 +91,4 @@ fn records_round_trip_without_publishing_partial_or_clobbering_calibration() {
     drop(store);
     storage.close().unwrap();
     drop(storage);
-    std::fs::remove_file(&path).unwrap();
-    let _ = std::fs::remove_file(format!("{}-wal", path.display()));
-    let _ = std::fs::remove_file(format!("{}-shm", path.display()));
 }

@@ -1,23 +1,30 @@
 // word_class.rs — Word class label for FDC encoder Step 1
 //
-// Port of WordClass.swift. The enum is string-backed (noun/verb/other) to match
-// the Swift serialization contract and the shared conformance vectors.
+// The enum is string-backed (noun/verb/other) to match the shared serialization
+// contract and conformance vectors.
 //
-// Also owns `NovelTokenTaggerChoice` (Layer-2a): the estate-creation-time
-// selection of which novel-token tagger to use. Mirrors the identically-named
-// type in PersistenceKit. On Rust, `NlTagger` is a schema-parity variant only —
-// it is rejected at `EstateConfiguration` construction (PersistenceKit
-// `new_with_tagger` returns an error for `NlTagger`). The tagging call path
-// `word_class_with_tagger` treats `NlTagger` as a HMM fallback on Rust because
-// no NaturalLanguage framework is available; this path is reached only when
-// a configuration written by the Swift port is read back by Rust.
+// Also owns `NovelTokenTaggerChoice`: the estate-creation-time selection of
+// which novel-token tagger to use. It mirrors the same-named type in
+// PersistenceKit. `NlTagger` is a schema-parity variant only: PersistenceKit's
+// `new_with_tagger` rejects it, and `word_class_with_tagger` treats it as HMM
+// because no NaturalLanguage framework is available here. That path is reached
+// only for configurations written elsewhere and read back here.
 
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 
+mod default_for_novel_token_tagger_choice;
+mod hmm_tag;
+mod hmm_tag_with_choice;
+mod novel_token_tagger_choice;
+
+pub use hmm_tag::hmm_tag;
+pub use hmm_tag_with_choice::hmm_tag_with_choice;
+pub use novel_token_tagger_choice::NovelTokenTaggerChoice;
+
 /// The word class of a single token under FDC encoder Step 1.
 /// `.other` is the discard bucket: any token the encoder will not carry forward.
-/// String-backed so it serializes to the same JSON as the Swift port.
+/// String-backed so it serializes to the shared JSON form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum WordClass {
@@ -27,26 +34,24 @@ pub enum WordClass {
 }
 
 // ---------------------------------------------------------------------------
-// Deterministic HMM/Viterbi novel-token tagger (non-Apple path)
+// Deterministic HMM/Viterbi novel-token tagger (the Rust port's only tagger)
 //
-// Port of HMMTagger.swift. Model weights are loaded from the SAME frozen
-// checked-in artifact both ports read:
+// Model weights are loaded from the frozen checked-in artifact
 //   ../../Sources/LatticeLib/Resources/HMMTaggerModel.json
-// The JSON is embedded at compile time via `include_bytes!`, identical to
-// the `qid_closure.rs` pattern. See HMMTagger.swift for the full contract
-// and the training methodology (MASC 3.0.0 Penn Treebank, CC BY 3.0 US,
-// the HMM-training ETL (EE build tooling)).
+// embedded at compile time via `include_bytes!`, the same pattern as
+// `qid_closure.rs`. Training: MASC 3.0.0 Penn Treebank (CC BY 3.0 US) via the
+// HMM-training ETL (EE build tooling).
 //
-// CONTRACT (load-bearing): byte-identical to the Swift `HMMTagger.tag`.
+// CONTRACT (load-bearing): output must be byte-identical across ports.
 // Scoring is INTEGER (fixed-point log-weights, scale 1000): pure add + max,
-// no floating point, so the two ports cannot diverge. This is NOT required to
-// match Apple's NLTagger — Apple and this HMM are different engines. The
-// guarantee is cross-platform self-consistency of the non-Apple path. The
-// shared fixture tests/fixtures/tag_conformance.json gates byte-identity.
+// no floating point. This is NOT required to match Apple's NLTagger — Apple and
+// this HMM are different engines. The guarantee is cross-platform
+// self-consistency of the HMM path. The shared fixture
+// tests/fixtures/tag_conformance.json gates byte-identity.
 // ---------------------------------------------------------------------------
 
-/// The morphological observation alphabet. Mirrors `HMMTagger.Obs` in Swift;
-/// the integer discriminants are part of the contract (emission columns).
+/// The morphological observation alphabet.
+/// The integer discriminants are part of the contract (emission columns).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Obs {
     NonAlpha = 0,
@@ -63,20 +68,10 @@ enum Obs {
     Plain = 11,
 }
 
-/// Hidden states in fixed index order (0=noun, 1=verb, 2=other). The order is
-/// part of the contract: the Viterbi tie-break favours the lowest index.
-/// Mirrors `HMMTagger.states` in Swift.
-const STATES: [WordClass; 3] = [WordClass::Noun, WordClass::Verb, WordClass::Other];
-
 // ---------------------------------------------------------------------------
-// Frozen model loading — include_bytes! at compile time, parsed once
-// per process via OnceLock. Same pattern as qid_closure.rs.
-//
-// Artifact path is relative to this source file (the macro resolves relative
-// to the source file location, not the crate root). The JSON lives at:
-//   ../../Sources/LatticeLib/Resources/HMMTaggerModel.json
-// which is correct for the position of this file at
-//   packages/libs/LatticeLib/rust/src/word_class.rs
+// Frozen model loading: include_bytes! at compile time, parsed once per process
+// via OnceLock. The artifact path is relative to this source file, because
+// include_bytes! resolves relative to the source file, not the crate root.
 // ---------------------------------------------------------------------------
 
 /// The on-disk schema of HMMTaggerModel.json. Snake_case matches the JSON
@@ -118,122 +113,4 @@ fn model() -> &'static ModelArtifact {
             }
         })
     })
-}
-
-/// Tags a single lowercased token via integer Viterbi decode.
-/// For one token this reduces to argmax over (initial + emission); ties
-/// resolve to the lowest state index (strict `>` on the running best).
-/// Byte-identical to `HMMTagger.tag` in Swift. Weights loaded from the
-/// frozen checked-in artifact `HMMTaggerModel.json` via `MODEL`.
-pub fn hmm_tag(lowered: &str) -> WordClass {
-    let m = model();
-    let obs = observe(lowered) as usize;
-    let mut best_state = 0usize;
-    let mut best_score = m.initial_weights[0] + m.emission_weights[0][obs];
-    for i in 1..STATES.len() {
-        let score = m.initial_weights[i] + m.emission_weights[i][obs];
-        if score > best_score {
-            best_score = score;
-            best_state = i;
-        }
-    }
-    STATES[best_state]
-}
-
-/// Maps a token to its single morphological observation, in the same fixed
-/// priority order as `HMMTagger.observe` in Swift: non-alphabetic shape
-/// first, then most-specific suffix to least. The ETL script replicates this
-/// order exactly when computing emission counts from the training corpus.
-fn observe(token: &str) -> Obs {
-    if token.is_empty() || token.chars().any(|c| !c.is_alphabetic()) {
-        return Obs::NonAlpha;
-    }
-    if token.ends_with("ing") {
-        return Obs::SuffixIng;
-    }
-    if token.ends_with("tion") || token.ends_with("sion") {
-        return Obs::SuffixTion;
-    }
-    if token.ends_with("ness") {
-        return Obs::SuffixNess;
-    }
-    if token.ends_with("ment") {
-        return Obs::SuffixMent;
-    }
-    if token.ends_with("ize") || token.ends_with("ise") {
-        return Obs::SuffixIzeIse;
-    }
-    if token.ends_with("ate") {
-        return Obs::SuffixAte;
-    }
-    if token.ends_with("ity") || token.ends_with("ty") {
-        return Obs::SuffixItyTy;
-    }
-    if token.ends_with("ed") {
-        return Obs::SuffixEd;
-    }
-    if token.ends_with("ly") {
-        return Obs::SuffixLy;
-    }
-    if token.ends_with("er") || token.ends_with("or") || token.ends_with("ar") {
-        return Obs::SuffixErOrAr;
-    }
-    Obs::Plain
-}
-
-// ---------------------------------------------------------------------------
-// NovelTokenTaggerChoice (Layer-2a)
-// ---------------------------------------------------------------------------
-
-/// Estate-creation-time selection of the novel-token tagger.
-///
-/// Mirrors `LatticeLib.NovelTokenTaggerChoice` in Swift and
-/// `persistence_kit::NovelTokenTaggerChoice` in PersistenceKit. The
-/// two-enum pattern is required because PersistenceKit is upstream of
-/// LatticeLib in the dependency topology; consumers bridge between them
-/// with a trivial match at the GLK/NeuronKit boundary.
-///
-/// On Rust, `NlTagger` is a schema-parity variant only. The tagging
-/// function `word_class_with_tagger` treats it as HMM because no
-/// NaturalLanguage framework is available on non-Apple platforms.
-/// `EstateConfiguration::new_with_tagger` in PersistenceKit rejects
-/// `NlTagger` with `StorageError::InvalidConfiguration` so this path
-/// is only reached when a configuration written by the Swift port is
-/// read back by Rust.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NovelTokenTaggerChoice {
-    /// Deterministic HMM/Viterbi — the default and cross-port baseline.
-    Hmm,
-    /// Apple NLTagger — schema-parity variant only on Rust.
-    /// Treated as HMM when reached in the Rust tagging path (NaturalLanguage
-    /// not available). Rejected at estate construction by PersistenceKit.
-    NlTagger,
-}
-
-impl Default for NovelTokenTaggerChoice {
-    fn default() -> Self {
-        NovelTokenTaggerChoice::Hmm
-    }
-}
-
-/// Classify a single lowercased token using the specified tagger choice.
-///
-/// The table fast-path (verb-before-noun, constant time) is NOT included
-/// here — this function is the NOVEL-TOKEN tier only, called after a table
-/// miss. Use `WordClassTableCache::word_class_with_tagger` for the full
-/// table-first → tagger pipeline.
-///
-/// On Rust, `NlTagger` falls back to HMM (no NaturalLanguage framework
-/// available). The result for `NlTagger` may differ from the Swift Apple
-/// port; this is acceptable and documented in the cross-port contract
-/// (cookbook §2.2, §8): the cross-port contract for novel tokens is the
-/// HMM path; NLTagger is Apple-only.
-pub fn hmm_tag_with_choice(lowered: &str, choice: NovelTokenTaggerChoice) -> WordClass {
-    match choice {
-        NovelTokenTaggerChoice::Hmm => hmm_tag(lowered),
-        // NlTagger is Apple-only. On Rust, fall back to HMM. This case
-        // is only reachable when a Swift-written configuration is read
-        // back by Rust (PersistenceKit rejects NlTagger at construction).
-        NovelTokenTaggerChoice::NlTagger => hmm_tag(lowered),
-    }
 }

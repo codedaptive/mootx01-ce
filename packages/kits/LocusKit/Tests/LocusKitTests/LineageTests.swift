@@ -2,15 +2,15 @@ import Foundation
 import Testing
 @testable import LocusKit
 
-/// Lineage identifier and supersession cascade tests for
-/// LOCI_V035_03. Per spec § 5.10, every drawer carries a
+/// Lineage identifier and supersession cascade tests.
+/// Per spec § 5.10, every drawer carries a
 /// `lineageID: UUID` (substrate-generated when the caller omits one).
 /// Per § 6.2 and § 6.3, capturing a new drawer with a `lineageID`
 /// that matches an existing know-now drawer transitions the prior
 /// drawer to `state = .superseded` (6-bit state field raw value 16,
 /// bits 0–5 of `adjectiveBitmap`) and creates a directional
 /// `.supersedes` tunnel from successor to predecessor.
-@Suite("LineageTests")
+@Suite("LineageTests", .scratchDirectory)
 struct LineageTests {
 
     // MARK: - Test fixture helpers
@@ -21,14 +21,8 @@ struct LineageTests {
 
     private func makeTempURL() -> URL {
         let name = "locuskit-lineage-test-\(UUID().uuidString).sqlite"
-        return URL(fileURLWithPath: NSTemporaryDirectory())
+        return TestScratch.directory
             .appendingPathComponent(name)
-    }
-
-    private func cleanup(_ url: URL) {
-        try? FileManager.default.removeItem(at: url)
-        try? FileManager.default.removeItem(at: url.appendingPathExtension("sqlite-wal"))
-        try? FileManager.default.removeItem(at: url.appendingPathExtension("sqlite-shm"))
     }
 
     /// Bundles a DrawerStore and NodeStore over a shared SQLite file.
@@ -42,7 +36,7 @@ struct LineageTests {
 
     private func makeStore() async throws -> (DrawerStore, URL) {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         return (store, url)
     }
 
@@ -51,7 +45,7 @@ struct LineageTests {
     private func makeFixture(wingName: String = "w", roomName: String = "r") async throws -> TestFixture {
         let url = makeTempURL()
         let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
         let nodeStore = NodeStore(storage: storage)
         let root = try await nodeStore.createRoot(displayName: "Estate", now: t(0))
         let wing = try await nodeStore.createNode(displayName: wingName, parentId: root.id, now: t(1))
@@ -86,10 +80,9 @@ struct LineageTests {
     @Test("lineageID round-trips through addDrawer and getDrawer")
     func lineageIDRoundTrip() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         let lineage = UUID()
         let d = sampleDrawer(id: "11111111-1111-4111-8111-111111111111", lineageID: lineage)
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
         let loaded = try await store.getDrawer(id: "11111111-1111-4111-8111-111111111111")
         #expect(loaded?.lineageID == lineage)
     }
@@ -114,26 +107,23 @@ struct LineageTests {
     @Test("cascade transitions prior drawer's state to superseded")
     func cascadeSetsPriorStateSuperseded() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         let lineage = UUID()
-        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", lineageID: lineage))
-        try await store.addDrawer(sampleDrawer(id: "22222222-2222-4222-8222-222222222222", lineageID: lineage))
+        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", lineageID: lineage), now: TestInstant.now)
+        try await store.addDrawer(sampleDrawer(id: "22222222-2222-4222-8222-222222222222", lineageID: lineage), now: TestInstant.now)
         let d1 = try await store.getDrawer(id: "11111111-1111-4111-8111-111111111111")
         #expect((d1?.adjectiveBitmap ?? -1) & 0x3F == Int64(State.superseded.rawValue))
     }
 
     /// The cascade creates a directional `supersedes` tunnel from
     /// successor to predecessor per spec § 6.3. The label is the
-    /// string `"supersedes"`; LOCI_V035_05A will add the typed
-    /// `Tunnel.kind` field and migrate this site.
+    /// string `"supersedes"`.
     @Test("cascade creates a supersedes tunnel from successor to predecessor")
     func cascadeCreatesSupersedesTunnel() async throws {
         let fixture = try await makeFixture(wingName: "w", roomName: "r")
-        defer { cleanup(fixture.url) }
         let lineage = UUID()
         let roomId = fixture.roomNode.id.uuidString
-        try await fixture.store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", parentNodeId: roomId, lineageID: lineage))
-        try await fixture.store.addDrawer(sampleDrawer(id: "22222222-2222-4222-8222-222222222222", parentNodeId: roomId, lineageID: lineage))
+        try await fixture.store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", parentNodeId: roomId, lineageID: lineage), now: TestInstant.now)
+        try await fixture.store.addDrawer(sampleDrawer(id: "22222222-2222-4222-8222-222222222222", parentNodeId: roomId, lineageID: lineage), now: TestInstant.now)
         let tunnels = try await fixture.store.tunnelsFrom(wing: "w", room: "r")
         let supersedes = tunnels.filter { $0.label == "supersedes" }
         #expect(supersedes.count == 1)
@@ -146,22 +136,20 @@ struct LineageTests {
     @Test("cascade leaves the new drawer in active state")
     func cascadeLeavesNewDrawerActive() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         let lineage = UUID()
-        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", lineageID: lineage))
-        try await store.addDrawer(sampleDrawer(id: "22222222-2222-4222-8222-222222222222", lineageID: lineage))
+        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", lineageID: lineage), now: TestInstant.now)
+        try await store.addDrawer(sampleDrawer(id: "22222222-2222-4222-8222-222222222222", lineageID: lineage), now: TestInstant.now)
         let d2 = try await store.getDrawer(id: "22222222-2222-4222-8222-222222222222")
         #expect(d2?.state == .active)
     }
 
-    /// When the prior drawer's state is already outside the know-now
-    /// cluster (state ≥ 3), the cascade does not fire — there is no
-    /// active version to supersede. Withdrawn (raw 5) is in the
-    /// knew-past cluster per spec § 6.1.
-    @Test("no cascade when no prior active version exists")
+    /// Implicit selection matches state < 3 (active, pending or contested);
+    /// pending refuses atomically and accepted is skipped. This withdrawn
+    /// predecessor is also skipped (raw 18, knew-past cluster, spec § 6.1).
+    /// Named capture separately admits active, contested or accepted.
+    @Test("no implicit cascade when no live predecessor with state < 3 exists")
     func noCascadeWhenPriorIsKnewPast() async throws {
         let fixture = try await makeFixture(wingName: "w", roomName: "r")
-        defer { cleanup(fixture.url) }
         let lineage = UUID()
         let roomId = fixture.roomNode.id.uuidString
         // Capture must start a row in active or pending state per the
@@ -171,17 +159,18 @@ struct LineageTests {
         try await fixture.store.addDrawer(sampleDrawer(
             id: "11111111-1111-4111-8111-111111111111", parentNodeId: roomId,
             lineageID: lineage
-        ))
+        ), now: TestInstant.now)
         try await fixture.store.mutateState(
             drawerId: "11111111-1111-4111-8111-111111111111",
             to: .withdrawn, via: .retract,
-            changedBy: "test"
+            changedBy: "test",
+            now: TestInstant.now
         )
-        try await fixture.store.addDrawer(sampleDrawer(id: "22222222-2222-4222-8222-222222222222", parentNodeId: roomId, lineageID: lineage))
+        try await fixture.store.addDrawer(sampleDrawer(id: "22222222-2222-4222-8222-222222222222", parentNodeId: roomId, lineageID: lineage), now: TestInstant.now)
         let d1 = try await fixture.store.getDrawer(id: "11111111-1111-4111-8111-111111111111")
         // D1's state is still withdrawn after D2's insert (no cascade).
         #expect((d1?.adjectiveBitmap ?? -1) & 0x3F == Int64(State.withdrawn.rawValue))
-        // No supersedes tunnel was created (D1 was knew-past, not active).
+        // No supersedes tunnel was created (D1 was knew-past, not state < 3).
         let tunnels = try await fixture.store.tunnelsFrom(wing: "w", room: "r")
         #expect(tunnels.filter { $0.label == "supersedes" }.isEmpty)
     }
@@ -191,10 +180,9 @@ struct LineageTests {
     @Test("non-supersession leaves both drawers active and creates no tunnel")
     func nonSupersessionLeavesBothActive() async throws {
         let fixture = try await makeFixture(wingName: "w", roomName: "r")
-        defer { cleanup(fixture.url) }
         let roomId = fixture.roomNode.id.uuidString
-        try await fixture.store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", parentNodeId: roomId, lineageID: UUID()))
-        try await fixture.store.addDrawer(sampleDrawer(id: "22222222-2222-4222-8222-222222222222", parentNodeId: roomId, lineageID: UUID()))
+        try await fixture.store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", parentNodeId: roomId, lineageID: UUID()), now: TestInstant.now)
+        try await fixture.store.addDrawer(sampleDrawer(id: "22222222-2222-4222-8222-222222222222", parentNodeId: roomId, lineageID: UUID()), now: TestInstant.now)
         let d1 = try await fixture.store.getDrawer(id: "11111111-1111-4111-8111-111111111111")
         let d2 = try await fixture.store.getDrawer(id: "22222222-2222-4222-8222-222222222222")
         #expect(d1?.state == .active)
@@ -203,39 +191,23 @@ struct LineageTests {
         #expect(tunnels.filter { $0.label == "supersedes" }.isEmpty)
     }
 
-    // MARK: - B1 Finding #3 regression — cascade atomicity
+    // MARK: - Cascade atomicity
 
-    /// The supersession cascade must be atomic: the successor drawer insert
-    /// and the `supersedes` tunnel insert must either both succeed or both be
-    /// absent. The predecessor state flip must only happen AFTER the tunnel
-    /// insert succeeds.
-    ///
-    /// Pre-fix: `gatedCapture` (drawer INSERT) and the tunnel INSERT ran in
-    /// separate transactions, so a concurrent interleave or partial failure
-    /// could produce a drawer with no tunnel (recall gap), or a predecessor
-    /// permanently stuck in `superseded` with no tunnel to the active successor.
-    ///
-    /// Post-fix: both operations share a single `storage.transaction`, and
-    /// `mutateState` (predecessor flip) runs after the wrapping transaction
-    /// commits. This test verifies the post-fix happy path: all three
-    /// invariants hold simultaneously.
-    ///
-    /// (Full fault-injection test requires a breaking StorageTransaction
-    /// fixture not currently in the test harness. Tracked as a follow-up.
-    /// This happy-path test regression-guards the fix did not break the
-    /// success path — planned security hardening B1 finding #3.)
+    /// Successor, genesis audit, supersedes tunnel, predecessor flip and sealed
+    /// flip audit commit in one source transaction, or none persist. This test
+    /// checks the successful effects together; CascadeRollbackTests exercises
+    /// pending refusal and an injected failure at the predecessor's audit.
     @Test("cascade atomic: drawer, tunnel, and predecessor flip are all consistent (B1 finding #3)")
     func cascadeAtomicAllThreeInvariantsConsistent() async throws {
         let fixture = try await makeFixture(wingName: "mem", roomName: "study")
-        defer { cleanup(fixture.url) }
         let lineage = UUID()
         let roomId = fixture.roomNode.id.uuidString
 
         // Insert the predecessor, then the successor in the same lineage.
         try await fixture.store.addDrawer(
-            sampleDrawer(id: "cc001111-0000-4000-8000-000000000001", parentNodeId: roomId, lineageID: lineage))
+            sampleDrawer(id: "cc001111-0000-4000-8000-000000000001", parentNodeId: roomId, lineageID: lineage), now: TestInstant.now)
         try await fixture.store.addDrawer(
-            sampleDrawer(id: "cc002222-0000-4000-8000-000000000002", parentNodeId: roomId, lineageID: lineage))
+            sampleDrawer(id: "cc002222-0000-4000-8000-000000000002", parentNodeId: roomId, lineageID: lineage), now: TestInstant.now)
 
         // Invariant 1: successor is present and active.
         let successor = try await fixture.store.getDrawer(id: "cc002222-0000-4000-8000-000000000002")
@@ -248,9 +220,7 @@ struct LineageTests {
         #expect(supersedesTunnel?.sourceDrawerId == "cc002222-0000-4000-8000-000000000002")
         #expect(supersedesTunnel?.targetDrawerId == "cc001111-0000-4000-8000-000000000001")
 
-        // Invariant 3: predecessor is superseded — and only AFTER the tunnel
-        // committed (structural enforcement, not observable from the happy path
-        // but proven by the Rust ordering test and the implementation diff).
+        // Invariant 3: the same committed cascade superseded the predecessor.
         let predecessor = try await fixture.store.getDrawer(id: "cc001111-0000-4000-8000-000000000001")
         #expect((predecessor?.adjectiveBitmap ?? -1) & 0x3F == Int64(State.superseded.rawValue),
                 "predecessor must be superseded after successful cascade")

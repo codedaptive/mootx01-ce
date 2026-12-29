@@ -15,9 +15,16 @@ struct ProviderLastExitTests {
     private func temporaryHome() throws -> URL {
         let home = FileManager.default.temporaryDirectory
             .appendingPathComponent("provider-last-exit-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(
-            at: MootPaths.logsDirURL(homeDirectory: home), withIntermediateDirectories: true
-        )
+        do {
+            try FileManager.default.createDirectory(
+                at: MootPaths.logsDirURL(homeDirectory: home), withIntermediateDirectories: true
+            )
+        } catch {
+            // Creating the logs directory also creates `home`, so a failure can
+            // leave `home` behind. Deleting it here covers the throw path.
+            try? FileManager.default.removeItem(at: home)
+            throw error
+        }
         return home
     }
 
@@ -51,6 +58,7 @@ struct ProviderLastExitTests {
     @Test("the log path is the plist writer's stdout path")
     func logPathMatchesPlist() throws {
         let home = try temporaryHome()
+        defer { try? FileManager.default.removeItem(at: home) }
         let plist = LaunchAgent.makeDaemonBundlePlistEnabled(homeDirectory: home)
         #expect(plist.contains(ProviderLastExit.logURL(homeDirectory: home).path))
     }
@@ -58,6 +66,7 @@ struct ProviderLastExitTests {
     @Test("an absent log explains itself and still names the log")
     func explanationWithoutLog() throws {
         let home = try temporaryHome()
+        defer { try? FileManager.default.removeItem(at: home) }
         let lines = ProviderLastExit.explanationLines(homeDirectory: home)
         #expect(lines.count == 2)
         #expect(lines[0].contains("has not recorded an exit"))
@@ -67,6 +76,7 @@ struct ProviderLastExitTests {
     @Test("a recorded failure is quoted verbatim from the log")
     func explanationReadsLog() throws {
         let home = try temporaryHome()
+        defer { try? FileManager.default.removeItem(at: home) }
         let report = #"{"mode":"resident","outcome":"startup-failed","reason":"activation-failed: needs upgrade"}"#
         try (report + "\n").write(
             to: ProviderLastExit.logURL(homeDirectory: home), atomically: true, encoding: .utf8
@@ -79,6 +89,7 @@ struct ProviderLastExitTests {
     @Test("only the tail of a long log is read, and a cut line is skipped")
     func readTailOfLongLog() throws {
         let home = try temporaryHome()
+        defer { try? FileManager.default.removeItem(at: home) }
         var text = ""
         for i in 0..<3_000 {
             text += #"{"mode":"resident","outcome":"startup-failed","reason":"attempt \#(i)"}"# + "\n"

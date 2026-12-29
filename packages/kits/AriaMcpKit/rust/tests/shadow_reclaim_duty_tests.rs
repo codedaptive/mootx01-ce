@@ -1,31 +1,25 @@
-//! shadow_reclaim_duty_tests.rs — SS-01 Unit D discriminating tests
+// codechi:test rit
+//! shadow_reclaim_duty_tests.rs — discriminating tests for the BETA reclaim duty
 //!
 //! Verifies that the production BETA duty path ACTUALLY calls
 //! `reclaim_superseded_generations`, not merely that the function exists.
 //!
 //! # What is tested
 //!
-//! D4 requirements (VEC-SHADOWSWAP-01, finding 13b8e1a):
 //!   1. A BETA cycle driven through the PRODUCTION governor entry point results
 //!      in `reclaim_superseded_generations` being called exactly once.
 //!   2. OMEGA cycles do NOT call `reclaim_superseded_generations`.
 //!   3. ALPHA cycles do NOT call `reclaim_superseded_generations`.
 //!
-//! # Pre-fix failure
-//!
-//! Before the fix (`run_beta_cycle` → `run_beta_cycle_with_hnsw` wiring in
-//! `autonomic_governor.rs`), test 1 failed:
-//!
-//!   thread 'beta_via_governor_calls_reclaim_exactly_once' panicked at
-//!   'BETA via production governor must call reclaim exactly once:
-//!    expected 1 reclaim call, got 0',
-//!   tests/shadow_reclaim_duty_tests.rs:NN
-//!
-//! After the fix the test passes: `set_hnsw_maintenance` injects the handle and
-//! the `take()`/restore pattern in `tick()` passes it to `run_beta_cycle_with_hnsw`.
+//! `set_hnsw_maintenance` injects the maintenance handle and the `take()`/restore
+//! pattern in `tick()` passes it to `run_beta_cycle_with_hnsw`.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, UNIX_EPOCH};
+
+use crate::scratch;
+use scratch::ScratchDir;
+use crate::hermetic_pool::hermetic_pool_paths;
 
 use neuron_kit::autonomic_governor::AutonomicGovernor;
 use neuron_kit::hnsw_graph_maintenance::HNSWGraphMaintenance;
@@ -33,29 +27,17 @@ use neuron_kit::dreaming_cycle::{DreamingDaemon, DreamingPolicy};
 use aria_mcp::dream_runner::configure_hnsw_from_registry;
 use aria_mcp::estate_registry::EstateRegistry;
 
-// ── Shared pool-isolation helper ────────────────────────────────────────────
-
-fn hermetic_pool_paths() -> (std::path::PathBuf, std::path::PathBuf) {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static SEQ: AtomicU64 = AtomicU64::new(0);
-    let n = SEQ.fetch_add(1, Ordering::Relaxed);
-    let base = std::env::temp_dir()
-        .join(format!("ss01-reclaim-test-{}-{}", std::process::id(), n));
-    let pool_dir = base.join("pool");
-    std::fs::create_dir_all(&pool_dir).unwrap();
-    (pool_dir, base.join("WordClassTable.json"))
-}
-
-fn make_governor() -> (AutonomicGovernor, EstateRegistry) {
+/// Returns the pool's `ScratchDir` first. The caller binds it for the whole test,
+/// so the pool directory outlives the governor that writes to it.
+fn make_governor() -> (ScratchDir, AutonomicGovernor, EstateRegistry) {
     let registry = EstateRegistry::new_inmemory();
     let coord = Arc::clone(&registry.coord);
     let handle = registry.default.handle;
-    let store = Arc::clone(&registry.default.store);
-    let (pool_dir, artifact) = hermetic_pool_paths();
+    let (scratch, pool_dir, artifact) = hermetic_pool_paths();
     let governor = AutonomicGovernor::new_for_testing_with_pool(
-        coord, handle, store, 300_000, None, 0, pool_dir, artifact,
+        coord, handle, 300_000, None, 0, pool_dir, artifact,
     );
-    (governor, registry)
+    (scratch, governor, registry)
 }
 
 // ── Recording adapter ────────────────────────────────────────────────────────
@@ -76,7 +58,6 @@ impl RecordingHNSWMaintenance {
 }
 
 impl HNSWGraphMaintenance for RecordingHNSWMaintenance {
-    fn rebuild_float_index(&mut self, _now_epoch_secs: f64) -> bool { true }
     fn compact_float_index_tombstones(&mut self, _now_epoch_secs: f64) -> bool { true }
     fn reclaim_superseded_generations(&mut self, now_epoch_secs: f64) -> bool {
         self.reclaim_calls.lock().unwrap().push(now_epoch_secs);
@@ -97,20 +78,13 @@ const BASE_EPOCH: f64 = 1_755_000_000.0;
 // Test 1: BETA via production governor calls reclaim exactly once
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// PRE-FIX: this test FAILED because `tick()` called `run_beta_cycle()` which
-/// has no maintenance handle pathway — `reclaim_calls` stayed empty.
-///
-/// VERBATIM PRE-FIX FAILURE:
-///   thread 'beta_via_governor_calls_reclaim_exactly_once' panicked at
-///   'BETA via production governor must call reclaim exactly once: expected 1 reclaim call, got 0',
-///   packages/kits/AriaMcpKit/rust/tests/shadow_reclaim_duty_tests.rs:126
-///
-/// POST-FIX: `tick()` calls `run_beta_cycle_with_hnsw(now, taken.as_mut())`
-/// where `taken` is the injected `RecordingHNSWMaintenance`. The
-/// `reclaim_superseded_generations` method records the call.
+/// `tick()` calls `run_beta_cycle_with_hnsw(now, taken.as_mut())` where `taken`
+/// is the injected `RecordingHNSWMaintenance`. The
+/// `reclaim_superseded_generations` method records the call, so `reclaim_calls`
+/// holds exactly one entry.
 #[test]
 fn beta_via_governor_calls_reclaim_exactly_once() {
-    let (mut governor, _registry) = make_governor();
+    let (_scratch, mut governor, _registry) = make_governor();
     let (adapter, calls) = RecordingHNSWMaintenance::new();
     governor.set_hnsw_maintenance(Box::new(adapter));
 
@@ -133,17 +107,11 @@ fn beta_via_governor_calls_reclaim_exactly_once() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// Verifies that the OMEGA cycle (which retires dreamed tunnels) does NOT call
-/// `reclaim_superseded_generations`. Swift-port expectation: OMEGA must not
-/// reclaim vector generations; only BETA does (keeps ports agreeing).
-///
-/// PRE-FIX: this test PASSED (OMEGA never called reclaim). The pre-fix
-/// failure was in test 1, not here.
-///
-/// POST-FIX: this test continues to pass — the fix changes only the BETA
-/// arm of tick().
+/// `reclaim_superseded_generations`. OMEGA must not reclaim vector
+/// generations; only BETA does.
 #[test]
 fn omega_via_governor_does_not_call_reclaim() {
-    let (mut governor, _registry) = make_governor();
+    let (_scratch, mut governor, _registry) = make_governor();
     let (adapter, calls) = RecordingHNSWMaintenance::new();
     governor.set_hnsw_maintenance(Box::new(adapter));
 
@@ -176,12 +144,9 @@ fn omega_via_governor_does_not_call_reclaim() {
 /// Verifies that an ALPHA cycle (queue-driven dreaming, cadence 30 s) never
 /// calls `reclaim_superseded_generations`. Reclamation is a weekly storage-GC
 /// duty (BETA only); it must not fire on every 30-second dreaming tick.
-///
-/// PRE-FIX: test PASSED (ALPHA never called reclaim).
-/// POST-FIX: test continues to pass — the fix does not touch the ALPHA path.
 #[test]
 fn alpha_cycle_does_not_call_reclaim() {
-    let (mut governor, _registry) = make_governor();
+    let (_scratch, mut governor, _registry) = make_governor();
     let (adapter, calls) = RecordingHNSWMaintenance::new();
     governor.set_hnsw_maintenance(Box::new(adapter));
 
@@ -216,10 +181,9 @@ fn alpha_cycle_does_not_call_reclaim() {
 // Test D5: Production wiring path — governor delivers HNSW reclaim on BETA
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Discriminating test for the production WIRING gap (VEC-SHADOWSWAP-01, finding
-/// 13b8e1a — Unit D, SS-01 stream, Adams Critical #2).
+/// Discriminating test for the production WIRING of the HNSW reclaim handle.
 ///
-/// The existing test `beta_via_governor_calls_reclaim_exactly_once` calls
+/// The test `beta_via_governor_calls_reclaim_exactly_once` calls
 /// `set_hnsw_maintenance` itself. That proves the mechanism works once wired; it
 /// does NOT prove the production wiring exists, because it bypasses the production
 /// code path entirely.
@@ -231,14 +195,6 @@ fn alpha_cycle_does_not_call_reclaim() {
 /// is made a no-op). The `hnsw_reclaim_fired` field in `GovernorReport` is the
 /// observable: it is true only when BETA fired AND a maintenance handle was present
 /// at tick time.
-///
-/// Note on the pre-fix failure mode: this test was written as part of the SS-01
-/// fix. Before SS-01, `VectorStoreHNSWAdapter`, `set_hnsw_maintenance`, and
-/// `hnsw_reclaim_fired` did not exist in the codebase. The pre-fix failure for
-/// this test was therefore a COMPILE ERROR, not a runtime assertion. A future
-/// reader should not infer that this test observed a runtime assertion on pre-fix
-/// code. The test compiles only with the SS-01 fix applied; it covers the
-/// production wiring mechanism introduced by that fix.
 #[test]
 fn production_wiring_path_delivers_hnsw_reclaim_on_beta() {
     // Step 1: build the registry — same as runtime.rs (new_inmemory / new_sqlite).
@@ -246,14 +202,13 @@ fn production_wiring_path_delivers_hnsw_reclaim_on_beta() {
     let registry = EstateRegistry::new_inmemory();
     let coord = Arc::clone(&registry.coord);
     let handle = registry.default.handle;
-    let store = Arc::clone(&registry.default.store);
-    let (pool_dir, artifact) = hermetic_pool_paths();
+    let (_scratch, pool_dir, artifact) = hermetic_pool_paths();
 
-    // Step 2: build the governor — same constructor shape as runtime.rs uses
+    // Step 2: build the governor — same constructor shape as estate_host.rs uses
     // (new_with_topology_sink; new_for_testing_with_pool avoids env-var pollution
     // across parallel test threads while keeping the same construction shape).
     let mut governor = AutonomicGovernor::new_for_testing_with_pool(
-        Arc::clone(&coord), handle, Arc::clone(&store),
+        Arc::clone(&coord), handle,
         300_000, None, 0, pool_dir, artifact,
     );
 
@@ -284,13 +239,8 @@ fn production_wiring_path_delivers_hnsw_reclaim_on_beta() {
 
 /// Direct unit test of `DreamingDaemon::run_beta_cycle_with_hnsw` to confirm
 /// the reclaim call lands — complements the governor integration test above.
-/// Mirrors the existing `n4_beta_compact_and_reclaim_both_fire` test in
-/// `dreaming_cycle.rs` but is placed here alongside the governor tests so the
-/// full duty-path picture is in one file.
-///
-/// PRE-FIX: this test PASSED (run_beta_cycle_with_hnsw itself was correct;
-/// the defect was that nothing called it from production paths).
-/// POST-FIX: this test continues to pass.
+/// Placed here alongside the governor tests so the full duty-path picture is in
+/// one file.
 #[test]
 fn dreaming_daemon_beta_with_hnsw_calls_reclaim() {
     use neuron_kit::hnsw_graph_maintenance::InMemoryHNSWGraphMaintenance;

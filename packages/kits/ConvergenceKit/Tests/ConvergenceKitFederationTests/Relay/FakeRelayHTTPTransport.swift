@@ -7,48 +7,16 @@
 // State:
 //   registeredKeys — set of hex-encoded public keys that have called /register
 //   inboxes        — per-recipient list of (seqno, envelope JSON item)
-//   dedupSet       — (senderPublicKeyHex, hlcPacked) pairs already stored
+//   dedupSet       — (senderPublicKeyHex, HLC physical, logical, node) tuples already stored
 //   seqCounter     — monotonically increasing UInt64 for seqno assignment
 //
-// The fake is intentionally NOT thread-safe beyond NSLock because tests
-// drive it from a single async Task and the synchronous transport contract
-// means no concurrent access can occur within a single relay call.
+// All state is guarded by one NSLock, held for the whole of execute(). Tests drive
+// the fake from a single async Task.
+//
+// Over 150 lines: one type; its route handlers share the fake's private state under one lock.
 
 import Foundation
 @testable import ConvergenceKitFederation
-
-// MARK: - Wire types (mirrors HostedRelay private types for the server side)
-
-/// The JSON representation of a SignedEnvelope as it arrives in POST /v1/send/{hex}.
-/// Matches the spec §1.2 request body.
-struct WireSendBody: Decodable {
-    let senderPublicKey: Data
-    let payloadKind: UInt8
-    let payload: Data
-    let signature: Data
-    let hlc: WireHLC
-}
-
-struct WireHLC: Codable {
-    let physicalTime: Int64
-    let logicalCount: Int32
-    let nodeID: Int32
-}
-
-/// One item in the inbox response (seqno + envelope fields).
-struct WireInboxItem: Encodable {
-    let seqno: UInt64
-    let senderPublicKey: Data
-    let payloadKind: UInt8
-    let payload: Data
-    let signature: Data
-    let hlc: WireHLC
-}
-
-struct WireInboxResponse: Encodable {
-    let envelopes: [WireInboxItem]
-    let nextAfter: UInt64?
-}
 
 // MARK: - FakeRelayHTTPTransport
 
@@ -67,7 +35,7 @@ final class FakeRelayHTTPTransport: RelayHTTPTransport, @unchecked Sendable {
     private var registeredKeys: Set<String> = []
     /// Inbox per recipient hex key: ordered list of (seqno, WireInboxItem).
     private var inboxes: [String: [WireInboxItem]] = [:]
-    /// Server-side dedup set: (senderPublicKeyHex + "_" + hlcPacked) → seqno.
+    /// Server-side dedup set: (senderPublicKeyHex, HLC physical, logical, node) → seqno.
     private var dedupSet: [String: UInt64] = [:]
     /// Monotonically increasing sequence number.
     private var seqCounter: UInt64 = 0
@@ -123,8 +91,8 @@ final class FakeRelayHTTPTransport: RelayHTTPTransport, @unchecked Sendable {
             return jsonResponse(statusCode: 400, body: ["error": "bad_request", "detail": "invalid envelope JSON"])
         }
 
-        // Dedup on (senderPublicKey, hlcPacked) — spec §3.2.
-        // Pack the HLC into a single Int64 for a compact dedup key.
+        // Dedup on (senderPublicKey, HLC) — spec §3.2.
+        // The dedup key is the sender hex plus the three HLC fields, as one string.
         let dedupKey = "\(wireBody.senderPublicKey.hex)_\(wireBody.hlc.physicalTime)_\(wireBody.hlc.logicalCount)_\(wireBody.hlc.nodeID)"
         if let existingSeqno = dedupSet[dedupKey] {
             // Duplicate: return 409 with original seqno.
@@ -165,7 +133,7 @@ final class FakeRelayHTTPTransport: RelayHTTPTransport, @unchecked Sendable {
 
         let nextAfter: UInt64?
         if filtered.isEmpty {
-            // No new envelopes: echo the after cursor (spec: nextAfter == after when empty).
+            // No new envelopes: echo the after cursor, or nil when after is 0.
             nextAfter = after > 0 ? after : nil
         } else {
             nextAfter = filtered.map(\.seqno).max()
@@ -191,7 +159,7 @@ final class FakeRelayHTTPTransport: RelayHTTPTransport, @unchecked Sendable {
     private func extractHex(from path: String, prefix: String) -> String? {
         guard path.hasPrefix(prefix) else { return nil }
         let hex = String(path.dropFirst(prefix.count))
-        // Validate: 64 lowercase hex chars for a 32-byte Ed25519 key.
+        // Validate: 64 hex characters, the length of a 32-byte Ed25519 key.
         guard hex.count == 64, hex.allSatisfy({ $0.isHexDigit }) else { return nil }
         return hex
     }
@@ -216,5 +184,5 @@ final class FakeRelayHTTPTransport: RelayHTTPTransport, @unchecked Sendable {
     }
 }
 
-// Data.hex is defined in HostedRelay.swift and is internal. @testable import
-// above grants access to it within this test target.
+// Data.hex is internal in Sources/ConvergenceKitFederation/Relay/Data+Hex.swift:11;
+// @testable import above grants access to it within this test target.

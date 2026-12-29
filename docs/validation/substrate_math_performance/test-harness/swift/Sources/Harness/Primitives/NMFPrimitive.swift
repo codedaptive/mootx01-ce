@@ -43,7 +43,7 @@ public enum NMFPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "nmf",
         cookbookSection: "§6.9",
-        referenceFile: "glref-swift-NMFAlternatingLeastSquares.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-NMFAlternatingLeastSquares.swift",
         generate: generate,
         validate: validate
     )
@@ -123,7 +123,7 @@ public enum NMFPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-NMFAlternatingLeastSquares.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-NMFAlternatingLeastSquares.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

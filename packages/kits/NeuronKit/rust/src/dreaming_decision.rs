@@ -1,19 +1,15 @@
 //! The deterministic DECISION CORE of the dreaming daemon's tick
-//! (NEURONKIT_SPEC § 3.1 steps 3-6), the Rust side of NeuronKit's
-//! Swift-parity Bucket A. Mirrors `DreamingDecision.swift` field for
-//! field; both gate on the shared fixtures below.
+//! (steps 3-6; NEURONKIT_SPEC § 12.5).
 //!
-//! The Swift `DreamingDaemon` actor owns the async seam I/O (recall
-//! traces, co-occurrence observations, existing tunnels), the proposal
-//! emission, the diary write, and the across-cycle state. This module —
-//! like its Swift twin — owns only the DECISIONS: the InfoNCE contrastive
-//! score (step 3), the EWC++ consolidation blend (step 4), duplicate
-//! suppression against existing tunnels + already-proposed keys (step 5),
-//! and the confidence-AND-attempts gate (step 6).
+//! The dreaming daemon owns the seam I/O (recall traces, co-occurrence
+//! observations, existing tunnels), dreamed-tunnel writes, proposals, the diary write,
+//! and the across-cycle state. This module owns only the DECISIONS: the InfoNCE
+//! contrastive score (step 3), the EWC++ consolidation blend (step 4),
+//! duplicate suppression against existing tunnels + already-proposed keys
+//! (step 5), and the confidence-AND-attempts gate (step 6).
 //!
-//! There is no Rust dreaming actor: the seam I/O is estate-bound (Bucket
-//! B, waiting on the Rust LocusKit estate). The decision math is pure, so
-//! it ships in Rust now and is conformance-gated against the Swift version.
+//! The seam I/O is estate-bound (Bucket B). The decision math is pure and
+//! conformance-gated.
 //!
 //! ```text
 //! contrastive(evidence, reward, baseline):
@@ -25,155 +21,29 @@
 //! ewc++ per key:  effective = max(raw, consolidated[key] * 0.9)
 //! gate:           emit iff effective >= minConfidence AND attempts >= minAttempts
 //! ```
+//
+// Over 150 lines: the inline tests, which stay in the module root so their test IDs hold.
 
+mod temperature;
+mod ewc_retention;
+mod observation;
+mod emitted_candidate;
+mod outcome;
+mod candidate_key;
+mod contrastive_confidence;
+mod decide;
+
+pub use temperature::TEMPERATURE;
+pub use ewc_retention::EWC_RETENTION;
+pub use observation::Observation;
+pub use emitted_candidate::EmittedCandidate;
+pub use outcome::Outcome;
+pub use candidate_key::candidate_key;
+pub use contrastive_confidence::contrastive_confidence;
+pub use decide::decide;
+
+#[cfg(test)]
 use std::collections::{BTreeMap, BTreeSet};
-
-/// InfoNCE softmax temperature for the contrastive score (step 3).
-/// Matches `DreamingDecision.temperature`.
-pub const TEMPERATURE: f64 = 0.2;
-
-/// EWC++ retention factor (step 4): a consolidated confidence decays by at
-/// most this factor per barren cycle rather than being overwritten.
-/// Matches `DreamingDecision.ewcRetention`.
-pub const EWC_RETENTION: f32 = 0.9;
-
-/// A latent co-recall candidate built from drained dreaming-queue windows.
-/// `endpoint_a` / `endpoint_b` are the two drawer IDs; `attempts` is the
-/// cumulative co-recall count (from `DreamingDaemon.co_recall_counts`).
-/// Mirrors Swift `dreaming_decision.Observation` (T8 v2).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Observation {
-    pub endpoint_a: String,
-    pub endpoint_b: String,
-    pub attempts: i64,
-    pub evidence_targets: Vec<String>,
-}
-
-/// A candidate the gate cleared for proposal. The Swift actor turns each
-/// into a `ProposeFrame`; there is no Rust frame type (estate-bound).
-#[derive(Clone, Debug, PartialEq)]
-pub struct EmittedCandidate {
-    pub key: String,
-    pub endpoint_a: String,
-    pub endpoint_b: String,
-    pub attempts: i64,
-    pub confidence: f32,
-}
-
-/// The cycle's decisions. `updated_consolidated` folds the EWC++ value for
-/// every observation considered (not just the emitted ones).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Outcome {
-    pub emitted: Vec<EmittedCandidate>,
-    pub suppressed_duplicates: usize,
-    pub below_threshold: usize,
-    pub scores: BTreeMap<String, f32>,
-    pub updated_consolidated: BTreeMap<String, f32>,
-}
-
-/// Canonical, order-independent key for an endpoint pair, so A<->B and
-/// B<->A collapse to one candidate. Matches `DreamingDecision.candidateKey`.
-pub fn candidate_key(a: &str, b: &str) -> String {
-    if a <= b {
-        format!("{a}|{b}")
-    } else {
-        format!("{b}|{a}")
-    }
-}
-
-/// InfoNCE-inspired contrastive confidence in `[0, 1]` (step 3). Positive
-/// logit = mean derived reward of the evidence targets; negative logit =
-/// `baseline`; two-way softmax at `TEMPERATURE`. No evidence -> 0. Matches
-/// `DreamingDecision.contrastiveConfidence` (f64 exps narrowed to f32).
-pub fn contrastive_confidence(
-    evidence_targets: &[String],
-    reward_by_target: &BTreeMap<String, f32>,
-    baseline: f32,
-) -> f32 {
-    if evidence_targets.is_empty() {
-        return 0.0;
-    }
-    let mut sum: f32 = 0.0;
-    for target in evidence_targets {
-        sum += reward_by_target.get(target).copied().unwrap_or(0.0);
-    }
-    let mean = sum / evidence_targets.len() as f32;
-    let pos = ((mean as f64) / TEMPERATURE).exp();
-    let neg = ((baseline as f64) / TEMPERATURE).exp();
-    (pos / (pos + neg)) as f32
-}
-
-/// Decide one dreaming cycle over pre-gathered inputs (steps 3-6).
-///
-/// For each observation, in order: compute the contrastive score, blend
-/// with `consolidated[key] * EWC_RETENTION` (keep the larger — step 4),
-/// record it; suppress if the key duplicates an existing tunnel, an
-/// already-proposed key, or a key emitted earlier this cycle; otherwise
-/// emit iff `effective >= min_confidence && attempts >= min_attempts`.
-#[allow(clippy::too_many_arguments)]
-pub fn decide(
-    observations: &[Observation],
-    reward_by_target: &BTreeMap<String, f32>,
-    existing_tunnel_keys: &BTreeSet<String>,
-    already_proposed_keys: &BTreeSet<String>,
-    consolidated: &BTreeMap<String, f32>,
-    min_confidence: f32,
-    min_attempts: i64,
-    min_success_rate: f32,
-) -> Outcome {
-    let mut emitted: Vec<EmittedCandidate> = Vec::new();
-    let mut suppressed_duplicates = 0usize;
-    let mut below_threshold = 0usize;
-    let mut scores: BTreeMap<String, f32> = BTreeMap::new();
-    let mut updated_consolidated = consolidated.clone();
-    // Keys emitted THIS cycle, so a duplicate pair within one batch is not
-    // proposed twice (mirrors the actor inserting into proposedKeys as it
-    // emits).
-    let mut emitted_keys_this_cycle: BTreeSet<String> = BTreeSet::new();
-
-    for obs in observations {
-        let key = candidate_key(&obs.endpoint_a, &obs.endpoint_b);
-
-        // Step 3 + 4: contrastive score, then EWC++ consolidation.
-        let raw = contrastive_confidence(&obs.evidence_targets, reward_by_target, min_success_rate);
-        let retained = updated_consolidated.get(&key).copied().unwrap_or(0.0) * EWC_RETENTION;
-        let effective = raw.max(retained);
-        updated_consolidated.insert(key.clone(), effective);
-        scores.insert(key.clone(), effective);
-
-        // Step 5: suppress duplicates of existing tunnels or prior /
-        // this-cycle proposals.
-        if existing_tunnel_keys.contains(&key)
-            || already_proposed_keys.contains(&key)
-            || emitted_keys_this_cycle.contains(&key)
-        {
-            suppressed_duplicates += 1;
-            continue;
-        }
-
-        // Step 6: gate on confidence AND attempts.
-        if effective >= min_confidence && obs.attempts >= min_attempts {
-            emitted.push(EmittedCandidate {
-                key: key.clone(),
-                endpoint_a: obs.endpoint_a.clone(),
-                endpoint_b: obs.endpoint_b.clone(),
-                attempts: obs.attempts,
-                confidence: effective,
-            });
-            emitted_keys_this_cycle.insert(key);
-        } else {
-            below_threshold += 1;
-        }
-    }
-
-    Outcome {
-        emitted,
-        suppressed_duplicates,
-        below_threshold,
-        scores,
-        updated_consolidated,
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -200,8 +70,7 @@ mod tests {
         assert_eq!(candidate_key("a", "b"), candidate_key("b", "a"));
     }
 
-    // DD-2: used evidence (reward 1) scores high (>= 0.7); the Swift
-    // fixture's "fully-used candidate scores ~= 0.88".
+    // DD-2: used evidence (reward 1) scores high (>= 0.7); fully-used scores ~= 0.88.
     #[test]
     fn dd2_used_evidence_scores_high() {
         let c = contrastive_confidence(
@@ -213,8 +82,7 @@ mod tests {
         assert!((c - 0.8808).abs() < 1e-3, "expected ~0.8808, got {c}");
     }
 
-    // DD-3: unused evidence (reward 0) collapses toward 0 (< 0.1) — the
-    // Swift EWC test's `freshRaw` assertion.
+    // DD-3: unused evidence (reward 0) collapses toward 0 (< 0.1).
     #[test]
     fn dd3_unused_evidence_collapses() {
         let c = contrastive_confidence(
@@ -233,8 +101,7 @@ mod tests {
     }
 
     // DD-5: EWC++ keeps a prior strong association above the gate when the
-    // fresh score collapses — the Swift
-    // testEWC_PriorAssociationNotCatastrophicallyOverwritten core.
+    // fresh score collapses.
     #[test]
     fn dd5_ewc_preserves_prior_association() {
         // Cycle 1: strong evidence consolidates a high confidence.
@@ -284,7 +151,7 @@ mod tests {
     }
 
     // DD-6: a candidate duplicating an existing drawer-to-drawer tunnel is
-    // suppressed, not emitted — the Swift duplicate-suppression test.
+    // suppressed, not emitted.
     #[test]
     fn dd6_existing_tunnel_suppresses_candidate() {
         let mut tunnels = BTreeSet::new();
@@ -304,7 +171,7 @@ mod tests {
     }
 
     // DD-7: the gate is confidence AND attempts — a high-confidence
-    // candidate below minAttempts does not emit (it counts below-threshold).
+    // candidate below min_attempts does not emit (it counts below-threshold).
     #[test]
     fn dd7_gate_requires_both_confidence_and_attempts() {
         let out = decide(

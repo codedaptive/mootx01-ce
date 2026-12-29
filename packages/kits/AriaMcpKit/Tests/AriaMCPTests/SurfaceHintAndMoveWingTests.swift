@@ -1,15 +1,15 @@
 // SurfaceHintAndMoveWingTests.swift
 //
-// Regression tests for two live-drive bugs found via the ARIA surface:
+// Tests for two behaviours of the ARIA surface:
 //
-// O — contradictory hint: moot_memory_search appended "No results / Try
-//     broader terms" even when results were present (the substring "0 memory"
-//     matched "20 memory(s)"). Fix: gate on "found 0 candidate memories" prefix.
+// Hint on results: moot_memory_search appends the "No results / Try broader
+// terms" coaching hint only when the result reports "found 0 candidate
+// memories", not when a count merely contains "0" as a substring ("20 memory(s)").
 //
-// J — move_memory ignores wing: moot_move_memory accepted a `wing` argument
-//     but silently dropped it, leaving the drawer in its original wing.
-//     Fix: thread `wing` through ReanchorFrame → Estate.reanchor →
-//     DrawerStore.reanchorGated (writes the `wing` column).
+// move_memory wing: moot_move_memory honours its `wing` argument, threaded
+// through ReanchorFrame → GeniusLocusKit.reanchor → Estate.mutate →
+// DrawerStore.reanchorGated, which resolves the wing to a node and updates
+// parent_node_id.
 
 import Testing
 import Foundation
@@ -18,6 +18,8 @@ import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import AriaMCP
+import AriaMCPTestSupport
+import ServingLib
 
 @Suite("Surface hint and move-wing fixes", .serialized)
 struct SurfaceHintAndMoveWingTests {
@@ -31,8 +33,10 @@ struct SurfaceHintAndMoveWingTests {
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)
         )
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
+        let handle = try await kit.open(
+            storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: pinnedCaptureInstant)
         return ToolDispatcher(kit: kit, handle: handle)
     }
 
@@ -42,7 +46,7 @@ struct SurfaceHintAndMoveWingTests {
             .first?.objectValue?["text"]?.stringValue ?? ""
     }
 
-    // MARK: - Bug O: coaching hint fires only on zero results
+    // MARK: - Coaching hint fires only on zero results
 
     /// File a memory, search for it, then verify the "No results" coaching hint
     /// does NOT appear. The test asserts the result does not contain "found 0 candidate memories",
@@ -79,9 +83,8 @@ struct SurfaceHintAndMoveWingTests {
             "search must return at least one hit; got: \(searchText)"
         )
         // The no-results hint must NOT be present because results were returned.
-        // v2 hint text (capital N) from AriaV2Coach.swift:91 — asserting the
-        // case-sensitive form discriminates; the old lowercase check always passed
-        // even when the hint fired. AriaV2Envelope.applyHint (AriaV2Envelope.swift:93)
+        // The v2 hint text (capital N) from `AriaV2Coach.hintForMemorySearch`;
+        // asserting the case-sensitive form discriminates. `AriaV2Envelope.applyHint`
         // appends "\nhint: " to content[0].text when a hint fires; its absence
         // also proves no hint was appended.
         #expect(
@@ -115,28 +118,23 @@ struct SurfaceHintAndMoveWingTests {
             "zero-result search must report 0 memories; got: \(searchText)"
         )
         // The no-results coaching hint IS in compact text, not only in structuredContent.
-        // AriaV2Envelope.applyHint (AriaV2Envelope.swift:88-93) appends "\nhint: " + hint
-        // to content[0].text. AriaV2Coach.hintForMemorySearch (AriaV2Coach.swift:89-93)
-        // fires on zero results with: "No memories matched. File content with
-        // moot_file_memory first, then search with a focused term."
+        // `AriaV2Envelope.applyHint` appends "\nhint: " + hint to content[0].text.
+        // `AriaV2Coach.hintForMemorySearch` fires on zero results with:
+        // "No memories matched. File content with moot_file_memory first, then
+        // search with a focused term."
         #expect(
             searchText.contains("No memories matched"),
             "No-results coaching hint must fire when search returned 0 hits; got: \(searchText)"
         )
     }
 
-    // MARK: - Bug J: move_memory must honor the wing argument
+    // MARK: - move_memory must honor the wing argument
 
     /// File a memory into wing "OriginWing", then move it to wing "TargetWing"
     /// via moot_move_memory. Verify it is now recalled under "TargetWing" and
     /// NOT recalled when scoped to "OriginWing".
     ///
-    /// Before the fix: ReanchorFrame had no toWing field; the wing arg was
-    /// silently ignored and the drawer stayed in its original wing.
-    ///
-    /// v2 changes: memory_id (not id), room (not location).
-    /// v2 compact text: "Moved memory {uuid}." (capital M, no wing/room in compact text).
-    /// Wing and room appear in structuredContent.data.placement — verified via "\(moveResult)".
+    /// The confirmation is empty and does not repeat the supplied placement.
     @Test("moot_move_memory with wing argument reanchors to target wing")
     func moveMemoryHonorsWing() async throws {
         let dispatcher = try await makeDispatcher()
@@ -166,7 +164,7 @@ struct SurfaceHintAndMoveWingTests {
         #expect(!memID.isEmpty, "must extract a non-empty memory ID from: \(fileText)")
 
         // Move the memory to "TargetWing/target-room".
-        // v2 arg names: memory_id (not id), room (not location).
+        // Arg names: memory_id, room.
         let moveResult = try await dispatcher.dispatch(
             name: "moot_move_memory",
             arguments: .object([
@@ -176,21 +174,8 @@ struct SurfaceHintAndMoveWingTests {
             ])
         )
         let moveText = text(of: moveResult)
-        // v2 compact text: "Moved memory {uuid}." (capital M).
-        #expect(
-            moveText.contains("Moved memory"),
-            "move_memory must report success; got: \(moveText)"
-        )
-        // v2 placement details are in structuredContent.data.placement — verify via string repr.
-        let moveResultStr = "\(moveResult)"
-        #expect(
-            moveResultStr.contains("TargetWing"),
-            "move result must name the target wing in placement; got: \(moveResultStr)"
-        )
-        #expect(
-            moveResultStr.contains("target-room"),
-            "move result must name the target room in placement; got: \(moveResultStr)"
-        )
+        #expect(moveText == "Moved memory.")
+        #expect(moveResult.objectValue?["structuredContent"]?.objectValue?["data"] == .object([:]))
 
         // Recall scoped to "TargetWing" must find the memory.
         let targetRecall = try await dispatcher.dispatch(
@@ -206,7 +191,7 @@ struct SurfaceHintAndMoveWingTests {
             "recall in TargetWing must find the moved memory; got: \(targetText)"
         )
 
-        // Recall scoped to "OriginWing" must NOT find the memory (it was moved out).
+        // Recall scoped to "OriginWing" must NOT find the memory after the cross-wing move.
         let originRecall = try await dispatcher.dispatch(
             name: "moot_memory_search",
             arguments: .object([
@@ -221,16 +206,13 @@ struct SurfaceHintAndMoveWingTests {
         )
     }
 
-    // MARK: - Bug J (row 45): BLOCKED
+    // MARK: - move_memory without wing (disabled)
 
-    /// BLOCKED: AriaV2SelectedCatalog.swift:812-818 declares
-    /// `required: ["memory_id", "wing", "room"]` for moot_move_memory —
-    /// there is no room-only move path in v2. A caller that omits `wing`
+    /// The `move_memory` descriptor in `AriaV2SelectedCatalog` requires `wing` and
+    /// `room`, and v2 has no room-only move path. A caller that omits `wing`
     /// receives a decoder rejection before the operation runs.
-    /// Awaiting a v2 spec decision: either add an optional-wing code path or
-    /// remove the room-only-move contract from the spec.
     /// Do not delete; do not weaken to pass.
-    @Test(.disabled("BLOCKED: AriaV2SelectedCatalog.swift:812-818 requires wing; no room-only move path exists in v2"))
+    @Test(.disabled("BLOCKED: AriaV2SelectedCatalog moot_move_memory descriptor requires wing; no room-only move path exists in v2"))
     func moveMemoryRoomOnlyWhenNoWing() async throws {
         let dispatcher = try await makeDispatcher()
 

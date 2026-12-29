@@ -30,7 +30,7 @@ public enum TemporalCompressionPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "temporal_compression",
         cookbookSection: "§8.14",
-        referenceFile: "glref-swift-TemporalCompression.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-TemporalCompression.swift",
         generate: generate,
         validate: validate
     )
@@ -109,7 +109,7 @@ public enum TemporalCompressionPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-TemporalCompression.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-TemporalCompression.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

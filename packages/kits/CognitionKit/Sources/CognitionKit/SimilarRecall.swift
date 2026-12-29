@@ -36,13 +36,18 @@ public struct SimilarRecall: Recipe {
     public let requiredCapabilities: [NeuronKitCapability] = []
 
     public func run(input: Input, estate: EstateHandle, kit: GeniusLocusKit) async throws -> Output {
+        try await run(input: input, estate: estate, reads: kit)
+    }
+
+    /// Recalls the nearest drawers through the supplied reads; the public entry passes the
+    /// GeniusLocusKit actor.
+    func run(input: Input, estate: EstateHandle, reads: some RecipeEstateReads) async throws -> Output {
         try verifyCapabilities(required: requiredCapabilities)
-        let hits = try await kit.similarRecall(
+        let hits = try await reads.similarRecall(
             estate, query: input.query, limit: input.limit, filter: input.filter)
-        return Output(matches: hits.map { hit in
-            PreciseMatch(
-                id: hit.id, room: hit.drawer?.parentNodeId ?? "",
-                content: hit.drawer?.content ?? "", score: Double(hit.score.final))
-        })
+        // The room is the parent node's display name, "" when unknown.
+        let nodeNames = try await RoomNameResolution.resolve(
+            kit: reads, handle: estate, parentNodeIds: hits.map { $0.drawer?.parentNodeId })
+        return Output(matches: RoomNameResolution.preciseMatches(hits: hits, nodeNames: nodeNames))
     }
 }

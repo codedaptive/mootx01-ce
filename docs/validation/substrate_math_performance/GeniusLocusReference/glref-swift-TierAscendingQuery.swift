@@ -84,8 +84,10 @@ public enum TierAscendingQueryProtocol {
             return RecallScore(rowId: score.rowId, score: score.score + noise)
         }
         let ci: (Float32, Float32) = (-1.96 * Float32(scale), 1.96 * Float32(scale))
+        // Suppress exact per-component distances at the DP boundary so they do not leak
+        // alongside noisy scores. The originator's combine uses its own local breakdown.
         return RecallResult(rows: noised,
-                            breakdown: result.breakdown,
+                            breakdown: DistanceBreakdown(),
                             confidenceInterval: ci,
                             primitiveName: result.primitiveName)
     }

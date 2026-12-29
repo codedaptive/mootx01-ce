@@ -1,69 +1,33 @@
 import Foundation
 import AriaMCPWire
-
-/// The structured data carried by every v2 invalid-argument JSON-RPC error.
-public struct AriaV2InvalidArgument: Sendable, Equatable {
-    public let code: String
-    public let path: String
-    public let message: String
-    public let allowed: [String]?
-    public let correction: String?
-
-    public init(
-        code: String = "invalid_argument",
-        path: String,
-        message: String,
-        allowed: [String]? = nil,
-        correction: String? = nil
-    ) {
-        self.code = code
-        self.path = path
-        self.message = message
-        self.allowed = allowed
-        self.correction = correction
-    }
-
-    public var jsonRPCError: JSONRPCError {
-        var data: [String: JSONValue] = [
-            "code": .string(code),
-            "path": .string(path),
-            "message": .string(message),
-        ]
-        if let allowed {
-            data["allowed"] = .array(allowed.sorted().map(JSONValue.string))
-        }
-        if let correction {
-            data["correction"] = .string(correction)
-        }
-        return JSONRPCError(
-            code: JSONRPCErrorCode.invalidParams,
-            message: message,
-            data: .object(data)
-        )
-    }
-}
+import ServingLib
 
 /// Strict shared decoding for v2 argument objects.  Family request types own
 /// their domain rules; this decoder owns object shape, keys, scalar types, and
 /// canonical UUID acceptance.
 public struct AriaV2ArgumentDecoder: Sendable {
     public let arguments: [String: JSONValue]
+    /// The JSONPath of the object being decoded: `$` for a tool's arguments,
+    /// `$.entries[0]` for a nested element. Every error path this decoder
+    /// raises is rooted here, so a nested element's fault names its full
+    /// path (`$.entries[0].key`).
+    public let parentPath: String
 
-    public init(_ value: JSONValue, allowedKeys: Set<String>) throws {
+    public init(_ value: JSONValue, allowedKeys: Set<String>, parentPath: String = "$") throws {
+        self.parentPath = parentPath
         guard let arguments = value.objectValue else {
             throw AriaV2InvalidArgument(
-                path: "arguments",
+                path: parentPath,
                 message: "arguments must be a JSON object",
                 allowed: allowedKeys.sorted(),
                 correction: "Pass an object whose keys are declared by this tool."
             ).jsonRPCError
         }
 
-        let unknown = Set(arguments.keys).subtracting(allowedKeys).sorted()
-        if let key = unknown.first {
+        if let key = Self.undeclaredKeys(arguments.keys, declared: allowedKeys).first {
             throw AriaV2InvalidArgument(
-                path: key,
-                message: "Unknown argument '\(key)'.",
+                path: AriaV2InvalidArgument.jsonPathMember(key, of: parentPath),
+                message: "Unknown argument '\(AriaV2InvalidArgument.echo(key))'.",
                 allowed: allowedKeys.sorted(),
                 correction: "Remove the argument or use one of the declared keys."
             ).jsonRPCError
@@ -71,65 +35,35 @@ public struct AriaV2ArgumentDecoder: Sendable {
         self.arguments = arguments
     }
 
+    /// The keys in `keys` that are not declared, in UTF-8 byte order
+    /// (equivalently, Unicode scalar order), the order Rust's `BTreeMap`
+    /// iterates in. A key is declared only when its UTF-8 bytes equal a
+    /// declared key's bytes. Swift `String` equality, `Set` and `Dictionary`
+    /// compare canonically equivalent forms (`"top\u{212A}" == "topK"`, the
+    /// Kelvin sign), so a String-keyed allowlist would admit a spelling the
+    /// Rust port (byte comparison) refuses; every v2 allowlist goes through
+    /// this function or `declaresExactly` instead.
+    public static func undeclaredKeys(_ keys: some Sequence<String>, declared: some Sequence<String>) -> [String] {
+        let declaredBytes = Set(declared.map { Array($0.utf8) })
+        return keys.filter { !declaredBytes.contains(Array($0.utf8)) }
+            .sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
+    }
+
+    /// True when `keys` and `declared` are the same set compared on UTF-8
+    /// bytes (see `undeclaredKeys`).
+    public static func declaresExactly(_ keys: some Sequence<String>, _ declared: some Sequence<String>) -> Bool {
+        Set(keys.map { Array($0.utf8) }) == Set(declared.map { Array($0.utf8) })
+    }
+
     public func has(_ key: String) -> Bool {
         arguments[key] != nil
     }
 
-    public func requireString(_ key: String) throws -> String {
-        let value = try requiredValue(for: key)
-        guard let string = value.stringValue else {
-            throw invalidScalar(key, expected: "string")
-        }
-        return string
-    }
-
-    public func optionalString(_ key: String) throws -> String? {
-        guard let value = arguments[key] else { return nil }
-        guard let string = value.stringValue else {
-            throw invalidScalar(key, expected: "string")
-        }
-        return string
-    }
-
-    public func requireBoolean(_ key: String) throws -> Bool {
-        let value = try requiredValue(for: key)
-        guard let boolean = value.boolValue else {
-            throw invalidScalar(key, expected: "boolean")
-        }
-        return boolean
-    }
-
-    public func optionalBoolean(_ key: String) throws -> Bool? {
-        guard let value = arguments[key] else { return nil }
-        guard let boolean = value.boolValue else {
-            throw invalidScalar(key, expected: "boolean")
-        }
-        return boolean
-    }
-
-    public func requireInteger(_ key: String) throws -> Int64 {
-        let value = try requiredValue(for: key)
-        guard let integer = value.integerValue else {
-            throw invalidScalar(key, expected: "integer")
-        }
-        return integer
-    }
-
-    public func optionalInteger(_ key: String) throws -> Int64? {
-        guard let value = arguments[key] else { return nil }
-        guard let integer = value.integerValue else {
-            throw invalidScalar(key, expected: "integer")
-        }
-        return integer
-    }
-
-    public func requireUUID(_ key: String) throws -> UUID {
-        try decodeUUID(try requireString(key), path: key)
-    }
-
-    public func optionalUUID(_ key: String) throws -> UUID? {
-        guard let string = try optionalString(key) else { return nil }
-        return try decodeUUID(string, path: key)
+    /// `relative` (a code-written path such as `"tags[0]"` or a group
+    /// `"a|b"`) rendered as JSONPath under `parentPath`.
+    public func path(_ relative: String) -> String {
+        let rendered = AriaV2InvalidArgument.jsonPath(relative)
+        return parentPath + rendered.dropFirst()
     }
 
     /// Requires exactly one supplied key from a mutually exclusive group.
@@ -138,7 +72,7 @@ public struct AriaV2ArgumentDecoder: Sendable {
         guard supplied.count == 1, let key = supplied.first else {
             throw AriaV2InvalidArgument(
                 code: "conflicting_arguments",
-                path: keys.sorted().joined(separator: "|"),
+                path: path(keys.sorted().joined(separator: "|")),
                 message: "Provide exactly one of \(keys.sorted().joined(separator: ", ")).",
                 allowed: keys.sorted(),
                 correction: "Remove the conflicting argument or provide one required argument."
@@ -149,48 +83,5 @@ public struct AriaV2ArgumentDecoder: Sendable {
 
     public static func canonicalUUID(_ uuid: UUID) -> String {
         uuid.uuidString.lowercased()
-    }
-
-    /// Physical UUID spellings used by the two portable estate writers.
-    /// Public v2 values remain canonical lowercase; bounded lower lookups use
-    /// both spellings so either port can open and operate on the same estate.
-    public static func storageIdentitySpellings(_ uuid: UUID) -> [String] {
-        let native = uuid.uuidString
-        let canonical = canonicalUUID(uuid)
-        return native == canonical ? [native] : [native, canonical]
-    }
-
-    public static func matchingStorageIdentity(_ uuid: UUID, among candidates: [String]) -> String? {
-        candidates.first { UUID(uuidString: $0) == uuid }
-    }
-
-    private func requiredValue(for key: String) throws -> JSONValue {
-        guard let value = arguments[key], value != .null else {
-            throw AriaV2InvalidArgument(
-                path: key,
-                message: "Missing required argument '\(key)'.",
-                correction: "Provide a non-null value for \(key)."
-            ).jsonRPCError
-        }
-        return value
-    }
-
-    private func invalidScalar(_ key: String, expected: String) -> JSONRPCError {
-        AriaV2InvalidArgument(
-            path: key,
-            message: "Argument '\(key)' must be a \(expected).",
-            correction: "Provide \(key) as a \(expected)."
-        ).jsonRPCError
-    }
-
-    private func decodeUUID(_ string: String, path: String) throws -> UUID {
-        guard let uuid = UUID(uuidString: string) else {
-            throw AriaV2InvalidArgument(
-                path: path,
-                message: "Argument '\(path)' must be a UUID.",
-                correction: "Provide a valid UUID; accepted input casing is normalized on output."
-            ).jsonRPCError
-        }
-        return uuid
     }
 }

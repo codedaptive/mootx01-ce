@@ -1,0 +1,55 @@
+[package]
+name = "onnx-runtime-lib"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.81"
+description = "The one owner of ONNX Runtime initialization in a mootx01 process: the shared library is loaded once, from one path, and every crate that runs an ONNX graph (CorpusKit providers for the encoders, ModelRuntimeKit providers for LLMLingua-2) asks this lib instead of calling ort::init_from itself. Rust only; the Swift build runs Core AI."
+license = "MIT OR Apache-2.0"
+publish = false
+autotests = false
+
+[lib]
+name = "onnx_runtime_lib"
+path = "src/lib.rs"
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[[test]]
+name = "integration"
+path = "tests/integration/non_utf8_library_path_tests.rs"
+test = false
+
+[[test]]
+name = "winml_install"
+path = "tests/integration/winml_install_tests.rs"
+test = false
+
+[[test]]
+name = "winml_provider_lists"
+path = "tests/integration/winml_provider_lists_tests.rs"
+test = false
+
+[[test]]
+name = "winml_session_placement"
+path = "tests/integration/winml_session_placement_tests.rs"
+test = false
+
+[[test]]
+name = "winml_no_catalog_gap"
+path = "tests/integration/winml_no_catalog_gap_tests.rs"
+test = false
+
+[[test]]
+name = "model_file_refusal_class"
+path = "tests/integration/model_file_refusal_class_tests.rs"
+test = false
+
+[dependencies]
+# ort: the ONNX Runtime binding. CorpusKit's and ModelRuntimeKit's providers both
+# pin this exact version (`=2.0.0-rc.10`) in their own dependency tables. The pins
+# must stay equal so both share one ort environment, which ort keeps in
+# process-wide once-cells. `load-dynamic` so the runtime library is installed
+# beside the product and named at run time, never linked.
+ort = { version = "=2.0.0-rc.10", default-features = false, features = ["std", "load-dynamic"] }

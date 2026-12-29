@@ -1,5 +1,6 @@
 import Foundation
 import MootCommunityGateway
+import ServingLib
 
 /// The frozen Community capture wire adapter.
 ///

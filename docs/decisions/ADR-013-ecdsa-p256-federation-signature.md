@@ -10,12 +10,12 @@ relates_to:
   - docs/reference/CONVERGENCEKIT_SPEC.md
   - docs/reference/CONVERGENCEKIT_INTERFACE.md
 supersedes:
-  - "DECISION_SYNCKIT_DESIGN_2026-05-19 §8 (per-estate Ed25519 identity) — the signature ALGORITHM only; the per-estate-identity and signed-handshake design is retained"
-  - "DECISION_FEDERATION_SHARING_MODEL_2026-05-21 (Ed25519 identity references) — signature algorithm only"
+  - "DECISION_SYNCKIT_DESIGN_2026-05-19 §8 (per-estate Ed25519 identity): the signature ALGORITHM only; the per-estate-identity and signed-handshake design is retained"
+  - "DECISION_FEDERATION_SHARING_MODEL_2026-05-21 (Ed25519 identity references): signature algorithm only"
 description: Federation per-estate identity and the signed handshake use ECDSA P-256 (deterministic per RFC 6979 where the validated module supports it), replacing Ed25519, because Ed25519 is not in the approved boundary of the FIPS-validated crypto modules EE must ship.
 ---
 
-# ADR-013 — ECDSA P-256 for federation signatures
+# ADR-013: ECDSA P-256 for federation signatures
 
 ## Context
 
@@ -23,7 +23,7 @@ Federation gives one estate a cryptographic identity and a signed pairing
 handshake. The prior decisions chose **Ed25519** for this: per-estate Ed25519
 identity (`DECISION_SYNCKIT_DESIGN_2026-05-19` §8) and Ed25519-authenticated
 disclosure (`DECISION_FEDERATION_SHARING_MODEL_2026-05-21`). Ed25519 is, on its
-technical merits, an excellent modern signature scheme — deterministic by
+technical merits, an excellent modern signature scheme: deterministic by
 construction (no per-signature nonce footgun), fast, small keys.
 
 The **Enterprise Edition charter has carried FedRAMP the entire time.** FedRAMP
@@ -37,7 +37,7 @@ clocks.
 We verified the actual module certificates (2026-06-17):
 
 - **Apple CoreCrypto v13.0** (the FIPS 140-3 module validated for current
-  macOS/iOS): **Ed25519 / EdDSA is implemented but NOT FIPS-approved** — it is
+  macOS/iOS): **Ed25519 / EdDSA is implemented but NOT FIPS-approved**, it is
   available only outside approved mode. **ECDSA P-256 is approved** (ECDSA per
   FIPS 186-4, CAVP A3509; P-256 enumerated).
 - **OpenSSL FIPS provider** (Windows/Linux port): EdDSA was explicitly **removed
@@ -61,8 +61,8 @@ signature scheme. Signatures SHALL be produced by the platform's FIPS-validated
 module in approved mode: the OpenSSL FIPS provider (Rust/Windows/Linux) and Apple
 CoreCrypto via CommonCrypto/Security (Apple).
 
-Deterministic signing per **RFC 6979** is PREFERRED — it matches the substrate's
-reproducibility model and keeps signatures byte-identical across ports — and
+Deterministic signing per **RFC 6979** is PREFERRED (it matches the substrate's
+reproducibility model and keeps signatures byte-identical across ports) and
 SHALL be used where the validated module exposes it (the OpenSSL FIPS provider
 does). Where a validated module does not expose deterministic ECDSA, randomized
 ECDSA in approved mode is acceptable; the signature is then verify-checked rather
@@ -72,27 +72,27 @@ approved-mode operation is the hard requirement; determinism is preferred, not
 required.**
 
 The per-estate-identity design and the signed-handshake protocol from the
-superseded decisions are otherwise retained — only the signature algorithm
+superseded decisions are otherwise retained: only the signature algorithm
 changes (Ed25519 → ECDSA P-256).
 
 ## Alternatives considered
 
-- **B — Pluggable signature seam (Ed25519 for CE, ECDSA for EE).** Mirrors the
+- **B: Pluggable signature seam (Ed25519 for CE, ECDSA for EE).** Mirrors the
   existing `AeadProvider`-style provider seam and the edition split. Rejected as
   the default: it splits federation interop (a CE Ed25519 estate and an EE ECDSA
   estate cannot verify each other unless both stacks ship on both sides), forcing
   signature-suite negotiation into the handshake and adding misconfiguration
   surface. One scheme is simpler and avoids the interop fork. (Available as a
   fallback only if CE later has a concrete reason to keep Ed25519.)
-- **C — Keep Ed25519, rely on a validated module that includes EdDSA.** Rejected
+- **C: Keep Ed25519, rely on a validated module that includes EdDSA.** Rejected
   on verified evidence: the Apple module validated today excludes EdDSA from
   approved mode, and OpenSSL only just added it (3.4.0, 2026). This is a
   scheduling bet on Apple's next validation cycle that we do not control; it
   would fail an Apple FIPS audit with the current module.
-- **D — Keep Ed25519 with a POA&M risk acceptance.** Rejected: FedRAMP
+- **D (Keep Ed25519 with a POA&M risk acceptance.** Rejected: FedRAMP
   authorizing officials are strict on SC-13 cryptographic compliance, and a
   waiver for the *core federation identity* is among the least likely to be
-  granted — a sustained finding, not a fix.
+  granted) a sustained finding, not a fix.
 
 ## Consequences
 
@@ -105,7 +105,7 @@ changes (Ed25519 → ECDSA P-256).
   randomized-but-approved and conformance verifies rather than byte-matches.
 - ECDSA P-256 signatures and verification are larger/slower than Ed25519, and
   ECDSA carries a nonce-handling footgun that RFC 6979 (deterministic) or a
-  validated module's compliant RBG removes — never hand-roll the nonce.
+  validated module's compliant RBG removes: never hand-roll the nonce.
 - Supersession is scoped to the **signature algorithm**. The per-estate identity,
   key custody, signed-handshake protocol, capability negotiation, and the
   per-record (Mode 2) federation-encryption model from the prior decisions are
@@ -116,7 +116,7 @@ changes (Ed25519 → ECDSA P-256).
 ## References
 
 - NIST 800-53 **SC-13** (Cryptographic Protection); FedRAMP FIPS-validated-crypto requirement.
-- Apple corecrypto v13.0 FIPS 140-3 security policy (NIST 140sp4919) — EdDSA non-approved, ECDSA P-256 approved (CAVP A3509). Parsed record: sec-certs.org module 25b99b9c636ea2d7.
+- Apple corecrypto v13.0 FIPS 140-3 security policy (NIST 140sp4919): EdDSA non-approved, ECDSA P-256 approved (CAVP A3509). Parsed record: sec-certs.org module 25b99b9c636ea2d7.
 - OpenSSL FIPS provider: PR #20343 (EdDSA reverted from approved); 3.4.0 provider CMVP #5132 (adds FIPS 186-5 Ed25519, March 2026).
 - RFC 6979 (Deterministic ECDSA); FIPS 186-4/186-5 (ECDSA/EdDSA).
 

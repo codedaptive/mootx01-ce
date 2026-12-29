@@ -6,20 +6,26 @@
 // hunter's PROPOSED edge in the contradiction lens, settle it with
 // moot_review_tunnel, file an agent-adjudicated proposed link with
 // moot_link_memories proposed:true, and prove settled pairs never
-// re-propose. This is the journey that motivated the hunter build: a
-// fresh estate with planted contradictions must surface them.
+// re-propose. A fresh estate with planted contradictions must surface them.
 
 import Testing
 import Foundation
 import GeniusLocusKit
-import GeniusLocusKitMigrations
+import GeniusLocusKitSchemaMigrations
 import LocusKit
 import CorpusKit
 import SynapseKit
 import SubstrateTypes
 import PersistenceKit
 import PersistenceKitInMemory
+import ServingLib
 @testable import AriaMCP
+
+/// A fresh storage did not classify as new, so there is no token to create its
+/// estate's current layout with.
+private struct NotANewEstateDatabase: Error {
+    let state: EstateDatabaseState
+}
 
 @Suite("Contradiction hunter — MCP end to end", .serialized)
 struct ContradictionHunterEndToEndTests {
@@ -53,12 +59,15 @@ struct ContradictionHunterEndToEndTests {
     private func makeDispatcher() async throws -> (ToolDispatcher, GeniusLocusKit, EstateHandle) {
         let kit = GeniusLocusKit()
         let owner = OwnerCredentials(ownerIdentifier: "hunter-e2e")
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
+        let state = try await EstateDatabaseClassifier.classify(storage: storage)
+        guard case .new(let newDatabase) = state else { throw NotANewEstateDatabase(state: state) }
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: now)
         let handle = try await kit.open(
             storage: storage, owner: owner,
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: now)
 
         let tokenBag: @Sendable (String) async throws -> [Float] = { text in
             var acc = [Float](repeating: 0, count: 32)
@@ -79,15 +88,16 @@ struct ContradictionHunterEndToEndTests {
         let provider = FloatSimHashEmbeddingProvider(
             modelID: "hunt-token-bag-v1", modelVersion: "1.0",
             projectionSeed: 0xC0FF_EE00, inference: tokenBag)
-        // Stamp the GLK 1.1 estate format, mirroring ServeCommand's GLKMigrationCatalog.prepare
-        // call between kit.open and kit.wireGLKSubstores in production. Fresh-estate fast path.
-        _ = try await GLKMigrationCatalog.prepare(kit: kit, handle: handle)
+        // Create the new estate's current GLK layout and stamp it, with the token
+        // minted before Estate.create: wireGLKSubstores needs a current stamp.
+        _ = try await GLKMigrationCatalog.createCurrentLayout(
+            kit: kit, handle: handle, newDatabase: newDatabase, now: now)
         // Shared-content 1.1: canonical wiring seam with the test's custom
         // token-bag provider — constructs the attached engine over the
         // LocusKit adapter and registers engine + shared VectorStore.
         try await kit.wireGLKSubstores(
             for: handle, backingStorage: storage,
-            embeddingModels: [.randomIndexing(provider: provider)])
+            embeddingModels: [.randomIndexing(provider: provider)], now: now)
 
         return (ToolDispatcher(kit: kit, handle: handle), kit, handle)
     }
@@ -117,39 +127,14 @@ struct ContradictionHunterEndToEndTests {
         return id
     }
 
-    // MARK: - Full journey — BLOCKED (v2 moot_link_memories dropped "proposed")
+    // MARK: - Full journey — disabled (greps v1 text lines)
     //
-    // The v1 journey's step 6 ("agent adjudication path: record a judged
-    // conflict as a PROPOSED link... then reject it") depends on
-    // `moot_link_memories proposed:true` filing a tunnel in the
-    // review-pending PROPOSED lifecycle rather than immediately active. v2's
-    // `AriaV2LinkMemoriesRequest` (AriaV2MemoryMutations.swift:145-186)
-    // decodes only `allowedKeys: ["from_id", "to_id", "relationship",
-    // "confidence", "evidence", "estate_id"]` (line 154-156) — there is no
-    // `proposed` argument at all, and `AriaV2MemoryMutations.link`
-    // (AriaV2MemoryMutations.swift:304-330) always calls `estate.capture(...)`
-    // with `originClass: .derived` and no lifecycle override, so every
-    // `moot_link_memories` tunnel in v2 is filed active immediately. The
-    // capability this step exercises — filing a link that starts PROPOSED
-    // and awaits `moot_review_tunnel` — does not exist on this tool in v2.
-    //
-    // The rest of the journey is independently reshaped and would need
-    // correction even were step 6 fixable: `moot_review_tunnel` takes
-    // `decision` (accept/endorse/reject), not v1's `verdict`
-    // (AriaV2MemoryMutations.swift:189-206); `moot_lens_contradiction`
-    // returns typed `data.contradictsTunnels[].lifecycle` ("proposed"/
-    // "active") with a generic compactText ("Found N contradiction tunnels
-    // and M conflicting fact groups.", AriaV2LensLower.swift:206-209)
-    // instead of the v1 "[proposed — review via moot_review_tunnel]" /
-    // "proposed (agent-derived, unreviewed)" text lines this journey greps
-    // for. But those are argument/shape renames a corrected brief could
-    // redirect; step 6's PROPOSED-link capability is gone outright, and the
-    // journey's remaining accept/reject/dedup assertions are contingent on
-    // it. Awaiting a catalog decision on whether moot_link_memories should
-    // regain a proposed-lifecycle argument. Do not delete; do not weaken to
-    // pass.
+    // Step 6 ("agent adjudication path: record a judged conflict as a
+    // PROPOSED link... then reject it") is reachable: `moot_link_memories`
+    // takes an optional `proposed` argument and files the tunnel in the
+    // review-pending PROPOSED lifecycle.
 
-    @Test(.disabled("CONVERSION PENDING (was BLOCKED). The capability is restored: moot_link_memories regained the optional `proposed` argument (default false = active) and moot_review_tunnel regained `reviewed_by` with the user-only accept gate, so step 6 — file an agent-adjudicated PROPOSED link, see it flagged, reject it — is reachable again. What remains is not a capability gap: this journey greps for the v1 TEXT lines \"[proposed — review via moot_review_tunnel]\" and \"proposed (agent-derived, unreviewed)\", and v2 answers structurally instead, via data.contradictsTunnels[].lifecycle and the tunnel payload\'s `lifecycle` field. Redirecting those greps to the structured fields is a like-for-like conversion, not a weakening, and belongs to the conversion lane. Do not delete; do not weaken to pass."))
+    @Test(.disabled("Waits on conversion to v2 structured output: this journey greps for the v1 text lines \"[proposed — review via moot_review_tunnel]\" and \"proposed (agent-derived, unreviewed)\", which v2 does not emit; its greps move to moot_lens_contradiction's structured data.contradictsTunnels. Do not delete; do not weaken to pass."))
     func fullJourney_dream_lens_review_link_dedup() async throws {
         let (dispatcher, kit, handle) = try await makeDispatcher()
         defer { Task { try? await kit.close(handle) } }
@@ -209,10 +194,6 @@ struct ContradictionHunterEndToEndTests {
         // ── 6. Agent adjudication path: record a judged conflict as a
         // PROPOSED link, see it flagged in the lens, then reject it —
         // rejection withdraws it from the lens and settles the pair durably.
-        //
-        // BLOCKED: v2 moot_link_memories has no proposed argument (see the
-        // block reason above) — this call now files an immediately-active
-        // tunnel, not a proposed one, so the journey below no longer holds.
         let link = text(of: try await dispatcher.dispatch(
             name: "moot_link_memories",
             arguments: .object([

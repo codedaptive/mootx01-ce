@@ -10,7 +10,7 @@ relates_to:
   - docs/engineering/FDC_ENCODER_COOKBOOK.md
 ---
 
-# FDC Encoder — Canonical Specification
+# FDC Encoder: Canonical Specification
 
 ## 1. Thesis
 
@@ -34,7 +34,7 @@ Source-shape routing is a bounded pre-pass. Inputs that continue to subject matc
 
 ## 2. Tools and Data We Are Actually Using
 
-**FDC frame** (`fdc.txt`, CC0 public domain, github.com/JohnMarkOckerbloom/fdc). The Free Decimal Correspondence is the classification frame. Each code is a decimal string; the decimal string itself encodes the ancestry — the parent of `006.6` is `006`. No separate tree structure is stored or needed. This is the only frame. No other classification system is referenced.
+**FDC frame** (`fdc.txt`, CC0 public domain, github.com/JohnMarkOckerbloom/fdc). The Free Decimal Correspondence is the classification frame. Each code is a decimal string; the decimal string itself encodes the ancestry: the parent of `006.6` is `006`. No separate tree structure is stored or needed. This is the only frame. No other classification system is referenced.
 
 **Canonicalization lexicon** (pinned, versioned). The table that maps surface word forms to concept IDs in Step 2. It is built from two public domain sources combined into one snapshot:
 
@@ -43,22 +43,22 @@ Source-shape routing is a bounded pre-pass. Inputs that continue to subject matc
 
 The two sources are merged into one pinned English lexicon snapshot. Wikidata provides the concept IDs; WordNet fills the coverage gaps for everyday English vocabulary. English is the language of science and covers the broadest technical vocabulary, making it the logical first language to ship.
 
-Two encoders must use the same pinned lexicon version or their bags can diverge. Additional language lexicons follow the same pattern — a language-specific WordNet combined with the Wikidata alias table for that language — and are documented in CONTRIBUTING.
+Two encoders must use the same pinned lexicon version or their bags can diverge. Additional language lexicons follow the same pattern (a language-specific WordNet combined with the Wikidata alias table for that language) and are documented in CONTRIBUTING.
 
 **Wikipedia articles** (CC BY-SA, used at build time only). Each FDC code is backed by a reference article. The article is processed at build time to contribute to that code's signature. It is never fetched at runtime.
 
 **FDC semantic micro-ranker** (`FDCSemanticRanker.json` + `.bin`, pinned and versioned). The maintainer build tool derives positive hashed features from each code's source heading, reviewed aliases, resolved title, and article extract. Runtime tokenization is ASCII byte-defined; word, 3-5 byte prefix/suffix, and adjacent-word features are mapped through FNV-1a into 16,384 dimensions. Sparse weights, norms, hierarchy thresholds, and tie-breaks are integer-only and identical in Swift and Rust. The ranker supplies hierarchy evidence; it does not generate text or independently certify a narrow leaf.
 
-**LexRank** (Erkan and Radev, 2004). A deterministic graph-based algorithm — PageRank applied to a term-similarity graph — used at build time to reduce a full Wikipedia article to its key terms before those terms are incorporated into a code's signature. No model, no weights.
+**LexRank** (Erkan and Radev, 2004). A deterministic graph-based algorithm (PageRank applied to a term-similarity graph) used at build time to reduce a full Wikipedia article to its key terms before those terms are incorporated into a code's signature. No model, no weights.
 
-**Step 1 tagger — platform implementations.** The tagger's job is to identify nouns and verbs (Step 1 additionally keeps Q-ID concepts via the §3 relaxation, decided from the lexicon rather than the tagger). The implementation differs by platform but the contract is identical on all: same input yields same noun/verb counts. Two tiers operate at runtime:
+**Step 1 tagger: platform implementations.** The tagger's job is to identify nouns and verbs (Step 1 additionally keeps Q-ID concepts via the §3 relaxation, decided from the lexicon rather than the tagger). The implementation differs by platform but the contract is identical on all: same input yields same noun/verb counts. Two tiers operate at runtime:
 
 - **Static word-class table (fast path, all platforms).** A pinned, versioned lookup table mapping known tokens to NOUN, VERB, or neither. Built at build time from the platform reference taggers described below. A token in the table is resolved in constant time with no tagger invoked. This is the primary path for the vast majority of tokens.
 - **Tagger fallback (novel tokens only).** When a token is not in the static table, the platform tagger is invoked. The result is added to a local accumulation cache. When the cache reaches 50 entries it is submitted to the shared pool and purged. Entries below 50 are kept indefinitely at negligible storage cost and are not aged or cleaned up.
 
 **Apple platforms:** NLTagger with .lexicalClass (ships with the OS, on-device, no additional dependency). The minimum OS version is a pinned parameter. NLTagger is the reference implementation: the static table for all platforms is seeded from NLTagger output over a large Wikipedia corpus. On table update, the device purges all local accumulation predating the new table snapshot date; those tokens will be retagged by NLTagger on next encounter.
 
-**Non-Apple platforms:** a classical HMM/Viterbi tagger trained on the Penn Treebank tag set. Open source, self-contained, no license concern. Slower than NLTagger for novel tokens but produces the same output for tokens already in the static table. Non-Apple devices participate in the pool on the same 50-token submit-and-purge cycle. The pool receives two streams — NLTagger tags and HMM/Viterbi tags — and the reduction step treats agreement between the two as a strong quality signal before a token graduates to the shipping table.
+**Non-Apple platforms:** a classical HMM/Viterbi tagger trained on the Penn Treebank tag set. Open source, self-contained, no license concern. Slower than NLTagger for novel tokens but produces the same output for tokens already in the static table. Non-Apple devices participate in the pool on the same 50-token submit-and-purge cycle. The pool receives two streams (NLTagger tags and HMM/Viterbi tags) and the reduction step treats agreement between the two as a strong quality signal before a token graduates to the shipping table.
 
 **Table distribution via EideticLib.** EideticLib polls the project repository for updated word-class tables. Poll frequency is a user preference in GUI applications and a config JSON key in headless installations. On download, EideticLib ingests the new table and purges local accumulation older than the table snapshot date. Apple App Store disclosure requirements apply to the pool submission behavior.
 
@@ -66,7 +66,7 @@ Two encoders must use the same pinned lexicon version or their bags can diverge.
 
 **Single-pass inverted-index match** (the Aho-Corasick role, as shipped). The matcher needs to find, for a runtime bag of concept IDs, every code signature that shares any term. The shipped `FDCMatcher` builds a `term -> codes` inverted index once from all signatures, then for each bag term looks up the codes carrying it and scores them. This is the deterministic equivalent of an Aho-Corasick scan over concept-ID keys: both report exactly the signature terms present in the bag and the codes they belong to, in a single pass over the bag with no backtracking. (Aho-Corasick proper is the natural choice when matching against substring patterns; over discrete concept-ID keys the inverted index is the simpler, equivalent realization, and is what ships.)
 
-**SimHash / LSH** (Charikar, 2002) — *deferred, forward-looking*. The design reserves a SimHash pre-filter for long input: hash a long document to a fixed-width fingerprint with a deterministic feature hash and fixed accumulation order, then eliminate signatures far apart in Hamming distance before full overlap scoring. It is a speed optimization only and must never change which code is returned. **It is not implemented:** no fingerprints are produced at build time and the runtime scores against all signatures. The §6 scoring is exact without it. See cookbook §5.1.
+**SimHash / LSH** (Charikar, 2002): *deferred, forward-looking*. The design reserves a SimHash pre-filter for long input: hash a long document to a fixed-width fingerprint with a deterministic feature hash and fixed accumulation order, then eliminate signatures far apart in Hamming distance before full overlap scoring. It is a speed optimization only and must never change which code is returned. **It is not implemented:** no fingerprints are produced at build time and the runtime scores against all signatures. The §6 scoring is exact without it. See cookbook §5.1.
 
 Nothing in this list requires a proprietary runtime, a generative model, or a runtime network dependency. The semantic artifact is learned offline from the named source material and is fully pinned, hashed, audited, and interpreted by both ports with the same integer algorithm.
 
@@ -78,28 +78,28 @@ After the v4.2 shape router, the encoder runs the same lexical and semantic pipe
 
 **Build time:** steps 1–3 are run over each FDC code's reference text drawn from three sources: its FDC label, its subject-heading title, and its Wikipedia article. The three sources vary enormously in size. To prevent the article from drowning the label, LexRank is applied to the article first, reducing it to its most central terms before it enters the pipeline. The three resulting bags are then merged with source-type weights applied: label terms carry the highest weight, title terms medium, article terms lowest. These weights are part of the pinned contract. A code inherits its ancestors' merged signature terms down the decimal tree, so a child code carries the union of its own terms and every ancestor's terms.
 
-All 1071 signature-bearing codes of the v1.0 frame now carry Wikipedia-sourced article signatures (up from 793). Codes whose heading did not auto-resolve to a Wikipedia title were filled **resolve-first**: an LLM proposed the single best real Wikipedia article title, the title was frozen in a committed, auditable input, and it was validated by actually fetching the article. The model only *chose which article to pull*; every signature term is sourced from the FDC label, the Wikipedia title, or the Wikipedia article body — no model-generated text enters a signature. This build-time tooling ships in the maintainer Seed Generator (see cookbook §7.1.1).
+All 1071 signature-bearing codes of the v1.0 frame now carry Wikipedia-sourced article signatures (up from 793). Codes whose heading did not auto-resolve to a Wikipedia title were filled **resolve-first**: an LLM proposed the single best real Wikipedia article title, the title was frozen in a committed, auditable input, and it was validated by actually fetching the article. The model only *chose which article to pull*; every signature term is sourced from the FDC label, the Wikipedia title, or the Wikipedia article body: no model-generated text enters a signature. This build-time tooling ships in the maintainer Seed Generator (see cookbook §7.1.1).
 
 **Runtime:** steps 1–5 produce the hierarchy-first lexical result. Step 6 applies confidence-gated semantic hierarchy evidence.
 
 Because both sides use identical steps on comparable inputs, the runtime bag is directly comparable to the build-time signatures. That comparability is the foundation of the agreement property.
 
-**Step 1 — Extract the keepable tokens with counts.** Look each token up in the static word-class table. Tokens tagged NOUN or VERB are kept with their count. Tokens not in the table fall to the platform tagger (NLTagger on Apple, HMM/Viterbi elsewhere); the result is cached locally toward the 50-entry pool submission threshold. **In addition to nouns and verbs, Step 1 keeps any token whose lemma resolves to a Wikidata Q-ID in the pinned lexicon, regardless of its word class.** Named entities (place names, organizations, works) are highly discriminative but proper-noun POS tagging is unreliable and diverges across platforms; deciding admission from the pinned lexicon recovers entity coverage deterministically — identical at build and runtime, and off the platform-dependent tagger path entirely — so it strengthens rather than weakens the agreement property. (Only Q-ID hits are admitted this way, not `wn:` fallback hits.) Discard everything else: articles, prepositions, times, adjectives, punctuation that is neither a noun/verb nor a Q-ID concept.
+**Step 1: Extract the keepable tokens with counts.** Look each token up in the static word-class table. Tokens tagged NOUN or VERB are kept with their count. Tokens not in the table fall to the platform tagger (NLTagger on Apple, HMM/Viterbi elsewhere); the result is cached locally toward the 50-entry pool submission threshold. **In addition to nouns and verbs, Step 1 keeps any token whose lemma resolves to a Wikidata Q-ID in the pinned lexicon, regardless of its word class.** Named entities (place names, organizations, works) are highly discriminative but proper-noun POS tagging is unreliable and diverges across platforms; deciding admission from the pinned lexicon recovers entity coverage deterministically (identical at build and runtime, and off the platform-dependent tagger path entirely) so it strengthens rather than weakens the agreement property. (Only Q-ID hits are admitted this way, not `wn:` fallback hits.) Discard everything else: articles, prepositions, times, adjectives, punctuation that is neither a noun/verb nor a Q-ID concept.
 
-**Step 2 — Canonicalize each surface form to a concept ID.** Lemmatize each kept term, then look it up in the pinned canonicalization lexicon to obtain a concept ID. Synonyms in any language collapse to the same concept ID. This is the load-bearing step: it is what makes "Dinner with my wife" and "Cena con mia moglie" produce the same bag and therefore land the same code. A term the lexicon does not resolve keeps its surface form and can only match a signature that contains that exact form.
+**Step 2: Canonicalize each surface form to a concept ID.** Lemmatize each kept term, then look it up in the pinned canonicalization lexicon to obtain a concept ID. Synonyms in any language collapse to the same concept ID. This is the load-bearing step: it is what makes "Dinner with my wife" and "Cena con mia moglie" produce the same bag and therefore land the same code. A term the lexicon does not resolve keeps its surface form and can only match a signature that contains that exact form.
 
-**Step 3 — Weight by frequency.** Accumulate concept IDs into a weighted bag. Weight equals frequency. A concept mentioned five times weighs five times one mentioned once. The bag is the complete, language-neutral representation of the text's subject matter.
+**Step 3: Weight by frequency.** Accumulate concept IDs into a weighted bag. Weight equals frequency. A concept mentioned five times weighs five times one mentioned once. The bag is the complete, language-neutral representation of the text's subject matter.
 
-**Step 4 — Match the bag against all code signatures, IDF-weighted.** Run the bag's concept IDs through the single-pass inverted-index scan. Every code whose signature shares any bag term is a candidate. Score each candidate by the **IDF-weighted overlap** — for each shared term, the bag count times that term's inverse document frequency:
+**Step 4: Match the bag against all code signatures, IDF-weighted.** Run the bag's concept IDs through the single-pass inverted-index scan. Every code whose signature shares any bag term is a candidate. Score each candidate by the **IDF-weighted overlap**: for each shared term, the bag count times that term's inverse document frequency:
 
     score[code] = Σ_{t ∈ bag ∩ sig(code)}  bag[t] · idf(t)
     idf(t)      = ln( N / df(t) )    # N = total code signatures, df(t) = # signatures containing t
 
-A term that appears in many signatures contributes little; a distinctive term dominates. This is the scoring the runtime ships. The plain raw-overlap sum (`Σ bag[t]`, no IDF) lets codes with large, broad signatures win on breadth alone, which is why IDF — rewarding distinctive terms — was chosen over it; cosine and IDF-cosine variants were measured and rejected (cosine worse, IDF-cosine behind IDF). `idf(t)` is precomputed once from the pinned signatures at load (no additional shipped artifact). **Determinism:** the IDF-weighted sums are floating-point and float addition is non-associative, so every per-code sum is accumulated in sorted term order, making the result bit-identical across runs and across the Swift and Rust ports. If no candidate shares a term, return `000` for nonempty runtime input. The encoder never guesses a narrow subject. (The raw-overlap sum is the matcher's `.raw` mode and is what the direct unit tests use; the runtime is constructed in `.idf` mode.)
+A term that appears in many signatures contributes little; a distinctive term dominates. This is the scoring the runtime ships. The plain raw-overlap sum (`Σ bag[t]`, no IDF) lets codes with large, broad signatures win on breadth alone, which is why IDF (rewarding distinctive terms) was chosen over it; cosine and IDF-cosine variants were measured and rejected (cosine worse, IDF-cosine behind IDF). `idf(t)` is precomputed once from the pinned signatures at load (no additional shipped artifact). **Determinism:** the IDF-weighted sums are floating-point and float addition is non-associative, so every per-code sum is accumulated in sorted term order, making the result bit-identical across runs and across the Swift and Rust ports. If no candidate shares a term, return `000` for nonempty runtime input. The encoder never guesses a narrow subject. (The raw-overlap sum is the matcher's `.raw` mode and is what the direct unit tests use; the runtime is constructed in `.idf` mode.)
 
-**Step 5 — Descend the frame to the deepest passing code.** Take the highest-scoring top-level region under the same IDF scoring (tie-break: lowest code value). Check its children: a child is a descent candidate only if its **raw integer overlap** (`Σ bag[t]`, mode-independent) clears `STOP_THRESHOLD`; among the candidates that clear it, the highest IDF score wins (tie-break: lowest code value). Move to that child and repeat. Stop when no child clears the threshold. The descent cutoff gates on the raw overlap so its meaning is independent of the scoring mode; the IDF score only ranks the candidates that pass the gate. Coarse agreement is guaranteed; fine depth is best-effort and depends on whether the text is specific enough to light up a child signature.
+**Step 5: Descend the frame to the deepest passing code.** Take the highest-scoring top-level region under the same IDF scoring (tie-break: lowest code value). Check its children: a child is a descent candidate only if its **raw integer overlap** (`Σ bag[t]`, mode-independent) clears `STOP_THRESHOLD`; among the candidates that clear it, the highest IDF score wins (tie-break: lowest code value). Move to that child and repeat. Stop when no child clears the threshold. The descent cutoff gates on the raw overlap so its meaning is independent of the scoring mode; the IDF score only ranks the candidates that pass the gate. Coarse agreement is guaranteed; fine depth is best-effort and depends on whether the text is specific enough to light up a child signature.
 
-**Step 6 — Fuse semantic hierarchy evidence.** Reviewed relative-index aliases remain authoritative and bypass semantic correction. Otherwise the micro-ranker scores every FDC profile, aggregates the five strongest candidates per main class, and emits no decision unless evidence clears the pinned feature and dominance thresholds. It may descend at most one subdivision below the selected main class, and only when multiple candidates agree on that subtree. If lexical and semantic evidence agree on the main class, Step 5 keeps its supported precision. On a confident branch disagreement, v4 stores the semantic safe ancestor and clears the lexical Q-ID; provenance from a rejected branch is never retained. A lexical code whose semantic score remains within two-thirds of the semantic winner is treated as ambiguous and preserved.
+**Step 6: Fuse semantic hierarchy evidence.** Reviewed relative-index aliases remain authoritative and bypass semantic correction. Otherwise the micro-ranker scores every FDC profile, aggregates the five strongest candidates per main class, and emits no decision unless evidence clears the pinned feature and dominance thresholds. It may descend at most one subdivision below the selected main class, and only when multiple candidates agree on that subtree. If lexical and semantic evidence agree on the main class, Step 5 keeps its supported precision. On a confident branch disagreement, v4 stores the semantic safe ancestor and clears the lexical Q-ID; provenance from a rejected branch is never retained. A lexical code whose semantic score remains within two-thirds of the semantic winner is treated as ambiguous and preserved.
 
 ---
 
@@ -209,9 +209,9 @@ build_signature(fdc_code) -> {conceptID: weight}:
 
 ---
 
-## 5. STOP_THRESHOLD — Resolved
+## 5. STOP_THRESHOLD: Resolved
 
-`STOP_THRESHOLD` (Step 5) is **pinned at 1** and is **empirically inert** on the v1.0 frame. A sweep over 1…200 against the shipped signatures produced identical results: the v1.0 frame is shallow — most codes are integer-head and the average encoded depth is about 1.3 — so the Step-5 descent rarely fires, and where it does, the cutoff value does not change the outcome. Classification accuracy is therefore governed by the within-region IDF scoring of §4, not by this cutoff. The constant ships at 1 (any raw overlap continues descent) in both the Swift and Rust ports. This closes the open item previously carried for this threshold.
+`STOP_THRESHOLD` (Step 5) is **pinned at 1** and is **empirically inert** on the v1.0 frame. A sweep over 1…200 against the shipped signatures produced identical results: the v1.0 frame is shallow (most codes are integer-head and the average encoded depth is about 1.3) so the Step-5 descent rarely fires, and where it does, the cutoff value does not change the outcome. Classification accuracy is therefore governed by the within-region IDF scoring of §4, not by this cutoff. The constant ships at 1 (any raw overlap continues descent) in both the Swift and Rust ports. This closes the open item previously carried for this threshold.
 
 ---
 
@@ -219,7 +219,7 @@ build_signature(fdc_code) -> {conceptID: weight}:
 
 The encoder is implemented in Swift (`LatticeLib`) and ported to Rust (`LatticeLib/rust`). The shipped agreement property is **Swift-scalar == Rust-scalar**: both ports produce identical `encode` / `encodeAnchor` output for identical input and identical pinned artifacts. The 65-vector classifier fixture and 12-vector semantic fixture pin final codes; the semantic fixture also pins exact top-three integer scores and hierarchy decisions. There is no Metal or BLAS dimension. Lexical IDF sums use sorted term order, while semantic inference avoids floating point entirely.
 
-The cross-platform-*guaranteed* surface is the static word-class table plus the pinned lexicon and signatures: any token resolved through them is bit-identical on every platform. Novel-token tagging is platform-divergent **by design** — Apple uses `NLTagger`, non-Apple uses the (currently stubbed) Penn-Treebank HMM/Viterbi tagger — and is deliberately kept off the agreement-bearing path. The Step-1 Q-ID relaxation (§3) further moves named entities onto the deterministic lexicon path and off the divergent tagger path.
+The cross-platform-*guaranteed* surface is the static word-class table plus the pinned lexicon and signatures: any token resolved through them is bit-identical on every platform. Novel-token tagging is platform-divergent **by design**, Apple uses `NLTagger`, non-Apple uses the (currently stubbed) Penn-Treebank HMM/Viterbi tagger, and is deliberately kept off the agreement-bearing path. The Step-1 Q-ID relaxation (§3) further moves named entities onto the deterministic lexicon path and off the divergent tagger path.
 
 ---
 
@@ -227,13 +227,13 @@ The cross-platform-*guaranteed* surface is the static word-class table plus the 
 
 These are designed-but-unshipped surfaces. They are named here so a reader does not mistake them for current behavior:
 
-- **SimHash long-input pre-filter** (§2, cookbook §5.1) — no fingerprints produced, no pre-filter applied at runtime.
-- **LexRank and the weighted CodeSignature** — build-time only (Seed Generator); never invoked at runtime.
-- **Multilingual lexicons** — only the English lexicon ships; additional languages follow the same format (CONTRIBUTING).
-- **FDCFrame label hygiene** — labels are stored verbatim (including LCSH quotation and subject markers); no normalization pass ships.
-- **A labeled-path export helper** (an `FDC.classify`-style human-readable directory export) — not shipped.
-- **HMM/Viterbi non-Apple tagger** — a deterministic `.other` stub ships; the real compiled artifact is pending.
-- **Novel-token pool reducer / submit endpoint** — the cache accumulates against a no-op submitter; the pool reducer is not yet built.
+- **SimHash long-input pre-filter** (§2, cookbook §5.1): no fingerprints produced, no pre-filter applied at runtime.
+- **LexRank and the weighted CodeSignature**: build-time only (Seed Generator); never invoked at runtime.
+- **Multilingual lexicons**: only the English lexicon ships; additional languages follow the same format (CONTRIBUTING).
+- **FDCFrame label hygiene**: labels are stored verbatim (including LCSH quotation and subject markers); no normalization pass ships.
+- **A labeled-path export helper** (an `FDC.classify`-style human-readable directory export): not shipped.
+- **HMM/Viterbi non-Apple tagger**: a deterministic `.other` stub ships; the real compiled artifact is pending.
+- **Novel-token pool reducer / submit endpoint**: the cache accumulates against a no-op submitter; the pool reducer is not yet built.
 
 ## Changelog
 

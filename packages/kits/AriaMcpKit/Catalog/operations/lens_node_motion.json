@@ -1,0 +1,106 @@
+{
+  "identity": "lens_node_motion",
+  "name": "moot_lens_node_motion",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Inspect one memory's movement and churn history.",
+  "intents": [
+    "Inspect one memory's movement and churn history."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "memory_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "required": [
+      "memory_id"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "anchorTrajectory": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "anomaly": {
+            "enum": [
+              "churning",
+              "reanchored",
+              "stable"
+            ],
+            "type": "string"
+          },
+          "currentAnchor": {
+            "type": "integer"
+          },
+          "eventCount": {
+            "type": "integer"
+          },
+          "lastEventPhysicalMs": {
+            "type": "integer"
+          },
+          "reanchored": {
+            "type": "boolean"
+          },
+          "rowID": {
+            "type": "string"
+          },
+          "volatility": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rowID",
+          "volatility",
+          "eventCount",
+          "anchorTrajectory",
+          "reanchored",
+          "anomaly"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_lens_node_motion"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 21
+}

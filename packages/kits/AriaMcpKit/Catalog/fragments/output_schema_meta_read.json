@@ -1,0 +1,16 @@
+{
+  "additionalProperties": true,
+  "properties": {
+    "completeness": {
+      "const": "incomplete"
+    },
+    "effect": {
+      "const": "read"
+    }
+  },
+  "required": [
+    "completeness",
+    "effect"
+  ],
+  "type": "object"
+}

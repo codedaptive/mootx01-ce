@@ -1,0 +1,50 @@
+/* Background convergence summary, client entries, and integration depths. */
+"setup.convergence.reinstalled" = "reinstalled match existing settings: %@";
+"setup.convergence.client" = "%1$@ (%2$@)";
+"setup.convergence.depth.plugin" = "plugin";
+"setup.convergence.depth.server" = "server";
+"setup.convergence.depth.skills" = "skills";
+"setup.convergence.hint" = "run mootx01 install to change settings level";
+"setup.convergence.issue" = "Could not reinstall existing connections:";
+
+/* App-written failure chrome; the CLI output itself stays verbatim. */
+"setup.install.exited" = "mootx01 install exited %@";
+"setup.install.couldNotRun" = "Could not run mootx01 install: %@";
+
+/* Window heading and introduction. */
+"setup.header.title" = "MOOTx01 Setup";
+"setup.header.subtitle" = "Connect your AI clients to MOOTx01";
+
+/* Client discovery progress. */
+"setup.detecting.progress" = "Scanning for AI clients…";
+
+/* Integration picker labels and explanations. */
+"setup.selecting.integration" = "Integration";
+"setup.selecting.depth.server" = "Server only";
+"setup.selecting.depth.skills" = "Skills";
+"setup.selecting.depth.plugin" = "Full plugin";
+"setup.selecting.hint.server" = "MCP server only — tools available to clients.";
+"setup.selecting.hint.skills" = "Server + the mootx01-memory skill.";
+"setup.selecting.hint.plugin" = "Server + native plugin (skill + commands) — fullest integration.";
+
+/* Selection footer: zero clients and actions; positive counts use Localizable.stringsdict. */
+"setup.selecting.noneDetected" = "No AI clients detected";
+"setup.selecting.skip" = "Skip";
+"setup.selecting.connect" = "Connect";
+
+/* Client connection progress. */
+"setup.installing.progress" = "Connecting clients…";
+
+/* Completion heading, restart instruction, and action. */
+"setup.complete.title" = "Setup Complete";
+"setup.complete.restart" = "Restart your AI clients to start using MOOTx01.";
+"setup.complete.done" = "Done";
+
+/* Error heading and action; runtime error messages stay verbatim. */
+"setup.error.title" = "Something went wrong";
+"setup.error.close" = "Close";
+
+/* Client status badges; client names stay verbatim. */
+"setup.client.installed" = "Installed";
+"setup.client.notFound" = "Not found";
+"setup.client.connected" = "Already connected";

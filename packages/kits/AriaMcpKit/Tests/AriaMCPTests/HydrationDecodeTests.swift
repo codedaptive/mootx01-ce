@@ -5,29 +5,29 @@ import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import AriaMCP
+import AriaMCPTestSupport
+import ServingLib
 
 /// Tests that `moot_federated_recall` correctly rejects non-string values for
 /// `hydration_level` with `invalidParams`, and validates the `limit` clamp guard.
 ///
 /// The dispatcher is built in single-estate mode; `requester_estate_id` is the
 /// handle's own UUID. With no other estate to search the call reaches
-/// `decodeHydration` before any federation work takes place (the requester
-/// resolution and hydration decode happen in that order).
+/// the `hydration_level` decode (`AriaV2FederatedSearchRequest`) before any
+/// federation work takes place.
 ///
 /// ## What these tests prove
 ///
-///   A. Number as hydration_level → invalidParams (the P2-26 bug fix target).
-///      Before the fix, a non-nil non-string JSON value caused `value?.stringValue`
-///      to return nil, and the guard fell through to `.structured` silently.
+///   A. Number as hydration_level → invalidParams (a non-string JSON value
+///      must not silently fall through to the `.structured` default).
 ///
 ///   B. Valid string values unchanged — "structured", "full", "bitmapOnly" all
 ///      succeed (or return the no-grant isError:true), not invalidParams.
 ///
 ///   C. Unknown string value → invalidParams (existing behaviour, regression guard).
 ///
-///   D. Absent hydration_level (key not present) → no invalidParams thrown (defaults
-///      to .full inside runFederatedSearch, which is separate from the .structured
-///      default of the bare decodeHydration utility).
+///   D. Absent hydration_level (key not present) → no invalidParams thrown (the decoder
+///      reads it with optionalString, so an absent key stays nil).
 @Suite("HydrationDecode dispatch", .serialized)
 struct HydrationDecodeTests {
 
@@ -41,8 +41,10 @@ struct HydrationDecodeTests {
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)
         )
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
+        let handle = try await kit.open(
+            storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: pinnedCaptureInstant)
         let dispatcher = ToolDispatcher(kit: kit, handle: handle)
         return (dispatcher, handle.estateUUID)
     }
@@ -50,8 +52,8 @@ struct HydrationDecodeTests {
     // MARK: - A. Non-string number → invalidParams
 
     /// A JSON integer sent as hydration_level must throw invalidParams.
-    /// Before the fix this silently returned .structured (the default), accepting
-    /// semantically invalid input without error. P2-26 regression guard.
+    /// Without this check the call would silently return .structured (the
+    /// default), accepting semantically invalid input without error.
     @Test func numberHydrationLevelThrowsInvalidParams() async throws {
         let (dispatcher, requesterID) = try await makeDispatcher()
         do {
@@ -123,15 +125,10 @@ struct HydrationDecodeTests {
 
     /// An unknown hydration_level string must throw invalidParams.
     ///
-    /// BLOCKED: v2 classifies unsupportedHydration as code "operation_failed"
-    /// rather than invalidParams. The error path is:
-    ///   AriaV2OrchestrationLower.swift:262 — throws unsupportedHydration("ultraHydrated")
-    ///   ToolDispatch.swift:884 — catches any thrown error and wraps as operation_failed
-    /// A caller cannot distinguish a bad argument value from a server failure.
-    /// v2 does name the offending value in the message
-    /// (`unsupportedHydration("ultraHydrated")`), which is correct, but the code
-    /// classification is wrong. The message assertion must also pass on re-enable.
-    @Test(.disabled("CONVERSION PENDING (was BLOCKED on error class). The class is fixed: a bad argument value no longer reports as operation_failed. ToolDispatch.swift now answers a syntax error with a distinct `invalid_argument` refusal carrying the offending argument, its value and retryable:false, so the caller can tell \"I wrote the call wrong\" from \"the estate is unavailable\". What this case still wants is the v1 TRANSPORT — a thrown JSONRPCError — and v2 answers structurally through the envelope instead, which is the shape the sibling cases testShapedRecallUnknownPresetFailsClosed and testPreciseRecallUnknownCompositionFailsClosed already assert. Note v1 was inconsistent here: bad preset returned an isError envelope while bad hydration_level threw. Redirecting this assertion to the envelope is a like-for-like conversion and belongs to the conversion lane. Do not delete; do not weaken to pass."))
+    /// The message must name the offending value
+    /// (`unsupportedHydration("ultraHydrated")`). The `.disabled` message below
+    /// states why this case is not running.
+    @Test(.disabled("Waits on conversion to the v2 result envelope: this case expects a thrown JSONRPCError for an unknown hydration_level, and v2 answers a bad argument value through the tool result envelope, as testShapedRecallUnknownPresetFailsClosed asserts. Do not delete; do not weaken to pass."))
     func unknownHydrationLevelStringThrowsInvalidParams() async throws {
         let (dispatcher, requesterID) = try await makeDispatcher()
         do {
@@ -155,10 +152,8 @@ struct HydrationDecodeTests {
 
     // MARK: - D. Absent hydration_level does not throw
 
-    /// Omitting hydration_level entirely must not throw. runFederatedSearch defaults
-    /// to .full (not .structured) when the key is absent; no decodeHydration call
-    /// is made at all. Regression guard: callers that never supply the field must
-    /// be unaffected by the fix.
+    /// Omitting hydration_level entirely must not throw: `AriaV2FederatedSearchRequest`
+    /// reads it with optionalString, so an absent key stays nil. Callers that never supply the field must be unaffected.
     @Test func absentHydrationLevelDoesNotThrow() async throws {
         let (dispatcher, requesterID) = try await makeDispatcher()
         let result = try await dispatcher.dispatch(
@@ -170,10 +165,10 @@ struct HydrationDecodeTests {
         #expect(result.objectValue != nil, "Expected a JSON object response when hydration_level absent")
     }
 
-    // MARK: - E. clampLimit guards on moot_federated_recall (Finding 3)
+    // MARK: - E. clampLimit guards on moot_federated_recall
 
     /// A negative `limit` on `moot_federated_recall` must throw `invalidParams`.
-    /// Before the fix, the limit bypassed clampLimit and reached the substrate raw.
+    /// The limit goes through clampLimit and must not reach the substrate raw.
     @Test func federatedSearchNegativeLimitThrowsInvalidParams() async throws {
         let (dispatcher, requesterID) = try await makeDispatcher()
         do {

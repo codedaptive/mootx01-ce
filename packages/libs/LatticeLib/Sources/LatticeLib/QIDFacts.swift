@@ -3,10 +3,9 @@
 // The Q-ID property-facts surface: a process-global static lookup over the
 // pinned Wikidata property subset (`QIDFacts.json`) — English labels and
 // P17 country per Q-ID for the canon's QID universe. Vendored per
-// DECISION_DENSE_LANE_ENRICHMENT v0.2 (fetch script:
-// tools/wikidata-subset/fetch_wikidata_facts.py); the runtime NEVER
-// queries Wikidata. Mirrors `QIDClosure`'s bundled-resource pattern and
-// the Rust twin `lattice_lib::qid_facts` exactly.
+// docs/reference/LATTICELIB_SPEC.md §8.1 (built once by
+// maintainer tooling); the runtime NEVER
+// queries Wikidata. Follows `QIDClosure`'s bundled-resource pattern.
 //
 // Artifact shape:
 //   { "version": "...", "generated_utc": "...", "source": "...",
@@ -39,7 +38,8 @@ public enum QIDFacts {
     /// single-space joined), or nil. Single-word labels are deliberately
     /// excluded — single tokens anchor through the Lexicon/EideticLib path;
     /// this surface exists for multi-word entity anchoring
-    /// (DECISION_DENSE_LANE_ENRICHMENT v0.2, p2.2). When two Q-IDs share a
+    /// (docs/reference/LATTICELIB_SPEC.md §8.1: the multi-word-only rule is by design).
+    /// When two Q-IDs share a
     /// lowercase label the numerically smallest wins (deterministic).
     public static func qid(forPhrase phrase: String) -> String? {
         guard phrase.contains(" ") else { return nil }

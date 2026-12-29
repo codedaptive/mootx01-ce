@@ -1,9 +1,7 @@
 // HyperplaneFamilyExchangeTests.swift
 //
-// Peer coverage for
-// Sources/ConvergenceKitFederation/HyperplaneFamilyExchange.swift
-// (HyperplaneFamilySpec, PairingProposal, PairingAcceptance).
-// Deterministic value-type / Codable behavior.
+// Tests for HyperplaneFamilySpec.swift, PairingProposal.swift and PairingAcceptance.swift
+// (Sources/ConvergenceKitFederation). These are deterministic value-type and Codable checks.
 
 import Testing
 import Foundation

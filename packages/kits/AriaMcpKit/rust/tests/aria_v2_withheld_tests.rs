@@ -1,5 +1,10 @@
-use aria_mcp::{dispatcher::Dispatcher, estate_posture::EstatePosture, estate_registry::EstateRegistry,
-    jsonrpc::{JSONRPCRequest, JsonValue}};
+// codechi:test rit
+use aria_mcp::{
+    dispatcher::Dispatcher,
+    estate_posture::EstatePosture,
+    estate_registry::EstateRegistry,
+};
+use serving_lib::{JSONRPCRequest, JsonValue};
 use locus_kit::{adjectives::AdjectiveSensitivity, drawer_operational::CaptureChannel,
     estate_types::LatticeAnchor, frames::{CaptureFrame, MutationKind}, filter::{RecallFrame, Filter, HydrationLevel},
     tunnel::Tunnel};
@@ -31,9 +36,9 @@ impl genius_locus_kit::node_topology::NodeTopologyProvider for WithheldNoTopolog
 }
 
 fn call(dispatcher: &Dispatcher, name: &str, arguments: Value) -> Value {
-    let request = JSONRPCRequest::decode(&json!({"jsonrpc":"2.0", "id":1,
-        "method":"tools/call", "params":{"name":name,"arguments":arguments}})).unwrap();
-    let response = serde_json::to_value(dispatcher.handle(&request)).unwrap();
+    let request = JSONRPCRequest::decode(&serving_lib::JsonValue::try_from(json!({"jsonrpc":"2.0", "id":1,
+        "method":"tools/call", "params":{"name":name,"arguments":arguments}})).unwrap()).unwrap();
+    let response = serde_json::from_slice::<serde_json::Value>(&dispatcher.handle(&request).encoded()).unwrap();
     assert!(response.get("error").is_none(), "{name}: {response}");
     response["result"].clone()
 }
@@ -52,6 +57,7 @@ fn check(dispatcher: &Dispatcher, name: &str, args: Value, expected: u64) {
     assert_eq!(explicit_off["structuredContent"]["data"], off["structuredContent"]["data"]);
 }
 
+// slow: 14 absent/true/false recall triples cover the shipping paths, including two real estates and span vectors.
 #[test]
 fn report_withheld_shipping_v2() {
     const NOW: i64 = 1_780_000_000_000;
@@ -76,10 +82,11 @@ fn report_withheld_shipping_v2() {
             tunnel.target_drawer_id = Some(leaf.clone());
             estate.add_tunnel(&tunnel).unwrap();
         }
-        estate.mutate(&ids[0], MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted), None).unwrap();
-        estate.mutate(&ids[1], MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted), None).unwrap();
+        estate.mutate_at(&ids[0], MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted), None, NOW).unwrap();
+        estate.mutate_at(&ids[1], MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted), None, NOW).unwrap();
     }
-    let peer_id = registry.register_inmemory("withheld-peer");
+    let peer_id = registry.register_inmemory_with(
+        "withheld-peer", aria_mcp::estate_registry::EstateOpening::REGISTERED);
     let peer = registry.resolve(&std::collections::BTreeMap::from([
         ("estateID".to_owned(), JsonValue::String(peer_id.to_string()))]), "estateID").unwrap().handle.clone();
     {
@@ -89,7 +96,7 @@ fn report_withheld_shipping_v2() {
             grantee_estate_id: uuid::Uuid::from_bytes(handle.estate_uuid),
             scope: GrantScope::WholeEstate, custody_mode: CustodyMode::HandedOver,
             lifetime: GrantLifetime::Permanent, content_level: 48, re_share_permission: ReSharePermission::None,
-        }, &[0xD1; 32], NOW as f64 / 1000.0).unwrap();
+        }, NOW as f64 / 1000.0).unwrap();
         coordinator.grant_store_mut(&peer).unwrap().set_budget(issued.grant.id, 1.0).unwrap();
         let mut capture = CaptureFrame::new("peer restricted probe", CaptureChannel::Typed,
             "r", LatticeAnchor::udc("004"), "withheld-v2", "test-v1");
@@ -142,11 +149,11 @@ fn report_withheld_shipping_v2() {
         let content = "User: withheld transcript probe alpha beta gamma delta\nAssistant: retained evidence epsilon zeta eta theta";
         let drawer = coordinator.capture(&handle, CaptureFrame::new(content, CaptureChannel::Typed,
             "r", LatticeAnchor::udc("004"), "withheld-v2", "test-v1"), NOW + 20).unwrap();
-        let corpus = Arc::new(corpus_kit::CorpusContentEngine::standalone_on(
+        let corpus = crate::attached_corpus_support::attached_corpus(&coordinator, &handle,
             Arc::new(InMemoryStorage::with_estate(uuid::Uuid::new_v4())),
-            vec![corpus_kit::EmbeddingModelConfig::Deterministic]).unwrap());
-        corpus.ingest(content, &drawer.id, NOW).unwrap();
-        coordinator.register_corpus(&handle, corpus);
+            vec![corpus_kit::EmbeddingModelConfig::Deterministic]);
+        corpus.index_content(&drawer.id, NOW).unwrap();
+        coordinator.register_corpus(&handle, corpus).expect("register_corpus for the withheld transcript corpus");
         let vectors = Arc::new(VectorStore::open(Arc::new(InMemoryStorage::with_estate(uuid::Uuid::new_v4()))).unwrap());
         let record = EstateCoordinator::default_encoder_model_row(true);
         let encoder: Arc<dyn SpanEncoder> = Arc::new(WithheldSpanEncoder(encoder_spec_from_row(&record)));
@@ -161,7 +168,7 @@ fn report_withheld_shipping_v2() {
                 content_version: genius_locus_kit::span_content_version::span_content_version(content),
             }).collect::<Vec<_>>(), NOW).unwrap();
     }
-    // Like Swift, transcript supplies an explicit caller ceiling. The default-
+    // Transcript supplies an explicit caller ceiling. The default-
     // ceiling-only count is zero even with the restricted candidate present.
     check(&dispatcher, "moot_memory_recall_transcript", json!({"query":"withheld transcript probe"}), 0);
     let help = call(&dispatcher, "moot_help", json!({"report_withheld":true}));

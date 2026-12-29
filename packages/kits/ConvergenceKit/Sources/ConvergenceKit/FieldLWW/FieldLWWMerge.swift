@@ -2,21 +2,11 @@
 //
 // Pure, stateless merge logic for the `fieldLevelLWW` conflict policy.
 //
-// COMMUTATIVITY GUARANTEE:
-// `merge(...)` is commutative: applying record A then record B, or
-// record B then record A, produces the same final state per column.
-//
-// Proof sketch: for each column, the result is the value from whichever
-// record has the higher HLC. If the HLCs are equal (true tie), the
-// incoming record loses and the local state is preserved — both orderings
-// converge on the same value because a tie is broken identically in
-// both directions (local always preferred on tie, i.e., strict ">=").
-//
-// WHY strict >= for apply (not >):
-// "Apply column iff incoming HLC >= local HLC" means the incoming
-// record wins ties. A strict > would mean neither side wins on a
-// perfect tie — both replicas would keep their current value and
-// the tie is never resolved. >= ensures at least one side can advance.
+// COLUMN ORDERING:
+// Stamped writes select the highest HLC per column. Equal HLCs apply the
+// incoming value; convergence assumes equal stamps identify the same write.
+// Unstamped body columns initialise only columns with no local HLC and do
+// not acquire a stamp. Only an omitted map uses row-grain ordering.
 //
 // TOMBSTONE INTERPLAY (edit-beats-delete):
 // A tombstone HLC beats a local column HLC only when the tombstone
@@ -28,12 +18,10 @@
 //
 // WHY NOT compare the tombstone to the row-grain HLC from _ck_sync_meta:
 // _ck_sync_meta stores the row-grain HLC of the last full-row write.
-// Under fieldLevelLWW, individual columns may have been written at
-// different times. A tombstone that arrived between two column writes
-// should beat the earlier write but lose to the later one. The row-grain
-// HLC cannot express this — it is the HLC of the last SyncRecord that
-// wrote the row, which may itself have been a partial fieldLevelLWW
-// apply. Column-grain HLCs are the only correct comparison.
+// Under fieldLevelLWW, columns may be written at different times, and a
+// tombstone that arrives between two column writes should beat the earlier
+// write but lose to the later one. The row-grain HLC cannot express that,
+// so the comparison uses column-grain HLCs.
 //
 // WHY array/blob columns merge atomically:
 // See ColumnHLCMap.swift — no sub-field addressing protocol exists.
@@ -53,50 +41,34 @@ public enum FieldLWWMerge {
 
     // MARK: - Column merge
 
-    /// Compute which columns from an incoming record should be applied
-    /// to local storage, given the local column HLC state.
+    /// Compute which incoming columns apply and the column HLCs to persist.
     ///
-    /// For each column in `incomingValues`:
-    ///   - If the incoming column HLC is not present (sender did not
-    ///     send per-column HLCs), fall back to comparing the row-grain
-    ///     `incomingRowHLC` to the local column HLC.
-    ///   - If the incoming column HLC >= the local column HLC (or the
-    ///     local column has no recorded HLC), the column is applied.
-    ///   - Otherwise the column is skipped.
+    /// An omitted map (`nil`) compares every column at `incomingRowHLC` and
+    /// persists that stamp for each applied column. A present map, including
+    /// an empty map, uses only the stamps it carries:
+    /// - A locally stamped column without an incoming entry is skipped.
+    /// - A locally stamped column with an incoming entry applies iff the
+    ///   incoming stamp is at least the local stamp, and keeps the winner.
+    /// - A column without a local stamp always applies. Its incoming stamp
+    ///   is persisted if present; otherwise it remains unstamped.
     ///
-    /// The returned `updatedColumnHLCs` is the union of the local and
-    /// incoming maps, keeping the highest HLC per column. The caller
-    /// must persist this map to `ColumnHLCStore` after applying the
-    /// columns to the application row.
+    /// Thus an absent row receives the whole body, while unchanged body
+    /// columns cannot overwrite locally stamped edits. Local stamps for
+    /// skipped columns are preserved. The caller persists the returned map
+    /// alongside the applied values through `ColumnHLCStore`.
     ///
-    /// GAP 6 VERIFICATION: the `>=` comparison below relies on
-    /// `PackedHLC: Comparable` (ColumnHLCMap.swift), which compares the raw
-    /// `physicalTime`/`logicalCount`/`nodeID` fields lexicographically —
-    /// already full-width, lossless, with no bit-packing. This function
-    /// required NO CHANGE for gap 6: the defect was entirely in
-    /// `localColumnHLCs`' PROVENANCE (read from `_ck_sync_meta_cols` via the
-    /// formerly-truncating `ColumnHLCStore.readAll`) being compared against
-    /// a lossless `incomingColumnHLC` — a width MISMATCH, not a comparison-
-    /// logic bug. Once `ColumnHLCStore.readAll`/`writeAll` both use the
-    /// full-width columns, `local` and `incomingColumnHLC` are both
-    /// full-width `PackedHLC` values and this existing `>=` is already
-    /// correct.
+    /// Stamp comparison uses `PackedHLC`'s full-width physicalTime,
+    /// logicalCount and nodeID ordering; equal stamps apply the incoming value.
     ///
     /// - Parameters:
-    ///   - incomingValues: Row values from the incoming SyncRecord.
-    ///   - incomingColumnHLCs: Per-column HLCs from the incoming record.
-    ///     May be empty when the sender does not support fieldLevelLWW
-    ///     (backward-compat: treat all columns as incoming at incomingRowHLC).
-    ///   - incomingRowHLC: Row-grain HLC from SyncRecord.hlc. Used as
-    ///     fallback when `incomingColumnHLCs` is empty or does not have
-    ///     an entry for a specific column.
-    ///   - localColumnHLCs: The local per-column HLC map from ColumnHLCStore.
-    ///     May be empty on first receive for this row.
-    /// - Returns: A tuple of the columns to apply and the updated
-    ///   per-column HLC map to persist.
+    ///   - incomingValues: Full row values from the incoming SyncRecord.
+    ///   - incomingColumnHLCs: Wire-carried map; nil alone selects row-grain LWW.
+    ///   - incomingRowHLC: Row-grain stamp used only when the map is nil.
+    ///   - localColumnHLCs: Local per-column stamps, empty on first receive.
+    /// - Returns: The columns to apply and the updated per-column map to persist.
     public static func merge(
         incomingValues: [String: TypedValue],
-        incomingColumnHLCs: ColumnHLCMap,
+        incomingColumnHLCs: ColumnHLCMap?,
         incomingRowHLC: PackedHLC,
         localColumnHLCs: ColumnHLCMap
     ) -> (columnsToApply: [String: TypedValue], updatedColumnHLCs: ColumnHLCMap) {
@@ -104,27 +76,19 @@ public enum FieldLWWMerge {
         var updatedEntries = localColumnHLCs.entries
 
         for (column, value) in incomingValues {
-            // Determine the HLC to compare for this column.
-            // Prefer the per-column HLC from the sender; fall back to
-            // the row-grain HLC when not present (backward-compat).
-            let incomingColumnHLC: PackedHLC = incomingColumnHLCs.entries[column] ?? incomingRowHLC
-
-            let localColumnHLC = localColumnHLCs.entries[column]
-
-            let shouldApply: Bool
-            if let local = localColumnHLC {
-                // Apply iff incoming HLC >= local HLC.
-                // Ties go to incoming (>= not >) so convergence is guaranteed
-                // even when two replicas simultaneously write the same HLC.
-                shouldApply = incomingColumnHLC >= local
+            let incomingColumnHLC: PackedHLC?
+            if let incomingColumnHLCs {
+                incomingColumnHLC = incomingColumnHLCs.entries[column]
             } else {
-                // No local HLC recorded for this column — first write wins.
-                shouldApply = true
+                incomingColumnHLC = incomingRowHLC
             }
 
-            if shouldApply {
-                columnsToApply[column] = value
-                // Update the stored HLC to the winner.
+            if let local = localColumnHLCs.entries[column] {
+                guard let incomingColumnHLC, incomingColumnHLC >= local else { continue }
+            }
+
+            columnsToApply[column] = value
+            if let incomingColumnHLC {
                 updatedEntries[column] = incomingColumnHLC
             }
         }

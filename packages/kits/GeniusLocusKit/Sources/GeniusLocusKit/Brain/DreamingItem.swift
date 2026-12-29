@@ -2,15 +2,14 @@
 //
 // Each recall that surfaces ≥ 2 distinct drawers enqueues one DreamingItem
 // onto the estate's shared queue.sqlite under stream_id = "dreaming". The item
-// groups the co-recalled drawer set so the REM-ALPHA drainer (T9+) can form
+// groups the co-recalled drawer set so the REM-ALPHA drainer can form
 // co-recall pairs without re-reading recall_trace.
 //
-// Field names are intentionally kept identical between Swift (Codable) and Rust
-// (serde) so the JSON payload round-trips identically across ports — the dreaming
-// drainer reads the payload it finds on disk; both ports must agree on the schema.
+// Field names are the on-disk payload schema: the dreaming drainer reads the
+// payload it finds on disk, so the names must not change.
 //
-// This payload is drained by REM-ALPHA (T9). No drain loop or DrainLease is added
-// here — T6 is enqueue-only; the lease is a drainer concern added in T9.
+// This payload is drained by REM-ALPHA. No drain loop or DrainLease lives here;
+// the lease is the drainer's concern.
 
 import Foundation
 
@@ -22,10 +21,8 @@ import Foundation
 /// the surfaced drawer ids in result order (deterministic, same order as the recall
 /// return value).
 ///
-/// Codable: encoded as JSON and stored in `Job.payload`. Field keys are camelCase
-/// in the JSON (`recall_event_id`, `drawer_ids`) because CodingKeys maps them
-/// explicitly — matching the Rust serde `snake_case` rename_all so payloads are
-/// cross-port legible.
+/// Codable: encoded as JSON and stored in `Job.payload`. JSON keys are snake_case
+/// (`recall_event_id`, `drawer_ids`), mapped explicitly by `CodingKeys`.
 public struct DreamingItem: Codable, Sendable {
 
     /// A fresh id generated once per recall event. Groups the co-recalled set

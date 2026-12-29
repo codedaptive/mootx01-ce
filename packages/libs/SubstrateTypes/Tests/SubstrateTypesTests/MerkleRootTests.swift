@@ -5,6 +5,32 @@ import Foundation
 @Suite("MerkleRoot typed 32-byte root hash")
 struct MerkleRootTests {
 
+    @Test func strictHexDecoding() throws {
+        let lower = String(repeating: "0123456789abcdef", count: 4)
+        for hex in [lower, lower.uppercased()] {
+            let decoded = try JSONDecoder().decode(MerkleRoot.self, from: JSONEncoder().encode(hex))
+            #expect(decoded.hexString == lower)
+        }
+        for suffix in ["+f", "-f", " f", "gf", "é"] {
+            let hex = String(repeating: "a", count: 62) + suffix
+            do {
+                _ = try JSONDecoder().decode(MerkleRoot.self, from: JSONEncoder().encode(hex))
+                Issue.record("Accepted non-hex input: \(hex)")
+            } catch MerkleRootError.invalidHexCharacter {
+                // A 64-byte input is checked for hex digits after its length.
+            } catch {
+                Issue.record("Expected invalidHexCharacter, got \(error)")
+            }
+        }
+        let short = String(repeating: "a", count: 63)
+        do {
+            _ = try JSONDecoder().decode(MerkleRoot.self, from: JSONEncoder().encode(short))
+            Issue.record("Accepted 63-byte input")
+        } catch MerkleRootError.invalidHexLength(let count) {
+            #expect(count == 63)
+        }
+    }
+
     @Test func roundTripBytes() {
         let bytes = [UInt8](repeating: 0xcd, count: 32)
         let root = MerkleRoot(bytes: bytes)

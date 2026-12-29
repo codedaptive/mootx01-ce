@@ -1,25 +1,18 @@
 // WordClassRecordNovelTests.swift
 //
-// Tests for the `wordClass(_:tagger:recordNovel:)` overload added to
-// LatticeLib to support the distillation extractor privacy fix.
+// Tests for the `wordClass(_:tagger:recordNovel:)` overload.
 //
-// The fix suppresses novel-token accumulation in `sharedNovelCache` when
-// `recordNovel: false` is passed. This prevents private estate content
-// processed by the HMM distillation extractor from leaking plaintext tokens
-// into the pool pipeline (cookbook §2.2 / parity fix for Swift-only gap).
+// `recordNovel: false` suppresses novel-token accumulation in `sharedNovelCache`.
+// This keeps private estate content processed by the HMM distillation extractor
+// out of the pool pipeline (cookbook §2.2).
 //
 // Two invariants under test:
 //   1. Tag identity: `recordNovel: false` returns the same WordClass as
 //      `recordNovel: true` — only the pool side effect differs.
 //   2. Non-recording: `tagNovelToken(_:tagger:recordNovel: false)` does NOT
-//      call sharedNovelCache.record. This is verified via a custom isolated
-//      NovelTokenCache constructed with a capture submitter. Note that
-//      `tagNovelToken` only ever calls `sharedNovelCache.record` — not an
-//      injected cache — so the non-recording path can only be verified
-//      via the internal dispatch (no-call to `sharedNovelCache.record`)
-//      or via delta tests. To avoid flakiness from parallel test suite
-//      execution (other tests also write to the process-wide singleton),
-//      the pool-side-effect tests use a serial suite and snapshot a range.
+//      call sharedNovelCache.record. `tagNovelToken` writes only to the
+//      process-wide singleton, so the pool-side-effect tests observe it through
+//      the `watch(token:)` / `wasRecorded(token:)` witness seam, in a serial suite.
 
 import Foundation
 import Testing
@@ -29,6 +22,9 @@ import Testing
 
 @Suite("wordClass(_:tagger:recordNovel:) — tag identity")
 struct WordClassRecordNovelTagIdentityTests {
+    init() throws {
+        try LatticeTestEnvironment.prepare()
+    }
 
     /// The word class returned by the non-recording path must be byte-identical
     /// to the recording path for the same input token and tagger choice.
@@ -72,23 +68,23 @@ struct WordClassRecordNovelTagIdentityTests {
 // MARK: - Pool side-effect tests
 //
 // These tests verify that `recordNovel: false` bypasses sharedNovelCache.record.
-// Because `sharedNovelCache` is a process-wide singleton written by parallel
-// tests, we use .serialized on the suite to prevent data races between test
-// assertions in THIS suite. Other suites may still record concurrently, so we
-// use a delta approach: measure the cache delta within a bounded sequential
-// block and assert on relative change, not absolute count.
+// `sharedNovelCache` is a process-wide singleton that parallel suites also write
+// to, so each test registers its own token with the witness seam and asserts on
+// that specific token rather than a global count. `.serialized` keeps this suite's
+// assertions in order.
 
 @Suite("wordClass(_:tagger:recordNovel:) — pool side-effect", .serialized)
 struct WordClassRecordNovelPoolTests {
+    init() throws {
+        try LatticeTestEnvironment.prepare()
+    }
 
-    /// Core invariant: within a sequential block, calling `wordClass` with
-    /// `recordNovel: false` on a unique novel token must NOT increase
-    /// `sharedNovelCache.count`, while calling `recordNovel: true` on a
-    /// different unique novel token immediately after MUST increase it (or
-    /// trigger a drain, which proves recording occurred).
+    /// Core invariant: `recordNovel: false` on a unique novel token must NOT
+    /// record it into `sharedNovelCache`, while `recordNovel: true` on a
+    /// different unique novel token MUST record it.
     ///
-    /// Using unique per-test tokens via a UUID suffix prevents interference
-    /// from other tests that may have already recorded the same token.
+    /// UUID-suffixed tokens keep the witness check free of interference from
+    /// other tests that may have already recorded the same token.
     @Test("nonRecording does not record the token; recording does")
     func sequentialRecord() {
         // Unique suffix prevents re-use across test runs in the same process.
@@ -96,7 +92,7 @@ struct WordClassRecordNovelPoolTests {
         let nonRecordingToken = "nrtest_\(uid)_a"
         let recordingToken    = "nrtest_\(uid)_b"
 
-        // Race-immune witness (WORDCLASS-CACHE-RACE): `sharedNovelCache` is a
+        // Race-immune witness: `sharedNovelCache` is a
         // process-global other parallel suites record into and drain
         // concurrently, so a before/after global-count delta is racy. Assert
         // on whether each SPECIFIC token was recorded. `wordClass` lowercases
@@ -122,15 +118,15 @@ struct WordClassRecordNovelPoolTests {
     }
 
     /// Internal dispatch path: `tagNovelToken(_:tagger:recordNovel:false)` must
-    /// not change `sharedNovelCache.count`. Tests the internal method directly
-    /// via @testable import so we're not relying on public API dispatch.
+    /// not record the token into `sharedNovelCache`. Tests the internal method
+    /// directly via @testable import.
     @Test("tagNovelToken internal: recordNovel:false does not record the token")
     func tagNovelTokenInternalNonRecording() {
         let uid = UUID().uuidString.prefix(8)
         let token = "nrint_\(uid)"
 
         // Race-immune: assert this specific token was not recorded, not a
-        // global-count delta (WORDCLASS-CACHE-RACE). record() receives the
+        // global-count delta. record() receives the
         // lowercased form.
         let key = token.lowercased()
         LatticeLib.sharedNovelCache.watch(token: key)

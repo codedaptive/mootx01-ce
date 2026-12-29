@@ -1,3 +1,4 @@
+// codechi:test rit
 // seed_hint_encode_parity.rs — seeded-hint encode routing.
 //
 // The seven seeded AI_Charter_Hint wing drawers go through the encode path
@@ -63,10 +64,11 @@ impl SpanEncoder for DrainSpanEncoder {
 }
 
 /// Provision a GLK estate (mounts Corpus + VectorStore + the encode queue).
-/// Same fixture as encode_intake_parity.rs; provision seeds the 7 default
+/// Same fixture as encode_intake_parity.rs, which shares it from encode_intake_support.rs; provision seeds the 7 default
 /// wings AND settles their hint drawers inline (facts + index + fingerprint).
 fn provision_glk_estate() -> (EstateCoordinator, EstateHandle) {
     let storage = Arc::new(InMemoryStorage::with_estate(Uuid::new_v4()));
+    let new_database = crate::new_database::new_database(storage.as_ref());
     let store: Arc<dyn DrawerStore> = Arc::new(
         InMemoryDrawerStore::with_storage(Arc::clone(&storage), NOW, None).unwrap(),
     );
@@ -84,6 +86,7 @@ fn provision_glk_estate() -> (EstateCoordinator, EstateHandle) {
     };
     let handle = coord
         .provision(
+            new_database,
             store,
             storage_dyn,
             None,
@@ -130,16 +133,12 @@ fn seed_hint_fresh_estate_drains_to_zero() {
         0,
         "the 7 seeded hints must stay indexed after the drain"
     );
-    let statuses = coord.drain_statuses(&handle).expect("drain_statuses");
-    // The seeded hints are drawers with content and bits 27 and 28 clear, so
-    // the span_encode and fact_extraction row-debt lanes are owed by
-    // construction until a dreaming cycle pays them; every queue-side lane
-    // settles. The span lane is rendered even though no encoder is loaded
-    // (the fixture has no model directory), so a settle loop sees the debt
-    // rather than an idle estate.
+    let statuses = coord.drain_statuses_at(&handle, NOW).expect("drain_statuses");
     let row_debt = [
         genius_locus_kit::DrainStatus::FACT_EXTRACTION_NAME,
         genius_locus_kit::DrainStatus::SPAN_ENCODE_NAME,
+        genius_locus_kit::DrainStatus::WING_LEXICON_NAME,
+        genius_locus_kit::DrainStatus::RETRAIN_BASIS_NAME,
     ];
     assert!(
         statuses
@@ -153,6 +152,10 @@ fn seed_hint_fresh_estate_drains_to_zero() {
         .expect("span_encode lane is rendered while no encoder is loaded");
     assert_eq!(span.detail.as_deref(), Some("encoder not loaded"));
     assert!(span.pending > 0);
+    let retrain = statuses.iter()
+        .find(|s| s.name == genius_locus_kit::DrainStatus::RETRAIN_BASIS_NAME)
+        .expect("retrain_basis lane is rendered while a corpus is registered");
+    assert_eq!(retrain.pending, 1);
 }
 
 #[test]
@@ -160,7 +163,7 @@ fn registered_span_encoder_exposes_true_row_debt_without_gating_corpus_finisher(
     let (mut coord, handle) = provision_glk_estate();
     // The encoder preference is provisioned but no encoder is loaded: the
     // lane is already present, carrying the true debt, and says so.
-    let before = coord.drain_statuses(&handle).expect("drain_statuses");
+    let before = coord.drain_statuses_at(&handle, NOW).expect("drain_statuses");
     let unloaded = before.iter()
         .find(|s| s.name == genius_locus_kit::DrainStatus::SPAN_ENCODE_NAME)
         .expect("span_encode lane before an encoder is registered");
@@ -168,7 +171,7 @@ fn registered_span_encoder_exposes_true_row_debt_without_gating_corpus_finisher(
     assert_eq!(unloaded.detail.as_deref(), Some("encoder not loaded"));
 
     coord.register_span_encoder(&handle, Arc::new(DrainSpanEncoder::new()));
-    let statuses = coord.drain_statuses(&handle).expect("drain_statuses");
+    let statuses = coord.drain_statuses_at(&handle, NOW).expect("drain_statuses");
     let span = statuses.iter()
         .find(|s| s.name == genius_locus_kit::DrainStatus::SPAN_ENCODE_NAME)
         .expect("span_encode lane");

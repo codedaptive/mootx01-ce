@@ -1,9 +1,15 @@
+// GeniusLocusKit.swift
+//
+// Over 150 lines: the actor's stored properties and its designated init stay in
+// the primary declaration (an actor cannot add stored properties in an
+// extension). Its methods live in GeniusLocusKit+<name>.swift.
+
 import ConvergenceKit
 import CorpusKit
+import CorpusKitProviders
 import FactExtractionKit
+import LatticeLib
 import Foundation
-import MootProductIdentity
-import OSLog
 import LocusKit
 import PersistenceKit
 import QueueKit
@@ -24,33 +30,23 @@ import SynapseKit
 /// - Lifecycle: `open(storage:owner:)` to admit a new estate into the
 ///   registry; `close(_:)` to remove it; `handles` to list what is
 ///   currently open.
-/// - Nine-verb surface (GLK-02): `capture`, `recall`, `mutate`,
+/// - Nine-verb surface: `capture`, `recall`, `mutate`,
 ///   `withdraw`, `expunge`, `reanchor`, `propose`, `associate`,
 ///   `learn` — all implemented and dispatching to the underlying estate.
 /// - Lattice-scoped read fan-out: `fanOutRecall(_:region:)` routes a
 ///   `RecallFrame` to every open estate whose zoom window overlaps the
 ///   query region, then aggregates results.
 ///
-/// The per-estate unified audit log is wired (GLK-03): `auditLog(for:)`
-/// issues a single SQL query against the estate's `_storagekit_audit`
-/// table, replacing the former grow-only in-memory G-Set CRDT fed by an
-/// N+1 per-drawer walk. Audit chain
-/// verification is provided through the `verifyAuditChain` verb. The
+/// The per-estate unified audit log is read from the estate's
+/// `_storagekit_audit` table by `auditLog(for:)`, not held in memory. Audit
+/// chain verification is provided through the `verifyAuditChain` verb. The
 /// Brain layer (standing-signal scheduler, matrix tier,
 /// dreaming/maintenance daemons) is live.
 ///
-/// Per the standing-signal serial-dispatch decision recorded for
-/// GLK-04, the public type is an actor so the registry is serialized
-/// by the actor model. No caller should assume concurrent mutation of
-/// a single estate's state.
+/// Per the standing-signal serial-dispatch decision, the public type is an
+/// actor so the registry is serialized by the actor model. No caller should
+/// assume concurrent mutation of a single estate's state.
 public actor GeniusLocusKit {
-
-    /// Logger for the kit, fleet-standard subsystem and category per
-    /// CLAUDE.md.
-    private static let logger = Logger(
-        subsystem: MootProductIdentity.Logging.subsystem,
-        category: "GeniusLocusKit"
-    )
 
     /// Trace retention window in seconds: 30 days.
     ///
@@ -80,28 +76,33 @@ public actor GeniusLocusKit {
     // estate and resolves to state the caller never re-registered.
     //
     // A new registry needs a clearing line in BOTH of `close`'s paths in
-    // `EstateCoordinator.swift` — the error path and the success path —
-    // teardown-ordered if the value owns a worker, a lease, or a connection
-    // (see `corpusKits` and `schedulers` there for the two live examples).
+    // `GeniusLocusKit+close.swift` — the estate-flush failure and the success
+    // path — teardown-ordered if the value owns a worker, a lease, or a
+    // connection (see `corpusKits` and `schedulers` there for the two live
+    // examples). Both paths also clear the single `recallSettingsHandle` slot
+    // when it names the handle, and then reset `recallSettingsState` to
+    // `.unset`; a handle not open clears nothing.
     //
-    // `EstateCloseCompletenessTests` reflects over these properties, so it
-    // will catch a missing clear without any edit to the test. It cannot
-    // catch a missing teardown call — that judgement is still yours.
+    // Close must clear every per-estate registry in both paths.
+    // `EstateCloseCompletenessTests.closeClearsEveryPerEstateRegistry` checks
+    // the success path: after close, reflection finds no registry holding the
+    // handle, which catches a registry that test populates and close leaves.
+    // Teardown ordering remains the author's judgement.
 
     /// Registry of currently-open estates keyed by handle.
     ///
-    /// Internal so that the coordinator and read-fan-out extensions in
-    /// sibling files can reach the live `Estate` references without
-    /// exposing them to outside callers. Production callers go through
+    /// Package-level so that the coordinator and read-fan-out extensions in
+    /// sibling files, and the package's test support, can reach the live
+    /// `Estate` references without exposing them to callers outside the
+    /// package. Production callers go through
     /// `estate(for:)` which round-trips the lookup with a clear error.
-    internal var registry: [EstateHandle: LocusKit.Estate] = [:]
+    package var registry: [EstateHandle: LocusKit.Estate] = [:]
 
     /// Registry of per-estate standing-signal schedulers. Empty until
     /// the first `registerStandingSignal` call against a given handle;
     /// the scheduler is minted lazily by `ensureScheduler(for:)` in
-    /// `Brain/SignalAPI.swift`. One scheduler per estate so the
-    /// single-serial-lane decision (serialized standing-signal scheduling
-    /// _2026-05-21) applies per-estate, never across estates.
+    /// `Brain/GeniusLocusKit+ensureScheduler.swift`. One scheduler per estate so the
+    /// single-serial-lane decision applies per-estate, never across estates.
     internal var schedulers: [EstateHandle: StandingSignalScheduler] = [:]
 
 
@@ -113,7 +114,10 @@ public actor GeniusLocusKit {
     /// `BranchHandle` to its concrete `EstateBranch`. The in-memory
     /// estate is held here as long as the kit is alive; terminal branches
     /// are not automatically evicted (the audit trail must remain
-    /// accessible per I-15).
+    /// accessible per GLK SPEC I-7). A disqualification marker lives on the
+    /// same `EstateBranch`, so it is kept with the entry: it survives a parent
+    /// close and reopen on this kit instance. A process restart drops the
+    /// registry, and with it every marker.
     internal var branches: [BranchID: EstateBranch] = [:]
 
     /// The caller-supplied `Storage` for each open estate, retained so
@@ -121,49 +125,146 @@ public actor GeniusLocusKit {
     /// own database. Captured in `open`, dropped in `close`. The
     /// coordinator never shares a storage across estates, so this keeps
     /// grants in the same backend as the estate they belong to.
-    internal var storages: [EstateHandle: any Storage] = [:]
+    package var storages: [EstateHandle: any Storage] = [:]
 
     /// Per-estate `CorpusContentEngine` instances for BM25 and embedding
-    /// recall lanes (the shared-content 1.1 canonical-ID engine — attached
-    /// mode, whole-Drawer index units, Drawer IDs across every lane).
+    /// recall lanes (attached mode: whole-Drawer index units, Drawer IDs across
+    /// every lane).
     ///
     /// Populated via `registerCorpus(_:for:)` after an estate is opened.
     /// The RecallDirector reads this registry to drive `corpusOnly` and
     /// `hybrid` BM25/vector lanes. Dropped when the estate is closed.
-    internal var corpusKits: [EstateHandle: CorpusContentEngine] = [:]
+    package var corpusKits: [EstateHandle: CorpusContentEngine] = [:]
+
+    /// Per-estate cache of the encode lane's unqueued-owed count, so a status
+    /// poll stays cheap (see `encodeUnqueuedOwedForStatus`): the count, when it
+    /// was computed, and the indexed (`corpus.count()`) and blocked
+    /// (`ingestBlockedOwed`) counts it was computed from. Dropped when the
+    /// estate is closed.
+    internal var encodeOwedCache:
+        [EstateHandle: (value: Int, computedAt: Date, indexed: Int, blocked: Int)] = [:]
+
+    /// Wall clock the owed-count cache ages against; a property so tests inject
+    /// time.
+    internal var owedClock: @Sendable () -> Date = { Date() }
+
+    /// How many drawer-status counts ran for the owed count (test seam: a
+    /// status poll that skips the count leaves this unchanged).
+    internal var owedCountCalls = 0
+
+    /// Seconds `reindexMissing` waits on an encode queue whose outstanding
+    /// count is not falling before it stops waiting (see
+    /// `defaultReindexStallWindow`). Instance state so a test can shorten it.
+    internal var reindexStallWindow: TimeInterval = GeniusLocusKit.defaultReindexStallWindow
+
+    /// How long one encode-drain wait in `reindexMissing`'s small-delta tail
+    /// goes without progress before it times out and
+    /// `awaitDrainRetryingTimeout` checks the budget, then waits again. Each
+    /// retry logs a warning, so 30 s keeps those lines sparse while the drain
+    /// is held up. Instance state so a test can shorten it.
+    internal var reindexDrainWindow: Duration = .seconds(30)
 
     /// Estates with a derived-state rebuild span in flight (reindexMissing
     /// backfill and/or a corpus basis retrain via reindexCorpus). A DEPTH,
     /// not a flag: nested/overlapping spans (reindexMissing's own retrain
-    /// tail) increment and decrement symmetrically. Backs
-    /// `derivedRebuildActive(for:)` — the `moot_rebuild_status` surface
-    /// (Bob ruling 2026-08-26: rebuild status is its own vocabulary, never
-    /// a drain lane — a drain is a queue; a rebuild is an operation).
+    /// tail) increment and decrement symmetrically, and a close carrying a
+    /// stale generation token (one issued before the estate's current open,
+    /// or on a handle that was not open) is ignored and moves no count.
+    /// Backs `derivedRebuildActive(for:)`, the `moot_rebuild_status` surface.
+    /// Rebuild status is its own vocabulary, never a drain lane: a drain is a
+    /// queue, a rebuild is an operation.
     internal var derivedRebuildDepth: [EstateHandle: Int] = [:]
+    /// The derived-rebuild span generation per open estate: assigned fresh by
+    /// `open` (`assignDerivedRebuildGeneration`, from
+    /// `derivedRebuildGenerationSerial`) and carried by every span token
+    /// issued during that open. Dropped in `close`, so a token issued before
+    /// a close closes nothing after it, reopen or not.
+    package var derivedRebuildGenerations: [EstateHandle: UInt64] = [:]
+    /// Source of the span generations: incremented per generation assigned,
+    /// never reused, so no two opens of any estate share one. The first
+    /// generation assigned is 1, so generation 0 is never an estate's and
+    /// serves as the token of a span opened on a handle that is not open.
+    internal var derivedRebuildGenerationSerial: UInt64 = 0
+    /// The running rebuild's progress per estate: the latest report (read by
+    /// `moot_rebuild_status` as `data.progress`, cleared when the span closes)
+    /// and the host's observer. A lock-guarded box rather than actor state so
+    /// the retrain's progress closure records and notifies synchronously on
+    /// the corpus executor, in order, with no hop back to this actor.
+    internal var rebuildProgressBoxes: [EstateHandle: RebuildProgressBox] = [:]
+    /// The host's container-centroid rebuild observer per estate.
+    internal var centroidRebuildProgressObservers: [EstateHandle: CentroidRebuildProgressObserver] = [:]
+    /// Open `beginDeferredFactVectors` scopes per estate.
+    internal var factVectorDeferrals: [EstateHandle: Int] = [:]
+    /// Containers the encode rider's coalesced room rollup has not rolled up
+    /// yet, with the `now` each stamps (`rollupRoomsCoalesced`).
+    internal var pendingRoomRollups: [EstateHandle: [UUID: Date]] = [:]
+    internal var rootRebuildsOwed: Set<EstateHandle> = []
+    internal var roomRollupsLanded: [EstateHandle: UInt64] = [:]
+    internal var roomRollupsInFlight: [EstateHandle: Int] = [:]
+    /// Estates whose `close` is still running. `close` drops the registry
+    /// entry before its first await and clears the rest of the estate's state
+    /// after its awaits, so `open` refuses an estate in this set as well as
+    /// one in the registry: an open that landed during close would have its
+    /// state wiped by close's later clearing.
+    internal var closingHandles: Set<EstateHandle> = []
+    /// Room container listings the anomaly sweep has made (`anomalyContainers`),
+    /// a test seam: the per-batch debt read must make none.
+    internal var anomalySweepRoomListings = 0
+    /// The WAL bound, in pages, duty batches defer the estate and queue
+    /// checkpoints to: `dutyCheckpointWALPages`, lowered only by the test seam
+    /// `setDutyCheckpointWALPages(_:)` so a small estate can cross it.
+    internal var dutyCheckpointWALBound = GeniusLocusKit.dutyCheckpointWALPages
+    /// The largest admitted cohort this coordinator builds a wing lexicon for:
+    /// `wingLexiconMaxDocuments`, lowered only by the test seam
+    /// `setWingLexiconBudgetForTests(_:)`. Every wing-lexicon reader uses it.
+    internal var wingLexiconBudget: Int = GeniusLocusKit.wingLexiconMaxDocuments
+    /// The most sub-span windows one unionBest step 5.8 scoring call embeds on
+    /// this coordinator: `SubSpanBudget.defaultMaxWindows`, lowered only by the
+    /// test seam `setSubSpanWindowBudgetForTests(_:)`.
+    internal var subSpanWindowBudget: Int = SubSpanBudget.defaultMaxWindows
+    /// How deep the unionBest lexical lane reads on this coordinator:
+    /// `SpanRerankStage.lexicalDepth`, lowered only by the test seam
+    /// `setLexicalDepthForTests(_:)`. The plan carries it as the bm25 depth.
+    internal var lexicalDepth: Int = SpanRerankStage.lexicalDepth
+    /// The per-pass limit `reindexMissing` uses on this coordinator:
+    /// `reindexMaxJobsDefault`, lowered only by the test seam
+    /// `setReindexMaxJobsForTests(_:)`.
+    internal var reindexMaxJobs: Int = GeniusLocusKit.reindexMaxJobsDefault
+    /// The budget `reindexCorpus` retrains every estate of this coordinator
+    /// under in place of its backstop budget; nil (the backstops) unless the
+    /// test seam `setRetrainingBudgetOverride(_:)` set one.
+    internal var retrainingBudgetOverride: RetrainingBudget?
+    /// The serving transport per estate; `.stdio` until the resident host
+    /// says otherwise. Read by the import tails.
+    internal var serveTransports: [EstateHandle: ServeTransport] = [:]
 
-    /// True while any derived-state rebuild span is open for `handle`.
-    public func derivedRebuildActive(for handle: EstateHandle) -> Bool {
-        (derivedRebuildDepth[handle] ?? 0) > 0
-    }
-
-    /// Open/close a derived-rebuild span (internal; called by the
-    /// reindexMissing and reindexCorpus entry/exit points).
-    internal func derivedRebuildSpan(_ handle: EstateHandle, open: Bool) {
-        derivedRebuildDepth[handle, default: 0] += open ? 1 : -1
-        if derivedRebuildDepth[handle] == 0 { derivedRebuildDepth[handle] = nil }
-    }
-
-    /// Subject-backfill rider registry (PR-09): the pluggable producer
-    /// that writes subjects for subject-debt rows. NO producer ships in
-    /// this mission — the Apple miniLLM producer is the PR-10 rider;
+    /// Subject-backfill producer registry: the pluggable producer that
+    /// writes subjects for subject-debt rows. The registry starts empty;
     /// tests inject stubs. While empty for a handle, the
     /// `subject_backfill` drain lane does not render (barrier-safety:
     /// the benchmarker gates unknown lanes) and the sweep refuses.
     internal var subjectProducers: [EstateHandle: any SubjectProducer] = [:]
 
+    /// Subject-backfill lane waits: the wait an `.unavailable` producer
+    /// answer records, per estate, in memory only. Replacing the producer
+    /// leaves it; `close` drops it.
+    internal var subjectBackfillWaits: [EstateHandle: SubjectBackfillWait] = [:]
+
+    internal var spanEncodeFailing: [EstateHandle: SpanEncodeFailing] = [:]
+
     /// Opaque fault token used by optional migration targets' resume proofs.
     /// The core stores no historical migration type or state machine.
     internal var _migrationFaultTokenStorage: String? = nil
+
+    #if DEBUG
+    /// Test seam: runs before every receiver acceptance and fails it with the
+    /// error it throws. Compiled into debug builds only.
+    internal var receiverAcceptanceFault: (@Sendable (String) throws -> Void)? = nil
+
+    /// Test seam: the gate that decided each estate's last receiver
+    /// acceptance; `close` drops the estate's entry. Compiled into debug builds only.
+    internal var receiverAcceptanceDecisions: [EstateHandle: ReceiverAcceptanceDecision] = [:]
+    #endif
 
     /// Per-estate `VectorStore` instances for Hamming nearest-neighbour recall.
     ///
@@ -172,21 +273,73 @@ public actor GeniusLocusKit {
     /// LocusKit `Drawer` rows. Dropped when the estate is closed.
     internal var vectorStores: [EstateHandle: VectorStore] = [:]
 
+    /// Per-estate index state of the registered Corpus (`corpus_index_state` on
+    /// the storage the Corpus was opened over). Every read of the shared
+    /// VectorStore drops the content ids CorpusKit has tombstoned there
+    /// (`LiveContentFilter`). Populated by `registerCorpusIndexState(_:for:)`
+    /// when the estate opens with a Corpus; dropped when the estate is closed.
+    internal var corpusIndexStates: [EstateHandle: CorpusIndexStateStore] = [:]
+
     /// Per-estate `SpanEncoder` for the recall rerank stage and the
-    /// `spanEncode` duty. Populated by `activateSpanEncoder(for:)` when the
-    /// estate's `embedding_provider` is `"encoder"` and the model loads;
-    /// absent otherwise (lexical-only recall). Dropped when the estate is
-    /// closed. See EncoderActivation.swift.
+    /// `spanEncode` duty. Populated by `activateSpanEncoder(for:seedIfAbsent:)`
+    /// when the estate's `embedding_provider` is `"encoder"`, an active
+    /// `encoder_models` row is recorded and the model loads; absent otherwise
+    /// (lexical-only recall). Dropped when the estate is closed. See
+    /// GeniusLocusKit+EncoderActivation.swift.
     internal var spanEncoders: [EstateHandle: any SpanEncoder] = [:]
+    internal var bulkSpanEncoders: [EstateHandle: BulkSpanEncoderSlot] = [:]
+    internal var spanEncoderMaker: SpanEncoderMaker?
+    internal var pairScorerMaker: PairScorerMaker?
+    /// Test seam: when set, `activeEncoderModelRecord(for:)` answers through
+    /// this instead of the estate's `encoder_models` registry, so tests drive
+    /// activation without an open estate's storage. Production code never
+    /// sets it.
+    internal var testActiveEncoderModelRecord: (@Sendable (EstateHandle) async throws -> EncoderModelRow?)?
+    /// Test seam: when set, `provisionedEncoderBatch(for:)` answers through
+    /// this instead of the estate manifest. Production code never sets it.
+    package var testEncoderBatchRead: (@Sendable (EstateHandle) async -> Int)?
+    /// Test seam: when set, span-encoder activation reads the thread setting
+    /// (`SpanEncoderThreads.configured(environment:)`) from this instead of
+    /// the process environment. Production code never sets it.
+    package var testEncoderEnvironment: [String: String]?
+    /// The compute unit each encoder lane asks for, from the estate settings
+    /// (`setEncoderComputeUnits(_:)`); both on the Neural Engine by default.
+    /// Read when an encoder is built. See EncoderComputeUnits.swift.
+    internal var encoderComputeUnits = EncoderComputeUnits.default
+    /// The recall effort and candidate pick in force, read by every recall
+    /// (RecallSettings.swift); unset (low, score) until a host installs them,
+    /// and again when `close` clears the slot.
+    internal var recallSettingsState = RecallSettings.unset
+    /// Where `setRecallEffort` / `setCandidatePick` persist: the estate whose
+    /// preferences table `installRecallSettings(for:)` read. `close` clears it
+    /// when it names the closing estate, and resets `recallSettingsState`.
+    internal var recallSettingsHandle: EstateHandle?
+    internal var runtimeAccountingContext: RuntimeModelAccountingContext?
+
+    /// Handles whose encoder lane has been logged OFF this open (the
+    /// `encoder_models` registry holds no active row, or the registry read
+    /// failed on an open handle). The span-encode duty and the fact-vector
+    /// pass retry activation every cycle while no encoder is registered; this
+    /// set keeps the lane-off line to one per handle per open. Dropped when
+    /// the estate is closed, so a reopen logs again, and never written for a
+    /// handle that is not in the estate registry. See GeniusLocusKit+EncoderActivation.swift.
+    internal var encoderLaneOffLogged: Set<EstateHandle> = []
+    internal var encoderLaneOffLines = 0
 
     /// Per-estate runtime and active recipe for the distilled-fact standing
     /// duty. Registration is explicit; no model loads inside the long-lived
     /// server merely because an estate opens.
     internal var factExtractors: [EstateHandle: any FactExtractor] = [:]
+    internal var localExecutionInputProviders: [EstateHandle: LocalExecutionInputProvider] = [:]
+    internal var preferredWorkerConfigurations: [EstateHandle: PreferredWorkerConfiguration] = [:]
     internal var factExtractorRecipeIDs: [EstateHandle: String] = [:]
+    internal var latticeScorers: [EstateHandle: LatticeScorerActivation] = [:]
+    internal var factQualifiers: [EstateHandle: any FactQualifier] = [:]
+    internal var factQualificationPolicies: [EstateHandle: FactQualificationPolicy] = [:]
+    internal var factQualificationLanguages: [EstateHandle: String] = [:]
 
-    /// Where encoder model directories live on this device. The bundling
-    /// unit installs the production resolver via
+    /// Where encoder model directories live on this device. The product
+    /// installs the production resolver via
     /// `setModelDirectoryResolver(_:)`; the default answers `nil` for every
     /// model id, so an estate provisioned with `"encoder"` on a device
     /// without the model runs lexical-only.
@@ -195,41 +348,66 @@ public actor GeniusLocusKit {
     /// `registerSpanRerank(_:spanVectors:head:for:)`. Absent ⇒ the unionBest
     /// lane skips the span rerank stage (lexical-only, contract sheet §7).
     internal var spanRerankSources: [EstateHandle: SpanRerankSource] = [:]
-    /// Per-estate cross-encoder scorer slot: loaded lazily by the first
-    /// `apply` (`pairScorer(profile:for:)`), or registered by a host or test
-    /// (`registerPairScorer(_:for:)`); a failed load is remembered as
-    /// `.unavailable`. Absent until an apply is tried. Dropped in `close`.
-    /// See CrossEncoderActivation.swift.
-    internal var pairScorers: [EstateHandle: PairScorerSlot] = [:]
+    /// Checkpoint rows (lane rows and member rows) read by `updateLaneCentroids`
+    /// since the kit was created. A test seam: a fold must read O(batch) rows,
+    /// not every container in the estate.
+    internal var centroidCheckpointRowsRead = 0
+    /// Bytes of those rows read, and bytes of checkpoint rows the fold wrote.
+    /// A test seam: a fold's bytes must not grow with the size of the
+    /// containers it touches.
+    internal var centroidCheckpointBytesRead = 0
+    internal var centroidCheckpointBytesWritten = 0
+    /// Test seam: the next N container-centroid commits are treated as lost
+    /// races. The commit is skipped and `updateLaneCentroids` throws exactly
+    /// as it does when a concurrent fold changed a lane row first, so a test
+    /// can drive the post-commit retry in `foldDerivedSourceMutation` and
+    /// `foldCapturedDrawerCentroids` deterministically. Production never sets it; zero means no effect.
+    internal var centroidCommitLossesForTests = 0
+    /// Test seam: taken and run once by `enqueueMissingInPasses` at the start of
+    /// a pass (`setReindexPassStartHookForTests`), so a test can run a rival
+    /// sweep between the sweep and the pass. Production never sets it; nil
+    /// means no effect.
+    internal var reindexPassStartHookForTests: (@Sendable () async throws -> Void)?
+    /// Test seam: rivals `markContainerCentroidsDirty` writes to the refresh
+    /// checkpoint, one per attempt, between its read and its compare-and-swap,
+    /// so a test can make the marker lose its race deterministically
+    /// (`forceCentroidDirtyMarkerRivalsForTests`). Production never sets it;
+    /// empty means no effect.
+    internal var centroidDirtyMarkerRivalsForTests: [CentroidDirtyMarkerRival] = []
 
-#if MOOTX01_CROSS_ENCODER
-    /// Test seam: when set, `pairScorer(profile:for:)` calls this factory
-    /// before consulting the model directory resolver. Tests inject a counting
-    /// factory here to verify cold-load behaviour without real model assets.
-    /// The seam intercepts first so no model directory or resolver setup is
-    /// required. Production code never sets this.
-    internal var testPairScorerMaker: ((CrossEncoderProfile, URL) throws -> any PairScorer)?
-#endif
+    /// Per-estate cross-encoder lane: checked at open, loaded by the first
+    /// rerank, released when idle, retried after a failed load, or registered
+    /// by a host or test (`registerPairScorer(_:for:)`). Absent until a check
+    /// runs. Dropped in `close`. See CrossEncoderLifecycle.swift.
+    internal var pairScorers: [EstateHandle: CrossEncoderLane] = [:]
+    /// The idle-unload and retry-wait values the lane runs under: the named
+    /// constants by default, shorter ones from a test.
+    internal var crossEncoderTimings = CrossEncoderTimings()
+    /// Per-estate cross encoder of the bulk lane (whole-pool cross scoring
+    /// under the developer signal log), held only when the two compute units
+    /// differ (`pairScorer(profile:for:now:holding:lane:)`). Dropped in `close`.
+    internal var bulkPairScorers: [EstateHandle: BulkEncoderSlot<any PairScorer>] = [:]
 
-    /// Per-estate grant persistence (GRT-01). Built lazily on the first
+    /// Per-estate grant persistence. Built lazily on the first
     /// grant verb against a handle via `ensureGrantSurface(for:)`; the
     /// `grants` table lives in the estate's storage. Dropped in `close`.
     internal var grantStores: [EstateHandle: GrantStore] = [:]
 
-    /// Per-estate scope-key custody (GRT-01). Built lazily alongside the
+    /// Per-estate scope-key custody. Built lazily alongside the
     /// `GrantStore`. Mode-1 scope keys live here in memory only; the
     /// vault is dropped in `close`, which discharges all held keys.
     internal var scopeVaults: [EstateHandle: ScopeKeyVault] = [:]
 
     /// Per-estate diary `DrawerStore` facade (dreaming sink). Built lazily
-    /// by `ensureDiaryStore(for:)` on the first `addDiaryEntry(in:_:)` call
+    /// by `ensureDiaryStore(for:now:)` on the first `addDiaryEntry(in:_:now:)`,
+    /// `readDiaryEntries(in:agentName:lastN:)` or `proposeSystemState` call
     /// against a handle; the store is backed by the same `Storage` as the
-    /// estate's LocusKit tier. Dropped in `close` via `EstateCoordinator`.
+    /// estate's LocusKit tier. Dropped in `close` (`GeniusLocusKit+close.swift`).
     internal var diaryStores: [EstateHandle: DrawerStore] = [:]
 
     /// Per-estate KGFact `DrawerStore` facade (verb surface). Built lazily
-    /// by `ensureKGStore(for:)` on the first `captureKGFact` or `retireKGFact`
-    /// call against a handle. Mirrors `diaryStores` — same backing `Storage`,
+    /// by `ensureKGStore(for:now:)` on first use against a handle (the KG
+    /// verbs, the Brain filing seams and the recall sensitivity count). Mirrors `diaryStores` — same backing `Storage`,
     /// separate facade to avoid cross-concern entanglement. Dropped in `close`.
     internal var kgStores: [EstateHandle: DrawerStore] = [:]
 
@@ -278,37 +456,39 @@ public actor GeniusLocusKit {
     /// node-content need routes through CorpusKit.
     internal var nodeTopologyProviders: [EstateHandle: any GLKNodeTopologyProvider] = [:]
 
-    /// Per-estate mount lifecycle states (GLK_PROVISION_001).
+    /// Per-estate mount lifecycle states.
     ///
     /// Tracks whether each open estate is fully mounted, quiesced, or draining.
     /// Set to `.mounted` on `open` or `provision`; updated by `quiesce`, `drain`,
-    /// and `close`/`destroy`. Dropped when the handle is removed from the registry.
+    /// and `close`/`destroy`. `close` sets `.draining` right after dropping the
+    /// registry entry and drops this entry after its awaits.
     ///
     /// The admin plane reads this registry via `mountState(for:)` to drive the
-    /// Estates view lifecycle badges in the moot-mgr GUI (ARIA_MCP_MANAGEMENT_GUI_SPEC §5.3).
-    internal var mountStates: [EstateHandle: EstateMountState] = [:]
+    /// Estates view lifecycle badges in the moot-mgr GUI (GENIUSLOCUSKIT_SPEC § PROVISION, EstateMountState).
+    package var mountStates: [EstateHandle: EstateMountState] = [:]
 
-    /// Per-estate DrawerStore facade for temporal reads (dormant-surfaces mission).
+    /// Per-estate DrawerStore facade for temporal reads.
     ///
-    /// Built lazily by `ensureFingerprintStore(for:)` in `TemporalReads.swift` on the
+    /// Built lazily by `ensureFingerprintStore(for:now:)` in `Brain/GeniusLocusKit+ensureFingerprintStore.swift` on the
     /// first `glkFingerprintsCaptured` or `glkFingerprintBitSeries` call. Follows the
     /// same pattern as `diaryStores` — backed by the same `Storage` as the estate,
     /// separate facade to avoid cross-concern entanglement. Dropped in `close`.
     internal var fingerprintStores: [EstateHandle: DrawerStore] = [:]
 
-    /// Per-estate refresh owners and independent keyed calibration stores.
     internal var matrixRefreshWorkers: [EstateHandle: MatrixRefreshWorker] = [:]
     internal var matrixFrozenHandles: Set<EstateHandle> = []
     internal var matrixRecordStores: [EstateHandle: MatrixRecordStore] = [:]
 
     /// Per-estate dreaming QueueKit handles.
     ///
-    /// Lazy-mounted on the first external recall for each estate by
-    /// `ensureDreamingQueue(for:)`. The queue opens the same per-estate
-    /// queue.sqlite that the encode and signals streams use (one queue,
-    /// many streams — recall-driven dreaming), with stream_id = "dreaming".
-    /// SQLite estates → SQLiteStorage-backed QueueKit (crash-durable).
-    /// InMemory estates → transient PersistenceKitBackend (no disk needed).
+    /// Lazy-mounted by `ensureDreamingQueue(for:)`, including on qualifying
+    /// non-frozen external recalls, and cached for the handle. Non-frozen SQLite
+    /// estates open the shared encrypted queue.sqlite used by encode and signals
+    /// (one queue, many streams), with stream_id = "dreaming". Frozen handles
+    /// and other backends use a transient in-memory queue without opening the
+    /// sibling. A handle not in the registry (closed, closing, or never opened)
+    /// gets no entry: `ensureDreamingQueue(for:)` throws `estateNotOpen`. Frozen
+    /// external recalls skip dreaming enqueue.
     /// Dropped in `close` so no handle outlives the estate.
     internal var dreamingQueues: [EstateHandle: QueueKit] = [:]
 
@@ -320,31 +500,90 @@ public actor GeniusLocusKit {
     /// alongside the dreaming queue in `ensureDreamingQueue(for:)`.
     /// Dropped in `close` alongside `dreamingQueues`.
     internal var dreamingHLCs: [EstateHandle: HLCGenerator] = [:]
+    /// The recall-trace writer pass in flight per estate
+    /// (GeniusLocusKit+writeRecallTraceJobs.swift): each new pass awaits the
+    /// one before it, so a reader's drain never reads ahead of a writer
+    /// transaction. Dropped in `close` alongside `dreamingQueues`.
+    internal var recallTraceWriteChains: [EstateHandle: Task<RecallTraceWriteReport, Never>] = [:]
+    /// The recall-trace writer's Calm scheduling back-off per estate
+    /// (GeniusLocusKit+writeQueuedRecallTraces.swift): its no-progress pass
+    /// count and next attempt; absent → base cadence. In memory only.
+    /// Dropped in `close` alongside `dreamingQueues`.
+    internal var recallTraceCalm: [EstateHandle: DutyCalm] = [:]
     /// Duties this process has queued and not yet drained, per estate: the
-    /// single-occupancy guard for `enqueueDuty` (DutyQueue.swift).
+    /// single-occupancy guard for `enqueueDuty` (GeniusLocusKit+EnqueueDuty.swift).
     internal var dutyQueued: [EstateHandle: Set<DutyKind>] = [:]
+    internal var pendingRetrainReasons: [EstateHandle: RetrainBasisReason] = [:]
     /// Host-supplied batch limits per estate (DutyLimits.swift); absent →
     /// `DutyLimits()`.
     internal var dutyLimitsByHandle: [EstateHandle: DutyLimits] = [:]
-    /// F11: whether the MOST RECENT `reindexCorpus(handle:now:)` call for
+    #if MOOTX01_DEVELOPER
+    /// Recall signal log per estate (RecallSignalLog.swift): the path and
+    /// the run id its query header carries; absent → no log is written.
+    /// Developer builds only. Dropped in `close`.
+    internal var signalLogByHandle: [EstateHandle: RecallSignalLogTarget] = [:]
+    #endif
+
+    /// The union-best fetch cache per open estate (RecallFetchCache.swift,
+    /// RECALL-PLAN-01 § 8.1): the last two fetched pools, served to a later
+    /// call with the same fetch key within the window while the generation
+    /// below is unchanged. Dropped by every generation bump and in `close`.
+    internal var recallFetchCaches: [EstateHandle: RecallFetchCache] = [:]
+    /// The recall mutation generation per estate: bumped by every write
+    /// verb, duty run and registration that can change what a recall reads
+    /// (`bumpRecallGeneration`), so a cached fetch never outlives a write.
+    internal var recallGenerations: [EstateHandle: UInt64] = [:]
+    /// The duty census's audit cursor as each running basis retrain found it
+    /// (`basisRetrainBegan`), nil inside for a census with none yet; taken by
+    /// `recordRetrainOutcome` to see whether a fold ran during the retrain.
+    /// Dropped in `close`.
+    internal var retrainEntryCensusCursors: [EstateHandle: HLC?] = [:]
+    /// The reads the last union-best recall on each estate made
+    /// (`RecallReadCounts`, the read-count contract's observation point).
+    internal var lastRecallReadCounts: [EstateHandle: RecallReadCounts] = [:]
+    /// The incremental duty census per open estate (DutyCensus.swift): the
+    /// audit cursor last folded, the duties whose count may have changed,
+    /// and the last count per duty. Dropped in `close`.
+    internal var dutyCensusByHandle: [EstateHandle: DutyCensus] = [:]
+    /// The anomaly sweep's retained owed set per open estate
+    /// (GeniusLocusKit+anomalyFlagSweep.swift): listed from the tree once per open, fed by
+    /// the audit fold and the dirty marks, drained by the batches. Dropped
+    /// in `close`.
+    internal var anomalySweepOwedByHandle: [EstateHandle: AnomalySweepOwed] = [:]
+    internal var factVectorCursors: [EstateHandle: String] = [:]
+    /// The span-encode duty's retired-fact sweep cursor per open estate
+    /// (GeniusLocusKit+runFactVectorBatch.swift `runFactVectorBatch`): the last holder id the
+    /// previous sweep read, so the next sweep reads the holders after it and
+    /// a holder whose delete keeps failing cannot hold back the holders
+    /// behind it. Absent → the sweep starts at the lowest holder id. In
+    /// memory only: a restart starts from the lowest id again. Dropped in
+    /// `close`.
+    internal var retiredFactSweepCursors: [EstateHandle: String] = [:]
+    internal var factsBackfillCursors: [EstateHandle: String] = [:]
+    /// The detached fact pass of an import tail whose drawer pass had
+    /// nothing to do (Intake/GeniusLocusKit+payOwedFactVectorsDetached.swift), per
+    /// open estate: its task, so it can be awaited (`factVectorPassTask`)
+    /// and cancelled; the serial naming this run, so a run that outlives a
+    /// close (and a reopen of the same handle) never touches the next run's
+    /// entry or span; and whether another import tail asked for a pass while
+    /// this one ran, in which case it walks the debt once more before it
+    /// finishes. Cancelled and dropped in `close`, both paths.
+    internal var factVectorPasses: [EstateHandle: FactVectorPass] = [:]
+    /// Source of `FactVectorPass.serial`: incremented per pass started.
+    internal var factVectorPassSerial: UInt64 = 0
+    /// Whether the MOST RECENT `reindexCorpus(handle:now:)` call for
     /// this estate fully completed (`true`) or was DEGRADED — a document or
     /// time backstop was reached and the serving basis was kept (`false`).
-    /// `EstateThetaBasisRetrainHook.retrain(now:)` (NeuronKit) reads this
-    /// after `payDutyUntilSettled(.retrainBasis, ...)` returns, because that
-    /// call's own return value (units paid) cannot carry the distinction —
-    /// it is the seam that lets the THETA vocabulary-baseline gate skip
-    /// advancing on a degraded retrain without threading a new return type
-    /// through the shared duty-queue machinery. Absent (estate never
-    /// retrained, or LocusOnly with no corpus) reads as `true`: nothing was
-    /// skipped because there was nothing to retrain.
+    /// Recorded by `reindexCorpus`; read by the resident's
+    /// `enqueueOwedDuties`, which after a degraded retrain (`false`) does not
+    /// queue the retrain again on this open. Absent (no retrain yet on this
+    /// open) does not hold the retrain back: it is queued while owed.
     internal var lastReindexCompleted: [EstateHandle: Bool] = [:]
 
-    // The encode QUEUE + DRAIN worker + per-estate HLC + at-least-once ingest
-    // failure hook used to live here. They were relocated into CorpusKit: a
-    // Corpus now owns its ingest queue, drain worker pool, and retry (see
-    // CorpusKit's CorpusIngestQueue.swift). GLK reaches them through
-    // `corpusKits[handle]` and is pure orchestration — it enqueues work and,
-    // via the Corpus `onEncoded` callback, rolls up the touched LocusKit rooms.
+    // The encode queue, its drain workers and ingest retry live in CorpusKit
+    // (Corpus+IngestEnqueue.swift). GLK reaches them through `corpusKits[handle]`:
+    // it enqueues work and, via the Corpus `onEncoded` callback, rolls up the
+    // touched LocusKit rooms.
 
     /// Per-estate active sync engine entry (ConvergenceKit backend + label).
     ///
@@ -402,353 +641,26 @@ public actor GeniusLocusKit {
     /// subsequent calls behave normally. Never set in production code.
     var _testForceCorpusOnlyGetDrawersError: Error? = nil
 
-    // MARK: — Test seam injection helpers
+    // MARK: — Recall-trace queue test seams (GeniusLocusKit+RecallTraceTestSeams.swift)
 
-    /// Inject a Hamming vector lane error for the next recall call.
-    ///
-    /// Intended for tests only (`@testable import`). Sets the single-use
-    /// `_testForceVectorHammingError` seam. Never call in production code.
-    func _inject(vectorHammingError error: Error) {
-        _testForceVectorHammingError = error
-    }
+    /// Test-only: when non-nil, the next `enqueueRecallTraceJob` logs this
+    /// error and returns `.failed` with nothing queued. Consumed on use.
+    /// Never set in production code.
+    var _testRecallTraceEnqueueError: Error? = nil
 
-    /// Inject an embed error for the next `compileSketch` call.
-    ///
-    /// Intended for tests only. Never call in production code.
-    func _inject(embedError error: Error) {
-        _testForceEmbedError = error
-    }
+    var _testRecallTraceInsertError: Error? = nil
+    var _testRecallTraceInsertRecalledAtMillis: Int64? = nil
 
-    /// Inject a pool `getDrawers` error for the next `recallUnionBest` step 5.5 call.
-    ///
-    /// Intended for tests only. Never call in production code.
-    func _inject(poolGetDrawersError error: Error) {
-        _testForcePoolGetDrawersError = error
-    }
+    /// Test-only: when set, the next batch the recall-trace writer commits is
+    /// released instead of acked. Consumed on use. Never set in production code.
+    var _testRecallTraceAckLoss = false
 
-    /// Inject an MMR body-hydration error for the next `recallUnionBest` step 9.5 call.
-    ///
-    /// Intended for tests only. Never call in production code.
-    func _inject(mmrHydrationError error: Error) {
-        _testForceMMRHydrationError = error
-    }
-
-    /// Inject a return-hits body-hydration error for the next `recallUnionBest` step 10.5 call.
-    ///
-    /// Intended for tests only. Never call in production code.
-    func _inject(returnHydrationError error: Error) {
-        _testForceReturnHydrationError = error
-    }
-
-    /// Inject a hybrid `getDrawers` error for the next `recallHybrid` frontier load call.
-    ///
-    /// Intended for tests only. Never call in production code.
-    func _inject(hybridGetDrawersError error: Error) {
-        _testForceHybridGetDrawersError = error
-    }
-
-    /// Inject a corpusOnly `getDrawers` error for the next `hydrateHits` call.
-    ///
-    /// Intended for tests only. Never call in production code.
-    func _inject(corpusOnlyGetDrawersError error: Error) {
-        _testForceCorpusOnlyGetDrawersError = error
-    }
+    /// Counts the foreground calls in flight; duty drains yield while it is busy.
+    public nonisolated let foregroundGate = ForegroundGate()
 
     /// Construct an empty kit. The estate registry starts empty;
     /// callers admit estates via `open(storage:owner:)`.
     public init() {
-        Self.logger.debug("GeniusLocusKit initialized with empty registry")
-    }
-
-    /// Number of estates currently open. Useful in tests and in
-    /// diagnostics; the canonical listing surface is `handles`.
-    public var openEstateCount: Int { registry.count }
-
-    /// Snapshot of currently-open estate handles.
-    ///
-    /// Returns a fresh array on each call; the registry is not
-    /// observable directly. Callers that need a stable ordering across
-    /// reads should sort the result themselves.
-    public var handles: [EstateHandle] {
-        Array(registry.keys)
-    }
-
-    /// The persistence backend the estate at `handle` was opened on, or nil
-    /// when the handle is not open. Status surfaces (the resident's
-    /// `/api/admin/estates`) report this instead of guessing from the
-    /// process environment, so a server hosting several estates on
-    /// different backends labels each one correctly.
-    public func storageBackend(for handle: EstateHandle) -> EstateStorageBackend? {
-        guard let storage = storages[handle] else { return nil }
-        switch storage.configuration.backend {
-        case .sqlite: return .sqlite
-        case .postgresql: return .postgresql
-        case .inMemory: return .inMemory
-        }
-    }
-}
-
-/// The three PersistenceKit backends an estate can be open on, named as the
-/// status surfaces print them. The raw values are the labels moot-mgr's
-/// estate table binds to; changing one changes what operators see.
-public enum EstateStorageBackend: String, Sendable, Equatable {
-    case sqlite = "SQLite"
-    case postgresql = "PostgreSQL"
-    case inMemory = "InMemory"
-}
-
-// MARK: - CorpusKit / VectorStore registration (RECALL-DIRECTOR-002)
-
-public extension GeniusLocusKit {
-
-    /// Register a `CorpusContentEngine` for the given estate handle.
-    ///
-    /// The RecallDirector reads this registry to drive the BM25 and embedding
-    /// lanes in `corpusOnly` and `hybrid` recall. The engine is attached-mode
-    /// (whole-Drawer index units) and keys every derived row by `Drawer.id`;
-    /// hits hydrate directly with no translation join.
-    ///
-    /// Re-registering with a different engine for the same handle replaces the
-    /// existing entry. Call with `close(_:)` semantics to drop the reference.
-    ///
-    /// - Parameters:
-    ///   - corpus: The engine for BM25 and embedding recall.
-    ///   - handle: The estate this engine is associated with. Must be open.
-    func registerCorpus(_ corpus: CorpusContentEngine, for handle: EstateHandle) {
-        corpusKits[handle] = corpus
-    }
-
-    /// Register a `VectorStore` for the given estate handle.
-    ///
-    /// The RecallDirector uses this store for Hamming top-K nearest-neighbour
-    /// recall in `corpusOnly` and `hybrid` modes. The store should be keyed by
-    /// drawer IDs (matching `Drawer.id`) so hits join back to LocusKit rows
-    /// without an intermediate mapping step.
-    ///
-    /// Re-registering replaces the existing entry.
-    ///
-    /// - Parameters:
-    ///   - store: The `VectorStore` for Hamming nearest-neighbour recall.
-    ///   - handle: The estate this store is associated with. Must be open.
-    func registerVectorStore(_ store: VectorStore, for handle: EstateHandle) {
-        vectorStores[handle] = store
-    }
-
-    /// Register the span rerank seams for the given estate handle (Encoder
-    /// Rerank Program, contract sheet §7/§8): the query-side encoder built from
-    /// the active `encoder_models` row, the span-row reader (the estate's
-    /// SynapseKit store), and the head size (`encoder_head`, default
-    /// `SpanRerankStage.defaultEncoderHead`). The unionBest lane runs the span
-    /// rerank stage only while a source is registered; the lifecycle registers
-    /// one when the manifest key `embedding_provider` is `"encoder"` and the
-    /// model loaded, and registers nothing when the model is unavailable, so an
-    /// estate without an encoder recalls lexical-only with no error.
-    ///
-    /// Re-registering replaces the existing entry; `close` drops it.
-    ///
-    /// - Parameters:
-    ///   - encoder: the query encoder for the active model.
-    ///   - spanVectors: the span-row reader keyed by drawer id.
-    ///   - head: the number of lexical candidates the encoder reranks.
-    ///   - handle: the estate these seams serve. Must be open.
-    func registerSpanRerank(
-        _ encoder: any SpanRerankEncoding,
-        spanVectors: any SpanVectorReading,
-        head: Int = SpanRerankStage.defaultEncoderHead,
-        for handle: EstateHandle
-    ) {
-        spanRerankSources[handle] = SpanRerankSource(encoder: encoder, store: spanVectors, head: max(1, head))
-    }
-
-    /// The `VectorStore` registered for `handle`, or `nil` when none has been
-    /// registered (e.g. semantic recall was not wired for this estate).
-    ///
-    /// Public read accessor so a consumer that registered the store elsewhere
-    /// (the resident daemon wires it in `AriaMCPMain`) can retrieve it to wire
-    /// the standing-signal scheduler's `VectorSimilaritySignal` against the same
-    /// store. The actor isolates the registry; this is a plain read.
-    func registeredVectorStore(for handle: EstateHandle) -> VectorStore? {
-        vectorStores[handle]
-    }
-
-    /// Register a `MatrixTier` snapshot for the given estate handle.
-    ///
-    /// The RecallDirector reads this registry to compute `fieldFit`,
-    /// `coOccurrence`, and `temporal` score columns during the `unionBest`
-    /// scoring pass. Offline callers can build a tier via `MatrixTier.rebuild(from:)`.
-    /// Product refreshes use `requestMatrixRefresh`, whose worker loads records,
-    /// folds counts forward, and publishes the completed generation here.
-    ///
-    /// When no tier is registered for an estate, all matrix score columns
-    /// remain 0.0 — correct behaviour for a fresh estate with no captured
-    /// content, and safe for estates where matrix scoring has not been
-    /// configured.
-    ///
-    /// - Parameters:
-    ///   - tier:   The in-memory `MatrixTier` snapshot to use for recall scoring.
-    ///   - handle: The estate this tier is associated with. Must be open.
-    func registerMatrixTier(_ tier: MatrixTier, for handle: EstateHandle) {
-        matrixTiers[handle] = tier
-    }
-}
-
-// MARK: - Graph cache + preference store protocols (RECALL-GRAPH-001)
-
-/// Cache of pre-built graph projections for one estate.
-///
-/// Implementations hold pre-computed per-drawer graph centrality scores
-/// (e.g. random-walk stationary distributions, eigenvalue centrality)
-/// built during the dreaming cycle. The director queries this cache for
-/// candidate-frontier lookups only — no synchronous estate-wide analytics
-/// are performed at recall time (spec §15).
-///
-/// When no implementation is registered for an estate the graph column
-/// remains 0.0, which is correct and not an error.
-public protocol GraphCache: Sendable {
-    /// Return the graph centrality score for the given drawer ID.
-    ///
-    /// Returns 0.0 when the drawer is not in the cache. Must not perform
-    /// any synchronous estate-wide graph traversal.
-    func graphScore(for drawerID: String) -> Float
-}
-
-/// Store of learned per-drawer preference scores for one estate.
-///
-/// Implementations hold pre-trained Bradley-Terry or RecallTrace
-/// preference weights built by the training daemon. The director queries
-/// this store for candidate-frontier lookups only — no synchronous
-/// model retraining occurs at recall time (spec §15).
-///
-/// When no implementation is registered for an estate the preference
-/// column remains 0.0, which is correct and not an error.
-public protocol PreferenceStore: Sendable {
-    /// Return the preference score for the given drawer ID.
-    ///
-    /// Returns 0.0 when the drawer is not in the store. Must not trigger
-    /// any synchronous preference model update.
-    func preferenceScore(for drawerID: String) -> Float
-}
-
-// MARK: - Graph cache + preference store registration (RECALL-GRAPH-001)
-
-public extension GeniusLocusKit {
-
-    /// Register a `GraphCache` for the given estate handle.
-    ///
-    /// The RecallDirector reads this cache to populate the `graph` score
-    /// column during the `unionBest` scoring pass. The cache must hold
-    /// pre-built per-drawer graph centrality scores from the dreaming
-    /// cycle; the director performs candidate-frontier lookups only and
-    /// never triggers synchronous estate-wide graph traversal (spec §15).
-    ///
-    /// Re-registering replaces the existing entry. The graph column
-    /// remains 0.0 when no cache is registered for an estate — this is
-    /// correct, not an error.
-    ///
-    /// - Parameters:
-    ///   - cache:  The pre-built graph centrality cache.
-    ///   - handle: The estate this cache is associated with.
-    func registerGraphCache(_ cache: some GraphCache, for handle: EstateHandle) {
-        graphCaches[handle] = cache
-    }
-
-    /// Register a `PreferenceStore` for the given estate handle.
-    ///
-    /// The RecallDirector reads this store to populate the `preference`
-    /// score column during the `unionBest` scoring pass. The store must
-    /// hold pre-trained per-drawer preference weights from the training
-    /// daemon; the director performs candidate-frontier lookups only and
-    /// never triggers synchronous preference model updates (spec §15).
-    ///
-    /// Re-registering replaces the existing entry. The preference column
-    /// remains 0.0 when no store is registered — correct for a fresh estate.
-    ///
-    /// - Parameters:
-    ///   - store:  The pre-trained preference weight store.
-    ///   - handle: The estate this store is associated with.
-    func registerPreferenceStore(_ store: some PreferenceStore, for handle: EstateHandle) {
-        preferenceStores[handle] = store
-    }
-}
-
-// MARK: - Node topology provider registration (w5-nodetree-native)
-
-public extension GeniusLocusKit {
-
-    /// Register a `GLKNodeTopologyProvider` for the given estate handle.
-    ///
-    /// The provider gives GLK access to the host's parent-child node tree for the
-    /// `.nodeTreeNative` recall mode and for the structural lens path. When a
-    /// provider is registered, `recallTunnels(_:wing:)` calls
-    /// `provider.treeEdges(scope: nil)` EXACTLY ONCE at the start of each call
-    /// (G1 — read-once-and-freeze) and unions the frozen containment edges with the
-    /// estate's stored tunnel edges before returning. The provider is never called
-    /// again during that recall; determinism does not depend on provider stability
-    /// after the freeze point.
-    ///
-    /// Topology boundary invariant (G4, SPEC invariant I-G4): the provider exposes
-    /// exactly three methods (parentID / childIDs / treeEdges) and NO content
-    /// accessor. Any node-content need routes through CorpusKit. This seam will
-    /// never be widened.
-    ///
-    /// Async/sync asymmetry (G3, sanctioned): Swift is async; the Rust mirror is
-    /// synchronous. Conformance compares edge output, not call shape. This mirrors
-    /// the NeuronKit policy-store precedent.
-    ///
-    /// Re-registering replaces the existing entry for the handle. Pass `nil` to
-    /// deregister (no direct nil-pass API — close the estate and re-open without
-    /// re-registering). When no provider is registered, `recallTunnels` returns
-    /// only stored tunnels — existing behaviour unchanged.
-    ///
-    /// - Parameters:
-    ///   - provider: The host-side topology adapter.
-    ///   - handle:   The estate to associate this topology with. Must be open.
-    func registerNodeTopology(_ provider: any GLKNodeTopologyProvider, for handle: EstateHandle) {
-        nodeTopologyProviders[handle] = provider
-    }
-}
-
-// MARK: - Unified audit log (GLK-03)
-
-public extension GeniusLocusKit {
-
-    /// Return a snapshot of the unified audit log for the given handle.
-    ///
-    /// Paginates `_storagekit_audit` with an HLC cursor. This replaces the
-    /// former in-memory G-Set CRDT pattern: the old approach kept a grow-only
-    /// `auditLogs: [EstateHandle:
-    /// UnifiedAuditLog]` dictionary and fed it via an N+1 per-drawer walk
-    /// (`feedAuditLog`). Both are removed — audit data lives on disk in
-    /// `_storagekit_audit` and this method reads it directly.
-    ///
-    /// The returned `UnifiedAuditLog` is a value type, safe to use
-    /// outside the actor without aliasing any shared state.
-    ///
-    /// - Throws: `GeniusLocusKitError.estateNotOpen` if the handle is
-    ///   not in the registry (stale or never issued); any storage-tier
-    ///   error surfaced by `AuditLog.iterate`.
-    func auditLog(for handle: EstateHandle) async throws -> UnifiedAuditLog {
-        guard let storage = storages[handle] else {
-            throw GeniusLocusKitError.estateNotOpen(estateUUID: handle.estateUUID)
-        }
-        // Paginate with an HLC cursor. `iterate` returns HLC-ascending and
-        // enforces the page limit, so a single fixed LIMIT 50_000 silently
-        // dropped every audit row past the first 50k on a large estate —
-        // including security-relevant grant/sensitivity records that the
-        // per-drawer walk cannot reach. Loop until a short page signals the
-        // end, advancing the cursor past the last HLC each round. AuditBridge
-        // converts each substrate AuditEvent to one or more UnifiedAuditEntries.
-        let pageSize = 10_000
-        var log = UnifiedAuditLog()
-        var after: HLC? = nil
-        while true {
-            let page = try await storage.auditLog.iterate(
-                after: after, rowID: nil, limit: pageSize)
-            if page.isEmpty { break }
-            log.add(contentsOf: page.flatMap { AuditBridge.bridge($0) })
-            if page.count < pageSize { break }
-            after = page.last?.hlc
-        }
-        return log
+        GLKLog.kit.debug("GeniusLocusKit initialized with empty registry")
     }
 }

@@ -1,7 +1,7 @@
 # MootNotepad
 
 A minimal, universal (iOS + macOS) notes app whose **entire backing store is a
-MOOT estate** — no Core Data, no SwiftData, no files. Each note is a MOOT drawer
+MOOT estate**: no Core Data, no SwiftData, no files. Each note is a MOOT drawer
 filed via `moot_file_memory` into the room `notes`; the list is rebuilt by
 recalling drawer ids with `moot_memory_search` and fetching their bodies with
 one batched `moot_memory_get`; deleting a note withdraws its drawer with

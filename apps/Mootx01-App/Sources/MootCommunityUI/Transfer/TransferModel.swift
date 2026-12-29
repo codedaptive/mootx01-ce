@@ -1,9 +1,11 @@
+// Kept over 150 lines: the import and export flows set the model's private(set) state and call its
+// private port, and extensions in other files cannot reach either.
 import Foundation
 import Observation
 
-// MARK: - TransferModel  (APP-06 — Community Import/Export Workflow)
+// MARK: - TransferModel  (Community Import/Export Workflow)
 //
-// Observable presentation model for APP-06.
+// Observable presentation model for the community import/export workflow.
 // Backed by an injected TransferPort conformer (no singleton, no global writer).
 // All mutable state is driven by daemon-supplied values; the model never
 // recomputes a business outcome the port did not supply.
@@ -113,7 +115,7 @@ public final class TransferModel {
 
     // MARK: - Port
 
-    /// Injected port. Production: INTEGRATION-02 adapter.
+    /// Injected port. Production: DaemonTransferPort.
     /// Tests: FakeTransferPort (defined in CommunityBoundaryTests/Transfer/).
     private let port: any TransferPort
 
@@ -123,38 +125,6 @@ public final class TransferModel {
     ///   always supplied by the call site (no singleton, no global writer).
     public init(port: any TransferPort) {
         self.port = port
-    }
-
-    // MARK: - Derived helpers (view-layer convenience; no business logic)
-
-    /// PLAN-BEFORE-MUTATION gate for import execution.
-    ///
-    /// True only when the model holds a daemon plan with executionPermitted == true.
-    /// The view must disable the execute control when this is false.
-    public var canExecuteImport: Bool {
-        guard let plan = importPlan else { return false }
-        return plan.executionPermitted
-    }
-
-    /// PLAN-BEFORE-MUTATION gate for export execution.
-    public var canExecuteExport: Bool {
-        guard let plan = exportPlan else { return false }
-        return plan.executionPermitted
-    }
-
-    /// True only when the import job state is `.completed`.
-    ///
-    /// Requirement 8: partial failure, failed, and cancelled states must NOT
-    /// produce true here. The model never collapses a non-complete state.
-    public var isImportComplete: Bool {
-        if case .completed = importJobState { return true }
-        return false
-    }
-
-    /// True only when the export job state is `.completed`.
-    public var isExportComplete: Bool {
-        if case .completed = exportJobState { return true }
-        return false
     }
 
     // MARK: - Import flow

@@ -3,25 +3,20 @@ import PersistenceKit
 import PersistenceKitSQLite
 @testable import LocusKit
 
-/// Shared test helpers for constructing a storage-backed DrawerStore.
-///
-/// The store no longer opens a database from a URL itself; it takes an
-/// injected `any Storage`. These helpers build a SQLiteStorage over a
-/// temporary file (or a caller-supplied URL) so each test file does
-/// not repeat the EstateConfiguration boilerplate.
+/// Test helpers that build a SQLite-backed storage over a temporary file, or a
+/// caller-supplied URL, so each test file does not repeat the EstateConfiguration
+/// boilerplate. Stores take an injected `any Storage`.
 enum TestStorage {
 
-    /// A fresh temporary database URL under NSTemporaryDirectory.
+    /// A fresh database URL inside `TestScratch.directory`; the scratch scope removes it.
     static func tempURL() -> URL {
         let name = "locuskit-test-\(UUID().uuidString).sqlite"
-        return URL(fileURLWithPath: NSTemporaryDirectory())
+        return TestScratch.directory
             .appendingPathComponent(name)
     }
 
-    /// Construct a SQLiteStorage over `url`. The estate id is a fresh
-    /// UUID per call; tests that reopen the same file pass the same
-    /// url and get a distinct configuration object pointing at the
-    /// same database, which is the intended reopen semantics.
+    /// Construct a SQLiteStorage over `url` with a fresh estate id per call.
+    /// A reopen passes the same url and gets a new configuration over the same database.
     static func sqlite(_ url: URL) -> SQLiteStorage {
         // Valid temp paths never fail to open; force-try keeps the
         // common call sites terse. Tests that intentionally use a
@@ -29,9 +24,7 @@ enum TestStorage {
         return try! sqliteThrowing(url)
     }
 
-    /// Throwing variant: constructs a SQLiteStorage, surfacing the
-    /// backend open failure (used by the bad-path test, where the
-    /// substrate cannot open the file).
+    /// Throwing variant, for the bad-path test where the backend cannot open the file.
     static func sqliteThrowing(_ url: URL) throws -> SQLiteStorage {
         let config = EstateConfiguration(
             estateID: UUID(),
@@ -41,38 +34,26 @@ enum TestStorage {
     }
 
     /// Open a DrawerStore over a fresh SQLite file, returning both the
-    /// store and the url so the caller can reopen or clean up.
+    /// store and the url so the caller can reopen the file.
     static func makeStore() async throws -> (DrawerStore, URL) {
         let url = tempURL()
-        let store = try await DrawerStore(storage: sqlite(url))
+        let store = try await DrawerStore(storage: sqlite(url), now: TestInstant.now)
         return (store, url)
     }
 
     /// Open a DrawerStore over an existing url (reopen path).
     static func openStore(_ url: URL) async throws -> DrawerStore {
-        try await DrawerStore(storage: sqlite(url))
+        try await DrawerStore(storage: sqlite(url), now: TestInstant.now)
     }
 
-    /// Remove a temporary database file and its WAL/SHM siblings.
-    static func cleanup(_ url: URL) {
-        try? FileManager.default.removeItem(at: url)
-        try? FileManager.default.removeItem(at: url.appendingPathExtension("sqlite-wal"))
-        try? FileManager.default.removeItem(at: url.appendingPathExtension("sqlite-shm"))
-    }
-
-    /// Deterministic test UUID from a short label. Capture is a gated
-    /// write requiring a UUID row identity (I-29), so tests build a
-    /// well-formed UUID-v4 string from a readable label ("d1",
-    /// "alice-1") instead of hard-coding raw UUIDs. Pass-through if
-    /// `label` is already a parseable UUID.
+    /// Deterministic test UUID from a short label. Capture is a gated write
+    /// requiring a UUID row identity (I-29), so tests build a well-formed
+    /// UUID-v4 string from a readable label ("d1", "alice-1") instead of
+    /// hard-coding raw UUIDs. Pass-through if `label` is already a parseable UUID.
     ///
-    /// Uses FNV-1a 64-bit (offset basis + prime) as a mixing
-    /// primitive interleaved with byte scattering across all 16
-    /// output bytes — NOT a pure FNV-1a string hash, so this helper
-    /// is not a substrate atomic and does not call `FNV.hash64`
-    /// directly. The resulting UUIDs are stable across runs and
-    /// across the 9 test files that used to each carry a private
-    /// copy of this function.
+    /// Mixes FNV-1a 64-bit steps with byte scattering across all 16 output
+    /// bytes. It is not a plain FNV-1a string hash and does not call
+    /// `FNV.hash64`, so it is not a substrate atomic. Stable across runs.
     static func tid(_ label: String) -> String {
         if UUID(uuidString: label) != nil { return label }
         var bytes = [UInt8](repeating: 0, count: 16)

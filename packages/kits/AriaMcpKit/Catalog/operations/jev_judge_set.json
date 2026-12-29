@@ -1,0 +1,85 @@
+{
+  "identity": "jev_judge_set",
+  "name": "moot_jev_judge_set",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Turn the optional cloud fact judge (TypeSafe's Jev) off, clear its TypeSafe API key, or both. Turning it on and setting the key are CLI-only (mootx01 jev-judge), so no key passes through an AI client. When a key is set and the judge is on, each extracted fact's span text, the fact and its template's meaning are sent to Jev, except from a private, secret, non-exportable or vault-imported source; any failure leaves the fact to the on-device judge. Off by default. Reports the setting read back, never the key. A frozen server refuses it.",
+  "intents": [
+    "turn off jev judge",
+    "clear jev judge key"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "clear_key": {
+        "type": "boolean"
+      },
+      "judge": {
+        "enum": [
+          "off"
+        ],
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "judge": {
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
+          },
+          "key_set": {
+            "type": "boolean"
+          },
+          "origin": {
+            "enum": [
+              "setting",
+              "default",
+              "refused"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "origin"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_jev_judge_set"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

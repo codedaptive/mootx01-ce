@@ -1,4 +1,4 @@
-// ContentFingerprintTests.swift — pinned vectors shared with content_fingerprint_tests.rs (ADR-026).
+// ContentFingerprintTests.swift — pinned conformance vectors (ADR-026).
 import Testing
 import SubstrateTypes
 @testable import SubstrateML

@@ -48,7 +48,7 @@ has bit `k` set.
 
 ---
 
-## Axis 1: The "1" path — `SIMD4<UInt64>` `|=` on NEON
+## Axis 1: The "1" path, `SIMD4<UInt64>` `|=` on NEON
 
 ### Finding
 
@@ -159,7 +159,7 @@ impl SubstrateKernel for SimdKernel {
 
 ---
 
-## Axis 2: The "1a" path — does not exist for OR-reduce
+## Axis 2: The "1a" path, does not exist for OR-reduce
 
 ### Finding
 
@@ -184,7 +184,7 @@ public reference), the complete AMX instruction set is:
 
 `VECINT` and `MATINT` are integer multiply-accumulate. There is no
 bitwise OR primitive, no bitwise AND primitive, no bit-reduce
-primitive. AMX is, by design, a multiply-accumulate engine — its
+primitive. AMX is, by design, a multiply-accumulate engine: its
 register grid (32×32 with selectable widths) is built to compute
 outer products, not boolean reductions.
 
@@ -260,7 +260,7 @@ resulted:
 1. **The bit-as-byte trick is API-impossible, not just slow.**
    `BNNS.applyReduction(.max, ...)` with `.uint8` or `.int16`
    tensors silently produces all-zero output on macOS 26.5 /
-   Apple Silicon — no error, no diagnostic, just zeros. BNNS
+   Apple Silicon: no error, no diagnostic, just zeros. BNNS
    reduce family appears to be float-only in practice. The same
    call with `Float32` produces correct results. The original
    8× memory amplification estimate assumed the byte-encoded
@@ -333,13 +333,13 @@ cookbook-described primitives:
 
 Two distinct usage profiles:
 
-1. **Hot path (MomentSummary, recall_similar_moments_by_summary)** —
+1. **Hot path (MomentSummary, recall_similar_moments_by_summary)**:
    one cohort per call, user is waiting, batch_size 1 from the
    trait's perspective. Typical cohort size: 10-200 fingerprints
    (the rows active in a time window). No queueability.
 
 2. **Cold path (TierContribution, DPORReduction, temporal
-   compression)** — many cohorts per pass, no user waiting, batch
+   compression)**: many cohorts per pass, no user waiting, batch
    sizes from 24 (daily compression) to thousands (federation
    aggregation). Highly queueable.
 
@@ -362,7 +362,7 @@ computed and returned before the recall result is rendered. No
 queue point.
 
 However, the inner cohort (the fingerprints being OR-reduced) is
-ALREADY a batch — typically 10-200 fingerprints per call. The
+ALREADY a batch: typically 10-200 fingerprints per call. The
 SIMD path handles that batch in a single tight loop. No further
 batching is needed; the work is already SIMD-friendly at the
 inner level.
@@ -401,9 +401,9 @@ the kernel.
 
 The backends available for `or_reduce_batch` are:
 
-- `ScalarKernel` — the baseline. Pair-at-a-time loop.
+- `ScalarKernel`: the baseline. Pair-at-a-time loop.
   Useful as a fallback and as the conformance reference.
-- `SimdKernel` — the vectorized implementation. `SIMD4<UInt64>` |=
+- `SimdKernel`: the vectorized implementation. `SIMD4<UInt64>` |=
   via Swift `import simd` / Rust `std::simd`.
 
 There is no AMX-backed backend for this op (per Axis 2). The
@@ -599,7 +599,7 @@ otherwise.
 
 ---
 
-## BNNSGraph disposal addendum — 2026-06-06
+## BNNSGraph disposal addendum (2026-06-06)
 
 **Hardware:** apple-m5-max. **OS:** macOS 26.5 (build 25F71).
 **Build:** release. **Methodology:** min-of-5 runs after 2 warmups.

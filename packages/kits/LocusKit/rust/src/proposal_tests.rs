@@ -1,18 +1,14 @@
-//! Store-level conformance tests for the `Proposal` noun. Mirrors the
-//! store section of `ProposalTests.swift` case-for-case (conformance
-//! gate I-19), per mission NOUN-PRO-01 Part 3.
+// codechi:test zit
+// This file is over 150 lines: it holds one behaviour's tests (the store's proposal persistence) and stays whole under the small-files conversion.
+//! Store-level conformance tests for the `Proposal` noun (conformance gate I-19).
 //!
-//! The §2.4 operational-bitmap conformance cases and the adjective
-//! `state` accessor live inline in `proposal_operational.rs` and
-//! `proposal.rs` (the rust convention — `kg_fact_operational.rs`
-//! likewise holds the KGFact operational conformance). This file holds
-//! the persistence round-trip, the required lattice anchor, and index
-//! resolution — the rust counterparts of `ProposalTests.swift`'s store
-//! suite.
+//! The §2.4 operational-bitmap conformance cases and the adjective `state` accessor
+//! live in `proposal_operational/tests/` and `proposal/tests.rs`. `kg_fact_operational.rs`
+//! likewise holds the KGFact operational conformance. This file holds the persistence
+//! round-trip, the required lattice anchor, and index resolution.
 //!
-//! The in-memory `InMemoryStorage` backend is ephemeral, so the Swift
-//! `idempotentReopen` test (which re-opens a SQLite file) has no rust
-//! counterpart — the same divergence the KGFact rust store tests carry.
+//! The in-memory `InMemoryStorage` backend is ephemeral, so this file has no
+//! reopen-a-SQLite-file case.
 
 #![cfg(test)]
 

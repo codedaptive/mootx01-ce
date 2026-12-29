@@ -1,0 +1,95 @@
+{
+  "identity": "lens_anticipate",
+  "name": "moot_lens_anticipate",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Predict next-likely actions from historical patterns.",
+  "intents": [
+    "Predict next-likely actions from historical patterns."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "targetKind": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "targetKind"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "actions": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "type": "integer"
+                },
+                "count": {
+                  "type": "integer"
+                },
+                "successRate": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "action",
+                "successRate",
+                "count"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "actions"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_lens_anticipate"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 26
+}

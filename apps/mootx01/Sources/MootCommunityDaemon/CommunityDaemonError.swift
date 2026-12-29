@@ -1,9 +1,9 @@
 // CommunityDaemonError.swift
 //
-// Typed errors for the community-daemon estate layer (Wave A1a).
+// Typed errors for the community-daemon estate layer.
 //
-// Every error path in CommunityEstateHost and CommunitySourceEstateAccess
-// throws one of these cases. No silent fallbacks, no Optional returns for
+// The daemon's own error paths in CommunityEstateHost and CommunitySourceEstateAccess
+// throw one of these. No silent fallbacks, no Optional returns for
 // failure states — every failure is a named, testable, log-able error.
 //
 // CORE-01 enforcement: these cases cover every failure mode that might

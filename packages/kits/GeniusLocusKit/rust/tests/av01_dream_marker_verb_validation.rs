@@ -1,7 +1,8 @@
+// codechi:test rit
 // av01_dream_marker_verb_validation.rs — AV-01 regression coverage at the
 // GLK coordinator seam.
 //
-// Codex finding (LOW), commit dc0f362: the Rust dream-cycle marker write
+// Codex finding (LOW): the Rust dream-cycle marker write
 // path accepted a caller-supplied verb string with zero validation against
 // the estate's defined verb set. The fix lives in LocusKit
 // (`estate_verbs.rs` / `drawer_store_inmemory.rs`); this file proves the
@@ -11,7 +12,7 @@
 // the LocusKit-internal functions in isolation.
 //
 // Relies on encode markers being ON by default (MOOTX01_ENCODE_MARKERS
-// unset in this process) — see `coordinator.rs::encode_markers_enabled`.
+// unset in this process) — see `coordinator/encode_markers_enabled.rs`.
 
 use std::sync::Arc;
 

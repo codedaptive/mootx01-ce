@@ -8,15 +8,8 @@ import PersistenceKitInMemory
 // ─────────────────────────────────────────────────────────────────
 // DO NOT REIMPLEMENT SUBSTRATE MATH.
 //
-// The substrate publishes conformance-gated, byte-identical
-// Swift+Rust implementations of every primitive listed in
-// docs/engineering/HARNESS_REFERENCE.md. If you
-// need SimHash, Hamming, OR-reduce, Fingerprint256 ops, HammingNN
-// top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
-// NMF, FFT, eigenvalue centrality, or any other substrate primitive,
-// it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
-// Kernel,ML}/AGENTS.md.
+// Substrate primitives (SimHash, Hamming, HLC and the like) are published by
+// SubstrateTypes / SubstrateKernel / SubstrateML; do not reimplement them here.
 // ─────────────────────────────────────────────────────────────────
 
 struct InMemoryBasicTests {
@@ -83,13 +76,10 @@ struct InMemoryBasicTests {
         #expect(rows[0]["verbatim"] == .text("hello"))
     }
 
-    /// MX-TAB-Q1 regression: the InMemory RowStore orders and compares TEXT
-    /// by UTF-8 byte order (SQLite BINARY collation + the Rust leg's
-    /// String::cmp), NOT Swift's Unicode-canonical String comparison. Without
-    /// this the Swift InMemory backend disagreed with SQLite and the Rust leg
-    /// on TEXT ordering and on NFC/NFD equality — a cross-backend/cross-leg
-    /// parity gap. The Rust leg was already byte-order; this pins the Swift
-    /// side to match.
+    /// The InMemory RowStore orders and compares TEXT by UTF-8 byte order, as
+    /// SQLite BINARY collation does, NOT by Swift's Unicode-canonical String
+    /// comparison. Otherwise InMemory would disagree with SQLite on TEXT ordering
+    /// and on NFC/NFD equality.
     @Test func textOrderingAndEqualityAreByteExact() async throws {
         let storage = makeStorage()
         try await storage.open(schema: makeSchema())

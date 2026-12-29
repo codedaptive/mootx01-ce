@@ -3,10 +3,10 @@
 /// Fields not populated by the active lane are 0.0. The locusOnly lane
 /// sets `locus` to 1.0 for every returned hit. The `fieldFit`, `coOccurrence`,
 /// `temporal`, and `graph` fields are live in the `.unionBest` lane under
-/// `.matrixAware` scoring: matrix step 5.6 populates `fieldFit`,
-/// `coOccurrence`, and `temporal`; graph and preference caches (step 5.7)
-/// populate `graph` and `preference`; the final weighted score reads all
-/// populated columns.
+/// `.matrixAware` scoring: the matrix pass populates `fieldFit`,
+/// `coOccurrence`, and `temporal`; the graph and preference caches populate
+/// `graph` and `preference`; the final weighted score reads all populated
+/// columns.
 public struct RecallScoreVector: Sendable {
     /// Score contribution from the LocusKit bitmap lane.
     public let locus: Float
@@ -14,7 +14,8 @@ public struct RecallScoreVector: Sendable {
     public let bm25: Float
     /// Score contribution from Hamming-distance vector matching.
     public let vector: Float
-    /// Score contribution from matrix field-presence signal.
+    /// Score contribution from the matrix field-fit signal: the correlation
+    /// mass of the field values the candidate shares with the query anchor.
     public let fieldFit: Float
     /// Score contribution from matrix co-occurrence signal.
     public let coOccurrence: Float
@@ -35,8 +36,7 @@ public struct RecallScoreVector: Sendable {
     /// column. Stored as `(cosineSimilarity + 1) / 2` so 1.0 = identical
     /// direction and the convention matches every other `[0, 1]` column
     /// (`normalizeFinals` and any weighted sum treat it uniformly). Defaults to
-    /// 0 for hits that did not come from the dense lane — additive, like
-    /// `hammingDistance`; no other field's meaning changes. RRF fusion is
+    /// 0 for hits that did not come from the dense lane. RRF fusion is
     /// rank-based and never reads this magnitude; the column is for the
     /// explainer/optimizer and the `.matrixAware` weighted path.
     public let dense: Float
@@ -52,26 +52,39 @@ public struct RecallScoreVector: Sendable {
     /// `VectorStore.findNearest` (carried verbatim from `VectorMatch.distance`).
     ///
     /// This is the exact popcount-on-XOR distance, NOT the lossy normalized
-    /// similarity `vector = (256 - distance) / 256`. It is preserved here so the
-    /// later dense-reduction recipes can rank on the integer distance directly
-    /// rather than on the rounded similarity. Defaults to `noHammingDistance`
-    /// (-1) for hits that did not come from the vector lane; the `vector` field
-    /// remains the normalized similarity for all consumers that ranked on it.
+    /// similarity `vector = (256 - distance) / 256`. It is kept here so
+    /// consumers can rank on the integer distance directly rather than on the
+    /// rounded similarity. Defaults to `noHammingDistance` (-1) for hits that
+    /// did not come from the vector lane; the `vector` field is the normalized
+    /// similarity for all consumers that ranked on it.
     public let hammingDistance: Int
 
+    /// The Arctic span encoder's best span cosine for this row (the raw
+    /// `Σ u_i × q_i × scale`, contract sheet §4), scored over every candidate
+    /// in the unionBest buffer, not fused into any other column. `.nan` when
+    /// the row was not scored (no encoder registered, no query text, or no
+    /// span rows under the active model).
+    public let span: Float
+
+    /// The MiniLM cross-encoder's best pair logit for this row, scored over
+    /// the buffer under the manifest pool bound, not fused into any other
+    /// column. `.nan` when the row was not scored (no directive, log or
+    /// formula asked for the column, or the row lay beyond the pool bound).
+    public let cross: Float
+
     /// Memberwise initializer with `hammingDistance` defaulted to the
-    /// "no vector-lane hit" sentinel.
+    /// "no vector-lane hit" sentinel and the encoder columns defaulted to
+    /// "not scored".
     ///
-    /// `hammingDistance` is defaulted so every existing construction site that
-    /// does not populate the vector lane compiles unchanged and carries the
-    /// sentinel; the vector lane passes the raw `VectorMatch.distance` explicitly.
-    /// This is purely additive: no other field's meaning or default changes.
+    /// `hammingDistance` is defaulted so a construction site that does not
+    /// populate the vector lane carries the sentinel; the vector lane passes the
+    /// raw `VectorMatch.distance` explicitly.
     ///
     /// - Parameters:
     ///   - locus: LocusKit bitmap-lane contribution.
     ///   - bm25: BM25 keyword-lane contribution.
     ///   - vector: Normalized Hamming similarity in [0, 1].
-    ///   - fieldFit: Matrix field-presence contribution.
+    ///   - fieldFit: Matrix field-fit contribution (shared field values).
     ///   - coOccurrence: Matrix co-occurrence contribution.
     ///   - temporal: Matrix temporal-decay contribution.
     ///   - graph: Graph-coherence contribution.
@@ -81,8 +94,9 @@ public struct RecallScoreVector: Sendable {
     ///   - hammingDistance: Raw integer Hamming distance 0…256 for vector-lane
     ///     hits; `noHammingDistance` (-1) otherwise.
     ///   - dense: Normalized dense-float cosine similarity `(sim + 1) / 2` in
-    ///     `[0, 1]`; 0 for hits not from the dense lane. Defaulted so existing
-    ///     construction sites compile unchanged.
+    ///     `[0, 1]`; 0 for hits not from the dense lane.
+    ///   - span: Raw best span cosine, or `.nan` when not scored.
+    ///   - cross: Raw best cross-encoder logit, or `.nan` when not scored.
     public init(
         locus: Float,
         bm25: Float,
@@ -95,7 +109,9 @@ public struct RecallScoreVector: Sendable {
         redundancyPenalty: Float,
         final: Float,
         hammingDistance: Int = RecallScoreVector.noHammingDistance,
-        dense: Float = 0
+        dense: Float = 0,
+        span: Float = .nan,
+        cross: Float = .nan
     ) {
         self.locus = locus
         self.bm25 = bm25
@@ -109,27 +125,7 @@ public struct RecallScoreVector: Sendable {
         self.final = final
         self.hammingDistance = hammingDistance
         self.dense = dense
-    }
-
-    /// Create a score vector representing a pure locus-lane hit at full confidence.
-    ///
-    /// Used by the `locusOnly` lane where ordering is determined by
-    /// LocusKit's own `RecallFrame` ordering, not by scoring math.
-    /// All non-locus fields are 0.0; `final` equals the supplied `value`.
-    ///
-    /// - Parameter value: The locus-lane confidence score (typically 1.0).
-    public static func locus(_ value: Float) -> RecallScoreVector {
-        RecallScoreVector(
-            locus: value,
-            bm25: 0,
-            vector: 0,
-            fieldFit: 0,
-            coOccurrence: 0,
-            temporal: 0,
-            graph: 0,
-            preference: 0,
-            redundancyPenalty: 0,
-            final: value
-        )
+        self.span = span
+        self.cross = cross
     }
 }

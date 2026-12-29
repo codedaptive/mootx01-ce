@@ -1,7 +1,8 @@
+// codechi:test rit
 // verb_parity.rs — conformance gate for the Rust verb surface.
 //
 // Shared vectors below mirror the Swift `VerbSurfaceTests.swift`
-// AriaLexicon assertions. The unit of conformance is the (verb, noun)
+// AriaLexiconLib assertions. The unit of conformance is the (verb, noun)
 // acceptance matrix and the nine-verb method-name set, not the
 // per-drawer dispatch payload. When the Swift surface changes a verb
 // name, an acceptance row, or the surface target list, this file must
@@ -22,7 +23,36 @@ use locus_kit::{
     estate_types::OwnerCredentials,
 };
 
-const NOW: i64 = 1_700_000_000;
+// Epoch milliseconds: 2026-01-01T00:00:00Z, the Swift twins' writeInstant.
+const NOW: i64 = 1_767_225_600_000;
+
+#[test]
+fn verb_surface_surfaces_discipline_violation_typed() {
+    use locus_kit::{
+        drawer_operational::CaptureChannel,
+        estate_types::LatticeAnchor,
+        frames::{CaptureFrame, MutationKind},
+    };
+
+    let (coord, handle) = open_one();
+    let drawer = coord.capture(
+        &handle,
+        CaptureFrame::new(
+            "already-live drawer", CaptureChannel::Typed, "test-room",
+            LatticeAnchor::udc("0"), "test-agent", "test-embed-v1",
+        ),
+        NOW,
+    ).expect("capture active drawer");
+
+    let error = coord.mutate_at(&handle, &drawer.id, MutationKind::Revive, None, NOW)
+        .expect_err("reviving an active drawer must be refused");
+    assert_eq!(error, VerbDispatchError::Verb(VerbError::DisciplineViolation {
+        verb: "mutate".to_string(),
+        from: 0,
+        to: 0,
+        reason: "revive: row is already live (Active); revive applies only to historical Cluster-B states".to_string(),
+    }));
+}
 
 fn open_one() -> (EstateCoordinator, EstateHandle) {
     let mut coord = EstateCoordinator::new();
@@ -31,6 +61,29 @@ fn open_one() -> (EstateCoordinator, EstateHandle) {
         .open(store, OwnerCredentials::new("owner"), 0, 100)
         .expect("open");
     (coord, handle)
+}
+
+#[test]
+fn occupied_lineage_ids_on_a_stale_handle_raises_estate_not_open() {
+    let (mut coord, handle) = open_one();
+    coord.close(&handle).unwrap();
+    assert_eq!(coord.occupied_lineage_ids(&handle, &[uuid::Uuid::new_v4()]).unwrap_err(),
+        VerbDispatchError::EstateNotOpen { estate_uuid: handle.estate_uuid });
+}
+
+#[test]
+fn occupied_lineage_ids_on_an_open_handle_returns_store_occupancy() {
+    use locus_kit::{drawer_operational::CaptureChannel, estate_types::LatticeAnchor, frames::CaptureFrame};
+    let mut coord = EstateCoordinator::new();
+    let store = Arc::new(InMemoryDrawerStore::new(NOW, None).unwrap());
+    let handle = coord.open(store.clone() as Arc<dyn DrawerStore>, OwnerCredentials::new("owner"), 0, 100).unwrap();
+    let drawer = coord.capture(&handle, CaptureFrame::new("occupied lineage", CaptureChannel::Typed,
+        "test", LatticeAnchor::udc("0"), "test", "test-v1"), NOW).unwrap();
+    let asked = [drawer.lineage_id, uuid::Uuid::new_v4()];
+    let expected = store.occupied_lineage_ids(&asked).unwrap();
+    assert_eq!(expected.lineage_ids, std::collections::HashSet::from([drawer.lineage_id]));
+    assert_eq!(expected.rows_read, 1);
+    assert_eq!(coord.occupied_lineage_ids(&handle, &asked).unwrap(), expected);
 }
 
 /// `Verb` enumerates exactly the nine cases the Swift mirror does, in
@@ -140,12 +193,12 @@ fn surface_targets_are_all_accepted() {
 
 // The boundary-guard tests (`reanchor_empty_raises_guard` and
 // `expunge_without_confirmation_raises_guard`) are covered by coordinator
-// CO-4 and CO-3 respectively in `coordinator.rs`'s inline `#[cfg(test)]`
-// block. Those tests carry the Swift parity-name comments and run
+// CO-4 and CO-3 respectively in the coordinator's `#[cfg(test)]` module
+// (`coordinator/tests/verbs.rs`). Those tests carry the Swift parity-name comments and run
 // on the live EstateCoordinator, which is the authoritative dispatch
 // surface. Duplicating them here against a removed Surface stub would
 // test dead code. See `co4_empty_reanchor_is_refused` and
-// `co3_expunge_requires_confirmation` in coordinator.rs for the
+// `co3_expunge_requires_confirmation` in coordinator/tests/verbs.rs for the
 // retained parity assertions.
 
 /// `propose` is now live — a missing target row produces
@@ -159,12 +212,30 @@ fn propose_with_missing_target_produces_underlying_failure() {
         kind: ProposalKind::Amend,
         justification: None,
     };
-    match coord.propose(&h, frame, 1_700_000_000).unwrap_err() {
+    match coord.propose(&h, frame, NOW).unwrap_err() {
         VerbDispatchError::Verb(VerbError::UnderlyingEstateFailure { verb, .. }) => {
             assert_eq!(verb, "propose")
         }
         other => panic!("expected UnderlyingEstateFailure('propose'), got {:?}", other),
     }
+}
+
+/// Mirrors `VerbSurfaceTests.associateFilesAtCallerInstant`.
+#[test]
+fn associate_files_at_caller_instant() {
+    use locus_kit::{drawer_operational::CaptureChannel, estate_types::LatticeAnchor, frames::CaptureFrame};
+
+    let (coord, h) = open_one();
+    let a = coord.capture(&h, CaptureFrame::new(
+        "associate a", CaptureChannel::Typed, "test-room", LatticeAnchor::udc("0"), "test-agent", "test-embed-v1",
+    ), NOW).unwrap();
+    let b = coord.capture(&h, CaptureFrame::new(
+        "associate b", CaptureChannel::Typed, "test-room", LatticeAnchor::udc("0"), "test-agent", "test-embed-v1",
+    ), NOW).unwrap();
+    let association = coord.associate(&h, AssociateFrame { a: a.id, b: b.id, weight: 0.5 }, 1_767_312_000_000).unwrap();
+    assert_eq!(association.filed_at, 1_767_312_000_000);
+    let stored = coord.recall_associations(&h).unwrap();
+    assert_eq!(stored.iter().map(|a| a.filed_at).collect::<Vec<_>>(), vec![1_767_312_000_000]);
 }
 
 /// `associate` is now live — missing endpoint rows produce
@@ -178,7 +249,7 @@ fn associate_with_missing_endpoints_produces_underlying_failure() {
         b: "missing-b".into(),
         weight: 0.5,
     };
-    match coord.associate(&h, frame, 1_700_000_000).unwrap_err() {
+    match coord.associate(&h, frame, NOW).unwrap_err() {
         VerbDispatchError::Verb(VerbError::UnderlyingEstateFailure { verb, .. }) => {
             assert_eq!(verb, "associate")
         }
@@ -201,7 +272,7 @@ fn propose_on_closed_handle_raises_estate_not_open() {
         justification: None,
     };
     assert_eq!(
-        coord.propose(&h, frame, 1_700_000_000).unwrap_err(),
+        coord.propose(&h, frame, NOW).unwrap_err(),
         VerbDispatchError::EstateNotOpen {
             estate_uuid: h.estate_uuid
         }
@@ -220,7 +291,7 @@ fn associate_on_closed_handle_raises_estate_not_open() {
         weight: 0.5,
     };
     assert_eq!(
-        coord.associate(&h, frame, 1_700_000_000).unwrap_err(),
+        coord.associate(&h, frame, NOW).unwrap_err(),
         VerbDispatchError::EstateNotOpen {
             estate_uuid: h.estate_uuid
         }

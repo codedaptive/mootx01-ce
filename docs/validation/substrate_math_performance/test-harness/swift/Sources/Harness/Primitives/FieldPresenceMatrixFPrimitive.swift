@@ -51,7 +51,7 @@ public enum FieldPresenceMatrixFPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "field_presence_matrix_f",
         cookbookSection: "§6.1",
-        referenceFile: "glref-swift-MatrixF.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-MatrixF.swift",
         generate: generate,
         validate: validate
     )
@@ -99,7 +99,7 @@ public enum FieldPresenceMatrixFPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-MatrixF.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-MatrixF.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

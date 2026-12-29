@@ -1,9 +1,7 @@
 // PartialStateRecallTests.swift
 //
-// Partial-state recall per cookbook § 8.8. swift-testing peer suite
-// for Sources/SubstrateML/PartialStateRecall.swift, mirroring
-// rust/src/partial_state_recall.rs (7 #[test]) case-for-case with the
-// Rust 1e-12 tolerance. Rust's RowId(n) maps to fixed UUIDs.
+// Partial-state recall per cookbook § 8.8. Test suite for
+// Sources/SubstrateML/PartialStateRecall.swift. Row ids are fixed UUIDs.
 
 import Foundation
 import Testing
@@ -71,7 +69,7 @@ struct PartialStateRecallTests {
         let rows: [(rowId: UUID, fingerprint: Fingerprint256)] = [
             (rid(1), fp(0xFF, 0xAA, ~0, ~0)),  // ideal: score 1.0
             (rid(2), fp(0xFF, 0xAA, 0xFF, 0xFF)),
-            (rid(3), fp(0x00, 0x00, ~0, ~0)),  // perfect differ but no match ⇒ 0
+            (rid(3), fp(0x00, 0x00, ~0, ~0)),  // match 0.90625 × differ 1.0 = 0.90625; second behind rid(1)
         ]
         let result = PartialStateRecall.topK(anchor: anchor, rows: rows,
                                              matchBlocks: [0, 1], differBlocks: [2, 3], k: 3)

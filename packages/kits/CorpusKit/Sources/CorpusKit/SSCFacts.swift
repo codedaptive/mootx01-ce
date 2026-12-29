@@ -2,19 +2,15 @@ import Foundation
 
 /// SSC (Semantic Search Candle) fact supplement for the BM25 lexical lane.
 ///
-/// Schema 19 replaces the Wave-2 grammar-v1 `(*[ … ]*)` trailer approach:
-/// facts are now stored in `drawers.ssc_facts` as a bare comma-separated pair
-/// list without delimiters (e.g. `"kind: hobby, entity: painting, place: brazil"`).
+/// Facts are stored in `drawers.ssc_facts` (schema 19) as a bare comma-separated
+/// pair list without delimiters, e.g. `"kind: hobby, entity: painting, place: brazil"`.
 /// The supplement appends these tokens to the verbatim BM25 document at index
-/// time — the verbatim content is never modified; facts participate in keyword
+/// time. The verbatim content is never modified; facts participate in keyword
 /// scoring only.
 ///
-/// Old content may contain literal `(*[ … ]*)` blocks in verbatim text (written
-/// before this migration). The supplement reads ONLY from `ssc_facts` and never
-/// scans content or dense text, so those blocks are indexed exactly once as part
-/// of the verbatim body and never double-indexed.
-///
-/// Rust twin: `corpus_kit::ssc_facts`.
+/// Verbatim text may still hold literal `(*[ … ]*)` blocks. The supplement reads
+/// only `ssc_facts` and never scans content or dense text, so those blocks are
+/// indexed once, as part of the verbatim body.
 public enum SSCFacts {
 
     /// Returns the lexical supplement for BM25 indexing: the `ssc_facts` column

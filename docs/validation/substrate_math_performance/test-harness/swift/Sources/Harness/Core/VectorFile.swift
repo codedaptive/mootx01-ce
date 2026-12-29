@@ -1,7 +1,7 @@
 // VectorFile.swift
 //
 // In-memory model of a test-vector file plus JSON canonical
-// serialization per `docs/test-vector-format.md`.
+// serialization per `test-vector-format.md` at the harness root.
 
 import Foundation
 

@@ -5,8 +5,6 @@
 // core target) because it instantiates the Core AI runtime; the contract
 // types it returns live in the core target so the rerank stage never
 // imports the providers.
-//
-// Mirror: rust-providers/src/pair_scorer_factory.rs.
 
 import Foundation
 import CorpusKit
@@ -23,59 +21,43 @@ public enum PairScorerFactory {
     /// 1. directory and `vocab.txt` present → else `modelUnavailable`;
     /// 2. `sha256(vocab.txt) == profile.tokenizerHash` → else `tokenizerMismatch`;
     /// 3. vocabulary parses (four special tokens) → else `loadFailed`;
-    /// 4. the `.aimodel` classifier present and loadable through the Core AI
-    ///    seam (ADR-029) → else `modelUnavailable` / `loadFailed`.
+    /// 4. the two Core AI assets `<artifactName>-embed.aimodel` and
+    ///    `<artifactName>-encode.aimodel` present and loadable through the
+    ///    Core AI seam (ADR-029) → else `modelUnavailable` / `loadFailed`.
     ///
     /// `maxTokens` for the tokenizer is clamped to the smaller of
     /// `profile.maxSequence` and the inference's compiled fixed length. The
-    /// Core AI asset is dynamic (`fixedLength` nil), so the profile alone
-    /// clamps in production; the Rust factory reads its ceiling from
-    /// `max_position_embeddings` in `config.json`.
+    /// Core AI seam reports its longest shape (the export's 512, the
+    /// profile's maximum), so the clamp fires only for an asset exported
+    /// shorter.
     ///
-    /// - Parameter batchSize: pairs per scorer batch.
-    public static func make(
-        profile: CrossEncoderProfile,
-        modelDirectory: URL,
-        batchSize: Int = ProviderPairScorer.defaultBatchSize
-    ) async throws -> any PairScorer {
-        try await _make(profile: profile, modelDirectory: modelDirectory,
-                        batchSize: batchSize, makeInference: nil)
-    }
-
-#if DEBUG
-    // MARK: - Test seam (DEBUG only — not product API)
-
-    /// Build the scorer using an injectable inference constructor.
-    ///
-    /// Test seam. Not product API. Gated `#if DEBUG` to match the Rust port
-    /// (which carries no unconditional public seam on the factory).
-    ///
-    /// An injected inference brings its own tokenizer, so the directory and
-    /// vocabulary guards are bypassed. The seam takes precedence over the
-    /// resolver: when this overload is used the production Core AI path is
-    /// never reached. The closure is called once with a probe tokenizer to
-    /// read `fixedLength`; if clamping applies it is called a second time with
-    /// a tokenizer whose `maxTokens` equals the clamped value.
-    ///
-    /// Production callers use `make(profile:modelDirectory:batchSize:)`.
+    /// - Parameters:
+    ///   - batchSize: pairs per scorer batch.
+    ///   - computeUnit: the unit the Core AI seam loads on, falling back in
+    ///     the order neural-engine, gpu, cpu (the estate's
+    ///     `encoder.compute_unit` or `encoder.bulk_compute_unit`); the engine
+    ///     by default.
     public static func make(
         profile: CrossEncoderProfile,
         modelDirectory: URL,
         batchSize: Int = ProviderPairScorer.defaultBatchSize,
-        makeInference: @escaping (URL, WordPieceTokenizer) throws -> any PairInference
+        runtimeAccounting: RuntimeModelAccountingContext? = nil,
+        computeUnit: ComputePlacement.Unit = .neuralEngine
     ) async throws -> any PairScorer {
         try await _make(profile: profile, modelDirectory: modelDirectory,
-                        batchSize: batchSize, makeInference: makeInference)
+                        batchSize: batchSize, computeUnit: computeUnit, makeInference: nil,
+                        runtimeAccounting: runtimeAccounting)
     }
-#endif
 
     // MARK: - Implementation
 
-    private static func _make(
+    static func _make(
         profile: CrossEncoderProfile,
         modelDirectory: URL,
         batchSize: Int,
-        makeInference: ((URL, WordPieceTokenizer) throws -> any PairInference)?
+        computeUnit: ComputePlacement.Unit,
+        makeInference: ((URL, WordPieceTokenizer, ComputePlacement.Unit) throws -> any PairInference)?,
+        runtimeAccounting: RuntimeModelAccountingContext?
     ) async throws -> any PairScorer {
         // Two constructors, one clamp path. Each constructor yields the initial
         // inference plus a rebuild closure that produces the same inference over
@@ -83,6 +65,7 @@ public enum PairScorerFactory {
         // shared, so the clamp is computed and applied in exactly one place.
         let initial: any PairInference
         let rebuild: (Int) async throws -> any PairInference
+        var allocation: RuntimeModelAllocationLease? = nil
         if let inject = makeInference {
             // Injected constructor: the inference brings its own tokenizer, so
             // the directory and vocabulary guards apply only to the Core AI path
@@ -92,31 +75,44 @@ public enum PairScorerFactory {
                 try inject(modelDirectory,
                            try WordPieceTokenizer(vocabularyLines: minimal,
                                                   vocabID: profile.modelID,
-                                                  maxTokens: maxTokens))
+                                                  maxTokens: maxTokens),
+                           computeUnit)
             }
             initial = try probe(profile.maxSequence)
             rebuild = { try probe($0) }
         } else {
-            // Production path (ADR-029): the Core AI seam over the `.aimodel`.
-            // The asset is dynamic in both axes, so `fixedLength` is nil and
-            // the clamp below never fires; the branch stays for an injected
-            // inference that reports a compiled length.
+            // Production path (ADR-029): the Core AI seam over the two assets,
+            // `<artifactName>-embed.aimodel` and `<artifactName>-encode.aimodel`.
+            // `fixedLength` is the assets' longest shape (the export's 512,
+            // the profile's maximum), so the clamp below fires only for an
+            // asset exported shorter than the profile.
             let vocabURL = try verifiedVocabulary(modelDirectory: modelDirectory, profile: profile)
-            initial = try await CoreAIPairInference(
-                modelDirectory: modelDirectory, modelID: profile.modelID,
-                tokenizer: try buildTokenizer(vocabURL: vocabURL, profile: profile, fixedLength: nil))
-            rebuild = { maxTokens in
-                try await CoreAIPairInference(
-                    modelDirectory: modelDirectory, modelID: profile.modelID,
-                    tokenizer: try buildTokenizer(vocabURL: vocabURL, profile: profile, fixedLength: maxTokens))
+            allocation = try await runtimeAccounting?.reserve(
+                modelID: profile.modelID, modelDirectory: modelDirectory)
+            do {
+                initial = try await CoreAIPairInference(
+                    modelDirectory: modelDirectory, profile: profile,
+                    tokenizer: try buildTokenizer(vocabURL: vocabURL, profile: profile, fixedLength: nil),
+                    computeUnit: computeUnit)
+                rebuild = { maxTokens in
+                    try await CoreAIPairInference(
+                        modelDirectory: modelDirectory, profile: profile,
+                        tokenizer: try buildTokenizer(vocabURL: vocabURL, profile: profile, fixedLength: maxTokens),
+                        computeUnit: computeUnit)
+                }
+            } catch {
+                await allocation?.release()
+                throw error
             }
         }
         // The one clamp: the model's position limit caps the profile's nominal
-        // pair budget. Mutation gate: removing this branch leaves every scorer at
-        // `profile.maxSequence`; the clamp test asserts the clamped value.
+        // pair budget. The clamp test asserts the clamped value; without this
+        // branch every scorer would stay at `profile.maxSequence`.
         let effectiveMax = initial.fixedLength.map { min(profile.maxSequence, $0) } ?? profile.maxSequence
         let inference = effectiveMax < profile.maxSequence ? try await rebuild(effectiveMax) : initial
-        return ProviderPairScorer(profile: profile, inference: inference, batchSize: batchSize)
+        let scorer = ProviderPairScorer(profile: profile, inference: inference, batchSize: batchSize)
+        guard let allocation else { return scorer }
+        return RuntimeAccountedPairScorer(scorer, allocation: allocation)
     }
 
     /// The directory and vocabulary guards of the production path: the model

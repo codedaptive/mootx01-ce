@@ -4,6 +4,7 @@
 // shipped recipe and each descriptor must match the recipe's own
 // metadata, so any enumerator (MCP surface, agent, composing recipe)
 // sees the truth.
+// Over 150 lines: one suite's tests; the small-files rule starts a new test file past 300 lines.
 
 import Testing
 import Foundation
@@ -18,7 +19,8 @@ struct RecipeCatalogTests {
         // the 2 foundational recipes plus the 16 reasoning lenses plus the 3
         // analytics lenses plus the 4 temporal/entropy lenses plus shaped_recall,
         // recall_exploratory, distilled_recall, and the walk_recall
-        // escalation-ladder recipe (D10) = 29 total.
+        // escalation-ladder recipe (D10), and the recall_composed executor
+        // = 30 total.
         #expect(RecipeCatalog.names.sorted() == [
             "anticipate",
             "apriori_rules",
@@ -42,6 +44,7 @@ struct RecipeCatalogTests {
             "node_motion",
             "partial_cue_recall",
             "precedence",
+            "recall_composed",
             "recall_exploratory",
             "rhythm",
             "shaped_recall",
@@ -90,10 +93,11 @@ struct RecipeCatalogTests {
         #expect(descriptor.requiredCapabilities == [.deriveBranch, .benchmark, .promoteBranch])
     }
 
-    @Test("catalog names match catalog.rs declaration order — 29 entries")
+    @Test("catalog names match recipe_catalog.rs declaration order — 30 entries")
     func catalogNamesMatchRustDeclarationOrder() {
-        // Literal ordered list mirroring `recipe_catalog()` in catalog.rs.
-        // All 29 entries are registered in both Swift and Rust. Any reordering
+        // Literal ordered list mirroring `recipe_catalog()` in
+        // rust/src/catalog/recipe_catalog.rs.
+        // All 30 entries are registered in both Swift and Rust. Any reordering
         // on either side, or a Swift recipe absent from this list, breaks this
         // test — that is its purpose.
         #expect(RecipeCatalog.names == [
@@ -126,14 +130,40 @@ struct RecipeCatalogTests {
             "recall_exploratory",
             "distilled_recall",
             "walk_recall",
+            "recall_composed",
         ])
     }
 
-    @Test("apriori_rules descriptor matches catalog.rs byte-for-byte")
+    @Test("recall_composed descriptor matches recipe_catalog.rs byte-for-byte")
+    func recallComposedDescriptorMatchesCatalogRS() throws {
+        // Byte-for-byte parity anchor with the Rust recall_composed descriptor
+        // in rust/src/catalog/recipe_catalog.rs (twin test
+        // `recall_composed_descriptor_matches_swift` in catalog/tests.rs).
+        let d = try #require(RecipeCatalog.descriptor(named: "recall_composed"))
+        let recipe = ComposedRecall()
+        #expect(d == RecipeDescriptor(recipe))
+        #expect(d.version == "1.0.0")
+        #expect(d.description == "Composed recall: gather memory sets (recall doors, tunnel chain walks), bound them by the filter, order and split them into units, score each unit per signal, keep units by threshold, apply explicit revisions, pick latest, trace or change, and return the picked units' bodies within a per-unit budget.")
+        #expect(d.requiredCapabilities.isEmpty)
+    }
+
+    @Test("association_rules descriptor matches recipe_catalog.rs byte-for-byte")
+    func associationRulesDescriptorMatchesCatalogRS() throws {
+        // Byte-for-byte parity anchor with the Rust association_rules descriptor
+        // in rust/src/catalog/recipe_catalog.rs. The Rust test
+        // `association_rules_descriptor_matches_swift` (catalog/tests.rs) mirrors this test — both must stay in sync.
+        let d = try #require(RecipeCatalog.descriptor(named: "association_rules"))
+        #expect(d.version == "1.0.0")
+        #expect(d.description ==
+            "Recall a frame, project each drawer's categorical facets into a co-occurrence matrix, and mine pairwise association rules.")
+        #expect(d.requiredCapabilities == [.associationRuleMining])
+    }
+
+    @Test("apriori_rules descriptor matches recipe_catalog.rs byte-for-byte")
     func aprioriRulesDescriptorMatchesCatalogRS() throws {
         // Byte-for-byte parity anchor with the Rust apriori_rules descriptor
-        // in catalog.rs. The Rust test `apriori_rules_descriptor_matches_swift`
-        // mirrors this test — both must stay in sync.
+        // in rust/src/catalog/recipe_catalog.rs. The Rust test
+        // `apriori_rules_descriptor_matches_swift` (catalog/tests.rs) mirrors this test — both must stay in sync.
         let d = try #require(RecipeCatalog.descriptor(named: "apriori_rules"))
         #expect(d.version == "1.0.0")
         #expect(d.description ==
@@ -141,16 +171,40 @@ struct RecipeCatalogTests {
         #expect(d.requiredCapabilities == [.associationRuleMining])
     }
 
-    @Test("recall_exploratory descriptor matches catalog.rs byte-for-byte")
+    @Test("recall_exploratory descriptor matches recipe_catalog.rs byte-for-byte")
     func recallExploratoryDescriptorMatchesCatalogRS() throws {
         // Byte-for-byte parity anchor with the Rust recall_exploratory descriptor
-        // in catalog.rs. The Rust test `recall_exploratory_descriptor_matches_swift`
-        // mirrors this test — both must stay in sync.
+        // in rust/src/catalog/recipe_catalog.rs. The Rust test
+        // `recall_exploratory_descriptor_matches_swift` (catalog/tests.rs) mirrors this test — both must stay in sync.
         let d = try #require(RecipeCatalog.descriptor(named: "recall_exploratory"))
         #expect(d.version == "1.0.0")
         #expect(d.description ==
             "Walk with restart from a seed drawer over a wing's tunnel graph and return the most-visited drawers ranked by visit frequency.")
         #expect(d.requiredCapabilities == [.exploratoryRecall])
+    }
+
+    @Test("formal_concepts descriptor matches recipe_catalog.rs byte-for-byte")
+    func formalConceptsDescriptorMatchesCatalogRS() throws {
+        // Byte-for-byte parity anchor with the Rust formal_concepts descriptor
+        // in rust/src/catalog/recipe_catalog.rs. The Rust test
+        // `formal_concepts_descriptor_matches_swift` (catalog/tests.rs) mirrors this test — both must stay in sync.
+        let d = try #require(RecipeCatalog.descriptor(named: "formal_concepts"))
+        #expect(d.version == "1.0.0")
+        #expect(d.description ==
+            "Recall a frame, build a formal context whose attributes are each drawer's trust, lattice anchors, sensitivity, and filing facets, mine bounded formal concepts — emergent provenance and about-ness clusters — derive cover deltas (structural lens over the concept order) over the mined concept set, and compute the bounded Duquenne–Guigues canonical basis of sound logical implications.")
+        #expect(d.requiredCapabilities == [.formalConceptAnalysis])
+    }
+
+    @Test("distilled_recall descriptor matches recipe_catalog.rs byte-for-byte")
+    func distilledRecallDescriptorMatchesCatalogRS() throws {
+        // Byte-for-byte parity anchor with the Rust distilled_recall descriptor
+        // in rust/src/catalog/recipe_catalog.rs. The Rust test
+        // `distilled_recall_descriptor_matches_swift` (catalog/tests.rs) mirrors this test — both must stay in sync.
+        let d = try #require(RecipeCatalog.descriptor(named: "distilled_recall"))
+        #expect(d.version == "2.0.0")
+        #expect(d.description ==
+            "Distilled recall: exact-search geometry over originals with the whole-document compression — identical ranking to exact search, smaller payloads, per-hit token counts.")
+        #expect(d.requiredCapabilities.isEmpty)
     }
 
     @Test("unknown name yields nil descriptor")

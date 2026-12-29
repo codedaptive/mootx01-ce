@@ -9,7 +9,7 @@ relates_to:
 supersedes: none
 ---
 
-# DECISION — Mootx01-App portable LAN MCP server (CE)
+# DECISION: Mootx01-App portable LAN MCP server (CE)
 
 ## Context
 
@@ -17,7 +17,7 @@ The LoopbackHTTP contract establishes it as the CE HTTP transport
 for the resident daemons, and `AriaMCP.HTTPServer`'s security disposition
 (`HTTPServer.swift:379`) pins that transport to **loopback only, no
 authentication** in CE, deferring *off-localhost hosting* and an
-*authentication scheme* to EE v1.1 — where the concern is **enterprise OAuth**
+*authentication scheme* to EE v1.1: where the concern is **enterprise OAuth**
 and **client-verifies-server identity** for non-local, multi-party hosting.
 
 Bob's direction (2026-07-11): the Mootx01-App should also be a **portable LAN
@@ -32,7 +32,7 @@ MCP server in CE. This is **not** the deferred EE concern:
 
 - The EE deferral is **enterprise OAuth** and **server-identity verification**
   for multi-party off-localhost hosting. This feature is **single-owner,
-  local-first** — the same trust model the CE transport already assumes,
+  local-first**: the same trust model the CE transport already assumes,
   extended from loopback to the owner's own LAN.
 - Authentication here is **server-side owner presence** (the human unlocks the
   credential on their own phone), not a client→server enterprise credential.
@@ -51,7 +51,7 @@ MCP server in CE. This is **not** the deferred EE concern:
    which cannot compose with an off-loopback NWListener/NWConnection server.
 3. **Remote posture is read-only, public-only.** Remote callers are bearer-
    authed, restricted to a read-only tool allowlist, and see only exportable
-   memory (`LANRequestGate`) — the §6.2 serve-out gate.
+   memory (`LANRequestGate`): the §6.2 serve-out gate.
 4. **On power, foreground-bounded.** Serves only while charging/full by
    default; on iOS only while the app is alive.
 

@@ -1,0 +1,105 @@
+{
+  "identity": "lens_apriori",
+  "name": "moot_lens_apriori",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Mine multi-antecedent association rules from the audit log.",
+  "intents": [
+    "Mine multi-antecedent association rules from the audit log."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "rules": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "antecedent": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "confidence": {
+                  "type": "number"
+                },
+                "consequent": {
+                  "type": "string"
+                },
+                "evidenceCount": {
+                  "type": "integer"
+                },
+                "lift": {
+                  "type": "number"
+                },
+                "support": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "antecedent",
+                "consequent",
+                "support",
+                "confidence",
+                "lift",
+                "evidenceCount"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rules"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_lens_apriori"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 36
+}

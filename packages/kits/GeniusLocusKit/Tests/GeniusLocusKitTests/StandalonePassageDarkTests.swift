@@ -20,13 +20,14 @@ struct StandalonePassageDarkTests {
     }
 
     @Test func attachedSchemaContainsNoStandalonePassageAuthority() {
-        let declaration = CorpusSchemaProfile.attachedDeclaration
-        let tables = Set(declaration.tables.map(\.name))
+        let declared = CorpusSchemaProfile.attachedComponentDeclarations.flatMap(\.tables)
+        let tables = Set(declared.map(\.name))
+        #expect(tables.contains("corpus_index_state"))
         #expect(!tables.contains("corpus_index_configuration"))
         #expect(!tables.contains("corpus_passages"))
         #expect(!tables.contains("corpus_documents"))
         #expect(!tables.contains("chunks"))
-        for table in declaration.tables {
+        for table in declared {
             #expect(!table.columns.contains { column in
                 column.name == "window_tokens"
                     || column.name == "overlap_tokens"

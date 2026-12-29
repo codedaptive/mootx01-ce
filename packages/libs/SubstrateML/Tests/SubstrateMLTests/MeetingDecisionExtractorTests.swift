@@ -1,11 +1,9 @@
 import Testing
 @testable import SubstrateML
 
-/// DCP M6 golden corpus — Swift leg. Mirrors
-/// `meeting_decision_extractor.rs` tests one-for-one; the accepted
-/// canonical values and reject reasons are the cross-port fixture.
-/// Ledger cases F11 (pronoun entity) and F12 (quoted/hypothetical)
-/// live here per SUBSTRATEML_SPEC § 5.29.
+/// Golden corpus for the meeting-decision extractor. The accepted canonical
+/// values and reject reasons are pinned here. Ledger cases (pronoun entity,
+/// quoted or hypothetical lines) live here per SUBSTRATEML_SPEC § 5.29.
 @Suite struct MeetingDecisionExtractorTests {
 
     static let registry = ConflictRuleRegistry.v01
@@ -50,7 +48,7 @@ import Testing
         #expect(d.normalizedValue.canonicalBytes == "d:1500000")
     }
 
-    /// F11 — pronoun entity → Unknown (pronoun_entity).
+    /// Pronoun entity → Unknown (pronoun_entity).
     @Test func f11PronounEntityRejected() {
         let out = MeetingDecisionExtractor.extract(
             transcript: "Decision: they.launch_date = 2026-09-15",
@@ -59,7 +57,7 @@ import Testing
         #expect(out.rejected == [RejectedDecisionLine(line: 1, reason: .pronounEntity)])
     }
 
-    /// F12 — quoted span → Unknown (quoted_span).
+    /// Quoted span → Unknown (quoted_span).
     @Test func f12QuotedSpanRejected() {
         let out = MeetingDecisionExtractor.extract(
             transcript: "Approved employer for Sarah Chen C0: \"Acme Robotics\"",
@@ -67,7 +65,7 @@ import Testing
         #expect(out.rejected == [RejectedDecisionLine(line: 1, reason: .quotedSpan)])
     }
 
-    /// F12 — hypothetical marker anywhere on the line → Unknown.
+    /// Hypothetical marker anywhere on the line → Unknown.
     @Test func f12HypotheticalRejected() {
         let out = MeetingDecisionExtractor.extract(
             transcript: "Decision: project-phoenix.launch_date = 2026-09-15 if the vendor confirms",
@@ -87,7 +85,7 @@ import Testing
         #expect(out.rejected == [RejectedDecisionLine(line: 1, reason: .unregisteredDimension)])
     }
 
-    /// Ambiguous date form → Unknown (parse_ambiguous, F10 shape).
+    /// Ambiguous date form → Unknown (parse_ambiguous).
     @Test func ambiguousDateRejected() {
         let out = MeetingDecisionExtractor.extract(
             transcript: "Decision: project-phoenix.launch_date = 03/04/26",

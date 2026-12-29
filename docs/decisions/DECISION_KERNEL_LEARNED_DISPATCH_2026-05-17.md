@@ -23,13 +23,13 @@ the three backends as competing tracks and recommended NEON first
 based on dev-loop ergonomics. That scope had three flaws
 surfaced under self-attack and brainstorming review:
 
-1. Every quantitative number in the doc was fabricated — speedup
+1. Every quantitative number in the doc was fabricated: speedup
    ratios, break-even thresholds, session estimates. None was
    measured.
 2. The trait was pair-at-a-time when SIMD wants batches. Per-call
    speedup is the wrong metric; the right metric is throughput on
    batched workloads.
-3. The premise — pick a backend, ship it, then pick another — is
+3. The premise (pick a backend, ship it, then pick another) is
    not how the substrate handles other empirical questions. The
    substrate already learns Bradley-Terry weights, calibration
    curves, and ranking weights from runtime data. Kernel dispatch
@@ -109,7 +109,7 @@ but Accelerate's BNNS API specifically supports binary
 ±1-weighted dot products, which is exactly the SimHash hyperplane
 structure. Apple's runtime decides whether to dispatch a given
 BNNS call to AMX, NEON, or scalar based on shape and size, and
-the decision is opaque to us — which is fine, because the
+the decision is opaque to us: which is fine, because the
 conformance gate is byte equality against the scalar reference.
 If BNNS's output ever diverges from scalar, conformance fails at
 CI time and we catch the regression.
@@ -170,7 +170,7 @@ is unknowable a priori; the stress-test harness measures it.
 
 ### Alt A: Ship NEON first (the original scope's recommendation)
 
-Rejected. The framing was wrong — it forced an a-priori bet on
+Rejected. The framing was wrong: it forced an a-priori bet on
 which backend wins which workload, when the substrate is built to
 answer that empirically. Also, the NEON-only path leaves SimHash
 batching un-accelerated (AMX is the right tool there) and

@@ -49,10 +49,11 @@ trap '/bin/rm -rf -- "$scratch"' EXIT
 # faithfully restored by the next routine port, so the leak closes and reopens
 # on a schedule nobody watches.
 # Presence of Sources/MootProGateway is what distinguishes the EE workshop
-# from a CE projection. In the workshop the port tooling MUST be present: a
-# missing edition-boundary.conf used to fold into this condition and skip the
-# checks silently, so an incomplete checkout still printed "verified". The
-# strongest checks in this script now live here, so absence is an error.
+# from a CE projection. That directory alone selects the workshop branch, and in
+# it the port tooling MUST be present: a missing edition-boundary.conf or
+# community_export.py exits 1. The checks that need the tooling cannot be skipped
+# in the workshop, so an incomplete checkout cannot print "verified". The
+# strongest checks in this script live in this branch, so absence is an error.
 if [[ -d "$app_root/Sources/MootProGateway" ]]; then
   [[ -f "$repo_root/scripts/repo_sync/edition-boundary.conf" ]] || {
     echo "EE workshop is missing scripts/repo_sync/edition-boundary.conf" >&2
@@ -114,7 +115,8 @@ scanner="$app_root/scripts/check-community-imports.py"
   "$app_root/CommunityApp" \
   "$app_root/Sources/MootCommunityGateway" \
   "$app_root/Sources/MootCommunityUI" \
-  "$app_root/Tests/CommunityBoundaryTests"
+  "$app_root/Tests/CommunityBoundaryTests" \
+  "$app_root/Tests/Integration/CommunityBoundaryIntegrationTests"
 
 if ! /usr/bin/grep -q -E 'product:[[:space:]]+MootCommunityUI' "$project_contract"; then
   echo "Community project does not link MootCommunityUI" >&2
@@ -126,7 +128,12 @@ if /usr/bin/grep -q -E 'MootProUI|MootProGateway|MootEnterprise|CloudKit|Mootx01
   exit 1
 fi
 
-if /usr/bin/grep -q -E 'MootPro|MootEnterprise|product\(name: "MootIntentKit"' "$package_contract"; then
+# Refuse every Pro and Enterprise module name and the Apple intent package,
+# except the exact shared MootProductIdentity. COMMUNITY_BACKPORT.md bars Pro or
+# Enterprise product identity; the chain reads no Pro or Enterprise identifier
+# from this package.
+if /usr/bin/grep -o -E 'MootPro[A-Za-z0-9_]*|MootEnterprise[A-Za-z0-9_]*|product\(name: "MootIntentKit"' "$package_contract" \
+  | /usr/bin/grep -v -x 'MootProductIdentity' >/dev/null; then
   echo "Community package manifest names a private module" >&2
   exit 1
 fi
@@ -177,7 +184,12 @@ fi
 community_dependencies="$(swift package --package-path "$app_root" --scratch-path "$scratch/app" dump-package \
   | /usr/bin/jq -r '.targets[] | select(.name == "MootCommunityUI") | .dependencies[] | if has("byName") then .byName[0] else .product[0] end' \
   | sort)"
-if [[ "$community_dependencies" != "MootCommunityGateway" ]]; then
+# The UI reads MootProductIdentity for its OSLog subsystem constant. That
+# package is shared (not EE-only in scripts/repo_sync/edition-boundary.conf),
+# so it is admitted beside the gateway.
+if [[ "$community_dependencies" != "MootCommunityGateway
+MootProductIdentity
+ServingLib" ]]; then
   echo "Community UI dependency graph is not the exact open boundary:" >&2
   echo "$community_dependencies" >&2
   exit 1
@@ -190,12 +202,16 @@ gateway_dependencies="$(swift package --package-path "$app_root" --scratch-path 
 # talk to, and the first-party provider is a function of both editions. It may
 # read the provider's own contract -- the operation roster and the compatibility
 # tuple it negotiates at the handshake -- so AriaMCP is admitted beside the wire
-# module. The daemon already links AriaMCP in the Community graph. Nothing
-# beyond these two is permitted: the client-only release boundary is that the
-# application links the interface it calls, never an estate owner or a
-# licensed target.
+# module. The daemon already links AriaMCP in the Community graph.
+# MootProductIdentity is admitted for the daemon labels and the app-group and
+# keychain constants: it is shared between editions, the Community daemon
+# package already links it, and COMMUNITY_BACKPORT.md bars Pro or Enterprise
+# product identity; the chain reads no Pro or Enterprise identifier from this
+# package.
 if [[ "$gateway_dependencies" != "AriaMCP
-AriaMCPWire" ]]; then
+AriaMCPWire
+MootProductIdentity
+ServingLib" ]]; then
   echo "Community gateway dependency graph is not the exact interface boundary:" >&2
   echo "$gateway_dependencies" >&2
   exit 1

@@ -1,7 +1,5 @@
-// destroy_recall_ownership_tests.rs
-//
-// Ownership-scoped legacy teardown (GLK shared-content 1.1, P5) — Rust
-// twin of Swift `DestroyRecallOwnershipTests.swift`.
+// codechi:test rit
+// Ownership-scoped legacy teardown.
 //
 // `Corpus::destroy_recall_index()` on SHARED storage must delete exactly
 // the corpus's own vector rows (its chunk IDs under its held models) and
@@ -20,6 +18,7 @@ use persistence_kit::{
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use uuid::Uuid;
+use crate::serial::shared_lock;
 
 struct TempDir(std::path::PathBuf);
 impl Drop for TempDir {
@@ -68,6 +67,7 @@ fn vector_rows(storage: &Arc<dyn Storage>) -> BTreeMap<String, String> {
 
 #[test]
 fn destroy_recall_index_leaves_foreign_vectors_intact() {
+    let _guard = shared_lock();
     let (storage, _tmp) = make_storage();
     let corpus =
         Corpus::open(Arc::clone(&storage), EmbeddingModelConfig::Deterministic).expect("corpus");
@@ -90,7 +90,16 @@ fn destroy_recall_index_leaves_foreign_vectors_intact() {
     // lane's item under the corpus's OWN model, and another lane's item
     // under a different model. Neither belongs to the corpus; both must
     // survive the teardown byte-identically.
-    let foreign_store = VectorStore::open(Arc::clone(&storage)).expect("vector store");
+    // The corpus above holds the store for this storage, opened with the default
+    // sidecar. A lookup with no sidecar would be refused as a mismatch, so this
+    // one passes the same default and gets that store. The planted rows are table
+    // rows under lanes the corpus does not own, so sharing the store does not
+    // change what the teardown must keep.
+    let foreign_store = VectorStore::shared_for(
+        Arc::clone(&storage),
+        VectorStore::default_sidecar_path(&storage),
+    )
+    .expect("vector store");
     let engram = Engram::new(11, 22, 33, 44);
     foreign_store
         .add_vector(

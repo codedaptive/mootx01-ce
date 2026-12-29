@@ -12,28 +12,22 @@
 //   token      = Data()  (empty placeholder; never read back or interpreted
 //                         as a CKServerChangeToken — documented here)
 //   updated_at = ISO8601 wall-clock string of the last successful GC run
-// The leading underscore on the sentinel zone name matches the convention
-// for all internal sentinel keys and cannot collide with a real CloudKit
-// zone name (CloudKit zone names are caller-chosen bare identifiers, never
-// prefixed with underscore in the SDK). Reusing this table avoids a new
-// side table (which would require a CKSideSchema version bump and a
-// migration entry) for a single sentinel row.
+// The leading underscore keeps the sentinel name apart from real zone names.
+// Reusing this table avoids a new side table, which would need a CKSideSchema
+// version bump and a migration entry for one sentinel row.
 //
 // CRITICAL INVARIANT:
-// The retention window (SyncTombstone.gcRetentionSeconds) MUST exceed the
-// slot-eviction long window (P1-M3 DeviceSlotRegistry, not yet shipped). A
-// fenced-out device that is offline must not miss a delete — if its tombstone
-// HLC is GC'd before the device resumes syncing, a stale insert can resurrect
-// the deleted row, violating the A6 adjudication. The 90 d retention window
-// (2 592 000 s) provides a conservative offline buffer that dwarfs the current
-// maximum offline expectation; once P1-M3 ships its slot-eviction constant,
-// verify gcRetentionSeconds >= that value.
-//
-// CVK-WB7.
+// The retention window (SyncTombstone.gcRetentionSeconds, 90 d = 7 776 000 s)
+// MUST exceed the slot-eviction long window (SlotLongInactivityWindow, 30 days,
+// SlotLongInactivityWindow.swift). A fenced-out device that is offline must not miss a delete:
+// if its tombstone HLC is GC'd before the device resumes syncing, a stale insert
+// can resurrect the deleted row. A unit test asserts that gcRetentionSeconds is
+// greater than SlotLongInactivityWindow.
 
 import Foundation
 import ConvergenceKit
 import PersistenceKit
+import SubstrateTypes
 
 // MARK: - Sentinel key
 
@@ -49,9 +43,8 @@ extension CloudKitStateActor {
     /// `self.storage` and delegates to the testable overload.
     ///
     /// - Parameter nowMs: Current wall-clock ms from the scheduler's injected
-    ///   clock. The same value is used for both the interval check and the GC
-    ///   compact call so the 40-bit mask comparison in `TombstoneGC.compact`
-    ///   is consistent with the timestamp written to the sentinel row.
+    ///   clock. The interval check and the `TombstoneGC.compact` call both
+    ///   receive this one reading.
     func gcIfDue(nowMs: Int64) async throws {
         guard let storage else { return }
         try await gcIfDue(storage: storage, nowMs: nowMs)
@@ -67,12 +60,8 @@ extension CloudKitStateActor {
         // Read the persisted last-GC time from the sentinel row.
         let lastGCMs = try await readLastGCMs(from: storage)
 
-        // CRITICAL INVARIANT: gcRetentionSeconds (90 d = 7 776 000 s) MUST STRICTLY
-        // exceed the slot-eviction long window once P1-M3 ships. A device
-        // offline during the retention window must still find its tombstone
-        // when it reconnects so stale inserts are gated (A6).
-        // The interval check (24 h vs. 90 d) is separate: once per day is
-        // safe because we only GC entries older than 90 d, not all tombstones.
+        // The interval check (24 h) is separate from the retention window (90 d).
+        // Running once a day is safe because only entries older than 90 d are compacted.
         guard (nowMs - lastGCMs) >= TombstoneGCSchedule.gcIntervalMs else { return }
 
         // Compact stale tombstone entries from the CloudKit sync-meta table.
@@ -105,7 +94,7 @@ extension CloudKitStateActor {
             // any reasonable nowMs (> 24 h since the Unix epoch).
             return 0
         }
-        return Int64(date.timeIntervalSince1970 * 1000)
+        return EpochMillis.from(date)
     }
 
     private func writeLastGCMs(_ ms: Int64, to storage: any Storage) async throws {

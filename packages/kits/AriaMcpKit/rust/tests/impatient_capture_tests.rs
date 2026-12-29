@@ -1,8 +1,9 @@
-//! impatient_capture_tests.rs — Rust parity of Swift ImpatientCaptureTests.swift.
+// codechi:test rit
+//! impatient_capture_tests.rs — tests for the `impatient` arg on `moot_file_memory`.
 //!
-//! Dual-Path Intake — ARIA_MCP arg threading (D-A, item #9).
+//! Dual-Path Intake — ARIA_MCP arg threading.
 //!
-//! `moot_file_memory` gains an optional `impatient: bool` (default false). It is
+//! `moot_file_memory` takes an optional `impatient: bool` (default false). It is
 //! an EXECUTION OPTION on the write verb — threaded from the MCP arg to the GLK
 //! verb param (`capture_with_mode`) — NOT a field on CaptureFrame. These tests
 //! assert:
@@ -13,31 +14,32 @@
 //! NOTE ON SCOPE: these tests use `EstateRegistry::new_inmemory()` to prove
 //! the `impatient` arg is advertised in the tool schema and correctly threaded
 //! through the dispatch layer to `capture_with_mode`. The in-memory registry
-//! now wires semantic recall; sibling tests in this directory prove BM25/vector
+//! wires semantic recall; sibling tests in this directory prove BM25/vector
 //! lanes are live for `new_inmemory()`. These tests cover arg routing only.
 //!
 //! The end-to-end proof that BM25 + vector recall lanes are live at the MCP
 //! dispatch surface for SQLite-backed estates is covered in the sibling file
 //! tests/sqlite_semantic_lanes_tests.rs. The load-bearing GLK-layer proof
 //! (BM25-after-drain and impatient-immediately) is in
+//! (BM25-after-drain and impatient-immediately) is in
 //! GeniusLocusKit/rust/tests/encode_intake_parity.rs. Here we prove the ARG
-//! is advertised and threaded — the item-#9 surface.
+//! is advertised and threaded.
 
 use std::collections::BTreeMap;
-mod test_support;
+use crate::test_support;
 use test_support::SelectedV2Session;
 
 use aria_mcp::{
     estate_registry::EstateRegistry,
-    jsonrpc::JsonValue,
     tool_list::build_tool_list,
 };
+use serving_lib::JsonValue;
 
 macro_rules! args {
     () => { BTreeMap::new() };
     ( $( $k:expr => $v:expr ),+ $(,)? ) => {{
         let mut m = BTreeMap::new();
-        $( m.insert($k.to_string(), JsonValue::from(serde_json::json!($v))); )+
+        $( m.insert($k.to_string(), JsonValue::try_from(serde_json::json!($v)).unwrap()); )+
         m
     }};
 }

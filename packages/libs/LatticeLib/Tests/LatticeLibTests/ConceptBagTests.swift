@@ -10,6 +10,10 @@ import Testing
 
 @Suite("BagBuilder (cookbook §2–§4)")
 struct ConceptBagTests {
+    init() throws {
+        try LatticeTestEnvironment.prepare()
+    }
+
     private let lexicon = CanonicalizationLexicon(
         version: "t", language: "en",
         entries: ["cat": "Q146", "dog": "Q144"]

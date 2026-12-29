@@ -1,3 +1,4 @@
+@testable import ConvergenceKitCloudKitTestSupport
 // StalePushAfterDeleteTests.swift
 //
 // Two devices, one shared cloud. Device B edits a record while offline.
@@ -6,13 +7,10 @@
 // the last change, so it must stand everywhere, and B's older edit must
 // never reach the cloud.
 //
-// Without pull-before-push the cloud took B's old edit: CloudKit merges a
-// changed-keys save without comparing clocks, and the live record's explicit
-// `moot_sync_deleted = 0` replaced the tombstone marker. The record came
-// back to life for any device that pulled fresh, while A kept it deleted —
-// permanent divergence. With the fix, B's push pulls first, the tombstone
-// wins B's LWW gate, B's queued edit is cancelled as beaten, and B sends
-// nothing for that row.
+// B's push pulls first. The tombstone wins B's LWW gate, B's queued edit is cancelled as
+// beaten, and B sends nothing for that row. A changed-keys save in CloudKit does not compare
+// clocks, and a live record's explicit moot_sync_deleted = 0 would replace the tombstone
+// marker, so the pull must come first.
 
 import Testing
 import Foundation
@@ -31,12 +29,11 @@ struct StalePushAfterDeleteTests {
         let before = try await OutboxStore.readBatch(from: storage).count
         _ = try await storage.rowStore.delete(
             table: "items", where: .eq(Column(table: "items", name: "id"), .uuid(id)))
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-        while ContinuousClock.now < deadline {
-            await Task.yield()
-            if try await OutboxStore.readBatch(from: storage).count > before { return }
+        guard try await waitUntil(condition: {
+            try await OutboxStore.readBatch(from: storage).count > before
+        }) else {
+            throw FixtureError.outboxTimeoutAfterWrite(table: "items")
         }
-        throw FixtureError.outboxTimeoutAfterWrite(table: "items")
     }
 
     /// The record as the cloud holds it right now: nil when absent, otherwise
@@ -53,6 +50,7 @@ struct StalePushAfterDeleteTests {
     @Test("B's offline edit, then A's delete: B's push pulls first, the delete stands, nothing stale is sent")
     func offlineEditLosesToLaterDelete() async throws {
         let fixture = try await TwoEstateFixture.make()
+        await fixture.detachAutomaticPush()
         let id = UUID()
 
         // Both devices hold the row.
@@ -89,6 +87,7 @@ struct StalePushAfterDeleteTests {
     @Test("A's delete, then B's LATER edit: the edit is the last change and revives the row everywhere")
     func laterEditBeatsEarlierDelete() async throws {
         let fixture = try await TwoEstateFixture.make()
+        await fixture.detachAutomaticPush()
         let id = UUID()
 
         try await fixture.writeA(row: ["id": .uuid(id), "note": .text("v1"), "flags": .bitmap(0)])

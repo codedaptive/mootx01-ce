@@ -1,0 +1,200 @@
+{
+  "description": "Worker protocol 6 frames (FACTEXTRACTIONKIT_SPEC \u00a7 Wire: worker protocol 6). Each port decodes every frame as its kind, encodes it again, and compares the JSON object key for key; the refusals are the classifier worker's answer to a mootai-only operation. Frame scores and vector values are dyadic; classificationScores includes a 17-digit value and its IEEE 754 bits.",
+  "version": 6,
+  "frames": [
+    {
+      "name": "encode spans",
+      "kind": "request",
+      "frame": {
+        "protocolVersion": 6,
+        "requestId": 21,
+        "encode": {
+          "model": "arctic-embed-s-w60",
+          "textKind": "span",
+          "texts": [
+            "Ada wrote the notes",
+            "Grace found the bug"
+          ]
+        }
+      }
+    },
+    {
+      "name": "encode a query",
+      "kind": "request",
+      "frame": {
+        "protocolVersion": 6,
+        "requestId": 22,
+        "encode": {
+          "model": "arctic-embed-s-w60",
+          "textKind": "query",
+          "texts": [
+            "who wrote the notes"
+          ]
+        }
+      }
+    },
+    {
+      "name": "score",
+      "kind": "request",
+      "frame": {
+        "protocolVersion": 6,
+        "requestId": 23,
+        "score": {
+          "model": "ms-marco-minilm-l6-cross-v1",
+          "query": "who wrote the notes",
+          "passages": [
+            "Ada wrote the notes",
+            "Grace found the bug"
+          ]
+        }
+      }
+    },
+    {
+      "name": "health",
+      "kind": "request",
+      "frame": {
+        "protocolVersion": 6,
+        "requestId": 24,
+        "health": {}
+      }
+    },
+    {
+      "name": "a version-5 operation at version 6",
+      "kind": "request",
+      "frame": {
+        "protocolVersion": 6,
+        "requestId": 25,
+        "classify": {
+          "packageId": "p",
+          "text": "Ada wrote",
+          "labels": [
+            {
+              "id": "born",
+              "text": "born in"
+            }
+          ],
+          "multiLabel": true,
+          "taskRecipe": "kgf-finders-v2",
+          "limit": 1,
+          "deadlineUnixMilliseconds": 1790000000000
+        }
+      }
+    },
+    {
+      "name": "encoding",
+      "kind": "response",
+      "frame": {
+        "protocolVersion": 6,
+        "requestId": 21,
+        "encoding": {
+          "vectors": [
+            [
+              0.5,
+              -0.25
+            ],
+            [
+              0.125,
+              0.75
+            ]
+          ]
+        },
+        "slots": {
+          "neuralEngine": 1,
+          "gpu": 2,
+          "cpu": 2
+        },
+        "loadState": [
+          {
+            "model": "arctic-embed-s-w60",
+            "state": "running",
+            "unit": "neural-engine"
+          }
+        ]
+      }
+    },
+    {
+      "name": "scoring",
+      "kind": "response",
+      "frame": {
+        "protocolVersion": 6,
+        "requestId": 23,
+        "scoring": {
+          "scores": [
+            4.5,
+            -2.25
+          ]
+        },
+        "slots": {
+          "neuralEngine": 2,
+          "gpu": 2,
+          "cpu": 1
+        },
+        "loadState": [
+          {
+            "model": "ms-marco-minilm-l6-cross-v1",
+            "state": "runningLower",
+            "unit": "cpu",
+            "reason": "neural-engine: refused"
+          }
+        ]
+      }
+    },
+    {
+      "name": "health answer",
+      "kind": "response",
+      "frame": {
+        "protocolVersion": 6,
+        "requestId": 24,
+        "slots": {
+          "neuralEngine": 2,
+          "gpu": 2,
+          "cpu": 2
+        },
+        "loadState": [
+          {
+            "model": "arctic-embed-s-w60",
+            "state": "waiting",
+            "reason": "the Neural Engine refused ArcticEmbedS.aimodel (transient; retry later); restart mootai with --gpu-first \"arctic-embed-s-w60\""
+          },
+          {
+            "model": "ms-marco-minilm-l6-cross-v1",
+            "state": "off",
+            "reason": "not hosted by this process"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no free slot",
+      "kind": "response",
+      "frame": {
+        "protocolVersion": 6,
+        "requestId": 26,
+        "error": "no free slot on the neural-engine",
+        "errorCode": "noSlot",
+        "slots": {
+          "neuralEngine": 0,
+          "gpu": 2,
+          "cpu": 2
+        },
+        "loadState": []
+      }
+    }
+  ],
+  "classificationScores": [
+    {"text":"0.48256706998837917","ieee754":"3fdee260fdee8122"},
+    {"text":"0.1","ieee754":"3fb999999999999a"},
+    {"text":"0.9999999403953552","ieee754":"3fefffffe0000000"},
+    {"text":"0.75","ieee754":"3fe8000000000000"}
+  ],
+  "classifierRefusals": [
+    {
+      "frame": {
+        "protocolVersion": 6,
+        "requestId": 24,
+        "health": {}
+      },
+      "error": "the classifier worker serves no encode, score or health operation"
+    }
+  ]
+}

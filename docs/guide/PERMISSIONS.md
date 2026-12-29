@@ -1,87 +1,66 @@
 ---
-version: v0.1
+version: 0.1.2
 created: 2026-07-23
-mission: FAB5-CP
+date: 2026-10-13
 ---
 
-# Permissions — What MOOTx01 Asks For and Why
+# Permissions: What MOOTx01 Asks For and Why
 
-MOOTx01 asks for a small set of device permissions the first time you use
-features that need them. This page explains each one, what it does, and what
-happens if you decline.
+MOOTx01 asks for a device permission only when you first use a feature that needs it. Nothing on this page is turned on at install. Our rule is simple: if a feature does not need access, it does not ask, and if you say no, everything else keeps working.
+
+This page lists each permission, what we do with it, and what happens if you decline.
 
 ---
 
-## Calendar Access
+## Calendar access
 
-**When you see it:** the first time you tap **Mine Now** with the Calendar
-miner enabled, or when you set up a Calendar mining cadence in Settings.
+**When you see it:** the first time you tap **Mine Now** with the Calendar miner turned on, or when you set a Calendar mining schedule in Settings.
 
-**What MOOTx01 does with it:** reads event titles and dates from your
-Calendar and files them into your private, on-device memory estate. The
-miner does not read event notes, attendees, video-call links, or location.
+**What MOOTx01 does with it:** reads the titles and start times of events in the next seven days and files them into your estate on your device. It does not read event notes, attendees, video-call links, or locations.
 
-**What stays on your device:** everything. Calendar data is written to your
-local estate and, if iCloud Sync is enabled, to your own iCloud account.
-It is never sent to any developer server.
+**Where the data goes:** into your local estate, and into your own iCloud account if you turned on iCloud Sync. It is never sent to Codedaptive.
 
-**If you decline:** Calendar mining is silently skipped. The rest of the app
-works normally.
+**If you decline:** Calendar mining is skipped quietly. The rest of the app works normally.
 
 **To change it later:** Settings → Privacy & Security → Calendars → MOOTx01.
 
 ---
 
-## Contacts Access
+## Contacts access
 
-**When you see it:** the first time you tap **Mine Now** with the Contacts
-miner enabled, or when you set up a Contacts mining cadence.
+**When you see it:** the first time you tap **Mine Now** with the Contacts miner turned on, or when you set a Contacts mining schedule.
 
-**What MOOTx01 does with it:** reads contact names and birthdays, then files
-them into your private, on-device memory estate. The miner does not read
-email addresses, phone numbers, addresses, notes, or photos.
+**What MOOTx01 does with it:** reads contact names and birthdays and files them into your estate on your device. It does not read email addresses, phone numbers, street addresses, notes, or photos.
 
-**What stays on your device:** everything. Same as Calendar — local estate
-only, optionally synced to your own iCloud account.
+**Where the data goes:** the same place as Calendar data. Your local estate, and your own iCloud account only if you turned on sync.
 
-**If you decline:** Contacts mining is silently skipped.
+**If you decline:** Contacts mining is skipped quietly.
 
 **To change it later:** Settings → Privacy & Security → Contacts → MOOTx01.
 
 ---
 
-## Local Network
+## Local network
 
-**When you see it:** the first time the LAN server starts. This only happens
-if you have enabled the LAN server in Settings → LAN Server.
+**When you see it:** the first time the LAN server starts. That only happens if you turned the LAN server on in Settings → LAN Server.
 
-**What MOOTx01 does with it:** allows the app to listen on your local network
-so that AI tools on the same Wi-Fi (Claude Code, Cursor, etc.) can query your
-memory estate. The server is foreground-only, Face ID gated, and read-only —
-AI tools on your LAN can retrieve memories but cannot write or delete them.
+**What MOOTx01 does with it:** lets the app listen on your local network so AI tools on the same Wi-Fi, such as Claude Code or Cursor, can read from your estate. Those tools can search and read. They cannot write, change, or delete anything. On iPhone and iPad the server runs only while the app is open.
 
-**What stays on your network:** local network traffic never leaves your home
-or office network and does not touch any external server.
+**Where the data goes:** local network traffic stays on your home or office network and does not pass through any outside server.
 
-**If you decline:** the LAN server cannot start. Local MCP clients on your
-network will not be able to reach the estate, but the app works normally for
-direct device use.
+**If you decline:** the LAN server cannot start. AI tools elsewhere on your network cannot reach the estate, but the app works normally on the device itself.
 
 **To change it later:** Settings → Privacy & Security → Local Network → MOOTx01.
 
 ---
 
-## Face ID
+## Face ID, Touch ID, or passcode
 
-**When you see it:** the first time you start the LAN server (if enabled in
-Settings → LAN Server).
+**When you see it:** the first time you start the LAN server, if it is turned on in Settings → LAN Server.
 
-**What MOOTx01 does with it:** verifies that you are the estate owner before
-the LAN server begins accepting connections. The app does not store a biometric
-template — Face ID authentication is handled entirely by the OS.
+**What MOOTx01 does with it:** confirms that you own the estate before the LAN server starts accepting connections. The app never stores your face or fingerprint. The operating system handles the check.
 
-**If you decline:** the LAN server does not start. All other features work
-normally.
+**If you decline:** the LAN server does not start. Everything else works normally.
 
 **To change it later:** Settings → Privacy & Security → Face ID & Passcode.
 
@@ -89,16 +68,11 @@ normally.
 
 ## Siri and Shortcuts
 
-**When you see it:** if you add a MOOTx01 shortcut from the Shortcuts app,
-or if you invoke a MOOTx01 Shortcut phrase with Siri for the first time.
+**When you see it:** when you add a MOOTx01 shortcut in the Shortcuts app, or the first time you use a MOOTx01 phrase with Siri.
 
-**What MOOTx01 does with it:** registers two voice phrases so you can say
-things like "Capture this in MOOTx01" or "Search my memories in MOOTx01"
-to Siri. All processing is local — Siri hands control to the app, which runs
-the intent on-device.
+**What MOOTx01 does with it:** registers two voice phrases, so you can say things like "Capture this in MOOTx01" or "Search my memories in MOOTx01." Siri hands the request to the app, and the app handles it on your device.
 
-**If you decline:** Siri phrases for MOOTx01 do not work. The app itself
-still works normally.
+**If you decline:** the Siri phrases for MOOTx01 do not work. The app still works normally.
 
 **To change it later:** Settings → Siri & Search → MOOTx01.
 
@@ -106,28 +80,29 @@ still works normally.
 
 ## Ultra Wideband (Nearby Interaction)
 
-**When you see it:** when you initiate estate pairing by holding two
-iPhones together (proximity pairing).
+**When you see it:** when you pair two estates by holding two iPhones close together.
 
-**What MOOTx01 does with it:** uses UWB distance sensing to confirm that
-two Mootx01 devices are physically close before starting a pairing handshake.
-This replaces QR-code scanning for estate federation setup. No location data
-is collected.
+**What MOOTx01 does with it:** uses Ultra Wideband distance sensing to confirm the two devices are physically next to each other before pairing starts. It replaces scanning a QR code. No location data is collected.
 
-**If you decline:** proximity (UWB) pairing is not available. You can still
-pair estates using the QR-code or manual entry flow.
+**If you decline:** proximity pairing is not available. You can still pair with a QR code or by manual entry.
 
 **To change it later:** Settings → Privacy & Security → Nearby Interactions → MOOTx01.
 
 ---
 
-## Permissions summary table
+## Summary
 
-| Permission | Trigger | Off by default? | Decline impact |
+| Permission | When it is asked | Off by default? | If you decline |
 |---|---|---|---|
-| Calendar | Calendar miner first run | Yes | Calendar mining skipped |
-| Contacts | Contacts miner first run | Yes | Contacts mining skipped |
-| Local Network | LAN server enable | Yes (LAN server is off by default) | LAN server unavailable |
-| Face ID | LAN server enable | Yes | LAN server unavailable |
-| Siri & Shortcuts | First Siri invocation | Yes | Siri phrases unavailable |
-| Nearby Interaction | Proximity pairing | Yes | UWB pairing unavailable; QR still works |
+| Calendar | First run of the Calendar miner | Yes | Calendar mining is skipped |
+| Contacts | First run of the Contacts miner | Yes | Contacts mining is skipped |
+| Local Network | Turning on the LAN server | Yes (the LAN server is off by default) | LAN server unavailable |
+| Face ID, Touch ID, or passcode | Turning on the LAN server | Yes | LAN server unavailable |
+| Siri & Shortcuts | First Siri use | Yes | Siri phrases unavailable |
+| Nearby Interaction | Proximity pairing | Yes | Proximity pairing unavailable; QR still works |
+
+For the full picture of what data leaves your device and when, see the [Privacy Policy](../../PRIVACY.md).
+
+## Changelog
+
+- 0.1.2 (2026-10-13): Changelog wording: process references removed. No contract change.

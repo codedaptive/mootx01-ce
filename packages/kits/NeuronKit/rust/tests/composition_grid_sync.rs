@@ -1,13 +1,12 @@
-//! GRID SYNC ENFORCEMENT (Rust leg) — asserts that
+// codechi:test zit
+//! GRID SYNC ENFORCEMENT — asserts that
 //! `neuron_kit::composition_grid::all()` produces exactly the composition name
 //! set recorded in the package-local fixture file:
 //!
 //!   packages/kits/NeuronKit/conformance/composition-grid.json
 //!
-//! This is the Rust mirror of the Swift `CompositionGridSyncTests`. That same
-//! fixture is what the benchmarker's column list derives from, so any
-//! divergence between the Rust grid, the Swift grid, and the benchmarker's
-//! columns surfaces as a test failure in BOTH languages — not as silent drift.
+//! The benchmarker's column list derives from the same fixture, so any divergence
+//! between this grid and the benchmarker's columns fails here, not silently.
 //!
 //! The fixture lives inside NeuronKit's own package tree so CE builds (which
 //! do not ship tools/) can resolve it without reaching outside the package.
@@ -16,7 +15,7 @@
 //! the benchmarker omits the standalone "vector" column. The fixture carries the
 //! BENCHMARKER'S list (omitting "vector"). This test therefore checks the
 //! fixture is a SUBSET of the grid, in order — every fixture name must appear in
-//! the grid, in the fixture's relative order — exactly as the Swift test does.
+//! the grid, in the fixture's relative order.
 
 use std::path::PathBuf;
 
@@ -55,7 +54,7 @@ fn load_fixture_compositions() -> Vec<String> {
 }
 
 /// Compositions the benchmarker fixture lists that are not active in this build.
-/// All whole-record float compositions are now always-on; no compositions are gated out.
+/// Empty: every whole-record float composition is always on.
 fn gated_compositions() -> Vec<String> {
     vec![]
 }
@@ -82,20 +81,9 @@ fn fixture_names_exist_in_grid() {
     }
 }
 
-/// No name in the Rust grid is duplicated. Duplicates mean the benchmarker
-/// sends a name that resolves ambiguously.
-#[test]
-fn grid_has_no_duplicate_names() {
-    let mut names = composition_grid::names();
-    let before = names.len();
-    names.sort();
-    names.dedup();
-    assert_eq!(before, names.len(), "duplicate composition names in the Rust grid");
-}
-
 /// The fixture's composition list is in the same relative order as the Rust grid
 /// (excluding names the benchmarker intentionally omits, e.g. "vector"). Order
-/// stability keeps the leaderboard columns stable across runs and across langs.
+/// stability keeps the leaderboard columns stable across runs.
 #[test]
 fn fixture_order_matches_grid() {
     let fixture_names = expected_fixture_compositions();

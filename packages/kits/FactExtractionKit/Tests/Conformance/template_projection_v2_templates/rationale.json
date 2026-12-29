@@ -1,0 +1,63 @@
+{
+  "schema_version": 2,
+  "template": "rationale",
+  "parent": "Work and Projects",
+  "shape": "fact",
+  "fields": [
+    "actor",
+    "action",
+    "object",
+    "when",
+    "where",
+    "outcome"
+  ],
+  "field_types": {
+    "actor": "string",
+    "action": "string",
+    "object": "string",
+    "when": "string",
+    "where": "string",
+    "outcome": "string"
+  },
+  "required_fields": [
+    "action"
+  ],
+  "variants": {},
+  "model_list_alias": "Decisions, rules or choices whose reason is stated",
+  "model_field_aliases": {
+    "actor": "Who gave the reason",
+    "action": "The reason or motivating incident, as written",
+    "object": "The decision, rule or choice the reason is for",
+    "when": "When",
+    "where": "Where",
+    "outcome": "Outcome"
+  },
+  "bit": 38,
+  "definition": "The stated why behind a decision, ruling, rule, design choice or way of working: the reason, the incident that motivated it, or the cost it avoids.",
+  "slot_map": {
+    "actor": [
+      "decider"
+    ],
+    "object": [
+      "topic"
+    ],
+    "action": [
+      "reason"
+    ]
+  },
+  "fixed": {},
+  "extras": [],
+  "projection": {
+    "subject": [
+      "actor",
+      "object",
+      "action"
+    ],
+    "predicates": [
+      {
+        "predicate": "other_fact",
+        "object": "action"
+      }
+    ]
+  }
+}

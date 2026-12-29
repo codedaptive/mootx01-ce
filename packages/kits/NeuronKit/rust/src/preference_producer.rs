@@ -1,5 +1,4 @@
-//! Preference PRODUCER support — the Rust mirror of Swift
-//! `NeuronKit/Governor/PreferenceProducer.swift`.
+//! Preference PRODUCER support.
 //!
 //! ─────────────────────────────────────────────────────────────────
 //! DO NOT REIMPLEMENT SUBSTRATE MATH.
@@ -15,10 +14,6 @@
 //! This is the SIBLING of graph_centrality.rs: same governor-duty shape, same
 //! dark→live contract, different oracle and different input.
 //! ─────────────────────────────────────────────────────────────────
-//!
-//! The cache + outcome builder here must compute the IDENTICAL records and
-//! strengths as the Swift port (`PreferenceCache` / `PreferenceOutcomes`) so a
-//! registered store reads the same `preference` column on both ports.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -38,7 +33,7 @@ use locus_kit::recall_trace_item::RecallTraceItem;
 ///
 /// Immutable after construction — the producer builds a fresh cache each cadence
 /// and re-registers it, so a registered store never mutates under a concurrent
-/// recall read. Mirrors Swift `PreferenceCache`.
+/// recall read.
 pub struct PreferenceCache {
     /// drawer_id → Bradley-Terry preference strength (f32). Built once at
     /// construction.
@@ -52,7 +47,7 @@ impl PreferenceCache {
     }
 
     /// Number of drawers in the snapshot. Diagnostic accessor surfaced in the
-    /// producer's tick log. Mirrors Swift `PreferenceCache.count`.
+    /// producer's tick log.
     pub fn count(&self) -> usize {
         self.scores.len()
     }
@@ -62,7 +57,6 @@ impl PreferenceStore for PreferenceCache {
     /// The preference score for `drawer_id`, or 0.0 when the drawer is not in the
     /// snapshot. A pure map lookup — no estate traversal, no synchronous model
     /// update, honouring the candidate-frontier-lookup-only contract (spec §15).
-    /// Mirrors Swift `PreferenceCache.preference_score(for:)`.
     fn preference_score(&self, drawer_id: &str) -> f32 {
         self.scores.get(drawer_id).copied().unwrap_or(0.0)
     }
@@ -72,7 +66,7 @@ impl PreferenceStore for PreferenceCache {
 /// recall traces where the drawer was surfaced AND picked (`used == true`);
 /// `dismissals` is the count where it was surfaced but passed over
 /// (`used == false`). The implicit relevance signal (C-15): what the user picked
-/// vs ignored. Mirrors Swift `PreferenceOutcomes.Record`.
+/// vs ignored.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PreferenceRecord {
     pub label: String,
@@ -80,9 +74,7 @@ pub struct PreferenceRecord {
     pub dismissals: i64,
 }
 
-/// Build the per-drawer curation records from recall traces — the EXACT record
-/// multiset the Swift `PreferenceOutcomes.build` produces, so both ports feed
-/// `learned_preference` the same outcomes and obtain identical strengths.
+/// Build the per-drawer curation records from recall traces.
 ///
 /// One record per DISTINCT trace target (drawer id). A drawer surfaced N times
 /// accrues N outcomes split into endorsements (used) and dismissals (not used).
@@ -91,10 +83,9 @@ pub struct PreferenceRecord {
 ///
 /// Determinism: records are returned sorted ascending by label (BTreeMap /
 /// BTreeSet iteration) so the same trace set always yields the same record
-/// sequence — matching the Swift port. `learned_preference` itself sorts its
-/// output, but the INPUT order is fixed here so the two ports submit an
-/// identical record vector. Grouping by target guarantees unique labels (the
-/// fitter requirement).
+/// sequence. `learned_preference` itself sorts its output, but the input order
+/// is fixed here. Grouping by target guarantees unique labels (the fitter
+/// requirement).
 pub fn preference_outcomes(traces: &[RecallTraceItem]) -> Vec<PreferenceRecord> {
     let mut endorsements: BTreeMap<&str, i64> = BTreeMap::new();
     let mut dismissals: BTreeMap<&str, i64> = BTreeMap::new();
@@ -123,20 +114,22 @@ pub fn preference_outcomes(traces: &[RecallTraceItem]) -> Vec<PreferenceRecord> 
 /// drawer_id → f32 strength map (the PreferenceStore payload). `learned_preference`
 /// fits the gated BT utility via the anchor reduction and re-centres on the
 /// neutral baseline. Empty records ⇒ empty result ⇒ empty map (C-16). The
-/// `f64 → f32` narrowing is the documented float boundary the cross-port
-/// conformance gate compares at.
+/// `f64 → f32` narrowing is the documented float boundary the conformance
+/// gate compares at.
 ///
 /// Returns the fitter error only if a drawer id literally equals the baseline
 /// sentinel — drawer ids are UUIDs, so this never arises in practice; the error
 /// still propagates (the caller logs and the loop continues).
+/// `now_epoch_secs` stamps the fitter telemetry at the caller's instant.
 pub fn compute_preference_scores(
     records: &[PreferenceRecord],
+    now_epoch_secs: f64,
 ) -> Result<HashMap<String, f32>, crate::TournamentError> {
     let tuples: Vec<(String, i64, i64)> = records
         .iter()
         .map(|r| (r.label.clone(), r.endorsements, r.dismissals))
         .collect();
-    let strengths = crate::learned_preference(&tuples)?;
+    let strengths = crate::learned_preference(&tuples, now_epoch_secs)?;
     let mut scores = HashMap::with_capacity(strengths.len());
     for strength in strengths {
         scores.insert(strength.label, strength.strength as f32);

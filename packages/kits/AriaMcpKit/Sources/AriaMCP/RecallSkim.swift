@@ -2,6 +2,7 @@ import AriaMCPWire
 import CognitionKit
 import ContextDistillLib
 import GeniusLocusKit
+import ServingLib
 
 /// Wire-safe preview. Never serialize PassageViewResult's fullText or continuation.
 struct RecallSkim {
@@ -10,8 +11,8 @@ struct RecallSkim {
     let budgetHonored: Bool
     let savings: String
 
-    init(original: String) throws {
-        let distilled = GeniusLocusKit.distilledRendering(of: original)
+    init(original: String, limits: ReferenceExpansionLimits) throws {
+        let distilled = GeniusLocusKit.distilledRendering(of: original, limits: limits)
         let preview = try PassageViews.skim(body: distilled, budget: 512, ordered: false)
         text = preview.text
         complete = preview.complete

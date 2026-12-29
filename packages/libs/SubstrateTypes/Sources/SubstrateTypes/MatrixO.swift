@@ -1,4 +1,5 @@
 // MatrixO.swift
+// Kept whole past 150 lines: init, init(entries:), increment, reset and readWire write private(set) entries.
 //
 // Co-occurrence matrix O per cookbook § 6.3.
 //
@@ -9,10 +10,9 @@
 // field × 36 fields × 6 values per field = ~46K potential cells;
 // typical estate sparsity is 5-10%.
 //
-// Storage: sorted-key map from CooccurrenceKey to Int64. We use
-// a sorted [(Key, Int64)] array rather than a Dictionary so that
-// iteration order is canonical (lex-sorted on key) and serialization
-// is deterministic across languages.
+// Storage: sorted vector of (CooccurrenceKey, Int64) entries. The
+// [(Key, Int64)] array keeps iteration canonical (lex-sorted on key)
+// and serialization deterministic across languages.
 //
 // Symmetry note: the cookbook does NOT require O[(i,vi),(j,vj)] ==
 // O[(j,vj),(i,vi)]. Co-occurrence is conceptually symmetric, but
@@ -23,55 +23,23 @@
 // directness.
 //
 // Decay: O HAS decay (cookbook § 6.8 table). Half-life: 365 days.
-// Decay is applied lazily by the dreaming daemon via MatrixDecay
-// (glref-*-MatrixDecay).
+// Decay is applied lazily by the dreaming daemon via `MatrixDecay`
+// (SubstrateML), not in this type.
 //
-// Storage estimate: ~5K populated cells × (8 bytes key + 8 bytes value)
-//                   = ~80 KB at v0.36 (well within bitmap-tier budget).
+// Storage estimate: ~5K populated cells × (4 bytes packed key + 8 bytes
+//                   Int64 count) = ~60 KB at v0.36 (well within bitmap-tier budget).
 
 import Foundation
 
-/// Canonical key for an O-matrix cell, packed into a UInt32 with
-/// four 8-bit lanes: fieldI | valueI | fieldJ | valueJ (high → low).
-/// Field indices and values are validated to 0..63 (6 bits, I-15)
-/// at construction; the upper 2 bits of each lane are always zero.
-public struct CooccurrenceKey: Hashable, Comparable, Sendable {
-    public let fieldI: UInt8
-    public let valueI: UInt8
-    public let fieldJ: UInt8
-    public let valueJ: UInt8
-
-    public init(fieldI: UInt8, valueI: UInt8, fieldJ: UInt8, valueJ: UInt8) {
-        precondition(fieldI < 64 && fieldJ < 64,
-                     "field index must fit in 6 bits")
-        precondition(valueI < 64 && valueJ < 64,
-                     "field value must fit in 6 bits (I-15)")
-        self.fieldI = fieldI
-        self.valueI = valueI
-        self.fieldJ = fieldJ
-        self.valueJ = valueJ
-    }
-
-    /// Pack into a UInt32 for compact storage and ordering.
-    /// Layout (high → low): fieldI:8 | valueI:8 | fieldJ:8 | valueJ:8.
-    @inlinable
-    public var packed: UInt32 {
-        return (UInt32(fieldI) << 24)
-             | (UInt32(valueI) << 16)
-             | (UInt32(fieldJ) << 8)
-             | (UInt32(valueJ))
-    }
-
-    public static func < (a: CooccurrenceKey, b: CooccurrenceKey) -> Bool {
-        return a.packed < b.packed
-    }
-}
-
+/// Sparse co-occurrence matrix O (cookbook § 6.3). Entries are kept
+/// sorted by packed key. Updates and `init(entries:)` drop zero cells;
+/// wire decoding preserves them.
 public struct MatrixO: Sendable, Equatable {
 
-    /// Sorted (by key.packed ascending) list of non-zero cells.
+    /// Sorted (by key.packed ascending) list of stored cells.
     public private(set) var entries: [(key: CooccurrenceKey, count: Int64)]
 
+    /// Creates an empty matrix.
     public init() {
         self.entries = []
     }
@@ -89,6 +57,8 @@ public struct MatrixO: Sendable, Equatable {
         return true
     }
 
+    /// Builds a matrix from unsorted entries. Duplicate keys are summed
+    /// and zero cells are dropped.
     public init(entries: [(key: CooccurrenceKey, count: Int64)]) {
         // Sort and dedupe defensively.
         let sorted = entries.sorted { $0.key < $1.key }
@@ -102,27 +72,6 @@ public struct MatrixO: Sendable, Equatable {
         }
         // Drop zeros to keep canonical form.
         self.entries = deduped.filter { $0.count != 0 }
-        _ = sorted // silence warning
-    }
-
-    // MARK: - Access
-
-    /// Returns the count for a key, zero if not present.
-    public func count(_ key: CooccurrenceKey) -> Int64 {
-        // Binary search.
-        var lo = 0
-        var hi = entries.count
-        while lo < hi {
-            let mid = (lo + hi) / 2
-            let mk = entries[mid].key
-            if mk == key { return entries[mid].count }
-            if mk < key { lo = mid + 1 } else { hi = mid }
-        }
-        return 0
-    }
-
-    public var entryCount: Int {
-        return entries.count
     }
 
     // MARK: - Update rules
@@ -152,34 +101,7 @@ public struct MatrixO: Sendable, Equatable {
         entries.insert((key, delta), at: lo)
     }
 
-    /// Apply a row's (field, value) presence to the matrix.
-    /// `delta` is +1 on capture, -1 on expunge.
-    ///
-    /// `fieldValues` is the row's list of (field_index, value)
-    /// pairs for fields the row has assigned. Cookbook § 6.3:
-    /// for each ordered pair (i, j) of fields the row has, with
-    /// the corresponding values, increment O[(i, v_i), (j, v_j)]
-    /// by delta. The reference iterates ordered pairs including
-    /// i == j; implementations that skip the diagonal must
-    /// document the deviation.
-    public mutating func applyRow(delta: Int64,
-                                   fieldValues: [(field: UInt8, value: UInt8)]) {
-        guard delta != 0 else { return }
-        for a in fieldValues {
-            for b in fieldValues {
-                let k = CooccurrenceKey(fieldI: a.field, valueI: a.value,
-                                         fieldJ: b.field, valueJ: b.value)
-                self.increment(k, by: delta)
-            }
-        }
-    }
-
-    public var totalCount: Int64 {
-        var sum: Int64 = 0
-        for e in entries { sum &+= e.count }
-        return sum
-    }
-
+    /// Removes every cell.
     public mutating func reset() {
         entries.removeAll(keepingCapacity: true)
     }
@@ -189,6 +111,7 @@ public struct MatrixO: Sendable, Equatable {
     // u32 LE count of entries, then for each entry:
     //   key.packed as u32 LE, count as i64 LE.
 
+    /// Appends the canonical wire form (see the MARK block above) to `bytes`.
     public func writeWire(into bytes: inout [UInt8]) {
         let n = UInt32(entries.count)
         for i in 0..<4 { bytes.append(UInt8((n >> (i * 8)) & 0xFF)) }
@@ -200,27 +123,44 @@ public struct MatrixO: Sendable, Equatable {
         }
     }
 
-    public static func readWire(_ bytes: [UInt8]) -> MatrixO? {
-        guard bytes.count >= 4 else { return nil }
+    /// Parses the canonical wire form, validating its length and key ranges.
+    /// Decoded keys must be strictly ascending; duplicates and descending keys
+    /// throw distinct `MatrixWireError` cases. Zero counts are accepted.
+    public static func readWire(_ bytes: [UInt8]) throws(MatrixWireError) -> MatrixO {
+        guard bytes.count >= 4 else { throw .lengthMismatch }
         var n: UInt32 = 0
         for i in 0..<4 { n |= UInt32(bytes[i]) << (i * 8) }
-        let expected = 4 + Int(n) * (4 + 8)
-        guard bytes.count == expected else { return nil }
+        guard let entryCount = Int(exactly: n) else { throw .lengthMismatch }
+        // Validate the declared size before reserving storage or indexing entries.
+        let (payloadBytes, productOverflow) = entryCount.multipliedReportingOverflow(by: 12)
+        let (expected, sumOverflow) = payloadBytes.addingReportingOverflow(4)
+        guard !productOverflow, !sumOverflow, bytes.count == expected else {
+            throw .lengthMismatch
+        }
         var entries: [(key: CooccurrenceKey, count: Int64)] = []
-        entries.reserveCapacity(Int(n))
+        entries.reserveCapacity(entryCount)
         var off = 4
-        for _ in 0..<Int(n) {
+        for _ in 0..<entryCount {
             var k: UInt32 = 0
             for i in 0..<4 { k |= UInt32(bytes[off + i]) << (i * 8) }
             off += 4
             var cu: UInt64 = 0
             for i in 0..<8 { cu |= UInt64(bytes[off + i]) << (i * 8) }
             off += 8
-            let key = CooccurrenceKey(
-                fieldI: UInt8((k >> 24) & 0xFF),
-                valueI: UInt8((k >> 16) & 0xFF),
-                fieldJ: UInt8((k >> 8) & 0xFF),
-                valueJ: UInt8(k & 0xFF))
+            let fieldI = UInt8((k >> 24) & 0xFF)
+            let valueI = UInt8((k >> 16) & 0xFF)
+            let fieldJ = UInt8((k >> 8) & 0xFF)
+            let valueJ = UInt8(k & 0xFF)
+            // The key initializer traps on invalid lanes; wire input must throw.
+            guard fieldI < 64, valueI < 64, fieldJ < 64, valueJ < 64 else {
+                throw .fieldOutOfRange
+            }
+            let key = CooccurrenceKey(fieldI: fieldI, valueI: valueI,
+                                      fieldJ: fieldJ, valueJ: valueJ)
+            if let previous = entries.last?.key {
+                if key == previous { throw .duplicateKey }
+                if key < previous { throw .unsortedKeys }
+            }
             entries.append((key, Int64(bitPattern: cu)))
         }
         var out = MatrixO()
@@ -234,7 +174,8 @@ public struct MatrixO: Sendable, Equatable {
 //   canonical-order:  entries always sorted by key.packed ascending.
 //   zero-drop:        cells reaching count == 0 are removed.
 //   delta-symmetric:  applyRow(delta=k, p) followed by applyRow(delta=-k, p)
-//                     restores the empty state (modulo wrap on overflow).
+//                     restores the state from before the first call (modulo
+//                     wrap on overflow).
 //   wire-determinism: same entries in same order ⇒ same bytes.
 //
 // MARK: - Cookbook references

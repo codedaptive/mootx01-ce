@@ -5,8 +5,6 @@
 // because it instantiates the concrete seam (`CoreAISpanInference`); the
 // contract types it returns live in the core target
 // so the recall stage and the duty never import the providers.
-//
-// Mirror: rust-providers/src/span_encoder_factory.rs.
 
 import Foundation
 import CorpusKit
@@ -29,11 +27,18 @@ public enum SpanEncoderFactory {
     /// 4. the `.aimodel` present and loadable through the Core AI seam
     ///    (ADR-028 E4, ADR-029) → else `modelUnavailable` / `loadFailed`.
     ///
-    /// - Parameter batchSize: spans per inference batch (`encoder_batch`).
+    /// - Parameters:
+    ///   - batchSize: spans per inference batch (`encoder_batch`).
+    ///   - computeUnit: the unit the Core AI seam loads on, falling back in
+    ///     the order neural-engine, gpu, cpu (the estate's
+    ///     `encoder.compute_unit` or `encoder.bulk_compute_unit`); the engine
+    ///     by default.
     public static func make(
         spec: EncoderModelSpec,
         modelDirectory: URL,
-        batchSize: Int = ProviderSpanEncoder.defaultBatchSize
+        batchSize: Int = ProviderSpanEncoder.defaultBatchSize,
+        runtimeAccounting: RuntimeModelAccountingContext? = nil,
+        computeUnit: ComputePlacement.Unit = .neuralEngine
     ) async throws -> any SpanEncoder {
         let vocabURL = modelDirectory.appendingPathComponent(vocabularyFileName)
         var isDirectory: ObjCBool = false
@@ -58,9 +63,18 @@ public enum SpanEncoderFactory {
         // ADR-029: one runtime. The Core AI seam batches a chunk through the
         // `.aimodel` beside `vocab.txt`; a directory without it is
         // `modelUnavailable`, named by the seam.
-        let inference = try await CoreAISpanInference(
-            modelDirectory: modelDirectory, spec: spec, tokenizer: tokenizer)
-        return ProviderSpanEncoder(spec: spec, inference: inference, batchSize: batchSize)
+        let allocation = try await runtimeAccounting?.reserve(
+            modelID: spec.modelID, modelDirectory: modelDirectory)
+        do {
+            let inference = try await CoreAISpanInference(
+                modelDirectory: modelDirectory, spec: spec, tokenizer: tokenizer, computeUnit: computeUnit)
+            let encoder = ProviderSpanEncoder(spec: spec, inference: inference, batchSize: batchSize)
+            guard let allocation else { return encoder }
+            return RuntimeAccountedSpanEncoder(encoder, allocation: allocation)
+        } catch {
+            await allocation?.release()
+            throw error
+        }
     }
 
     /// Lowercase SHA-256 hex of `data`, through the substrate's SHA256 so

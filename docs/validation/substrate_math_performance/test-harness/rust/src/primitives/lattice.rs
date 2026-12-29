@@ -25,18 +25,17 @@ use crate::primitives::registry::{CaseResult, PrimitiveDescriptor, ValidationRes
 
 /// HARNESS-LOCAL reference implementation of the §8.3 UDC tree distance,
 /// mirroring glref-swift-LatticeDistance.swift — the contract the
-/// checked-in vectors pin (the Swift harness validates the same glref
-/// reference; the Rust glref file was removed in the ce-sync structural
-/// reset, 5807002f).
+/// checked-in vectors pin; the Swift harness validates the same
+/// reference.
 ///
 /// This is deliberately NOT `substrate_ml::lattice_distance` — the
-/// production impl clamps to [0, 1] (a composite_distance precondition,
-/// arrived with the EE 06-29 mirror, 39c274fe), while the reference
-/// metric's codomain is [0, 2] (a=\"1.8.5.1.8\" vs b=\"6.1.5.5.5\" is
-/// exactly 2.0). Pointing the harness at the clamped production impl
-/// failed 8 of 32 canonical cases while the Swift twin passed — the two
-/// legs must validate the SAME reference, so the reference lives here,
-/// with the harness, like the recovered merkle spike.
+/// production impl clamps to [0, 1] (a composite_distance
+/// precondition), while the reference metric's codomain is [0, 2]
+/// (a=\"1.8.5.1.8\" vs b=\"6.1.5.5.5\" is exactly 2.0). Pointing the
+/// harness at the clamped production impl failed 8 of 32 canonical
+/// cases while the Swift twin passed — the two legs must validate the
+/// SAME reference, so the reference lives here, with the harness, like
+/// the recovered merkle spike.
 struct UDCTreeDistance;
 
 impl UDCTreeDistance {
@@ -69,7 +68,7 @@ impl LatticePrimitive {
         PrimitiveDescriptor {
             name: "lattice",
             cookbook_section: "§8.3",
-            reference_file: "glref-rust-lattice_distance.rs",
+            reference_file: "geniuslocus-test-harness/src/primitives/lattice.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -111,7 +110,7 @@ impl LatticePrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-lattice_distance.rs".to_string(),
+                reference_file: "geniuslocus-test-harness/src/primitives/lattice.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

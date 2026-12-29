@@ -1,7 +1,8 @@
 import Foundation
 import AriaMCP
+import ServingLib
 
-// MARK: - MACD-2c1 — atomic descriptor publication (Perkins P8)
+// MARK: - Atomic descriptor publication
 //
 // A descriptor on disk is a CLAIM other processes will read, so the publisher
 // refuses to write one until every claim in it is proven: the lock is held,
@@ -15,27 +16,14 @@ import AriaMCP
 // deleting a foreign descriptor is a denial-of-service primitive).
 //
 // Port-squatter defense is the descriptor MAC plus the authenticated
-// handshake — NEVER port liveness (Kong decision 3: port liveness never
-// elects a winner). Nothing in this file consults who holds the port.
+// handshake — NEVER port liveness (port liveness never
+// elects a winner). Nothing in DescriptorPublisher consults who holds the port.
 //
-// MACD-3B1 — schema 3 (Wave 1, DARK):
-//   fieldNames expands from 16 to 23 (7 new wire fields from ProviderVersionVector).
-//   encode and decode carry a ProviderVersionVector companion alongside the
-//   FirstPartyDescriptor.  The schema-3 MAC covers both (see ProviderVersionVector).
-//   A schema-2 record now returns nil from decode (exact-set check fails for 23 keys);
-//   the legacy classification path lives in ProviderVersionVector.isLegacyDescriptor,
-//   not here (R4 — fail-closed dark behaviour).
-
-/// Outcome of a shutdown descriptor removal.
-public enum DescriptorRemovalOutcome: String, Sendable, Equatable {
-    /// The published record matched this provider's instance and generation
-    /// and was removed.
-    case removedOwn = "removed-own"
-    /// A record exists but is NOT this provider's — left untouched.
-    case leftForeign = "left-foreign"
-    /// No record exists.
-    case absent
-}
+// Schema 3: encode and decode carry a ProviderVersionVector companion alongside
+// the FirstPartyDescriptor, and the schema-3 MAC covers both (see
+// ProviderVersionVector). A schema-2 record decodes as nil (the exact-set check
+// fails for 23 keys); its legacy classification lives in
+// ProviderVersionVector.isLegacyDescriptor, not here (fail-closed).
 
 /// Publishes and removes the on-disk first-party descriptor.
 public struct DescriptorPublisher: Sendable {
@@ -50,14 +38,9 @@ public struct DescriptorPublisher: Sendable {
     /// The twenty-three schema-3 field names, sorted — the exact key set of a
     /// published record. Publication and decoding both enforce it.
     ///
-    /// The 7 new fields added by MACD-3B1 (over the schema-2 base of 16) are:
-    ///   providerReleaseGeneration, managementRevisionMinimum, managementRevisionMaximum,
-    ///   dataPlaneRevisionMinimum, dataPlaneRevisionMaximum,
-    ///   estateSchemaMinimum, estateSchemaMaximum.
-    ///
-    /// A schema-2 record's 16-key set NO LONGER passes the exact-set check — it
-    /// decodes as nil (fail-closed dark behaviour).  Legacy classification of such
-    /// a record is provided by ProviderVersionVector.isLegacyDescriptor (R4).
+    /// A schema-2 record's 16-key set does not pass the exact-set check; it
+    /// decodes as nil (fail-closed).  Legacy classification of such a record is
+    /// provided by ProviderVersionVector.isLegacyDescriptor.
     public static let fieldNames: Set<String> = [
         // Schema-2 fields (16)
         "schemaVersion", "providerIdentifier", "serviceIdentifier", "endpoint",
@@ -71,7 +54,7 @@ public struct DescriptorPublisher: Sendable {
         "estateSchemaMinimum", "estateSchemaMaximum",
     ]
 
-    private let descriptorFile: URL
+    let descriptorFile: URL
 
     /// - Parameter descriptorFile: `ProviderRootLayout.descriptorFile`.
     ///
@@ -82,139 +65,7 @@ public struct DescriptorPublisher: Sendable {
         self.descriptorFile = descriptorFile
     }
 
-    /// The canonical JSON encoding of a schema-3 descriptor pair for file publication.
-    ///
-    /// Sorted keys, camelCase field names matching the schema-3 field list (23 keys),
-    /// `descriptorMAC` as base64url-no-padding, generations and `providerReleaseGeneration`
-    /// as DECIMAL STRINGS (spec 1.40.0 — a JSON number cannot carry UInt64 exactly),
-    /// revision-range fields as integers (bounded, fit in JSON number precision),
-    /// capabilities sorted, UUIDs in canonical string form.  Deterministic: one
-    /// descriptor + vector pair, one byte string.
-    ///
-    /// It carries no estate path, root, key, lease secret, environment value, or
-    /// Keychain account beyond the schema's own `authKeyIdentifier` constant
-    /// (Perkins P11) — a property the tests assert against the serialized bytes.
-    public static func encode(_ descriptor: FirstPartyDescriptor, vector: ProviderVersionVector) -> Data {
-        let object: [String: Any] = [
-            // Schema-2 fields (16)
-            "schemaVersion": descriptor.schemaVersion,
-            "providerIdentifier": descriptor.providerIdentifier,
-            "serviceIdentifier": descriptor.serviceIdentifier,
-            "endpoint": descriptor.endpoint,
-            "authProtocol": descriptor.authProtocol,
-            "authKeyIdentifier": descriptor.authKeyIdentifier,
-            "publishedAt": NSNumber(value: descriptor.publishedAt),
-            "instanceIdentifier": descriptor.instanceIdentifier.uuidString,
-            "estateIdentifier": descriptor.estateIdentifier.uuidString,
-            "binaryVersion": descriptor.binaryVersion,
-            "contractRevision": descriptor.contractRevision,
-            "mcpProtocolVersion": descriptor.mcpProtocolVersion,
-            "capabilities": descriptor.capabilities.sorted(),
-            "credentialGeneration": ProviderGenerations.wireEncode(descriptor.credentialGeneration),
-            "descriptorGeneration": ProviderGenerations.wireEncode(descriptor.descriptorGeneration),
-            "descriptorMAC": FirstPartyAuthProtocol.base64URLEncode(descriptor.descriptorMAC),
-            // Schema-3 fields (7) — ProviderVersionVector wire fields.
-            // providerReleaseGeneration as decimal string: UInt64, same spec as
-            // credentialGeneration and descriptorGeneration (exact representation).
-            "providerReleaseGeneration": ProviderGenerations.wireEncode(vector.providerReleaseGeneration),
-            // Revision ranges are bounded integers that fit in JSON number precision
-            // (< 2^53) for the foreseeable future, but are encoded via NSNumber so
-            // they round-trip through JSONSerialization without loss.
-            "managementRevisionMinimum": NSNumber(value: vector.managementRevisionMinimum),
-            "managementRevisionMaximum": NSNumber(value: vector.managementRevisionMaximum),
-            "dataPlaneRevisionMinimum": NSNumber(value: vector.dataPlaneRevisionMinimum),
-            "dataPlaneRevisionMaximum": NSNumber(value: vector.dataPlaneRevisionMaximum),
-            "estateSchemaMinimum": NSNumber(value: vector.estateSchemaMinimum),
-            "estateSchemaMaximum": NSNumber(value: vector.estateSchemaMaximum),
-        ]
-        // .sortedKeys makes the byte string a total function of the values.
-        return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data()
-    }
-
-    /// Decode a published schema-3 record into a `(FirstPartyDescriptor, ProviderVersionVector)` pair.
-    ///
-    /// Returns `nil` for anything malformed: wrong key set (including a schema-2
-    /// 16-key record — fail-closed per D1/R4), wrong types, non-canonical generation
-    /// spellings, or an undecodable MAC.  A record this reader cannot represent
-    /// EXACTLY is a record it refuses.
-    ///
-    /// Schema-2 legacy records are NOT decoded through this path; use
-    /// `ProviderVersionVector.isLegacyDescriptor` to classify them.
-    public static func decode(_ data: Data) -> (descriptor: FirstPartyDescriptor, vector: ProviderVersionVector)? {
-        guard let object = FirstPartyAuthProtocol.strictJSONObject(
-            data, expected: fieldNames, maxBytes: 64 * 1024
-        ) else { return nil }
-        guard
-            let schemaVersion = object["schemaVersion"] as? Int,
-            let providerIdentifier = object["providerIdentifier"] as? String,
-            let serviceIdentifier = object["serviceIdentifier"] as? String,
-            let endpoint = object["endpoint"] as? String,
-            let authProtocol = object["authProtocol"] as? String,
-            let authKeyIdentifier = object["authKeyIdentifier"] as? String,
-            let publishedAt = FirstPartyAuthProtocol.exactUInt64(object["publishedAt"]),
-            let instanceRaw = object["instanceIdentifier"] as? String,
-            let instanceIdentifier = UUID(uuidString: instanceRaw),
-            let estateRaw = object["estateIdentifier"] as? String,
-            let estateIdentifier = UUID(uuidString: estateRaw),
-            let binaryVersion = object["binaryVersion"] as? String,
-            let contractRevision = object["contractRevision"] as? Int,
-            let mcpProtocolVersion = object["mcpProtocolVersion"] as? String,
-            let capabilities = object["capabilities"] as? [String],
-            let credentialRaw = object["credentialGeneration"] as? String,
-            let credentialGeneration = ProviderGenerations.wireDecode(credentialRaw),
-            let descriptorRaw = object["descriptorGeneration"] as? String,
-            let descriptorGeneration = ProviderGenerations.wireDecode(descriptorRaw),
-            let macRaw = object["descriptorMAC"] as? String,
-            let descriptorMAC = FirstPartyAuthProtocol.base64URLDecode(macRaw)
-        else { return nil }
-        // Schema-3 vector fields.  providerReleaseGeneration is a decimal string
-        // (same wire convention as generations).  Revision ranges are integers.
-        guard
-            let releaseGenRaw = object["providerReleaseGeneration"] as? String,
-            let providerReleaseGeneration = ProviderGenerations.wireDecode(releaseGenRaw),
-            let mgmtMin = FirstPartyAuthProtocol.exactUInt64(object["managementRevisionMinimum"]),
-            let mgmtMax = FirstPartyAuthProtocol.exactUInt64(object["managementRevisionMaximum"]),
-            let dpMin = FirstPartyAuthProtocol.exactUInt64(object["dataPlaneRevisionMinimum"]),
-            let dpMax = FirstPartyAuthProtocol.exactUInt64(object["dataPlaneRevisionMaximum"]),
-            let esMin = FirstPartyAuthProtocol.exactUInt64(object["estateSchemaMinimum"]),
-            let esMax = FirstPartyAuthProtocol.exactUInt64(object["estateSchemaMaximum"])
-        else { return nil }
-
-        let descriptor = FirstPartyDescriptor(
-            schemaVersion: schemaVersion,
-            providerIdentifier: providerIdentifier,
-            serviceIdentifier: serviceIdentifier,
-            endpoint: endpoint,
-            authProtocol: authProtocol,
-            authKeyIdentifier: authKeyIdentifier,
-            publishedAt: publishedAt,
-            instanceIdentifier: instanceIdentifier,
-            estateIdentifier: estateIdentifier,
-            binaryVersion: binaryVersion,
-            contractRevision: contractRevision,
-            mcpProtocolVersion: mcpProtocolVersion,
-            capabilities: capabilities,
-            credentialGeneration: credentialGeneration,
-            descriptorGeneration: descriptorGeneration,
-            descriptorMAC: descriptorMAC
-        )
-        let vector = ProviderVersionVector(
-            providerReleaseGeneration: providerReleaseGeneration,
-            managementRevisionMinimum: mgmtMin,
-            managementRevisionMaximum: mgmtMax,
-            dataPlaneRevisionMinimum: dpMin,
-            dataPlaneRevisionMaximum: dpMax,
-            estateSchemaMinimum: esMin,
-            estateSchemaMaximum: esMax,
-            // migrationTargetSchema and capabilityRevisions are not in the Wave 1
-            // wire format; they default to nil / empty on decode.
-            migrationTargetSchema: nil,
-            capabilityRevisions: [:]
-        )
-        return (descriptor, vector)
-    }
-
-    /// Publish `descriptor` + `vector`, judging every precondition (Perkins P8).
+    /// Publish `descriptor` + `vector`, judging every precondition.
     ///
     /// - Parameters:
     ///   - descriptor: The record to publish. Its MAC must already be computed
@@ -241,11 +92,11 @@ public struct DescriptorPublisher: Sendable {
         try lockProof.validate()
         // 1. The descriptor itself must be exactly the frozen contract.
         guard descriptor.schemaVersion == FirstPartyAuthProtocol.descriptorSchemaVersion,
-              descriptor.providerIdentifier == FirstPartyAuthProtocol.providerIdentifier,
-              descriptor.serviceIdentifier == FirstPartyAuthProtocol.serviceIdentifier,
-              descriptor.endpoint == FirstPartyAuthProtocol.endpoint,
+              descriptor.providerIdentifier == ServingProfile.mootx01.providerIdentifier,
+              descriptor.serviceIdentifier == ServingProfile.mootx01.serviceIdentifier,
+              descriptor.endpoint == ServingProfile.mootx01.endpoint,
               descriptor.authProtocol == FirstPartyAuthProtocol.authProtocolIdentifier,
-              descriptor.authKeyIdentifier == FirstPartyAuthProtocol.authKeyIdentifier,
+              descriptor.authKeyIdentifier == ServingProfile.mootx01.authKeyIdentifier,
               descriptor.contractRevision == FirstPartyAuthProtocol.contractRevision,
               descriptor.mcpProtocolVersion == FirstPartyAuthProtocol.mcpProtocolVersion,
               descriptor.descriptorMAC.count == FirstPartyAuthProtocol.macByteCount,
@@ -257,7 +108,7 @@ public struct DescriptorPublisher: Sendable {
         // 2. The bind READBACK — not the intent — must be the exact endpoint.
         //    Host and port come from the contract constant, not literals, so
         //    the comparison can never drift from the endpoint it guards.
-        guard let contracted = URL(string: FirstPartyAuthProtocol.endpoint),
+        guard let contracted = URL(string: ServingProfile.mootx01.endpoint),
               bind.host == contracted.host,
               Int(bind.port) == contracted.port
         else {
@@ -282,48 +133,5 @@ public struct DescriptorPublisher: Sendable {
             throw DaemonProviderError.publishPreconditionFailed(.descriptorMalformed)
         }
         try SecureFiles.atomicReplace(encoded, at: descriptorFile)
-    }
-
-    /// Remove the published record ONLY when it is this provider's own:
-    /// same instance UUID AND same descriptor generation.
-    ///
-    /// A mismatching, undecodable, or foreign record is LEFT IN PLACE and
-    /// reported — never unlinked (Perkins P8: shutdown removes only its own
-    /// matching instance/generation descriptor, never blind unlink).
-    ///
-    /// Schema-2 records cannot be decoded by the schema-3 decoder, so they are
-    /// treated as foreign (leftForeign) — correct DARK behaviour: the schema-2
-    /// descriptor is left in place and a new schema-3 provider cannot remove it.
-    public func removeOwnDescriptor(
-        instanceIdentifier: UUID,
-        descriptorGeneration: UInt64
-    ) throws -> DescriptorRemovalOutcome {
-        // Read through a validated O_NOFOLLOW descriptor, never a path-based
-        // convenience read: a symlinked or aliased record must not be READ as
-        // if it were the published descriptor — and anything the hygiene
-        // matrix refuses is by definition not this provider's own record, so
-        // it is left in place.
-        let data: Data
-        do {
-            guard let fd = try SecureFiles.openValidatedIfExists(descriptorFile, flags: O_RDONLY) else {
-                return .absent
-            }
-            defer { close(fd) }
-            data = Data(try SecureFiles.readAll(fd: fd))
-        } catch DaemonProviderError.hygieneViolation {
-            return .leftForeign
-        }
-        // decode returns a tuple (descriptor, vector); only the descriptor's
-        // instanceIdentifier and descriptorGeneration are checked for ownership.
-        guard let (current, _) = Self.decode(data),
-              current.instanceIdentifier == instanceIdentifier,
-              current.descriptorGeneration == descriptorGeneration
-        else {
-            return .leftForeign
-        }
-        guard unlink(descriptorFile.path) == 0 else {
-            throw DaemonProviderError.hygieneViolation(.unopenable)
-        }
-        return .removedOwn
     }
 }

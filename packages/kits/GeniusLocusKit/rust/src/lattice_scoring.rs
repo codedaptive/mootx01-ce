@@ -1,0 +1,53 @@
+//! Opt-in bounded FDC scoring, immutable derivation results, current-source review.
+
+mod activation;
+mod apply;
+mod derivation_checks;
+mod estate_coordinator_admit_lattice_score_source;
+mod estate_coordinator_commit_lattice_score;
+mod estate_coordinator_commit_lattice_score_item;
+mod estate_coordinator_lattice_score_owed;
+mod estate_coordinator_lattice_score_scope;
+mod estate_coordinator_lattice_score_still_local;
+mod estate_coordinator_lattice_score_upgrades;
+mod estate_coordinator_prepare_lattice_score_batch;
+mod lattice_apply_disposition;
+mod lattice_apply_request;
+mod lattice_apply_result;
+mod lattice_score_batch;
+mod lattice_score_batch_report;
+mod lattice_score_derivation_result;
+mod lattice_score_item;
+mod lattice_score_owed;
+mod lattice_score_owed_count_until;
+mod lattice_score_policy_valid;
+mod lattice_score_ran;
+mod lattice_score_scope;
+mod lattice_score_scored;
+mod lattice_score_work;
+mod lattice_scorer_activation;
+mod lattice_suggestion;
+mod lattice_verb_error;
+mod lattice_verb_error_display;
+mod review;
+mod run_lattice_score;
+mod run_lattice_score_batch_with_execution;
+mod score_batch_entry;
+mod write_lattice_score_result;
+
+pub use lattice_apply_disposition::LatticeApplyDisposition;
+pub use lattice_apply_request::LatticeApplyRequest;
+pub use lattice_apply_result::LatticeApplyResult;
+pub use lattice_score_batch_report::LatticeScoreBatchReport;
+pub use lattice_scorer_activation::LatticeScorerActivation;
+pub use lattice_suggestion::LatticeSuggestion;
+pub use lattice_verb_error::LatticeVerbError;
+
+pub(crate) use lattice_score_batch::LatticeScoreBatch;
+use lattice_score_item::LatticeScoreItem;
+use lattice_score_owed::LatticeScoreOwed;
+pub(crate) use lattice_score_ran::LatticeScoreRan;
+use lattice_score_scope::LatticeScoreScope;
+pub(crate) use lattice_score_scored::LatticeScoreScored;
+pub(crate) use lattice_score_work::LatticeScoreWork;
+pub(crate) use run_lattice_score::run_lattice_score;

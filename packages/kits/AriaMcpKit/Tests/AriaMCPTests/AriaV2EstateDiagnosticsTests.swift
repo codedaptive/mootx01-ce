@@ -1,5 +1,13 @@
+import CorpusKit
 import Foundation
+import GeniusLocusKit
+import LocusKit
+import ModelRuntimeKit
+import PersistenceKit
+import PersistenceKitInMemory
 import Testing
+import AriaMCPTestSupport
+import ServingLib
 @testable import AriaMCP
 
 @Suite("ARIA v2 typed estate diagnostics")
@@ -45,8 +53,12 @@ struct AriaV2EstateDiagnosticsTests {
         #expect((data(status).map { Set($0.keys) } ?? Set<String>()) == Set([
             "estate_id", "estate_name", "memory_count", "fact_count", "drains",
             "fdc_recalculation", "recall_trace_count", "sync_state",
-            "subjects_bearing", "subjects_eligible",
+            "subjects_bearing", "subjects_eligible", "signals", "fact_confidence_floor", "encoders", "fact_models",
         ]))
+        #expect(data(status)?["fact_confidence_floor"] == .integer(0), "the fixture sets no floor")
+        #expect(data(status)?["signals"] == .array([]), "the fixture supplies no signal capabilities")
+        #expect(data(status)?["encoders"] == .array([]), "no encoder activated: the key is present and empty")
+        #expect(data(status)?["fact_models"] == .array([]), "no fact-chain model loaded: the key is present and empty")
         #expect(data(status)?["memory_count"] == .integer(2))
         #expect(data(map)?["wings"]?.arrayValue?.first?.objectValue?["rooms"]?.arrayValue?.count == 1)
         #expect((data(drains).map { Set($0.keys) } ?? Set<String>()) == Set(["drains"]))
@@ -61,6 +73,62 @@ struct AriaV2EstateDiagnosticsTests {
         #expect(meta(status)?["session_id"] == .string("test-session"))
         #expect(meta(status)?["observed_at"] == .string("2023-11-14T22:13:20Z"))
         #expect(await provider.calls == [.estatePing, .estateStatus, .estateMap, .drainStatus, .rebuildStatus, .timingReport])
+    }
+
+    @Test("Status carries each encoder's kind, lane, model, requested unit, unit and fallback reason")
+    func statusCarriesEncoders() async throws {
+        let provider = FakeEstateDiagnosticsProvider(estateID: estateID, encoders: [
+            .init(kind: "span", lane: "recall", modelID: "arctic-embed-xs", requestedUnit: "neural-engine",
+                  unit: "gpu", fallbackReason: "engine refused"),
+            .init(kind: "span", lane: "bulk", modelID: "arctic-embed-xs", requestedUnit: "gpu", unit: "not-loaded"),
+        ])
+        let status = try await service(provider: provider).status(arguments: .object([:]))
+        #expect(data(status)?["encoders"] == .array([
+            .object(["kind": .string("span"), "lane": .string("recall"), "model_id": .string("arctic-embed-xs"),
+                     "requested_unit": .string("neural-engine"), "unit": .string("gpu"),
+                     "fallback_reason": .string("engine refused")]),
+            .object(["kind": .string("span"), "lane": .string("bulk"), "model_id": .string("arctic-embed-xs"),
+                     "requested_unit": .string("gpu"), "unit": .string("not-loaded")]),
+        ]))
+    }
+
+    @Test("Status carries each fact-chain model's requested unit, unit and fallback reason")
+    func statusCarriesFactModels() async throws {
+        let provider = FakeEstateDiagnosticsProvider(estateID: estateID, factModels: [
+            .init(model: "gliclass finder member age", requestedUnit: "neural-engine", unit: "gpu",
+                  fallbackReason: "neural-engine: engine refused"),
+            .init(model: "tiny", requestedUnit: "gpu", unit: "gpu"),
+        ])
+        let status = try await service(provider: provider).status(arguments: .object([:]))
+        #expect(data(status)?["fact_models"] == .array([
+            .object(["model": .string("gliclass finder member age"), "requested_unit": .string("neural-engine"),
+                     "unit": .string("gpu"), "fallback_reason": .string("neural-engine: engine refused")]),
+            .object(["model": .string("tiny"), "requested_unit": .string("gpu"), "unit": .string("gpu")]),
+        ]))
+        // The wire entry of a ModelRuntimeKit placement carries its fields as they are.
+        let placement = ModelPlacement(model: "bonsai heads", requestedUnit: .gpu, unit: .cpu, fallbackReason: "gpu: no device")
+        #expect(AriaV2FactModelPlacementEntry(placement)
+                == .init(model: "bonsai heads", requestedUnit: "gpu", unit: "cpu", fallbackReason: "gpu: no device"))
+    }
+
+    @Test("The kit provider reports a registered cross encoder from encoderPlacements")
+    func kitProviderReportsRegisteredScorer() async throws {
+        let kit = GeniusLocusKit()
+        let owner = OwnerCredentials(ownerIdentifier: "encoder-placement-status")
+        let storage = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
+        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(), now: pinnedCaptureInstant)
+        await kit.registerPairScorer(UnitlessPairScorer(), for: handle)
+        let dispatcher = ToolDispatcher(kit: kit, handle: handle, serverIdentity: "encoder-placement-test")
+        let status = try await dispatcher.dispatch(name: "moot_estate_status", arguments: .object([:]))
+        // A scorer with no compute-unit choice reports `cpu`; no span encoder
+        // is registered on a bare estate, so the list is the cross encoder's
+        // two lanes, which share the one scorer under the default settings.
+        let modelID = CrossEncoderProfile.minilmL6.modelID
+        #expect(data(status)?["encoders"] == .array(["recall", "bulk"].map { lane in
+            .object(["kind": .string("cross"), "lane": .string(lane), "model_id": .string(modelID),
+                     "requested_unit": .string("neural-engine"), "unit": .string("cpu")])
+        }))
     }
 
     @Test("Access refusal prevents a lower provider call")
@@ -130,11 +198,16 @@ struct AriaV2EstateDiagnosticsTests {
 private actor FakeEstateDiagnosticsProvider: AriaV2EstateDiagnosticsProvider {
     let estateID: UUID
     let pingRefusal: AriaV2OperationalRefusal?
+    let encoders: [AriaV2EncoderPlacementEntry]
+    let factModels: [AriaV2FactModelPlacementEntry]
     private(set) var calls: [AriaV2EstateDiagnosticOperation] = []
 
-    init(estateID: UUID, pingRefusal: AriaV2OperationalRefusal? = nil) {
+    init(estateID: UUID, pingRefusal: AriaV2OperationalRefusal? = nil, encoders: [AriaV2EncoderPlacementEntry] = [],
+         factModels: [AriaV2FactModelPlacementEntry] = []) {
         self.estateID = estateID
         self.pingRefusal = pingRefusal
+        self.encoders = encoders
+        self.factModels = factModels
     }
 
     func ping(context: AriaV2EstateDiagnosticsContext) async throws -> AriaV2EstatePingResult {
@@ -160,7 +233,9 @@ private actor FakeEstateDiagnosticsProvider: AriaV2EstateDiagnosticsProvider {
             syncState: "local-only",
             subjectsBearing: 1,
             subjectsEligible: 2,
-            sharedContentMigration: nil)
+            sharedContentMigration: nil,
+            encoders: encoders,
+            factModels: factModels)
     }
 
     func map(context: AriaV2EstateDiagnosticsContext) async throws -> AriaV2EstateMapData {
@@ -199,4 +274,13 @@ private struct RefusingGate: AriaV2EstateDiagnosticsAccessGate {
         _ = context
         return refusal
     }
+}
+
+/// A pair scorer with no compute-unit choice and no model: it is never asked
+/// to score, only to be reported.
+private struct UnitlessPairScorer: PairScorer {
+    let profile = CrossEncoderProfile.minilmL6
+    let backend = "test-double"
+    func score(query: String, spans: [String]) async throws -> [Float] { spans.map { _ in 0 } }
+    func computePlacement() async -> ComputePlacement? { nil }
 }

@@ -1,0 +1,702 @@
+MOOTx01 THIRD-PARTY MODEL NOTICES
+
+These are the third-party machine-learning models MOOTx01 uses, each with
+its licence and, where one is pinned, its Hugging Face revision.
+
+Section 1 is required: every install carries it, and it ships in the
+release archives. Section 2 is required by the Linux and Windows installs,
+and ships in their release archives; on macOS it is published as its own
+model release, which a user fetches by id. Section 3 is required by the
+Linux and Windows installs and is published as its own model release; it
+is not published for macOS. Each of sections 1 to 3 is pinned to one
+revision, and its published model files are converted from the upstream
+weights at that revision.
+
+Sections 4 to 8 are NOT published: no MOOTx01 release or installer carries
+their weights. A user who turns on the opt-in token-saver recall
+(recall_compression in config.json) fetches and converts sections 4 and 5
+with their own export (tools/encoder-models/export-llmlingua-coreai.py or
+export-onnx.py). The revision each of those sections gives is the one its
+profile is defined at; the export tools pin none. Section 6 is a classifier
+the app reads as a converted package from a path the user configures
+(fact_extraction.classifier_coreai_asset in config.json). Sections 7 and 8
+are the base models of section 6.
+
+Sections 10 to 18 are MOOTx01's fine-tunes of third-party models: the fact
+judges (sections 10 and 11), the fact finders (sections 12 to 15) and the
+factoid finders (sections 16 to 18). Each is published as its own model
+release. Each one's weights are a fine-tune of the upstream model its
+section names, at the revision it gives, and are distributed under that
+model's licence.
+
+Upstream publishes no NOTICE file at any revision given below, and no
+LICENSE file except section 11's, which that section reproduces. Every
+other licence is the one the model's card declares, with the standard text
+of that licence. Sections 7, 8 and 15 give no revision; each takes its
+licence from the card revision it names. Sections 5, 7 and 8 take their
+copyright line from the LICENSE of a code repository, which each section
+names. Sections 10 and 11 carry no copyright line: neither the card nor the
+repository names a holder.
+
+========================================================================
+1. snowflake-arctic-embed-s
+========================================================================
+
+Model:     Snowflake/snowflake-arctic-embed-s
+Revision:  e596f507467533e48a2e17c007f0e1dacc837b33
+Source:    https://huggingface.co/Snowflake/snowflake-arctic-embed-s
+Publisher: Snowflake
+Licence:   Apache-2.0 (full text in section 9)
+
+========================================================================
+2. ms-marco-MiniLM-L-6-v2
+========================================================================
+
+Model:     cross-encoder/ms-marco-MiniLM-L-6-v2
+Revision:  233902d25c440f23af6f7d6e94d2946bac0bee0a
+Source:    https://huggingface.co/cross-encoder/ms-marco-MiniLM-L-6-v2
+Publisher: cross-encoder (the Hugging Face organisation; the card names
+           no other publisher)
+Licence:   Apache-2.0 (full text in section 9)
+
+The pins use the name above. Hugging Face now redirects it to
+cross-encoder/ms-marco-MiniLM-L6-v2
+(https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2).
+
+Published as its own model release (ms-marco-minilm-l6-cross-v1). The Linux
+and Windows installs require it; on macOS a user fetches it by id.
+
+========================================================================
+3. all-MiniLM-L6-v2
+========================================================================
+
+Model:     sentence-transformers/all-MiniLM-L6-v2
+Revision:  1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+Source:    https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2
+Publisher: sentence-transformers (the Hugging Face organisation)
+Licence:   Apache-2.0 (full text in section 9)
+
+Published as its own model release (minilm-l6-v2-w60). The Linux and
+Windows installs require it; it is not published for macOS.
+
+========================================================================
+4. llmlingua-2-bert-base-multilingual-cased-meetingbank
+========================================================================
+
+Model:     microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank
+Revision:  5f0c82792b7ea14c6484e015b6a072009496b7f2
+Source:
+https://huggingface.co/microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank
+Publisher: Microsoft (the Hugging Face organisation microsoft)
+Licence:   Apache-2.0 (full text in section 9)
+
+The small token-saver profile. Published as the model release
+models-llmlingua2-mbert-v1 (apple and linux), which every install carries.
+
+========================================================================
+5. llmlingua-2-xlm-roberta-large-meetingbank (not shipped)
+========================================================================
+
+Model:     microsoft/llmlingua-2-xlm-roberta-large-meetingbank
+Revision:  ebaba9b0e874dadd3003ffcff828e4397e568089
+Source:
+https://huggingface.co/microsoft/llmlingua-2-xlm-roberta-large-meetingbank
+Publisher: Microsoft (the Hugging Face organisation microsoft)
+Licence:   MIT
+
+The large token-saver profile. Not shipped: the user exports it (see the
+header).
+
+MIT License
+
+Copyright (c) Microsoft Corporation.
+The card states MIT and names no holder; the line is the one in
+https://raw.githubusercontent.com/microsoft/LLMLingua/main/LICENSE, the
+LICENSE of Microsoft's LLMLingua repository, read 2026-11-28.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+========================================================================
+6. GLiClass Instruct Edge v1.0
+========================================================================
+
+Model:     knowledgator/gliclass-instruct-edge-v1.0
+Revision:  727be8a417f6a7718e591b025e07054c146d8139
+Source:    https://huggingface.co/knowledgator/gliclass-instruct-edge-v1.0
+Publisher: Knowledgator
+Licence:   Apache-2.0 (full text in section 9)
+
+The revision comes from the download record: the Hugging Face download
+metadata of the local copy,
+.cache/huggingface/download/config.json.metadata, records commit
+727be8a4. The card names no base model; its config.json names two:
+jhu-clsp/ettin-encoder-32m (encoder_model_name) and
+BAAI/bge-small-en-v1.5 (label_model_name), attributed in sections 7
+and 8.
+
+Used for fact qualification and FDC classification. Published as the
+model release models-gliclass-instruct-edge-v1 (apple and linux), which
+every install carries.
+
+========================================================================
+7. ettin-encoder-32m (base model of section 6)
+========================================================================
+
+Model:     jhu-clsp/ettin-encoder-32m
+Revision:  none named (the GLiClass config.json at its pin names
+           jhu-clsp/ettin-encoder-32m with no revision)
+Source:    https://huggingface.co/jhu-clsp/ettin-encoder-32m
+Publisher: JHU CLSP (the Hugging Face organisation jhu-clsp)
+Licence:   MIT
+
+Its card, read at main (commit 1b8ba06455dd44f80fc9c1ca9e22806157a57379)
+on 2026-11-28, gives "license: mit".
+
+MIT License
+
+Copyright (c) 2025 Johns Hopkins University Center for Language and Speech Processing
+Copyright line from
+https://raw.githubusercontent.com/JHU-CLSP/ettin-encoder-vs-decoder/main/LICENSE,
+the LICENSE of the code repository its card links, read 2026-11-28.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+========================================================================
+8. bge-small-en-v1.5 (base model of section 6)
+========================================================================
+
+Model:     BAAI/bge-small-en-v1.5
+Revision:  none named (the GLiClass config.json at its pin names
+           BAAI/bge-small-en-v1.5 with no revision)
+Source:    https://huggingface.co/BAAI/bge-small-en-v1.5
+Publisher: BAAI (Beijing Academy of Artificial Intelligence, the Hugging
+           Face organisation BAAI)
+Licence:   MIT
+
+Its card at 5c38ec7c405ec4b44b94cc5a9bb96e735b38267a gives
+"license: mit" and states "FlagEmbedding is licensed under the MIT
+License".
+
+MIT License
+
+Copyright (c) 2022 staoxiao
+Copyright line from
+https://raw.githubusercontent.com/FlagOpen/FlagEmbedding/master/LICENSE,
+the FlagEmbedding LICENSE its card links, read 2026-11-28.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+========================================================================
+9. Apache License, Version 2.0
+========================================================================
+
+The text below applies to every Apache-2.0 model in this file:
+snowflake-arctic-embed-s, ms-marco-MiniLM-L-6-v2, all-MiniLM-L6-v2,
+llmlingua-2-bert-base-multilingual-cased-meetingbank and
+gliclass-instruct-edge-v1.0 above, and the fine-tunes in sections 12 to 18.
+It is sections 1-9 and the end-of-terms line; the appendix "How to apply
+the Apache License to your work" is left out.
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+========================================================================
+10. JL-v3: English fact judge (fine-tune of DeBERTa-v3-large NLI)
+========================================================================
+
+Model:     JL-v3 (MOOTx01 lab training J-v23)
+Base:      MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli
+Revision:  b3546ea6b0346eb6f8d5d68b13c7dc6d0376b3d7
+Source:
+https://huggingface.co/MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli
+Publisher: Moritz Laurer (the Hugging Face account MoritzLaurer)
+Licence:   MIT
+
+The weights are a fine-tune of the base above at that revision, and are
+distributed under its licence. The lab's training record names the base
+and its card at b3546ea6; that is the prefix of the revision above. The
+card at that revision gives "license: mit" and names DeBERTa-v3-large
+from Microsoft (microsoft/deberta-v3-large) as its foundation model.
+
+MIT License
+
+The card states MIT and names no copyright holder, and the repository
+holds no LICENSE file at this revision.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+========================================================================
+11. JM-v2: multilingual fact judge (fine-tune of mDeBERTa-v3-base NLI)
+========================================================================
+
+Model:     JM-v2 (MOOTx01 lab training J-v24)
+Base:      MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7
+Revision:  b5113eb38ab63efdd7f280f8c144ea8b13f978ce
+Source:
+https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7
+Publisher: Moritz Laurer (the Hugging Face account MoritzLaurer)
+Licence:   MIT
+
+The weights are a fine-tune of the base above at that revision, and are
+distributed under its licence. The lab's training record names the base
+and its card at b5113eb3; that is the prefix of the revision above. The
+card at that revision gives "license: mit" and names mDeBERTa-v3-base,
+pre-trained by Microsoft, as the model it fine-tunes.
+
+The repository's LICENSE at this revision follows, as it is written; it
+carries no copyright line.
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED *AS IS*, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+========================================================================
+12. FGE-v1: fact finder (fine-tune of GLiClass Instruct Edge v1.0)
+========================================================================
+
+Model:     FGE-v1 (MOOTx01 lab training FG-v11)
+Base:      knowledgator/gliclass-instruct-edge-v1.0
+Revision:  727be8a417f6a7718e591b025e07054c146d8139
+Source:    https://huggingface.co/knowledgator/gliclass-instruct-edge-v1.0
+Publisher: Knowledgator
+Licence:   Apache-2.0 (full text in section 9)
+
+The weights are a fine-tune of the base above at that revision (the model
+of section 6), and are distributed under its licence. The lab trained from
+its own copy of the base, whose model.safetensors is byte-equal to the one
+at that revision. Its base models are attributed in sections 7 and 8.
+
+========================================================================
+13. FGB-v5: fact finder (fine-tune of GLiClass ModernBERT base v2.0)
+========================================================================
+
+Model:     FGB-v5 (MOOTx01 lab training FG-v26)
+Base:      knowledgator/gliclass-modern-base-v2.0
+Revision:  9320398ab6ca50946e2edcb9ec89649c0274c978
+Source:    https://huggingface.co/knowledgator/gliclass-modern-base-v2.0
+Publisher: Knowledgator
+Licence:   Apache-2.0 (full text in section 9)
+
+The weights are a fine-tune of the base above at that revision, and are
+distributed under its licence. The revision comes from the Hugging Face
+download metadata of the lab's copy of the base. The card at that revision
+gives "license: apache-2.0".
+
+========================================================================
+14. FGL-v3: fact finder (fine-tune of GLiClass ModernBERT large v2.0)
+========================================================================
+
+Model:     FGL-v3 (MOOTx01 lab training FG-v17)
+Base:      knowledgator/gliclass-modern-large-v2.0
+Revision:  9f8eb13635b567de28d2caa7531fc60334f56fa6
+Source:    https://huggingface.co/knowledgator/gliclass-modern-large-v2.0
+Publisher: Knowledgator
+Licence:   Apache-2.0 (full text in section 9)
+
+The weights are a fine-tune of the base above at that revision, and are
+distributed under its licence. The revision comes from the Hugging Face
+download metadata of the lab's copy of the base. The card at that revision
+gives "license: apache-2.0".
+
+========================================================================
+15. FGW-v1: multilingual fact finder (fine-tune of GLiClass Multilang Edge)
+========================================================================
+
+Model:     FGW-v1 (MOOTx01 lab training FG-v35)
+Base:      knowledgator/gliclass-multilang-edge
+Revision:  none named (the lab's training record names the base with no
+           revision)
+Source:    https://huggingface.co/knowledgator/gliclass-multilang-edge
+Publisher: Knowledgator
+Licence:   Apache-2.0 (full text in section 9)
+
+The weights are a fine-tune of the base above, and are distributed under
+its licence. The lab's copy of the base keeps config.json and
+tokenizer.json, which are byte-equal to those at each of the three upstream
+revisions that carry the model: f2f1d6a51fd0fd2724ed63a311f106c792561997,
+d41430613bb4017d8904b3ff247985e5c44567c5 and
+d16c08ef70547514081952104e6fc3d190d9ee39. Its model.safetensors is the same
+file at all three (sha256
+2cafa4eced2630f1e949d46ded617f6bf70b702c60249b5fc487029099865a00). Its
+card, read at main (commit d16c08ef70547514081952104e6fc3d190d9ee39) on
+2026-12-17, gives "license: apache-2.0".
+
+========================================================================
+16. FAS-v4: factoid finder (fine-tune of snowflake-arctic-embed-s)
+========================================================================
+
+Model:     FAS-v4 (MOOTx01 lab training FA-v12)
+Base:      Snowflake/snowflake-arctic-embed-s
+Revision:  e596f507467533e48a2e17c007f0e1dacc837b33
+Source:    https://huggingface.co/Snowflake/snowflake-arctic-embed-s
+Publisher: Snowflake
+Licence:   Apache-2.0 (full text in section 9)
+
+The weights are a fine-tune of the base above at that revision (the model
+of section 1), and are distributed under its licence. The lab's training
+record names the base and that revision.
+
+========================================================================
+17. FAL-v8: long-context factoid finder (fine-tune of
+    snowflake-arctic-embed-m-long)
+========================================================================
+
+Model:     FAL-v8 (MOOTx01 lab training FA-v28), both its 512-token and
+           its 2048-token form
+Base:      Snowflake/snowflake-arctic-embed-m-long
+Revision:  92d97331f1f4b6a366c1f161354b9f3390cc219f
+Source:    https://huggingface.co/Snowflake/snowflake-arctic-embed-m-long
+Publisher: Snowflake
+Licence:   Apache-2.0 (full text in section 9)
+
+The weights are a fine-tune of the base above at that revision, and are
+distributed under its licence. The lab's training record names the base;
+training started from the encoder of an earlier lab fine-tune of the same
+base (FA-v21). The revision comes from the Hugging Face download metadata
+of the lab's copy of the base. The card at that revision gives
+"license: apache-2.0".
+
+========================================================================
+18. FAW-v3: multilingual factoid finder (fine-tune of
+    snowflake-arctic-embed-m-v2.0)
+========================================================================
+
+Model:     FAW-v3 (MOOTx01 lab training FA-v29), both its 512-token and
+           its 2048-token form
+Base:      Snowflake/snowflake-arctic-embed-m-v2.0
+Revision:  95c2741480856aa9666782eb4afe11959938017f
+Source:    https://huggingface.co/Snowflake/snowflake-arctic-embed-m-v2.0
+Publisher: Snowflake
+Licence:   Apache-2.0 (full text in section 9)
+
+The weights are a fine-tune of the base above at that revision, and are
+distributed under its licence. The lab's training record names the base;
+training started from the encoder of an earlier lab fine-tune of the same
+base (FA-v20). Its trainer pins that revision for the base's model code, and the lab's
+copy of the base records the same revision in its download metadata. The
+card at that revision gives "license: apache-2.0".
+
+========================================================================
+19. NuExtract-tiny-v1.5: fact extractor (fine-tune of Qwen2.5-0.5B)
+========================================================================
+
+Model:     numind/NuExtract-1.5-tiny (published as NuExtract-tiny-v1.5)
+Revision:  63e2e80c804d9c97f3f19a4aa25613e7beca83c9
+Source:    https://huggingface.co/numind/NuExtract-1.5-tiny
+Publisher: NuMind (the Hugging Face organisation numind)
+Licence:   MIT (full text in section 21)
+
+Base:      Qwen/Qwen2.5-0.5B
+Revision:  060db6499f32faf8b98477b0a26969ef7d8b9987
+Source:    https://huggingface.co/Qwen/Qwen2.5-0.5B
+Publisher: Qwen (the Hugging Face organisation Qwen)
+Licence:   Apache-2.0 (full text in section 9)
+
+The card at the revision above gives "license: mit", names
+Qwen/Qwen2.5-0.5B as its base model, and credits NuMind; it names no
+copyright holder, and the repository holds no LICENSE file at that
+revision. The base's card at its revision gives "license: apache-2.0", and
+the base's repository holds a LICENSE at that revision, the Apache License
+2.0 with the copyright line "Copyright 2024 Alibaba Cloud".
+
+Published as a Core AI package for macOS on the model release
+nuextract-tiny-v1.5, and an ONNX package for Linux and Windows on the model
+release nuextract-tiny-v1.5-onnx.
+
+========================================================================
+20. cl100k_base.tiktoken / tiktoken (MIT, OpenAI)
+========================================================================
+
+File:      cl100k_base.tiktoken
+sha256:    223921b76ee99bde995b7ff738513eef100fb51d18c93597a113bcffe865b2a7
+Source:    https://openaipublic.blob.core.windows.net/encodings/cl100k_base.tiktoken
+           (the cl100k_base encoding of OpenAI tiktoken,
+           https://github.com/openai/tiktoken)
+Publisher: OpenAI
+Licence:   MIT (full text in section 21)
+
+Packed in the Apple and Linux releases of the small token-saver profile
+(llmlingua2-mbert-v1); nothing fetches it at install time.
+
+The copyright line is the one in
+https://raw.githubusercontent.com/openai/tiktoken/main/LICENSE, the LICENSE
+of OpenAI's tiktoken repository at commit
+79dc2c0533685b893616c78160b5d9e40876e724, read 2026-12-17:
+
+Copyright (c) 2022 OpenAI, Shantanu Jain
+
+========================================================================
+21. MIT License
+========================================================================
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.

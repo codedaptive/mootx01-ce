@@ -1,18 +1,20 @@
 // SessionProtocol.swift
 //
-// Static protocol block appended unconditionally to every
-// `moot_estate_status` response. Extracted to its own file so the
-// dispatch machinery in ToolDispatch.swift stays focused on routing.
+// Static protocol block and modes section meant for `moot_estate_status`
+// (ARIA_MCP_INTERFACE §12.1). No status reply appends them
+// yet and neither has a caller outside tests (open defect recorded in §12.1).
+// Kept in its own file so the dispatch machinery in the `ToolDispatcher+*.swift` files stays
+// focused on routing.
 //
 // The block is intentionally static: it does not vary by estate and
-// its content must be identical across consecutive calls (see test
-// `protocolBlockIsStatic`). Update it only when the surface changes.
+// its content must be identical across consecutive calls. Update it only when
+// the surface changes.
 
 extension ToolDispatcher {
 
-    /// Static protocol block appended to every `moot_estate_status`
-    /// response. Teaches a cold AI client the full ARIA surface protocol
-    /// in a single call, without requiring prior knowledge of the surface.
+    /// Static protocol block meant to teach a cold AI client the ARIA surface
+    /// protocol in a single `moot_estate_status` call. Not appended to any
+    /// status reply yet (see the file header).
     ///
     /// Content is hardcoded because the protocol is static: it describes
     /// the surface itself, not the estate's contents, so it never varies
@@ -31,7 +33,8 @@ extension ToolDispatcher {
       — Store structured facts: moot_file_fact (subject + predicate + object).
     """
 
-    /// Modes section appended to every `moot_estate_status` response.
+    /// Modes section meant to follow the protocol block in `moot_estate_status`
+    /// (not appended to any status reply yet).
     ///
     /// Lists the five advisory mode bundles and their contracts. Static because
     /// the mode roster is built into the server; it does not vary by estate.

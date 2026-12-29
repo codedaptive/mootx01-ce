@@ -1,9 +1,10 @@
 // DurableSemanticRecallTests.swift
 //
 // The aria-mcp entry point (AriaMCPMain) lights up semantic recall for a
-// durable SQLite estate (a catalog record on the SQLite backend) by registering a
-// Corpus + VectorStore on the opened handle — mirroring EstateLifecycle.provision's
-// .glk wiring while keeping the idempotent `Estate.create + open` path. These
+// durable SQLite estate (a catalog record on the SQLite backend) by calling
+// kit.wireGLKSubstores on the opened handle — the post-open wiring
+// EstateLifecycle.provision also uses, while keeping the idempotent
+// `Estate.create + open` path. These
 // tests pin two guarantees:
 //
 //   1. SEMANTIC RECALL LIT — a durable SQLite estate wired the way AriaMCPMain
@@ -13,58 +14,64 @@
 //      (a second server init) still opens and still recalls the persisted
 //      content, proving the wiring does not regress durable restarts.
 //
-// The tests replicate AriaMCPMain.run()'s durable-branch sequence verbatim
-// (Estate.create + kit.open, then build + register Corpus + VectorStore) rather
-// than spawning the @main entry point, which reads stdin and never returns.
+// The tests open the estate in-process (Estate.create + kit.open, the GLK
+// format step, then GLK substore wiring) rather than spawning the @main entry
+// point, which reads stdin and never returns.
 
 import Testing
 import Foundation
 import GeniusLocusKit
-import GeniusLocusKitMigrations
+import GeniusLocusKitSchemaMigrations
 import LocusKit
 import CorpusKit
 import SynapseKit
 import PersistenceKit
 import PersistenceKitSQLite
+import ServingLib
 @testable import AriaMCP
 
-@Suite("Durable SQLite estate — semantic recall wiring (aria-mcp entry point)")
+@Suite("Durable SQLite estate — semantic recall wiring (aria-mcp entry point)", .scratchDirectory)
 struct DurableSemanticRecallTests {
 
-    /// Open a durable SQLite estate exactly the way AriaMCPMain's
-    /// SQLite branch does: Estate.create + kit.open (idempotent),
-    /// then build a Corpus + standalone VectorStore on the same storage and
-    /// register both. Returns the wired kit + handle + a dispatcher over them.
+    /// Open a durable SQLite estate: classify the path before any storage is
+    /// built on it, Estate.create + kit.open (idempotent), create the current
+    /// GLK layout on a new database or `prepare` an existing one, then
+    /// wireGLKSubstores on the same storage. Returns the wired kit + handle + a
+    /// dispatcher over them.
     private func openDurableEstate(at path: String)
         async throws -> (ToolDispatcher, GeniusLocusKit, EstateHandle)
     {
         let kit = GeniusLocusKit()
         let owner = OwnerCredentials(ownerIdentifier: "aria-mcp-owner")
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let url = URL(fileURLWithPath: path)
+        // A token only for a path with no database yet; nil when a previous
+        // server init already wrote the estate here.
+        let newDatabase = try EstateDatabaseClassifier.sqliteFile(at: url)
         let storage = try SQLiteStorage(configuration: EstateConfiguration(
             estateID: UUID(),
-            backend: .sqlite(url: URL(fileURLWithPath: path), busyTimeout: 5.0)))
+            backend: .sqlite(url: url, busyTimeout: 5.0)))
 
-        // Idempotent across restarts: Estate.create re-stamps the manifest in
-        // place, kit.open re-issues a handle against the existing schema.
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        // Idempotent across restarts: on an existing estate Estate.create
+        // rewrites the manifest's owner_identifier (and estate_name when given)
+        // and keeps its created_at and last_modified; kit.open re-issues a
+        // handle against the existing schema.
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: now)
+        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(), now: now)
 
-        // Stamp the GLK 1.1 estate format, mirroring ServeCommand's GLKMigrationCatalog.prepare
-        // call between kit.open and kit.wireGLKSubstores in production. On a fresh estate this
-        // is a fast path: no legacy chunks table detected, .current stamped immediately.
-        // On a re-opened existing estate the stamp is already present and prepare returns
-        // immediately. Without this call, wireGLKSubstores throws "estate migration required
-        // before GLK 1.1 can open semantic substores".
-        _ = try await GLKMigrationCatalog.prepare(kit: kit, handle: handle)
+        if let newDatabase {
+            _ = try await GLKMigrationCatalog.createCurrentLayout(
+                kit: kit, handle: handle, newDatabase: newDatabase, now: now)
+        } else {
+            _ = try await GLKMigrationCatalog.prepare(kit: kit, handle: handle, now: now)
+        }
 
-        // Mirror AriaMCPMain's semantic-recall wiring: the shared
-        // `wireGLKSubstores` seam — the single canonical post-open wiring path
-        // `provision` and `mootx01 serve` also use. Shared-content 1.1: it
+        // Semantic-recall wiring through the shared `wireGLKSubstores` seam. It
         // constructs the ATTACHED-mode CorpusContentEngine over the
         // LocusKit-backed adapter (Drawer-ID keyed, no copy lane), registers
         // the engine + its shared VectorStore, and mounts the encode queue.
         // Idempotent, so this re-runs cleanly on an existing on-disk estate.
-        try await kit.wireGLKSubstores(for: handle, backingStorage: storage)
+        try await kit.wireGLKSubstores(for: handle, backingStorage: storage, now: now)
 
         let dispatcher = ToolDispatcher(kit: kit, handle: handle)
         return (dispatcher, kit, handle)
@@ -77,8 +84,8 @@ struct DurableSemanticRecallTests {
               case let .object(first)? = content.first,
               case let .string(s)? = first["text"]
         else { return "" }
-        // v2 compact text is "found N candidate memories"; include subjects and
-        // excerpts from structuredContent.data.results so existing assertions work.
+        // The compact text carries only the count line; subjects and excerpts
+        // come from structuredContent.data.results.
         var parts = [s]
         if case let .object(structured)? = obj["structuredContent"],
            case let .object(data)? = structured["data"],
@@ -93,9 +100,10 @@ struct DurableSemanticRecallTests {
         return parts.joined(separator: "\n")
     }
 
-    /// A fresh temp SQLite path under the system temp dir. The caller removes it.
+    /// A fresh SQLite path in its own subdirectory of ScratchDirectory.active.
+    /// The caller removes that subdirectory.
     private func tempEstatePath() -> String {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = ScratchDirectory.active
             .appendingPathComponent("aria-mcp-durable-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("estate.sqlite3").path
@@ -116,7 +124,7 @@ struct DurableSemanticRecallTests {
             "subject": .string(String(content.prefix(120))),
             "location": .string("birds"),
             "impatient": .bool(true),
-        ])
+        ], now: Date(timeIntervalSince1970: 1_700_000_000))
 
         // Impatient ingest is inline — the CorpusBm25/vector lane must surface it
         // immediately. On a bare `open` (no Corpus registered) this returns no hit.
@@ -142,7 +150,7 @@ struct DurableSemanticRecallTests {
                 "subject": .string(String(content.prefix(120))),
                 "location": .string("geology"),
                 "impatient": .bool(true),
-            ])
+            ], now: Date(timeIntervalSince1970: 1_700_000_000))
             try await kit.close(handle)
         }
 

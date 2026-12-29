@@ -1,0 +1,66 @@
+{
+  "schema_version": 2,
+  "template": "tool_behavior",
+  "parent": "Systems and Things",
+  "shape": "fact",
+  "fields": [
+    "actor",
+    "action",
+    "object",
+    "when",
+    "where",
+    "outcome"
+  ],
+  "field_types": {
+    "actor": "string",
+    "action": "string",
+    "object": "string",
+    "when": "string",
+    "where": "string",
+    "outcome": "string"
+  },
+  "required_fields": [
+    "action"
+  ],
+  "variants": {},
+  "model_list_alias": "Tools, systems or commands whose behaviour is described",
+  "model_field_aliases": {
+    "actor": "Tool, system, command or model that behaves this way",
+    "action": "What it does, returns or fails on, as written",
+    "object": "Object",
+    "when": "When the behaviour was seen, as written",
+    "where": "Where",
+    "outcome": "Input or situation under which it behaves so"
+  },
+  "bit": 34,
+  "definition": "How a named tool, system, command, service or model behaves when used: what it does, returns, ignores or fails on, under a stated condition. Observed or documented behaviour, not its settings.",
+  "slot_map": {
+    "actor": [
+      "tool"
+    ],
+    "action": [
+      "behavior"
+    ],
+    "outcome": [
+      "condition"
+    ],
+    "when": [
+      "date_as_written"
+    ]
+  },
+  "fixed": {},
+  "extras": [],
+  "projection": {
+    "subject": [
+      "actor",
+      "object",
+      "action"
+    ],
+    "predicates": [
+      {
+        "predicate": "other_fact",
+        "object": "action"
+      }
+    ]
+  }
+}

@@ -1,21 +1,31 @@
 // GlobalTestLock.swift
 //
-// Process-wide serialisation lock for tests that touch the Intellectus
-// global singleton (enabled flag + installed sink).
+// Serialisation lock for tests that touch the Intellectus global singleton
+// (enabled flag + installed sink). One instance per test process.
 //
 // Background:
-//   Swift Testing parallelises @Test functions across suites by default.
-//   swift-testing with swift package manager compiles ALL test targets into
-//   a SINGLE test binary (PersistenceKitPackageTests.xctest) sharing one
-//   process. The Intellectus singleton is process-wide. Tests from
-//   PersistenceKitInMemoryTests and PersistenceKitSQLiteTests therefore
-//   run concurrently in the same process and race on the same Intellectus
-//   singleton.
+//   The Intellectus singleton is per process: one enabled flag and one
+//   installed sink, shared by every test in the process. GlobalTestLock
+//   serialises every holder within one test process.
+//
+//   Swift Testing runs suites in parallel. `.serialized` orders the tests
+//   of one suite only, so the four telemetry suites of a single test target
+//   run concurrently with each other and race on the Intellectus singleton.
+//   The lock is needed in every layout for that reason alone.
+//
+//   Which test targets share a process depends on the layout:
+//     - `make test-one`: each test target is its own xctest bundle, run
+//       in its own process, one after another.
+//     - `swift test` (default build system): the same, one bundle and one
+//       process per test target, one after another.
+//     - `swift test --build-system native`: one bundle
+//       (PersistenceKitPackageTests.xctest) and one process. InMemory and
+//       SQLite run in it together, so the lock also serialises across the
+//       two targets.
 //
 //   Placing GlobalTestLock in PersistenceKitConformance (a shared .target
-//   that both InMemory and SQLite test targets import) ensures BOTH targets
-//   use THE SAME `GlobalTestLock.shared` instance, achieving correct
-//   cross-target serialisation.
+//   that both InMemory and SQLite test targets import) gives every test in
+//   one process the same `GlobalTestLock.shared`, whatever the layout.
 //
 //   An actor's withLock pattern would NOT work here because Swift actors
 //   use cooperative multitasking — a suspension point inside the actor
@@ -36,8 +46,9 @@ import Foundation
 /// Process-wide async mutex for Intellectus singleton isolation in tests.
 ///
 /// Placed in PersistenceKitConformance so both PersistenceKitInMemoryTests
-/// and PersistenceKitSQLiteTests share the SAME `shared` instance across
-/// the combined test binary.
+/// and PersistenceKitSQLiteTests import the SAME `shared` instance. There is
+/// one instance per test process, shared by both test targets when they run
+/// in one process.
 ///
 /// Uses a continuation-queue pattern: fully async-safe, no thread blocking,
 /// no DispatchSemaphore, compatible with Swift's cooperative thread pool.

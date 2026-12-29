@@ -1,0 +1,103 @@
+{
+  "identity": "lens_rhythm",
+  "name": "moot_lens_rhythm",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Detect capture-rhythm patterns from fingerprint bit series.",
+  "intents": [
+    "Detect capture-rhythm patterns from fingerprint bit series."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "bit": {
+        "type": "string"
+      },
+      "bucketCount": {
+        "type": "string"
+      },
+      "bucketSeconds": {
+        "type": "string"
+      },
+      "endingAt": {
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "required": [
+      "bit",
+      "bucketSeconds",
+      "bucketCount",
+      "endingAt"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "bucketCount": {
+            "type": "integer"
+          },
+          "periods": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "periodSeconds": {
+                  "type": "integer"
+                },
+                "relativeMagnitude": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "periodSeconds",
+                "relativeMagnitude"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "bucketCount",
+          "periods"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_lens_rhythm"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 31
+}

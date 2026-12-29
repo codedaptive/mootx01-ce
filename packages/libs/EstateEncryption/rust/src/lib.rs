@@ -1,877 +1,929 @@
 //! estate-encryption — the plaintext-to-encrypted estate conversion.
 //!
-//! Standalone library, shared by the product (`mootx01 upgrade`) and the
-//! benchmark harness.
+//! Standalone library. The product installer (`mootx01 upgrade`) imports the Swift
+//! port, and Rust crates such as PersistenceKit and VaultKit depend on this crate.
 //!
 //!   EVERY FAILURE PATH LEAVES A WORKING ESTATE AT THE CANONICAL PATH.
 //!
-//! That invariant is the reason every function below is shaped as it is.
+//! That invariant is the reason every function in this crate is shaped as it is.
 //!
 //! The clone is PHYSICAL, via SQLCipher's `sqlcipher_export()` over an
 //! ATTACHed encrypted database — never a logical re-import through the
 //! capture seam, which would mint new row ids and lose trace rows,
 //! fingerprints, and the Merkle rollup.
 //!
-//! PORT PARITY. `Sources/EstateEncryption/EstateEncryption.swift` is the twin.
-//! Same names, same types, same field sets, same failure semantics, same order
-//! of operations. When one port changes, the other changes in the same commit.
-//!
-//!
-//! PORT MAPPING. Where the two ports spell one thing differently, it is a
-//! language idiom and not a divergence:
-//!
-//!   Rust                          Swift
-//!   this module                   EstateEncryptionMigrator
-//!   MigrationResult<T>            throws
-//!   DaemonControl::new / ::none   init + static let none
-//!   fn default_trash()            static var defaultTrash
-//!   retain_original               retainOriginal (systemTrash on macOS)
-//!
-//! Everything else is name-for-name and field-for-field.
-//!
-//! PLATFORM. Only the Trash seam differs by platform, and it differs by value
-//! rather than by shape: `default_trash` is the system Trash on macOS and
-//! retention elsewhere. `SwapOutcome` records which happened, so no caller has
-//! to infer it from the target.
+//! PLATFORM. The Trash seam differs by value rather than by shape:
+//! `default_trash` retains the original beside the estate (no cross-platform
+//! Trash is bound on the Rust targets), and `SwapOutcome` records where the
+//! original and each sidelined `-wal`/`-shm` sibling ended up, so no caller has
+//! to infer it from the target. The install key
+//! backup (ruling R-12, K-5) is the user's registry on Windows
+//! (`InstallKeyBackup::Registry`) and an owner-only dot-folder in the user's
+//! home elsewhere; see "Install key custody" below.
 
-use std::fmt;
-use std::path::{Path, PathBuf};
+// lib.rs is over 150 lines because it is the crate's module index (mod lines and re-exports) plus the two items scripts pin here (sqlite_open_v2, open_flags).
+
+// Links the vendored SQLCipher engine and its OpenSSL libcrypto. Nothing in this
+// crate calls the `sqlcipher` crate, and rustc does not link a dependency that no
+// code names, so without this line both would be left off the link: the
+// `-lsqlcipher` request from libsqlite3-sys would fail or find a system library,
+// and the codec's ERR_* and EVP_* symbols would be undefined.
+extern crate sqlcipher;
+
+use std::path::Path;
+#[cfg(test)]
+use std::path::PathBuf;
 
 use rusqlite::Connection;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Errors — mirrors Swift `MigrationError`
+// Errors
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Why a migration step refused or failed. Messages never carry key material:
-/// the ATTACH statement embeds the key hex, so raw SQL is deliberately
-/// excluded from every error path.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum MigrationError {
-    /// The source file is not a readable plaintext SQLite database.
-    SourceNotPlaintext { path: String },
-    /// A sqlite call failed. `step` names the operation, not the SQL.
-    Sqlite { step: String, detail: String },
-    /// The encrypted copy's row counts did not match the original's. The copy
-    /// has been deleted; the original is untouched.
-    VerificationFailed { source: String, copy: String },
-    /// The swap could not complete. The plaintext original is back at (or
-    /// never left) the canonical path.
-    SwapFailed { detail: String },
-    /// An install key file exists but is not the required length. Treated as
-    /// tampered rather than regenerated: regenerating would orphan every
-    /// database already encrypted under the real key.
-    InstallKeyMalformed { path: String, count: usize },
-    /// The install key file could not be created or read.
-    InstallKeyUnavailable { path: String, detail: String },
-}
+mod migration_error;
+pub use migration_error::MigrationError;
 
-impl fmt::Display for MigrationError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            MigrationError::SourceNotPlaintext { path } => write!(
-                f,
-                "refusing to migrate {path}: it is not a readable plaintext SQLite database"
-            ),
-            MigrationError::Sqlite { step, detail } => {
-                write!(f, "estate encryption {step} failed: {detail}")
-            }
-            MigrationError::VerificationFailed { source, copy } => write!(
-                f,
-                "the encrypted copy does not match the original and has been deleted; \
-                 the original estate is untouched. original: {source} copy: {copy}"
-            ),
-            MigrationError::SwapFailed { detail } => write!(
-                f,
-                "estate swap failed — the original plaintext estate is still in place: {detail}"
-            ),
-            MigrationError::InstallKeyMalformed { path, count } => write!(
-                f,
-                "install key at {path} is {count} bytes, expected {INSTALL_KEY_BYTE_COUNT}"
-            ),
-            MigrationError::InstallKeyUnavailable { path, detail } => {
-                write!(f, "install key at {path} is unavailable: {detail}")
-            }
-        }
-    }
-}
-
-impl std::error::Error for MigrationError {}
-
-/// Result alias for every entry point in this crate.
-pub type MigrationResult<T> = Result<T, MigrationError>;
+mod migration_result;
+pub use migration_result::MigrationResult;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Detection — mirrors Swift `detectEstateFileState`
+// SQLite initialization and connection opens
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// What the file at an estate path is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EstateFileState {
-    /// No file at that path.
-    Absent,
-    /// A readable plaintext SQLite database — the conversion's only
-    /// acceptable source.
-    Plaintext,
-    /// Not a plaintext SQLite database. For an existing estate this means
-    /// SQLCipher, whose page 1 — including the header — is encrypted.
-    Ciphertext,
-}
+mod sqlite_initialize_result;
+use sqlite_initialize_result::sqlite_initialize_result;
+#[cfg(test)]
+use sqlite_initialize_result::SQLITE_INITIALIZE_RESULT;
 
-/// The plaintext SQLite file magic: ASCII "SQLite format 3" plus the
-/// terminating zero byte, 16 bytes. A SQLCipher database encrypts page 1
-/// including this header, so its first 16 bytes never match.
-pub const PLAINTEXT_SQLITE_MAGIC: [u8; 16] = *b"SQLite format 3\0";
-
-/// Classify the estate file at `path` by reading its first 16 bytes.
+// sqlite_open_v2 stays in lib.rs: scripts/check-sqlite-opens.py pins the crate's one raw open to this file.
+/// Opens a connection only when the recorded SQLite initialization succeeded.
+/// Reads that result before consulting the test-only override on every call. A failed
+/// initialization returns `SqliteInitializeFailed` without opening anything. Every successful
+/// open disables double-quoted string literals in DML and DDL before returning. Open and
+/// configuration failures stay inner rusqlite errors; configuration failure drops the new
+/// connection rather than returning a usable handle.
 ///
-/// Reads bytes DIRECTLY and never opens a SQLite connection: a connection
-/// cannot classify a file whose key the caller does not have, and
-/// guess-then-catch turns an unrelated failure into a misclassification.
-/// Unreadable and too-short files classify as `Ciphertext`, never `Absent`,
-/// so a caller never creates a fresh estate over a file it does not
-/// understand.
-pub fn detect_estate_file_state(path: &Path) -> EstateFileState {
-    let meta = match std::fs::symlink_metadata(path) {
-        Ok(m) => m,
-        Err(_) => return EstateFileState::Absent,
-    };
-    // A directory at the estate path is not a plaintext database, and must
-    // not be reported as one.
-    if meta.is_dir() {
-        return EstateFileState::Absent;
+/// The initialization override is available only with the test-only feature:
+#[cfg_attr(feature = "test-init-seam", doc = "```")]
+#[cfg_attr(feature = "test-init-seam", doc = "use std::sync::Arc;")]
+#[cfg_attr(feature = "test-init-seam", doc = "use estate_encryption::{sqlite_open_v2, with_sqlite_initialize_override, MigrationError, SqliteInitializeOverride};")]
+#[cfg_attr(feature = "test-init-seam", doc = "let seam = Arc::new(SqliteInitializeOverride::new(|| 1));")]
+#[cfg_attr(feature = "test-init-seam", doc = "let result = with_sqlite_initialize_override(seam, || sqlite_open_v2(\":memory:\", rusqlite::OpenFlags::default()));")]
+#[cfg_attr(feature = "test-init-seam", doc = "assert!(matches!(result, Err(MigrationError::SqliteInitializeFailed { rc: 1 })));")]
+#[cfg_attr(not(feature = "test-init-seam"), doc = "```compile_fail,E0432")]
+#[cfg_attr(not(feature = "test-init-seam"), doc = "use estate_encryption::{SqliteInitializeOverride, with_sqlite_initialize_override};")]
+/// ```
+pub fn sqlite_open_v2<P: AsRef<Path>>(
+    path: P,
+    flags: rusqlite::OpenFlags,
+) -> MigrationResult<rusqlite::Result<Connection>> {
+    let recorded = sqlite_initialize_result();
+    #[cfg(any(test, feature = "test-init-seam"))]
+    let recorded = SQLITE_INITIALIZE_OVERRIDE
+        .with(|cell| cell.borrow().as_ref().map_or(recorded, |seam| seam.result()));
+    if recorded != rusqlite::ffi::SQLITE_OK {
+        return Err(MigrationError::SqliteInitializeFailed { rc: recorded });
     }
-    let mut head = [0u8; 16];
-    let read = std::fs::File::open(path).and_then(|mut f| {
-        use std::io::Read;
-        f.read(&mut head)
-    });
-    match read {
-        Ok(n) if n == head.len() => {
-            if head == PLAINTEXT_SQLITE_MAGIC {
-                EstateFileState::Plaintext
-            } else {
-                EstateFileState::Ciphertext
-            }
-        }
-        // Exists but unreadable or too short: certainly not a readable
-        // plaintext estate.
-        _ => EstateFileState::Ciphertext,
-    }
+    Ok(Connection::open_with_flags(path, flags)
+        .map_err(primary_open_error)
+        .and_then(|connection| {
+            configure_sqlite_dqs(&connection)?;
+            Ok(connection)
+        }))
 }
+
+mod primary_open_error;
+use primary_open_error::primary_open_error;
+
+mod configure_sqlite_dqs;
+use configure_sqlite_dqs::configure_sqlite_dqs;
+#[cfg(test)]
+use configure_sqlite_dqs::SQLITE_DQS_CONFIG_OVERRIDE;
+
+// S-84 rejects the test-only feature whenever debug assertions are off (the release
+// profile default), not based on whether the selected profile is named release.
+#[cfg(all(feature = "test-init-seam", not(debug_assertions)))]
+compile_error!("test-init-seam is test-only and must only be enabled from [dev-dependencies] (S-84); builds without debug assertions are forbidden");
+#[cfg(all(feature = "test-seams", not(debug_assertions)))]
+compile_error!("test-seams is test-only and must only be enabled by the crate's own test build (S-84); builds without debug assertions are forbidden");
+
+#[cfg(any(test, feature = "test-init-seam"))]
+mod sqlite_initialize_override;
+#[cfg(any(test, feature = "test-init-seam"))]
+pub use sqlite_initialize_override::SqliteInitializeOverride;
+#[cfg(any(test, feature = "test-init-seam"))]
+use sqlite_initialize_override::SQLITE_INITIALIZE_OVERRIDE;
+
+#[cfg(any(test, feature = "test-init-seam"))]
+mod with_sqlite_initialize_override;
+#[cfg(any(test, feature = "test-init-seam"))]
+pub use with_sqlite_initialize_override::with_sqlite_initialize_override;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The linked engine
+// ─────────────────────────────────────────────────────────────────────────────
+
+mod sqlite_version_floor;
+pub use sqlite_version_floor::SQLITE_VERSION_FLOOR;
+
+mod check_sqlite_version;
+use check_sqlite_version::dotted_version;
+use check_sqlite_version::check_sqlite_version;
+
+mod check_cipher_linked;
+use check_cipher_linked::check_cipher_linked;
+
+mod live_cipher_version;
+use live_cipher_version::live_cipher_version;
+
+mod check_linked_engine;
+use check_linked_engine::check_linked_engine;
+
+#[cfg(test)]
+mod linked_engine;
+#[cfg(test)]
+use linked_engine::LinkedEngine;
+#[cfg(test)]
+use linked_engine::LINKED_ENGINE_OVERRIDE;
+
+#[cfg(test)]
+mod with_linked_engine_override;
+#[cfg(test)]
+use with_linked_engine_override::with_linked_engine_override;
+
+#[cfg(test)]
+mod with_cipher_status_override;
+#[cfg(test)]
+use with_cipher_status_override::CIPHER_STATUS_OVERRIDE;
+#[cfg(test)]
+use with_cipher_status_override::with_cipher_status_override;
+
+mod escaped_for_display;
+pub use escaped_for_display::escaped_for_display;
+pub use escaped_for_display::is_escaped_scalar;
+
+mod quoted_for_display;
+pub use quoted_for_display::quoted_for_display;
+
+mod sqlite_error;
+use sqlite_error::sqlite_error;
+use sqlite_error::sqlite_error_escaped_detail;
+use sqlite_error::sqlite_message;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Detection
+// ─────────────────────────────────────────────────────────────────────────────
+
+mod estate_file_state;
+pub use estate_file_state::EstateFileState;
+
+mod plaintext_sqlite_magic;
+pub use plaintext_sqlite_magic::PLAINTEXT_SQLITE_MAGIC;
+
+mod detect_estate_file_state;
+pub use detect_estate_file_state::detect_estate_file_state;
+
+mod check_pre_encryption_orphan;
+pub use check_pre_encryption_orphan::check_pre_encryption_orphan;
+
+mod pre_encryption_aside;
+pub use pre_encryption_aside::pre_encryption_aside;
+mod pre_encryption_aside_files;
+pub use pre_encryption_aside_files::pre_encryption_aside_files;
+mod pre_encryption_aside_files_type;
+pub use pre_encryption_aside_files_type::PreEncryptionAsideFiles;
+
+mod is_empty_regular_file;
+use is_empty_regular_file::is_empty_regular_file;
+
+mod siblings_hold_nothing;
+use siblings_hold_nothing::siblings_hold_nothing;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Raw-connection helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Lowercase hex of the raw 32-byte estate key. Never log or embed the result
-/// in errors.
-pub fn key_hex(key: &[u8]) -> String {
-    let mut s = String::with_capacity(key.len() * 2);
-    for b in key {
-        s.push_str(&format!("{b:02x}"));
-    }
-    s
-}
+mod key_hex;
+pub use key_hex::key_hex;
 
-/// Escape a path for embedding in a single-quoted SQL string literal.
-pub fn sql_quoted(path: &Path) -> String {
-    format!("'{}'", path.display().to_string().replace('\'', "''"))
-}
+mod sql_quoted;
+pub use sql_quoted::sql_quoted;
 
-/// Open a raw connection, keying it first when `key` is given. The step name
-/// is reported on failure; SQL (which may embed key hex) never appears in any
-/// error.
-pub fn open_raw(path: &Path, key: Option<&[u8]>) -> MigrationResult<Connection> {
-    let conn = Connection::open(path).map_err(|e| MigrationError::Sqlite {
-        step: "open".into(),
-        detail: e.to_string(),
-    })?;
-    if let Some(key) = key {
-        conn.execute_batch(&format!("PRAGMA key = \"x'{}'\";", key_hex(key)))
-            .map_err(|_| MigrationError::Sqlite {
-                step: "keying".into(),
-                detail: "keying failed".into(),
-            })?;
-    }
-    Ok(conn)
-}
+mod sql_identifier_quoted;
+pub use sql_identifier_quoted::sql_identifier_quoted;
 
-/// Run one statement, mapping failure to `MigrationError`. `step` is the human
-/// name reported on failure; the SQL itself is never reported.
-pub fn exec(conn: &Connection, sql: &str, step: &str) -> MigrationResult<()> {
-    conn.execute_batch(sql).map_err(|e| MigrationError::Sqlite {
-        step: step.to_string(),
-        detail: e.to_string(),
-    })
-}
+mod raw_key_literal;
+use raw_key_literal::raw_key_literal;
 
-/// Remove a database file and its `-wal`/`-shm` siblings, best-effort.
-pub fn remove_database(path: &Path) {
-    let _ = std::fs::remove_file(path);
-    for suffix in ["-wal", "-shm"] {
-        let _ = std::fs::remove_file(sibling(path, suffix));
-    }
-}
+mod check_cipher_status;
+use check_cipher_status::check_cipher_status;
 
-/// `path` with `suffix` appended to the file name (`estate.sqlite-wal`).
-fn sibling(path: &Path, suffix: &str) -> PathBuf {
-    let mut name = path.file_name().unwrap_or_default().to_os_string();
-    name.push(suffix);
-    path.with_file_name(name)
-}
+mod require_cipher_active;
+pub use require_cipher_active::require_cipher_active;
+
+mod open_raw;
+pub use open_raw::open_raw;
+
+mod exec;
+pub use exec::exec;
+
+mod remove_database;
+pub use remove_database::remove_database;
+
+mod sibling;
+use sibling::sibling;
+
+mod encrypting_path_directory;
+use encrypting_path_directory::encrypting_path_directory;
+
+mod resolved_path;
+use resolved_path::resolved_path;
+
+mod is_source_file;
+use is_source_file::is_source_file;
+
+mod is_present;
+use is_present::is_present;
+
+mod was_absent;
+use was_absent::was_absent;
+
+mod created_destination;
+use created_destination::CreatedDestination;
+use created_destination::created_file_is_source_family;
+
+mod create_destination;
+use create_destination::create_destination;
+
+mod remove_created_destination;
+use remove_created_destination::remove_created_destination;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// The clone — mirrors Swift `exportEncryptedCopy`
+// The clone
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Clone the plaintext estate at `source` into a NEW encrypted database at
-/// `destination`, keyed with `key`, via `sqlcipher_export()`.
-///
-/// The destination is created by the ATTACH and removed again (with siblings)
-/// on any failure, so a failed export leaves no partial ciphertext behind. The
-/// source's WAL is checkpointed first so the original is self-contained; its
-/// content is never modified.
-pub fn export_encrypted_copy(
-    source: &Path,
-    destination: &Path,
-    key: &[u8],
-) -> MigrationResult<()> {
-    // Refuse anything that is not a readable plaintext database — public entry
-    // point, so the gate runs here too, not just in the caller.
-    if detect_estate_file_state(source) != EstateFileState::Plaintext {
-        return Err(MigrationError::SourceNotPlaintext {
-            path: source.display().to_string(),
-        });
-    }
+mod export_encrypted_copy;
+pub use export_encrypted_copy::export_encrypted_copy;
 
-    let conn = open_raw(source, None)?;
-    let result = (|| -> MigrationResult<()> {
-        // Fold the WAL into the main file so no sibling carries rows the main
-        // file lacks.
-        exec(&conn, "PRAGMA wal_checkpoint(TRUNCATE);", "checkpoint")?;
-        // ATTACH creates the encrypted destination; sqlcipher_export copies
-        // every table, index, and trigger into it row-by-row. The attach SQL
-        // embeds key hex — on failure only the step name is reported.
-        conn.execute_batch(&format!(
-            "ATTACH {} AS encrypted KEY \"x'{}'\";",
-            sql_quoted(destination),
-            key_hex(key)
-        ))
-        .map_err(|e| MigrationError::Sqlite {
-            step: "attach".into(),
-            detail: e.to_string(),
-        })?;
-        exec(&conn, "SELECT sqlcipher_export('encrypted');", "export")?;
-        exec(&conn, "DETACH encrypted;", "detach")?;
-        Ok(())
-    })();
+mod restore_source_rowids;
+use restore_source_rowids::restore_source_rowids;
 
-    if result.is_err() {
-        // No partial ciphertext may outlive a failed export.
-        remove_database(destination);
-    }
-    result
-}
+mod keyless_plain_tables;
+use keyless_plain_tables::keyless_plain_tables;
+
+mod free_rowid_alias;
+use free_rowid_alias::free_rowid_alias;
+
+mod visible_columns;
+use visible_columns::visible_columns;
+
+mod rewrite_with_rowids;
+use rewrite_with_rowids::rewrite_with_rowids;
+
+mod rewritten_rows_match;
+use rewritten_rows_match::rewritten_rows_match;
+
+mod query_names;
+use query_names::query_names;
+
+mod count_for_table;
+use count_for_table::count_for_table;
+
+mod rowid_step_error;
+use rowid_step_error::rowid_step_error;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Verification — mirrors Swift `verifyEncryptedCopy`
+// Verification
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// The four row counts that gate the swap: what a user cannot regenerate.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct VerificationCounts {
-    pub drawers: i64,
-    pub kg_facts: i64,
-    pub tunnels: i64,
-    pub recall_traces: i64,
-}
+mod verification_counts_type;
+pub use verification_counts_type::VerificationCounts;
 
-impl fmt::Display for VerificationCounts {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "drawers={} kg_facts={} tunnels={} recall_trace={}",
-            self.drawers, self.kg_facts, self.tunnels, self.recall_traces
-        )
-    }
-}
+mod count_rows;
+pub use count_rows::count_rows;
 
-/// One table's row count. A missing table or a wrong key surfaces as an error,
-/// never as zero — a fabricated zero could make a truncated copy "match" an
-/// empty table.
-pub fn count_rows(conn: &Connection, table: &str) -> MigrationResult<i64> {
-    conn.query_row(&format!("SELECT COUNT(*) FROM \"{table}\";"), [], |r| r.get(0))
-        .map_err(|e| MigrationError::Sqlite {
-            step: format!("count {table}"),
-            detail: e.to_string(),
-        })
-}
+mod verification_counts;
+pub use verification_counts::verification_counts;
 
-/// TOTAL row counts (tombstoned included — the physical clone must preserve
-/// every row, so the strictest comparable number is the gate) of the four
-/// gated tables. Table names are the substrate schema's.
-pub fn verification_counts(path: &Path, key: Option<&[u8]>) -> MigrationResult<VerificationCounts> {
-    let conn = open_raw(path, key)?;
-    Ok(VerificationCounts {
-        drawers: count_rows(&conn, "drawers")?,
-        kg_facts: count_rows(&conn, "kg_facts")?,
-        tunnels: count_rows(&conn, "tunnels")?,
-        recall_traces: count_rows(&conn, "recall_trace")?,
-    })
-}
+mod schema_objects;
+pub use schema_objects::schema_objects;
 
-/// Every non-table schema object (index, trigger, view) by name.
-///
-/// Row counts cannot see these. An index dropped by a conversion preserves
-/// every row, passes an integrity check, and passes a table-by-table count
-/// comparison — and changes retrieval, because the planner no longer has the
-/// index. `sqlcipher_export()` copies indexes and triggers, so this comparison
-/// is expected to hold; it is here because the failure it catches is silent in
-/// every other check.
-pub fn schema_objects(path: &Path, key: Option<&[u8]>) -> MigrationResult<Vec<String>> {
-    let conn = open_raw(path, key)?;
-    let mut stmt = conn
-        .prepare(
-            "SELECT type || ':' || name FROM sqlite_master \
-             WHERE type IN ('index','trigger','view') AND name NOT LIKE 'sqlite_%' \
-             ORDER BY type, name;",
-        )
-        .map_err(|e| MigrationError::Sqlite {
-            step: "list schema objects".into(),
-            detail: e.to_string(),
-        })?;
-    stmt.query_map([], |r| r.get::<_, String>(0))
-        .and_then(|rows| rows.collect())
-        .map_err(|e| MigrationError::Sqlite {
-            step: "list schema objects".into(),
-            detail: e.to_string(),
-        })
-}
+mod all_table_counts;
+pub use all_table_counts::all_table_counts;
 
-/// Every user table (name → TOTAL row count), enumerated from `sqlite_master`.
-/// Enumerated, not listed: a gate built on a fixed table list goes silently
-/// incomplete the day the schema grows a table, and an unfaithful copy could
-/// then pass by preserving only the listed four.
-pub fn all_table_counts(
-    path: &Path,
-    key: Option<&[u8]>,
-) -> MigrationResult<std::collections::BTreeMap<String, i64>> {
-    let conn = open_raw(path, key)?;
-    let mut stmt = conn
-        .prepare(
-            "SELECT name FROM sqlite_master WHERE type = 'table' \
-             AND name NOT LIKE 'sqlite_%' ORDER BY name;",
-        )
-        .map_err(|e| MigrationError::Sqlite {
-            step: "list tables".into(),
-            detail: e.to_string(),
-        })?;
-    let names: Vec<String> = stmt
-        .query_map([], |r| r.get::<_, String>(0))
-        .and_then(|rows| rows.collect())
-        .map_err(|e| MigrationError::Sqlite {
-            step: "list tables".into(),
-            detail: e.to_string(),
-        })?;
-    let mut counts = std::collections::BTreeMap::new();
-    for table in names {
-        let n = count_rows(&conn, &table)?;
-        counts.insert(table, n);
-    }
-    Ok(counts)
-}
+mod assert_integrity;
+#[cfg(test)]
+use assert_integrity::integrity_findings_description;
+pub use assert_integrity::assert_integrity;
 
-/// `PRAGMA integrity_check`. Errors unless the result is exactly the single
-/// row "ok". Structural soundness is a precondition the row-count gate cannot
-/// see: counts read intact B-tree paths and say nothing about corruption
-/// elsewhere in a page.
-pub fn assert_integrity(path: &Path, key: Option<&[u8]>) -> MigrationResult<()> {
-    let conn = open_raw(path, key)?;
-    let mut stmt = conn
-        .prepare("PRAGMA integrity_check;")
-        .map_err(|e| MigrationError::Sqlite {
-            step: "integrity_check".into(),
-            detail: e.to_string(),
-        })?;
-    let findings: Vec<String> = stmt
-        .query_map([], |r| r.get::<_, String>(0))
-        .and_then(|rows| rows.collect())
-        .map_err(|e| MigrationError::Sqlite {
-            step: "integrity_check".into(),
-            detail: e.to_string(),
-        })?;
-    if findings != ["ok"] {
-        return Err(MigrationError::Sqlite {
-            step: "integrity_check".into(),
-            detail: if findings.is_empty() {
-                "no result rows".to_string()
-            } else {
-                findings.join("; ")
-            },
-        });
-    }
-    Ok(())
-}
+mod table_counts_description;
+pub use table_counts_description::table_counts_description;
 
-/// One side of a failed table-complete comparison, with the tables that differ
-/// from `other` singled out so the error names the divergence instead of
-/// dumping two full maps. Mirrors Swift `tableCountsDescription`.
-pub fn table_counts_description(
-    counts: &std::collections::BTreeMap<String, i64>,
-    other: &std::collections::BTreeMap<String, i64>,
-) -> String {
-    let mut parts: Vec<String> = counts
-        .iter()
-        .filter(|(name, n)| other.get(*name) != Some(n))
-        .map(|(name, n)| format!("{name}={n}"))
-        .collect();
-    parts.extend(
-        other
-            .keys()
-            .filter(|name| !counts.contains_key(*name))
-            .map(|name| format!("{name}=absent")),
-    );
-    if parts.is_empty() {
-        format!("{} tables, all matching", counts.len())
-    } else {
-        format!("{} tables; differing: {}", counts.len(), parts.join(" "))
-    }
-}
-
-/// Compare the plaintext original against the encrypted copy. On any
-/// difference the copy is deleted and an error returned — the original is
-/// never touched by this function.
-///
-/// The gate is three layers, strongest first:
-///   1. `PRAGMA integrity_check` on the encrypted copy.
-///   2. Schema-complete comparison — every user table by name, TOTAL rows.
-///   3. The four headline counts, returned for display and logging.
-pub fn verify_encrypted_copy(
-    original: &Path,
-    encrypted_copy: &Path,
-    key: &[u8],
-) -> MigrationResult<VerificationCounts> {
-    let layered = (|| -> MigrationResult<()> {
-        assert_integrity(encrypted_copy, Some(key))?;
-        // Indexes and triggers first: a dropped index is invisible to every
-        // row-count comparison below it.
-        let source_schema = schema_objects(original, None)?;
-        let copy_schema = schema_objects(encrypted_copy, Some(key))?;
-        if source_schema != copy_schema {
-            let missing: Vec<&String> =
-                source_schema.iter().filter(|o| !copy_schema.contains(o)).collect();
-            let extra: Vec<&String> =
-                copy_schema.iter().filter(|o| !source_schema.contains(o)).collect();
-            return Err(MigrationError::VerificationFailed {
-                source: format!(
-                    "{} schema objects{}",
-                    source_schema.len(),
-                    if missing.is_empty() { String::new() }
-                    else { format!("; missing from copy: {missing:?}") }
-                ),
-                copy: format!(
-                    "{} schema objects{}",
-                    copy_schema.len(),
-                    if extra.is_empty() { String::new() }
-                    else { format!("; not in source: {extra:?}") }
-                ),
-            });
-        }
-        let source_tables = all_table_counts(original, None)?;
-        let copy_tables = all_table_counts(encrypted_copy, Some(key))?;
-        if source_tables != copy_tables {
-            return Err(MigrationError::VerificationFailed {
-                source: table_counts_description(&source_tables, &copy_tables),
-                copy: table_counts_description(&copy_tables, &source_tables),
-            });
-        }
-        Ok(())
-    })();
-    if let Err(e) = layered {
-        // Any failed layer condemns the copy: never leave a ciphertext file
-        // that failed verification where a retry could adopt it.
-        remove_database(encrypted_copy);
-        return Err(e);
-    }
-    let source = verification_counts(original, None)?;
-    let copy = verification_counts(encrypted_copy, Some(key))?;
-    if source != copy {
-        remove_database(encrypted_copy);
-        return Err(MigrationError::VerificationFailed {
-            source: source.to_string(),
-            copy: copy.to_string(),
-        });
-    }
-    Ok(copy)
-}
+mod verify_encrypted_copy;
+pub use verify_encrypted_copy::verify_encrypted_copy;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Swap seams — mirrors Swift `DaemonControl` / `TrashItem`
+// Swap seams
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Daemon control seam. The production implementation belongs to the caller
-/// (the CLI owns systemd / launchd / Task Scheduler); tests inject recorders
-/// and fault throwers so every failure path is drivable without a daemon.
-pub struct DaemonControl {
-    pub is_running: Box<dyn Fn() -> bool + Send + Sync>,
-    pub stop: Box<dyn Fn() -> bool + Send + Sync>,
-    pub start: Box<dyn Fn() -> bool + Send + Sync>,
-}
+mod daemon_control;
+pub use daemon_control::DaemonControl;
 
-impl DaemonControl {
-    pub fn new(
-        is_running: Box<dyn Fn() -> bool + Send + Sync>,
-        stop: Box<dyn Fn() -> bool + Send + Sync>,
-        start: Box<dyn Fn() -> bool + Send + Sync>,
-    ) -> Self {
-        DaemonControl { is_running, stop, start }
-    }
+mod trash_item;
+pub use trash_item::TrashItem;
 
-    /// A no-daemon environment (also the test default).
-    pub fn none() -> Self {
-        DaemonControl::new(
-            Box::new(|| false),
-            Box::new(|| true),
-            Box::new(|| true),
-        )
-    }
-}
+mod retain_original;
+pub use retain_original::retain_original;
 
-/// Trash seam. Returns where the item ended up.
-pub type TrashItem = Box<dyn Fn(&Path) -> std::io::Result<PathBuf> + Send + Sync>;
+mod default_trash;
+pub use default_trash::default_trash;
 
-/// Retains the original beside the estate instead of trashing it, and reports
-/// where it stayed. This is the default where no system Trash exists, and it
-/// is the behaviour this port has always had.
-pub fn retain_original(url: &Path) -> std::io::Result<PathBuf> {
-    Ok(url.to_path_buf())
-}
+mod sibling_outcome;
+pub use sibling_outcome::SiblingOutcome;
 
-/// The trash seam used when a caller does not supply one. There is no reliable
-/// cross-platform Trash on the Rust targets, so this retains. `SwapOutcome`
-/// records which happened, so a caller never has to infer it from the target.
-pub fn default_trash() -> TrashItem {
-    Box::new(retain_original)
-}
+mod swap_files;
+pub use swap_files::SwapFiles;
 
-/// What the swap did, for exact reporting. `untrashed_original_path` is set
-/// when the plaintext original could NOT be moved to the Trash and is still
-/// sitting beside the estate — the caller MUST surface it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SwapOutcome {
-    pub daemon_was_running: bool,
-    pub daemon_restarted: bool,
-    pub trashed_original_url: Option<PathBuf>,
-    pub untrashed_original_path: Option<String>,
-}
+mod swap_outcome;
+pub use swap_outcome::SwapOutcome;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// The swap — mirrors Swift `swapInEncryptedCopy` (file work only)
+// The swap (file work only)
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Swap the verified encrypted copy onto the canonical estate path.
-///
-/// FILE WORK ONLY: the caller (`migrate`) owns the daemon lifecycle and has
-/// already stopped it — before the export, so no write can land in the
-/// original after the copy was taken.
-///
-/// Sequence, chosen so the canonical path holds a complete, openable estate at
-/// every instant — including across a crash of this process:
-///
-///   1. move the original's `-wal`/`-shm` siblings aside
-///   2. HARD-LINK the original to the aside name — the original's bytes now
-///      have two directory entries, so step 3 can replace the canonical entry
-///      without ever orphaning the plaintext data
-///   3. `rename()` the encrypted copy onto the canonical path (atomic replace
-///      on POSIX; on Windows, where rename refuses an existing destination,
-///      the canonical entry is removed first — the aside hard link from step 2
-///      still holds the original's bytes, so even a crash inside that
-///      non-atomic window loses nothing)
-///   4. hand the aside original (+ siblings) to the trash seam
-///
-/// A failure in 1–3 unwinds to the plaintext original at the canonical path
-/// and deletes the copy. A trash failure is reported, not fatal: the encrypted
-/// estate is already in place and working.
-pub fn swap_in_encrypted_copy(
-    original: &Path,
-    encrypted_copy: &Path,
-    trash: &TrashItem,
-) -> MigrationResult<(Option<PathBuf>, Option<String>)> {
-    let aside = sibling(original, ".pre-encryption");
+mod swap_files_in_place;
+use swap_files_in_place::swap_files_in_place;
 
-    let unwind = |moved: &[(PathBuf, PathBuf)], linked: bool| {
-        for (from, to) in moved.iter().rev() {
-            let _ = std::fs::rename(to, from);
-        }
-        if linked {
-            let _ = std::fs::remove_file(&aside);
-        }
-        remove_database(encrypted_copy);
-    };
+mod swap_ops;
+use swap_ops::SwapOps;
 
-    // 1. Plaintext siblings aside — normally absent after the export's
-    //    checkpoint(TRUNCATE); moved, not deleted, so an unwind restores them
-    //    exactly as found.
-    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
-    for suffix in ["-wal", "-shm"] {
-        let sib = sibling(original, suffix);
-        if !sib.exists() {
-            continue;
-        }
-        let sidelined = sibling(&aside, suffix);
-        let _ = std::fs::remove_file(&sidelined);
-        if let Err(e) = std::fs::rename(&sib, &sidelined) {
-            unwind(&moved, false);
-            return Err(MigrationError::SwapFailed {
-                detail: format!("could not set aside {}: {e}", sib.display()),
-            });
-        }
-        moved.push((sib, sidelined));
-    }
+mod std_swap_ops;
+use std_swap_ops::StdSwapOps;
 
-    // 2. Second directory entry for the original's bytes.
-    let _ = std::fs::remove_file(&aside);
-    if let Err(e) = std::fs::hard_link(original, &aside) {
-        unwind(&moved, false);
-        return Err(MigrationError::SwapFailed {
-            detail: format!("could not link the original aside: {e}"),
-        });
-    }
+mod swap_files_in_place_with;
+use swap_files_in_place_with::swap_files_in_place_with;
 
-    // 3. The swap itself.
-    #[cfg(windows)]
-    {
-        // Windows rename refuses an existing destination. Removing the
-        // canonical entry first is safe: the aside hard link holds the
-        // original's bytes, so no crash inside this window loses data.
-        if let Err(e) = std::fs::remove_file(original) {
-            unwind(&moved, true);
-            return Err(MigrationError::SwapFailed {
-                detail: format!("could not clear the canonical entry: {e}"),
-            });
-        }
-    }
-    if let Err(e) = std::fs::rename(encrypted_copy, original) {
-        // POSIX: original still at canonical (atomic rename never landed).
-        // Windows: canonical entry was removed above — put the original back
-        // from the aside link before unwinding.
-        #[cfg(windows)]
-        let _ = std::fs::hard_link(&aside, original);
-        unwind(&moved, true);
-        return Err(MigrationError::SwapFailed {
-            detail: format!("atomic rename onto {} failed: {e}", original.display()),
-        });
-    }
+mod unwind_report;
+use unwind_report::UnwindReport;
 
-    // 4. Hand the plaintext original and any sidelined siblings to the trash
-    //    seam. Whatever it does, the result is STILL UNENCRYPTED — the
-    //    caller's success message must say so.
-    match trash(&aside) {
-        Ok(dest) => {
-            for (_, to) in &moved {
-                let _ = trash(to);
-            }
-            // The retaining seam returns the aside path unchanged: the
-            // original was not trashed, it stayed. Report it as untrashed so
-            // the caller surfaces it either way.
-            if dest == aside {
-                Ok((None, Some(aside.display().to_string())))
-            } else {
-                Ok((Some(dest), None))
-            }
-        }
-        // Keep the original in place and report its path rather than
-        // proceeding silently.
-        Err(_) => Ok((None, Some(aside.display().to_string()))),
-    }
-}
+mod unwind_swap;
+use unwind_swap::unwind_swap;
+
+mod remove_if_present;
+use remove_if_present::remove_if_present;
+
+mod swap_failed;
+use swap_failed::swap_failed;
+
+mod swap_in_encrypted_copy_reporting;
+pub use swap_in_encrypted_copy_reporting::swap_in_encrypted_copy_reporting;
+
+mod classify_seam_answer;
+use classify_seam_answer::classify_seam_answer;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// The full migration — mirrors Swift `migrate`
+// The full migration
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// End-to-end conversion for a plaintext estate at `estate_path`:
-/// stop daemon → clone → verify → swap → restart → trash, with `key` already
-/// provisioned by the caller (key custody belongs to the caller; this crate
-/// never touches a keychain). Errors on any failure that left the plaintext
-/// original in place; the error says so explicitly.
-///
-/// The daemon stops BEFORE the export: never lose data. Stopping only at swap
-/// time would leave a window where rows written after the copy was taken exist
-/// only in the original that is displaced. With the daemon quiesced first, the
-/// encrypted copy is complete relative to every write that ever committed.
-pub fn migrate(
-    estate_path: &Path,
-    key: &[u8],
-    daemon: &DaemonControl,
-    trash: &TrashItem,
-) -> MigrationResult<(VerificationCounts, SwapOutcome)> {
-    let copy = sibling(estate_path, ".encrypting");
-    // A stale copy from an interrupted earlier run is untrusted by definition —
-    // regenerate rather than resume.
-    remove_database(&copy);
-
-    // Quiesce FIRST, so nothing can write to the original once the clone
-    // exists. Refusing to proceed when the daemon will not stop is the safe
-    // direction: nothing has been touched yet.
-    let was_running = (daemon.is_running)();
-    if was_running && !(daemon.stop)() {
-        return Err(MigrationError::SwapFailed {
-            detail: "the resident daemon would not stop; nothing was changed".into(),
-        });
-    }
-
-    let run = (|| -> MigrationResult<(VerificationCounts, Option<PathBuf>, Option<String>)> {
-        export_encrypted_copy(estate_path, &copy, key)?;
-        let counts = verify_encrypted_copy(estate_path, &copy, key)?;
-        let (trashed, untrashed) = swap_in_encrypted_copy(estate_path, &copy, trash)?;
-        Ok((counts, trashed, untrashed))
-    })();
-
-    match run {
-        Ok((counts, trashed, untrashed)) => {
-            // Bring the daemon back over the encrypted estate. Failure here is
-            // reported, never fatal: the migration itself has succeeded.
-            let restarted = if was_running { (daemon.start)() } else { false };
-            Ok((
-                counts,
-                SwapOutcome {
-                    daemon_was_running: was_running,
-                    daemon_restarted: restarted,
-                    trashed_original_url: trashed,
-                    untrashed_original_path: untrashed,
-                },
-            ))
-        }
-        Err(e) => {
-            // Every failure between stop and swap leaves the plaintext original
-            // at the canonical path; put the daemon back over it.
-            if was_running {
-                let _ = (daemon.start)();
-            }
-            Err(e)
-        }
-    }
-}
+mod migrate;
+pub use migrate::migrate;
 
 #[cfg(test)]
-#[path = "tests.rs"]
+mod announce_skip;
+#[cfg(test)]
+use announce_skip::announce_skip;
+
+#[cfg(all(test, unix))]
+mod running_as_root;
+#[cfg(all(test, unix))]
+use running_as_root::running_as_root;
+
+#[cfg(all(test, unix))]
+mod skip_if_root;
+#[cfg(all(test, unix))]
+use skip_if_root::skip_if_root;
+
+/// Lets tests/test_support/mod.rs name crate items as `estate_encryption::…` in the
+/// lib's test build, as the integration program names them.
+#[cfg(test)]
+extern crate self as estate_encryption;
+
+/// The test helpers shared with the integration program (tests/integration/main.rs).
+#[cfg(test)]
+#[path = "../tests/test_support/mod.rs"]
+pub(crate) mod test_support;
+
+#[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+mod open_raw_key_tests;
+
+#[cfg(test)]
+mod raw_key_literal_tests;
+
+#[cfg(test)]
+mod export_key_tests;
+
+#[cfg(test)]
+mod export_destination_tests;
+
+#[cfg(test)]
+mod export_rowid_tests;
+
+#[cfg(test)]
+mod pre_encryption_orphan_tests;
+
+#[cfg(test)]
+mod encrypting_dir_guard_tests;
+
+#[cfg(test)]
+mod sqlite_floor_tests;
+
+#[cfg(test)]
+mod sqlite_init_once_tests;
+
+#[cfg(test)]
+mod primary_open_error_tests;
+
+#[cfg(test)]
+mod install_key_tests;
+
+#[cfg(test)]
+mod swap_seam_tests;
+
+#[cfg(test)]
+mod cipher_status_tests;
+
+#[cfg(test)]
+mod owner_only_sddl_tests;
+
+// The seams below are crate-private; the test-only `test-seams` feature makes
+// them public at the crate root for the integration tests in tests/integration/.
+mod create_key_file_seamed;
+#[cfg(feature = "test-seams")]
+pub use create_key_file_seamed::create_key_file_seamed;
+#[cfg(not(feature = "test-seams"))]
+use create_key_file_seamed::create_key_file_seamed;
+
+mod owner_only_file;
+pub use owner_only_file::create_new_owner_only;
+pub use owner_only_file::OwnerOnlyTargetError;
+#[cfg(windows)]
+pub use owner_only_file::{current_user_key_owned_by_current_user, restrict_current_user_key_to_owner, OwnerOnlyTarget};
+#[cfg(feature = "test-seams")]
+pub use owner_only_file::create_new_owner_only_with;
+#[cfg(feature = "test-seams")]
+pub use owner_only_file::pin_owner_only;
+#[cfg(not(feature = "test-seams"))]
+use owner_only_file::pin_owner_only;
+#[cfg(any(windows, test))]
+use owner_only_file::owner_only_sddl;
+
+mod repair_install_key_seamed;
+#[cfg(feature = "test-seams")]
+pub use repair_install_key_seamed::repair_install_key_seamed;
+#[cfg(not(feature = "test-seams"))]
+use repair_install_key_seamed::repair_install_key_seamed;
+
+mod check_backup_folder_with;
+use check_backup_folder_with::backup_folder_access;
+#[cfg(feature = "test-seams")]
+pub use check_backup_folder_with::check_backup_folder_with;
+#[cfg(not(feature = "test-seams"))]
+use check_backup_folder_with::check_backup_folder_with;
+
+mod ensure_backup_folder_with;
+#[cfg(feature = "test-seams")]
+pub use ensure_backup_folder_with::ensure_backup_folder_with;
+#[cfg(not(feature = "test-seams"))]
+use ensure_backup_folder_with::ensure_backup_folder_with;
+
+mod write_backup_record_seamed;
+#[cfg(feature = "test-seams")]
+pub use write_backup_record_seamed::write_backup_record_seamed;
+#[cfg(not(feature = "test-seams"))]
+use write_backup_record_seamed::write_backup_record_seamed;
+
+mod backup_temp_attempts;
+#[cfg(feature = "test-seams")]
+pub use backup_temp_attempts::BACKUP_TEMP_ATTEMPTS;
+#[cfg(not(feature = "test-seams"))]
+use backup_temp_attempts::BACKUP_TEMP_ATTEMPTS;
+
+mod close_observed;
+#[cfg(feature = "test-seams")]
+pub use close_observed::close_observed;
+#[cfg(not(feature = "test-seams"))]
+use close_observed::close_observed;
+
+mod stage_temp;
+#[cfg(feature = "test-seams")]
+pub use stage_temp::stage_temp;
+#[cfg(not(feature = "test-seams"))]
+use stage_temp::stage_temp;
+
+mod stage_temp_with;
+#[cfg(feature = "test-seams")]
+pub use stage_temp_with::stage_temp_with;
+#[cfg(not(feature = "test-seams"))]
+use stage_temp_with::stage_temp_with;
+
+mod rename_no_replace;
+#[cfg(feature = "test-seams")]
+pub use rename_no_replace::rename_no_replace;
+#[cfg(not(feature = "test-seams"))]
+use rename_no_replace::rename_no_replace;
+
+mod backup_file_error;
+#[cfg(feature = "test-seams")]
+pub use backup_file_error::BackupFileError;
+#[cfg(not(feature = "test-seams"))]
+use backup_file_error::BackupFileError;
+
+mod write_backup_record_with;
+#[cfg(feature = "test-seams")]
+pub use write_backup_record_with::write_backup_record_with;
+#[cfg(not(feature = "test-seams"))]
+use write_backup_record_with::write_backup_record_with;
+
+mod repair_install_key_with;
+#[cfg(feature = "test-seams")]
+pub use repair_install_key_with::repair_install_key_with;
+#[cfg(not(feature = "test-seams"))]
+use repair_install_key_with::repair_install_key_with;
+
+#[cfg(all(feature = "test-seams", unix))]
+pub use install_key_phrase::backup_links_unsupported;
+
+// Two seams no production path calls. `write_backup_record_file` is built for the unit
+// tests in install_key_tests.rs and for the integration tests; `create_backup_temp_with`
+// only for the integration tests, so it exists only with the feature.
+#[cfg(any(test, feature = "test-seams"))]
+mod write_backup_record_file;
+#[cfg(feature = "test-seams")]
+pub use write_backup_record_file::write_backup_record_file;
+#[cfg(all(test, not(feature = "test-seams")))]
+use write_backup_record_file::write_backup_record_file;
+
+#[cfg(feature = "test-seams")]
+mod create_backup_temp_with;
+#[cfg(feature = "test-seams")]
+pub use create_backup_temp_with::create_backup_temp_with;
+
+// The errno values the link-unsupported and rename-unsupported refusals read, for the
+// tests that inject them, so no test keeps its own copy of a platform's number. With the
+// feature they are public at the crate root; the unit tests built without it reach the
+// four link errnos by a private path (the rename-only two are only injected by the
+// integration program, which always has the feature). ENOTSUP and EOPNOTSUPP come from
+// `link_errno`, which `rename_errno` shares.
+#[cfg(all(unix, feature = "test-seams"))]
+pub use link_errno::{ENOTSUP, EOPNOTSUPP, EPERM, EXDEV};
+#[cfg(all(unix, feature = "test-seams"))]
+pub use rename_errno::{EINVAL, ENOSYS};
+#[cfg(all(unix, test, not(feature = "test-seams")))]
+use link_errno::{ENOTSUP, EOPNOTSUPP, EPERM, EXDEV};
+
 // ─────────────────────────────────────────────────────────────────────────────
-// Install key file — HARNESS ONLY (mirrors Swift `MOOTX01_HARNESS_KEYFILE`)
+// Install key custody — ruling R-12 (rules K-1..K-10)
 // ─────────────────────────────────────────────────────────────────────────────
 //
-// WHY THIS IS FENCED
-// The product resolves a database key its own way on each platform: a `db.key`
-// file beside the databases on the Rust side, the Keychain on the Swift side.
-// A benchmark harness needs neither — it serves a database it converted moments
-// earlier and deletes minutes later, and durable key custody costs an approval
-// prompt per spawned server and leaves residue behind.
+// TWO SURFACES, ONE SET OF RULES.
 //
-// So the file-based key lives here, behind the `harness-keyfile` feature, and
-// is absent from every production build. What the harness measures is retrieval
-// over encrypted pages, which does not depend on where the key came from.
+// The PRODUCT path is unfenced: `load_install_key` on every open,
+// `create_install_key` for the first key only (installer / first encryption),
+// `remove_install_key` when an estate is removed (R-33), and
+// `repair_install_key` for explicit restoration from its backup (R-79, R-200).
+// On Windows, Linux and Rust dev builds on macOS this is the product key
+// path. It keeps a `db.key` file beside the databases plus one backup record
+// per key directory (K-5): the user's registry on Windows, an owner-only
+// dot-folder in the user's home elsewhere.
+//
+// The Rust port owns install-key custody here: `db.key` plus its backup
+// record. Swift product custody is PersistenceKit's `KeychainKeyStore`; the
+// Swift file custody in this zone is fenced behind `MOOTX01_HARNESS_KEYFILE`
+// (SPEC K-8, H-1, H-2).
+//
+// The HARNESS pair (`load_or_create_install_key`, `write_install_key`) stays
+// behind the `harness-keyfile` feature, see "WHY THE HARNESS PAIR IS FENCED"
+// below.
+//
+// Both surfaces hold the same two invariants, and they are the point of R-12:
+//
+//   K-1  a key that exists is never regenerated, and
+//   K-2  nothing at the key path is deleted, replaced or followed; only an
+//        ABSENT path is written, by publishing a staged owner-only temp (0600
+//        on unix, an owner-only access list on Windows) with a hard link that
+//        fails on any existing entry. There is no fallback: where the
+//        key directory cannot hold a hard link the create refuses and writes
+//        nothing at the key path. The exceptions are:
+//        `remove_install_key` when the estate itself is removed (R-33), and
+//        `repair_install_key`, which explicitly replaces a regular file of the
+//        wrong length from this directory's matching backup (R-79, R-200).
+//
+// A different key cannot open an estate encrypted under the old one, so every
+// ambiguous state fails loudly; explicit repair only restores backed-up bytes.
 
-/// Length of an install key. Matches PersistenceKit's `INSTALL_KEY_LEN` and the
-/// Swift port's `installKeyByteCount`.
-pub const INSTALL_KEY_BYTE_COUNT: usize = 32;
+mod install_key_byte_count;
+pub use install_key_byte_count::INSTALL_KEY_BYTE_COUNT;
 
-/// Filename of the install key beside the databases it opens. Matches
-/// PersistenceKit's `INSTALL_KEY_FILE` and the Swift port's
-/// `installKeyFileName`.
-pub const INSTALL_KEY_FILE_NAME: &str = "db.key";
+mod install_key_file_name;
+pub use install_key_file_name::INSTALL_KEY_FILE_NAME;
 
-/// Path of the install key file for databases held in `directory`.
-pub fn install_key_path(directory: &Path) -> PathBuf {
-    directory.join(INSTALL_KEY_FILE_NAME)
+mod install_key_backup_directory_name;
+pub use install_key_backup_directory_name::INSTALL_KEY_BACKUP_DIRECTORY_NAME;
+
+mod install_key_path;
+pub use install_key_path::install_key_path;
+
+mod install_key_backup;
+pub use install_key_backup::InstallKeyBackup;
+
+#[cfg(not(windows))]
+mod platform_default_from_home;
+#[cfg(not(windows))]
+pub use platform_default_from_home::platform_default_from_home;
+
+#[cfg(not(windows))]
+mod platform_default_from_home_in_folder;
+#[cfg(not(windows))]
+pub use platform_default_from_home_in_folder::platform_default_from_home_in_folder;
+
+mod escape_control_scalars;
+pub(crate) use escape_control_scalars::escape_control_scalars;
+
+mod is_plain_backup_name;
+pub(crate) use is_plain_backup_name::is_plain_backup_name;
+
+mod check_backup_folder_name;
+pub(crate) use check_backup_folder_name::check_backup_folder_name;
+
+mod install_key_backup_product;
+pub use install_key_backup_product::InstallKeyBackupProduct;
+
+mod mootx01_install_key_backup_product;
+pub(crate) use mootx01_install_key_backup_product::MOOTX01_INSTALL_KEY_BACKUP_PRODUCT;
+
+mod install_key_backup_registry_subkey_for;
+pub use install_key_backup_registry_subkey_for::install_key_backup_registry_subkey_for;
+
+mod install_key_source;
+pub use install_key_source::InstallKeySource;
+
+mod loaded_install_key;
+pub use loaded_install_key::LoadedInstallKey;
+
+mod fnv1a64_hex;
+pub use fnv1a64_hex::fnv1a64_hex;
+
+mod standardized_directory;
+use standardized_directory::standardized_directory;
+
+#[cfg(test)]
+mod install_key_backup_record_name;
+#[cfg(test)]
+use install_key_backup_record_name::install_key_backup_record_name;
+
+mod key_path_entry;
+use key_path_entry::KeyPathEntry;
+
+mod classify_key_path;
+use classify_key_path::classify_key_path;
+
+mod path_occupied;
+use path_occupied::path_occupied;
+
+mod open_key_create_temp;
+use open_key_create_temp::open_key_create_temp;
+
+mod read_no_follow;
+use read_no_follow::read_no_follow;
+
+// open_flags stays in lib.rs: scripts/check-linux-build.sh's selftest rewrites lib.rs at the anchor `pub const O_NOFOLLOW` in this module.
+/// `open(2)` flag values for `read_no_follow` and `detect_estate_file_state`,
+/// declared here because the crate takes no `libc` dependency (the Windows FFI
+/// is declared locally the same way). `read_no_follow` takes `O_NOFOLLOW |
+/// O_NONBLOCK`. `detect_estate_file_state` follows links and takes
+/// `ESTATE_HEADER_OPEN_FLAGS`, which is `O_NONBLOCK | O_NOCTTY` (R-67): the
+/// classification open must not make a terminal at the path its controlling
+/// terminal. The key-file opens do not take `O_NOCTTY`; R-67 names only the
+/// classification open. The values are the platforms' ABI constants and do not
+/// change: Darwin `<sys/fcntl.h>`, where `O_NOCTTY` is 0x0002_0000; Linux x86_64
+/// takes `O_NOFOLLOW` from `asm-generic/fcntl.h` (0o400000), while arm64
+/// overrides it in `arch/arm64/.../asm/fcntl.h` (0o100000; 0o400000 is
+/// `O_LARGEFILE` there). `O_NONBLOCK` is 0o4000 on both Linux targets. `O_NOCTTY`
+/// is 0o400 on both, since arm64 does not override it. A unix target outside
+/// these fails to compile rather than reading through links.
+#[cfg(unix)]
+mod open_flags {
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    pub const O_NOFOLLOW: i32 = 0x0100;
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    pub const O_NONBLOCK: i32 = 0x0004;
+    /// `O_NOCTTY` on Darwin and iOS (SDK `sys/fcntl.h`), R-67.
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    pub const O_NOCTTY: i32 = 0x0002_0000;
+
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub const O_NOFOLLOW: i32 = 0o400000;
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    pub const O_NOFOLLOW: i32 = 0o100000;
+    #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+    pub const O_NONBLOCK: i32 = 0o4000;
+    /// `O_NOCTTY` on Linux x86_64 and arm64 alike (`asm-generic/fcntl.h`; arm64
+    /// does not override it), R-67.
+    #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+    pub const O_NOCTTY: i32 = 0o400;
+
+    /// The flags of the classification open in `detect_estate_file_state` (R-67).
+    /// `O_CLOEXEC` is not here: std sets it on every open.
+    pub const ESTATE_HEADER_OPEN_FLAGS: i32 = O_NONBLOCK | O_NOCTTY;
+
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "ios",
+        all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64"))
+    )))]
+    compile_error!(
+        "estate-encryption: declare O_NOFOLLOW, O_NONBLOCK and O_NOCTTY for this unix target"
+    );
 }
 
-/// Read the install key for `directory`, creating it if absent.
-///
-/// A file of the wrong length fails loud rather than being regenerated:
-/// regeneration would render every database already encrypted under the real
-/// key permanently undecryptable.
+#[cfg(unix)]
+mod link_errno;
+
+#[cfg(unix)]
+mod rename_errno;
+
+mod create_key_file;
+use create_key_file::create_key_file;
+
+mod create_key_file_with;
+use create_key_file_with::create_key_file_with;
+
+mod key_link_unsupported;
+use key_link_unsupported::key_link_unsupported;
+
+mod getrandom_bytes;
+use getrandom_bytes::getrandom_bytes;
+
+// ── The phrase table ────────────────────────────────────────────────────────
+
+mod install_key_phrase;
+
+// ── Backup records ──────────────────────────────────────────────────────────
+//
+// One record per key directory. Record content: the 32 key bytes, then the
+// standardized directory path in UTF-8. The trailing path is what makes an
+// FNV collision harmless: a record whose path is not this directory's is never
+// taken as a key. A load with a good key file fails on it
+// (`InstallKeyUnavailable`, naming the record); with no usable key file the
+// load does not restore from it. A removal treats it as no backup for this
+// directory and leaves it in place.
+
+mod backup_record;
+use backup_record::BackupRecord;
+
+mod backup_record_location;
+use backup_record_location::backup_record_location;
+
+mod decode_backup_record;
+use decode_backup_record::decode_backup_record;
+
+mod encode_backup_record;
+use encode_backup_record::encode_backup_record;
+
+mod check_backup_folder;
+use check_backup_folder::check_backup_folder;
+
+mod ensure_backup_folder;
+use ensure_backup_folder::ensure_backup_folder;
+
+mod read_backup_record;
+use read_backup_record::read_backup_record;
+
+mod backup_record_exists;
+use backup_record_exists::backup_record_exists;
+
+mod publish_backup_record;
+use publish_backup_record::publish_backup_record;
+
+#[cfg(unix)]
+mod link_unsupported;
+#[cfg(unix)]
+use link_unsupported::link_unsupported;
+
+#[cfg(unix)]
+mod rename_unsupported;
+#[cfg(unix)]
+use rename_unsupported::rename_unsupported;
+
+mod write_backup_record_file_seamed;
+use write_backup_record_file_seamed::write_backup_record_file_seamed;
+
+mod create_backup_temp;
+use create_backup_temp::create_backup_temp;
+
+mod create_backup_temp_seamed;
+use create_backup_temp_seamed::create_backup_temp_seamed;
+
+mod remove_abandoned_file;
+use remove_abandoned_file::remove_abandoned_file;
+
+mod sync_folder;
+use sync_folder::sync_folder;
+
+mod write_backup_record;
+use write_backup_record::write_backup_record;
+
+// ── Product path (unfenced) ─────────────────────────────────────────────────
+
+mod load_install_key;
+pub use load_install_key::load_install_key;
+
+mod read_install_key;
+pub use read_install_key::read_install_key;
+
+mod install_key_repair;
+pub use install_key_repair::InstallKeyRepair;
+
+mod repair_install_key;
+pub use repair_install_key::repair_install_key;
+
+mod create_install_key;
+pub use create_install_key::create_install_key;
+
+mod remove_install_key;
+pub use remove_install_key::remove_install_key;
+
+mod remove_install_key_backup;
+pub use remove_install_key_backup::remove_install_key_backup;
+
+mod move_install_key_backup;
+pub use move_install_key_backup::move_install_key_backup;
+
+mod first_entry_other_than_key;
+use first_entry_other_than_key::first_entry_other_than_key;
+
+mod estate_manifest_limits;
+use estate_manifest_limits::{
+    ESTATE_DATABASE_SUFFIX, ESTATE_MANIFEST_MAX_BYTES, ESTATE_MANIFEST_MAX_DEPTH, ESTATE_MANIFEST_NAME,
+    UTF8_BYTE_ORDER_MARK,
+};
+
+mod scan_directory;
+use scan_directory::scan_directory;
+
+mod encrypted_estate_in;
+pub use encrypted_estate_in::encrypted_estate_in;
+
+mod manifest_records_encrypted;
+use manifest_records_encrypted::manifest_records_encrypted;
+
+mod manifest_shape_check;
+use manifest_shape_check::manifest_shape_check;
+
+mod remove_backup_record;
+use remove_backup_record::remove_backup_record;
+
+mod list_backup_temps;
+use list_backup_temps::list_backup_temps;
+
+mod unlink_backup_temps;
+use unlink_backup_temps::unlink_backup_temps;
+
+mod check_record_removal;
+use check_record_removal::check_record_removal;
+
+mod remove_checked_record;
+use remove_checked_record::remove_checked_record;
+
+mod is_backup_temp_name;
+use is_backup_temp_name::is_backup_temp_name;
+
+// ── Harness pair (fenced) ───────────────────────────────────────────────────
+//
+// WHY THE HARNESS PAIR IS FENCED
+// The pair is for scratch estates, which a caller converts and then deletes.
+// It needs a key file in its scratch directory and no backup: a backup record
+// per scratch estate would pile up in the user's home.
+// So these two functions keep no backup, live behind the `harness-keyfile`
+// feature, and are absent from shipping builds. They still hold K-1
+// and K-2: they never regenerate a key that exists and never delete, replace
+// or follow anything at the key path. A caller that reuses a directory
+// removes its own scratch directory first.
+
 #[cfg(feature = "harness-keyfile")]
-pub fn load_or_create_install_key(directory: &Path) -> MigrationResult<Vec<u8>> {
-    let path = install_key_path(directory);
-    if let Ok(bytes) = std::fs::read(&path) {
-        if bytes.len() != INSTALL_KEY_BYTE_COUNT {
-            return Err(MigrationError::InstallKeyMalformed {
-                path: path.display().to_string(),
-                count: bytes.len(),
-            });
-        }
-        return Ok(bytes);
-    }
-
-    // Key bytes come from the OS CSPRNG the same way the rest of the crate's
-    // SQLCipher material does; the key never leaves the harness scratch dir.
-    let mut key = vec![0u8; INSTALL_KEY_BYTE_COUNT];
-    getrandom_bytes(&mut key).map_err(|detail| MigrationError::InstallKeyUnavailable {
-        path: path.display().to_string(),
-        detail,
-    })?;
-    write_install_key(&key, directory)?;
-    Ok(key)
-}
-
-/// Write `key` as the install key for `directory`, replacing any existing one.
-///
-/// Replacing is required, not incidental: the harness converts a database with
-/// a key it chose and then hands that same key to the server, so a file left by
-/// an earlier cell must not win. Creation is atomic and owner-only —
-/// `O_CREAT | O_EXCL` with mode 0600 sets the mode in the inode before the
-/// directory entry is visible, so there is no window where the key is group- or
-/// world-readable, and a pre-planted symlink at the path is refused rather than
-/// followed.
+mod load_or_create_install_key;
 #[cfg(feature = "harness-keyfile")]
-pub fn write_install_key(key: &[u8], directory: &Path) -> MigrationResult<()> {
-    use std::io::Write as _;
+pub use load_or_create_install_key::load_or_create_install_key;
 
-    let path = install_key_path(directory);
-    if key.len() != INSTALL_KEY_BYTE_COUNT {
-        return Err(MigrationError::InstallKeyMalformed {
-            path: path.display().to_string(),
-            count: key.len(),
-        });
-    }
-    std::fs::create_dir_all(directory).map_err(|e| MigrationError::InstallKeyUnavailable {
-        path: path.display().to_string(),
-        detail: format!("create dir: {e}"),
-    })?;
-    let _ = std::fs::remove_file(&path);
-
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        options.mode(0o600);
-    }
-    let mut file = options
-        .open(&path)
-        .map_err(|e| MigrationError::InstallKeyUnavailable {
-            path: path.display().to_string(),
-            detail: format!("open: {e}"),
-        })?;
-    file.write_all(key)
-        .map_err(|e| MigrationError::InstallKeyUnavailable {
-            path: path.display().to_string(),
-            detail: format!("write: {e}"),
-        })
-}
-
-/// Fill `buffer` from the OS CSPRNG. Reads `/dev/urandom` rather than taking a
-/// dependency: the crate has one, and the C-1 zero-external-dependency rule is
-/// not relaxed for harness-only code.
 #[cfg(feature = "harness-keyfile")]
-fn getrandom_bytes(buffer: &mut [u8]) -> Result<(), String> {
-    use std::io::Read as _;
-    let mut source = std::fs::File::open("/dev/urandom")
-        .map_err(|e| format!("open /dev/urandom: {e}"))?;
-    source
-        .read_exact(buffer)
-        .map_err(|e| format!("read /dev/urandom: {e}"))
-}
+mod write_install_key;
+#[cfg(feature = "harness-keyfile")]
+pub use write_install_key::write_install_key;
+
+// ── Windows FFI (std-only, K-10 and K-5's registry form) ────────────────────
+
+#[cfg(windows)]
+mod windows_ffi;

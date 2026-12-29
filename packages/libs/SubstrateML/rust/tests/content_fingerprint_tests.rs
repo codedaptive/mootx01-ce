@@ -1,3 +1,4 @@
+// codechi:test rit
 // Pinned vectors shared with ContentFingerprintTests.swift (ADR-026).
 use substrate_ml::content_fingerprint::{fingerprint, fingerprint_of_shingles};
 use substrate_ml::shingle_similarity::shingles;

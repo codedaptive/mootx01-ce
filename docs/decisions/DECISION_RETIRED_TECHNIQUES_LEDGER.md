@@ -61,8 +61,8 @@ capabilities. Their names do not make them retired record-vector families.
 Four implementation switches preserve work for 1.2 review:
 
 - `MOOTX01_MINERS` and Rust `miners`: the generation library for future fact creation.
-- ~~`MOOTX01_DENSE_FAMILIES` and Rust `dense-families`~~: **retired 2026-09-14** — the NMF, PPMI and FDC providers and their presets (`ppmi_forward`, `nmf_forward`, `anti_redundant_nmf`) are removed. The switches no longer exist.
-- ~~`MOOTX01_LSA` and Rust `lsa`~~: **retired 2026-09-14** — LSA joined the default ensemble and is unconditionally active. The switch no longer exists; `lsa_forward` and `anti_redundant_lsa` are in the always-on roster.
+- ~~`MOOTX01_DENSE_FAMILIES` and Rust `dense-families`~~: **retired 2026-09-14**, the NMF, PPMI and FDC providers and their presets (`ppmi_forward`, `nmf_forward`, `anti_redundant_nmf`) are removed. The switches no longer exist.
+- ~~`MOOTX01_LSA` and Rust `lsa`~~: **retired 2026-09-14**, LSA joined the default ensemble and is unconditionally active. The switch no longer exists; `lsa_forward` and `anti_redundant_lsa` are in the always-on roster.
 - `APPLE_ENCODERS`: the platform embedding adapters.
 
 These switches do not restore the adornment tables removed at schema 19 or removed product

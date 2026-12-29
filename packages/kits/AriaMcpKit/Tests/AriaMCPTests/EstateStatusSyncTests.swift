@@ -1,6 +1,6 @@
 // EstateStatusSyncTests.swift
 //
-// Force-tests for the moot_estate_status sync field (OP-1 honesty fix).
+// Tests for the moot_estate_status sync field.
 //
 // Verifies:
 //   1. Estate with no sync engine → "sync: local-only" (never "connected").
@@ -9,7 +9,7 @@
 //   4. Hardcoded "status: connected" literal is absent from all responses.
 //   5. "sync:" field is always present in the output.
 //
-// These tests exercise the selected-v2 estate-status dispatch path.
+// These tests exercise the selected-v2 estate-status dispatch path,
 // so the assertion covers both the GLK accessor and the ARIA_MCP formatting layer.
 
 import Testing
@@ -20,6 +20,8 @@ import PersistenceKit
 import PersistenceKitInMemory
 import ConvergenceKit
 import ConvergenceKitNone
+import AriaMCPTestSupport
+import ServingLib
 @testable import AriaMCP
 
 /// `.serialized`: each test opens a live in-memory estate and calls dispatch.
@@ -35,8 +37,8 @@ struct EstateStatusSyncTests {
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)
         )
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
+        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(), now: pinnedCaptureInstant)
         return ToolDispatcher(kit: kit, handle: handle)
     }
 
@@ -46,15 +48,14 @@ struct EstateStatusSyncTests {
             .first?.objectValue?["text"]?.stringValue ?? ""
     }
 
-    // MARK: - Test 1: no sync engine → "local-only"
+    // MARK: - No sync engine → "local-only"
 
     /// An estate with no sync engine registered must report "sync: local-only".
     /// This is the production default for all ARIA_MCP v1.0 deployments.
 
-    // MARK: - Test 2: fabricated "connected" literal is gone
+    // MARK: - No fabricated "connected" literal
 
     /// The hardcoded "status: connected" literal must never appear in estate_status.
-    /// This was the fabrication removed by OP-1.
     @Test func fabricatedConnectedLiteralIsAbsent() async throws {
         let dispatcher = try await makeDispatcher(ownerID: "sync-test-2")
         let result = try await dispatcher.dispatch(
@@ -83,18 +84,18 @@ struct EstateStatusSyncTests {
     // MARK: - Test 6: sync field uses correct key name (not "status")
 
     /// The field key must be "sync:" not "status:".
-    /// This guards against regression to the old fabricated "status: connected" key.
+    /// This guards against the fabricated "status: connected" key.
 
-    // MARK: - Wave-C Part 2: count label alignment
+    // MARK: - count label alignment
 
-    /// estate_status must say "memories: N active" (not "drawers: N") to match
-    /// the Rust port label alignment fix (Wave C, Part 2). A withdrawn drawer
+    /// estate_status must say "memories: N active" (not "drawers: N"), the
+    /// label the Rust port uses. A withdrawn drawer
     /// must not appear in the active count.
 
-    // MARK: - FIX 2: believed-only active count
+    // MARK: - believed-only active count
 
     /// A rejected memory must NOT be counted as "active" in estate_status.
-    /// Before this fix, `allDrawers().filter { tombstonedAt == nil }` included
-    /// rejected drawers (no tombstone, but not cluster-A believed), causing the
-    /// active count to exceed `memory_search`'s belief-filtered count.
+    /// Filtering on `tombstonedAt == nil` alone would include rejected drawers
+    /// (no tombstone, but not cluster-A believed), making the active count
+    /// exceed `memory_search`'s belief-filtered count.
 }

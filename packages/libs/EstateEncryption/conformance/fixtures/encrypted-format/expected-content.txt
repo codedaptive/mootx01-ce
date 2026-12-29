@@ -1,0 +1,35 @@
+SELECT quote(id) || '|' || quote(wing) || '|' || quote(body) || '|' || quote(weight) || '|' || quote(payload) || '|' || quote(flags) FROM main.drawers ORDER BY id;
+  1|'alpha'|'plain text'|1.5|X'00FF10'|0
+  2|'alpha'|'café 日本'|-2.25|NULL|5
+  3|'beta'|NULL|1024.0|X''|9223372036854775807
+  4|'beta'|'it''s quoted'|NULL|X'DEADBEEF'|-9223372036854775808
+  7|'gamma'|''|0.5|X'01'|1
+SELECT quote(id) || '|' || quote(subject) || '|' || quote(predicate) || '|' || quote(object) FROM main.kg_facts ORDER BY id;
+  1|'alpha'|'holds'|'drawer 1'
+  3|'beta'|'links'|NULL
+  4|'gamma'|'holds'|'drawer 7'
+SELECT quote(name) || '|' || quote(seq) FROM main.sqlite_sequence ORDER BY name;
+  'kg_facts'|4
+SELECT quote(source_id) || '|' || quote(target_id) || '|' || quote(kind) FROM main.tunnels ORDER BY source_id, target_id, kind;
+  1|2|'see-also'
+  1|7|'derived'
+  2|1|'see-also'
+  4|3|'contradicts'
+SELECT quote(id) || '|' || quote(drawer_id) || '|' || quote(note) FROM main.recall_trace ORDER BY id;
+  1|1|'filed alpha'
+  2|2|'filed alpha'
+  3|3|'filed beta'
+  4|4|'filed beta'
+  5|7|'filed gamma'
+SELECT quote(id) || '|' || quote(wing) FROM main.heavy_drawers ORDER BY id;
+  1|'alpha'
+  3|'beta'
+SELECT quote(type) || '|' || quote(name) || '|' || quote(tbl_name) || '|' || replace(quote(sql), char(10), ' ') FROM main.sqlite_master WHERE name NOT LIKE 'sqlite_autoindex_%' ORDER BY type, name;
+  'index'|'drawers_by_wing'|'drawers'|'CREATE INDEX drawers_by_wing ON drawers (wing, id)'
+  'table'|'drawers'|'drawers'|'CREATE TABLE drawers (     id INTEGER PRIMARY KEY,     wing TEXT NOT NULL,     body TEXT,     weight REAL,     payload BLOB,     flags INTEGER NOT NULL DEFAULT 0 )'
+  'table'|'kg_facts'|'kg_facts'|'CREATE TABLE kg_facts (     id INTEGER PRIMARY KEY AUTOINCREMENT,     subject TEXT NOT NULL,     predicate TEXT NOT NULL,     object TEXT )'
+  'table'|'recall_trace'|'recall_trace'|'CREATE TABLE recall_trace (     id INTEGER PRIMARY KEY,     drawer_id INTEGER NOT NULL,     note TEXT NOT NULL )'
+  'table'|'sqlite_sequence'|'sqlite_sequence'|'CREATE TABLE sqlite_sequence(name,seq)'
+  'table'|'tunnels'|'tunnels'|'CREATE TABLE tunnels (     source_id INTEGER NOT NULL,     target_id INTEGER NOT NULL,     kind TEXT NOT NULL,     PRIMARY KEY (source_id, target_id, kind) ) WITHOUT ROWID'
+  'trigger'|'drawers_trace'|'drawers'|'CREATE TRIGGER drawers_trace AFTER INSERT ON drawers BEGIN     INSERT INTO recall_trace (drawer_id, note) VALUES (NEW.id, ''filed '' || NEW.wing); END'
+  'view'|'heavy_drawers'|'heavy_drawers'|'CREATE VIEW heavy_drawers AS SELECT id, wing FROM drawers WHERE weight > 1.0'

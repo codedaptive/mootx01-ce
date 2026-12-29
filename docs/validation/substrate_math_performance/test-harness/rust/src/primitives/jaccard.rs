@@ -52,7 +52,7 @@ impl JaccardPrimitive {
         PrimitiveDescriptor {
             name: "jaccard",
             cookbook_section: "§8.21",
-            reference_file: "jaccard.rs",
+            reference_file: "SubstrateTypes/rust/src/jaccard.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -110,7 +110,7 @@ impl JaccardPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "jaccard.rs".to_string(),
+                reference_file: "SubstrateTypes/rust/src/jaccard.rs".to_string(),
             },
             seed,
             generated_at: chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),

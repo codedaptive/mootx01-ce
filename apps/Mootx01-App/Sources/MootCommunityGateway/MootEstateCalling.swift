@@ -1,4 +1,5 @@
 import AriaMCPWire
+import ServingLib
 import Foundation
 
 // MARK: - MootEstateCalling
@@ -9,15 +10,14 @@ import Foundation
 // `MootToolCalling` (in MootIntentKit) already abstracts the intent layer's
 // needs — one method, `callTool`. The app's own surfaces need more than that:
 // the rendered `GatewayCall` records the wire-display views show, the raw
-// `tools/list` result, and the frame-forwarding path the LAN server drives. Up
-// to now those callers named `MootBridge` concretely, which is what tied them
-// to a process that opens SQLite.
+// `tools/list` result, and the frame-forwarding path the LAN server drives.
+// Naming `MootBridge` concretely ties a caller to a process that opens SQLite.
 //
-// This protocol is the seam that unties them. It deliberately does NOT include:
+// This protocol is that seam. It deliberately does NOT include:
 //
 //   - `estateStorage()` — it vends a live `any Storage`, which has no wire
 //     representation. Federation and the CloudKit courier use it and are
-//     therefore not consumers of this protocol; moving them is separate work.
+//     therefore not consumers of this protocol.
 //   - `registerSyncEngine` — same reason, and for the same two callers.
 //   - `attach(record:)` / `attachInMemory` — construction, and specific to owning
 //     an estate rather than calling one.
@@ -49,5 +49,3 @@ public protocol MootEstateCalling: Actor, Sendable {
     /// `nil` means — and only means — the frame was a notification.
     func handle(_ request: JSONRPCRequest) async -> JSONRPCResponse?
 }
-
-extension MootCaller: MootEstateCalling {}

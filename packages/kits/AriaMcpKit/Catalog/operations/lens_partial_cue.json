@@ -1,0 +1,75 @@
+{
+  "identity": "lens_partial_cue",
+  "name": "moot_lens_partial_cue",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Retrieve memories by partial-cue similarity to an anchor.",
+  "intents": [
+    "Retrieve memories by partial-cue similarity to an anchor."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "anchor_memory_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "mode": {
+        "enum": [
+          "feelsLike",
+          "aboutThis",
+          "fromThen"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "anchor_memory_id"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "$fragment": "recall_data_schema"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_lens_partial_cue"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 25
+}

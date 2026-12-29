@@ -1,0 +1,70 @@
+use super::{CHECKPOINTS, KIT_ID, MODEL_WORK, WORK};
+use persistence_kit::{ColumnDeclaration, SchemaDeclaration, TableDeclaration};
+
+/// The single metadata-only v1 declaration, explicitly registered by maintenance callers.
+pub(crate) fn schema_declaration() -> SchemaDeclaration {
+    SchemaDeclaration::new(
+        KIT_ID,
+        1,
+        vec![
+            TableDeclaration::new(
+                WORK,
+                vec![
+                    ColumnDeclaration::text("chunk_id"),
+                    ColumnDeclaration::text("source_id"),
+                    ColumnDeclaration::blob("stamp"),
+                    ColumnDeclaration::timestamp("original_write_instant"),
+                    ColumnDeclaration::int("admission_epoch"),
+                    ColumnDeclaration::int("admission_sequence"),
+                    ColumnDeclaration::int("requirements_bitmap"),
+                    ColumnDeclaration::int("keyword_epoch"),
+                    ColumnDeclaration::int("keyword_admission_sequence"),
+                    ColumnDeclaration::int("lifecycle_bitmap"),
+                ],
+                vec!["chunk_id".to_string()],
+            ),
+            TableDeclaration::new(
+                MODEL_WORK,
+                vec![
+                    ColumnDeclaration::text("chunk_id"),
+                    ColumnDeclaration::text("model_id"),
+                    ColumnDeclaration::text("model_version"),
+                    ColumnDeclaration::int("accounting_epoch"),
+                    ColumnDeclaration::int("admission_sequence"),
+                    ColumnDeclaration::int("requirements_bitmap"),
+                    ColumnDeclaration::int("representation_bitmap"),
+                    ColumnDeclaration::int("basis_generation"),
+                    ColumnDeclaration::text("basis_digest").nullable(),
+                    ColumnDeclaration::blob("codec_identity").nullable(),
+                    ColumnDeclaration::int("derived_bitmap"),
+                    ColumnDeclaration::int("derived_admission_sequence"),
+                    ColumnDeclaration::int("payment_bitmap"),
+                    ColumnDeclaration::int("paid_admission_sequence"),
+                    ColumnDeclaration::int("payment_revision"),
+                ],
+                vec![
+                    "chunk_id".to_string(),
+                    "model_id".to_string(),
+                    "model_version".to_string(),
+                    "accounting_epoch".to_string(),
+                ],
+            ),
+            TableDeclaration::new(
+                CHECKPOINTS,
+                vec![
+                    ColumnDeclaration::text("scope_kind"),
+                    ColumnDeclaration::text("resource_id"),
+                    ColumnDeclaration::int("bootstrap_version"),
+                    ColumnDeclaration::int("accounting_epoch"),
+                    ColumnDeclaration::int("revision"),
+                    ColumnDeclaration::int("last_admission_sequence"),
+                    ColumnDeclaration::text("maintenance_state"),
+                    ColumnDeclaration::blob("model_versions"),
+                    ColumnDeclaration::blob("snapshot"),
+                    ColumnDeclaration::timestamp("updated_at"),
+                ],
+                vec!["scope_kind".to_string(), "resource_id".to_string()],
+            ),
+        ],
+    )
+}

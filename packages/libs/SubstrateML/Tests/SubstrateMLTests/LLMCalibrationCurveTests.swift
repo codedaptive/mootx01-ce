@@ -3,8 +3,7 @@
 // LLM calibration curve per cookbook § 6.6. swift-testing peer suite
 // for Sources/SubstrateML/LLMCalibrationCurve.swift.
 //
-// rust/src/calibration.rs carries NO #[test], so this suite asserts
-// the documented behavior set: 20-bucket binning with clamping,
+// This suite asserts the documented behavior set: 20-bucket binning with clamping,
 // bucket midpoints, empirical hit rate, expected calibration error /
 // Brier score against the y = x reference, and fractional decay.
 

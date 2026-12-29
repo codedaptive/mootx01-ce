@@ -1,3 +1,4 @@
+// codechi:test rit
 // recall_hybrid_raw_merge_parity.rs
 //
 // Rust pins for the hit order and `final_score` a Hybrid or CorpusOnly recall
@@ -13,8 +14,8 @@
 // Tests:
 //  1. hybrid_raw_returns_the_locus_order_on_text_free_estate: three drawers,
 //     no corpus: capture-time DESC order with final 1.0 / 0.984375 / 0.96875
-//     at frontier_k 64. A control: the no-corpus locus-ranked fallback already
-//     agrees.
+//     at frontier_k 64. With no corpus Hybrid fuses its locus lane alone,
+//     so the merge is the locus list.
 //  2. hybrid_raw_returns_the_locus_order_and_ramp_on_text_estate: six drawers
 //     with a corpus and a vector store, a query every drawer matches: the
 //     Hybrid `Raw` order is the locus order (newest first) and every final is
@@ -25,7 +26,7 @@
 
 use std::sync::Arc;
 
-use corpus_kit::{CorpusContentEngine, EmbeddingModelConfig};
+use corpus_kit::EmbeddingModelConfig;
 use engram_lib::Engram;
 use genius_locus_kit::coordinator::EstateCoordinator;
 use genius_locus_kit::recall::{
@@ -43,6 +44,8 @@ use persistence_kit::inmemory::InMemoryStorage;
 use persistence_kit::{BackendConfiguration, EstateConfiguration, Storage};
 use synapsekit::vector_store::VectorStore;
 
+use crate::attached_corpus::{attached_corpus, register_attached};
+
 const NOW: i64 = 1_700_000_100;
 const TEXT_DRAWER_COUNT: usize = 6;
 /// `min(max(limit * 4, 64), 256)` for every limit at or below 16.
@@ -56,7 +59,7 @@ fn open_one(suffix: &str) -> (EstateCoordinator, genius_locus_kit::handle::Estat
     let mut coord = EstateCoordinator::new();
     let store: Arc<dyn DrawerStore> = Arc::new(InMemoryDrawerStore::new(NOW, None).unwrap());
     let handle = coord
-        .open(store, OwnerCredentials::new(&format!("owner-raw-merge-{suffix}")), 0, 100)
+        .open(store, OwnerCredentials::new(format!("owner-raw-merge-{suffix}")), 0, 100)
         .expect("open estate");
     (coord, handle)
 }
@@ -121,7 +124,7 @@ impl EmbeddingProvider for MonotonicProvider {
 /// One-hot-ish direction keyed on word count, so the dense lane orders the
 /// drawers without ties. Replaces the removed `.miniLM(inference:)` case.
 fn minilm_monotonic_config() -> EmbeddingModelConfig {
-    EmbeddingModelConfig::CandleNL { provider: Box::new(MonotonicProvider) }
+    EmbeddingModelConfig::Pretrained { provider: Box::new(MonotonicProvider) }
 }
 
 fn make_vector_store() -> Arc<VectorStore> {
@@ -134,14 +137,9 @@ fn make_vector_store() -> Arc<VectorStore> {
 /// carries the shared query word and i + 1 filler words, so BM25 ranks the
 /// shorter (older) drawers first, the opposite of the locus order. Content
 /// strings sort the same way as capture time, the Swift twin's tiebreak.
-fn text_estate() -> (EstateCoordinator, genius_locus_kit::handle::EstateHandle, Vec<String>, String) {
+pub(crate) fn text_estate() -> (EstateCoordinator, genius_locus_kit::handle::EstateHandle, Vec<String>, String) {
     let (mut coord, h) = open_one("text");
-    let config = EstateConfiguration::new(uuid::Uuid::new_v4(), BackendConfiguration::InMemory);
-    let storage: Arc<dyn Storage> = Arc::new(InMemoryStorage::new(config));
-    let corpus = Arc::new(
-        CorpusContentEngine::standalone_on(storage, vec![minilm_monotonic_config()])
-            .expect("engine open"),
-    );
+    let corpus = attached_corpus(&coord, &h, vec![minilm_monotonic_config()]);
     let vector_store = make_vector_store();
     let mut ids = Vec::with_capacity(TEXT_DRAWER_COUNT);
     for i in 0..TEXT_DRAWER_COUNT {
@@ -150,14 +148,14 @@ fn text_estate() -> (EstateCoordinator, genius_locus_kit::handle::EstateHandle, 
         let drawer = coord
             .capture(&h, capture_frame(&content), NOW + i as i64)
             .expect("capture");
-        corpus.ingest(&content, &drawer.id, NOW).expect("ingest");
+        assert!(corpus.index_content(&drawer.id, NOW).expect("index"), "captured drawer must index");
         let engram = corpus.embed(&content).expect("embed");
         vector_store
             .add_vector(&drawer.id, &engram, &corpus.model_id(), "1", NOW)
             .expect("add_vector");
         ids.push(drawer.id);
     }
-    coord.register_corpus(&h, corpus);
+    register_attached(&mut coord, &h, corpus);
     coord.register_vector_store(&h, vector_store);
     (coord, h, ids, "queryword".to_string())
 }
@@ -195,42 +193,41 @@ fn hybrid_raw_returns_the_locus_order_on_text_free_estate() {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Text estate: Hybrid Raw is the locus list first
+// 2. Text estate: Hybrid Raw under a question is the lexical list
 // ---------------------------------------------------------------------------
 
-/// Twin of Swift `hybridRawReturnsTheLocusOrderAndRampOnTextEstate`.
+/// Twin of Swift `hybridRawReturnsTheLexicalOrderAndBM25FinalOnTextEstate`.
+/// Under a question the locus lane supplies nothing (ruling 2026-09-28):
+/// the merge is the BM25 list, in its own order, with the BM25 score as
+/// every final; time never orders a candidate.
 #[test]
-fn hybrid_raw_returns_the_locus_order_and_ramp_on_text_estate() {
+fn hybrid_raw_returns_the_lexical_order_and_bm25_final_on_text_estate() {
     let (coord, h, ids, query) = text_estate();
-
     let result = coord
         .recall_scored(&h, raw_request(GLKRecallMode::Hybrid, 10, Some(&query)), NOW + 10)
         .expect("hybrid raw recall");
-
-    let want_order: Vec<&str> = ids.iter().rev().map(|id| id.as_str()).collect();
-    let got: Vec<&str> = result.hits.iter().map(|hit| hit.id.as_str()).collect();
-    assert_eq!(got, want_order, "hybrid Raw merges the locus list first, so the order is newest first");
+    let got: std::collections::BTreeSet<&str> = result.hits.iter().map(|hit| hit.id.as_str()).collect();
+    let want: std::collections::BTreeSet<&str> = ids.iter().map(|id| id.as_str()).collect();
+    assert_eq!(got, want, "every drawer carries the query word");
     assert!(
-        result.hits.iter().any(|hit| hit.sources.contains(&RecallEvidencePath::CorpusBm25)),
-        "the BM25 lane must have run (sources {:?})",
+        result.hits.iter().all(|hit| hit.sources.contains(&RecallEvidencePath::CorpusBm25)
+            && !hit.sources.contains(&RecallEvidencePath::LocusBitmap)),
+        "every hit entered from the BM25 lane and none from the locus lane (sources {:?})",
         result.hits.iter().map(|hit| hit.sources.clone()).collect::<Vec<_>>()
     );
-    for (rank, hit) in result.hits.iter().enumerate() {
-        assert!(
-            (hit.score.final_score - ramp(rank)).abs() < 1e-6,
-            "rank {rank}: final is the locus ramp {}, got {}",
-            ramp(rank),
-            hit.score.final_score
-        );
-        assert!(hit.score.final_score <= 1.0, "a merged final never exceeds the lane score (got {})", hit.score.final_score);
+    let finals: Vec<f32> = result.hits.iter().map(|hit| hit.score.final_score).collect();
+    assert!(finals.windows(2).all(|w| w[0] >= w[1]), "the lexical order is the BM25 score order (got {finals:?})");
+    for hit in &result.hits {
+        assert!((hit.score.bm25 - hit.score.final_score).abs() < 1e-6, "the BM25 score is every final");
+        assert_eq!(hit.score.locus, 0.0, "no locus ramp under a question");
     }
-
     // The limit truncates the merged list, never re-sorts it.
+    let want_order: Vec<&str> = result.hits.iter().map(|hit| hit.id.as_str()).collect();
     let three = coord
         .recall_scored(&h, raw_request(GLKRecallMode::Hybrid, 3, Some(&query)), NOW + 11)
         .expect("hybrid raw recall, limit 3");
     let got_three: Vec<&str> = three.hits.iter().map(|hit| hit.id.as_str()).collect();
-    assert_eq!(got_three, want_order[..3].to_vec(), "limit 3 keeps the three newest");
+    assert_eq!(got_three, want_order[..3].to_vec(), "limit 3 keeps the first three of the same order");
 }
 
 // ---------------------------------------------------------------------------

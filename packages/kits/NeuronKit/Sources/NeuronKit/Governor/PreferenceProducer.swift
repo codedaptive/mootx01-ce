@@ -58,10 +58,7 @@ public final class PreferenceCache: PreferenceStore, Sendable {
 /// Shapes the estate's recall-trace reward outcomes into the per-drawer
 /// `(label, endorsements, dismissals)` records the `NeuronKit.learnedPreference`
 /// Bradley-Terry fitter consumes — the EXACT input shape its anchor reduction
-/// expects. The Rust producer (`preference_outcomes` in
-/// neuron-kit/preference_producer.rs) builds the IDENTICAL record multiset so
-/// both ports feed the fitter the same outcomes and obtain identical preference
-/// strengths.
+/// expects. Record order is fixed so the fitter input is deterministic.
 public enum PreferenceOutcomes {
 
     /// One per-drawer Bradley-Terry curation record. `endorsements` is the count
@@ -91,11 +88,10 @@ public enum PreferenceOutcomes {
     /// baseline inside the fitter's anchor reduction.
     ///
     /// Determinism: records are returned sorted ascending by label so the same
-    /// trace set always yields the same record sequence — required for cross-port
-    /// byte-identity of the fitter input. `learnedPreference` itself sorts its
-    /// output, but the INPUT order is fixed here so the two ports submit an
-    /// identical record vector. The fitter requires unique labels; grouping by
-    /// target guarantees that.
+    /// trace set always yields the same record sequence. `learnedPreference`
+    /// sorts its output, but the INPUT order is fixed here so the fitter always
+    /// receives an identical record vector. The fitter requires unique labels;
+    /// grouping by target guarantees that.
     public static func build(traces: [RecallTraceItem]) -> [Record] {
         // Group by target drawer id; tally used vs not-used.
         var endorsementsByID: [String: Int] = [:]

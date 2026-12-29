@@ -17,12 +17,14 @@
     "apps/Mootx01-App/Sources/MootCommunityGateway",
     "apps/Mootx01-App/Sources/MootCommunityUI",
     "apps/Mootx01-App/Tests/CommunityBoundaryTests",
+    "apps/Mootx01-App/Tests/Integration/CommunityBoundaryIntegrationTests",
     "apps/Mootx01-App/Tests/MootCommunityUITestSupport",
     "apps/Mootx01-App/Assets.xcassets",
     "apps/Mootx01-App/App/PrivacyInfo.xcprivacy",
     "apps/mootx01/Contracts/community-1.1",
     "packages/apple/MootIntentKit/Package.resolved",
     "packages/apple/MootIntentKit/Sources/MootIntentCore",
+    "packages/apple/MootIntentKit/Tests/Integration/MootIntentKitIntegrationTests",
     "packages/apple/MootIntentKit/Tests/MootIntentCoreTests",
     "apps/mootx01/README.md",
     "apps/mootx01/Package.resolved",
@@ -30,7 +32,8 @@
     "apps/mootx01/scripts",
     "apps/mootx01/testdata",
     "apps/mootx01/Sources/MootCommunityDaemon",
-    "apps/mootx01/Sources/MootCoreAIWorker",
+    "apps/mootx01/Sources/MootAIProgram",
+    "apps/mootx01/Sources/mootai",
     "apps/mootx01/Sources/MootDaemonProvider",
     "apps/mootx01/Sources/MootEstateOpen",
     "apps/mootx01/Sources/MootFactExtractorActivation",
@@ -39,19 +42,29 @@
     "apps/mootx01/Sources/mootx01-daemon",
     "apps/mootx01/Sources/mootx01-daemon-contract-host",
     "apps/mootx01/Tests/Fixtures",
+    "apps/mootx01/Tests/MootCommunityContractSupport",
     "apps/mootx01/Tests/MootCommunityContractTests",
     "apps/mootx01/Tests/MootCommunityDaemonTests",
     "apps/mootx01/Tests/MootDaemonProviderTests",
     "apps/mootx01/Tests/MootFactExtractorActivationTests",
     "apps/mootx01/Tests/MootInstallerCoreTests",
-    "apps/mootx01/Tests/Mootx01CLITests"
+    "apps/mootx01/Tests/Integration/MootCommunityContractIntegrationTests",
+    "apps/mootx01/Tests/Integration/MootCommunityDaemonIntegrationTests",
+    "apps/mootx01/Tests/Integration/MootDaemonProviderIntegrationTests",
+    "apps/mootx01/Tests/Integration/MootFactExtractorActivationIntegrationTests",
+    "apps/mootx01/Tests/Integration/MootInstallerCoreIntegrationTests",
+    "apps/mootx01/Tests/Integration/Mootx01CLIIntegrationTests",
+    "apps/mootx01/Tests/Mootx01CLITests",
+    "apps/mootx01/Tests/Mootx01TestSupport",
+    "apps/mootx01/Tests/Validation/MootCommunityContractValidationTests"
   ],
   "rename": {
     "apps/Mootx01-App/COMMUNITY_README.md": "apps/Mootx01-App/README.md",
     "apps/Mootx01-App/Package.community.swift": "apps/Mootx01-App/Package.swift",
     "apps/Mootx01-App/project.community.yml": "apps/Mootx01-App/project.yml",
     "packages/apple/MootIntentKit/Package.community.swift": "packages/apple/MootIntentKit/Package.swift",
-    "apps/mootx01/Package.community.swift": "apps/mootx01/Package.swift"
+    "apps/mootx01/Package.community.swift": "apps/mootx01/Package.swift",
+    "apps/mootx01/moot-test.community.json": "apps/mootx01/moot-test.json"
   },
   "replace": [
     "apps/Mootx01-App",
@@ -65,7 +78,7 @@
     "packages/apple/MootFoundationModelsKit"
   ],
   "lockfileOriginHashes": {
-    "apps/Mootx01-App/Package.resolved": "05c4abbda5007ad3dc9d750acde27fe1699c8dfb15a99af772294d1741aa5816"
+    "apps/Mootx01-App/Package.resolved": "f5948b61c2a03dec8104eedca84e9f017f3c35a90448922a8d08fa07cca213db"
   },
   "ceGuardRequired": [
     "packages/apple/MootIntentKit/Package.community.swift",
@@ -94,10 +107,16 @@
     "apps/Mootx01-App/Sources/MootEnterpriseGateway",
     "apps/Mootx01-App/Sources/MootEnterpriseUI",
     "apps/Mootx01-App/Tests/MootCommunityGatewayTests",
+    "apps/Mootx01-App/Tests/Integration/MootCommunityGatewayIntegrationTests",
     "apps/Mootx01-App/Tests/MootGatewayTestSupport",
     "apps/Mootx01-App/Tests/MootGatewayTests",
+    "apps/Mootx01-App/Tests/Integration/MootGatewayIntegrationTests",
     "apps/Mootx01-App/Tests/MootProUITestSupport",
+    "apps/Mootx01-App/Tests/MootProUIFederationTestSupport",
     "apps/Mootx01-App/Tests/MootProUITests",
+    "apps/Mootx01-App/Tests/Integration/MootProUIIntegrationTests",
+    "apps/Mootx01-App/Tests/Integration/AppProjectIntegrationTests",
+    "apps/Mootx01-App/Tests/MootShareHarvestTests",
     "packages/apple/MootIntentKit/Package.community.swift",
     "packages/apple/MootIntentKit/Sources/MootIntentKit",
     "packages/apple/MootIntentKit/Tests/MootIntentKitTests",
@@ -114,13 +133,24 @@
     "apps/Mootx01-App/UITests",
     "apps/Mootx01-App/scripts/check-group-b-eradication.sh",
     "apps/Mootx01-App/scripts/export-community.sh",
+    "apps/Mootx01-App/scripts/map-public-text-files.sh",
     "apps/Mootx01-App/scripts/prove-macos-cross-install-custody.sh",
     "apps/Mootx01-App/scripts/prove-macos-daemon-helper.sh",
+    "apps/Mootx01-App/AGENTS.md",
+    "apps/Mootx01-App/AGENTS_CHANGELOG.md",
+    "apps/Mootx01-App/LEXICON_TO_APPLE_MAPPING_CHANGELOG.md",
     "packages/apple/MootIntentKit/README.md",
+    "packages/apple/MootIntentKit/AGENTS.md",
+    "packages/apple/MootIntentKit/AGENTS_CHANGELOG.md",
     "apps/mootx01/Package.community.swift",
+    "apps/mootx01/moot-test.community.json",
     "apps/mootx01/Sources/MootDaemonFederation",
     "apps/mootx01/Tests/MootDaemonFederationTests",
     "apps/mootx01/Sources/MootProductDock",
-    "apps/mootx01/Tests/MootProductDockTests"
+    "apps/mootx01/Tests/MootProductDockTests",
+    "apps/mootx01/Tests/Integration/MootProductDockIntegrationTests",
+    "apps/mootx01/AGENTS_CHANGELOG.md",
+    "apps/mootx01/docs",
+    "apps/mootx01/AGENTS.md"
   ]
 }

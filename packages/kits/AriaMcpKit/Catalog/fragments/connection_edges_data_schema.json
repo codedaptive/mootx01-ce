@@ -1,0 +1,47 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "edges": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "from_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "lifecycle": {
+            "enum": [
+              "active",
+              "proposed",
+              "superseded",
+              "withdrawn"
+            ],
+            "type": "string"
+          },
+          "to_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "tunnel_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tunnel_id",
+          "kind",
+          "lifecycle"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "edges"
+  ],
+  "type": "object"
+}

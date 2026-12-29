@@ -1,7 +1,7 @@
 import Foundation
 import AriaMCP
 
-// MARK: - MACD-2c1 — the two-phase handover state machine (Kong decision 3)
+// MARK: - The two-phase handover state machine
 //
 // Eight steps, in order, no skipping, no repetition, no reordering. Every
 // step method FIRST judges the machine's position and only then invokes its
@@ -10,28 +10,20 @@ import AriaMCP
 // counting authority invocations across every illegal call.
 //
 // The coordinator owns SEQUENCE, not substance: the estate, installer, and
-// process authorities are injected (fakes-only in c1), the lease comes from
+// process authorities are injected, the lease comes from
 // `LeaseAuthority`, and target-side activation is a caller-supplied closure
 // so the coordinator never constructs a provider itself.
-
-/// The terminal disposition of a failed handover.
-public enum HandoverFailureDisposition: String, Sendable, Equatable {
-    /// The source configuration was restored (step 8a).
-    case rolledBack = "rolled-back"
-    /// No compatible rollback exists; operator recovery required (step 8b).
-    case recoveryRequired = "recovery-required"
-}
 
 /// The two-phase handover coordinator.
 public actor HandoverCoordinator {
 
     private let estate: any EstateLifecycleAuthority
-    private let installer: any InstallerAuthority
-    private let process: any ProcessExitAuthority
+    let installer: any InstallerAuthority
+    let process: any ProcessExitAuthority
     private let sourceAuthentication: any SourceAuthenticationAuthority
 
     /// The machine's position. Exposed for tests and the arbiter observation.
-    public private(set) var step: HandoverStep = .idle
+    public internal(set) var step: HandoverStep = .idle
 
     /// The source identity captured at step 2, bound into the lease.
     private var authenticatedSource: SigningIdentityDescriptor?
@@ -51,7 +43,7 @@ public actor HandoverCoordinator {
     /// The step the machine will accept next — what a sequencing violation
     /// reports as `expected`. Terminal states accept nothing and report
     /// themselves.
-    private var nextLegalStep: HandoverStep {
+    var nextLegalStep: HandoverStep {
         switch step {
         case .idle: return .targetPrepared
         case .targetPrepared: return .sourceAuthenticated
@@ -66,7 +58,7 @@ public actor HandoverCoordinator {
 
     /// Refuse unless `requested` is exactly the next legal step. Runs BEFORE
     /// the step's authority is invoked, always.
-    private func gate(_ requested: HandoverStep) throws {
+    func gate(_ requested: HandoverStep) throws {
         guard nextLegalStep == requested, step != requested else {
             throw DaemonProviderError.handoverSequenceViolation(
                 expected: nextLegalStep, requested: requested
@@ -140,58 +132,5 @@ public actor HandoverCoordinator {
         )
         step = .leaseIssued
         return lease
-    }
-
-    /// Step 5 — verify source exit AND lock release through the injected
-    /// process authority. Assumption is not verification: a still-running
-    /// source refuses and the machine does not advance.
-    public func verifySourceExit() async throws {
-        try gate(.sourceExited)
-        try await process.verifySourceExited()
-        try await process.verifyLockReleased()
-        step = .sourceExited
-    }
-
-    /// Step 6 — the target consumes the lease atomically and activates:
-    /// `activateTarget` performs lock → same-estate open → bind →
-    /// authenticate → publish and returns only on full readiness.
-    public func consumeAndStartTarget(
-        activateTarget: @Sendable () async throws -> Void
-    ) async throws {
-        try gate(.targetReady)
-        try await activateTarget()
-        step = .targetReady
-    }
-
-    /// Step 7 — only after target readiness may the injected installer remove
-    /// the source.
-    public func removeSource() async throws {
-        try gate(.sourceRemoved)
-        try await installer.removeSource()
-        step = .sourceRemoved
-    }
-
-    /// Step 8 — failure handling from any in-flight position: invoke the
-    /// injected rollback when a compatible source configuration still exists,
-    /// else land in `recoveryRequired` and STOP (no rollback callback — a
-    /// rollback across an unsupported schema/auth downgrade is the one thing
-    /// worse than a stalled handover).
-    public func fail(compatibleRollbackAvailable: Bool) async throws -> HandoverFailureDisposition {
-        switch step {
-        case .idle, .sourceRemoved, .rolledBack, .recoveryRequired:
-            // Nothing in flight to fail, or already terminal.
-            throw DaemonProviderError.handoverSequenceViolation(
-                expected: nextLegalStep, requested: .rolledBack
-            )
-        default:
-            break
-        }
-        if compatibleRollbackAvailable {
-            try await installer.rollbackToSource()
-            step = .rolledBack
-            return .rolledBack
-        }
-        step = .recoveryRequired
-        return .recoveryRequired
     }
 }

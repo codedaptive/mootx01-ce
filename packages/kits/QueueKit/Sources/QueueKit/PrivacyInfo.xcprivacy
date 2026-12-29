@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Privacy manifest for QueueKit (M-MXA-5).
+  Privacy manifest for QueueKit.
 
   Required-reason API usage:
   - QueueKit.cleanStaleTmpFiles(root:) reads .modificationDate via

@@ -2,9 +2,8 @@
 //
 // Unit tests for each reduction signal component and for the composition fold.
 // Every signal is a pure, deterministic per-candidate scorer in [0, 1]; these
-// tests fix the math against hand-built fixtures (no estate, no clock) so a
-// Rust port can mirror identical numbers, and prove a known composition ranks a
-// planted target correctly over its near-duplicate distractors.
+// tests fix the math against hand-built fixtures (no estate, no clock) and prove
+// a known composition ranks a planted target over its near-duplicate distractors.
 
 import Testing
 import Foundation
@@ -69,7 +68,6 @@ struct ReductionSignalsTests {
         let q = NeuronKit.ReductionQuery(text: "x")
         // Float→Double widening of 0.7 is not bit-exact; compare within tolerance.
         #expect(abs(NeuronKit.reductionScore(.matrix, query: q, candidate: candidate(id: "a", coOccurrence: 0.7)) - 0.7) < 1e-6)
-        // out-of-range clamps
         #expect(NeuronKit.reductionScore(.matrix, query: q, candidate: candidate(id: "b", coOccurrence: 1.5)) == 1.0)
     }
 
@@ -226,7 +224,6 @@ struct ReductionSignalsTests {
         let comp = NeuronKit.CompositionGrid.named("text+assembly")
         let ranked = NeuronKit.reduce(composition: comp, query: q, candidates: pool, limit: 4)
         let ids = ranked.map(\.id)
-        // The partner is co-surfaced, immediately following its needle.
         #expect(ids.contains("partner"), "the split partner must be pulled into the bounded set")
         if let ni = ids.firstIndex(of: "needle"), let pi = ids.firstIndex(of: "partner") {
             #expect(pi == ni + 1, "the partner must immediately follow the record that references it")
@@ -359,7 +356,6 @@ struct ReductionSignalsTests {
             }
         )
         let lateIDs = late.map(\.id)
-        // Ranking matches the eager reduce over the same pool.
         let eager = NeuronKit.reduce(composition: comp, query: q, candidates: pool, limit: 2).map(\.id)
         #expect(lateIDs == eager)
         #expect(lateIDs == ["near", "mid"])
@@ -370,12 +366,10 @@ struct ReductionSignalsTests {
         #expect(!hydratedIDs.contains("far"), "the unselected wide-pool body must not be read")
     }
 
-    /// P0-5 site 10 (fail-closed hydration): a hydrate failure must PROPAGATE
-    /// out of `reduceLate`, not collapse to an empty body map. Before the fix
-    /// (CognitionKit PreciseRecall swallowed `try? ... ?? [:]`) a hydration
-    /// fault produced survivors with empty content — indistinguishable from a
-    /// genuinely empty body. A precise recall that cannot hydrate its survivors
-    /// is a FAILED recall, not an empty one.
+    /// Fail-closed hydration: a hydrate failure must PROPAGATE out of
+    /// `reduceLate`, not collapse to an empty body map. Empty bodies are
+    /// indistinguishable from a genuinely empty body, and a precise recall that
+    /// cannot hydrate its survivors is a FAILED recall, not an empty one.
     ///
     /// FORCE-TEST: inject a throwing hydrate closure and assert the error
     /// surfaces rather than being absorbed into body-free results.
@@ -396,13 +390,11 @@ struct ReductionSignalsTests {
         }
     }
 
-    /// REGRESSION (dreamed-ablation found@k 0.00 bug): a DENSE-ONLY composition
-    /// must return its final top-k with NON-EMPTY content. Before the two-lane
-    /// fix, `reduceLate` selected the top-k body-free and returned them WITHOUT
-    /// hydrating, so every dense-only composition (`bm25`, `hamming`,
-    /// `weighted-all`, …) emitted empty-content drawers the gauntlet could not
-    /// match — found@k collapsed to 0.00. This pins the fix: the materialized
-    /// output carries bodies and the right hit ranks first.
+    /// Regression guard: a DENSE-ONLY composition (`bm25`, `hamming`,
+    /// `weighted-all`, …) must return its final top-k with NON-EMPTY content.
+    /// Returning the body-free selection lane emits empty-content drawers that
+    /// the gauntlet cannot match (found@k collapses to 0.00), so the output lane
+    /// must materialize bodies and the right hit must rank first.
     @Test("reduceLate: dense-only composition returns final top-k WITH content (regression)")
     func reduceLateDenseOnlyMaterializesContent() async throws {
         let q = NeuronKit.ReductionQuery(text: "anything")
@@ -466,11 +458,10 @@ struct ReductionSignalsTests {
         // The token-matching target (d1) is in the survivor window and the
         // tokenExact term lifts it; it must be returned.
         #expect(result.map(\.id).contains("d1"), "the token-matching survivor must be returned")
-        // The returned survivors carry their hydrated bodies.
         #expect(result.first(where: { $0.id == "d1" })?.content.contains("350") == true)
     }
 
-    // MARK: - precisionScore stamping (Wave B, Part 1b)
+    // MARK: - precisionScore stamping
 
     @Test("reduce stamps precisionScore on each candidate from the weighted-sum fold")
     func reducePrecisionScoreStamped() {
@@ -507,7 +498,7 @@ struct ReductionSignalsTests {
         #expect(ranked.first?.id == "right", "the better-content candidate must win even if coarseRank is worse")
     }
 
-    // MARK: - containment gate helpers (Wave B, Part 1a)
+    // MARK: - containment gate helpers
 
     @Test("hasDistinctiveTokens: numbers and capitalised words are distinctive")
     func hasDistinctiveTokensDetectsNumbersAndProperNouns() {
@@ -517,7 +508,6 @@ struct ReductionSignalsTests {
         // Plain lowercase words only — no distinctive tokens.
         #expect(!NeuronKit.hasDistinctiveTokens("the quick brown fox"))
         #expect(!NeuronKit.hasDistinctiveTokens("what is the indemnity"))
-        // Empty query.
         #expect(!NeuronKit.hasDistinctiveTokens(""))
     }
 
@@ -527,7 +517,6 @@ struct ReductionSignalsTests {
         #expect(NeuronKit.containmentSatisfied(
             query: "what is the indemnity",
             candidateContents: ["anything at all", "another result"]))
-        // Empty candidates is also satisfied when no distinctive tokens.
         #expect(NeuronKit.containmentSatisfied(
             query: "what is the indemnity",
             candidateContents: []))
@@ -547,7 +536,6 @@ struct ReductionSignalsTests {
         #expect(!NeuronKit.containmentSatisfied(
             query: "indemnity 46 million",
             candidateContents: ["indemnity was 11 million", "indemnity was 23 million"]))
-        // Empty candidates with a distinctive query also fires.
         #expect(!NeuronKit.containmentSatisfied(
             query: "Versailles treaty",
             candidateContents: []))

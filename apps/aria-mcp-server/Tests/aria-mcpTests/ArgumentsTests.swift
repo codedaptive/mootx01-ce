@@ -2,9 +2,7 @@ import Testing
 @testable import aria_mcp
 
 /// The `aria-mcp` command line: what it accepts, what it refuses, and with
-/// which exit code. Twin of the Rust `main.rs` `parse_arguments` tests — the
-/// same table in the same order, so a change to one port that is not made to
-/// the other shows as a missing test rather than a silent divergence.
+/// which exit code.
 ///
 /// Argument parsing needs no catalog and no estate, so these stay hermetic:
 /// nothing here touches the machine's `estatecatalog.json`.
@@ -67,7 +65,34 @@ struct AriaMCPArgumentsTests {
         }
     }
 
-    @Test func usageExitCodeIsOneInBothPorts() {
+    /// INTERFACE §2.2: help does not hide an unknown argument.
+    /// Catches returning as soon as `--help` is parsed.
+    @Test func helpDoesNotShortCircuitAnUnknownArgument() {
+        #expect(throws: AriaMCPMain.Arguments.UsageError("unexpected argument '--bogus'")) {
+            _ = try AriaMCPMain.Arguments(["--help", "--bogus"])
+        }
+    }
+
+    /// INTERFACE §2.2: a repeated `--db` is refused before looking for its value.
+    /// Catches checking for a missing value before checking for repetition.
+    @Test func repeatedDBIsCheckedBeforeTheMissingValue() {
+        #expect(throws: AriaMCPMain.Arguments.UsageError("--db given twice")) {
+            _ = try AriaMCPMain.Arguments(["--db", "a", "--db"])
+        }
+    }
+
+    /// INTERFACE §2.1: `--in-memory` composes with `--db` in either order.
+    /// Catches rejecting `--db` after `--in-memory`.
+    @Test func inMemoryComposesWithDBInEitherOrder() throws {
+        for arguments in [["--in-memory", "--db", "/tmp/scratch/bench"],
+                          ["--db", "/tmp/scratch/bench", "--in-memory"]] {
+            let parsed = try AriaMCPMain.Arguments(arguments)
+            #expect(parsed.db == "/tmp/scratch/bench")
+            #expect(parsed.inMemory)
+        }
+    }
+
+    @Test func usageExitCodeIsOne() {
         #expect(AriaMCPMain.Arguments.usageExitCode == 1)
     }
 }

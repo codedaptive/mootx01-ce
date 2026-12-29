@@ -2,14 +2,14 @@ import Testing
 @testable import AriaMCP
 
 /// Coverage that the AI-client-oriented tool surface holds the contract
-/// described in ARIA_MCP_SPEC (MCP-INT-01 surface replacement).
+/// described in ARIA_MCP_SPEC.
 ///
 /// The five-tier interface tools carry `.interface` provenance; the
 /// federation tool carries `.federation`. Recipe and lens tools carry
 /// `.recipe`; vault tools carry `.vault`. There are no `.lexicon` tools.
 ///
 /// Every test projects with `tools(environment: [:])` — an explicit empty
-/// environment — so the contract (78 tools: vault on by default, opt-in
+/// environment — so the contract (93 tools: vault on by default, opt-in
 /// memory tool off) holds regardless of what the test runner's process
 /// environment or a concurrently running suite has set.
 @Suite("Tool projection")
@@ -44,26 +44,27 @@ struct ToolProjectionTests {
         }
     }
 
-    /// Hard contract gate: the total tool count must be exactly 80.
+    /// Hard contract gate: the total tool count must be exactly 93.
     /// The v2 catalog (AriaV2SelectedCatalog) defines the complete surface —
     /// all operations whose typed handlers are executable in this build.
     /// Vault tools are included by default (MOOTX01_VAULT != "0" with empty env).
     /// Any accidental addition or removal fails here before it ships.
     @Test func testTotalToolCount() {
-        // 81 tools in the v2 catalog (vault-on with empty environment):
+        // 93 tools in the v2 catalog (vault-on with empty environment):
         // - moot_help (v2 surface discovery)
         // - 7 recall/search: moot_file_memory, moot_memory_get, moot_memory_list,
         //   moot_memory_search, moot_transcript_recall, moot_update_memory,
         //   moot_withdraw_memory, moot_erase_memory, moot_confirm_memory,
         //   moot_move_memory (10 total Tier 1-5 memory tools)
-        // - 23 reasoning lenses + 8 recall operations (incl. moot_recall_similar) + grounded synthesize
+        // - 23 reasoning lenses + 10 recall operations (incl. moot_recall_similar,
+        //   moot_recall_scoped and moot_recall_composed) + grounded synthesize
         // - 3 dataset tools, 5 vault tools
-        // - 4 KG/journal tool groups, 2 connection tools
+        // - 4 KG/journal tool groups (incl. moot_review_fact), 3 connection tools
         // - estate diagnostics, migration, monitoring, contradiction hunter, dream
         // - 3 maintenance: reindex, reclassify_fdc, palace_import
         // - federated_recall, json_import
-        #expect(ToolProjection.tools(environment: [:]).count == 81,
-                "tools() must return exactly 81 tools (v2 catalog, vault-on); got \(ToolProjection.tools(environment: [:]).count)")
+        #expect(ToolProjection.tools(environment: [:]).count == 93,
+                "tools() must return exactly 93 tools (v2 catalog, vault-on); got \(ToolProjection.tools(environment: [:]).count)")
     }
 
     /// All 21 interface tools must be present.
@@ -75,11 +76,11 @@ struct ToolProjectionTests {
             "moot_update_memory", "moot_withdraw_memory", "moot_erase_memory",
             "moot_confirm_memory", "moot_move_memory",
             // Tier 2
-            "moot_link_memories", "moot_connection_search", "moot_connection_map",
+            "moot_link_memories", "moot_connection_search", "moot_connection_map", "moot_connection_proposals",
             "moot_review_tunnel",
             // Tier 3
             "moot_file_fact", "moot_fact_search", "moot_retire_fact",
-            "moot_fact_timeline",
+            "moot_review_fact", "moot_fact_timeline",
             // Tier 4
             "moot_write_journal", "moot_read_journal",
             // Tier 5
@@ -90,7 +91,7 @@ struct ToolProjectionTests {
         }
     }
 
-    /// Old lexicon tool names must not be present in the new surface.
+    /// Retired lexicon tool names must not be present on the surface.
     @Test func testOldToolNamesAreGone() {
         let names = Set(ToolProjection.tools(environment: [:]).map(\.name))
         let removed: [String] = [
@@ -142,7 +143,7 @@ struct ToolProjectionTests {
         #expect(required.contains("confirmation"), "moot_erase_memory must require confirmation=true")
     }
 
-    /// `moot_memory_search` accepts query OR near (PR-03 anchor pivot), so
+    /// `moot_memory_search` accepts query OR near (anchor pivot), so
     /// neither is schema-required; the runtime enforces exactly-one. The
     /// schema must advertise BOTH properties.
     @Test func testMemorySearchAdvertisesQueryAndNear() {
@@ -159,7 +160,7 @@ struct ToolProjectionTests {
         #expect(properties["near"] != nil, "near property must be advertised")
     }
 
-    /// Rider-default policy fn (2026-08-02 ruling): on unless the env
+    /// Rider-default policy fn: on unless the env
     /// carries the literal "0".
     @Test func testSubjectRiderEnabledDefaultsOn() {
         #expect(ToolProjection.subjectRiderEnabled(environment: [:]))

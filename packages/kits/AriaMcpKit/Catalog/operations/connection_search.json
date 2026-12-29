@@ -1,0 +1,72 @@
+{
+  "identity": "connection_search",
+  "name": "moot_connection_search",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Find authorized connections adjacent to one memory.",
+  "intents": [
+    "Find authorized connections adjacent to one memory."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "direction": {
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "memory_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "relationship": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "memory_id"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "$fragment": "connection_edges_data_schema"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_connection_search"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

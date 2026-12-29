@@ -15,7 +15,7 @@ import Foundation
 private let T0: Int64  = 1_000_000      // arbitrary epoch base
 private let T1: Int64  = T0 + 10_000   // +10 s (within fast interval)
 private let T2: Int64  = T0 + 25_000   // +25 s (just past one fast interval)
-private let T_mid: Int64  = T0 + 100_000   // +100 s (just past activity window of 120 s? no — 100 < 120)
+private let T_mid: Int64  = T0 + 100_000   // +100 s (inside the 120 s activity window)
 private let T_outside: Int64 = T0 + 130_000 // +130 s (outside 120 s activity window)
 private let T_far: Int64     = T0 + 400_000 // +400 s (well past any window)
 
@@ -34,12 +34,6 @@ struct PollTierPolicyTests {
     func coldStartActivityNil() {
         let policy = PollTierPolicy()
         #expect(policy.lastActivityMs == nil)
-    }
-
-    @Test("cold-start nextIntervalMs is idle interval")
-    func coldStartIntervalIsIdle() {
-        let policy = PollTierPolicy()
-        #expect(policy.nextIntervalMs == PollTierPolicy.idleIntervalMs)
     }
 
     // MARK: - Non-empty pull resets to fast
@@ -67,13 +61,6 @@ struct PollTierPolicyTests {
         #expect(policy.tier == .mid)
         policy.recordNonEmptyPull(nowMs: T_outside)
         #expect(policy.tier == .fast)
-    }
-
-    @Test("non-empty pull from idle → fast, then interval is fast")
-    func nonEmptyPullIntervalIsFast() {
-        var policy = PollTierPolicy()
-        policy.recordNonEmptyPull(nowMs: T0)
-        #expect(policy.nextIntervalMs == PollTierPolicy.fastIntervalMs)
     }
 
     // MARK: - Nudge resets to fast

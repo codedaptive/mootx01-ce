@@ -1,0 +1,87 @@
+{
+  "identity": "vault_export",
+  "name": "moot_vault_export",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Export the authorized selected estate scope to a local vault.",
+  "intents": [
+    "Export the authorized selected estate scope to a local vault."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "scope": {
+        "type": "string"
+      },
+      "vaultPath": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "vaultPath"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "job_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "complete"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "status"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_vault_export"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [
+    "vault"
+  ],
+  "read_only": false,
+  "destructive": true,
+  "open_world": true
+}

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "schema_version": "1.0",
   "purpose": "ARIA v2 target schemas for structuredContent.data for core catalog operations. Text rendering is not a data projection.",
-  "contract": "ARIA_V2_CONTRACT.md",
+  "contract": "docs/reference/ARIA_MCP_INTERFACE.md",
   "catalog_indices": {
     "first": 0,
     "last": 35,
@@ -60,6 +60,10 @@
         "memory_id": {
           "$ref": "#/definitions/uuid"
         },
+        "event_time": {
+          "type": "string",
+          "format": "date-time"
+        },
         "subject": {
           "type": "string"
         },
@@ -82,6 +86,7 @@
       },
       "required": [
         "memory_id",
+        "event_time",
         "fetch"
       ],
       "additionalProperties": false
@@ -409,6 +414,417 @@
         "status"
       ],
       "additionalProperties": false
+    },
+    "maintenance": {
+      "type": "object",
+      "properties": {
+        "completed": {
+          "type": "boolean"
+        },
+        "lanes": {
+          "type": "string",
+          "enum": [
+            "all",
+            "dense"
+          ]
+        },
+        "lexicon_wing_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lexicon_wings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "owed_topic_room_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "owed_topic_rooms": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rebuilt_wing_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rebuilt_wings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "estate",
+            "wing",
+            "import"
+          ]
+        },
+        "topic_room_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "topic_rooms": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "topics": {
+          "type": "string",
+          "enum": [
+            "cycle",
+            "now"
+          ]
+        },
+        "touched_wing_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "touched_wings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "failure": {
+          "type": "string"
+        },
+        "owed_signal_count": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "owed_signals": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "lane": {
+                "enum": [
+                  "lsa",
+                  "lexicon",
+                  "topics"
+                ],
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "scope_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "lane",
+              "reason",
+              "scope_id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "lsa_lane": {
+          "type": "string",
+          "enum": [
+            "disabled"
+          ]
+        }
+      },
+      "required": [
+        "completed",
+        "lanes",
+        "lexicon_wing_count",
+        "lexicon_wings",
+        "owed_topic_room_count",
+        "owed_topic_rooms",
+        "rebuilt_wing_count",
+        "rebuilt_wings",
+        "scope",
+        "topic_room_count",
+        "topic_rooms",
+        "topics",
+        "touched_wing_count",
+        "touched_wings"
+      ],
+      "additionalProperties": false
+    },
+    "reindex_maintenance": {
+      "type": "object",
+      "properties": {
+        "completed": {
+          "type": "boolean"
+        },
+        "lanes": {
+          "type": "string",
+          "enum": [
+            "all",
+            "dense"
+          ]
+        },
+        "lexicon_wing_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lexicon_wings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "owed_topic_room_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "owed_topic_rooms": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rebuilt_wing_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rebuilt_wings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "estate",
+            "wing",
+            "import"
+          ]
+        },
+        "topic_room_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "topic_rooms": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "topics": {
+          "type": "string",
+          "enum": [
+            "cycle",
+            "now"
+          ]
+        },
+        "touched_wing_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "touched_wings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "failure": {
+          "type": "string"
+        },
+        "owed_signal_count": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "owed_signals": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "lane": {
+                "enum": [
+                  "lsa",
+                  "lexicon",
+                  "topics"
+                ],
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "scope_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "lane",
+              "reason",
+              "scope_id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "lsa_lane": {
+          "type": "string",
+          "enum": [
+            "disabled"
+          ]
+        }
+      },
+      "required": [
+        "completed",
+        "lexicon_wing_count",
+        "lexicon_wings",
+        "owed_topic_room_count",
+        "owed_topic_rooms",
+        "rebuilt_wing_count",
+        "rebuilt_wings",
+        "topic_room_count",
+        "topic_rooms",
+        "topics",
+        "touched_wing_count",
+        "touched_wings"
+      ],
+      "additionalProperties": false
+    },
+    "import_maintenance": {
+      "type": "object",
+      "properties": {
+        "completed": {
+          "type": "boolean"
+        },
+        "lanes": {
+          "type": "string",
+          "enum": [
+            "all",
+            "dense"
+          ]
+        },
+        "lexicon_wing_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lexicon_wings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "owed_topic_room_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "owed_topic_rooms": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rebuilt_wing_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rebuilt_wings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "estate",
+            "wing",
+            "import"
+          ]
+        },
+        "topic_room_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "topic_rooms": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "topics": {
+          "type": "string",
+          "enum": [
+            "cycle",
+            "now"
+          ]
+        },
+        "touched_wing_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "touched_wings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "failure": {
+          "type": "string"
+        },
+        "owed_signal_count": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "owed_signals": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "lane": {
+                "enum": [
+                  "lsa",
+                  "lexicon",
+                  "topics"
+                ],
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "scope_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "lane",
+              "reason",
+              "scope_id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "lsa_lane": {
+          "type": "string",
+          "enum": [
+            "disabled"
+          ]
+        }
+      },
+      "required": [
+        "completed",
+        "lanes",
+        "lexicon_wing_count",
+        "lexicon_wings",
+        "owed_topic_room_count",
+        "owed_topic_rooms",
+        "rebuilt_wing_count",
+        "rebuilt_wings",
+        "scope",
+        "topic_room_count",
+        "topic_rooms",
+        "touched_wing_count",
+        "touched_wings"
+      ],
+      "additionalProperties": false
     }
   },
   "operations": {
@@ -421,22 +837,39 @@
             "$ref": "#/definitions/uuid"
           },
           "placement": {
-            "$ref": "#/definitions/placement"
+            "type": "object",
+            "properties": {
+              "wing": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "wing"
+            ],
+            "additionalProperties": false
           },
-          "fetch": {
-            "$ref": "#/definitions/fetch"
+          "sensitivity": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "elevated",
+              "restricted",
+              "secret"
+            ]
+          },
+          "event_time": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "required": [
-          "memory_id",
-          "placement",
-          "fetch"
+          "memory_id"
         ],
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:1685",
-        "ARIA_V2_CONTRACT.md:116"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2MemoryOperations.swift:28",
+        "docs/reference/ARIA_MCP_INTERFACE.md §6.2 Tier 2: Filing"
       ],
       "source_gap": "Implement the typed CaptureFrame/Drawer receipt adapter."
     },
@@ -510,9 +943,9 @@
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:1853",
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ResultComposer.swift:87",
-        "ARIA_V2_CONTRACT.md:70"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2MemoryOperations+Search.swift:15",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/CandidateRowData.swift:16",
+        "docs/reference/ARIA_MCP_INTERFACE.md §5.1 Tier 1: Survey"
       ],
       "source_gap": "Implement the v2 compact-memory projection; do not reuse legacy id/content rows."
     },
@@ -545,8 +978,8 @@
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:3745",
-        "ARIA_V2_CONTRACT.md:100"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2MemoryListService.swift:36",
+        "docs/reference/ARIA_MCP_INTERFACE.md §5.1 Tier 1: Survey"
       ],
       "source_gap": "Implement the contract-mandated snapshot/cursor projection."
     },
@@ -568,20 +1001,22 @@
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:2437",
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ResultComposer.swift:287",
-        "ARIA_V2_CONTRACT.md:71"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2MemoryOperations+Get.swift:15",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/FullRecordData.swift:6",
+        "docs/reference/ARIA_MCP_INTERFACE.md §5.3 Tier 3: Pinpoint"
       ],
       "source_gap": "Implement one v2 projection for subject, distilled, and full hydration."
     },
     "moot_update_memory": {
       "catalog_index": 4,
       "data_schema": {
-        "$ref": "#/definitions/mutation"
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:2730",
-        "packages/kits/LocusKit/Sources/LocusKit/EstateVerbs.swift:1343"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2MemoryMutations+Update.swift:10",
+        "packages/kits/LocusKit/Sources/LocusKit/Estate+mutate.swift"
       ],
       "source_gap": "Implement the MutateFrame receipt adapter."
     },
@@ -589,19 +1024,12 @@
       "catalog_index": 5,
       "data_schema": {
         "type": "object",
-        "properties": {
-          "memory_id": {
-            "$ref": "#/definitions/uuid"
-          }
-        },
-        "required": [
-          "memory_id"
-        ],
+        "properties": {},
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:2774",
-        "packages/kits/LocusKit/Sources/LocusKit/EstateVerbs.swift:1045"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2MemoryMutations+Withdraw.swift:10",
+        "packages/kits/LocusKit/Sources/LocusKit/Estate+Withdraw.swift"
       ],
       "source_gap": "Implement the WithdrawFrame receipt adapter."
     },
@@ -610,8 +1038,13 @@
       "data_schema": {
         "type": "object",
         "properties": {
-          "memory_id": {
-            "$ref": "#/definitions/uuid"
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "tombstoned",
+              "tombstoned_partially",
+              "nothing_tombstoned"
+            ]
           },
           "refused_sibling_memory_ids": {
             "type": "array",
@@ -621,14 +1054,14 @@
           }
         },
         "required": [
-          "memory_id",
+          "outcome",
           "refused_sibling_memory_ids"
         ],
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:2785",
-        "packages/kits/LocusKit/Sources/LocusKit/DrawerStore.swift:1228"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2MemoryMutations+Erase.swift:10",
+        "packages/kits/LocusKit/Sources/LocusKit/DrawerStore+ActiveDrawersAfter.swift:43"
       ],
       "source_gap": "Implement the ExpungeOutcome receipt adapter."
     },
@@ -636,23 +1069,12 @@
       "catalog_index": 7,
       "data_schema": {
         "type": "object",
-        "properties": {
-          "memory_id": {
-            "$ref": "#/definitions/uuid"
-          },
-          "mutation": {
-            "const": "confirm"
-          }
-        },
-        "required": [
-          "memory_id",
-          "mutation"
-        ],
+        "properties": {},
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:2821",
-        "packages/kits/LocusKit/Sources/LocusKit/EstateVerbs.swift:1343"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2MemoryMutations+Confirm.swift:10",
+        "packages/kits/LocusKit/Sources/LocusKit/Estate+mutate.swift"
       ],
       "source_gap": "Implement the confirmation receipt adapter."
     },
@@ -660,34 +1082,41 @@
       "catalog_index": 8,
       "data_schema": {
         "type": "object",
-        "properties": {
-          "memory_id": {
-            "$ref": "#/definitions/uuid"
-          },
-          "placement": {
-            "$ref": "#/definitions/placement"
-          }
-        },
-        "required": [
-          "memory_id",
-          "placement"
-        ],
+        "properties": {},
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:2839",
-        "packages/kits/LocusKit/Sources/LocusKit/EstateVerbs.swift:1668"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2MemoryMutations+Move.swift:10",
+        "packages/kits/LocusKit/Sources/LocusKit/Estate+Reanchor.swift"
       ],
       "source_gap": "Implement the ReanchorFrame receipt adapter."
     },
     "moot_link_memories": {
       "catalog_index": 9,
       "data_schema": {
-        "$ref": "#/definitions/tunnel"
+        "type": "object",
+        "properties": {
+          "tunnel_id": {
+            "$ref": "#/definitions/uuid"
+          },
+          "lifecycle": {
+            "type": "string",
+            "enum": [
+              "active",
+              "proposed",
+              "superseded",
+              "withdrawn"
+            ]
+          }
+        },
+        "required": [
+          "tunnel_id"
+        ],
+        "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:2913",
-        "packages/kits/LocusKit/Sources/LocusKit/EstateVerbs.swift:543"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2MemoryMutations+Link.swift:10",
+        "packages/kits/LocusKit/Sources/LocusKit/Estate+CaptureTunnel.swift"
       ],
       "source_gap": "Implement the Tunnel-to-v2 projection."
     },
@@ -698,9 +1127,6 @@
           {
             "type": "object",
             "properties": {
-              "tunnel_id": {
-                "$ref": "#/definitions/uuid"
-              },
               "new_endorser": {
                 "type": "boolean"
               },
@@ -713,7 +1139,6 @@
               }
             },
             "required": [
-              "tunnel_id",
               "new_endorser",
               "distinct_endorsers",
               "contested"
@@ -723,9 +1148,6 @@
           {
             "type": "object",
             "properties": {
-              "tunnel_id": {
-                "$ref": "#/definitions/uuid"
-              },
               "withdrawn": {
                 "type": "boolean"
               },
@@ -734,17 +1156,22 @@
               }
             },
             "required": [
-              "tunnel_id",
               "withdrawn",
               "contested"
             ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {},
             "additionalProperties": false
           }
         ]
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:3031",
-        "packages/kits/GeniusLocusKit/Sources/GeniusLocusKit/Brain/TunnelReviewLadder.swift:39"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2MemoryMutations+Review.swift:10",
+        "packages/kits/GeniusLocusKit/Sources/GeniusLocusKit/Brain/GeniusLocusKit+endorseTunnel.swift",
+        "packages/kits/GeniusLocusKit/Sources/GeniusLocusKit/Brain/GeniusLocusKit+objectToTunnel.swift"
       ],
       "source_gap": "Implement endorsement/objecting outcome adapters; user review needs its own typed outcome."
     },
@@ -766,8 +1193,8 @@
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:3119",
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ResultComposer.swift:862"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2KnowledgeJournalService+Connections.swift:5",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/ResultComposer+S5Edges.swift:11"
       ],
       "source_gap": "Implement the S5 graph-edge projection."
     },
@@ -789,19 +1216,36 @@
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:3162",
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ResultComposer.swift:862"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2KnowledgeJournalService+Connections.swift:11",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/ResultComposer+S5Edges.swift:11"
       ],
       "source_gap": "Implement the S5 graph-edge projection."
     },
     "moot_file_fact": {
       "catalog_index": 13,
       "data_schema": {
-        "$ref": "#/definitions/fact"
+        "type": "object",
+        "properties": {
+          "fact_id": {
+            "$ref": "#/definitions/uuid"
+          },
+          "state": {
+            "type": "string"
+          },
+          "event_time": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "fact_id",
+          "state"
+        ],
+        "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:3202",
-        "packages/kits/GeniusLocusKit/Sources/GeniusLocusKit/Verbs/VerbSurface.swift:481"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2KnowledgeJournalService+Facts.swift:7",
+        "packages/kits/GeniusLocusKit/Sources/GeniusLocusKit/Verbs/GeniusLocusKit+captureKGFact.swift"
       ],
       "source_gap": "Implement the KGFact-to-v2 projection."
     },
@@ -823,7 +1267,7 @@
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:3250"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2KnowledgeJournalService+Facts.swift:25"
       ],
       "source_gap": "Implement the FactSearchRow-to-v2 projection."
     },
@@ -831,18 +1275,11 @@
       "catalog_index": 15,
       "data_schema": {
         "type": "object",
-        "properties": {
-          "fact_id": {
-            "$ref": "#/definitions/uuid"
-          }
-        },
-        "required": [
-          "fact_id"
-        ],
+        "properties": {},
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:3339"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2KnowledgeJournalService+Facts.swift:54"
       ],
       "source_gap": "Implement the retire-fact receipt adapter."
     },
@@ -864,17 +1301,30 @@
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:3404"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2KnowledgeJournalService+Facts.swift:78"
       ],
       "source_gap": "Implement the FactTimelineRow-to-v2 projection."
     },
     "moot_write_journal": {
       "catalog_index": 17,
       "data_schema": {
-        "$ref": "#/definitions/journal_entry"
+        "type": "object",
+        "properties": {
+          "agent_name": {
+            "type": "string"
+          },
+          "written_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "agent_name"
+        ],
+        "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:3470"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2KnowledgeJournalService+Journal.swift:5"
       ],
       "source_gap": "Implement the diary-write receipt adapter."
     },
@@ -896,7 +1346,7 @@
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:3491"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2KnowledgeJournalService+Journal.swift:14"
       ],
       "source_gap": "Implement the diary-entry projection."
     },
@@ -936,7 +1386,7 @@
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:3534"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusEstateDiagnosticsProvider+Orientation.swift:47"
       ],
       "source_gap": "Implement the current status aggregation as typed v2 data."
     },
@@ -992,7 +1442,7 @@
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:3826"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusEstateDiagnosticsProvider+Map.swift:11"
       ],
       "source_gap": "Implement the wing/room count-map projection."
     },
@@ -1023,7 +1473,7 @@
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:3881"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusEstateDiagnosticsProvider+Orientation.swift:11"
       ],
       "source_gap": "Implement the mounted-handle ping adapter."
     },
@@ -1049,32 +1499,37 @@
       "source_anchors": [
         "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2MonitoringInspection.swift:42",
         "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2MonitoringInspection.swift:54",
-        "ARIA_V2_CONTRACT.md:45"
+        "docs/reference/ARIA_MCP_INTERFACE.md §10.2 Tier 2: Orientation"
       ]
     },
     "moot_reindex": {
       "catalog_index": 23,
       "data_schema": {
-        "type": "object",
+        "additionalProperties": false,
         "properties": {
+          "maintenance": {
+            "$ref": "#/definitions/reindex_maintenance"
+          },
           "state": {
             "type": "string",
             "enum": [
               "running",
-              "already_running"
+              "already_running",
+              "completed",
+              "incomplete"
             ]
           }
         },
         "required": [
           "state"
         ],
-        "additionalProperties": false
+        "type": "object"
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:3947",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusDataMobilityAuthority+Execute.swift:24",
         "packages/kits/GeniusLocusKit/Sources/GeniusLocusKit/Intake/EncodeIntake.swift:520"
       ],
-      "source_gap": "Implement a typed deferred-reindex receipt; queued work is not a completed count."
+      "source_gap": "The receipt carries the maintenance report (touched, rebuilt and lexicon wings; topic rooms) beside the state."
     },
     "moot_drain_status": {
       "catalog_index": 24,
@@ -1094,7 +1549,7 @@
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:4008"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusEstateDiagnosticsProvider+Maintenance.swift:11"
       ],
       "source_gap": "Implement the typed drain-status projection."
     },
@@ -1106,14 +1561,78 @@
           "matrix": {
             "type": "object",
             "properties": {
-              "generation": { "type": ["string", "null"] },
-              "migration_phase": { "type": "string" },
-              "phase": { "type": "string", "enum": ["idle", "queued", "running", "deferred", "failed"] },
-              "reason": { "type": ["string", "null"] },
-              "reclaimed_bytes": { "type": "integer", "minimum": 0 },
-              "watermark": { "type": "string" }
+              "generation": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "migration_phase": {
+                "type": "string"
+              },
+              "phase": {
+                "type": "string",
+                "enum": [
+                  "idle",
+                  "queued",
+                  "running",
+                  "deferred",
+                  "failed"
+                ]
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reclaimed_bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "watermark": {
+                "type": "string"
+              }
             },
-            "required": ["generation", "migration_phase", "phase", "reason", "reclaimed_bytes", "watermark"],
+            "required": [
+              "generation",
+              "migration_phase",
+              "phase",
+              "reason",
+              "reclaimed_bytes",
+              "watermark"
+            ],
+            "additionalProperties": false
+          },
+          "progress": {
+            "type": "object",
+            "properties": {
+              "done": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "model_id": {
+                "type": "string"
+              },
+              "phase": {
+                "type": "string",
+                "enum": [
+                  "training",
+                  "re-embedding",
+                  "publishing"
+                ]
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "done",
+              "model_id",
+              "phase",
+              "total"
+            ],
             "additionalProperties": false
           },
           "state": {
@@ -1130,7 +1649,7 @@
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:4001"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusEstateDiagnosticsProvider+Maintenance.swift:16"
       ],
       "source_gap": "Implement the typed rebuild-status projection."
     },
@@ -1159,7 +1678,7 @@
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:4126"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusEstateDiagnosticsProvider+Maintenance.swift:28"
       ],
       "source_gap": "Implement the derived timing metric projection."
     },
@@ -1168,19 +1687,13 @@
       "data_schema": {
         "type": "object",
         "properties": {
-          "applied": {
-            "type": "boolean"
-          },
           "mode": {
             "type": "string",
             "enum": [
               "suspectOnly",
-              "all"
+              "all",
+              "scorer"
             ]
-          },
-          "estate_id": {
-            "type": "string",
-            "format": "uuid"
           },
           "fdc_data_version": {
             "type": "string",
@@ -1253,6 +1766,27 @@
                 },
                 "new_qid": {
                   "type": "string"
+                },
+                "package_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "policy_profile_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "raw_score": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "result_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "source_revision_digest": {
+                  "type": "string",
+                  "minLength": 1
                 }
               },
               "required": [
@@ -1269,9 +1803,6 @@
           }
         },
         "required": [
-          "applied",
-          "mode",
-          "estate_id",
           "fdc_data_version",
           "fdc_recalculation_version",
           "scanned",
@@ -1289,23 +1820,15 @@
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/rust/src/v2/data_mobility_lower.rs"
+        "packages/kits/AriaMcpKit/rust/src/v2/data_mobility_lower/direct_data_mobility_lower_v2_data_mobility_lower.rs:78-269"
       ]
     },
     "moot_palace_import": {
       "catalog_index": 28,
       "data_schema": {
-        "type": "object",
+        "additionalProperties": false,
         "properties": {
-          "drawers_written": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "drawers_updated": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "drawers_skipped_unchanged": {
+          "drawers_skipped_partial_write": {
             "type": "integer",
             "minimum": 0
           },
@@ -1313,15 +1836,19 @@
             "type": "integer",
             "minimum": 0
           },
-          "drawers_skipped_partial_write": {
+          "drawers_skipped_unchanged": {
             "type": "integer",
             "minimum": 0
           },
-          "tunnels_created": {
+          "drawers_updated": {
             "type": "integer",
             "minimum": 0
           },
-          "items_skipped": {
+          "drawers_written": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "enqueued_for_encode": {
             "type": "integer",
             "minimum": 0
           },
@@ -1340,7 +1867,14 @@
               "minimum": 0
             }
           },
-          "enqueued_for_encode": {
+          "items_skipped": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "maintenance": {
+            "$ref": "#/definitions/import_maintenance"
+          },
+          "tunnels_created": {
             "type": "integer",
             "minimum": 0
           }
@@ -1358,10 +1892,10 @@
           "fields_dropped",
           "enqueued_for_encode"
         ],
-        "additionalProperties": false
+        "type": "object"
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:4444",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusDataMobilityAuthority+Execute.swift:61",
         "packages/kits/VaultKit/Sources/VaultKit/VaultBridge.swift:8"
       ],
       "source_gap": "Implement the ImportReport-to-v2 projection."
@@ -1369,20 +1903,9 @@
     "moot_json_import": {
       "catalog_index": 29,
       "data_schema": {
-        "type": "object",
+        "additionalProperties": false,
         "properties": {
-          "seed_name": {
-            "type": "string"
-          },
           "drawers_written": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "facts_written": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "tunnels_created": {
             "type": "integer",
             "minimum": 0
           },
@@ -1390,23 +1913,38 @@
             "type": "integer",
             "minimum": 0
           },
-          "subjects_provided": {
+          "facts_written": {
             "type": "integer",
             "minimum": 0
           },
-          "subjects_debt": {
-            "type": "integer",
-            "minimum": 0
+          "id_map": {
+            "additionalProperties": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "maintenance": {
+            "$ref": "#/definitions/import_maintenance"
+          },
+          "seed_name": {
+            "type": "string"
           },
           "seed_sha256": {
             "type": "string",
             "pattern": "^[0-9a-f]{64}$"
           },
-          "id_map": {
-            "type": "object",
-            "additionalProperties": {
-              "$ref": "#/definitions/uuid"
-            }
+          "subjects_debt": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "subjects_provided": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tunnels_created": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
@@ -1419,10 +1957,10 @@
           "subjects_debt",
           "seed_sha256"
         ],
-        "additionalProperties": false
+        "type": "object"
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:4529",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusDataMobilityAuthority+Execute.swift:78",
         "packages/kits/VaultKit/Sources/VaultKit/JsonImportBridge.swift:709"
       ],
       "source_gap": "Implement the JsonImportReport-to-v2 projection; id_map is optional."
@@ -1457,7 +1995,7 @@
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolDispatch.swift:780",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusOrchestrationProvider+FederatedSearch.swift:11",
         "packages/kits/GeniusLocusKit/Sources/GeniusLocusKit/Federation/FederatedRecallResult.swift:27"
       ],
       "source_gap": "Implement the grant-attributed FederatedRecallResult projection."
@@ -1498,8 +2036,8 @@
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/RecipeTools.swift:647",
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ToolProjection.swift:54"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2CognitionCatalogService.swift:32",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/ProjectedTool.swift:6"
       ],
       "source_gap": "Implement the ProjectedTool directory projection."
     },
@@ -1521,8 +2059,8 @@
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/RecipeTools.swift:688",
-        "packages/kits/CognitionKit/Sources/CognitionKit/RecipeCatalog.swift:57"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2CognitionCatalogService+Recipes.swift:7",
+        "packages/kits/CognitionKit/Sources/CognitionKit/RecipeCatalog.swift:18"
       ],
       "source_gap": "Implement the RecipeCatalog directory projection."
     },
@@ -1554,8 +2092,8 @@
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/RecipeTools.swift:721",
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ResultComposer.swift:940"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusOrchestrationProvider+Synthesize.swift:11",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/ResultComposer+Synthesis.swift:10"
       ],
       "source_gap": "Implement the SynthesisData-to-v2 projection."
     },
@@ -1572,9 +2110,6 @@
           },
           "winner_branch_id": {
             "$ref": "#/definitions/uuid"
-          },
-          "winner_plan_name": {
-            "type": "string"
           },
           "rankings": {
             "type": "array",
@@ -1597,8 +2132,8 @@
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/RecipeTools.swift:1633",
-        "packages/kits/CognitionKit/Sources/CognitionKit/MigrationBenchmark.swift:129"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusOrchestrationProvider+Migration.swift:11",
+        "packages/kits/CognitionKit/Sources/CognitionKit/MigrationComparisonReport.swift:11"
       ],
       "source_gap": "Implement typed public benchmark reports and comparison data without exposing live branch handles; winner fields are absent when no plan survives."
     },
@@ -1608,16 +2143,11 @@
         "type": "object",
         "properties": {
           "status": {
-            "const": "promoted"
-          },
-          "promoted_branch_id": {
-            "$ref": "#/definitions/uuid"
-          },
-          "discarded_branch_ids": {
-            "type": "array",
-            "items": {
-              "$ref": "#/definitions/uuid"
-            }
+            "type": "string",
+            "enum": [
+              "promoted",
+              "discarded"
+            ]
           },
           "discard_outcomes": {
             "type": "array",
@@ -1628,15 +2158,13 @@
         },
         "required": [
           "status",
-          "promoted_branch_id",
-          "discarded_branch_ids",
           "discard_outcomes"
         ],
         "additionalProperties": false
       },
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/RecipeTools.swift:1699",
-        "packages/kits/CognitionKit/Sources/CognitionKit/MigrationBenchmark.swift:129"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusOrchestrationProvider+Migration.swift:56",
+        "packages/kits/CognitionKit/Sources/CognitionKit/MigrationComparisonReport.swift:11"
       ],
       "source_gap": "Implement a shared typed promotion result that reports verified cleanup outcomes rather than requested discard ids."
     }

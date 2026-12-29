@@ -1,0 +1,10 @@
+{
+  "format": "aria-admin-estates-shape-v1",
+  "description": "Shape of GET /api/admin/estates in both ports (ARIA_MCP_INTERFACE.md section 13.1). The body is an object with the single key `hosted`, an array of entries. Every entry carries exactly `entryKeys`. `dutyState` is one of `dutyStates`: the first four are the state of the EstateHost that serves the estate in this serve; `unhosted` means no EstateHost in this serve serves it (an estate registered with the dispatcher, or any estate when the transport runs without a host roster). `mountState` is one of `mountStates`: the GeniusLocusKit mount state of an open estate, or `closed` for a rostered estate that is no longer open (its host stopped and closed it, or its start failed). `unmounted` is permitted but no port emits it, because GeniusLocusKit removes the entry on close. Any listed estate that is no longer open (rostered or registered) reports `closedEntry` for backend and mountState. The default estate is listed first; the rest follow in ascending order of the port's own UUID text, so the two ports may order non-default entries differently (Swift writes uppercase UUIDs, Rust lowercase) and no test compares cross-port order.",
+  "entryKeys": ["estateUUID", "estateName", "kind", "backend", "mountState", "dutyState"],
+  "kind": "GLK",
+  "backends": ["SQLite", "PostgreSQL", "InMemory", "closed"],
+  "dutyStates": ["notStarted", "starting", "running", "stopped", "unhosted"],
+  "mountStates": ["mounted", "quiesced", "draining", "unmounted", "closed"],
+  "closedEntry": { "backend": "closed", "mountState": "closed" }
+}

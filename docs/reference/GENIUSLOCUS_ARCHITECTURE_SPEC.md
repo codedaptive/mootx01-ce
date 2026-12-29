@@ -1,11 +1,11 @@
 ---
 title: GeniusLocus Architecture Specification
-version: 1.3.0
+version: 43.1.0
 description: "Authoritative architecture specification for the GeniusLocus substrate: estate model, Brain layer, recall pipeline, and audit reconstruction."
 status: accepted-1.1-target
 spec_type: kit
 authors: MOOTx01 maintainers
-date: 2026-09-04
+date: 2026-12-28
 relates_to:
   - the recorded engineering rule-05-07.md (lattice decision)
   - the provenance-bitmap contract (provenance bitmap decision)
@@ -18,7 +18,7 @@ relates_to:
 
 ### 1.1 Purpose
 
-This specification defines the GeniusLocus architecture: the data structures, operations, rules, and conformance requirements that any implementation must satisfy. It is a contract. It does not argue why the architecture is shaped as it is, plan implementation milestones, or enumerate open questions — this document is the contract.
+This specification defines the GeniusLocus architecture: the data structures, operations, rules, and conformance requirements that any implementation must satisfy. It is a contract. It does not argue why the architecture is shaped as it is, plan implementation milestones, or enumerate open questions: this document is the contract.
 
 ### 1.2 Audience
 
@@ -31,6 +31,31 @@ In scope: the storage tiers, bitmap layouts, action verbs, adjective system, lat
 Out of scope: any specific application built atop GeniusLocusKit; any specific tiny-model architecture trained against a GeniusLocus; any specific user interface; any specific access surface (aria-mcp, the MCP server) beyond noting that an access surface composes GeniusLoci and is not the substrate's concern.
 
 ---
+
+## 1.4 Provider and derivation ownership
+
+The ADR-032/033 private implementation composes these existing and new owners:
+
+| Owner | Responsibility and dependency boundary |
+|---|---|
+| ModelRuntimeKit | Package identity, lazy sessions, reservations, runtime budget and task admission. Its base has no estate/storage/GLK dependency. |
+| ModelRuntimeKitProviders | Concrete classification/compression hosts; depends on runtime contracts and ContextDistillLib's pure compression values. |
+| FactExtractionKit | Pure extraction requests, typed candidates, grounding and canonical values. Its base has no native inference dependency. |
+| FactExtractionKitProviders | Native extraction engines/templates and runtime-backed qualifier adapters. |
+| GeniusLocusKit | Admitted source cohorts, scheduled fact/filing duties, canonical query facade, derivation acceptance, worker selection and resource policy. Composes base contracts; applications inject native providers. |
+| LocusKit / CorpusKit / SynapseKit | Canonical source/fact storage, rebuildable scoped statistics, and generation-tagged vector storage respectively. |
+| ContextDistillLib / LatticeLib / EideticLib / SubstrateML | Pure compression reconstruction, label/scoring values, scored-anchor projection and numeric kernels. They do not own estate access or provider loading. |
+| ConvergenceKit and Apple host composition | Transfer declared artifacts/coordination through existing transports; GLK validates domain acceptance. Aggregates remain local unless explicitly manifested. |
+
+Swift's ModelRuntimeKit and FactExtractionKit expose separate base and Providers
+products; Rust retains separate base and provider crates. Model assets are external
+runtime packages. Supporting another architecture or template can require an adapter
+change; replacing files is not a promise of arbitrary package compatibility.
+
+App/CLI composition installs providers and live resource telemetry without adding
+a second scheduler or estate owner. Swift/Rust domain behavior is verified; native
+Rust OS telemetry, real CloudKit device execution and iOS hardware behavior are
+not inferred from those domain tests. See the [runtime contract](MODELRUNTIMEKIT_SPEC.md).
 
 ## 2. Definitions and terminology
 
@@ -150,9 +175,9 @@ Verbs partition into three flows by who initiates them:
 
 Every row is in exactly one content origin class, determined by which verb produced it:
 
-- **User content** — produced by `capture`, mutated by `mutate`, retired by `withdraw`. Default trust: `verbatim`.
-- **Substrate-derived content** — produced by `associate` or `propose`. Default trust: `derived` (associations) or `proposed` (proposals).
-- **Reference content** — produced by `learn`. Default trust: `canonical`.
+- **User content**: produced by `capture`, mutated by `mutate`, retired by `withdraw`. Default trust: `verbatim`.
+- **Substrate-derived content**: produced by `associate` or `propose`. Default trust: `derived` (associations) or `proposed` (proposals).
+- **Reference content**: produced by `learn`. Default trust: `canonical`.
 
 `mutate` may promote a row across classes (e.g., a confirmed proposal becomes derived or verbatim).
 
@@ -174,9 +199,9 @@ Every row in the substrate exists in three tiers simultaneously:
 
 Bitmap-tier fields use one of three patterns chosen by category type:
 
-- **Exclusive-deterministic** — Contiguous integers, no gaps. Used where a row is in exactly one value and values are discrete-and-named. Examples: state (within cluster), trust, mode, source, proposal_kind, target_object_type, capture_channel, content_kind, arity. Mask stability: equality queries forever.
-- **On-a-scale** — Spaced integers with gaps for future intermediate insertions. Used where values position on an ordered continuum. Examples: sensitivity, exportability, refresh_policy, decay_class, drift_severity, confidence. Mask stability: ordering queries forever.
-- **Non-exclusive set (bitset)** — One bit per value. Used where a row can have multiple values simultaneously. Examples: signal_sources_seen, feature_flags. Mask stability: equality and subset queries forever.
+- **Exclusive-deterministic**: Contiguous integers, no gaps. Used where a row is in exactly one value and values are discrete-and-named. Examples: state (within cluster), trust, mode, source, proposal_kind, target_object_type, capture_channel, content_kind, arity. Mask stability: equality queries forever.
+- **On-a-scale**: Spaced integers with gaps for future intermediate insertions. Used where values position on an ordered continuum. Examples: sensitivity, exportability, refresh_policy, decay_class, drift_severity, confidence. Mask stability: ordering queries forever.
+- **Non-exclusive set (bitset)**: One bit per value. Used where a row can have multiple values simultaneously. Examples: signal_sources_seen, feature_flags. Mask stability: equality and subset queries forever.
 
 (Note: state is contiguous within each of its three clusters but arranged across clusters at threshold boundaries, making it gradient-ordered overall.)
 
@@ -184,9 +209,9 @@ Bitmap-tier fields use one of three patterns chosen by category type:
 
 Fields are grouped within bitmaps by adjacency type so that adjacency-typed masks are dense ranges:
 
-- **Temporal adjacency** — Sharing a phase or cycle of the substrate's clock (state, refresh_policy, drift_severity, decay_class).
-- **Spatial adjacency** — Sharing a structural zone (sensitivity, exportability, mode, proposal_kind, target_object_type, arity).
-- **Empirical adjacency** — Sharing an evidence class or content shape (trust, source, confirmation_source, generated_by_class, capture_channel, content_kind, feature_flags, signal_sources_seen).
+- **Temporal adjacency**: Sharing a phase or cycle of the substrate's clock (state, refresh_policy, drift_severity, decay_class).
+- **Spatial adjacency**: Sharing a structural zone (sensitivity, exportability, mode, proposal_kind, target_object_type, arity).
+- **Empirical adjacency**: Sharing an evidence class or content shape (trust, source, confirmation_source, generated_by_class, capture_channel, content_kind, feature_flags, signal_sources_seen).
 
 The most-frequently-filtered adjacency cluster sits at the low bits of each bitmap.
 
@@ -194,9 +219,9 @@ The most-frequently-filtered adjacency cluster sits at the low bits of each bitm
 
 Every substrate row carries three Int64 columns:
 
-- **Adjective bitmap** — cross-noun uniform layout (§ 5.5).
-- **Operational bitmap** — per-noun layout (§ 5.6).
-- **Provenance bitmap** — Q1-locked layout (§ 5.7).
+- **Adjective bitmap**: cross-noun uniform layout (§ 5.5).
+- **Operational bitmap**: per-noun layout (§ 5.6).
+- **Provenance bitmap**: Q1-locked layout (§ 5.7).
 
 Total: 192 bits per row, 24 bytes. A million rows fits in 24 MB.
 
@@ -279,19 +304,24 @@ Proposal operational (spatial-dominant):
 
 ```
 Association operational (empirical-dominant):
-  Bits 0–9   signal_sources_seen  [empirical, bitset]
+  Bits 0–11  signal_sources_seen  [empirical, bitset]
                                   bit 0 co_recall
                                   bit 1 co_confirmed
                                   bit 2 dream_pairing
                                   bit 3 vector_similarity
                                   bit 4 shared_entity
                                   bit 5 explicit_human
-                                  bits 6–9 reserved
-  Bits 10–13 decay_class          [temporal,  scale-gapped]
-                                  0=pinned 4=slow 8=normal 12=fast
-  Bit  14    arity                [spatial,   contiguous]
+                                  bit 6 fingerprint_similarity
+                                  bit 7 cross_estate
+                                  bit 8 cross_tier
+                                  bit 9 action_outcome
+                                  bits 10–11 reserved
+  Bits 12–17 decay_class          [temporal,  scale-gapped]
+                                  0=pinned 16=slow 32=normal 48=fast
+                                  other values reserved
+  Bits 18–19 arity                [spatial,   contiguous]
                                   0=binary  1=n-ary  (v1 always binary)
-  Bits 15–63 reserved
+  Bits 20–63 reserved
 ```
 
 ```
@@ -359,7 +389,18 @@ KGFact operational (empirical-dominant):
                               3, 5, 7 reserved
   Bit  13    is_canonical     [empirical, exclusive]
                               0=local 1=canonical_to_estate
-  Bits 14–63 reserved
+  Bit  14    factVectorsIndexed [derived signal]
+                              on an active fact: 1 = the fact's
+                              two span vectors exist under the
+                              active encoder
+                              on a retired fact: 1 = rows may
+                              still exist and must be deleted;
+                              every retire sets it
+  Bit  15    isProvisional    [empirical, exclusive]
+                              1 = extracted, awaiting the
+                              user's accept or decline
+  Bits 16–62 reserved
+  Bit  63    never assigned (sign bit)
 ```
 
 ```
@@ -371,7 +412,8 @@ Tunnel operational (spatial-dominant):
   Bits 3–5   tunnel_lifecycle [temporal, contiguous]
                               0=active 1=proposed
                               2=superseded 3=withdrawn
-                              4–7 reserved
+                              4–7 reserved; an undeclared
+                              raw decodes as 3=withdrawn
   Bits 6–8   origin_class     [empirical, contiguous]
                               0=user_explicit 1=derived
                               2=imported 3=federated_sync
@@ -382,8 +424,24 @@ Tunnel operational (spatial-dominant):
                               1, 3, 5, 7 reserved
   Bit  12    has_inverse      [spatial, exclusive]
                               0=no_inverse_tunnel 1=inverse_present
-  Bits 13–63 reserved
+  Bit  13    is_retired       [temporal, exclusive]
+                              1 = suspended from active reads
+                              by recall-driven dreaming;
+                              reversible
+  Bit  14    is_endorsed      [empirical, exclusive]
+                              1 = a model reviewer endorsed
+                              this still-proposed tunnel
+  Bit  15    is_contested     [empirical, exclusive]
+                              1 = the review ledger holds both
+                              a model endorsement and a model
+                              objection
+  Bits 16–62 reserved
+  Bit  63    never assigned (sign bit)
 ```
+
+An undeclared tunnel_lifecycle raw (4–7) decodes as 3=withdrawn in both ports
+(R-126): it never reads as active, the decode does not throw, and it never
+rewrites the stored bitmap.
 
 ```
 DiaryEntry operational (empirical-dominant):
@@ -455,10 +513,10 @@ provenance_bitmap (Int64), low-to-high:
 
 Every drawer carries a lattice anchor:
 
-- `udc_code` — TEXT, required. The drawer's depth-coordinate classification code (see "One scheme, two field names" below). Empty string is the no-anchor sentinel.
-- `udc_facets` — TEXT, optional. Comma-separated additional facet codes.
-- `wikidata_qid` — TEXT, optional but recommended. Wikidata Q-ID (e.g., `Q11165`).
-- `wikidata_qids_secondary` — TEXT, optional. Comma-separated additional Q-IDs.
+- `udc_code`: TEXT, required. The drawer's depth-coordinate classification code (see "One scheme, two field names" below). Empty string is the no-anchor sentinel.
+- `udc_facets`: TEXT, optional. Comma-separated additional facet codes.
+- `wikidata_qid`: TEXT, optional but recommended. Wikidata Q-ID (e.g., `Q11165`).
+- `wikidata_qids_secondary`: TEXT, optional. Comma-separated additional Q-IDs.
 
 When `wikidata_qid` is absent at capture, the enrichment daemon populates it. When the daemon cannot resolve a Q-ID, the field remains NULL and the drawer is included in a periodic resolution sweep.
 
@@ -468,7 +526,7 @@ The estate's lattice footprint is the OR-reduction of every row's anchor, comput
 
 The depth coordinate is carried under **two different field names in two
 different layers**, both holding an **FDC code**. A reader wiring the two
-layers together must not mistake one field for the other — both are
+layers together must not mistake one field for the other: both are
 `String` (Swift) / TEXT (SQLite), so the compiler will not catch a code
 fed into the wrong layer's field.
 
@@ -692,8 +750,8 @@ Each verb's frame slots are fixed by the verb. The noun varies. Each noun publis
 | KGFact | mutate, withdraw, expunge, recall |
 | Vector | (substrate-managed; not directly verb-addressable) |
 | DiaryEntry | recall (read-only via this verb) |
-| Proposal | mutate (confirm/reject), withdraw, expunge, recall |
-| Association | mutate (only via substrate; weight updates), expunge, recall |
+| Proposal | propose (creates), mutate (confirm/reject), withdraw, expunge, recall |
+| Association | associate (creates), mutate (only via substrate; weight updates), expunge, recall |
 | LearnedReference | learn (creates), mutate (drift report), withdraw, expunge, recall |
 
 ### 7.3 Hydration levels for `recall`
@@ -875,7 +933,7 @@ public struct RecallFrame {
     public var filterChain: [Filter]            // at least one
     public var hydrationLevel: HydrationLevel = .structured
     public var limit: Int? = nil
-    public var ordering: Ordering = .byCaptureTimeDesc
+    public var ordering: Ordering = .byEventTimeDesc
     public var asOf: Date? = nil                // historical reconstruction (§ 6.8)
 }
 
@@ -952,8 +1010,8 @@ across two surfaces. Mass data **ingestion** lives behind an
 exchange-adapter pattern: an adapter decodes the external export into an
 intermediate note representation, then captures it with idempotent
 re-import and per-entry provenance (the `.importedFile` channel,
-`imported` source type). The substrate keeps only **orchestration** —
-parallel-run routing and recall-based migration verification — exposed on
+`imported` source type). The substrate keeps only **orchestration**
+(parallel-run routing and recall-based migration verification) exposed on
 the composition kit (GeniusLocusKit; as-shipped signatures in
 `GENIUSLOCUSKIT_INTERFACE.md` § 2):
 
@@ -1025,7 +1083,7 @@ These invariants are part of every method's contract regardless of whether they 
 
 The bitmap evaluator compiles a `RecallFrame.filterChain` into a sequence of operator primitives (§ 7.7) and executes that sequence against the estate's rows. This section defines the contract that every conforming evaluator must satisfy. Two conforming evaluators given the same estate and the same `RecallFrame` produce equivalent results.
 
-**The bitmap layouts in §§ 5.5–5.7 — field positions, bit widths, threshold values, masks — are implementation concerns of the evaluator. They are not part of the kit's public surface. Callers express intent through the named `Filter` cases below; the evaluator translates that intent into the bitmap operations the storage tier needs. A caller never writes `state < 3` or `trust < 4` or extracts a 4-bit field directly. The integers and thresholds live inside the evaluator.**
+**The bitmap layouts in §§ 5.5–5.7 (field positions, bit widths, threshold values, masks) are implementation concerns of the evaluator. They are not part of the kit's public surface. Callers express intent through the named `Filter` cases below; the evaluator translates that intent into the bitmap operations the storage tier needs. A caller never writes `state < 3` or `trust < 4` or extracts a 4-bit field directly. The integers and thresholds live inside the evaluator.**
 
 #### 7.9.1 Filter algebra
 
@@ -1098,7 +1156,7 @@ public indirect enum Filter {
 
 No case takes a raw bit position, mask, or threshold integer. Every case is either a named enum value (`.active`, `.verbatim`, `.elevated`) or a domain-meaningful argument (a date, a room ID, a vector). The integers from §§ 5.5–5.7 are the evaluator's private translation table, not the caller's vocabulary.
 
-A `RecallFrame.filterChain` is a `[Filter]` interpreted as `Filter.all(filterChain)` — implicit conjunction at the top level.
+A `RecallFrame.filterChain` is a `[Filter]` interpreted as `Filter.all(filterChain)`: implicit conjunction at the top level.
 
 #### 7.9.2 Filter compilation
 
@@ -1176,7 +1234,7 @@ let stream = estate.recall(RecallFrame(
         .trustworthy
     ],
     limit: 50,
-    ordering: .byCaptureTimeDesc
+    ordering: .byEventTimeDesc
 ))
 ```
 
@@ -1446,7 +1504,7 @@ A set-bit filter on any of the three fields can therefore prune a container whos
 
 The maintenance daemon updates fingerprints incrementally on capture and mutate. Fingerprint rebuilds on withdraw and expunge happen periodically rather than synchronously.
 
-AND-reductions across all rows in a container produce "bits set in EVERY row" — uniform invariants. The maintenance daemon validates such invariants periodically.
+AND-reductions across all rows in a container produce "bits set in EVERY row": uniform invariants. The maintenance daemon validates such invariants periodically.
 
 The `popcount` of a room's adjective OR-reduction is the room's diversity score. The dreaming daemon uses diversity score to prioritize mining work.
 
@@ -1646,7 +1704,7 @@ let stream = estate.recall(RecallFrame(
         .trustworthy
     ],
     limit: 50,
-    ordering: .byCaptureTimeDesc
+    ordering: .byEventTimeDesc
 ))
 ```
 
@@ -1668,11 +1726,11 @@ Full canonical evaluation is in § 7.9.7.
 
 A GeniusLocus is produced by composing kits:
 
-- **LocusKit** — a standalone semantic database and the canonical content + KG owner in GLK. Drawers, tunnels, KG facts, diary, manifest, audit.
-- **SynapseKit** — standalone-capable vector storage and nearest-neighbor machinery. In GLK every Corpus-derived vector row is keyed by canonical `Drawer.id`; other vector lanes retain explicit independent ownership.
-- **CorpusKit** — a standalone-capable RAG database. Standalone it owns documents and may optionally index token-budgeted passage ranges. In GLK it receives LocusKit Drawers through a GLK-owned content-source adapter and stores only derived BM25/vector/provider/checkpoint state. Passage production is disabled.
-- **GeniusLocusKit** — the GLK Super System: LocusKit + SynapseKit + CorpusKit + the Brain layer. It composes three independently usable kit capabilities over one canonical Drawer dataset, so every lane retrieves the same object and deduplication is by identity rather than content reconciliation.
-- **aria-mcp** — MCP access surface. Composes one or more underlying kit configurations.
+- **LocusKit**: a standalone semantic database and the canonical content + KG owner in GLK. Drawers, tunnels, KG facts, diary, manifest, audit.
+- **SynapseKit**: standalone-capable vector storage and nearest-neighbor machinery. In GLK every Corpus-derived vector row is keyed by canonical `Drawer.id`; other vector lanes retain explicit independent ownership.
+- **CorpusKit**: a standalone-capable RAG database. Standalone it owns documents and may optionally index token-budgeted passage ranges. In GLK it receives LocusKit Drawers through a GLK-owned content-source adapter and stores only derived BM25/vector/provider/checkpoint state. Passage production is disabled.
+- **GeniusLocusKit**: the GLK Super System: LocusKit + SynapseKit + CorpusKit + the Brain layer. It composes three independently usable kit capabilities over one canonical Drawer dataset, so every lane retrieves the same object and deduplication is by identity rather than content reconciliation.
+- **aria-mcp**: MCP access surface. Composes one or more underlying kit configurations.
 
 Applications use a kit; the kit owns its database files. There is no application-supplied substrate adapter.
 
@@ -1791,9 +1849,9 @@ Values for the drawer operational bitmap's `content_kind` field:
 
 ### H. Reference documents
 
-- `the recorded engineering rule-05-07.md` — lattice citation decision record
-- `the provenance-bitmap contract` — provenance bitmap decision record
-- `the estate-manifest contract` — manifest schema decision record
+- `the recorded engineering rule-05-07.md`: lattice citation decision record
+- `the provenance-bitmap contract`: provenance bitmap decision record
+- `the estate-manifest contract`: manifest schema decision record
 
 ---
 
@@ -1801,20 +1859,20 @@ Values for the drawer operational bitmap's `content_kind` field:
 
 ---
 
-## Addendum A — Recall-trace, write-policy, and schema-contract additions
+## Addendum A: Recall-trace, write-policy, and schema-contract additions
 
 The following three additions are part of the shipped contract. None is
 deferred: recall-trace nouns, capture-boundary write-policy enforcement,
 and versioned schema contracts for the MCP access surface.
 
-### A.1 — RecallTrace and RecallTraceItem nouns
+### A.1: RecallTrace and RecallTraceItem nouns
 
 Two new sidecar nouns are added to the substrate. They live in the LocusKit
 content database as separate tables, not as rows in the drawers table. They
-are not subject to the adjective/operational/provenance bitmap triple — they
+are not subject to the adjective/operational/provenance bitmap triple: they
 are trace infrastructure, not content.
 
-**RecallTrace** — one row per RecallStream invocation:
+**RecallTrace**: one row per RecallStream invocation:
 
 ```swift
 struct RecallTrace {
@@ -1827,7 +1885,7 @@ struct RecallTrace {
 }
 ```
 
-**RecallTraceItem** — one row per drawer surfaced in any RecallStream page:
+**RecallTraceItem**: one row per drawer surfaced in any RecallStream page:
 
 ```swift
 struct RecallTraceItem {
@@ -1877,7 +1935,7 @@ reward signal.
 creates a RecallTrace row and at least one RecallTraceItem row for every
 `recall()` invocation that returns a non-empty first page.
 
-### A.2 — Write policy enforcement at the capture boundary
+### A.2: Write policy enforcement at the capture boundary
 
 The `capture` verb enforces a content write policy before persisting. This
 policy applies when the actor is `mcp_agent` or `substrate_daemon`. It is
@@ -1894,7 +1952,7 @@ advisory (warning only) when the actor is `user`.
 
 **Conforming content:** compact summaries, verbatim user-authored content,
 decisions, lessons, constraints, open questions, artifact references, work
-logs — anything the human intentionally put into the capture surface.
+logs, anything the human intentionally put into the capture surface.
 
 **The write policy does not restrict user-authored content.** Its purpose
 is to prevent agent runtime write-back paths from bypassing human curation
@@ -1925,12 +1983,12 @@ rejects a capture from an `mcp_agent` actor carrying raw transcript content
 exceeding 2000 characters with `WriteViolation.rawTranscript`. The row must
 not appear in subsequent recall results.
 
-### A.3 — Versioned schema contracts for aria-mcp tools
+### A.3: Versioned schema contracts for aria-mcp tools
 
 Every aria-mcp tool call carries a `schema_version` string identifying
 the contract version the caller is operating against.
 
-**Version format:** `geniuslocus.<verb>.<major>` — for example:
+**Version format:** `geniuslocus.<verb>.<major>`, for example:
 
 | Tool | Schema version |
 |---|---|
@@ -1952,34 +2010,10 @@ into the aria-mcp spec.
 serve additional external memory-protocol contracts alongside
 `geniuslocus.recall.v1` without breaking changes. An aria-mcp adapter can
 register a second contract version for a given verb, making any
-GeniusLocusKit estate usable as a backend for that protocol — exposing the
+GeniusLocusKit estate usable as a backend for that protocol: exposing the
 structured recall, audit trail, and dreaming daemon through it. The contract
 versioning discipline makes this possible additively.
 
 ---
 
 *End of Addendum A.*
-
-## Changelog
-
-### 1.3.0 -- 2026-09-04
-Cross-reference updated: VECTORKIT_SPEC.md and VECTORKIT_INTERFACE.md renamed to SYNAPSEKIT_SPEC.md and SYNAPSEKIT_INTERFACE.md; VectorKit renamed to SynapseKit throughout. No behavioral changes.
-
-### 1.2.0 -- 2026-08-17
-
-Recorded the estate storage format as 1.1 in the manifest schema (§5.9). The
-string had read 1.0 since v1.0 ratification while the format moved twice
-beneath it: the shared-content cutover retired the legacy `chunks` copy lane,
-and the shadow-generation vector swap added generation columns and the
-`vector_generations` / `vector_rep_claims` tables. Documented that detection of
-the older format is structural rather than a read of the version string, and
-that `manifest_version` is a separate value which remains 1.0.
-
-### 1.1.0 -- 2026-07-20
-
-Defined shared-content kit composition: one canonical LocusKit Drawer dataset,
-CorpusKit attached indexing, Drawer-id results, standalone-only passage
-chunking, and the required pre-1.1 migration/rebuild gate.
-
-### 1.0.0 -- 2026-06-14
-Established under VERSIONING.md: version number removed from the filename; front matter normalized; baselined at 1.0.0.

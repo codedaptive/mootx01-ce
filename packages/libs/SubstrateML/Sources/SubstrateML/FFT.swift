@@ -1,4 +1,5 @@
 // FFT.swift
+// This file is over 150 lines because of the algorithm's notes: its header, property and performance notes.
 //
 // Discrete Fourier Transform and rhythm analysis per cookbook
 // § 8.10 and § 11.14.
@@ -13,70 +14,17 @@
 //
 // The reference implementation is Cooley-Tukey radix-2 decimation-
 // in-time. It is O(N log N) on power-of-2 lengths and produces
-// IEEE-754 Double output. The production NeuronKit implementation
-// on Apple silicon routes to vDSP_fft (Accelerate framework, AMX-
-// accelerated on M-series) and MUST produce bit-identical output
-// to this scalar reference on the conformance test vectors.
+// IEEE-754 Double output. It is the only FFT in the port: NeuronKit's
+// rhythm lens calls `FFT.forward` directly.
 //
 // CONSTITUTIONAL: FFT input length must be a power of two. The
 // cookbook's typical window (1024 samples) satisfies this. For
 // non-power-of-two windows, the caller pads with zeros to the
-// next power of two; the reference does not implement Bluestein's
-// algorithm for arbitrary sizes (deferred until usage requires).
+// next power of two; the reference implements only power-of-two lengths;
+// Bluestein's algorithm for arbitrary sizes is not implemented.
 
 import Foundation
 import SubstrateTypes
-
-// MARK: - Complex number type
-
-/// IEEE-754 Double-precision complex number. Real and imaginary
-/// parts are independent Doubles. The Swift and Rust references
-/// produce bit-identical output on the same Double-arithmetic
-/// inputs.
-public struct Complex: Hashable, Sendable {
-    public var real: Double
-    public var imag: Double
-
-    @inlinable
-    public init(real: Double, imag: Double) {
-        self.real = real
-        self.imag = imag
-    }
-
-    public static let zero = Complex(real: 0, imag: 0)
-
-    /// Magnitude `sqrt(re² + im²)`. Used for spectrum magnitude
-    /// extraction per cookbook § 8.10.
-    @inlinable
-    public var magnitude: Double {
-        return (real * real + imag * imag).squareRoot()
-    }
-
-    /// Squared magnitude, avoiding the sqrt. Useful when only
-    /// relative ordering matters (e.g., argmax).
-    @inlinable
-    public var magnitudeSquared: Double {
-        return real * real + imag * imag
-    }
-
-    @inlinable
-    public static func + (a: Complex, b: Complex) -> Complex {
-        return Complex(real: a.real + b.real, imag: a.imag + b.imag)
-    }
-
-    @inlinable
-    public static func - (a: Complex, b: Complex) -> Complex {
-        return Complex(real: a.real - b.real, imag: a.imag - b.imag)
-    }
-
-    @inlinable
-    public static func * (a: Complex, b: Complex) -> Complex {
-        return Complex(
-            real: a.real * b.real - a.imag * b.imag,
-            imag: a.real * b.imag + a.imag * b.real
-        )
-    }
-}
 
 // MARK: - FFT
 
@@ -133,12 +81,10 @@ public enum FFT {
                     let tReal = wReal * oddVal.real - wImag * oddVal.imag
                     let tImag = wReal * oddVal.imag + wImag * oddVal.real
                     let evenVal = buffer[evenIdx]
-                    // buffer[evenIdx] = evenVal + t
                     buffer[evenIdx] = Complex(
                         real: evenVal.real + tReal,
                         imag: evenVal.imag + tImag
                     )
-                    // buffer[oddIdx] = evenVal - t
                     buffer[oddIdx] = Complex(
                         real: evenVal.real - tReal,
                         imag: evenVal.imag - tImag
@@ -189,110 +135,6 @@ public enum FFT {
     }
 }
 
-// MARK: - Rhythm analysis (cookbook § 8.10 / § 11.14)
-
-/// Result of rhythm analysis over a binary time series extracted
-/// from one fingerprint bit across N AmbientSamples.
-///
-/// `dominantPeriodSeconds` is `nil` when no dominant period can
-/// be identified (e.g., the series is constant or all energy
-/// concentrates at DC). The cookbook recommends treating a nil
-/// dominant period as "no rhythm" rather than a default value.
-public struct RhythmResult: Sendable, Hashable {
-    public let dominantPeriodSeconds: Double?
-    public let spectralEnergy: Double
-    public let windowBuckets: Int
-    public let bucketDurationSeconds: Double
-
-    public init(dominantPeriodSeconds: Double?,
-                spectralEnergy: Double,
-                windowBuckets: Int,
-                bucketDurationSeconds: Double) {
-        self.dominantPeriodSeconds = dominantPeriodSeconds
-        self.spectralEnergy = spectralEnergy
-        self.windowBuckets = windowBuckets
-        self.bucketDurationSeconds = bucketDurationSeconds
-    }
-}
-
-public enum RhythmAnalysis {
-
-    /// Analyze rhythm from a binary time series. Input is a
-    /// power-of-two length array of 0.0/1.0 values (one per
-    /// AmbientSample bucket, in chronological order).
-    ///
-    /// `bucketDurationSeconds` is the AmbientSample bucket size
-    /// (30.0 for system-30-sec buckets, 300.0 for 5-min buckets).
-    ///
-    /// Returns the dominant period in seconds and the total
-    /// spectral energy excluding DC.
-    public static func analyze(series: [Double],
-                                bucketDurationSeconds: Double) -> RhythmResult {
-        let n = series.count
-        precondition(n > 0 && (n & (n - 1)) == 0,
-                     "rhythm series length must be a positive power of two")
-        precondition(bucketDurationSeconds > 0,
-                     "bucket duration must be positive")
-
-        let spectrum = FFT.forward(real: series)
-        let magnitudes = spectrum.map { $0.magnitude }
-
-        // Search the positive-frequency half excluding DC for the
-        // dominant magnitude. The Nyquist bin sits at N/2; the
-        // unique positive frequencies are bins 1..N/2 inclusive.
-        let halfN = n / 2
-        var bestBucket = 0
-        var bestMag = 0.0
-        for k in 1...halfN {
-            if magnitudes[k] > bestMag {
-                bestMag = magnitudes[k]
-                bestBucket = k
-            }
-        }
-
-        // Spectral energy excluding DC (bin 0).
-        var energy = 0.0
-        for k in 1..<n {
-            energy += magnitudes[k]
-        }
-
-        // Dominant period: total span (N * bucket duration) divided
-        // by dominant frequency bin. If no positive bin had energy,
-        // there is no dominant period.
-        let dominantPeriod: Double?
-        if bestBucket == 0 || bestMag == 0.0 {
-            dominantPeriod = nil
-        } else {
-            dominantPeriod = (Double(n) * bucketDurationSeconds) / Double(bestBucket)
-        }
-
-        return RhythmResult(
-            dominantPeriodSeconds: dominantPeriod,
-            spectralEnergy: energy,
-            windowBuckets: n,
-            bucketDurationSeconds: bucketDurationSeconds
-        )
-    }
-
-    /// Extract the binary series for a given fingerprint bit
-    /// position across an ordered list of AmbientSample
-    /// fingerprints, then analyze. Convenience wrapper around
-    /// `analyze(series:bucketDurationSeconds:)`.
-    public static func analyze(fingerprints: [Fingerprint256],
-                                block: Int,
-                                bitPosition: Int,
-                                bucketDurationSeconds: Double) -> RhythmResult {
-        precondition((0..<4).contains(block),
-                     "block must be 0..3")
-        precondition((0..<64).contains(bitPosition),
-                     "bit position within block must be 0..63")
-        let absoluteBit = block * 64 + bitPosition
-        let series = fingerprints.map { $0.bit(at: absoluteBit) ? 1.0 : 0.0 }
-        return analyze(series: series,
-                       bucketDurationSeconds: bucketDurationSeconds)
-    }
-}
-
 // MARK: - Properties (informally verified)
 //
 //   linearity:      FFT(α·x + β·y) = α·FFT(x) + β·FFT(y)
@@ -307,7 +149,7 @@ public enum RhythmAnalysis {
 // MARK: - Performance budget
 //
 // Cookbook § 8.10: O(N log N), ~10 µs at N=1024 on Apple Silicon.
-// This scalar reference is slower (single-threaded Swift, no SIMD)
-// but still completes in well under 1 ms for N=1024. Production
-// vDSP_fft on M-series via Accelerate hits the budget. Conformance
-// is bit-identical output, not wall-clock parity.
+// The scalar FFT's N=1024 cost is not measured in this zone; the cookbook
+// estimate is about 10 µs (estimate only). This scalar
+// path is the only implementation; neither port has an accelerated one.
+// Conformance is bit-identical output, not wall-clock parity.

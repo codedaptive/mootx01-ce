@@ -1,0 +1,78 @@
+{
+  "identity": "first_party_fact_capture",
+  "name": "moot_file_fact",
+  "lanes": [
+    "first_party"
+  ],
+  "effect": "write",
+  "description": "Store a typed fact, optionally grounded in a source memory.",
+  "intents": [],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "event_time": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "object": {
+        "type": "string"
+      },
+      "predicate": {
+        "type": "string"
+      },
+      "source_memory_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "subject": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "subject",
+      "predicate",
+      "object"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "meta": {
+        "additionalProperties": true,
+        "properties": {
+          "effect": {
+            "const": "write"
+          }
+        },
+        "required": [
+          "effect"
+        ],
+        "type": "object"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_file_fact"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

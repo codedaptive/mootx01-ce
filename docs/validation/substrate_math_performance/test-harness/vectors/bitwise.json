@@ -388,11 +388,11 @@
   ],
   "cookbook_section": "§8.6",
   "format_version": "1",
-  "generated_at": "2026-05-17T12:55:51Z",
+  "generated_at": "2026-10-18T11:19:19Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "glref-swift-BitwiseArithmetic.swift"
+    "reference_file": "GeniusLocusReference/glref-swift-BitwiseArithmetic.swift"
   },
   "output_crc32": "0x05230c95",
   "primitive": "bitwise",

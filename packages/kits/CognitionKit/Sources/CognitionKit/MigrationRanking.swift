@@ -1,24 +1,18 @@
 // MigrationRanking.swift
 //
-// The DETERMINISTIC DECISION CORE of MigrationBenchmark, factored out of
-// the estate-driven recipe so it can be conformance-gated against the
-// Rust version (CognitionKit/rust/src/migration_ranking.rs). Per CLAUDE.md
-// neither version leads; both implement the same spec and agree on shared
-// fixtures.
+// The deterministic decision core of MigrationBenchmark. It is factored out
+// of the estate-driven recipe so the decisions can be tested without an
+// estate.
 //
-// Everything here is a PURE function of its inputs — no estate, no
-// branch handles, no UUIDs, no clock, no randomness, no unordered
-// iteration that reaches the output. That is exactly what makes it
-// portable and gateable: `MigrationBenchmark.run` does the estate I/O
-// (Swift-only, needs the GLK handle) and delegates every *decision* —
-// the C-13 gate, the lost-concept union, the survivor ranking, the
-// duplicate-plan guard — to these functions. The Rust crate implements these
-// same functions and its tests assert identical outputs on the same
-// fixtures the Swift `MigrationRankingTests` use.
+// Everything here is a pure function of its inputs: no estate, no branch
+// handles, no UUIDs, no clock, no randomness, and no unordered iteration
+// that reaches the output. `MigrationBenchmark.run` does the estate I/O and
+// delegates every decision (the C-13 gate, the lost-concept union, the
+// survivor ranking, the duplicate-plan guard) to these functions.
 
 import Foundation
 
-/// Pure decision logic shared by the Swift recipe and the Rust version.
+/// Pure decision logic used by `MigrationBenchmark` and `MigrationOrchestration`.
 public enum MigrationRanking {
 
     /// One plan's benchmark outcome, stripped of any estate identity
@@ -79,7 +73,7 @@ public enum MigrationRanking {
     /// The lost-concept set for one plan: the union of concepts never
     /// captured (`dropped`) and concepts captured but not recalled by the
     /// benchmark (`notFound`), de-duplicated and sorted for a
-    /// deterministic, cross-version-identical result.
+    /// deterministic result.
     public static func lostConcepts(
         dropped: [String], notFound: [String]
     ) -> [String] {
@@ -88,8 +82,8 @@ public enum MigrationRanking {
 
     /// Partition origin `(id, content)` pairs into the ids worth migrating
     /// (non-empty after trimming) and the ids dropped as unmigratable.
-    /// Order-preserving within each bucket. Mirrors the partition
-    /// `MigrationBenchmark.run` performs over `ExternalEntry`.
+    /// Order-preserving within each bucket. Applies the same rule that
+    /// `MigrationBenchmark.run` applies inline over `ExternalEntry`.
     public static func partitionOrigin(
         _ entries: [(id: String, content: String)]
     ) -> (migratable: [String], dropped: [String]) {

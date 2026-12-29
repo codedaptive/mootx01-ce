@@ -1,44 +1,31 @@
 // LatticeCodeState.swift
 //
-// The valid-but-unknown-code state from docs/canon/LAUNCH_PLAN.md
-// §EideticLib. An MDCC code presented to EideticLib is one of three
-// things:
+// Three-state classification of an FDC code presented to EideticLib:
 //
-//   - malformed: the string does not match the MDCC grammar
+//   - malformed: the string does not match the FDC code grammar
 //   - known:     the string is well-formed and present in the
-//                caller's bound canon
-//   - pending:   the string is well-formed but not yet in the
-//                caller's bound canon — accepted, stored, and
-//                round-tripped intact, resolvable on the next
-//                canon pull
-//
-// The grammar in LatticeCodeGrammar is the same grammar enforced by
-// LatticeLib's Code.isWellFormed(_:). It is reimplemented here in
-// six lines so EideticLib can validate codes without importing
-// LatticeLib. The two implementations are conformance-checked via
-// agreement tests in LatticeLib's CodeTests.
+//                caller's known set
+//   - pending:   the string is well-formed but not in the caller's
+//                known set. It is accepted and round-trips intact.
 
 import Foundation
 
-/// The state a candidate MDCC code is in relative to a bound canon.
-/// Conforms to Codable so a pending code round-trips intact through
-/// storage layers — that is the core invariant of the launch plan's
-/// valid-but-unknown-code requirement.
+/// The state of a candidate FDC code relative to the caller's known set.
+/// Codable, so a pending code round-trips unchanged through storage. The
+/// JSON wire form is `{"state":"<malformed|known|pending>","code":"<raw>"}`,
+/// identical to the Rust port's serde form (SPEC I-11).
 public enum LatticeCodeState: Sendable, Hashable, Codable {
 
-    /// The string does not match the MDCC grammar. The associated
+    /// The string does not match the FDC code grammar. The associated
     /// value preserves the original input for error reporting.
     case malformed(String)
 
-    /// Well-formed and present in the bound canon. The associated
-    /// value is the code itself; resolution to a label/entry is
-    /// performed by the consumer through their LatticeLib canon.
+    /// Well-formed and in the caller's known set. The associated value
+    /// is the code itself. EideticLib does not resolve labels.
     case known(String)
 
-    /// Well-formed but not present in the bound canon. The
-    /// pending state. Consumers must accept and round-trip the
-    /// code intact; it will resolve on the next canon pull or
-    /// when a newer canon ships.
+    /// Well-formed but not in the caller's known set. Consumers must
+    /// accept the code and round-trip it unchanged.
     case pending(String)
 
     /// The original input string, regardless of state. Lets
@@ -51,34 +38,80 @@ public enum LatticeCodeState: Sendable, Hashable, Codable {
     }
 
     /// True when the code passed the grammar check. False only
-    /// for `.malformed`. Useful in tests that assert pending
-    /// codes are accepted.
+    /// for `.malformed`.
     public var isWellFormed: Bool {
         switch self {
         case .malformed: return false
         case .known, .pending: return true
         }
     }
+
+    // MARK: Codable (explicit)
+
+    // The synthesized Codable for an enum with associated values writes
+    // `{"pending":{"_0":"..."}}`. That form is not the Rust port's, so a
+    // pending code stored by one port could not be read by the other. The
+    // explicit encoding below writes the adjacently tagged form Rust's
+    // `#[serde(tag = "state", content = "code")]` produces.
+
+    private enum CodingKeys: String, CodingKey {
+        case state
+        case code
+    }
+
+    /// The `state` tag values, lowercase to match Rust's `rename_all`.
+    private enum StateTag: String {
+        case malformed
+        case known
+        case pending
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let tagText = try container.decode(String.self, forKey: .state)
+        let code = try container.decode(String.self, forKey: .code)
+        guard let tag = StateTag(rawValue: tagText) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .state,
+                in: container,
+                debugDescription: "unknown LatticeCodeState tag \(tagText.debugDescription)"
+            )
+        }
+        switch tag {
+        case .malformed: self = .malformed(code)
+        case .known: self = .known(code)
+        case .pending: self = .pending(code)
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        let tag: StateTag
+        switch self {
+        case .malformed: tag = .malformed
+        case .known: tag = .known
+        case .pending: tag = .pending
+        }
+        try container.encode(tag.rawValue, forKey: .state)
+        try container.encode(rawCode, forKey: .code)
+    }
 }
 
-/// The MDCC code grammar in EideticLib. Pure-Swift, no canon access.
+/// The FDC code grammar in EideticLib. Pure Swift, no canon access.
 ///
-/// Parallel implementation of LatticeLib's `Code.isWellFormed(_:)`. Kept
-/// as a dependency-free grammar check so `classifyLatticeCode` can
-/// validate a code's shape without loading the canon, even though
-/// EideticLib now depends on LatticeLib for resolution. Bit-for-bit
-/// agreement with LatticeLib is enforced by tests that share the
-/// canonical conformance vectors in LatticeLib's test target.
+/// Parallels LatticeLib's `Code.isWellFormed(_:)`. `classifyLatticeCode`
+/// uses this copy so it can check a code's shape without the canon.
+/// `Tests/SharedVectors/grammar_vectors.json` pins both implementations to
+/// the same answers in both ports (SPEC I-8); change them together.
 public enum LatticeCodeGrammar {
 
-    /// Maximum digits permitted after the decimal point. Matches
-    /// LatticeLib's `Code.maxExtensionDigits` (v1: 8). Locked across
-    /// both implementations.
+    /// Maximum digits permitted after the decimal point. Must equal
+    /// LatticeLib's `Code.maxExtensionDigits` (8).
     public static let maxExtensionDigits: Int = 8
 
-    /// True if `code` matches the MDCC code grammar:
-    /// three ASCII digits optionally followed by a dot and up to
-    /// eight ASCII digits.
+    /// True if `code` matches the FDC code grammar: three ASCII digits,
+    /// optionally followed by a dot and up to `maxExtensionDigits` ASCII
+    /// digits.
     public static func isWellFormed(_ code: String) -> Bool {
         let parts = code.split(
             separator: ".",

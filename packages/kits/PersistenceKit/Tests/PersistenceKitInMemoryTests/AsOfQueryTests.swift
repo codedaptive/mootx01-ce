@@ -1,8 +1,8 @@
 // AsOfQueryTests.swift
 //
 // Verifies the as-of temporal query surface on the InMemory backend.
-// Part 1: the gate is ON — .asOf returns featureGated; .present and
-// nil behave identically to the standard query.
+// .asOf is gated and returns featureGated; .present and nil behave
+// identically to the standard query.
 
 import Testing
 import Foundation

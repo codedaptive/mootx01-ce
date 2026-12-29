@@ -3,11 +3,8 @@
 // Tier-ascending query protocol per cookbook § 12.4 / paper § 9.3.
 // swift-testing peer suite for Sources/SubstrateML/TierAscendingQuery.swift.
 //
-// rust/src/tier_query.rs documents an intentional Swift/Rust
-// asymmetry — RecallScore/RecallResult/DistanceBreakdown/RowProjection
-// have no Rust equivalent by design — so this suite tests the query
-// PROTOCOL behavior (local dispatch, combine, DP noising, privacy
-// ledger) rather than chasing Rust parity on those Swift-only shapes.
+// This suite tests the query PROTOCOL behavior (local dispatch, combine,
+// DP noising, privacy ledger).
 
 import Foundation
 import Testing
@@ -93,34 +90,27 @@ struct TierAscendingQueryTests {
         #expect(a.rows.first?.score != c.rows.first?.score)
     }
 
-    // MARK: - Privacy ledger
-
-    @Test("a fresh ledger reports the full daily budget as remaining")
-    func ledgerStartsFull() {
-        let peer = UUID()
-        let ledger = PrivacyLedger(dailyBudget: DPParameters(epsilon: 1.0, delta: 1e-6))
-        let rem = ledger.remaining(peer: peer)
-        #expect(rem.epsilon == 1.0)
-        #expect(rem.delta == 1e-6)
-        #expect(ledger.canConsume(peer: peer, query: DPParameters(epsilon: 0.5, delta: 0)))
+    @Test func dpNoiseSetsConfidenceInterval() throws {
+        let result = RecallResult(rows: [], primitiveName: "p")
+        let noised = TierAscendingQueryProtocol.applyDPToContribution(result, budget: DPParameters(epsilon: 1), rngSeed: 42)
+        let ci = try #require(noised.confidenceInterval)
+        #expect(abs(ci.lower + 1.96) < 1e-5)
+        #expect(abs(ci.upper - 1.96) < 1e-5)
     }
 
-    @Test("consume debits the budget and eventually refuses over-budget queries")
-    func ledgerConsumeAndRefuse() {
-        let peer = UUID()
-        var ledger = PrivacyLedger(dailyBudget: DPParameters(epsilon: 1.0, delta: 1e-6))
-        ledger.consume(peer: peer, query: DPParameters(epsilon: 0.8, delta: 0))
-        #expect(abs(ledger.remaining(peer: peer).epsilon - 0.2) < 1e-9)
-        // 0.8 already spent; a 0.5 query would exceed the 1.0 budget.
-        #expect(ledger.canConsume(peer: peer, query: DPParameters(epsilon: 0.5, delta: 0)) == false)
+    @Test func dpNoisePreservesPrimitiveName() {
+        let result = RecallResult(rows: [], primitiveName: "recall_hybrid")
+        let noised = TierAscendingQueryProtocol.applyDPToContribution(result, budget: DPParameters(epsilon: 0.5), rngSeed: 0)
+        #expect(noised.primitiveName == "recall_hybrid")
     }
 
-    @Test("dailyReset restores the full budget")
-    func ledgerDailyReset() {
-        let peer = UUID()
-        var ledger = PrivacyLedger(dailyBudget: DPParameters(epsilon: 1.0, delta: 1e-6))
-        ledger.consume(peer: peer, query: DPParameters(epsilon: 0.9, delta: 0))
-        ledger.dailyReset()
-        #expect(ledger.remaining(peer: peer).epsilon == 1.0)
+    @Test func dpNoiseZeroesDistanceBreakdown() {
+        let result = RecallResult(
+            rows: [score(UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)), 1.0)],
+            breakdown: DistanceBreakdown(lattice: 0.1, fingerprint: 0.2, temporal: 0.3, bitmap: 0.4),
+            primitiveName: "recall_vector")
+        let noised = TierAscendingQueryProtocol.applyDPToContribution(
+            result, budget: DPParameters(epsilon: 1.0), rngSeed: 42)
+        #expect(noised.breakdown == DistanceBreakdown())
     }
 }

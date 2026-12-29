@@ -3,8 +3,8 @@
 // Generalized Reciprocal Rank Fusion (RRF) over an arbitrary set of
 // per-lane ranked inputs.
 //
-// Lane E — fusion. Consumes Lane F types (LaneTag, FusedHit) and
-// produces a deterministic merged result list. Does NOT depend on
+// Consumes LaneTag and FusedHit and produces a deterministic merged result list.
+// Does NOT depend on
 // any specific lane's implementation — vector, BM25, MaxSim, and
 // any future lane all plug in as a ranked [(itemID, rank)] list
 // tagged with a LaneTag.
@@ -22,8 +22,6 @@
 //
 // Thread-safety: all state is local to the static function; the
 // function is fully reentrant and Sendable-safe.
-//
-// Rust twin: CorpusKit/rust/src/engine/fusion.rs
 
 import Foundation
 
@@ -127,10 +125,10 @@ public enum Fusion {
             )
         }
 
-        // Sort: fusedScore DESC, itemID ASC on exact ties.
-        // The itemID tie-break is the universal rule from retrieval
-        // algorithms reference §0.3: "smaller id wins." This matches
-        // the existing HybridRecall tie-break on UUID.uuidString.
+        // Sort: fusedScore DESC, itemID ASC on exact ties. Among items with equal
+        // fused scores, the smaller itemID sorts first, so the order is deterministic.
+        // This matches the HybridRecall tie-break (SPEC B-4, docs/reference/CORPUSKIT_SPEC.md:591-597:
+        // ties broken by id.uuidString ascending).
         hits.sort {
             if $0.fusedScore != $1.fusedScore {
                 return $0.fusedScore > $1.fusedScore
@@ -139,57 +137,5 @@ public enum Fusion {
         }
 
         return hits
-    }
-
-    // MARK: - Scored-list overload (convenience)
-
-    /// Fuse per-lane score lists (highest score = rank 1) into `[FusedHit]`.
-    ///
-    /// A convenience overload for callers that have per-lane scores and
-    /// a pre-sorted order rather than pre-computed ranks. The position
-    /// within each lane's array (0-based index) becomes the 1-based rank.
-    /// The provided order is used as-is — callers are responsible for
-    /// sorting their lists before passing (score descending, itemID
-    /// ascending on ties, to match the universal tie-break rule).
-    /// Duplicate itemIDs within the same lane are deduplicated: the
-    /// first occurrence (best rank) is kept, same as the primary overload.
-    ///
-    /// - Parameters:
-    ///   - scoredLists: For each lane, a score-sorted array of
-    ///     `(itemID, score)` pairs where higher score is better and
-    ///     index 0 corresponds to rank 1.
-    ///   - weights: Weight per lane.
-    ///   - rrfK: RRF smoothing constant. Must be > 0 (default 60).
-    /// - Returns: `[FusedHit]` sorted by fusedScore DESC, itemID ASC.
-    public static func fuse(
-        scoredLists: [LaneTag: [(itemID: String, score: Float)]],
-        weights: [LaneTag: Float],
-        rrfK: Float = 60
-    ) -> [FusedHit] {
-        var rankedLists: [LaneTag: [(itemID: String, rank: Int)]] = [:]
-        var laneScores: [LaneTag: [String: Float]] = [:]
-
-        for (lane, scoredList) in scoredLists {
-            var ranked: [(itemID: String, rank: Int)] = []
-            ranked.reserveCapacity(scoredList.count)
-            var rawScores: [String: Float] = [:]
-            rawScores.reserveCapacity(scoredList.count)
-
-            for (idx, entry) in scoredList.enumerated() {
-                // Position 0 in the array = rank 1.
-                ranked.append((itemID: entry.itemID, rank: idx + 1))
-                rawScores[entry.itemID] = entry.score
-            }
-
-            rankedLists[lane] = ranked
-            laneScores[lane] = rawScores
-        }
-
-        return fuse(
-            rankedLists: rankedLists,
-            laneScores: laneScores,
-            weights: weights,
-            rrfK: rrfK
-        )
     }
 }

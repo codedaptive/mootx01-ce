@@ -16,7 +16,8 @@ struct AuditBridgeTests {
     private func event(
         verb: String,
         beforeAnchor: SubstrateTypes.LatticeAnchor?,
-        afterAnchor: SubstrateTypes.LatticeAnchor
+        afterAnchor: SubstrateTypes.LatticeAnchor,
+        afterAdjective: Int64 = 0
     ) -> AuditEvent {
         AuditEvent(
             estateUuid: UUID(),
@@ -24,7 +25,7 @@ struct AuditBridgeTests {
             hlc: HLC(physicalTime: 100, logicalCount: 0, nodeID: 1),
             verb: verb,
             beforeBitmaps: verb == "capture" ? nil : (adjective: 0, operational: 0, provenance: 0),
-            afterBitmaps: (adjective: 0, operational: 0, provenance: 0),
+            afterBitmaps: (adjective: afterAdjective, operational: 0, provenance: 0),
             beforeLatticeAnchor: beforeAnchor,
             afterLatticeAnchor: afterAnchor,
             actor: "capture"
@@ -60,9 +61,13 @@ struct AuditBridgeTests {
     }
 
     @Test("a mutate that leaves the anchor unchanged emits no anchor entry")
-    func unchangedAnchorEmitsNothing() {
+    func unchangedAnchorEmitsNothing() throws {
+        // Change a bitmap so the bridge must emit, while leaving the anchor alone.
         let entries = AuditBridge.bridge(
-            event(verb: "mutate", beforeAnchor: anchor("530"), afterAnchor: anchor("530")))
+            event(verb: "mutate", beforeAnchor: anchor("530"), afterAnchor: anchor("530"),
+                  afterAdjective: 1))
+        try #require(!entries.isEmpty, "the adjective mutation must produce an audit entry")
         #expect(entries.allSatisfy { $0.fieldPath != "latticeAnchor" })
+        #expect(entries.map(\.fieldPath) == ["adjective"])
     }
 }

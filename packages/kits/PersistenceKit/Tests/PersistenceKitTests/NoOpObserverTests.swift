@@ -1,6 +1,6 @@
 // NoOpObserverTests.swift
 //
-// Part 2 coverage gap: NoOpObserver is a shipped source type with no peer suite.
+// NoOpObserver is a shipped source type; this suite pins its contract.
 // It is the default StorageObserver for backends that don't implement change
 // notification, so its contract — observe() hands back a stream that is already
 // finished and yields nothing — is worth pinning so a future "real" observer

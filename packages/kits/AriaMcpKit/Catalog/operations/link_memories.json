@@ -1,0 +1,99 @@
+{
+  "identity": "link_memories",
+  "name": "moot_link_memories",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Create a directed typed connection between two memories.",
+  "intents": [
+    "create a directed typed connection between two memories"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "confidence": {
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "evidence": {
+        "type": "string"
+      },
+      "from_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "proposed": {
+        "type": "boolean"
+      },
+      "relationship": {
+        "$fragment": "relationship_schema"
+      },
+      "to_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "required": [
+      "from_id",
+      "to_id",
+      "relationship"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "lifecycle": {
+            "enum": [
+              "active",
+              "proposed",
+              "superseded",
+              "withdrawn"
+            ],
+            "type": "string"
+          },
+          "tunnel_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tunnel_id"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_link_memories"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": false,
+  "open_world": false
+}

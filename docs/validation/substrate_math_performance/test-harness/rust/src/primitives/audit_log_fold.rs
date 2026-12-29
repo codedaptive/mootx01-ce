@@ -27,7 +27,7 @@ impl AuditLogFoldPrimitive {
         PrimitiveDescriptor {
             name: "audit_log_fold",
             cookbook_section: "§5.3+§8.15",
-            reference_file: "glref-rust-audit_log_fold.rs",
+            reference_file: "SubstrateML/rust/src/audit_log_fold.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -152,7 +152,7 @@ impl AuditLogFoldPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-audit_log_fold.rs".to_string(),
+                reference_file: "SubstrateML/rust/src/audit_log_fold.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

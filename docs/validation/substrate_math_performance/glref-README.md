@@ -44,7 +44,7 @@ substrate_math_performance/
 ```
 
 The reference implementations in `GeniusLocusReference/` are **Swift
-only** — there is no parallel `glref-rust-*` reference tree in this
+only**: there is no parallel `glref-rust-*` reference tree in this
 directory. The Rust port of the substrate lives in the four substrate
 crates under `packages/libs/Substrate*/rust/`, and is exercised here
 through `test-harness/rust` (conformance against the same vectors) and
@@ -63,7 +63,7 @@ of that prose.
 
 The conformance gate is bit-identity between the two ports on
 every test vector. When they disagree, the cookbook is ambiguous
-on that primitive — investigate, fix the cookbook, both re-run.
+on that primitive: investigate, fix the cookbook, both re-run.
 This catches spec bugs that single-language authoring would
 silently paper over.
 
@@ -98,51 +98,51 @@ identity.
 
 | Technique | Cookbook § | Swift | Rust | Metal |
 |---|---|---|---|---|
-| Fingerprint256 type | §3.1 | ✓ | ✓ | — |
-| HyperplaneFamily | §3.7 | ✓ | ✓ | — |
-| SimHash | §3.6 | ✓ | ✓ | — |
-| Per-stream feature extractors (5 streams) | §3.9 | ✓ | ✓ | — |
-| 3D bit-sliced tensor | §4.1 | ✓ | ✓ | — |
-| Memory-mapped working set | §4.2 | ✓ | ✓ | — |
-| SQLite durability tail | §4.3 | ✓ | ✓ | — |
-| Portable kernel layer (scalar reference) | §4.4 | ✓ | ✓ | — |
-| HLC clock | §5.2 | ✓ | ✓ | — |
-| G-Set audit log | §5.1 | ✓ | ✓ | — |
-| F matrix (field presence) | §6.1 | ✓ | ✓ | — |
-| C matrix (correlation) | §6.2 | ✓ | ✓ | — |
-| O matrix (co-occurrence) | §6.3 | ✓ | ✓ | — |
-| T matrix (temporal causality) | §6.4 | ✓ | ✓ | — |
-| Action-outcome matrix | §6.5 | ✓ | ✓ | — |
-| LLM calibration curves | §6.6 | ✓ | ✓ | — |
-| Matrix decay | §6.8 | ✓ | ✓ | — |
-| NMF alternating least squares | §6.9 / §8.9 | ✓ | ✓ | — |
-| Eigenvalue centrality | §7.2 | ✓ | ✓ | — |
-| Community detection (Louvain phase 1) | §7.3 | ✓ | ✓ | — |
-| Random walks (with restart) | §7.4 | ✓ | ✓ | — |
-| Hamming distance | §8.2 | ✓ | ✓ | — |
+| Fingerprint256 type | §3.1 | ✓ | ✓ | n/a |
+| HyperplaneFamily | §3.7 | ✓ | ✓ | n/a |
+| SimHash | §3.6 | ✓ | ✓ | n/a |
+| Per-stream feature extractors (5 streams) | §3.9 | ✓ | ✓ | n/a |
+| 3D bit-sliced tensor | §4.1 | ✓ | ✓ | n/a |
+| Memory-mapped working set | §4.2 | ✓ | ✓ | n/a |
+| SQLite durability tail | §4.3 | ✓ | ✓ | n/a |
+| Portable kernel layer (scalar reference) | §4.4 | ✓ | ✓ | n/a |
+| HLC clock | §5.2 | ✓ | ✓ | n/a |
+| G-Set audit log | §5.1 | ✓ | ✓ | n/a |
+| F matrix (field presence) | §6.1 | ✓ | ✓ | n/a |
+| C matrix (correlation) | §6.2 | ✓ | ✓ | n/a |
+| O matrix (co-occurrence) | §6.3 | ✓ | ✓ | n/a |
+| T matrix (temporal causality) | §6.4 | ✓ | ✓ | n/a |
+| Action-outcome matrix | §6.5 | ✓ | ✓ | n/a |
+| LLM calibration curves | §6.6 | ✓ | ✓ | n/a |
+| Matrix decay | §6.8 | ✓ | ✓ | n/a |
+| NMF alternating least squares | §6.9 / §8.9 | ✓ | ✓ | n/a |
+| Eigenvalue centrality | §7.2 | ✓ | ✓ | n/a |
+| Community detection (Louvain phase 1) | §7.3 | ✓ | ✓ | n/a |
+| Random walks (with restart) | §7.4 | ✓ | ✓ | n/a |
+| Hamming distance | §8.2 | ✓ | ✓ | n/a |
 | Hamming-NN | §8.2 | ✓ | ✓ | ✓ |
-| Lattice distance (UDC + Wikidata) | §8.3 | ✓ | ✓ | — |
-| Composite distance | §8.4 | ✓ | ✓ | — |
-| OR-reduce | §8.5 | ✓ | ✓ | — |
-| Bitwise arithmetic | §8.6 | ✓ | ✓ | — |
-| Moment-summary fingerprint | §8.7 | ✓ | ✓ | — |
-| Partial-state recall | §8.8 | ✓ | ✓ | — |
-| FFT rhythm analysis | §8.10 / §11.14 | ✓ | ✓ | — |
-| Information theory (entropy, MI, KL, JS, NMI) | §8.11 | ✓ | ✓ | — |
-| Bradley-Terry update | §8.12 | ✓ | ✓ | — |
-| Anomaly detection (z-score, modified, rolling) | §8.13 | ✓ | ✓ | — |
-| Temporal compression (hierarchical roll-up) | §8.14 | ✓ | ✓ | — |
-| Audit-log fold (asOf projection) | §8.15 | ✓ | ✓ | — |
-| Row-state automaton | §9 | ✓ | ✓ | — |
-| Nine verbs (capture, mutate, …) | §10 | ✓ | ✓ | — |
-| CognitionKit (18 retrieval primitives) | §11 | ✓ | ✓ | — |
-| Pairing handshake | §12.2 | ✓ | ✓ | — |
-| Tier contribution fingerprint | §12.3 | ✓ | ✓ | — |
-| Tier-ascending query protocol | §12.4 | ✓ | ✓ | — |
-| Differentially-private OR-reduction | §12.6 | ✓ | ✓ | — |
-| Portable Cognition Bundle | §13 | ✓ | ✓ | — |
-| ActuatorKit | §14 | ✓ | ✓ | — |
-| Dreaming daemon (13 rules) | §15 | ✓ | ✓ | — |
+| Lattice distance (UDC + Wikidata) | §8.3 | ✓ | ✓ | n/a |
+| Composite distance | §8.4 | ✓ | ✓ | n/a |
+| OR-reduce | §8.5 | ✓ | ✓ | n/a |
+| Bitwise arithmetic | §8.6 | ✓ | ✓ | n/a |
+| Moment-summary fingerprint | §8.7 | ✓ | ✓ | n/a |
+| Partial-state recall | §8.8 | ✓ | ✓ | n/a |
+| FFT rhythm analysis | §8.10 / §11.14 | ✓ | ✓ | n/a |
+| Information theory (entropy, MI, KL, JS, NMI) | §8.11 | ✓ | ✓ | n/a |
+| Bradley-Terry update | §8.12 | ✓ | ✓ | n/a |
+| Anomaly detection (z-score, modified, rolling) | §8.13 | ✓ | ✓ | n/a |
+| Temporal compression (hierarchical roll-up) | §8.14 | ✓ | ✓ | n/a |
+| Audit-log fold (asOf projection) | §8.15 | ✓ | ✓ | n/a |
+| Row-state automaton | §9 | ✓ | ✓ | n/a |
+| Nine verbs (capture, mutate, …) | §10 | ✓ | ✓ | n/a |
+| CognitionKit (18 retrieval primitives) | §11 | ✓ | ✓ | n/a |
+| Pairing handshake | §12.2 | ✓ | ✓ | n/a |
+| Tier contribution fingerprint | §12.3 | ✓ | ✓ | n/a |
+| Tier-ascending query protocol | §12.4 | ✓ | ✓ | n/a |
+| Differentially-private OR-reduction | §12.6 | ✓ | ✓ | n/a |
+| Portable Cognition Bundle | §13 | ✓ | ✓ | n/a |
+| ActuatorKit | §14 | ✓ | ✓ | n/a |
+| Dreaming daemon (13 rules) | §15 | ✓ | ✓ | n/a |
 
 ### Next pass
 

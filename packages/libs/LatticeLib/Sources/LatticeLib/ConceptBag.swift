@@ -31,9 +31,9 @@ public enum BagBuilder {
     /// retains; the encoder keeps nouns and verbs.
     ///
     /// Novel tokens (absent from the static word-class table) are classified
-    /// via the platform default: Apple uses `NLTagger`; non-Apple uses the
-    /// deterministic HMM. Use the `taggerChoice:` overload to specify the
-    /// tagger explicitly from the estate's `EstateConfiguration.novelTokenTagger`.
+    /// by the deterministic HMM on every platform, including Apple. NLTagger
+    /// runs only through the `taggerChoice:` overload, when the estate's
+    /// `EstateConfiguration.novelTokenTagger` selects it.
     public static func bag(
         _ text: String,
         lexicon: CanonicalizationLexicon,
@@ -44,7 +44,7 @@ public enum BagBuilder {
             // Step 2: canonicalize (normalize + stem), then lexicon lookup.
             let key = Stemmer.stem(Normalizer.normalize(token))
             guard !key.isEmpty else { continue }
-            let concept = lexicon.entries[key]          // nil if not in the lexicon
+            let concept = lexicon.entries[key]
             let bagConcept = LexiconKeyPolicy.conceptForBag(token: token, key: key, concept: concept)
             // Step 1 (relaxed — cookbook §3.2): keep nouns/verbs, OR trusted
             // tokens that resolve to a Wikidata Q-ID concept. The Q-ID path recovers
@@ -55,22 +55,23 @@ public enum BagBuilder {
             // property. Weak aliases stay as surfaces when POS admits them.
             let isQID = bagConcept?.hasPrefix("Q") ?? false
             guard keepClasses.contains(LatticeLib.wordClass(token)) || isQID else { continue }
-            // Step 3: accumulate (hit -> conceptID; miss kept via POS -> surface).
+            // Step 3: Accumulate under the bag concept when present; otherwise use
+            // the stemmed key (a lexicon miss, or a Q-ID concept the trust policy
+            // withholds).
             bag[bagConcept ?? key, default: 0] += 1
         }
         return bag
     }
 
     /// Build the concept bag for `text` without recording novel-token results
-    /// into the pool cache (secfix/fdc-pool).
+    /// into the pool cache.
     ///
     /// Identical to `bag(_:lexicon:keep:)` in every respect except that
     /// novel tokens (table misses) classified by the HMM tagger are NOT
     /// accumulated into `sharedNovelCache`. Use this overload when `text`
     /// is user-supplied memory content that must not leak into the plaintext
     /// pool pipeline — specifically the FDC anchor-encode seam inside the
-    /// GLK capture path (`EncodeIntake`), `EideticLib.lookup`, and the Rust
-    /// equivalent (`Fdc::encode_anchor_no_record` in `intake.rs`).
+    /// GLK capture path (`EncodeIntake`) and `EideticLib.lookup`.
     ///
     /// The concept bag result is byte-identical to the recording overload;
     /// only the pool side effect is suppressed.
@@ -131,7 +132,6 @@ public enum BagBuilder {
             let concept = lexicon.entries[key]
             let bagConcept = LexiconKeyPolicy.conceptForBag(token: token, key: key, concept: concept)
             let isQID = bagConcept?.hasPrefix("Q") ?? false
-            // Use the estate-specified tagger choice for novel-token classification.
             guard keepClasses.contains(LatticeLib.wordClass(token, tagger: taggerChoice)) || isQID else { continue }
             bag[bagConcept ?? key, default: 0] += 1
         }

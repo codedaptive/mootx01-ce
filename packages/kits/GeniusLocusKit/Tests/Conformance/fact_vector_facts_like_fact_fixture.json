@@ -1,0 +1,193 @@
+{
+  "model_id": "fact-fixture-w4",
+  "model_version": "v1",
+  "dim": 4,
+  "read": "facts_like_fact",
+  "description": "factsLikeFact(fact-p): fact-p's halves, dequantised, against every other active fact's halves. Scoring per GENIUSLOCUSKIT_SPEC fact reads: a stored row used as a probe is dequantised u_i = Float(q_i)*scale; score = sum_i (u_i*q_i)*scale in Float32 index order (Swift SpanRerankStage.dotQuery); a row whose dim differs from the probe is skipped; pairs are visited fact-half-major (fact vector_index asc, then drawer span / other-fact half index asc) and a pair replaces the best only when strictly greater; results sort by score desc then id asc in UTF-8 byte order, then the first `limit`. Drawer ids are minted at capture, so drawers are named by `key` and the harness maps keys to ids; no expected drawer score ties, so the order never depends on a minted id. Pins: probe-half-major pair order (fact-q: subject probe x body = 1.0 kept over body probe x subject = 1.0) with the reported half being the RETURNED fact's, the probe fact excluded, a dimension-mismatched fact (fact-s) and a retired fact (fact-t) absent, and a zero score (fact-u) still returned.",
+  "facts": [
+    {
+      "id": "fact-p",
+      "subject": "subject of fact-p",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "",
+      "source_drawer": "",
+      "retired": false,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            64,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        },
+        {
+          "index": 1,
+          "int8": [
+            0,
+            64,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    },
+    {
+      "id": "fact-q",
+      "subject": "subject of fact-q",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "",
+      "source_drawer": "",
+      "retired": false,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            0,
+            64,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        },
+        {
+          "index": 1,
+          "int8": [
+            64,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    },
+    {
+      "id": "fact-r",
+      "subject": "subject of fact-r",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "",
+      "source_drawer": "",
+      "retired": false,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            32,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    },
+    {
+      "id": "fact-s",
+      "subject": "subject of fact-s",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "",
+      "source_drawer": "",
+      "retired": false,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            64,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    },
+    {
+      "id": "fact-t",
+      "subject": "subject of fact-t",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "",
+      "source_drawer": "",
+      "retired": true,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            64,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    },
+    {
+      "id": "fact-u",
+      "subject": "subject of fact-u",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "",
+      "source_drawer": "",
+      "retired": false,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        },
+        {
+          "index": 1,
+          "int8": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    }
+  ],
+  "drawers": [],
+  "probe": {
+    "kind": "fact",
+    "fact_id": "fact-p"
+  },
+  "limit": 10,
+  "expected": [
+    {
+      "id": "fact-q",
+      "score": 1.0,
+      "half": "body",
+      "span_index": null,
+      "source_drawer": ""
+    },
+    {
+      "id": "fact-r",
+      "score": 0.5,
+      "half": "subject",
+      "span_index": null,
+      "source_drawer": ""
+    },
+    {
+      "id": "fact-u",
+      "score": 0.0,
+      "half": "subject",
+      "span_index": null,
+      "source_drawer": ""
+    }
+  ]
+}

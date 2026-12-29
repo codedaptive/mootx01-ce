@@ -24,11 +24,35 @@ struct EstatePostureCallSiteTests {
     func openersUseTheSharedDecision() throws {
         for name in ["ServeCommand", "DrainCommand", "DreamCommand"] {
             let source = try String(contentsOf: commands.appendingPathComponent("\(name).swift"), encoding: .utf8)
-            #expect(source.contains("EstateOpenPosture.resolve(for: estate)"),
+            #expect(source.contains("EstateOpenPosture.resolveWithKeyOrigin(for: estate)"),
                 "\(name) must resolve its at-rest posture through the shared decision")
+            #expect(!source.contains("EstateOpenPosture.resolve(for:"),
+                "\(name) must not keep the retired EstateOpenPosture.resolve(for:) call: a leftover old call fails the gate")
             #expect(source.contains("encryptionConfig:"),
                 "\(name) must pass an encryptionConfig — omitting it silently takes the .plaintext default")
         }
+    }
+
+    @Test("serve, drain and dream install the bundled model-directory resolver before opening")
+    func spanDutyDriversInstallTheResolver() throws {
+        // Every command that pays the span-encode duty must let the kit find
+        // the bundled encoder model; without the resolver the duty settles at
+        // zero paid with its whole debt owed.
+        for name in ["ServeCommand", "DrainCommand", "DreamCommand"] {
+            let source = try String(contentsOf: commands.appendingPathComponent("\(name).swift"), encoding: .utf8)
+            #expect(source.contains("kit.setModelDirectoryResolver("),
+                "\(name) must install the model-directory resolver on the kit it opens the estate with")
+            #expect(source.contains("BundledModelDirectoryResolver(dataDirectory:"),
+                "\(name) must resolve models from the bundled directory, the production resolver")
+        }
+    }
+
+    @Test("the installer's daemon plist writes the residency out rather than implying it")
+    func installerWritesResidency() throws {
+        // ADR-030 D4: MOOTX01_RESIDENCY is set where the daemon is defined, at
+        // current default, so a later change of default is a diff here.
+        let install = try String(contentsOf: commands.appendingPathComponent("InstallCommand.swift"), encoding: .utf8)
+        #expect(install.contains("\"MOOTX01_RESIDENCY\": \"ram\""))
     }
 
     @Test("install and db create expose the same --no-encrypt flag and write no marker")

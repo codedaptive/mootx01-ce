@@ -1,6 +1,7 @@
-//! reindex_latch_tests.rs — Rust twin of CorpusReindexLatchTests.swift.
+// codechi:test rit
+//! reindex_latch_tests.rs — the reindex latch: enqueue, dedupe, and enqueue failure.
 //!
-//! Three scenarios mirroring the Swift suite:
+//! Three scenarios:
 //!   1. fires-once: happy path — enqueue succeeds, manifest flag is set.
 //!   2. second-call no-op: second call finds the existing job on the stream,
 //!      sets the manifest flag again (idempotent), does not enqueue a second job.
@@ -117,7 +118,16 @@ impl QueueBackend for FailWriteBackend {
         // QueueError::WriteFailed is a tuple variant (not struct variant).
         Err(QueueError::WriteFailed("test: write refused".to_string()))
     }
-    fn drain_available(&self) -> Result<Vec<(Job, SessionId)>, QueueError> {
+    fn drain_available(&self, limit: usize) -> Result<Vec<(Job, SessionId)>, QueueError> {
+        Ok(vec![])
+    }
+    /// Stream-scoped drain. The backend holds no jobs, so no stream has
+    /// anything to claim.
+    fn drain_available_for_stream(
+        &self,
+        _stream: &StreamId,
+        _limit: usize,
+    ) -> Result<Vec<(Job, SessionId)>, QueueError> {
         Ok(vec![])
     }
     fn pending_count(&self) -> Result<usize, QueueError> {

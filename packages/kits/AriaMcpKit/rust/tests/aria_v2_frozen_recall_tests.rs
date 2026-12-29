@@ -1,13 +1,18 @@
+// codechi:test rit
 
-use aria_mcp::{dispatcher::Dispatcher, estate_posture::EstatePosture,
-    estate_registry::EstateRegistry, jsonrpc::JSONRPCRequest};
+use aria_mcp::{
+    dispatcher::Dispatcher,
+    estate_posture::EstatePosture,
+    estate_registry::EstateRegistry,
+};
+use serving_lib::JSONRPCRequest;
 
 fn call(dispatcher: &Dispatcher, tool: &str, arguments: serde_json::Value) -> serde_json::Value {
-    let request = JSONRPCRequest::decode(&serde_json::json!({
+    let request = JSONRPCRequest::decode(&serving_lib::JsonValue::try_from(serde_json::json!({
         "jsonrpc":"2.0", "id":1, "method":"tools/call",
         "params":{"name":tool,"arguments":arguments}
-    })).unwrap();
-    serde_json::to_value(dispatcher.handle(&request)).unwrap()
+    })).unwrap()).unwrap();
+    serde_json::from_slice::<serde_json::Value>(&dispatcher.handle(&request).encoded()).unwrap()
 }
 
 #[test]

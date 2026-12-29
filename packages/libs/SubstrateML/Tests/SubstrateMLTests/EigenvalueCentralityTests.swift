@@ -1,15 +1,13 @@
 // EigenvalueCentralityTests.swift
 //
 // Eigenvalue centrality (power iteration) per cookbook § 7.2.
-// swift-testing peer suite for Sources/SubstrateML/EigenvalueCentrality.swift,
-// mirroring rust/src/eigenvalue_centrality.rs (5 #[test]) case-for-case,
-// with the Rust iteration counts and tolerances.
+// Test suite for Sources/SubstrateML/EigenvalueCentrality.swift.
 //
 // Isolation strategy:
 //   EigenvalueCentrality.compute() calls Intellectus.report() on every non-empty
-//   graph. Tests that pass non-empty adjacency lists wrap their body in
-//   GlobalTestLock.shared.withLock { } to prevent concurrent VizGraphSignalTests
-//   from capturing stray samples and failing exact count assertions.
+//   graph. Tests with non-empty adjacency lists take the lock shared via
+//   GlobalTestLock.shared.withSharedLock { }, waiting while VizGraphSignalTests
+//   holds it exclusive to enable monitoring and count a sink.
 //   emptyGraphYieldsEmptyVector (n==0 early return) is exempt.
 
 import Foundation
@@ -29,8 +27,8 @@ struct EigenvalueCentralityTests {
 
     @Test("an edgeless graph yields uniform centrality")
     func isolatedGraphYieldsUniformCentrality() async {
-        // compute() calls Intellectus.report() — hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // compute() calls Intellectus.report() — hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             let adj: EigenvalueCentrality.Adjacency = Array(repeating: [], count: 5)
             // estate/ts: explicit sentinels — tests have no estate context.
             let result = EigenvalueCentrality.compute(adjacency: adj, maxIterations: 100, tolerance: 1.0e-6,
@@ -42,8 +40,8 @@ struct EigenvalueCentralityTests {
 
     @Test("a star graph centers on its hub")
     func starGraphCentersOnHub() async {
-        // compute() calls Intellectus.report() — hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // compute() calls Intellectus.report() — hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             let n = 5
             var adj: EigenvalueCentrality.Adjacency = Array(repeating: [], count: n)
             for leaf in 1..<n {
@@ -62,8 +60,8 @@ struct EigenvalueCentralityTests {
 
     @Test("the centrality vector is normalized to unit length")
     func normalizedToUnitLength() async {
-        // compute() calls Intellectus.report() — hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // compute() calls Intellectus.report() — hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             // Triangle, symmetric.
             var adj: EigenvalueCentrality.Adjacency = Array(repeating: [], count: 3)
             adj[0].append((1, 1.0)); adj[1].append((0, 1.0))
@@ -79,8 +77,8 @@ struct EigenvalueCentralityTests {
 
     @Test("scaling every edge weight preserves the eigenvector direction")
     func weightScalingPreservesDirection() async {
-        // compute() calls Intellectus.report() (two calls here) — hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // compute() calls Intellectus.report() (two calls here) — hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             var adj: EigenvalueCentrality.Adjacency = Array(repeating: [], count: 4)
             adj[0].append((1, 1.0)); adj[1].append((2, 1.0))
             adj[2].append((3, 1.0)); adj[3].append((0, 1.0))

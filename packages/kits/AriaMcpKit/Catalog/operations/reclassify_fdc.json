@@ -1,0 +1,231 @@
+{
+  "identity": "reclassify_fdc",
+  "name": "moot_reclassify_fdc",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Reclassify stored field-density categories.",
+  "intents": [
+    "Reclassify stored field-density categories."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "apply": {
+        "type": "boolean"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "limit": {
+        "maximum": 50000,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "mode": {
+        "enum": [
+          "suspectOnly",
+          "all",
+          "scorer"
+        ],
+        "type": "string"
+      },
+      "selections": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "result_id": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "source_id": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "source_revision_digest": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "source_id",
+            "result_id",
+            "source_revision_digest"
+          ],
+          "type": "object"
+        },
+        "maxItems": 25,
+        "type": "array"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "candidates": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "changes": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "new_code": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "new_qid": {
+                  "type": "string"
+                },
+                "old_code": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "old_qid": {
+                  "type": "string"
+                },
+                "package_id": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "policy_profile_id": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "raw_score": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "result_id": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "source_revision_digest": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "old_code",
+                "new_code"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "changes_omitted": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "empty_content": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "estate_recalced_data_version_after": {
+            "type": "string"
+          },
+          "estate_recalced_data_version_before": {
+            "type": "string"
+          },
+          "fdc_data_version": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "fdc_recalculation_version": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "floor_stamp": {
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "suspectOnly",
+              "all",
+              "scorer"
+            ],
+            "type": "string"
+          },
+          "scanned": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "skipped_non_candidate_changes": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unchanged": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unclassified_after": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "updated": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "would_update": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fdc_data_version",
+          "fdc_recalculation_version",
+          "scanned",
+          "unchanged",
+          "empty_content",
+          "candidates",
+          "updated",
+          "would_update",
+          "unclassified_after",
+          "skipped_non_candidate_changes",
+          "floor_stamp",
+          "changes",
+          "changes_omitted"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_reclassify_fdc"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

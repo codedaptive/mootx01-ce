@@ -1,3 +1,4 @@
+// codechi:test zit
 // t5_encode_settled_parity.rs — Finding 3 regression gate
 // (PERF_W1_DRAIN_RIDER_2026-07-28): the T5 detached-drainer exit check must
 // key on the ENCODE drain only.

@@ -1,0 +1,111 @@
+{
+  "identity": "propose_contradictions",
+  "name": "moot_propose_contradictions",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Resolve explicitly selected contradiction candidates without rerunning analysis.",
+  "intents": [
+    "Resolve explicitly selected contradiction candidates without rerunning analysis."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "analysis_ref": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "candidate_ids": {
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 1000,
+        "minItems": 1,
+        "type": "array",
+        "uniqueItems": true
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "required": [
+      "analysis_ref",
+      "candidate_ids"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "candidates": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "lifecycle": {
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "created",
+                    "existing",
+                    "settled"
+                  ],
+                  "type": "string"
+                },
+                "tunnel_id": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expires_at",
+          "candidates"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_propose_contradictions"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": false,
+  "open_world": false
+}

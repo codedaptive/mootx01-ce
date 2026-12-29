@@ -7,8 +7,8 @@
   package built by pkgbuild; this distribution wrapper adds the branded
   panels.
 
-  Built by: productbuild - -distribution distribution.xml - -package-path ./pkgs mootx01.pkg
-  Signed by: productsign - -sign "Developer ID Installer: Codedaptive, LLC (G94X5T5GK7)"
+  Built by: distribution/macos/build-pkg.sh (productbuild with distribution.xml; writes mootx01-<version>-macos-<arch>.pkg)
+  Signed by: distribution/macos/build-pkg.sh (productsign with the installer identity)
 -->
 <installer-gui-script minSpecVersion="2">
     <title>MOOTx01</title>
@@ -18,8 +18,8 @@
          Distribution XML schema defines it here and Installer ignores it
          anywhere else — it then assumes the package is Intel-only and
          prompts Apple Silicon Macs to install Rosetta before opening it.
-         arm64 is the only value the release produces: the build targets
-         macOS 27, which Apple ships for Apple silicon alone. -->
+         arm64 is the value the release job passes. build-pkg.sh overwrites
+         this attribute, so the value here is a default. -->
     <options hostArchitectures="arm64" />
 
     <!-- Welcome, license, and conclusion panels -->

@@ -1,12 +1,11 @@
 // qid_closure.rs — Q-ID taxonomic-closure surface
 //
-// Port of QIDClosure.swift. Loads the pinned Wikidata direct-edge graph
-// (`QIDClosureEdges.json`) once per process via `include_bytes!` and exposes
-// the TRANSITIVE ancestor closure of any Q-ID.
+// Loads the pinned Wikidata direct-edge graph (`QIDClosureEdges.json`) once
+// per process via `include_bytes!` and exposes the TRANSITIVE ancestor closure
+// of any Q-ID.
 //
-// The Swift surface loads via `Bundle.module.url(forResource:...)`. The Rust
-// equivalent is `include_bytes!` at compile time — same pinning guarantee,
-// zero runtime I/O. Mirrors `fdc_runtime.rs`'s artifact embedding.
+// `include_bytes!` gives the pinning guarantee with zero runtime I/O, the same
+// artifact embedding as `fdc_runtime.rs`.
 //
 // The bundled artifact is a pinned, build-time, offline Wikidata snapshot of
 // direct P31/P279 (instance-of / subclass-of) edges:
@@ -15,17 +14,29 @@
 //
 // produced by the Q-ID closure ETL (EE build tooling) and checked in like the FDC
 // artifacts. The runtime NEVER re-queries Wikidata — the closure is computed
-// locally by BFS over these pinned edges. This keeps `ancestors` pure,
-// deterministic, and byte-identical to the Swift port (`QIDClosure.swift`).
+// locally by BFS over these pinned edges. This keeps `ancestors` pure and
+// deterministic.
 //
-// Artifact path is relative to this source file (the macro resolves relative
-// to the source file location, not the crate root). The JSON lives at:
+// Artifact path is relative to this source file (include_bytes! resolves
+// relative to the source file, not the crate root):
 //   ../../Sources/LatticeLib/Resources/QIDClosureEdges.json
-// which is correct for the position of this file at
-//   packages/libs/LatticeLib/rust/src/qid_closure.rs
+//
+// FILE SIZE: over 150 lines only because of the inline tests.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
+
+mod ancestors;
+mod data_version;
+mod is_available;
+mod neighbors;
+mod qid_int;
+
+pub use ancestors::ancestors;
+pub use data_version::data_version;
+pub use is_available::is_available;
+pub use neighbors::neighbors;
+pub use qid_int::qid_int;
 
 /// The decoded edge graph: `{ "<qid>": [<direct parent qids>] }` plus the
 /// pinned-artifact version. Decoded once per process from the embedded JSON.
@@ -39,8 +50,7 @@ struct GraphFile {
 /// fails to parse (a build-time invariant — the artifact is checked in).
 static GRAPH: OnceLock<Option<GraphFile>> = OnceLock::new();
 
-/// Per-qid closure memo, guarded by a `Mutex`. Mirrors the Swift
-/// `os_unfair_lock`-guarded `memo` dictionary: the closure of a distinct qid
+/// Per-qid closure memo, guarded by a `Mutex`: the closure of a distinct qid
 /// is computed at most once per process.
 static MEMO: OnceLock<Mutex<HashMap<String, Vec<String>>>> = OnceLock::new();
 
@@ -58,146 +68,6 @@ fn graph() -> Option<&'static GraphFile> {
 
 fn memo() -> &'static Mutex<HashMap<String, Vec<String>>> {
     MEMO.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-/// The transitive ancestor closure of `qid` over the pinned P31/P279 edge
-/// graph, sorted numerically by the integer part of the Q-ID and EXCLUDING
-/// `qid` itself. An empty or unknown qid (or unavailable artifact) → `vec![]`.
-///
-/// Deterministic and pure over the pinned artifact. The result is memoized
-/// per distinct qid for the life of the process. Byte-identical to the Swift
-/// `QIDClosure.ancestors(of:)`: same edges, same BFS, same numeric sort, same
-/// exclusion of the queried qid.
-///
-/// # Arguments
-/// * `qid` — A Wikidata Q-ID, e.g. `"Q146"`.
-///
-/// # Returns
-/// The sorted ancestor Q-IDs, e.g. `["Q336", "Q729", ...]`.
-pub fn ancestors(qid: &str) -> Vec<String> {
-    if qid.is_empty() {
-        return Vec::new();
-    }
-    let graph = match graph() {
-        Some(g) => g,
-        None => return Vec::new(),
-    };
-
-    // Memo fast path: the closure of a distinct qid is computed once. The BFS
-    // runs outside the lock (the lock only guards the map), so concurrent
-    // callers for different qids do not serialize on the compute. A lost-update
-    // race for the same qid is harmless — the closure is pure, so both threads
-    // produce the identical Vec.
-    if let Some(cached) = memo().lock().expect("qid-closure memo poisoned").get(qid) {
-        return cached.clone();
-    }
-
-    let result = compute_closure(qid, &graph.edges);
-
-    memo()
-        .lock()
-        .expect("qid-closure memo poisoned")
-        .insert(qid.to_string(), result.clone());
-    result
-}
-
-/// The reverse (parent → direct children) index over the pinned edges, built
-/// once per process on first use. Pure over the pinned artifact, so the lazy
-/// build is deterministic. Mirrors the Swift `QIDClosure.childIndex`.
-static CHILD_INDEX: OnceLock<HashMap<String, Vec<String>>> = OnceLock::new();
-
-fn child_index() -> &'static HashMap<String, Vec<String>> {
-    CHILD_INDEX.get_or_init(|| {
-        let mut index: HashMap<String, Vec<String>> = HashMap::new();
-        if let Some(g) = graph() {
-            for (child, parents) in &g.edges {
-                for parent in parents {
-                    index.entry(parent.clone()).or_default().push(child.clone());
-                }
-            }
-        }
-        index
-    })
-}
-
-/// The DIRECT neighbors of `qid` over the pinned P31/P279 edge graph, in BOTH
-/// directions: its direct parents plus every Q-ID that lists `qid` as a direct
-/// parent (its children). Undirected adjacency is what a graph-distance BFS
-/// needs — the path between two entities routes through a common ancestor,
-/// which requires walking up AND down the taxonomy (W2.5 Track S: this is the
-/// vendored adjacency behind SubstrateML's `WikidataAdjacencyProvider` for
-/// LatticeDistance §8.3). Empty/unknown qid (or unavailable artifact) → empty.
-/// `qid` itself is never a member of its own neighbor set (self-loops are
-/// dropped). Mirrors the Swift `QIDClosure.neighbors(of:)` exactly.
-pub fn neighbors(qid: &str) -> BTreeSet<String> {
-    if qid.is_empty() {
-        return BTreeSet::new();
-    }
-    let graph = match graph() {
-        Some(g) => g,
-        None => return BTreeSet::new(),
-    };
-    let mut result: BTreeSet<String> = graph
-        .edges
-        .get(qid)
-        .map(|parents| parents.iter().cloned().collect())
-        .unwrap_or_default();
-    if let Some(children) = child_index().get(qid) {
-        result.extend(children.iter().cloned());
-    }
-    result.remove(qid);
-    result
-}
-
-/// True when the bundled edge graph loaded and the surface is ready.
-pub fn is_available() -> bool {
-    graph().is_some()
-}
-
-/// The pinned-artifact version string (`"version"` field of the bundled
-/// graph), or `"0.0.0-unavailable"` when the artifact failed to load.
-pub fn data_version() -> &'static str {
-    graph().map(|g| g.version.as_str()).unwrap_or("0.0.0-unavailable")
-}
-
-/// Compute the transitive closure of `qid` by breadth-first walk over the
-/// direct-edge map, excluding `qid` itself, returned sorted numerically by the
-/// integer part of the Q-ID. The walk is iterative and dedupes via `seen`, so
-/// any cycle in the source graph terminates. Identical control flow to the
-/// Swift port's `computeClosure`.
-fn compute_closure(qid: &str, edges: &HashMap<String, Vec<String>>) -> Vec<String> {
-    let mut seen: BTreeSet<String> = BTreeSet::new();
-    // Seed the frontier with the direct parents of `qid` (not `qid`), so `qid`
-    // is excluded from its own closure.
-    let mut frontier: Vec<String> = edges.get(qid).cloned().unwrap_or_default();
-    while let Some(node) = frontier.pop() {
-        // Skip the queried Q-ID itself (#96): a cyclic edge back to `qid`
-        // must not include `qid` in its own closure.
-        if node == qid { continue; }
-        if seen.contains(&node) {
-            continue;
-        }
-        seen.insert(node.clone());
-        if let Some(parents) = edges.get(&node) {
-            frontier.extend(parents.iter().cloned());
-        }
-    }
-    // Sort numerically by the integer part of the Q-ID. BTreeSet gives
-    // lexicographic order; re-sort into numeric order to match the Swift port.
-    let mut out: Vec<String> = seen.into_iter().collect();
-    out.sort_by(|a, b| qid_int(a).cmp(&qid_int(b)).then_with(|| a.cmp(b)));
-    out
-}
-
-/// The integer part of a Q-ID ("Q146" → 146). Returns 0 when the value has no
-/// parseable trailing integer (defensive; not present in the artifact).
-/// Mirrors the Swift `qidInt`.
-/// The integer part of a Q-ID ("Q146" → 146). Returns 0 when the value has
-/// no parseable trailing integer or is empty — 0 is the null Q-ID at the
-/// SubstrateML lattice-anchor boundary. Mirrors Swift `QIDClosure.qidInt`.
-pub fn qid_int(qid: &str) -> u64 {
-    let digits: String = qid.chars().skip_while(|c| !c.is_ascii_digit()).collect();
-    digits.parse::<u64>().unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -219,7 +89,7 @@ mod tests {
     fn neighbors_both_directions_excluding_self() {
         // Pinned artifact: Q1's only direct parent is Q36906466 — so Q1's
         // neighbor set contains it, and Q36906466's neighbor set contains
-        // Q1 back (the reverse child edge). Mirrors the Swift pin.
+        // Q1 back (the reverse child edge).
         let q1 = neighbors("Q1");
         assert!(q1.contains("Q36906466"));
         assert!(!q1.contains("Q1"));
@@ -281,17 +151,15 @@ mod tests {
         assert!(ancestors("Q104709533").is_empty());
     }
 
-    // --- Golden cross-port pins (same artifact the Swift port bundles) ---
+    // --- Golden cross-port pins ---
     //
     // These pin the EXACT representation DrawerFingerprint hashes: the
-    // sorted-numeric "|"-joined closure, folded with the substrate FNV-1a
-    // hash16. The Swift QIDClosureTests assert the identical 518/28752 and
-    // 508/17946 values, so agreement here is a cross-port agreement on the
-    // closure AND the qidClosureHash representation.
+    // sorted-numeric "|"-joined closure, folded with the substrate FNV-1a hash16.
+    // The 518/28752 and 508/17946 values are shared with the other port, so
+    // they must match its closure and qidClosureHash representation.
 
-    /// FNV-1a hash16 — re-derived locally so the test does not take a
-    /// substrate-types dev-dependency. Byte-identical to
-    /// `substrate_types::fnv::hash16`.
+    /// FNV-1a hash16, re-derived locally so the test does not take a
+    /// substrate-types dev-dependency. Matches `substrate_types::fnv::hash16`.
     fn fnv_hash16(s: &str) -> u16 {
         let mut h: u64 = 0xCBF2_9CE4_8422_2325;
         for b in s.bytes() {

@@ -55,7 +55,7 @@ impl SimHashPrimitive {
         PrimitiveDescriptor {
             name: "simhash",
             cookbook_section: "§3.6",
-            reference_file: "glref-rust-simhash.rs",
+            reference_file: "SubstrateTypes/rust/src/simhash.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -110,8 +110,13 @@ impl SimHashPrimitive {
             let mut output: JsonObject = BTreeMap::new();
             output.insert("block_value".into(), JsonValue::String(u64_hex(block_value)));
 
+            // `{:?}` and not `{}` for the f64: Display prints 1.0 as "1",
+            // Debug prints "1.0", which is what Swift's `\(density)` writes
+            // and what the committed simhash.json holds. The description is
+            // not CRC-covered, but a regeneration from either port must
+            // reproduce the committed text.
             let description = format!(
-                "block {}, input bit length {}, density {}",
+                "block {}, input bit length {}, density {:?}",
                 block_index, input_bit_length, density
             );
             let id = format!("case_{:03}", i);
@@ -221,7 +226,7 @@ impl SimHashPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-simhash.rs".to_string(),
+                reference_file: "SubstrateTypes/rust/src/simhash.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),
@@ -604,7 +609,7 @@ fn encode_output(output: &JsonObject, encoder: &mut CanonicalBinaryEncoder) {
 }
 
 // ============================================================
-// Reference — calls into the real `geniuslocus-reference` crate
+// Reference — calls into the real `substrate-types` crate
 // ============================================================
 //
 // Path 2 wire-up. The previous stub (deterministic XOR mix) is

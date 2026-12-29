@@ -3,16 +3,58 @@ name = "estate-encryption"
 version = "0.1.0"
 edition = "2021"
 description = "Plaintext to SQLCipher estate conversion. Rust twin of the Swift EstateEncryption library; same names, same types, same failure semantics."
+# Two test programs, each listed as a [[test]] entry below: tests/main.rs (the unit group)
+# and tests/integration/main.rs (the integration group). Every other file under tests/ is a
+# module of one of them, not its own executable.
+autotests = false
 
 [features]
-# The file-based install key is BENCHMARK HARNESS ONLY and is compiled out of
-# every production build. It mirrors the Swift port's MOOTX01_HARNESS_KEYFILE
-# compilation condition; no shipping target defines either.
+# harness-keyfile: the harness pair (load_or_create_install_key,
+# write_install_key), which keeps no backup. The product custody is not fenced.
+# Swift's MOOTX01_HARNESS_KEYFILE fences the whole Swift file custody; see
+# ESTATEENCRYPTION_INTERFACE.md, Compile conditions. No shipping target
+# enables this feature.
 harness-keyfile = []
+# Test-only (S-84): enable only from a [dev-dependencies] entry, never a
+# production dependency. Rejected in builds without debug assertions.
+test-init-seam = []
+# test-seams: the crate's general test-seam feature. It makes the crate-private seams
+# public at the crate root for the integration tests in tests/integration/. Test-only
+# (S-84): enabled only by this crate's own test build, through test-features in
+# [package.metadata.moot-test], never from a production dependency. Rejected in builds
+# without debug assertions.
+test-seams = []
+
+[package.metadata.moot-test]
+# scripts/moot-test enables these for make test-one; make test-one-no-features drops them.
+test-features = ["test-init-seam", "test-seams"]
 
 [dependencies]
-# Same rusqlite configuration as PersistenceKit, which re-exports this crate.
-rusqlite = { version = "0.31", features = ["bundled-sqlcipher-vendored-openssl", "limits"] }
+rusqlite = { workspace = true }
+# The vendored SQLCipher engine (packages/libs/SQLCipher): its build.rs compiles the amalgamation unedited
+# into OUT_DIR/libsqlcipher.a and links it whole (static:+whole-archive) in the sqlcipher crate's rlib,
+# to load it ahead of openssl-sys's bundled libcrypto; it also emits OUT_DIR as the search path for
+# libsqlite3-sys's `-lsqlcipher`.
+sqlcipher = { path = "../../SQLCipher/rust" }
 
 [dev-dependencies]
-rusqlite = { version = "0.31", features = ["bundled-sqlcipher-vendored-openssl", "limits"] }
+rusqlite = { workspace = true }
+sqlcipher = { path = "../../SQLCipher/rust", features = ["test-support"] }
+
+[[test]]
+# The unit-group test program for the modules declared in tests/main.rs, including
+# the feature-gated init seam tests. One link serves them all: deps/main-<hash>.
+name = "main"
+path = "tests/main.rs"
+
+# GROUP=integration selects this target; plain cargo test leaves it out.
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
+required-features = ["test-seams"]
+
+[[example]]
+# test = true: `cargo test` runs the #[cfg(test)] vectors in examples/digest.rs, not only builds the example.
+name = "digest"
+test = true

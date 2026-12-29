@@ -1,3 +1,5 @@
+// Kept over 150 lines: the body and its subviews read the view's private @Bindable model,
+// and extensions in other files cannot reach private stored properties.
 import SwiftUI
 
 public struct CommunitySetupView: View {

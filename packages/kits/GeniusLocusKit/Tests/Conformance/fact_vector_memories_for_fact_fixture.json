@@ -1,0 +1,187 @@
+{
+  "model_id": "fact-fixture-w4",
+  "model_version": "v1",
+  "dim": 4,
+  "read": "memories_for_fact",
+  "description": "memoriesForFact(fact-m). Scoring per GENIUSLOCUSKIT_SPEC fact reads: a stored row used as a probe is dequantised u_i = Float(q_i)*scale; score = sum_i (u_i*q_i)*scale in Float32 index order (Swift SpanRerankStage.dotQuery); a row whose dim differs from the probe is skipped; pairs are visited fact-half-major (fact vector_index asc, then drawer span / other-fact half index asc) and a pair replaces the best only when strictly greater; results sort by score desc then id asc in UTF-8 byte order, then the first `limit`. Drawer ids are minted at capture, so drawers are named by `key` and the harness maps keys to ids; no expected drawer score ties, so the order never depends on a minted id. Pins: fact-half-major pair order (d1: subject x span 1 = 1.0 is found before body x span 0 = 1.0, which does not replace it), a body-half win (d6), a restricted drawer (d3) withheld by the default sensitivity ceiling, a drawer whose bit 27 is clear (d4) excluded although it has rows, a dimension-mismatched drawer (d5) absent.",
+  "facts": [
+    {
+      "id": "fact-m",
+      "subject": "subject of fact-m",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "",
+      "source_drawer": "",
+      "retired": false,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            64,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        },
+        {
+          "index": 1,
+          "int8": [
+            0,
+            64,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    }
+  ],
+  "drawers": [
+    {
+      "key": "d1",
+      "content": "memory d1 body text",
+      "sensitivity": "normal",
+      "span_indexed": true,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            0,
+            64,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        },
+        {
+          "index": 1,
+          "int8": [
+            64,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    },
+    {
+      "key": "d2",
+      "content": "memory d2 body text",
+      "sensitivity": "normal",
+      "span_indexed": true,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            32,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    },
+    {
+      "key": "d3",
+      "content": "memory d3 body text",
+      "sensitivity": "restricted",
+      "span_indexed": true,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            64,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    },
+    {
+      "key": "d4",
+      "content": "memory d4 body text",
+      "sensitivity": "normal",
+      "span_indexed": false,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            64,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    },
+    {
+      "key": "d5",
+      "content": "memory d5 body text",
+      "sensitivity": "normal",
+      "span_indexed": true,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            64,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    },
+    {
+      "key": "d6",
+      "content": "memory d6 body text",
+      "sensitivity": "normal",
+      "span_indexed": true,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            0,
+            16,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    }
+  ],
+  "probe": {
+    "kind": "fact",
+    "fact_id": "fact-m"
+  },
+  "limit": 10,
+  "expected": [
+    {
+      "id": "d1",
+      "score": 1.0,
+      "half": "subject",
+      "span_index": 1,
+      "source_drawer": ""
+    },
+    {
+      "id": "d2",
+      "score": 0.5,
+      "half": "subject",
+      "span_index": 0,
+      "source_drawer": ""
+    },
+    {
+      "id": "d6",
+      "score": 0.25,
+      "half": "body",
+      "span_index": 0,
+      "source_drawer": ""
+    }
+  ]
+}

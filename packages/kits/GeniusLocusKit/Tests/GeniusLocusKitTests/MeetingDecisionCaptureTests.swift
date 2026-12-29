@@ -16,6 +16,7 @@ import SubstrateML
 
 @Suite("Meeting decision capture — filing seam", .serialized)
 struct MeetingDecisionCaptureTests {
+    private static let captureNow = Date(timeIntervalSince1970: 1_690_000_000)
 
     private func openEstate(
         owner: String
@@ -24,10 +25,10 @@ struct MeetingDecisionCaptureTests {
         let storage = InMemoryStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .inMemory))
         let creds = OwnerCredentials(ownerIdentifier: owner)
-        _ = try await LocusKit.Estate.create(storage: storage, owner: creds)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: creds, now: Self.captureNow)
         let handle = try await kit.open(
             storage: storage, owner: creds,
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: Self.captureNow)
         return (kit, handle)
     }
 
@@ -41,7 +42,7 @@ struct MeetingDecisionCaptureTests {
             latticeAnchor: LatticeAnchor(udcCode: "000"),
             addedBy: "meeting-decision-tests",
             embeddingModelID: "test-model-v1",
-            eventTime: Date(timeIntervalSince1970: 1_690_000_000)))
+            eventTime: Date(timeIntervalSince1970: 1_690_000_000)), now: Self.captureNow)
     }
 
     /// A decision extracted from a Secret transcript is itself Secret.
@@ -61,7 +62,7 @@ struct MeetingDecisionCaptureTests {
             addedBy: "meeting-decision-tests",
             embeddingModelID: "test-model-v1",
             sensitivity: .secret,
-            eventTime: Date(timeIntervalSince1970: 1_690_000_000)))
+            eventTime: Date(timeIntervalSince1970: 1_690_000_000)), now: Self.captureNow)
 
         let report = try await kit.captureMeetingDecisions(
             in: handle,

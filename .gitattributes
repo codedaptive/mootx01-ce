@@ -1,3 +1,11 @@
-packages/kits/PersistenceKit/Sources/SQLCipher/** linguist-vendored
+packages/libs/SQLCipher/Sources/SQLCipher/** linguist-vendored
 *.m4a filter=lfs diff=lfs merge=lfs -text
 *.mp4 filter=lfs diff=lfs merge=lfs -text
+*.sh text eol=lf
+scripts/moot-test text eol=lf
+scripts/** text eol=lf
+Makefile text eol=lf
+**/docs/CHANGELOG.md merge=union
+packages/kits/*/CHANGELOG.md merge=union
+packages/libs/*/CHANGELOG.md merge=union
+validation/jin/** -diff merge=binary

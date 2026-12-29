@@ -6,11 +6,11 @@
 > for the full contribution process.
 >
 > Note: the community edition tracks validated work from our upstream
-> codebase, so a large patch can collide with a change already in flight — if
+> codebase, so a large patch can collide with a change already in flight, if
 > in doubt, open an issue to check direction first.
 
 ⚠️ **Never include security-sensitive details in a public PR or issue.** Report
-those privately — see [`SECURITY.md`](../SECURITY.md).
+those privately: see [`SECURITY.md`](../SECURITY.md).
 
 ## What this changes
 

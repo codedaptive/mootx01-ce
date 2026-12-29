@@ -1,10 +1,11 @@
 ---
-status: accepted
-version: v0.4
+status: superseded
+superseded_by: ../adr/0203-migrations-stay-in-their-kits-behind-the-upgrade-firewall.md
+version: 0.4.2
 description: Decides where the CLI family and the app family each store their estate catalog and how the two take over from each other without losing estate data.
 question: Where does each install family keep its estate catalog, and how does one family take over an install from the other without losing the estate?
 authors: MOOTx01 maintainers
-date: 2026-09-09
+date: 2026-12-23
 relates_to:
   - docs/reference/GENIUSLOCUSKIT_SPEC.md  (§ ESTATE_CATALOG, § ESTATE_OPEN_POSTURE)
   - docs/reference/INSTALLER_INTERFACE.md  (census dispositions, migration receipt, arbiter state)
@@ -12,7 +13,7 @@ relates_to:
 supersedes: none
 context:
   - The estate catalog (2026-09-08) computes the configuration directory from the process home. A sandboxed app and its nested daemon helper have different per-app containers, so they could not share a catalog; the shared space of a signed family is its group container.
-  - The daemon provider's census already names the group container canonical and keeps its lock and descriptor there; its resident mode has refused with exit 4 until estate routing lands (MACD-3). The catalog is that routing.
+  - The daemon provider's census already names the group container canonical and keeps its lock and descriptor there; its resident mode has refused with exit 4 until estate routing lands. The catalog is that routing.
   - Both editions of the macOS app (Community and Pro) are sandboxed with the group entitlement whichever way they are downloaded; the CLI and the direct provider shell are not.
 ---
 
@@ -165,10 +166,3 @@ and reports the takeover.
   editions of the signed app sync; the CLI family has no sync.
 - Out of scope, recorded elsewhere: one Obsidian vault per wing (1.3
   roadmap, OPEN_ITEMS).
-
-## Changelog
-
-- v0.4 (2026-09-09): front matter gains the `description` field required by VERSIONING.md; no change to the decision.
-- v0.3 (2026-09-08): the move written out step by step (refuse, load, keys first, rename, write, verify, retire, receipt), its resumption rule, and both takeover orders.
-- v0.2 (2026-09-08): source builds unsandboxed by configuration; Release sandboxed and signed; the configuration, not a signer check, decides the family.
-- v0.1 (2026-09-08): accepted shape from the estate-catalog line. Implementation is the fourth effort on that line; the installer interface and spec and the provider contract gain their sections when it lands.

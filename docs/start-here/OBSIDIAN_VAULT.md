@@ -1,15 +1,24 @@
+---
+title: "Maintain an Obsidian Vault"
+subtitle: "Export, import, and keep a Markdown vault in step with your estate"
+author: "MOOTx01 maintainers"
+date: "2026-09-24"
+---
+
 # Maintain an Obsidian vault
 
-MOOTx01 1.0.x can project an estate into a normal Markdown vault, import
-Markdown notes into an estate, and compare a vault with the manifest written
-by the last export. Obsidian can open that directory like any other vault.
-Default exports are also a superset of Google's Open Knowledge Format (OKF)
-v0.1.
+A lot of people already keep their notes as a folder of Markdown files, often
+in Obsidian. MOOTx01 works with that folder instead of asking you to give it up.
 
-These operations are currently on demand. MOOTx01 does not yet continuously
-watch the directory or automatically keep both sides synchronized. The planned
-1.1 continuous mode is specified below so the current workflow and target
-behavior are not confused.
+MOOTx01 can write an estate out as a normal Markdown vault, bring Markdown
+notes into an estate, and compare a vault with the manifest it wrote during
+the last export. Obsidian opens the folder like any other vault. Default
+exports are also a superset of Google's Open Knowledge Format (OKF) v0.1.
+
+Today these operations run when you ask for them. MOOTx01 does not yet watch
+the folder or keep both sides in sync on its own. We describe the planned
+continuous mode near the end of this page, clearly marked, so you can tell
+what works now from what is coming.
 
 ## Enable or disable the vault tools
 
@@ -20,7 +29,7 @@ import/export surface explicit:
 mootx01 install --vault-on
 ```
 
-For the tighter posture that removes the vault tools from the MCP surface:
+To remove the vault tools from the MCP surface entirely:
 
 ```sh
 mootx01 install --vault-off
@@ -125,8 +134,10 @@ To import only the added and modified candidates:
 }
 ```
 
-Deleted files are always reported and never expunge estate drawers. Estate
-deletion remains a separate, explicit operation.
+Deleted files are always reported and never erase anything in the estate.
+We made that choice on purpose: a note deleted by accident in Obsidian should
+never cost you a memory. Deleting from the estate is a separate step you take
+on purpose.
 
 ## Import an existing vault
 
@@ -157,10 +168,10 @@ Import is idempotent by stable note identity. It also:
 
 “Resync” in the current implementation means this explicit sequence:
 
-1. `moot_vault_status` — confirm the baseline manifest.
-2. `moot_vault_reconcile` — inspect drift without writes.
+1. `moot_vault_status`: confirm the baseline manifest.
+2. `moot_vault_reconcile`: inspect drift without writes.
 3. Back up the estate and vault when changes are material.
-4. `moot_vault_reconcile` with `apply: true` — import added/modified notes.
+4. `moot_vault_reconcile` with `apply: true`: import added/modified notes.
 5. Run a fresh `moot_vault_export` when you want a new outward projection and
    manifest baseline.
 6. Poll each returned job to completion.
@@ -168,9 +179,9 @@ Import is idempotent by stable note identity. It also:
 An export is an outward projection, not a three-way merge. Preserve a backup
 when both the estate and vault changed since the previous baseline.
 
-## Planned 1.1 continuous mode
+## Planned: continuous mode
 
-Version 1.1 plans an optional, daemon-managed mode that continuously maintains
+This section describes work that has not shipped yet. We plan an optional mode, run by the background service, that continuously maintains
 a normal retail Obsidian vault. It builds on the existing manifest and
 reconcile behavior:
 

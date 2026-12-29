@@ -1,43 +1,38 @@
 import Foundation
-import AriaMCP   // JSONValue
+import ServingLib
 
-// MARK: - CaptureSink  (A4b — Share Sheet submit-in)
+// MARK: - CaptureSink  (Share Sheet submit-in)
 //
-// The submit-in logic for shared content: take a shared item (text, a URL,
-// a selection from almost any app) and file it as a verbatim drawer. This is
-// the capture path's reusable core, shared by CaptureDrawerIntent and the
+// Files one shared item (text, a URL, or a selection from almost any app)
+// as a verbatim drawer. Shared by every host capture surface and by the
 // host-side drain of the Share-Sheet handoff.
 //
-// The Share Extension targets (Mootx01-Share-iOS / -macOS, declared in
-// project.yml with sources in ShareExtension/) do NOT call this directly —
-// they run in their own process and must not open the estate. They enqueue
-// into ShareInboxSpool; the HOST app drains the spool through this sink
-// (see ShareInboxDrain in MootGateway).
+// The share extension never calls this: it runs in its own process and must
+// not open the estate. It enqueues into ShareInboxSpool; the host's drain
+// empties the spool through this sink.
 
 public struct CaptureSink: Sendable {
 
     public init() {}
 
     /// A normalized piece of shared content. A Share Extension maps the
-    /// system's NSItemProvider payloads onto this; the gateway stays free of
-    /// UIKit/AppKit share types. Codable because the Share Extension hands
-    /// items to the host app through the ShareInboxSpool (a file per item in
-    /// the app-group container) — the extension process never opens the estate.
+    /// system's NSItemProvider payloads onto this, so the host's capture path
+    /// stays free of UIKit/AppKit share types. Codable because the extension
+    /// hands items to the host through the ShareInboxSpool (one file per item
+    /// in the app-group container); the extension process never opens the estate.
     public struct SharedItem: Sendable, Codable {
         public let text: String
-        /// Subject-matter location; defaults to an inbox-style room so shared
-        /// captures land somewhere predictable.
+        /// Subject-matter location the drawer is filed under. Defaults to
+        /// `shared` so captures land somewhere predictable.
         public let location: String
         /// The one-sentence assertion `moot_file_memory` requires, when the
-        /// sharing surface knows one. A Share Extension often does — a shared
-        /// web page carries a document title, a shared mail message a subject
-        /// line — and a title the user already saw beats anything derivable
-        /// from the body. `nil` means "derive it" (see `capture`).
+        /// sharing surface knows one. A shared web page's title or a mail
+        /// message's subject line beats anything derivable from the body.
+        /// `nil` means "derive it" (see `capture`).
         ///
-        /// Optional so that adding it is wire-compatible: a synthesised
-        /// `Codable` decodes a missing key for an Optional property as `nil`,
-        /// so items already spooled in the live app-group container by an
-        /// older build still drain — they take the derived-subject path.
+        /// Optional so a spooled item written without this key still decodes:
+        /// a synthesised `Codable` reads a missing Optional key as `nil`, and
+        /// that item takes the derived-subject path. Keep it Optional for this reason.
         public let subject: String?
 
         public init(text: String, location: String = "shared", subject: String? = nil) {
@@ -49,27 +44,27 @@ public struct CaptureSink: Sendable {
 
     /// File one shared item as a verbatim drawer via the ARIA tool surface.
     /// Returns the human-readable result text (the filed-memory confirmation).
+    /// Throws `IntentToolError.substrateRefused` when the substrate declines the
+    /// filing, `IntentToolError.transportFailed` when no answer arrives (the
+    /// drawer may or may not have been filed, so the caller must not assume
+    /// either), and `IntentToolError.notSent` when the call never left the app,
+    /// so nothing was filed.
     public func capture(_ item: SharedItem, using caller: any MootToolCalling) async throws -> String {
         // `subject` is required by the tool: it is the assertion the dense
         // recall row renders, so a capture without one is refused outright.
         //
-        // This sink is the surface with the LEAST material to build one from —
-        // a Share-Sheet payload normalised to `SharedItem` is a body and a
-        // room name. When the extension supplied a subject (a page or message
-        // title) it is used verbatim; otherwise it is derived from the body's
-        // leading sentence, which states what the content opens with rather
-        // than what it claims. The improvement path is the extension passing
-        // `SharedItem.subject` from the NSItemProvider's title attributes, not
-        // a cleverer derivation here.
+        // `CaptureSubject.resolve` chooses the subject. A supplied subject is
+        // used after whitespace normalization. Without one (absent, empty, or
+        // whitespace-only), the subject is derived from the body's leading
+        // sentence, which states what the content opens with rather than what
+        // it claims.
         let subject = CaptureSubject.resolve(supplied: item.subject, body: item.text)
         let result = await caller.callTool("moot_file_memory", arguments: [
             "content": .string(item.text),
             "subject": .string(subject),
             "location": .string(item.location),
         ])
-        if result.isError {
-            throw IntentToolError.substrateRefused(result.text)
-        }
+        try result.throwIfFailed()
         return result.text
     }
 }

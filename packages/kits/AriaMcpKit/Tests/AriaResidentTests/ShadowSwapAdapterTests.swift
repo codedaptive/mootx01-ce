@@ -1,23 +1,20 @@
 // ShadowSwapAdapterTests.swift
 //
-// n5 relocated here from NeuronKitTests by MD-01's B-1 fix.
-//
 // The test drives reclamation through the PRODUCTION ADAPTER, which is the
 // point: the seam deliberately provides no default implementation, so an
-// unwired conformer is a compile error rather than a silent no-op (reviewer
-// ruling F-2, VEC-SHADOWSWAP-01 BRR). That coverage has to follow the adapter.
+// unwired conformer is a compile error rather than a silent no-op.
 //
-// EstateHNSWGraphMaintenance now lives in AriaResident because it holds a live
-// VectorStore handle and NeuronKit may not (B-1). NeuronKit's test target
-// cannot see it, since AriaResident depends on NeuronKit and not the reverse,
-// so the test moved rather than being weakened to call VectorStore directly.
+// EstateHNSWGraphMaintenance lives in AriaResident because it holds a live
+// VectorStore handle and NeuronKit may not. NeuronKit's test target cannot see
+// it, since AriaResident depends on NeuronKit and not the reverse, so this test
+// lives here rather than calling VectorStore directly.
 
 import Testing
 import Foundation
 import GeniusLocusKit
 import PersistenceKit
 import PersistenceKitInMemory
-import SynapseKit
+@testable import SynapseKit
 import NeuronKit
 @testable import AriaResident
 

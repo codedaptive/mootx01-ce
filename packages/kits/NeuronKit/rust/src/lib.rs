@@ -1,22 +1,22 @@
 //! NeuronKit, the algorithms layer of the MOOTx01 substrate.
 //!
-//! Hosts autonomic functions (the enrichment daemon, dreaming,
-//! maintenance, standing-signals scheduler, SolverBandit,
-//! audit-chain monitor), reasoning functions (hybrid recall,
-//! MMR diversification, ContextSynthesizer, branch derivation,
-//! tournament scoring), and reasoning lenses (MomentSignature,
+//! Hosts the autonomic governor and dreaming/maintenance daemons,
+//! reasoning functions (hybrid recall, MMR diversification,
+//! ContextSynthesizer, branch benchmarking, Bradley-Terry tournament
+//! scoring, SolverBandit, reduction), and reasoning lenses (MomentSignature,
 //! Rhythm, Precedence, Complexity, Calibration, Distillation) that
 //! surface gated SubstrateML and GeniusLocusKit primitives per
 //! SPEC § 7.5, § 7.6, § 8. Per NEURONKIT_SPEC.md.
 //!
-//! First reasoning surface: the lattice-anchor inference path.
-//! NeuronKit composes EideticLib's deterministic `lookup` and
-//! wraps the result in a substrate-shaped LatticeAnchorInference
-//! record that carries the provenance enrichment_status bit
-//! transition per cookbook section 2.5. The linguistic pipeline
-//! itself (tokenize, normalize, stem, gazetteer-match, classify,
-//! resolve) lives in EideticLib and is the same code path on both
-//! sides of the substrate boundary.
+//! `autonomic_governor` drives `dreaming_cycle` and `maintenance_cycle`,
+//! with estate adapters binding their read/write seams. `hybrid_recall`,
+//! `mmr_rank`, and `context_synthesizer` shape recall results;
+//! `branch_ops` forwards COW branch verbs to GeniusLocusKit;
+//! `benchmark_live` and `tournament_live` evaluate COW branches, while
+//! `tournament` fits Bradley-Terry strengths. `solver_bandit`,
+//! `reduction_signals`, and `reduction_composition` provide solver selection
+//! and reduction. Lattice-anchor inference composes EideticLib's `lookup`;
+//! the lens modules shape the gated math primitives into reasoning results.
 //!
 //! Association-rule mining and bounded formal concept analysis live
 //! in SubstrateML, not this crate. Use
@@ -28,6 +28,9 @@
 //! dependency, whose CC-BY-SA reference data stays on the
 //! outside of the substrate's compliance boundary by the
 //! mere-aggregation doctrine.
+//
+// Over 150 lines: crate docs, the module list and re-exports, and the inline tests,
+// which stay here so their test IDs hold.
 
 pub mod anomaly_scan;
 pub mod anticipation;
@@ -38,12 +41,14 @@ pub mod query_date_window;
 pub mod benchmark_live;
 pub mod benchmark_scoring;
 pub mod bias;
+pub mod branch_ops;
 pub mod calibration_lens;
 pub mod complexity;
 pub mod constellation;
 pub mod context_synthesizer;
 pub mod dreaming_cycle;
 pub mod dreaming_decision;
+pub mod dreaming_state_save_gate;
 pub mod hnsw_graph_maintenance;
 pub mod rem_cycle_table;
 pub mod estate_dreaming_reader;
@@ -51,6 +56,7 @@ pub mod estate_dreaming_sink;
 pub mod estate_maintenance_reader;
 pub mod estate_maintenance_sink;
 pub mod estate_manifest_policy_store;
+pub mod estate_performance_health_duty;
 pub mod distillation;
 pub mod hmm_feature_extractor;
 pub mod drift;
@@ -66,6 +72,8 @@ pub mod mind_overlap;
 pub mod mmr_rank;
 pub mod moment_signature;
 pub mod partial_recall;
+pub mod preference_cap_records;
+pub mod preference_fitter_records;
 pub mod preference_producer;
 pub mod precedence;
 pub mod query_precision;
@@ -82,6 +90,11 @@ pub mod topology_analysis;
 mod topology_projection;
 pub mod tournament;
 pub mod tournament_live;
+mod infer_lattice_anchor;
+mod infer_lattice_anchor_with_lookup;
+mod linguistic_pipeline_mode;
+mod recall_window_bound;
+mod version;
 
 pub use anomaly_scan::{anomalies, Anomaly};
 pub use anticipation::{anticipate, ActionObservation, ActionPrediction};
@@ -95,28 +108,32 @@ pub use bias::{learned_preference, representation_bias, CategoryBias, Preference
 pub use constellation::{constellations, Constellation};
 pub use context_synthesizer::{synthesize, ContextDocument, DrawerRowMeta};
 pub use dreaming_cycle::{
-    tunnel_key, DreamingCycleReport, DreamingDaemon, DreamingPolicy,
+    tunnel_key, DreamTunnelPair, DreamingCycleReport, DreamingDaemon, DreamingPolicy,
     DreamingPolicyStore, DreamingProposalSink, DreamingSubstrateReader, ExplicitDiaryRewardSource,
     InMemoryDreamingPolicyStore, ProposeFrameOut, RecallTraceItem, RecallTraceRewardSource,
-    RewardSource, RewardSourceKind, TunnelLink,
+    rem_alpha_reward_window_since, rem_alpha_reward_window_since_epoch_ms,
+    rem_alpha_reward_window_since_ms, RewardSource, RewardSourceKind, TunnelLink,
 };
+pub use dreaming_state_save_gate::DreamingStateSaveGate;
 pub use hnsw_graph_maintenance::{HNSWGraphMaintenance, InMemoryHNSWGraphMaintenance};
 pub use dreaming_decision::{
     candidate_key, contrastive_confidence, decide as dreaming_decide, EmittedCandidate,
     Observation, Outcome as DreamingOutcome,
 };
 /// Production adapter that binds `DreamingSubstrateReader` to a live
-/// `EstateCoordinator`. Mirrors `EstateDreamingReader.swift`.
+/// `EstateCoordinator`.
 pub use estate_dreaming_reader::EstateDreamingReader;
 /// Production adapter that binds `DreamingProposalSink` to a live
-/// `EstateCoordinator`. Mirrors `EstateDreamingSink.swift`. Closes BRAIN-PROPOSE.
+/// `EstateCoordinator`.
 pub use estate_dreaming_sink::EstateDreamingSink;
 /// Production adapter that binds `MaintenanceSubstrateReader` to a live
-/// `EstateCoordinator`. Mirrors `EstateMaintenanceReader.swift`.
+/// `EstateCoordinator`.
 pub use estate_maintenance_reader::EstateMaintenanceReader;
-/// Production adapter that binds `MaintenanceProposalSink` to a live
-/// `DrawerStore`. Mirrors `EstateMaintenanceSink.swift`.
+/// Production adapter that binds `MaintenanceProposalSink` to a live `EstateCoordinator`.
 pub use estate_maintenance_sink::EstateMaintenanceSink;
+/// Production adapter that binds `PerformanceHealthDuty` to a live `EstateCoordinator`
+/// and emits the `neuronkit.perf_health.*` metrics.
+pub use estate_performance_health_duty::EstatePerformanceHealthDuty;
 pub use drift::{drift, DriftScore};
 pub use hybrid_recall::{
     hybrid_recall, page_recall, rerank, shingle_similarity, shingles, DrawerRow, RecallFrameTuning,
@@ -140,9 +157,8 @@ pub use maintenance_decision::{
 };
 pub use mind_overlap::{dp_summary, summary_overlap};
 pub use mmr_rank::{mmr_rank, mmr_select};
-// The precise-reduction composition surface (the Rust port of the Swift
-// NeuronKit/Reduction/ + CompositionGrid). CognitionKit's PreciseRecall recipe
-// and the ARIA moot_recall_precise dispatch consume these.
+// The precise-reduction composition surface (Reduction + CompositionGrid).
+// CognitionKit's PreciseRecall recipe and the ARIA moot_recall_precise dispatch consume these.
 pub use composition_grid as composition_grid_mod;
 pub use composition_grid::{named as named_composition, DEFAULT_NAME as DEFAULT_COMPOSITION};
 pub use query_precision::{
@@ -170,41 +186,10 @@ pub use tournament_live::{
     rank_tournament, run_tournament, BranchScore, DisqualificationReason, DisqualifiedBranch,
     TournamentReport,
 };
-
-/// The NeuronKit crate version. Pinned with the substrate
-/// schema version.
-pub const VERSION: &str = "0.1.0";
-
-/// The compile-time mode of the linguistic pipeline. Rust version
-/// always uses the deterministic reference; the Apple
-/// NaturalLanguage acceleration path is Swift-only per
-/// MISSION_AE_02_APPLE_NL_ACCEL.md. Federation-disabled mode
-/// does not apply to the Rust version.
-pub const fn linguistic_pipeline_mode() -> LinguisticPipelineMode {
-    LinguisticPipelineMode::DeterministicReference
-}
-
-/// Looks up the lattice anchor for the given drawer content and
-/// packages it as a substrate-shaped `LatticeAnchorInference`
-/// carrying the provenance bit transition the substrate should
-/// apply. Composes `eidetic_lib::lookup`.
-pub fn infer_lattice_anchor(content: &str) -> LatticeAnchorInference {
-    let anchor = eidetic_lib::lookup(content);
-    let status = if anchor.code.is_empty() {
-        EnrichmentStatus::None
-    } else if anchor.wikidata_qid.is_none() {
-        EnrichmentStatus::QidPending
-    } else {
-        EnrichmentStatus::QidCompleted
-    };
-    LatticeAnchorInference {
-        code: anchor.code,
-        wikidata_qid: anchor.wikidata_qid,
-        confidence: anchor.confidence,
-        enrichment_status_bits: status.raw(),
-        pipeline_mode: linguistic_pipeline_mode(),
-    }
-}
+pub use infer_lattice_anchor::infer_lattice_anchor;
+pub(crate) use infer_lattice_anchor_with_lookup::infer_lattice_anchor_with_lookup;
+pub use linguistic_pipeline_mode::linguistic_pipeline_mode;
+pub use version::VERSION;
 
 #[cfg(test)]
 mod tests {
@@ -226,11 +211,9 @@ mod tests {
     #[test]
     fn nonsense_term_produces_qid_pending_via_000_sentinel() {
         // Pure gibberish only — a single real dictionary word resolves
-        // through the FDC encoder, so the fixture must contain no real
-        // words. Mirrors the Swift NeuronKit fixture
-        // (LatticeAnchorInferenceTests.swift) exactly.
+        // through the FDC encoder, so the fixture must contain no real words.
         //
-        // The v3/v4 FDC classifier's hierarchy mode never returns an empty
+        // The FDC classifier's hierarchy mode never returns an empty
         // code for nonempty input: `FDCMatcher::encode_anchor` (LatticeLib)
         // falls back to the "000" Generalities/unclassified sentinel instead
         // of `None` whenever no signature overlap resolves a specific code.
@@ -263,7 +246,7 @@ mod tests {
         // Multi-token content carries several Q-IDs whose overlap DISCRIMINATES
         // one code, so a winner emerges and the anchor resolves with a Q-ID →
         // status = QidCompleted. This input resolves to FDC code "547" (organic
-        // chemistry) on both ports. Parity with the Swift NeuronKit assertion.
+        // chemistry).
         let inference = infer_lattice_anchor("organic chemistry of carbon compounds and reactions");
         assert!(!inference.code.is_empty());
         assert!(inference.wikidata_qid.is_some());
@@ -271,6 +254,29 @@ mod tests {
             inference.enrichment_status_bits,
             EnrichmentStatus::QidCompleted.raw()
         );
+    }
+
+    #[test]
+    fn injected_qid_maps_to_qid_completed() {
+        let inference = infer_lattice_anchor_with_lookup("any term", |_| eidetic_lib::Anchor {
+            code: "004.42".to_string(),
+            wikidata_qid: Some("Q21198".to_string()),
+            confidence: 32,
+            data_version: "test".to_string(),
+        });
+        assert_eq!(inference.wikidata_qid.as_deref(), Some("Q21198"));
+        assert_eq!(
+            inference.enrichment_status_bits,
+            EnrichmentStatus::QidCompleted.raw()
+        );
+
+        let empty = infer_lattice_anchor_with_lookup("any term", |_| eidetic_lib::Anchor {
+            code: "".to_string(),
+            wikidata_qid: Some("Q21198".to_string()),
+            confidence: 0,
+            data_version: "test".to_string(),
+        });
+        assert_eq!(empty.enrichment_status_bits, EnrichmentStatus::None.raw());
     }
 
     #[test]

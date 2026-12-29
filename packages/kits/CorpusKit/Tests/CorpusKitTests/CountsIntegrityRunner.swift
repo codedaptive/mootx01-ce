@@ -4,23 +4,22 @@
 //
 // WHY THIS EXISTS
 //
-// Four separate missions each found a different hole in the same store, and
-// each found it by collision rather than by test:
+// Each invariant below rules out one of these row states in the provider counts
+// store:
 //
-//   CT-01  the population guard could disagree with the rows it counted
-//   CT-02  deleting content left its term-dictionary entries behind
-//   CT-02 residual  deleting content left its count_references rows behind
-//   MG-02/m2  a migration-invalidated counts blob was restored as if valid
+//   the population guard could disagree with the rows it counted
+//   deleting content left its term-dictionary entries behind
+//   deleting content left its count_references rows behind
+//   a migration-invalidated counts blob was restored as if valid
 //
-// Every one of those missions tested its own change and passed. None of them
-// could fail on someone else's defect, because no test asks the store whether
-// it is still COHERENT after a mutation. That is the gap this runner closes.
+// Each of those changes passed its own test. None could fail on a defect in
+// another change, because no test asks the store whether it is still COHERENT
+// after a mutation. This runner closes that gap.
 //
 // This is NOT production code and is never called from it. Call
 // `verifyIntegrity()` at the tail of any test that mutates the counts store.
-// A fifth mission that breaks one of these invariants then fails on a test it
-// did not write, which is the only mechanism that would have caught the four
-// above.
+// A later change that breaks one of these invariants then fails here, on a test
+// it did not write.
 //
 // Sibling of `PersistenceKitConformance/ConformanceRunner.swift`, which does
 // the same job one layer down for storage BACKENDS (SQLite / Postgres /
@@ -79,10 +78,9 @@ public struct CountsIntegrityRunner {
     /// inflates the pending side of the population guard against a generation
     /// that no longer exists.
     ///
-    /// This is the CT-02 residual, found only because a later mission happened
-    /// to read the delete path. Before the fix, `removeContent` cleared the
-    /// term dictionary and left these rows, so the guard saw 50 + 2 = 52 where
-    /// the store held 51.
+    /// `removeContent` must clear these rows as well as the term dictionary. A
+    /// removal that cleared only the term dictionary left them behind, so the guard
+    /// saw 50 + 2 = 52 where the store held 51.
     public func referenceRowsHaveLiveCountsRow() async throws {
         let refs = try await rowStore.query(
             table: "corpus_provider_count_references",
@@ -124,7 +122,7 @@ public struct CountsIntegrityRunner {
     /// `corpus_provider_term_dictionary.models` is a bitmask of which models
     /// claim each term. A bit set for a model that has no payload rows at all
     /// means the dictionary outlived the payload it described — the shape
-    /// CT-02 fixed for deleted content.
+    /// the shape that deleting content must not leave behind.
     ///
     /// A term whose mask is ZERO is explicitly NOT a violation: it is a name
     /// no model currently claims, which `clearTermPayloads` produces
@@ -220,8 +218,7 @@ public struct CountsIntegrityRunner {
     /// leaves them deliberately — so widening this check to the v4 tables would
     /// fail on a correctly migrated estate.
     ///
-    /// The test below calls `CorpusProviderCountsStore.isInvalidatedCounts`,
-    /// the Swift twin of `corpus_provider_counts_store::is_invalidated_counts`.
+    /// The test below calls `CorpusProviderCountsStore.isInvalidatedCounts`.
     /// Both ports route every sentinel decision through their one predicate, so
     /// a change to the sentinel format is a single edit per port. Do not inline
     /// an emptiness test here: that would make this a second definition site,

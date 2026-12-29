@@ -1,5 +1,5 @@
 ---
-title: MOOTx01 and ARIA — Canonical Definitions
+title: "MOOTx01 and ARIA: Canonical Definitions"
 status: canon
 authors: MOOTx01 maintainers
 date: 2026-07-20
@@ -62,7 +62,7 @@ At the API layer an operator may configure many separate instances of different 
 
 ## The substrate owns the atomics
 
-Every low-level operation on the substrate's bit shape and event identity — bitfield extract and write, masks and shifts, AND/OR/XOR, popcount and Hamming distance, fold and reduce, the SHA-256 content hash, and the Hybrid Logical Clock — lives in one library, SubstrateLib, and every kit consumes it by name. No kit reimplements the math. This is not only hygiene; it is the property that makes MOOTx01 portable. SubstrateLib is the single hard port. The Swift and Rust implementations are conformance-gated against shared test vectors (ARIA.md), and those vectors live with the centralized math, so once SubstrateLib's conformance corpus passes on a new platform every kit built on it works there without per-kit re-verification. The conformance corpus is the portability contract; centralizing the atomics is what collapses "port the whole product" into "port one library." The engineering statement of this rule is cookbook invariant I-25.
+Every low-level operation on the substrate's bit shape and event identity (bitfield extract and write, masks and shifts, AND/OR/XOR, popcount and Hamming distance, fold and reduce, the SHA-256 content hash, and the Hybrid Logical Clock) lives in one library, SubstrateLib, and every kit consumes it by name. No kit reimplements the math. This is not only hygiene; it is the property that makes MOOTx01 portable. SubstrateLib is the single hard port. The Swift and Rust implementations are conformance-gated against shared test vectors (ARIA.md), and those vectors live with the centralized math, so once SubstrateLib's conformance corpus passes on a new platform every kit built on it works there without per-kit re-verification. The conformance corpus is the portability contract; centralizing the atomics is what collapses "port the whole product" into "port one library." The engineering statement of this rule is cookbook invariant I-25.
 
 ## The version boundary
 

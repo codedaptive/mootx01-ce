@@ -1,0 +1,187 @@
+[package]
+name = "genius-locus-kit-migrations"
+# autotests is off: main is the unit program; pg_format_gates is integration.
+autotests = false
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+publish = false
+
+# [package.metadata.moot-test] selects migration-floor-1-0 so the unit program's
+# feature-gated modules compile. The floor turns on the #[cfg(feature)] mod lines in
+# tests/main.rs. Without this block scripts/moot-test passes no --features flag, and
+# every gated module compiles out silently, emitting no warning. migration-floor-1-0
+# enables every capsule from 1.0 to current; a narrower floor would leave the
+# higher-floor capsule modules out of the program.
+[package.metadata.moot-test]
+test-features = ["migration-floor-1-0"]
+
+[features]
+# The 1.8 → 1.9 capsule is a default feature so a plain `cargo test` builds
+# and runs its feature-gated module; every floor already enables it.
+default = ["migration-v1-8-to-v1-9", "migration-v1-9-to-v1-10", "migration-v1-10-to-v1-11", "migration-v1-11-to-v1-12", "migration-v1-12-to-v1-13", "migration-v1-13-to-v1-14", "migration-v1-14-to-v1-15", "migration-v1-15-to-v1-16", "migration-v1-16-to-v1-17", "migration-v1-17-to-v1-18", "migration-v1-18-to-v1-19", "migration-flat-layout-to-catalog"]
+migration-v1-0-to-v1-1 = []
+# migration-v1-4-to-v1-5: moves the vector tier's schema-version ledger rows
+# from their SynapseKit ids to their SynapseKit ids on populated estates
+# (estate format 1.4 → 1.5 capsule).
+migration-v1-4-to-v1-5 = []
+# migration-v1-5-to-v1-6: drops the retired corpus_index_state.composition_policy
+# column from populated estates by replaying CorpusKit's checkpoint ladder
+# (estate format 1.5 → 1.6 capsule).
+migration-v1-5-to-v1-6 = []
+# migration-v1-6-to-v1-7: vacuums the whole-record float rows (vectors kind 1)
+# and the hnsw_graph rows from populated estates, rebuilds the binary sidecar
+# and releases the float representation claim (estate format 1.6 → 1.7 capsule).
+migration-v1-6-to-v1-7 = []
+# migration-v1-7-to-v1-8: seeds fact_extraction = "off" when absent (the
+# off-by-default model) and stamps the v1_8 estate format (I-27).
+migration-v1-7-to-v1-8 = []
+# migration-v1-8-to-v1-9: seeds the five remaining preferences "on" when
+# absent, creates the recall_ratings table and stamps the v1_9 estate
+# format (I-28).
+migration-v1-8-to-v1-9 = []
+migration-v1-9-to-v1-10 = []
+migration-v1-10-to-v1-11 = []
+migration-v1-11-to-v1-12 = []
+migration-v1-12-to-v1-13 = []
+migration-v1-13-to-v1-14 = []
+# migration-v1-14-to-v1-15: LocusKit schema v22, kg_facts.template_bitmap
+# (ADR-037); re-stamps the composite and stamps the v1_15 estate format.
+migration-v1-14-to-v1-15 = []
+# migration-v1-15-to-v1-16: GeniusLocusKitDerivations schema v2,
+# derivation_results.quality_rank; re-stamps the composite and stamps the v1_16
+# estate format.
+migration-v1-15-to-v1-16 = []
+# migration-v1-16-to-v1-17: the grant wire-form hop (R-42); rewrites every
+# legacy grants scope_json / lifetime_json to the type-tagged form with an
+# ISO-8601 millisecond until deadline and stamps the v1_17 estate format.
+migration-v1-16-to-v1-17 = []
+# migration-v1-17-to-v1-18: the tombstone shared-rows hop (R-71); every
+# CorpusKit tombstone without bit 16 (shared_rows_retained) gains it, so
+# CorpusKit's release sweep deletes the shared-family rows it kept, and stamps
+# the v1_18 estate format.
+migration-v1-17-to-v1-18 = []
+# migration-v1-18-to-v1-19: the posture-declaration stamp hop (S-186); stamps
+# the v1_19 estate format and writes nothing else.
+migration-v1-18-to-v1-19 = []
+migration-flat-layout-to-catalog = []
+migration-floor-1-18 = ["migration-v1-18-to-v1-19"]
+migration-floor-1-17 = ["migration-v1-17-to-v1-18", "migration-v1-18-to-v1-19"]
+migration-floor-1-16 = ["migration-v1-16-to-v1-17", "migration-v1-17-to-v1-18", "migration-v1-18-to-v1-19"]
+migration-floor-1-15 = ["migration-v1-15-to-v1-16", "migration-v1-16-to-v1-17", "migration-v1-17-to-v1-18", "migration-v1-18-to-v1-19"]
+migration-floor-1-14 = ["migration-v1-14-to-v1-15", "migration-v1-15-to-v1-16", "migration-v1-16-to-v1-17", "migration-v1-17-to-v1-18", "migration-v1-18-to-v1-19"]
+migration-floor-1-13 = ["migration-v1-13-to-v1-14", "migration-v1-14-to-v1-15", "migration-v1-15-to-v1-16", "migration-v1-16-to-v1-17", "migration-v1-17-to-v1-18", "migration-v1-18-to-v1-19"]
+migration-floor-1-12 = ["migration-v1-12-to-v1-13", "migration-v1-13-to-v1-14", "migration-v1-14-to-v1-15", "migration-v1-15-to-v1-16", "migration-v1-16-to-v1-17", "migration-v1-17-to-v1-18", "migration-v1-18-to-v1-19"]
+migration-floor-1-11 = ["migration-v1-11-to-v1-12", "migration-v1-12-to-v1-13", "migration-v1-13-to-v1-14", "migration-v1-14-to-v1-15", "migration-v1-15-to-v1-16", "migration-v1-16-to-v1-17", "migration-v1-17-to-v1-18", "migration-v1-18-to-v1-19"]
+migration-floor-1-8 = ["migration-v1-8-to-v1-9", "migration-v1-9-to-v1-10", "migration-v1-10-to-v1-11", "migration-v1-11-to-v1-12", "migration-v1-12-to-v1-13", "migration-v1-13-to-v1-14", "migration-v1-14-to-v1-15", "migration-v1-15-to-v1-16", "migration-v1-16-to-v1-17", "migration-v1-17-to-v1-18", "migration-v1-18-to-v1-19"]
+migration-floor-1-9 = ["migration-v1-9-to-v1-10", "migration-v1-10-to-v1-11", "migration-v1-11-to-v1-12", "migration-v1-12-to-v1-13", "migration-v1-13-to-v1-14", "migration-v1-14-to-v1-15", "migration-v1-15-to-v1-16", "migration-v1-16-to-v1-17", "migration-v1-17-to-v1-18", "migration-v1-18-to-v1-19"]
+migration-floor-1-10 = ["migration-v1-10-to-v1-11", "migration-v1-11-to-v1-12", "migration-v1-12-to-v1-13", "migration-v1-13-to-v1-14", "migration-v1-14-to-v1-15", "migration-v1-15-to-v1-16", "migration-v1-16-to-v1-17", "migration-v1-17-to-v1-18", "migration-v1-18-to-v1-19"]
+# Floor features are the consumer-facing cumulative selections: each enables
+# every capsule in the chain from that floor up to current. Floors 1.1 through
+# 1.4 compile the same three capsules: the 1.1 → 1.2 step added a column
+# CorpusKit's own ladder adds at open, the 1.2 → 1.3 step added a LocusKit
+# column that schema v19 removed, and the 1.3 → 1.4 step seeded the index
+# composition setting that retired with the policy, so the 1.4 → 1.5 capsule
+# runs directly on any of those stamps; the 1.5 → 1.6, 1.6 → 1.7,
+# 1.7 → 1.8 and 1.8 → 1.9 capsules follow it.
+migration-floor-1-0 = ["migration-v1-0-to-v1-1", "migration-v1-4-to-v1-5", "migration-v1-5-to-v1-6", "migration-v1-6-to-v1-7", "migration-v1-7-to-v1-8", "migration-v1-8-to-v1-9", "migration-v1-9-to-v1-10", "migration-v1-10-to-v1-11", "migration-v1-11-to-v1-12", "migration-v1-12-to-v1-13", "migration-v1-13-to-v1-14", "migration-v1-14-to-v1-15", "migration-v1-15-to-v1-16", "migration-v1-16-to-v1-17", "migration-v1-17-to-v1-18", "migration-v1-18-to-v1-19", "migration-flat-layout-to-catalog"]
+migration-floor-1-1 = ["migration-v1-4-to-v1-5", "migration-v1-5-to-v1-6", "migration-v1-6-to-v1-7", "migration-v1-7-to-v1-8", "migration-v1-8-to-v1-9", "migration-v1-9-to-v1-10", "migration-v1-10-to-v1-11", "migration-v1-11-to-v1-12", "migration-v1-12-to-v1-13", "migration-v1-13-to-v1-14", "migration-v1-14-to-v1-15", "migration-v1-15-to-v1-16", "migration-v1-16-to-v1-17", "migration-v1-17-to-v1-18", "migration-v1-18-to-v1-19", "migration-flat-layout-to-catalog"]
+migration-floor-1-2 = ["migration-v1-4-to-v1-5", "migration-v1-5-to-v1-6", "migration-v1-6-to-v1-7", "migration-v1-7-to-v1-8", "migration-v1-8-to-v1-9", "migration-v1-9-to-v1-10", "migration-v1-10-to-v1-11", "migration-v1-11-to-v1-12", "migration-v1-12-to-v1-13", "migration-v1-13-to-v1-14", "migration-v1-14-to-v1-15", "migration-v1-15-to-v1-16", "migration-v1-16-to-v1-17", "migration-v1-17-to-v1-18", "migration-v1-18-to-v1-19", "migration-flat-layout-to-catalog"]
+migration-floor-1-3 = ["migration-v1-4-to-v1-5", "migration-v1-5-to-v1-6", "migration-v1-6-to-v1-7", "migration-v1-7-to-v1-8", "migration-v1-8-to-v1-9", "migration-v1-9-to-v1-10", "migration-v1-10-to-v1-11", "migration-v1-11-to-v1-12", "migration-v1-12-to-v1-13", "migration-v1-13-to-v1-14", "migration-v1-14-to-v1-15", "migration-v1-15-to-v1-16", "migration-v1-16-to-v1-17", "migration-v1-17-to-v1-18", "migration-v1-18-to-v1-19", "migration-flat-layout-to-catalog"]
+migration-floor-1-4 = ["migration-v1-4-to-v1-5", "migration-v1-5-to-v1-6", "migration-v1-6-to-v1-7", "migration-v1-7-to-v1-8", "migration-v1-8-to-v1-9", "migration-v1-9-to-v1-10", "migration-v1-10-to-v1-11", "migration-v1-11-to-v1-12", "migration-v1-12-to-v1-13", "migration-v1-13-to-v1-14", "migration-v1-14-to-v1-15", "migration-v1-15-to-v1-16", "migration-v1-16-to-v1-17", "migration-v1-17-to-v1-18", "migration-v1-18-to-v1-19", "migration-flat-layout-to-catalog"]
+migration-floor-1-5 = ["migration-v1-5-to-v1-6", "migration-v1-6-to-v1-7", "migration-v1-7-to-v1-8", "migration-v1-8-to-v1-9", "migration-v1-9-to-v1-10", "migration-v1-10-to-v1-11", "migration-v1-11-to-v1-12", "migration-v1-12-to-v1-13", "migration-v1-13-to-v1-14", "migration-v1-14-to-v1-15", "migration-v1-15-to-v1-16", "migration-v1-16-to-v1-17", "migration-v1-17-to-v1-18", "migration-v1-18-to-v1-19", "migration-flat-layout-to-catalog"]
+migration-floor-1-6 = ["migration-v1-6-to-v1-7", "migration-v1-7-to-v1-8", "migration-v1-8-to-v1-9", "migration-v1-9-to-v1-10", "migration-v1-10-to-v1-11", "migration-v1-11-to-v1-12", "migration-v1-12-to-v1-13", "migration-v1-13-to-v1-14", "migration-v1-14-to-v1-15", "migration-v1-15-to-v1-16", "migration-v1-16-to-v1-17", "migration-v1-17-to-v1-18", "migration-v1-18-to-v1-19", "migration-flat-layout-to-catalog"]
+migration-floor-1-7 = ["migration-v1-7-to-v1-8", "migration-v1-8-to-v1-9", "migration-v1-9-to-v1-10", "migration-v1-10-to-v1-11", "migration-v1-11-to-v1-12", "migration-v1-12-to-v1-13", "migration-v1-13-to-v1-14", "migration-v1-14-to-v1-15", "migration-v1-15-to-v1-16", "migration-v1-16-to-v1-17", "migration-v1-17-to-v1-18", "migration-v1-18-to-v1-19"]
+
+[dependencies]
+convergence-kit-schema-migrations = { path = "../../../ConvergenceKit/rust/schema-migrations" }
+persistence-kit-schema-migrations = { path = "../../../PersistenceKit/rust/schema-migrations" }
+genius-locus-kit = { path = "../../rust" }
+corpus-kit = { path = "../../../CorpusKit/rust" }
+corpus-kit-providers = { path = "../../../CorpusKit/rust/providers" }
+corpus-kit-schema-migrations = { path = "../../../CorpusKit/rust/schema-migrations" }
+queuekit = { path = "../../../QueueKit/rust" }
+# locus-kit: the shared-content capsule opens the Locus estate through the
+# coordinator seam. Layering: migrations sit above every kit they migrate; no
+# inversion.
+locus-kit = { path = "../../../LocusKit/rust" }
+# locus-kit-schema-migrations: the 1.13 -> 1.14 and 1.14 -> 1.15 capsules climb
+# LocusKit through its public upgrade routine, the one way a LocusKit hop runs.
+# Layering: migrations sit above the kits they migrate; no inversion.
+locus-kit-schema-migrations = { path = "../../../LocusKit/rust/schema-migrations" }
+persistence-kit = { path = "../../../PersistenceKit/rust" }
+# fact-extraction-kit: the template-fact re-projection reads each template's
+# projection block from the installed library. Layering: genius-locus-kit
+# already depends on it; no inversion.
+fact-extraction-kit = { path = "../../../FactExtractionKit/rust" }
+synapsekit = { path = "../../../SynapseKit/rust" }
+# moot-product-identity: the Windows base-directory adoption capsule resolves
+# the process home through `storage::process_home()` rather than spelling the
+# `USERPROFILE` rule a second time. Layering: the identity library is a pure
+# string/path library below every kit; no inversion.
+moot-product-identity = { path = "../../../../libs/MootProductIdentity/rust" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { workspace = true, features = ["preserve_order"] }
+rusqlite = { workspace = true }
+# sqlcipher: the vendored engine's path crate. A binary that uses rusqlite with the
+# `sqlcipher` feature must name a crate that links `sqlcipher` (PERSISTENCEKIT_INTERFACE § 1 Package layout).
+# The library reaches the engine through persistence-kit, which names it with
+# `extern crate sqlcipher;`. The direct entry is what lets tests/linked_sqlite_engine_tests.rs
+# name the crate too, so that module links on its own. The test program also links
+# persistence-kit through its other modules; both paths reach the same engine.
+sqlcipher = { path = "../../../../libs/SQLCipher/rust" }
+
+[dev-dependencies]
+queuekit = { path = "../../../QueueKit/rust", features = ["persistencekit"] }
+# test-seams: EstateCoordinator::permit_fact_extraction_for_testing, which the
+# fact-duty tests call to switch extraction on before the batch under test. A
+# dev-dependency feature: it is absent from the production dependency above.
+genius-locus-kit = { path = "../../rust", features = ["test-seams"] }
+# test-support: BlockHandleOnlyStorage proves transaction blocks write through
+# their own handle (PERSISTENCEKIT_SPEC B-2a). persistence_kit::test_support also
+# re-exports EstateEncryption's SqliteInitializeOverride and
+# with_sqlite_initialize_override for geometry normalization init-refusal tests.
+# This dev-dependency feature is absent from the production dependency above.
+# pg-test-support supplies the exported per-test PostgreSQL database guard.
+persistence-kit = { path = "../../../PersistenceKit/rust", features = ["test-support", "pg-test-support"] }
+# test-support: the direct VectorStore constructors (new, open and their
+# variants) that the whole-record float vacuum tests call. A dev-dependency
+# feature: it is absent from the production dependency above.
+synapsekit = { path = "../../../SynapseKit/rust", features = ["test-support"] }
+# test-seams: InMemoryDrawerStore::with_dyn_storage, which builds a drawer store
+# over the reopen gates' refusing storage decorator (tests/main.rs). A
+# dev-dependency feature: it is absent from the production dependency above.
+locus-kit = { path = "../../../LocusKit/rust", features = ["test-seams"] }
+lattice-lib = { path = "../../../../libs/LatticeLib/rust" }
+corpus-kit-providers = { path = "../../../CorpusKit/rust/providers" }
+# engram-lib: the whole-record float vacuum tests probe the binary lane with
+# an Engram before and after the capsule. Already a transitive dependency via
+# synapsekit; named here because a test program cannot use a transitive crate.
+engram-lib = { path = "../../../../libs/EngramLib/rust" }
+substrate-types = { path = "../../../../libs/SubstrateTypes/rust" }
+# convergence-kit: the grant wire-form hop tests sign a grant and verify it
+# after the hop, as federation verifies it. Already a dependency of
+# genius-locus-kit; named here because a test program cannot use a transitive
+# crate.
+convergence-kit = { path = "../../../ConvergenceKit/rust" }
+uuid = { version = "1", features = ["v4"] }
+sqlcipher = { path = "../../../../libs/SQLCipher/rust", features = ["test-support"] }
+rusqlite = { workspace = true }
+
+# The unit program's modules and capsule features are listed in tests/main.rs.
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# Selected only by GROUP=integration: a real coordinator's duty over a
+# migrated estate.
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
+
+# Selected only by GROUP=integration: real PostgreSQL, not unit fixtures.
+[[test]]
+name = "pg_format_gates"
+path = "tests/integration/pg_format_gates.rs"
+test = false

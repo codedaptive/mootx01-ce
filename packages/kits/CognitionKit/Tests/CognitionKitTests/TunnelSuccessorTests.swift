@@ -2,9 +2,8 @@ import Testing
 import Foundation
 import GeniusLocusKit
 import LocusKit
-import PersistenceKit
-import PersistenceKitInMemory
 @testable import CognitionKit
+import CognitionKitTestSupport
 
 /// TunnelSuccessor — prediction lens (category 8, SPEC § 4.2). From an
 /// anchor drawer in a wing, read the explicit tunnel graph and return
@@ -17,40 +16,18 @@ struct TunnelSuccessorTests {
 
     private static let wing = "study"
 
-    private func openEstate() async throws -> (GeniusLocusKit, EstateHandle) {
-        let kit = GeniusLocusKit()
-        let storage = InMemoryStorage(
-            configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        let handle = try await kit.open(
-            storage: storage,
-            owner: OwnerCredentials(ownerIdentifier: "tunnel-successor-test"))
-        return (kit, handle)
-    }
-
-    private func addEdge(
-        _ kit: GeniusLocusKit, _ handle: EstateHandle,
-        src: String, tgt: String
-    ) async throws {
-        let frame = TunnelCaptureFrame(
-            sourceWing: Self.wing, sourceRoom: "r",
-            targetWing: Self.wing, targetRoom: "r",
-            label: "leads-to", addedBy: "user",
-            sourceDrawerId: src, targetDrawerId: tgt, kind: .references)
-        _ = try await kit.captureTunnel(handle, frame)
-    }
-
     // CK-TS-1: from the anchor, the more-frequently-tunneled target is
     // the stronger prediction; an edge from an unrelated drawer is ignored.
     @Test("frequent successor ranks first; unrelated edges ignored")
     func frequentSuccessorRanksFirst() async throws {
-        let (kit, handle) = try await openEstate()
-        try await addEdge(kit, handle, src: "anchor", tgt: "X")
-        try await addEdge(kit, handle, src: "anchor", tgt: "X") // X twice
-        try await addEdge(kit, handle, src: "anchor", tgt: "Y") // Y once
-        try await addEdge(kit, handle, src: "other", tgt: "Z")  // unrelated
+        let handle = makeTestHandle()
+        let tunnels = makeTestTunnels([("anchor", "X"), ("anchor", "X"), ("anchor", "Y"), ("other", "Z")], wing: Self.wing, label: "leads-to")
+        let fake = RecipeEstateReadsFake(recallTunnels: { _, wing, restricted in
+            wing == Self.wing && !restricted ? tunnels : []
+        })
 
         let out = try await TunnelSuccessor.run(
-            kit: kit, handle: handle, wing: Self.wing, anchorID: "anchor", k: 5)
+            reads: fake, handle: handle, wing: Self.wing, anchorID: "anchor", k: 5)
 
         #expect(out.count == 2, "only the anchor's successors")
         #expect(out[0] == Successor(id: "X", weight: 2), "the frequent successor leads")
@@ -60,11 +37,14 @@ struct TunnelSuccessorTests {
     // CK-TS-2: an anchor with no outgoing tunnels predicts nothing.
     @Test("anchor with no outgoing tunnels predicts nothing")
     func noSuccessorsIsEmpty() async throws {
-        let (kit, handle) = try await openEstate()
-        try await addEdge(kit, handle, src: "other", tgt: "Z")
+        let handle = makeTestHandle()
+        let tunnels = makeTestTunnels([("other", "Z")], wing: Self.wing, label: "leads-to")
+        let fake = RecipeEstateReadsFake(recallTunnels: { _, wing, restricted in
+            wing == Self.wing && !restricted ? tunnels : []
+        })
 
         let out = try await TunnelSuccessor.run(
-            kit: kit, handle: handle, wing: Self.wing, anchorID: "anchor", k: 5)
+            reads: fake, handle: handle, wing: Self.wing, anchorID: "anchor", k: 5)
 
         #expect(out.isEmpty)
     }
@@ -73,29 +53,32 @@ struct TunnelSuccessorTests {
     // ranking after the order is fixed.
     @Test("ties break by ascending id and k truncates")
     func tiesBreakByIDAndKTruncates() async throws {
-        let (kit, handle) = try await openEstate()
-        try await addEdge(kit, handle, src: "anchor", tgt: "b")
-        try await addEdge(kit, handle, src: "anchor", tgt: "a")
-        try await addEdge(kit, handle, src: "anchor", tgt: "c")
+        let handle = makeTestHandle()
+        let tunnels = makeTestTunnels([("anchor", "b"), ("anchor", "a"), ("anchor", "c")], wing: Self.wing, label: "leads-to")
+        let fake = RecipeEstateReadsFake(recallTunnels: { _, wing, restricted in
+            wing == Self.wing && !restricted ? tunnels : []
+        })
 
         let all = try await TunnelSuccessor.run(
-            kit: kit, handle: handle, wing: Self.wing, anchorID: "anchor", k: 5)
+            reads: fake, handle: handle, wing: Self.wing, anchorID: "anchor", k: 5)
         #expect(all.map(\.id) == ["a", "b", "c"], "equal weights rank by id")
 
         let capped = try await TunnelSuccessor.run(
-            kit: kit, handle: handle, wing: Self.wing, anchorID: "anchor", k: 2)
+            reads: fake, handle: handle, wing: Self.wing, anchorID: "anchor", k: 2)
         #expect(capped.map(\.id) == ["a", "b"], "k truncates the fixed order")
     }
 
     // CK-TS-4: a self-loop (anchor → anchor) is not a successor.
     @Test("self-loop is not a successor")
     func selfLoopIsNotASuccessor() async throws {
-        let (kit, handle) = try await openEstate()
-        try await addEdge(kit, handle, src: "anchor", tgt: "anchor")
-        try await addEdge(kit, handle, src: "anchor", tgt: "X")
+        let handle = makeTestHandle()
+        let tunnels = makeTestTunnels([("anchor", "anchor"), ("anchor", "X")], wing: Self.wing, label: "leads-to")
+        let fake = RecipeEstateReadsFake(recallTunnels: { _, wing, restricted in
+            wing == Self.wing && !restricted ? tunnels : []
+        })
 
         let out = try await TunnelSuccessor.run(
-            kit: kit, handle: handle, wing: Self.wing, anchorID: "anchor", k: 5)
+            reads: fake, handle: handle, wing: Self.wing, anchorID: "anchor", k: 5)
 
         #expect(out.map(\.id) == ["X"])
     }

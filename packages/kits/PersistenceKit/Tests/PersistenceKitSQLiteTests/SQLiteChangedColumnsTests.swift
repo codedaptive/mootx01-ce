@@ -9,22 +9,25 @@
 //  - upsert-as-insert: changedColumns == all written column keys
 //  - upsert-as-update (diff via pre-SELECT): changedColumns == columns that changed
 //  - delete: changedColumns == nil
+//
+// Every test subscribes through the public `storage.observer.observe` before
+// the write it measures. The subscription is live when `observe` returns,
+// so the next write needs no registration delay.
 
 import Testing
 import Foundation
 import SubstrateTypes
 import PersistenceKit
 import PersistenceKitSQLite
+import PersistenceKitTestSupport
 
+@Suite(.persistenceScratchDirectory)
 struct SQLiteChangedColumnsTests {
 
     // MARK: - Helpers
 
     func makeStorage() throws -> SQLiteStorage {
-        let tmpDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("pk-changed-cols-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
-        let dbURL = tmpDir.appendingPathComponent("test.sqlite")
+        let dbURL = PersistenceScratchDirectory.url("test.sqlite")
         return try SQLiteStorage(configuration: EstateConfiguration(
             estateID: UUID(),
             backend: .sqlite(url: dbURL, busyTimeout: 5.0)
@@ -57,7 +60,6 @@ struct SQLiteChangedColumnsTests {
             for await change in stream { return change }
             return nil
         }
-        try await Task.sleep(nanoseconds: 50_000_000)
 
         _ = try await storage.rowStore.insert(
             table: "items",
@@ -67,7 +69,7 @@ struct SQLiteChangedColumnsTests {
         let change = await withTaskGroup(of: TableChange?.self) { group in
             group.addTask { await collected.value }
             group.addTask {
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: .seconds(10))
                 collected.cancel()
                 return nil
             }
@@ -96,7 +98,6 @@ struct SQLiteChangedColumnsTests {
             for await change in stream { return change }
             return nil
         }
-        try await Task.sleep(nanoseconds: 50_000_000)
 
         // title changes, flags is passed but carries the same value.
         _ = try await storage.rowStore.update(
@@ -108,7 +109,7 @@ struct SQLiteChangedColumnsTests {
         let change = await withTaskGroup(of: TableChange?.self) { group in
             group.addTask { await collected.value }
             group.addTask {
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: .seconds(10))
                 collected.cancel()
                 return nil
             }
@@ -134,7 +135,6 @@ struct SQLiteChangedColumnsTests {
             for await change in stream { return change }
             return nil
         }
-        try await Task.sleep(nanoseconds: 50_000_000)
 
         // No pre-existing row — upsert fires the insert path.
         _ = try await storage.rowStore.upsert(
@@ -146,7 +146,7 @@ struct SQLiteChangedColumnsTests {
         let change = await withTaskGroup(of: TableChange?.self) { group in
             group.addTask { await collected.value }
             group.addTask {
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: .seconds(10))
                 collected.cancel()
                 return nil
             }
@@ -165,17 +165,22 @@ struct SQLiteChangedColumnsTests {
         try await storage.open(schema: makeSchema())
 
         let rowID = UUID()
+        // Subscribe before the seed insert. The seed's own .insert is then the
+        // first change delivered and the upsert's .update is the second.
+        // Collecting both verifies write order as well as column precision.
+        let stream = storage.observer.observe(table: "items", events: [.insert, .update])
         _ = try await storage.rowStore.insert(
             table: "items",
             values: ["row_id": .uuid(rowID), "title": .text("Existing"), "flags": .bitmap(0)]
         )
-
-        let stream = storage.observer.observe(table: "items", events: [.insert, .update])
-        let collected = Task<TableChange?, Never> {
-            for await change in stream { return change }
-            return nil
+        let collected = Task<[TableChange], Never> {
+            var changes: [TableChange] = []
+            for await change in stream {
+                changes.append(change)
+                if changes.count == 2 { break }
+            }
+            return changes
         }
-        try await Task.sleep(nanoseconds: 50_000_000)
 
         // Pre-existing row: upsert fires update path. title changes, flags stays 0.
         _ = try await storage.rowStore.upsert(
@@ -184,10 +189,10 @@ struct SQLiteChangedColumnsTests {
             conflictColumns: ["row_id"]
         )
 
-        let change = await withTaskGroup(of: TableChange?.self) { group in
+        let received = await withTaskGroup(of: [TableChange]?.self) { group in
             group.addTask { await collected.value }
             group.addTask {
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: .seconds(10))
                 collected.cancel()
                 return nil
             }
@@ -195,7 +200,11 @@ struct SQLiteChangedColumnsTests {
             group.cancelAll()
             return result
         }
-        let cols = try #require(change?.changedColumns)
+        let changes = try #require(received)
+        try #require(changes.count == 2, "seed insert, then upsert update")
+        #expect(changes[0].event == .insert, "first change is the seed insert")
+        #expect(changes[1].event == .update, "second change is the upsert update")
+        let cols = try #require(changes[1].changedColumns)
         #expect(cols.contains("title"), "title changed — must be stamped")
         #expect(!cols.contains("flags"), "flags unchanged — must NOT be stamped")
     }
@@ -217,7 +226,6 @@ struct SQLiteChangedColumnsTests {
             for await change in stream { return change }
             return nil
         }
-        try await Task.sleep(nanoseconds: 50_000_000)
 
         _ = try await storage.rowStore.delete(
             table: "items",
@@ -227,7 +235,7 @@ struct SQLiteChangedColumnsTests {
         let change = await withTaskGroup(of: TableChange?.self) { group in
             group.addTask { await collected.value }
             group.addTask {
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: .seconds(10))
                 collected.cancel()
                 return nil
             }

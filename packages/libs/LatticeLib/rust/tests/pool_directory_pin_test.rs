@@ -1,12 +1,10 @@
+// codechi:test zit
 //! The pool directory rules, pinned as literals in both ports.
 //!
-//! The Swift twin is the `Novel pool directory rules` suite in
-//! `Tests/LatticeLibTests/NovelPoolSubmitterTests.swift`, which asserts the
-//! same two strings. The pair exists because this port once silently stopped
-//! resolving the Apple container: the merged `WordClassTable.json` a Mac had
-//! accumulated was abandoned, FDC classification fell back to the bundled
-//! table, and nothing failed. Only a literal pin catches that; a test that
-//! recomputes the rule agrees with whatever the rule became.
+//! Both ports must pin the same two strings. A silent change to the Apple
+//! container would leave the merged `WordClassTable.json` unread and fall back
+//! to the bundled table without failing, so only a literal pin catches it: a
+//! test that recomputes the rule agrees with whatever the rule became.
 
 use lattice_lib::novel_pool_submitter::{
     apple_pool_directory, configured_pool_directory, CONFIGURATION_LATTICE_FOLDER, POOL_FOLDER,
@@ -38,9 +36,7 @@ fn configured_pool_directory_lives_inside_the_install_folder() {
 
 #[test]
 fn the_windows_configured_pool_is_under_the_catalog_base() {
-    // `%LOCALAPPDATA%\com.mootx01.ce\lattice\pool`. The old base was
-    // `%LOCALAPPDATA%\MOOTx01\lattice\pool`; the Windows base-directory
-    // adoption capsule in rust-migrations carries it across.
+    // `%LOCALAPPDATA%\com.mootx01.ce\lattice\pool`.
     assert_eq!(
         configured_pool_directory(Path::new("C:\\Users\\bo\\AppData\\Local\\com.mootx01.ce")),
         PathBuf::from("C:\\Users\\bo\\AppData\\Local\\com.mootx01.ce")

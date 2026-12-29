@@ -1,8 +1,5 @@
-//! Kernel telemetry integration tests — SUBSTRATE_REPORT_001.
-//!
-//! Mirrors the Swift suite in
-//! Tests/SubstrateKernelTests/KernelTelemetryTests.swift.
-//! Section numbers correspond to the Swift suites:
+// codechi:test rit
+//! Kernel telemetry integration tests.
 //!
 //!   §1 Disabled gate: no metric emitted when monitoring is OFF.
 //!   §2 Enabled gate: backend_selected metric emitted when ON.
@@ -10,40 +7,17 @@
 //!   §4 Conformance: math output is unaffected by telemetry.
 //!
 //! Notes on global state isolation:
-//!   for_current_platform() uses the intellectus_lib global singleton.
-//!   Rust integration tests run in parallel by default.
-//!   Tests that toggle the global enabled flag acquire GLOBAL_LOCK
-//!   for the duration, ensuring they are never interleaved. §4 tests
-//!   call `set_enabled(false)` directly without GLOBAL_LOCK; they
-//!   assert on math output only and tolerate concurrent enabled-flag
-//!   writes from other §4 tests (all write the same value).
+//!   for_current_platform() emits into the intellectus_lib global singleton. Tests
+//!   run in parallel by default, so every test that toggles the enabled flag,
+//!   installs a sink or counts samples holds crate::serial::global_lock() (defined
+//!   in tests/serial/mod.rs) for its entire duration. That lock is shared with every
+//!   other module of this test program, because they all run in one process.
 
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
 use intellectus_lib::{Intellectus, NoOpSink, StatSample, StatsSink};
 use substrate_kernel::kernel::{PortableKernel, KernelKind, SubstrateKernel};
 use substrate_types::fingerprint256::Fingerprint256;
-
-// Process-wide serialisation lock for tests that manipulate the
-// Intellectus global singleton (enabled flag + installed sink).
-// All such tests hold this lock for their entire duration, ensuring
-// that concurrent enabled/install races cannot cause spurious
-// mismatches in the captured sample count.
-//
-// Lock poisoning: if a prior test panicked while holding the lock,
-// `lock()` returns a PoisonError. We recover with `into_inner()`
-// so subsequent tests can still run. Each test restores the global
-// state to disabled+NoOpSink before releasing, limiting cross-test
-// contamination to the single panicking test.
-static GLOBAL_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-
-fn global_lock() -> std::sync::MutexGuard<'static, ()> {
-    let mutex = GLOBAL_LOCK.get_or_init(|| Mutex::new(()));
-    match mutex.lock() {
-        Ok(guard) => guard,
-        Err(poison) => poison.into_inner(),
-    }
-}
 
 // MARK: - Helper: capturing sink
 
@@ -77,7 +51,7 @@ impl StatsSink for CapturingSink {
 /// With monitoring OFF, for_current_platform() must not emit a sample.
 #[test]
 fn no_metric_emitted_when_disabled() {
-    let _guard = global_lock();
+    let _guard = crate::serial::global_lock();
     let sink = Arc::new(CapturingSink::new());
     Intellectus::install(sink.clone());
     // Explicitly disabled — the default state.
@@ -88,14 +62,13 @@ fn no_metric_emitted_when_disabled() {
     assert_eq!(sink.count(), 0,
         "for_current_platform() must not emit when monitoring is disabled");
 
-    // Restore defaults.
     Intellectus::install(Arc::new(NoOpSink));
 }
 
 /// Factory still returns the correct kernel even when monitoring is disabled.
 #[test]
 fn factory_returns_correct_kernel_when_disabled() {
-    let _guard = global_lock();
+    let _guard = crate::serial::global_lock();
     Intellectus::set_enabled(false);
     let kernel = PortableKernel::for_current_platform();
 
@@ -108,7 +81,6 @@ fn factory_returns_correct_kernel_when_disabled() {
     assert_eq!(kernel.kind(), KernelKind::Scalar,
         "non-simd build must return ScalarKernel");
 
-    // Restore.
     Intellectus::install(Arc::new(NoOpSink));
 }
 
@@ -118,7 +90,7 @@ fn factory_returns_correct_kernel_when_disabled() {
 /// received per for_current_platform() call.
 #[test]
 fn backend_selected_metric_emitted_when_enabled() {
-    let _guard = global_lock();
+    let _guard = crate::serial::global_lock();
     let sink = Arc::new(CapturingSink::new());
     Intellectus::install(sink.clone());
     Intellectus::set_enabled(true);
@@ -139,7 +111,6 @@ fn backend_selected_metric_emitted_when_enabled() {
         panic!("expected a Metric sample; got {:?}", sink.first());
     }
 
-    // Restore defaults.
     Intellectus::set_enabled(false);
     Intellectus::install(Arc::new(NoOpSink));
 }
@@ -147,7 +118,7 @@ fn backend_selected_metric_emitted_when_enabled() {
 /// The backend tag must match the kernel kind the factory returned.
 #[test]
 fn backend_tag_matches_selected_kernel_kind() {
-    let _guard = global_lock();
+    let _guard = crate::serial::global_lock();
     let sink = Arc::new(CapturingSink::new());
     Intellectus::install(sink.clone());
     Intellectus::set_enabled(true);
@@ -162,7 +133,22 @@ fn backend_tag_matches_selected_kernel_kind() {
         panic!("no metric emitted");
     }
 
-    // Restore defaults.
+    Intellectus::set_enabled(false);
+    Intellectus::install(Arc::new(NoOpSink));
+}
+
+#[test]
+fn each_factory_call_emits_one_metric() {
+    let _guard = crate::serial::global_lock();
+    let sink = Arc::new(CapturingSink::new());
+    Intellectus::install(sink.clone());
+    Intellectus::set_enabled(true);
+
+    let _ = PortableKernel::for_current_platform();
+    let _ = PortableKernel::for_current_platform();
+    let _ = PortableKernel::for_current_platform();
+
+    assert_eq!(sink.count(), 3);
     Intellectus::set_enabled(false);
     Intellectus::install(Arc::new(NoOpSink));
 }
@@ -172,7 +158,7 @@ fn backend_tag_matches_selected_kernel_kind() {
 /// The arch tag in the emitted metric must match current_arch_tag().
 #[test]
 fn arch_tag_matches_current_arch_tag() {
-    let _guard = global_lock();
+    let _guard = crate::serial::global_lock();
     let sink = Arc::new(CapturingSink::new());
     Intellectus::install(sink.clone());
     Intellectus::set_enabled(true);
@@ -187,7 +173,6 @@ fn arch_tag_matches_current_arch_tag() {
         panic!("no metric emitted");
     }
 
-    // Restore defaults.
     Intellectus::set_enabled(false);
     Intellectus::install(Arc::new(NoOpSink));
 }
@@ -211,15 +196,15 @@ fn current_arch_tag_compile_time_value_is_correct() {
 
 // MARK: - §4 Conformance gate
 
-/// Math output is byte-identical to the scalar reference even with
-/// telemetry disabled — proof that adding the emit call does not affect
-/// the kernel's mathematical behavior.
+/// Math output equals the scalar reference's even with telemetry
+/// disabled. This is evidence that the emit call does not change the
+/// kernel's arithmetic.
 #[test]
 fn factory_kernel_hamming_distance_matches_scalar() {
-    // set_enabled mutates the process-global gate: without the lock this
-    // test disables monitoring mid-flight for whichever locked telemetry
-    // test currently holds the gate open ("no metric emitted" flakes).
-    let _guard = global_lock();
+    // set_enabled mutates the process-global gate. Without the lock, this
+    // call could land between another test's set_enabled(true) and its
+    // sample count, and that test would then see zero samples.
+    let _guard = crate::serial::global_lock();
     Intellectus::set_enabled(false);
 
     use substrate_kernel::kernel::ScalarKernel;
@@ -240,7 +225,7 @@ fn factory_kernel_hamming_distance_matches_scalar() {
 #[test]
 fn factory_kernel_or_reduce_matches_scalar() {
     // Same global-gate mutation as the hamming twin above — must serialize.
-    let _guard = global_lock();
+    let _guard = crate::serial::global_lock();
     Intellectus::set_enabled(false);
 
     use substrate_kernel::kernel::ScalarKernel;
@@ -267,7 +252,7 @@ fn factory_kernel_or_reduce_matches_scalar() {
 /// is unaffected by the telemetry emission.
 #[test]
 fn conformance_holds_when_monitoring_enabled() {
-    let _guard = global_lock();
+    let _guard = crate::serial::global_lock();
     use substrate_kernel::kernel::ScalarKernel;
 
     let sink = Arc::new(CapturingSink::new());
@@ -280,7 +265,6 @@ fn conformance_holds_when_monitoring_enabled() {
     let a = Fingerprint256::new(0xDEAD, 0xBEEF, 0xCAFE, 0xBABE);
     let b = Fingerprint256::new(0xFACE, 0xFEED, 0xC0DE, 0xD00D);
 
-    // Math output must be identical to scalar.
     assert_eq!(
         factory.hamming_distance_256(&a, &b),
         scalar.hamming_distance_256(&a, &b),
@@ -291,7 +275,6 @@ fn conformance_holds_when_monitoring_enabled() {
     assert_eq!(sink.count(), 1,
         "telemetry must still emit when enabled during conformance test");
 
-    // Restore defaults.
     Intellectus::set_enabled(false);
     Intellectus::install(Arc::new(NoOpSink));
 }

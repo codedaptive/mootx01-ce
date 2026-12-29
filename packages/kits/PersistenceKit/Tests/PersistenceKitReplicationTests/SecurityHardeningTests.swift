@@ -1,8 +1,8 @@
 // SecurityHardeningTests.swift
 //
-// Regression tests for SECFIX-WS2-PK planned security hardening (replication).
+// Security hardening tests (replication).
 //
-// F5 — Blob delete propagation: a full snapshot replication must delete blobs
+// Blob delete propagation: a full snapshot replication must delete blobs
 //      from the destination that are absent from the source. Prior to the fix,
 //      `replicateFull` was additive-only for blobs, leaving orphaned payloads
 //      in replicas after the source had hard-deleted them. This is a data-
@@ -19,7 +19,7 @@ import PersistenceKitReplication
 // MARK: - Schema
 
 private let replicationSecSchema = SchemaDeclaration(
-    kitID: "SecFixReplicationTestKit",
+    kitID: "SecurityHardeningReplicationTestKit",
     version: 1,
     tables: [
         TableDeclaration(
@@ -43,8 +43,8 @@ private func makeInMemory() async throws -> InMemoryStorage {
 
 // MARK: - Tests
 
-@Suite("SecurityHardeningTests — F5 blob delete propagation")
-struct F5BlobDeletePropagationTests {
+@Suite("SecurityHardeningTests — blob delete propagation")
+struct BlobDeletePropagationTests {
 
     /// When a full snapshot replication is performed and the source has fewer blobs
     /// than the destination, the replication must delete the extra blobs from the
@@ -79,7 +79,7 @@ struct F5BlobDeletePropagationTests {
         #expect(postKeys.contains(keyA), "Blob A (present in source) must remain in destination")
         #expect(
             !postKeys.contains(keyB),
-            "Blob B (absent from source) must have been deleted from destination (F5)"
+            "Blob B (absent from source) must have been deleted from destination"
         )
     }
 

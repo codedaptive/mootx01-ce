@@ -3,8 +3,8 @@
 // FDC §7.1 signature assembly (build-time): merge a code's three source bags
 // (label / title / article) with source weights, then accumulate every
 // ancestor's terms so the most specific code carries the full weight of its
-// lineage. The SimHash fingerprint (§5.1) is computed in a later pass once the
-// global concept vocabulary is known. Pure and deterministic.
+// lineage. The `fingerprint` field is optional and supplied by the caller;
+// this type does not compute it. Pure and deterministic.
 
 import Foundation
 
@@ -20,11 +20,11 @@ public struct SourceWeights: Sendable, Equatable {
 }
 
 /// A code's assembled signature: the weighted, ancestor-accumulated term bag.
-/// `fingerprint` is filled in the later SimHash pass (nil until then).
+/// `fingerprint` is optional and supplied by the caller (nil when absent).
 public struct CodeSignature: Sendable, Codable, Equatable {
     public let code: String
     public let terms: [String: Int]      // conceptID/surface -> accumulated weight
-    public var fingerprint: String?      // hex 256-bit, set in the SimHash pass
+    public var fingerprint: String?      // hex 256-bit, supplied by the caller
     public init(code: String, terms: [String: Int], fingerprint: String? = nil) {
         self.code = code; self.terms = terms; self.fingerprint = fingerprint
     }

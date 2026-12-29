@@ -4,7 +4,6 @@
 //! Jensen-Shannon and KL divergences quantify how far the second has moved
 //! from the first — "your interests shifted in April."
 //!
-//! Paired with the Swift version (`Sources/NeuronKit/Lenses/Drift.swift`).
 //! Layer B-1: the divergence math lives in SubstrateML; this shapes it into a
 //! reasoning result. CognitionKit sequences it (build the two distributions
 //! from the estate, then call this). The distributions must share support
@@ -34,6 +33,21 @@ pub fn drift(p: &[f32], q: &[f32]) -> DriftScore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drift_partial_overlap_smoothed_is_non_negative() {
+        // Add 0.5 per bin to unit counts for before={study,work} and after={work,lab};
+        // normalization over [lab, study, work] gives 1/7 and 3/7. The pinned KL
+        // and JS values are base-2 (bits) divergences, as SubstrateML InformationTheory computes them.
+        let p = [1.0_f32 / 7.0, 3.0 / 7.0, 3.0 / 7.0];
+        let q = [3.0_f32 / 7.0, 1.0 / 7.0, 3.0 / 7.0];
+        let score = drift(&p, &q);
+
+        assert!(score.kl_divergence >= 0.0);
+        assert!(score.jensen_shannon >= 0.0);
+        assert!((score.kl_divergence - 0.452846).abs() < 1e-4);
+        assert!((score.jensen_shannon - 0.107841).abs() < 1e-4);
+    }
 
     // DR-1: identical distributions have zero Jensen-Shannon drift.
     #[test]

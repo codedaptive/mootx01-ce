@@ -3,18 +3,16 @@ import Testing
 @testable import VaultKit
 
 // PalaceFourNounTests.swift — unit tests for the canonical four-noun palace
-// pump's pure cores (Swift leg). Conformance-gated against the Rust
-// `palace_four_noun.rs`: the SAME item vectors, the SAME expected canonical
-// envelope bytes, so the per-noun mapping, the generic versioned envelope, the
-// drift manifest, and the per-noun response parsing are proven byte-for-byte
-// equivalent across the two ports.
+// pump's pure cores: the per-noun mapping, the generic versioned envelope, the
+// drift manifest, and the per-noun response parsing. The item vectors and the
+// expected canonical envelope bytes are shared across ports.
 //
 // The cross-implementation guard is the EXPECTED-BYTES literal: each port
 // encodes the same `PalaceItem` and asserts the result equals the exact same
 // string. A drift in either port's canonical JSON (key order, slash escaping,
 // marker, version) fails the matching assertion in that port.
 
-// MARK: - shared per-noun vectors (twins of the Rust fixtures)
+// MARK: - shared per-noun vectors
 
 /// A drawer item with the full metadata surface MemPalace's add_drawer cannot
 /// carry natively (lineage id, bitmaps, udc, event time) riding the envelope.
@@ -61,7 +59,7 @@ private func tunnelItem() -> PalaceItem {
 
 /// A KG-fact item — clean triple native, the rest on `source_closet`. The clean
 /// triple stays well-formed; the envelope is far larger than 128 chars so it
-/// CANNOT ride the object (the original write-failure bug).
+/// CANNOT ride the object.
 private func factItem() -> PalaceItem {
     PalaceItem(
         noun: .kgFact,
@@ -133,7 +131,7 @@ private func diaryItem() -> PalaceItem {
     #expect(call.arguments["valid_from"]?.stringValue == "2024-03-04")
     let closet = try #require(call.arguments["source_closet"]?.stringValue)
     #expect(closet.contains("<!-- MOOT-ENVELOPE v1"))
-    // source_closet carries the envelope, NOT the object (the 128-cap bug fix).
+    // source_closet carries the envelope, NOT the object (128-char name cap).
     #expect(closet.contains("\"sourceDrawerID\":\"drawer_alpha_research_001\""))
 }
 
@@ -178,10 +176,10 @@ private func diaryItem() -> PalaceItem {
 
 // MARK: - CROSS-IMPLEMENTATION GUARD (exact canonical bytes)
 //
-// These exact strings are the shared vectors the Rust `palace_four_noun.rs`
-// asserts against verbatim. Same field map → same canonical JSON (sorted keys,
-// no slash escaping) → same envelope bytes in both ports. If either port's
-// canonical encoder drifts, its matching assertion fails.
+// These exact strings are the shared vectors every port asserts against verbatim.
+// Same field map → same canonical JSON (sorted keys, no slash escaping) → same
+// envelope bytes in every port. If any port's canonical encoder drifts, its
+// assertion fails.
 
 /// The expected canonical envelope for the drawer item's body+fields.
 private let expectedDrawerEnvelope =

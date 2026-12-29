@@ -20,21 +20,27 @@ import PersistenceKit
 // ─────────────────────────────────────────────────────────────────
 import SubstrateTypes
 
+// Every write below goes through `SQLiteBackend.gatedWrite`: a write from a
+// task that does not own the open `runTransaction` waits for it to end
+// instead of joining it. Reads are not gated.
+
 final class SQLiteRowStore: RowStore, Sendable {
     let backend: SQLiteBackend
     init(backend: SQLiteBackend) { self.backend = backend }
 
     func insert(table: String, values: [String: TypedValue]) async throws -> RowHandle {
-        try await backend.insertRow(table: table, values: values)
+        try await backend.gatedWrite { backend in try backend.insertRow(table: table, values: values) }
     }
     func upsert(table: String, values: [String: TypedValue], conflictColumns: [String]) async throws -> RowHandle {
-        try await backend.upsertRow(table: table, values: values, conflictColumns: conflictColumns)
+        try await backend.gatedWrite { backend in
+            try backend.upsertRow(table: table, values: values, conflictColumns: conflictColumns)
+        }
     }
     func update(table: String, values: [String: TypedValue], where predicate: StoragePredicate) async throws -> Int {
-        try await backend.updateRows(table: table, values: values, where: predicate)
+        try await backend.gatedWrite { backend in try backend.updateRows(table: table, values: values, where: predicate) }
     }
     func delete(table: String, where predicate: StoragePredicate) async throws -> Int {
-        try await backend.deleteRows(table: table, where: predicate)
+        try await backend.gatedWrite { backend in try backend.deleteRows(table: table, where: predicate) }
     }
 
     // MARK: - Sync-tagged write paths (CVK-ICLOUD P1-M1, I-10)
@@ -43,50 +49,34 @@ final class SQLiteRowStore: RowStore, Sendable {
     // drops .syncApply changes, preventing the echo loop.
 
     func insertSync(table: String, values: [String: TypedValue]) async throws -> RowHandle {
-        try await backend.insertRow(table: table, values: values, origin: .syncApply)
+        try await backend.gatedWrite { backend in try backend.insertRow(table: table, values: values, origin: .syncApply) }
     }
     func upsertSync(
         table: String,
         values: [String: TypedValue],
         conflictColumns: [String]
     ) async throws -> RowHandle {
-        try await backend.upsertRow(table: table, values: values, conflictColumns: conflictColumns, origin: .syncApply)
+        try await backend.gatedWrite { backend in
+            try backend.upsertRow(table: table, values: values, conflictColumns: conflictColumns, origin: .syncApply)
+        }
     }
     func deleteSync(table: String, where predicate: StoragePredicate) async throws -> Int {
-        try await backend.deleteRows(table: table, where: predicate, origin: .syncApply)
+        try await backend.gatedWrite { backend in try backend.deleteRows(table: table, where: predicate, origin: .syncApply) }
     }
     func query(table: String, where predicate: StoragePredicate?, orderBy: [OrderClause], limit: Int?, offset: Int?) async throws -> [StorageRow] {
-        try await backend.queryRows(table: table, where: predicate, orderBy: orderBy, limit: limit, offset: offset, tableSchema: nil, columns: nil)
+        try await backend.queryRows(table: table, where: predicate, orderBy: orderBy, limit: limit, offset: offset, columns: nil)
     }
     // No-blob projection: thread the requested column list to the backend so
     // the generated SELECT names only those columns. Omitting "content" means
     // the blob is never read from SQLite — the dense-first candidate-pool load.
     func query(table: String, where predicate: StoragePredicate?, orderBy: [OrderClause], limit: Int?, offset: Int?, columns: [String]?) async throws -> [StorageRow] {
-        try await backend.queryRows(table: table, where: predicate, orderBy: orderBy, limit: limit, offset: offset, tableSchema: nil, columns: columns)
+        try await backend.queryRows(table: table, where: predicate, orderBy: orderBy, limit: limit, offset: offset, columns: columns)
     }
     func count(table: String, where predicate: StoragePredicate?) async throws -> Int {
         try await backend.countRows(table: table, where: predicate)
     }
-
-    // MARK: - Transaction boundary (GLK_BATCH1)
-
-    /// Open a write transaction on the SQLite backend.
-    ///
-    /// Delegates to `SQLiteBackend.beginTransactionDirect()`, which issues
-    /// `BEGIN IMMEDIATE` and sets `inTransaction`. Errors if a transaction is
-    /// already open (nested transactions are not supported).
-    func beginTransaction() async throws {
-        try await backend.beginTransactionDirect()
-    }
-
-    /// Commit the current transaction.
-    func commitTransaction() async throws {
-        try await backend.commitTransactionDirect()
-    }
-
-    /// Roll back the current transaction, discarding all uncommitted writes.
-    func rollbackTransaction() async throws {
-        try await backend.rollbackTransactionDirect()
+    func countGrouped(table: String, groupBy: GroupKey, where predicate: StoragePredicate?) async throws -> [RowGroupCount] {
+        try await backend.countGroupedRows(table: table, groupBy: groupBy, where: predicate)
     }
 
     /// SQLite cursor-level skip-corrupt: overrides the `RowStore` default so
@@ -111,9 +101,13 @@ final class SQLiteBlobStore: BlobStore, Sendable {
     let backend: SQLiteBackend
     init(backend: SQLiteBackend) { self.backend = backend }
 
-    func put(key: BlobKey, bytes: Data) async throws { try await backend.putBlob(key, bytes: bytes) }
+    func put(key: BlobKey, bytes: Data) async throws {
+        try await backend.gatedWrite { backend in try backend.putBlob(key, bytes: bytes) }
+    }
     func get(key: BlobKey) async throws -> Data? { try await backend.getBlob(key) }
-    func delete(key: BlobKey) async throws { try await backend.deleteBlob(key) }
+    func delete(key: BlobKey) async throws {
+        try await backend.gatedWrite { backend in try backend.deleteBlob(key) }
+    }
     func exists(key: BlobKey) async throws -> Bool { try await backend.blobExists(key) }
     func size(key: BlobKey) async throws -> Int? { try await backend.blobSize(key) }
     func listKeys() async throws -> [BlobKey] { try await backend.listBlobKeys() }
@@ -123,8 +117,12 @@ final class SQLiteAuditLog: AuditLog, Sendable {
     let backend: SQLiteBackend
     init(backend: SQLiteBackend) { self.backend = backend }
 
-    func append(_ event: AuditEvent) async throws { try await backend.appendAuditEvent(event) }
-    func appendBatch(_ events: [AuditEvent]) async throws { try await backend.appendAuditBatch(events) }
+    func append(_ event: AuditEvent) async throws {
+        try await backend.gatedWrite { backend in try backend.appendAuditEvent(event) }
+    }
+    func appendBatch(_ events: [AuditEvent]) async throws {
+        try await backend.gatedWrite { backend in try backend.appendAuditBatch(events) }
+    }
     func iterate(after: HLC?, rowID: UUID?, limit: Int) async throws -> [AuditEvent] {
         try await backend.iterateAudit(after: after, rowID: rowID, limit: limit)
     }

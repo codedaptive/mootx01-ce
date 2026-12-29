@@ -1,7 +1,6 @@
-// MACD-3B5: MootClientState projects DaemonReadinessState (from DaemonReadiness.swift) and
-// SemanticVersion (from DaemonContract.swift) — both macOS-only types. iOS is embedded-only
-// (MACD-3a EstatePlatformCapability.embeddedOnly); it has no daemon connection to describe.
-// The entire file is guarded so the iOS scheme sees an empty compilation unit.
+// MootClientState is a projection of DaemonReadinessState, which is macOS-only.
+// iOS is embedded-only (EstatePlatformCapability.embeddedOnly) and has no daemon
+// connection to describe, so the whole file is guarded.
 #if os(macOS)
 import Foundation
 
@@ -11,7 +10,7 @@ import Foundation
 //
 // The states below are a PROJECTION of two observations that already exist —
 // the provider's registration status and `DaemonReadinessState` — into the
-// vocabulary a view can render. The projection is a pure, total function so the
+// vocabulary a view can render. `MootClientStateProjection` is a pure, total function so the
 // mapping can be exhaustively tested without a daemon, a login item, or a port.
 //
 // TWO DISTINCTIONS ARE DELIBERATELY PRESERVED rather than collapsed, because
@@ -33,27 +32,8 @@ import Foundation
 // un-run installation, and the remedies differ.
 //
 // NOTHING HERE IS DERIVED FROM A LISTENING PORT. Readiness already refuses that
-// definition, and this projection inherits the refusal: no input it accepts can
+// definition, and `MootClientStateProjection` inherits the refusal: no input it accepts can
 // report `.ready` without a descriptor that passed every readiness gate.
-
-/// What the resident provider's registration looks like.
-///
-/// Mirrors the cases of `SMAppService.Status` as a platform-independent value
-/// so the projection below can be exercised on any platform.
-public enum ProviderRegistrationObservation: String, Sendable, Equatable, CaseIterable {
-
-    /// The provider has never been registered.
-    case notRegistered
-
-    /// Registered, and waiting on the user to approve it in System Settings.
-    case requiresApproval
-
-    /// Registered and approved.
-    case enabled
-
-    /// launchd cannot resolve the provider bundle — a broken installation.
-    case notFound
-}
 
 /// What a surface may say about its connection to the estate.
 public enum MootClientState: Sendable, Equatable {
@@ -93,103 +73,29 @@ public enum MootClientState: Sendable, Equatable {
     /// descriptor, or its dispatcher did not answer.
     case handshakeFailed
 
-    // MARK: - Takeover surface states (reserved — MACD-3c/3d)
+    // MARK: - Takeover client states
     //
-    // These three cases are RESERVED for the MACD-3c/3d wiring layer.
-    // No production code path currently produces them: `ProviderTakeoverCoordinator`
-    // uses `TakeoverPhase` exclusively for its own state machine and never
-    // assigns to `MootClientState`. `MootClientStateProjection.state()` does not
-    // map to them either — it covers only `DaemonReadinessState` observations.
-    //
-    // They are declared here so that exhaustive switches over `MootClientState`
-    // can be written and compiled today; the actual emission sites will be added
-    // in MACD-3c (GatewayRuntime wiring) and MACD-3d (EstateConfiguration
-    // routing), at which point this comment must be updated to reflect the real
-    // production path.
+    // Client side of DECISION_INSTALL_TAKEOVER_2026-09-08 (accepted; R-109). No production
+    // code path emits these cases: `MootClientStateProjection.state()` maps only
+    // `DaemonReadinessState` observations, and no production code matches on them.
+    // Their producer is open feature `takeover-client-states`.
 
     /// A newer bundled provider has been detected and is ready for the user to
     /// accept a takeover.
     ///
-    /// RESERVED — not yet produced by any code path.  Will be emitted by the
-    /// MACD-3c GatewayRuntime wiring once the attended takeover flow is live.
+    /// No production code path produces this case.
     case takeoverAvailable
 
     /// A takeover is available but requires explicit user approval before
     /// proceeding (e.g., a schema upgrade or authority change is involved).
     ///
-    /// RESERVED — not yet produced by any code path.  Will be emitted by the
-    /// MACD-3c GatewayRuntime wiring.
+    /// No production code path produces this case.
     case takeoverApprovalRequired
 
     /// A takeover has been accepted and is currently in progress.
     ///
-    /// RESERVED — not yet produced by any code path.  Will be emitted by the
-    /// MACD-3c GatewayRuntime wiring while the handover protocol is executing.
+    /// No production code path produces this case.
     case takeoverInProgress
-}
-
-/// Projects registration and readiness observations into a client state.
-public enum MootClientStateProjection {
-
-    /// The state a surface should show.
-    ///
-    /// Order matters and is load-bearing. Approval is checked first because it
-    /// is the one condition only the user can clear, and reporting anything
-    /// else while it is outstanding would send them somewhere useless. A broken
-    /// bundle is checked next because no amount of waiting fixes it.
-    ///
-    /// - Parameters:
-    ///   - registration: The provider's registration status.
-    ///   - registrationInFlight: Whether a registration request is running.
-    ///     Known by the caller that issued it; not observable from status.
-    ///   - readiness: The last readiness outcome, or nil if none has completed.
-    /// - Returns: The state to render.
-    public static func state(
-        registration: ProviderRegistrationObservation,
-        registrationInFlight: Bool,
-        readiness: DaemonReadinessState?
-    ) -> MootClientState {
-        switch registration {
-        case .requiresApproval:
-            return .approvalRequired
-        case .notFound:
-            return .providerUnavailable
-        case .notRegistered:
-            return registrationInFlight ? .installing : .notInstalled
-        case .enabled:
-            break
-        }
-
-        guard let readiness else { return .starting }
-
-        switch readiness {
-        case .ready(let descriptor):
-            return .ready(
-                .daemon(
-                    estate: descriptor.estateIdentifier,
-                    service: descriptor.serviceIdentifier
-                )
-            )
-        case .unavailable:
-            // Approved and running, but nothing has published a descriptor yet.
-            // That is the normal shape of a daemon still coming up.
-            return .starting
-        case .superseded:
-            // A newer attempt is already running; this one's outcome is not the
-            // surface's answer.
-            return .starting
-        case .incompatible:
-            return .incompatible
-        case .authenticationFailed:
-            return .authenticationFailed
-        case .handshakeFailed:
-            return .handshakeFailed
-        case .updateDaemonRequired(let found, let minimum):
-            return .updateDaemonRequired(found: found, minimum: minimum)
-        case .updateAppRequired(let found, let maximumExclusive):
-            return .updateAppRequired(found: found, maximumExclusive: maximumExclusive)
-        }
-    }
 }
 
 #endif // os(macOS)

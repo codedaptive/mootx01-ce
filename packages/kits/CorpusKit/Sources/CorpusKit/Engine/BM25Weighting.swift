@@ -1,73 +1,4 @@
-// BM25Weighting.swift
-//
-// BM25 as one impact weighting for the InvertedIndex.
-//
-// Lane D — BM25 collapse into the generalized weighted-impact framework.
-// Retrieval algorithms reference §2.6 is the authoritative spec.
-//
-// Design contract (§2.6):
-// - BM25 score(d) = Σ_{t ∈ Q} IDF(t) · f(t,d)·(k1+1) / (f(t,d) + k1·(1−b+b·|d|/avgdl))
-// - The per-term, per-document contribution is quantized once at index build time
-//   with round-half-to-even at QUANT_SCALE=100 (§2.2). Never recomputed at query time.
-// - query_weight = QUANT_SCALE (100) for each query term (standard BM25).
-// - IDF formula: ln((N − df(t) + 0.5) / (df(t) + 0.5) + 1) — same formula as the
-//   existing BM25Index.swift implementation.
-//
-// Refactoring note:
-//   BM25Index.swift is refactored to call BM25Weighting.build(...) instead
-//   of implementing its own scoring. The resulting InvertedIndex is stored
-//   inside BM25Index and used for topK queries. The original
-//   float-at-query-time path is replaced by the integer-only WAND path.
-//   This preserves the public API of BM25Index (same signature for topK /
-//   index / remove / documentCount) while routing through the new engine.
-//
-// Parity: Rust twin in CorpusKit/rust/src/engine/bm25_weighting.rs.
-
-import Foundation
-
-/// BM25 hyperparameters. Defaults follow Robertson-Sparck Jones recommendations.
-public struct BM25Parameters: Sendable, Equatable {
-    /// Term frequency saturation constant. Default: 1.5.
-    public var k1: Double
-    /// Length normalization constant. Default: 0.75.
-    public var b: Double
-
-    public init(k1: Double = 1.5, b: Double = 0.75) {
-        self.k1 = k1
-        self.b = b
-    }
-}
-
-// MARK: - Fixed-point quantization
-
-/// Round-half-to-even (banker's rounding) as required by retrieval algorithms
-/// reference §2.2. Swift's standard rounding rounds half-away-from-zero
-/// (`.toNearestOrAwayFromZero`), which differs at the .5 boundary. We pin
-/// `.toNearestOrEven` for cross-language bit-identity.
-///
-/// - Parameter value: the float64 value to quantize.
-/// - Returns: `round_half_even(value * QUANT_SCALE)` as Int32.
-public func quantizeImpact(_ value: Double) -> Int32 {
-    let scaled = value * Double(invertedIndexQuantScale)
-    // Foundation's Decimal or manual banker's rounding.
-    let rounded = scaled.rounded(.toNearestOrEven)
-    let clamped = max(Double(Int32.min), min(Double(Int32.max), rounded))
-    return Int32(clamped)
-}
-
-// MARK: - BM25Weighting
-
 /// BM25 as an impact weighting scheme for `InvertedIndex`.
-///
-/// Computes per-posting quantized impacts from raw term frequencies and
-/// document lengths, then hands the result to `InvertedIndex` for WAND / BMW
-/// top-k retrieval. The float BM25 math happens exactly once at build time;
-/// the query path is pure integer thereafter (§2.6 determinism caveat).
-///
-/// `build()` returns an `InvertedIndex` with BM25-weighted impacts and the
-/// required `query_weight` for each query term (= QUANT_SCALE = 100). To
-/// query this index with BM25 semantics, use `queryWeight = invertedIndexQuantScale`
-/// for every query term.
 public enum BM25Weighting {
 
     // MARK: - Term frequency table
@@ -128,19 +59,13 @@ public enum BM25Weighting {
         var postings = [UInt32: [ImpactPosting]](minimumCapacity: termFreqs.count)
         for (term, docTFs) in termFreqs {
             guard let termID = termMapping[term] else { continue }
-            let df = Double(docTFs.count)
-            // IDF: ln((N - df + 0.5) / (df + 0.5) + 1). Same as existing BM25Index.swift.
-            let idf = log(1.0 + (Double(numDocs) - df + 0.5) / (df + 0.5))
+            let idf = Self.idf(numDocs: numDocs, docFreq: docTFs.count)
 
             var termPostings = [ImpactPosting]()
             termPostings.reserveCapacity(docTFs.count)
             for (itemID, tf) in docTFs {
-                let dl = Double(docLengths[itemID] ?? 0)
-                // BM25 per-term contribution (§2.6):
-                // impact(t,d) = IDF(t) · tf·(k1+1) / (tf + k1·(1 − b + b·|d|/avgdl))
-                let denom = Double(tf) + parameters.k1 * (1.0 - parameters.b + parameters.b * dl / max(avgdl, 1.0))
-                let rawImpact = idf * (Double(tf) * (parameters.k1 + 1.0)) / max(denom, 0.0001)
-                let quantizedImpact = quantizeImpact(rawImpact)
+                let quantizedImpact = impact(termFrequency: tf, docLength: docLengths[itemID] ?? 0,
+                                             idf: idf, averageDocLength: avgdl, parameters: parameters)
                 termPostings.append(ImpactPosting(itemID: itemID, impact: quantizedImpact))
             }
             postings[termID] = termPostings

@@ -1,29 +1,33 @@
 // LatticeAnchor.swift
 //
 
-// Moved from SubstrateLib/Sources/SubstrateLib/Verbs.swift.
-//
 // Lattice anchor reference per cookbook §2.7 / I-16: sixteen
 // bytes — an 8-byte UDC code plus an 8-byte Q-ID pointer (or 0
 // for null). Pure data.
 
 import Foundation
 
+/// Topic coordinate: a UDC code and an optional Q-ID pointer, each a 64-bit
+/// FNV-1a hash of its source string (see `udc(_:)` and `udcQid(_:qid:)`).
 public struct LatticeAnchor: Hashable, Sendable {
+    /// Hash of the UDC class string. Zero for the null anchor.
     public let udcCode: UInt64
+    /// Hash of the Q-ID string. 0 indicates null.
     public let qidPointer: UInt64       // 0 indicates null
 
+    /// Creates an anchor from raw hashes. `qidPointer` defaults to 0 (null).
     public init(udcCode: UInt64, qidPointer: UInt64 = 0) {
         self.udcCode = udcCode
         self.qidPointer = qidPointer
     }
 
+    /// True when both the UDC code and the Q-ID pointer are zero.
     public var isNull: Bool {
         return udcCode == 0 && qidPointer == 0
     }
 
     /// FNV-1a 64-bit hash of a UTF-8 string. Two callers using the same
-    /// string produce the same value; matches the Rust port bit-for-bit.
+    /// string produce the same value.
     static func fnv1a64(_ s: String) -> UInt64 {
         var h: UInt64 = 0xCBF29CE484222325
         for byte in s.utf8 {
@@ -33,11 +37,9 @@ public struct LatticeAnchor: Hashable, Sendable {
         return h
     }
 
-    /// Convenience factory used by Block 2a/2b code that
-    /// references UDC codes as dotted strings (e.g. "613.71"
-    /// for "medicine / body care"). Hashes the string with FNV-1a
-    /// 64-bit so two callers using the same string produce the
-    /// same anchor.
+    /// Factory for UDC codes given as dotted strings (e.g. "613.71" for
+    /// "medicine / body care"). Hashes the string with FNV-1a 64-bit, so
+    /// two callers using the same string produce the same anchor.
     public static func udc(_ udcString: String) -> LatticeAnchor {
         return LatticeAnchor(udcCode: fnv1a64(udcString), qidPointer: 0)
     }

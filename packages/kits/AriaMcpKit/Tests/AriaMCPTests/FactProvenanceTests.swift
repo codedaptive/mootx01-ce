@@ -1,17 +1,22 @@
 // FactProvenanceTests.swift
 //
-// Tests for two fact-surface fixes:
+// Both suites stay in this one file: they share the file-private helpers
+// below, and other Fact* test files declare their own private `openBareEstate`,
+// `fileFact` and `factRows`, so an internal shared copy would clash with them
+// and a split would need call-site renames.
 //
-//   Bug C — Host identity injected into ToolDispatcher so rows filed via
-//            `moot_file_fact` record which binary hosted the dispatcher
-//            (aria-mcp-server, mootx01, etc.). The identity lands in the
-//            fact's `addedBy` field and renders as `addedBy=`; `sourceDrawerID`
-//            holds a local drawer id or nothing and never a host name.
+// Tests for two fact-surface behaviours:
 //
-//   Bug D — `moot_fact_search` runs a dark-lane probe when a query is supplied.
-//            The probe result is log-side only (recall_provenance removed from
-//            payload per COMPOSER-02B). Fact search is purely lexical and
-//            returns results regardless of dense-lane availability.
+//   1. Host identity injected into ToolDispatcher so rows filed via
+//      `moot_file_fact` record which binary hosted the dispatcher
+//      (aria-mcp-server, mootx01, etc.). The identity lands in the
+//      fact's `addedBy` field and renders as `addedBy=`; `sourceDrawerID`
+//      holds a local drawer id or nothing and never a host name.
+//
+//   2. `moot_fact_search` runs a dark-lane probe when a query is supplied.
+//      The probe result is log-side only (no recall_provenance in the
+//      payload). Fact search is purely lexical and
+//      returns results regardless of dense-lane availability.
 
 import Testing
 import Foundation
@@ -19,6 +24,8 @@ import GeniusLocusKit
 import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
+import AriaMCPTestSupport
+import ServingLib
 @testable import AriaMCP
 
 // ---------------------------------------------------------------------------
@@ -63,15 +70,15 @@ private func openBareEstate(identity: String = "aria-mcp-server")
     let owner = OwnerCredentials(ownerIdentifier: "fact-provenance-tests")
     let storage = InMemoryStorage(
         configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-    _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-    let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+    _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
+    let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(), now: pinnedCaptureInstant)
     // No corpus or vector store registered — dense lane dark.
     let dispatcher = ToolDispatcher(kit: kit, handle: handle, serverIdentity: identity)
     return (dispatcher, kit, handle)
 }
 
 // ---------------------------------------------------------------------------
-// MARK: - Bug C: Host identity stamped on facts
+// MARK: - Host identity stamped on facts
 // ---------------------------------------------------------------------------
 
 @Suite("Bug C — Fact provenance identity injection", .serialized)
@@ -81,7 +88,7 @@ struct FactProvenanceIdentityTests {
     /// filed via moot_file_fact with addedBy="mootx01". With no explicit
     /// source_memory_id the fact is sourceless, so the source column is absent.
     ///
-    /// Note: the S4 fact row (COMPOSER-02B §11.7) does not surface `addedBy`
+    /// Note: the S4 fact row (ARIA_MCP_INTERFACE.md §11.7) does not surface `addedBy`
     /// at the MCP layer — the field is stored in LocusKit's KGFact row and
     /// is verifiable at the storage layer, but it is not a rendered column.
     /// This test verifies: the fact is filed and retrievable, and the host
@@ -114,7 +121,7 @@ struct FactProvenanceIdentityTests {
     }
 
     /// A dispatcher constructed with identity "aria-mcp-server" must file facts
-    /// that are retrievable via moot_fact_search. The S4 row (COMPOSER-02B §11.7)
+    /// that are retrievable via moot_fact_search. The S4 row (ARIA_MCP_INTERFACE.md §11.7)
     /// does not surface `addedBy` at the MCP layer (stored in LocusKit's KGFact
     /// row; not a rendered column). This test verifies the fact is filed and
     /// the identity does not contaminate the source column.
@@ -169,12 +176,11 @@ struct FactProvenanceIdentityTests {
 }
 
 // ---------------------------------------------------------------------------
-// MARK: - Bug D: Dark-lane probe in moot_fact_search (COMPOSER-02B update)
+// MARK: - Dark-lane probe in moot_fact_search
 // ---------------------------------------------------------------------------
-// recall_provenance was removed from the payload per COMPOSER-02B (moved to
-// log-side only). The dark-lane probe still runs when a query is supplied, but
-// its result is not emitted into the text body. These tests verify the new
-// contract: fact search completes without error on a dark estate, and no
+// recall_provenance is log-side only. The dark-lane probe still runs when a
+// query is supplied, but its result is not emitted into the text body. These
+// tests verify: fact search completes without error on a dark estate, and no
 // recall_provenance token appears in the payload in either the query or no-query
 // path.
 
@@ -183,8 +189,7 @@ struct FactSearchDarkLaneHintTests {
 
     /// When the dense lane is dark and a query is supplied, moot_fact_search
     /// must still return the matching facts successfully. The dark-lane probe
-    /// runs internally but its output goes to the log, not the payload
-    /// (recall_provenance removed from payload per COMPOSER-02B).
+    /// runs internally but its output goes to the log, not the payload.
     @Test func factSearchSucceeds_whenQueryAndDenseLaneDark() async throws {
         let (dispatcher, kit, handle) = try await openBareEstate()
         defer { Task { try? await kit.close(handle) } }

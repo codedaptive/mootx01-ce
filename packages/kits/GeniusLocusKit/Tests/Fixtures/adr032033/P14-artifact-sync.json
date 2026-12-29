@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "estateID": "14000000-0000-4000-8000-000000000014",
+  "sourceText": "Jack's birthday is June 20.",
+  "subject": "Jack",
+  "predicate": "birthday_on",
+  "normalizedValue": "--06-20",
+  "classifierText": "A circuit analysis note.",
+  "currentCode": "500",
+  "suggestedCode": "600",
+  "deliveryOrders": [
+    ["drawers", "derivation_results", "derivation_result_parts"],
+    ["drawers", "derivation_result_parts", "derivation_results"],
+    ["derivation_results", "drawers", "derivation_result_parts"],
+    ["derivation_results", "derivation_result_parts", "drawers"],
+    ["derivation_result_parts", "drawers", "derivation_results"],
+    ["derivation_result_parts", "derivation_results", "drawers"]
+  ],
+  "factFamilies": ["kg_facts", "fact_derivation_bindings", "kg_fact_canonical_values"],
+  "localOnly": ["derivation_acceptance", "queue_checkpoints", "vectors", "trainable_basis"],
+  "claim": "Product CloudKit transport against its existing fake; hardware iCloud remains a separate gate."
+}

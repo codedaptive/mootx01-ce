@@ -1,0 +1,33 @@
+{
+  "version": 2,
+  "claim": "One fdc-score.v2 artifact (LatticeScoreResult) as both ports write it: the canonical encoding (sorted keys, no whitespace) with Swift's property names as wire keys, packageID, providerRecipeID, catalogID, policyProfileID and coverage.coveredLabelIDs, and every rawScore in Swift JSONEncoder's number form. Its scores are an integral one (1) and one below 1e-4 (1e-05), the two forms serde_json prints differently (1.0, 0.00001). Both ports decode it through the receive entry point and re-encode it to the same bytes, which the receiver's artifact check requires. The number form is pinned value by value in P10-fdc-score-numbers.json.",
+  "artifact": "{\"catalogID\":\"fdc-en-d2\",\"coverage\":{\"coveredLabelIDs\":[\"label-004\",\"label-005\"],\"inputTruncated\":false,\"requestedLabels\":2},\"disposition\":\"scored\",\"packageID\":\"gliclass-fdc@1\",\"policyProfileID\":\"qualified-fdc-en\",\"providerRecipeID\":\"fdc-v1\",\"scores\":[{\"code\":\"004\",\"rawScore\":1,\"scoreKind\":\"sigmoid\"},{\"code\":\"005\",\"rawScore\":1e-05,\"scoreKind\":\"sigmoid\"}],\"sourceRevision\":\"07f4d0175f8a65fdf86a93eb5f80dc891eedb2ce8ac99c7906c63b5b105cc191\"}",
+  "expected": {
+    "sourceRevision": "07f4d0175f8a65fdf86a93eb5f80dc891eedb2ce8ac99c7906c63b5b105cc191",
+    "packageID": "gliclass-fdc@1",
+    "providerRecipeID": "fdc-v1",
+    "catalogID": "fdc-en-d2",
+    "policyProfileID": "qualified-fdc-en",
+    "scores": [
+      {
+        "code": "004",
+        "rawScore": 1.0,
+        "scoreKind": "sigmoid"
+      },
+      {
+        "code": "005",
+        "rawScore": 1e-05,
+        "scoreKind": "sigmoid"
+      }
+    ],
+    "coverage": {
+      "requestedLabels": 2,
+      "coveredLabelIDs": [
+        "label-004",
+        "label-005"
+      ],
+      "inputTruncated": false
+    },
+    "disposition": "scored"
+  }
+}

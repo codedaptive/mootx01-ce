@@ -1,6 +1,6 @@
+// codechi:test rit
 // Snapshot registry tests.
-// Rust port of Swift SnapshotRegistryTests — CRUD round-trips,
-// attestation write/read, delete cascade, HLC ordering.
+// Covers CRUD round-trips, attestation write/read, delete cascade, and HLC ordering.
 
 use persistence_kit::{
     inmemory::InMemoryStorage,
@@ -9,8 +9,9 @@ use persistence_kit::{
         attestations_table_declaration, create_snapshot, delete_snapshot, list_snapshots,
         registry_table_declaration, snapshot_attestations, SnapshotAttestation, SnapshotId,
     },
-    Storage,
+    Storage, TypedValue,
 };
+use crate::snapshot_hlc_order_support::cases;
 use substrate_types::hlc::HLC;
 use uuid::Uuid;
 
@@ -42,7 +43,25 @@ fn create_snapshot_mints_id_and_records_hlc() {
     assert_eq!(record.label.as_deref(), Some("test-snap"));
     assert_eq!(record.created_at, created_at);
     assert!(!record.snapshot_id.raw_value.is_empty());
+    let rows = rs.query("snapshot_registry", None, &[], None, None).expect("query");
+    assert_eq!(rows[0].get("created_at"), Some(&TypedValue::Timestamp(1_700_000_000_000)));
 }
+
+fn list_snapshots_created_at_round_trip(name: &str, seconds: i64) {
+    let storage = make_storage();
+    let rs = storage.row_store();
+    create_snapshot(rs.as_ref(), HLC::new(1_000, 1, 0), None, seconds, &[]).expect("create");
+    let snapshots = list_snapshots(rs.as_ref()).expect("list");
+    assert_eq!(snapshots.len(), 1, "{name}");
+    assert_eq!(snapshots[0].created_at, seconds, "{name}");
+}
+cases!(list_snapshots_created_at_round_trip;
+    created_at_present: 1_700_000_000;
+    created_at_epoch: 0;
+    created_at_negative: -1_000_000_000;
+    created_at_year_9999: 253_402_300_799;
+    created_at_year_0001: -62_135_596_800;
+);
 
 #[test]
 fn list_snapshots_ordered_by_hlc() {

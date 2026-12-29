@@ -1,11 +1,11 @@
 {
   "purpose": "Operation-specific ARIA v2 envelope data schemas for the frozen Mission02 recall and lens slice. Source anchors are metadata only and are not JSON Schema keywords.",
   "schema_version": "1.0",
-  "contract": "ARIA_V2_CONTRACT.md#Search-and-projection",
+  "contract": "docs/reference/ARIA_MCP_INTERFACE.md §11.10 Structured recall: base schema plus surface extensions",
   "catalog_indices": {
     "first": 36,
-    "last": 67,
-    "count": 32
+    "last": 69,
+    "count": 34
   },
   "$defs": {
     "memory_row": {
@@ -37,7 +37,11 @@
           "enum": [
             "anchor",
             "walk",
-            "both"
+            "both",
+            "hit",
+            "fact",
+            "fact-match",
+            "tunnel"
           ]
         },
         "distilled": {
@@ -273,6 +277,89 @@
         },
         "distillation": {
           "$ref": "#/$defs/distillation"
+        },
+        "compression": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "actualTokens": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "attribution": {
+                "type": "string"
+              },
+              "providerIdentity": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "requestedTokens": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "retainedSpans": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "endScalar": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "endUTF8Byte": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "startScalar": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "startUTF8Byte": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "startScalar",
+                    "endScalar",
+                    "startUTF8Byte",
+                    "endUTF8Byte"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "sourceID": {
+                "type": "string"
+              },
+              "sourceRevision": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "strategyApplied": {
+                "type": "string"
+              },
+              "tokenizerBudgetID": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "sourceID",
+              "sourceRevision",
+              "attribution",
+              "status",
+              "strategyApplied",
+              "tokenizerBudgetID",
+              "requestedTokens",
+              "actualTokens",
+              "retainedSpans"
+            ],
+            "type": "object"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -304,9 +391,9 @@
     "moot_recall_precise": {
       "catalog_index": 36,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/RecipeTools.swift:887-1026",
-        "packages/kits/CognitionKit/Sources/CognitionKit/PreciseRecall.swift:9-30",
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ResultComposer.swift:1098-1222"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusRecallLensAuthority+Precise.swift:12-36",
+        "packages/kits/CognitionKit/Sources/CognitionKit/PreciseMatch.swift:10-39",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/ResultComposer+StructuredOutput.swift:9-120"
       ],
       "data_schema": {
         "$ref": "#/$defs/recall_data"
@@ -315,9 +402,9 @@
     "moot_recall_temporal": {
       "catalog_index": 37,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/RecipeTools.swift:1028-1153",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusRecallLensAuthority+Execute.swift:224-242",
         "packages/kits/CognitionKit/Sources/CognitionKit/TemporalRecall.swift",
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ResultComposer.swift:181-210"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/TemporalCapability.swift:11-29"
       ],
       "data_schema": {
         "$ref": "#/$defs/recall_data"
@@ -326,29 +413,1041 @@
     "moot_recall_connected": {
       "catalog_index": 38,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/RecipeTools.swift:1155-1223",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusRecallLensAuthority+Execute.swift:21-37",
         "packages/kits/CognitionKit/Sources/CognitionKit/ConnectedRecall.swift",
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ResultComposer.swift:87-178"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/CandidateRowData.swift:16-116"
       ],
       "data_schema": {
         "$ref": "#/$defs/recall_data"
+      }
+    },
+    "moot_recall_scoped": {
+      "catalog_index": 39,
+      "source_anchors": [
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2RecallLensRequest.swift",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusRecallLensAuthority+Execute.swift:38-61",
+        "packages/kits/CognitionKit/Sources/CognitionKit/ScopedRecall.swift",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/CandidateRowData.swift:16-116"
+      ],
+      "data_schema": {
+        "$ref": "#/$defs/recall_data"
+      }
+    },
+    "moot_recall_composed": {
+      "catalog_index": 69,
+      "source_anchors": [
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2ComposedRecall.swift",
+        "packages/kits/CognitionKit/Sources/CognitionKit/ComposedRecall.swift",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/ResultComposer+StructuredOutput.swift:9-83"
+      ],
+      "data_schema": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "bestSpan": {
+                  "type": "string"
+                },
+                "sscFacts": {
+                  "type": "string"
+                },
+                "eventTime": {
+                  "type": "string"
+                },
+                "room": {
+                  "type": "string"
+                },
+                "retrievalSource": {
+                  "type": "string",
+                  "enum": [
+                    "composed"
+                  ]
+                },
+                "unit": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "scores": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "number"
+                  }
+                },
+                "replacedBy": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "id",
+                "eventTime",
+                "retrievalSource",
+                "unit",
+                "scores"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "additionalProperties": false
       }
     },
     "moot_recall_shaped": {
-      "catalog_index": 39,
+      "catalog_index": 40,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/RecipeTools.swift:1225-1389",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusRecallLensAuthority+Execute.swift:76-186",
         "packages/kits/CognitionKit/Sources/CognitionKit/ShapedRecall.swift",
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ResultComposer.swift:1098-1222"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/ResultComposer+StructuredOutput.swift:9-120"
       ],
       "data_schema": {
-        "$ref": "#/$defs/recall_data"
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "capabilities": {
+                "additionalProperties": false,
+                "properties": {
+                  "discrimination": {
+                    "enum": [
+                      "low",
+                      "medium"
+                    ],
+                    "type": "string"
+                  },
+                  "routing": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "fallback": {
+                        "enum": [
+                          "none",
+                          "balanced"
+                        ],
+                        "type": "string"
+                      },
+                      "preset": {
+                        "enum": [
+                          "routed",
+                          "topic_routed",
+                          "lexicon_expanded"
+                        ],
+                        "type": "string"
+                      },
+                      "readReceipt": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "actualBudget": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "appliedSignal": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "kind": {
+                                "enum": [
+                                  "dense",
+                                  "centroid",
+                                  "topic",
+                                  "lexicon"
+                                ],
+                                "type": "string"
+                              },
+                              "model": {
+                                "minLength": 1,
+                                "pattern": "\\S",
+                                "type": "string"
+                              },
+                              "scope": {
+                                "oneOf": [
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "estate": {
+                                        "const": true
+                                      }
+                                    },
+                                    "required": [
+                                      "estate"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "wing": {
+                                        "minLength": 1,
+                                        "pattern": "\\S",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "wing"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "room": {
+                                        "minLength": 1,
+                                        "pattern": "\\S",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "room"
+                                    ],
+                                    "type": "object"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "model",
+                              "scope"
+                            ],
+                            "type": "object"
+                          },
+                          "availability": {
+                            "enum": [
+                              "available",
+                              "missing",
+                              "dirty",
+                              "unsupported",
+                              "blocked"
+                            ],
+                            "type": "string"
+                          },
+                          "candidateOrigin": {
+                            "enum": [
+                              "selected_signal"
+                            ],
+                            "type": "string"
+                          },
+                          "coverage": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "complete": {
+                                "type": "boolean"
+                              },
+                              "eligible": {
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "indexed": {
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "returned": {
+                                "minimum": 0,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "returned"
+                            ],
+                            "type": "object"
+                          },
+                          "elapsedMilliseconds": {
+                            "type": "number"
+                          },
+                          "fallback": {
+                            "enum": [
+                              "none"
+                            ],
+                            "type": "string"
+                          },
+                          "generation": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "representation": {
+                            "type": "string"
+                          },
+                          "requestedSignal": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "kind": {
+                                "enum": [
+                                  "dense",
+                                  "centroid",
+                                  "topic",
+                                  "lexicon"
+                                ],
+                                "type": "string"
+                              },
+                              "model": {
+                                "minLength": 1,
+                                "pattern": "\\S",
+                                "type": "string"
+                              },
+                              "scope": {
+                                "oneOf": [
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "estate": {
+                                        "const": true
+                                      }
+                                    },
+                                    "required": [
+                                      "estate"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "wing": {
+                                        "minLength": 1,
+                                        "pattern": "\\S",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "wing"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "room": {
+                                        "minLength": 1,
+                                        "pattern": "\\S",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "room"
+                                    ],
+                                    "type": "object"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "model",
+                              "scope"
+                            ],
+                            "type": "object"
+                          },
+                          "resolvedModelID": {
+                            "type": "string"
+                          },
+                          "scope": {
+                            "oneOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "estate": {
+                                    "const": true
+                                  }
+                                },
+                                "required": [
+                                  "estate"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "wing": {
+                                    "minLength": 1,
+                                    "pattern": "\\S",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "wing"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "room": {
+                                    "minLength": 1,
+                                    "pattern": "\\S",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "room"
+                                ],
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "scopeGenerations": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "actualBudget",
+                          "availability",
+                          "candidateOrigin",
+                          "coverage",
+                          "elapsedMilliseconds",
+                          "fallback",
+                          "requestedSignal",
+                          "scope"
+                        ],
+                        "type": "object"
+                      },
+                      "status": {
+                        "enum": [
+                          "applied",
+                          "unavailable"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "preset",
+                      "status",
+                      "fallback"
+                    ],
+                    "type": "object"
+                  },
+                  "temporal": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      },
+                      "grab": {
+                        "enum": [
+                          "pool",
+                          "dated"
+                        ],
+                        "type": "string"
+                      },
+                      "mode": {
+                        "enum": [
+                          "loose",
+                          "tight"
+                        ],
+                        "type": "string"
+                      },
+                      "source": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      },
+                      "widenedDays": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "mode",
+                      "source",
+                      "grab",
+                      "from",
+                      "to"
+                    ],
+                    "type": "object"
+                  },
+                  "walk": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "stage": {
+                        "enum": [
+                          "stage1_session_hybrid",
+                          "stage2_precise_hamming"
+                        ],
+                        "type": "string"
+                      },
+                      "stoppedEarly": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "stage",
+                      "stoppedEarly"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              },
+              "results": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bestSpan": {
+                      "type": "string"
+                    },
+                    "distilled": {
+                      "type": "string"
+                    },
+                    "eventTime": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "representation": {
+                      "const": "distilled"
+                    },
+                    "retrievalSource": {
+                      "enum": [
+                        "anchor",
+                        "walk",
+                        "both",
+                        "hit",
+                        "fact",
+                        "fact-match",
+                        "tunnel"
+                      ],
+                      "type": "string"
+                    },
+                    "room": {
+                      "type": "string"
+                    },
+                    "score": {
+                      "type": "number"
+                    },
+                    "sscFacts": {
+                      "type": "string"
+                    },
+                    "subject": {
+                      "type": "string"
+                    },
+                    "tier": {
+                      "enum": [
+                        "summary",
+                        "original"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "eventTime"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "results"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "items": {
+                  "oneOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "bestSpan": {
+                          "type": "string"
+                        },
+                        "distilled": {
+                          "type": "string"
+                        },
+                        "eventTime": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "representation": {
+                          "const": "distilled"
+                        },
+                        "retrievalSource": {
+                          "enum": [
+                            "anchor",
+                            "walk",
+                            "both",
+                            "hit",
+                            "fact",
+                            "fact-match",
+                            "tunnel"
+                          ],
+                          "type": "string"
+                        },
+                        "room": {
+                          "type": "string"
+                        },
+                        "score": {
+                          "type": "number"
+                        },
+                        "sscFacts": {
+                          "type": "string"
+                        },
+                        "subject": {
+                          "type": "string"
+                        },
+                        "tier": {
+                          "enum": [
+                            "summary",
+                            "original"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "eventTime"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "evidence": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "bestSpan": {
+                                "type": "string"
+                              },
+                              "distilled": {
+                                "type": "string"
+                              },
+                              "eventTime": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "representation": {
+                                "const": "distilled"
+                              },
+                              "retrievalSource": {
+                                "enum": [
+                                  "anchor",
+                                  "walk",
+                                  "both",
+                                  "hit",
+                                  "fact",
+                                  "fact-match",
+                                  "tunnel"
+                                ],
+                                "type": "string"
+                              },
+                              "room": {
+                                "type": "string"
+                              },
+                              "score": {
+                                "type": "number"
+                              },
+                              "sscFacts": {
+                                "type": "string"
+                              },
+                              "subject": {
+                                "type": "string"
+                              },
+                              "tier": {
+                                "enum": [
+                                  "summary",
+                                  "original"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "eventTime"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "scopeID": {
+                          "type": "string"
+                        },
+                        "score": {
+                          "type": "number"
+                        },
+                        "topic": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "labels": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "memberSourceIDs": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "topicSpace": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "labels",
+                            "memberSourceIDs",
+                            "topicSpace"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "label",
+                        "scopeID",
+                        "score",
+                        "evidence"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "score": {
+                          "type": "number"
+                        },
+                        "term": {
+                          "type": "string"
+                        },
+                        "wingID": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "score",
+                        "term",
+                        "wingID"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              "readReceipt": {
+                "additionalProperties": false,
+                "properties": {
+                  "actualBudget": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "appliedSignal": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "dense",
+                          "centroid",
+                          "topic",
+                          "lexicon"
+                        ],
+                        "type": "string"
+                      },
+                      "model": {
+                        "minLength": 1,
+                        "pattern": "\\S",
+                        "type": "string"
+                      },
+                      "scope": {
+                        "oneOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "estate": {
+                                "const": true
+                              }
+                            },
+                            "required": [
+                              "estate"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "wing": {
+                                "minLength": 1,
+                                "pattern": "\\S",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "wing"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "room": {
+                                "minLength": 1,
+                                "pattern": "\\S",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "room"
+                            ],
+                            "type": "object"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "model",
+                      "scope"
+                    ],
+                    "type": "object"
+                  },
+                  "availability": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "dirty",
+                      "unsupported",
+                      "blocked"
+                    ],
+                    "type": "string"
+                  },
+                  "candidateOrigin": {
+                    "enum": [
+                      "selected_signal"
+                    ],
+                    "type": "string"
+                  },
+                  "coverage": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "complete": {
+                        "type": "boolean"
+                      },
+                      "eligible": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "indexed": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "returned": {
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "returned"
+                    ],
+                    "type": "object"
+                  },
+                  "elapsedMilliseconds": {
+                    "type": "number"
+                  },
+                  "fallback": {
+                    "enum": [
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "generation": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "representation": {
+                    "type": "string"
+                  },
+                  "requestedSignal": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "dense",
+                          "centroid",
+                          "topic",
+                          "lexicon"
+                        ],
+                        "type": "string"
+                      },
+                      "model": {
+                        "minLength": 1,
+                        "pattern": "\\S",
+                        "type": "string"
+                      },
+                      "scope": {
+                        "oneOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "estate": {
+                                "const": true
+                              }
+                            },
+                            "required": [
+                              "estate"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "wing": {
+                                "minLength": 1,
+                                "pattern": "\\S",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "wing"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "room": {
+                                "minLength": 1,
+                                "pattern": "\\S",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "room"
+                            ],
+                            "type": "object"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "model",
+                      "scope"
+                    ],
+                    "type": "object"
+                  },
+                  "resolvedModelID": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "oneOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "estate": {
+                            "const": true
+                          }
+                        },
+                        "required": [
+                          "estate"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "wing": {
+                            "minLength": 1,
+                            "pattern": "\\S",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "wing"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "room": {
+                            "minLength": 1,
+                            "pattern": "\\S",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "room"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "scopeGenerations": {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "actualBudget",
+                  "availability",
+                  "candidateOrigin",
+                  "coverage",
+                  "elapsedMilliseconds",
+                  "fallback",
+                  "requestedSignal",
+                  "scope"
+                ],
+                "type": "object"
+              },
+              "resultKind": {
+                "enum": [
+                  "sources",
+                  "containers",
+                  "terms"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "items",
+              "readReceipt",
+              "resultKind"
+            ],
+            "type": "object"
+          }
+        ]
       }
     },
     "moot_dream": {
-      "catalog_index": 40,
+      "catalog_index": 41,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/RecipeTools.swift:1768-1955"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2Dream+Service.swift:23-87"
       ],
       "data_schema": {
         "type": "object",
@@ -360,6 +1459,25 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "dreamedTunnelPairs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sourceDrawerId": {
+                  "type": "string"
+                },
+                "targetDrawerId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "sourceDrawerId",
+                "targetDrawerId"
+              ],
+              "additionalProperties": false
             }
           },
           "suppressedDuplicates": {
@@ -387,6 +1505,7 @@
         "required": [
           "candidatesConsidered",
           "proposalsEmitted",
+          "dreamedTunnelPairs",
           "suppressedDuplicates",
           "belowThreshold",
           "contradictionsProposed",
@@ -396,32 +1515,249 @@
       }
     },
     "moot_recall_distilled": {
-      "catalog_index": 41,
+      "catalog_index": 42,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2RecallLens.swift:140-147",
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2RecallLens.swift:241-333",
-        "packages/kits/CognitionKit/Sources/CognitionKit/DistilledRecall.swift:50-84",
-        "packages/kits/CognitionKit/Sources/CognitionKit/DistilledSavings.swift:73-182",
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2SelectedCatalog.swift:1608-1632"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusRecallLensAuthority+Execute.swift:187-223",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusRecallLensAuthority+ProjectedResult.swift:16-107",
+        "packages/kits/CognitionKit/Sources/CognitionKit/DistilledMatch.swift:10-47",
+        "packages/kits/CognitionKit/Sources/CognitionKit/DistilledSavings.swift:57-131",
+        "packages/kits/CognitionKit/Sources/CognitionKit/DistilledSavings+Measure.swift:4-61",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2SelectedCatalog+DistilledRecallSchemas.swift:8-46"
       ],
       "data_schema": {
-        "$ref": "#/$defs/distilled_recall_data"
+        "additionalProperties": false,
+        "properties": {
+          "capabilities": {
+            "additionalProperties": false,
+            "properties": {
+              "compression": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "actualTokens": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "attribution": {
+                      "type": "string"
+                    },
+                    "providerIdentity": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "requestedTokens": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "retainedSpans": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "endScalar": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "endUTF8Byte": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "startScalar": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "startUTF8Byte": {
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "startScalar",
+                          "endScalar",
+                          "startUTF8Byte",
+                          "endUTF8Byte"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "sourceID": {
+                      "type": "string"
+                    },
+                    "sourceRevision": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "strategyApplied": {
+                      "type": "string"
+                    },
+                    "tokenizerBudgetID": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "sourceID",
+                    "sourceRevision",
+                    "attribution",
+                    "status",
+                    "strategyApplied",
+                    "tokenizerBudgetID",
+                    "requestedTokens",
+                    "actualTokens",
+                    "retainedSpans"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "discrimination": {
+                "enum": [
+                  "low",
+                  "medium"
+                ],
+                "type": "string"
+              },
+              "distillation": {
+                "additionalProperties": false,
+                "properties": {
+                  "display": {
+                    "type": "string"
+                  },
+                  "estimated": {
+                    "type": "boolean"
+                  },
+                  "estimator": {
+                    "type": "string"
+                  },
+                  "originalTokens": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "returnedTokens": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "savedPercent": {
+                    "type": "integer"
+                  },
+                  "savedTokens": {
+                    "type": "integer"
+                  },
+                  "skim": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "omittedTokens": {
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "omittedTokens"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "returnedTokens",
+                  "originalTokens",
+                  "savedTokens",
+                  "savedPercent",
+                  "estimated",
+                  "estimator",
+                  "display"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "distillation"
+            ],
+            "type": "object"
+          },
+          "results": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "bestSpan": {
+                  "type": "string"
+                },
+                "distilled": {
+                  "type": "string"
+                },
+                "eventTime": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "representation": {
+                  "const": "distilled"
+                },
+                "retrievalSource": {
+                  "enum": [
+                    "anchor",
+                    "walk",
+                    "both",
+                    "hit",
+                    "fact",
+                    "fact-match",
+                    "tunnel"
+                  ],
+                  "type": "string"
+                },
+                "room": {
+                  "type": "string"
+                },
+                "score": {
+                  "type": "number"
+                },
+                "sscFacts": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "tier": {
+                  "enum": [
+                    "summary",
+                    "original"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "eventTime"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results",
+          "capabilities"
+        ],
+        "type": "object"
       }
     },
     "moot_recall_vague": {
-      "catalog_index": 42,
+      "catalog_index": 43,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/RecipeTools.swift:2208-2261",
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ResultComposer.swift:974-1002"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusRecallLensAuthority+Execute.swift:252-258",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/ResultComposer+RecallSurfaces.swift:5-33"
       ],
       "data_schema": {
         "$ref": "#/$defs/recall_data"
       }
     },
     "moot_hunt_contradictions": {
-      "catalog_index": 43,
+      "catalog_index": 44,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/RecipeTools.swift:1957-2109"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2ContradictionsService.swift:27-47"
       ],
       "data_schema": {
         "type": "object",
@@ -513,20 +1849,22 @@
       }
     },
     "moot_recall_walk": {
-      "catalog_index": 44,
+      "catalog_index": 45,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/RecipeTools.swift:2111-2206",
-        "packages/kits/CognitionKit/Sources/CognitionKit/WalkRecall.swift:42-97",
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/ResultComposer.swift:1185-1218"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusRecallLensAuthority+Execute.swift:243-251",
+        "packages/kits/CognitionKit/Sources/CognitionKit/WalkStage.swift:4-9",
+        "packages/kits/CognitionKit/Sources/CognitionKit/WalkMatch.swift:10-37",
+        "packages/kits/CognitionKit/Sources/CognitionKit/WalkRecallOutcome.swift:5-19",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/ResultComposer+StructuredOutput.swift:87-120"
       ],
       "data_schema": {
         "$ref": "#/$defs/recall_data"
       }
     },
     "moot_lens_keystones": {
-      "catalog_index": 45,
+      "catalog_index": 46,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:402-441",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:29-94",
         "packages/kits/NeuronKit/Sources/NeuronKit/Lenses/Keystones.swift"
       ],
       "data_schema": {
@@ -569,9 +1907,9 @@
       }
     },
     "moot_lens_constellation": {
-      "catalog_index": 46,
+      "catalog_index": 47,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:443-449",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:96-114",
         "packages/kits/NeuronKit/Sources/NeuronKit/Lenses/Constellation.swift"
       ],
       "data_schema": {
@@ -594,10 +1932,10 @@
       }
     },
     "moot_lens_free_association": {
-      "catalog_index": 47,
+      "catalog_index": 48,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:451-484",
-        "packages/kits/CognitionKit/Sources/CognitionKit/FreeAssociation.swift:11-20"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:116-139",
+        "packages/kits/CognitionKit/Sources/CognitionKit/Association.swift:6-13"
       ],
       "data_schema": {
         "type": "object",
@@ -612,6 +1950,10 @@
                 },
                 "activation": {
                   "type": "number"
+                },
+                "eventTime": {
+                  "type": "string",
+                  "format": "date-time"
                 }
               },
               "required": [
@@ -629,9 +1971,9 @@
       }
     },
     "moot_lens_theme_weather": {
-      "catalog_index": 48,
+      "catalog_index": 49,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:486-491",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:286-292",
         "packages/kits/NeuronKit/Sources/NeuronKit/Lenses/ThemeWeather.swift"
       ],
       "data_schema": {
@@ -664,9 +2006,9 @@
       }
     },
     "moot_lens_latent_themes": {
-      "catalog_index": 49,
+      "catalog_index": 50,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:493-499",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:294-302",
         "packages/kits/NeuronKit/Sources/NeuronKit/Lenses/LatentThemes.swift"
       ],
       "data_schema": {
@@ -703,10 +2045,10 @@
       }
     },
     "moot_lens_bias": {
-      "catalog_index": 50,
+      "catalog_index": 51,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:501-522",
-        "packages/kits/CognitionKit/Sources/CognitionKit/Bias.swift:18-61",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:141-152",
+        "packages/kits/CognitionKit/Sources/CognitionKit/BiasReport.swift:7-30",
         "packages/kits/NeuronKit/Sources/NeuronKit/Lenses/Bias.swift"
       ],
       "data_schema": {
@@ -807,10 +2149,10 @@
       }
     },
     "moot_lens_drift": {
-      "catalog_index": 51,
+      "catalog_index": 52,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:524-532",
-        "packages/kits/CognitionKit/Sources/CognitionKit/Drift.swift:7-34"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:304-315",
+        "packages/kits/CognitionKit/Sources/CognitionKit/DriftOutput.swift:7-16"
       ],
       "data_schema": {
         "type": "object",
@@ -834,9 +2176,9 @@
       }
     },
     "moot_lens_node_motion": {
-      "catalog_index": 52,
+      "catalog_index": 53,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:859-900",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:405-439",
         "packages/kits/NeuronKit/Sources/NeuronKit/Lenses/NodeMotion.swift"
       ],
       "data_schema": {
@@ -887,10 +2229,10 @@
       }
     },
     "moot_lens_cohesion": {
-      "catalog_index": 53,
+      "catalog_index": 54,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:534-607",
-        "packages/kits/CognitionKit/Sources/CognitionKit/Contradiction.swift:8-25",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:154-163",
+        "packages/kits/CognitionKit/Sources/CognitionKit/ContradictionOutput.swift:8-15",
         "packages/kits/CognitionKit/Sources/CognitionKit/DatasetCohesion.swift"
       ],
       "data_schema": {
@@ -950,9 +2292,9 @@
       }
     },
     "moot_lens_contradiction": {
-      "catalog_index": 54,
+      "catalog_index": 55,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:609-779"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:165-284"
       ],
       "data_schema": {
         "type": "object",
@@ -1041,10 +2383,10 @@
       }
     },
     "moot_lens_trust_synthesis": {
-      "catalog_index": 55,
+      "catalog_index": 56,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:781-798",
-        "packages/kits/CognitionKit/Sources/CognitionKit/TrustLens.swift:11-49"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:317-330",
+        "packages/kits/CognitionKit/Sources/CognitionKit/TrustGroundedOutput.swift:11-31"
       ],
       "data_schema": {
         "type": "object",
@@ -1151,9 +2493,9 @@
       }
     },
     "moot_lens_partial_cue": {
-      "catalog_index": 56,
+      "catalog_index": 57,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:800-834",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:332-390",
         "packages/kits/CognitionKit/Sources/CognitionKit/PartialCueRecall.swift"
       ],
       "data_schema": {
@@ -1176,9 +2518,9 @@
       }
     },
     "moot_lens_anticipate": {
-      "catalog_index": 57,
+      "catalog_index": 58,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:836-857",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:392-403",
         "packages/kits/CognitionKit/Sources/CognitionKit/Anticipate.swift"
       ],
       "data_schema": {
@@ -1215,9 +2557,9 @@
       }
     },
     "moot_lens_successors": {
-      "catalog_index": 58,
+      "catalog_index": 59,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:902-918",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:441-479",
         "packages/kits/CognitionKit/Sources/CognitionKit/TunnelSuccessor.swift"
       ],
       "data_schema": {
@@ -1233,6 +2575,10 @@
                 },
                 "weight": {
                   "type": "number"
+                },
+                "eventTime": {
+                  "type": "string",
+                  "format": "date-time"
                 }
               },
               "required": [
@@ -1250,10 +2596,11 @@
       }
     },
     "moot_lens_overlap": {
-      "catalog_index": 59,
+      "catalog_index": 60,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:920-940",
-        "packages/kits/CognitionKit/Sources/CognitionKit/MindOverlap.swift:10-48"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:481-495",
+        "packages/kits/CognitionKit/Sources/CognitionKit/MindOverlap.swift:10-24",
+        "packages/kits/CognitionKit/Sources/CognitionKit/MindOverlapLens.swift:7-27"
       ],
       "data_schema": {
         "type": "object",
@@ -1277,10 +2624,11 @@
       }
     },
     "moot_lens_divergence": {
-      "catalog_index": 60,
+      "catalog_index": 61,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:942-961",
-        "packages/kits/CognitionKit/Sources/CognitionKit/EstateDivergence.swift:8-38"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:497-514",
+        "packages/kits/CognitionKit/Sources/CognitionKit/EstateDivergence.swift:8-17",
+        "packages/kits/CognitionKit/Sources/CognitionKit/EstateDivergenceLens.swift:6-21"
       ],
       "data_schema": {
         "type": "object",
@@ -1304,10 +2652,11 @@
       }
     },
     "moot_lens_associations": {
-      "catalog_index": 61,
+      "catalog_index": 62,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:963-1067",
-        "packages/kits/CognitionKit/Sources/CognitionKit/AssociationRules.swift:69-112",
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:516-525",
+        "packages/kits/CognitionKit/Sources/CognitionKit/AssociationRuleResult.swift:13-45",
+        "packages/kits/CognitionKit/Sources/CognitionKit/AssociationExemplarCap.swift:10",
         "packages/kits/CognitionKit/Sources/CognitionKit/DatasetAssociations.swift"
       ],
       "data_schema": {
@@ -1337,10 +2686,11 @@
       }
     },
     "moot_lens_concepts": {
-      "catalog_index": 62,
+      "catalog_index": 63,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:1249-1291",
-        "packages/kits/CognitionKit/Sources/CognitionKit/FormalConcepts.swift:63-133"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:527-535",
+        "packages/kits/CognitionKit/Sources/CognitionKit/FormalConceptResult.swift:12-32",
+        "packages/kits/CognitionKit/Sources/CognitionKit/FormalConcepts.swift:61-121"
       ],
       "data_schema": {
         "type": "object",
@@ -1445,10 +2795,10 @@
       }
     },
     "moot_lens_apriori": {
-      "catalog_index": 63,
+      "catalog_index": 64,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:1293-1342",
-        "packages/kits/CognitionKit/Sources/CognitionKit/AssociationRules.swift:235-279"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:537-542",
+        "packages/kits/CognitionKit/Sources/CognitionKit/AprioriRules.swift:18-72"
       ],
       "data_schema": {
         "type": "object",
@@ -1499,10 +2849,10 @@
       }
     },
     "moot_lens_moment": {
-      "catalog_index": 64,
+      "catalog_index": 65,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:1069-1090",
-        "packages/kits/CognitionKit/Sources/CognitionKit/Moment.swift:9-41"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:544-557",
+        "packages/kits/CognitionKit/Sources/CognitionKit/MomentOutput.swift:9-24"
       ],
       "data_schema": {
         "type": "object",
@@ -1534,10 +2884,10 @@
       }
     },
     "moot_lens_rhythm": {
-      "catalog_index": 65,
+      "catalog_index": 66,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:1092-1111",
-        "packages/kits/CognitionKit/Sources/CognitionKit/Rhythm.swift:7-32"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:559-574",
+        "packages/kits/CognitionKit/Sources/CognitionKit/RhythmOutput.swift:7-17"
       ],
       "data_schema": {
         "type": "object",
@@ -1573,10 +2923,10 @@
       }
     },
     "moot_lens_precedence": {
-      "catalog_index": 66,
+      "catalog_index": 67,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:1113-1135",
-        "packages/kits/CognitionKit/Sources/CognitionKit/Precedence.swift:9-38"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:576-594",
+        "packages/kits/CognitionKit/Sources/CognitionKit/PrecedenceOutput.swift:9-19"
       ],
       "data_schema": {
         "type": "object",
@@ -1629,11 +2979,11 @@
       }
     },
     "moot_lens_complexity": {
-      "catalog_index": 67,
+      "catalog_index": 68,
       "source_anchors": [
-        "packages/kits/AriaMcpKit/Sources/AriaMCP/LensTools.swift:1137-1247",
-        "packages/kits/CognitionKit/Sources/CognitionKit/Complexity.swift:9-42",
-        "packages/kits/CognitionKit/Sources/CognitionKit/DatasetComplexity.swift:26-68"
+        "packages/kits/AriaMcpKit/Sources/AriaMCP/AriaV2GeniusLocusLensLowerAuthority+Execute.swift:596-604",
+        "packages/kits/CognitionKit/Sources/CognitionKit/ComplexityOutput.swift:9-19",
+        "packages/kits/CognitionKit/Sources/CognitionKit/DatasetComplexity.swift:21-61"
       ],
       "data_schema": {
         "type": "object",

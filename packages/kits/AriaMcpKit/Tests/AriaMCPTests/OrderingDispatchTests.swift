@@ -5,17 +5,17 @@ import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import AriaMCP
+import AriaMCPTestSupport
+import ServingLib
 
 /// Tests that ordering="byRelevanceDesc" on moot_memory_search routes to the
-/// scored recall pipeline and succeeds (Bob's ruling — invalid-removal restoration).
+/// scored recall pipeline and succeeds.
 ///
-/// Before this fix, "byRelevanceDesc" was removed from LocusKit.Ordering and the
-/// ARIA surface threw invalidParams for that client spelling. The correct closure
-/// (option b) is: keep LocusKit's enum clean (no byRelevanceDesc case there) but
-/// PRESERVE the client API spelling at the ARIA layer, routing it to the scored
-/// recall path (GLKRecallRequest/unionBest) which does deliver relevance-ordered
-/// results. The LocusKit Ordering enum is used only as a tie-break field within
-/// the scored layer; the final result order is driven by scores.
+/// LocusKit's Ordering enum has no byRelevanceDesc case; the ARIA layer
+/// preserves the client spelling and routes it to the scored recall path
+/// (GLKRecallRequest/unionBest), which delivers relevance-ordered results. The
+/// LocusKit Ordering enum is used only as a tie-break field within the scored
+/// layer; the final result order is driven by scores.
 ///
 /// ## What these tests prove
 ///
@@ -25,11 +25,11 @@ import PersistenceKitInMemory
 ///   B. byRelevanceDesc is documented — the moot_memory_search schema description
 ///      advertises "byRelevanceDesc" so clients can discover the spelling.
 ///
-///   C. Other orderings unchanged — byCaptureTimeDesc, byCaptureTimeAsc, byRoomAsc
+///   C. Other orderings unchanged — byEventTimeDesc, byEventTimeAsc, byRoomAsc
 ///      still succeed and unknown orderings still throw invalidParams.
 ///
 ///   D. Absent ordering arg — omitting the ordering argument defaults gracefully
-///      to the byCaptureTimeDesc tie-break path.
+///      to the byEventTimeDesc tie-break path.
 @Suite("Ordering dispatch", .serialized)
 struct OrderingDispatchTests {
 
@@ -40,8 +40,10 @@ struct OrderingDispatchTests {
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)
         )
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
+        let handle = try await kit.open(
+            storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: pinnedCaptureInstant)
         return ToolDispatcher(kit: kit, handle: handle)
     }
 
@@ -71,8 +73,7 @@ struct OrderingDispatchTests {
 
     /// moot_memory_search with ordering="byRelevanceDesc" must NOT throw invalidParams.
     /// The scored recall path handles relevance ordering; the call must succeed and
-    /// return found results. Before the fix this call threw invalidParams, which was
-    /// the feature-removal Bob ruled against.
+    /// return found results.
     @Test func byRelevanceDescSucceedsAndFindsMemory() async throws {
         let dispatcher = try await makeDispatcher()
         try await fileMemory(
@@ -91,7 +92,7 @@ struct OrderingDispatchTests {
         #expect(!isError, "ordering=byRelevanceDesc must not produce an error result")
         let text = result.objectValue?["content"]?
             .arrayValue?.first?.objectValue?["text"]?.stringValue ?? ""
-        // S1 header: "found 1 candidate memory, one per line" (COMPOSER-02B §11.1)
+        // S1 header: "found 1 candidate memory, one per line" (ARIA_MCP_INTERFACE.md §11.1)
         #expect(
             text.contains("found 1 candidate memory"),
             "byRelevanceDesc must find the filed memory; got: \(text)"
@@ -138,37 +139,37 @@ struct OrderingDispatchTests {
 
     // MARK: - C. Other orderings unchanged
 
-    /// byCaptureTimeDesc (the default) must succeed as before.
-    @Test func byCaptureTimeDescSucceeds() async throws {
+    /// byEventTimeDesc (the default) must succeed.
+    @Test func byEventTimeDescSucceeds() async throws {
         let dispatcher = try await makeDispatcher()
-        try await fileMemory(content: "byCaptureTimeDesc-ordering-test", location: "test", dispatcher: dispatcher)
+        try await fileMemory(content: "byEventTimeDesc-ordering-test", location: "test", dispatcher: dispatcher)
         let result = try await dispatcher.dispatch(
             name: "moot_memory_search",
             arguments: .object([
-                "query": .string("byCaptureTimeDesc-ordering-test"),
-                "ordering": .string("byCaptureTimeDesc"),
+                "query": .string("byEventTimeDesc-ordering-test"),
+                "ordering": .string("byEventTimeDesc"),
             ])
         )
         let isError = result.objectValue?["isError"]?.boolValue ?? true
-        #expect(!isError, "ordering=byCaptureTimeDesc must succeed")
+        #expect(!isError, "ordering=byEventTimeDesc must succeed")
     }
 
-    /// byCaptureTimeAsc must succeed as before.
-    @Test func byCaptureTimeAscSucceeds() async throws {
+    /// byEventTimeAsc must succeed.
+    @Test func byEventTimeAscSucceeds() async throws {
         let dispatcher = try await makeDispatcher()
-        try await fileMemory(content: "byCaptureTimeAsc-ordering-test", location: "test", dispatcher: dispatcher)
+        try await fileMemory(content: "byEventTimeAsc-ordering-test", location: "test", dispatcher: dispatcher)
         let result = try await dispatcher.dispatch(
             name: "moot_memory_search",
             arguments: .object([
-                "query": .string("byCaptureTimeAsc-ordering-test"),
-                "ordering": .string("byCaptureTimeAsc"),
+                "query": .string("byEventTimeAsc-ordering-test"),
+                "ordering": .string("byEventTimeAsc"),
             ])
         )
         let isError = result.objectValue?["isError"]?.boolValue ?? true
-        #expect(!isError, "ordering=byCaptureTimeAsc must succeed")
+        #expect(!isError, "ordering=byEventTimeAsc must succeed")
     }
 
-    /// byRoomAsc must succeed as before.
+    /// byRoomAsc must succeed.
     @Test func byRoomAscSucceeds() async throws {
         let dispatcher = try await makeDispatcher()
         try await fileMemory(content: "byRoomAsc-ordering-test", location: "test", dispatcher: dispatcher)
@@ -207,9 +208,7 @@ struct OrderingDispatchTests {
     // MARK: - D. Absent ordering arg defaults gracefully
 
     /// Omitting the ordering arg entirely must succeed — it defaults to the
-    /// byCaptureTimeDesc tie-break. Regression guard: no ordering field was
-    /// present on moot_memory_search before this change; existing callers
-    /// that omit it must be unaffected.
+    /// byEventTimeDesc tie-break, so callers that omit it are unaffected.
     @Test func omittedOrderingSucceeds() async throws {
         let dispatcher = try await makeDispatcher()
         try await fileMemory(content: "no-ordering-arg-test", location: "test", dispatcher: dispatcher)

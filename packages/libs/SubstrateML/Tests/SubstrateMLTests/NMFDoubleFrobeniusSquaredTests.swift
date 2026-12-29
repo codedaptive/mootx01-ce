@@ -11,9 +11,8 @@
 //   docs/engineering/substrate_reference/test-harness/vectors/
 //     nmf_double_frobenius_squared.json
 //
-// Cross-port bit-identity (Swift scalar ↔ Rust scalar) is the correctness
-// gate; the Rust side pins the same bit patterns in
-// nmf_double_frobenius_squared.rs #[test] blocks.
+// Bit-identity of the scalar path is the correctness gate; the same bit
+// patterns are pinned by the conformance vectors above.
 
 import Testing
 @testable import SubstrateML

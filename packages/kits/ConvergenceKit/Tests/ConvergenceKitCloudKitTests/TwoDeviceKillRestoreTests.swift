@@ -1,8 +1,9 @@
+@testable import ConvergenceKitCloudKitTestSupport
 // TwoDeviceKillRestoreTests.swift
 //
-// FAB5-VH — net-new two-device kill/restore and offline/rejoin conformance fixtures.
+// Two-device kill/restore and offline/rejoin conformance fixtures.
 //
-// Coverage gaps addressed (not present in CrashRecoveryTests or SlotFencingScenarios):
+// Scenarios:
 //   (1) Concurrent kill: both estates crash and restart at the same time.
 //       → Durable outbox entries survive disable/enable on BOTH sides; estates
 //         converge after both engines restart and sync.
@@ -13,7 +14,10 @@
 //
 // All scenarios use:
 //   • TwoEstateFixture — fresh InMemoryStorage + shared CloudZoneFake per test.
-//   • Poll-deadline pattern — no Task.sleep.
+//   • Condition waits (writeLocal, waitUntil) that end as soon as the condition
+//     holds; no assertion depends on a fixed delay.
+//   • Detached automatic pushes, so an estate is offline exactly while the
+//     scenario issues no push or pull for it, however slowly the test runs.
 //   • Deterministic fixtures — all writes use fixed UUIDs and clock values.
 //
 // "Offline" is modeled as: no push/pull calls on the offline estate during the
@@ -42,14 +46,13 @@ struct TwoDeviceKillRestoreTests {
     /// restart and run a full sync round, all 6 rows are visible on both estates.
     ///
     /// This validates:
-    /// - Durable outbox entries survive a disable/enable cycle on BOTH sides (R4).
+    /// - Durable outbox entries survive a disable/enable cycle on both sides.
     /// - The shared cloud zone is not corrupted by concurrent restarts.
     /// - Full estate convergence after both devices rejoin.
-    ///
-    /// Map to TWO_DEVICE_SYNC_MATRIX scenario 2b.
     @Test("(1) concurrent kill: both estates crash and restart — all 6 rows converge")
     func concurrentKillAndRestoreBothEstates() async throws {
         let fixture = try await TwoEstateFixture.make()
+        await fixture.detachAutomaticPush()
 
         let aIDs = (0..<3).map { _ in UUID() }
         let bIDs = (0..<3).map { _ in UUID() }
@@ -90,7 +93,6 @@ struct TwoDeviceKillRestoreTests {
         #expect(outboxB_after == 3, "B: 3 outbox entries must survive restart; got \(outboxB_after)")
 
         // Both estates rejoin: push → pull cycle.
-        for _ in 0..<20 { await Task.yield() }
         let pushA = try await freshA.push()
         let pushB = try await freshB.push()
         #expect(pushA.pushed == 3, "fresh A must push all 3 surviving outbox entries")
@@ -125,11 +127,10 @@ struct TwoDeviceKillRestoreTests {
     ///
     /// This validates the token-catch-up pull path: a zero-writes-on-A estate can
     /// still catch up a full backlog of B's writes via a single full-pull round.
-    ///
-    /// Map to TWO_DEVICE_SYNC_MATRIX scenario 5a.
     @Test("(2) offline rejoin: A offline during 10 B writes → A catches up on pull")
     func offlineRejoinCatchUp() async throws {
         let fixture = try await TwoEstateFixture.make()
+        await fixture.detachAutomaticPush()
 
         // B writes 10 rows and pushes them while A is "offline" (no push/pull calls on A).
         let rowIDs = (0..<10).map { _ in UUID() }
@@ -141,16 +142,13 @@ struct TwoDeviceKillRestoreTests {
             ])
         }
 
-        // Wait for all 10 outbox entries to appear (poll-deadline, no Task.sleep).
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
-        while ContinuousClock.now < deadline {
-            await Task.yield()
-            let count = (try? await OutboxStore.readBatch(from: fixture.storageB).count) ?? 0
-            if count == 10 { break }
-        }
+        // Wait for all 10 outbox entries to appear; the deadline only bounds a failure.
+        // A failed outbox read fails the test; it never reads as an empty outbox.
+        _ = try await waitUntil { try await OutboxStore.readBatch(from: fixture.storageB).count == 10 }
+        let queuedB = try await OutboxStore.readBatch(from: fixture.storageB).count
+        #expect(queuedB == 10, "all 10 local writes reach B's outbox before the push")
 
         // B pushes all 10 rows to the shared cloud.
-        for _ in 0..<20 { await Task.yield() }
         let pushB = try await fixture.engineB.push()
         #expect(pushB.pushed == 10, "B must push all 10 rows to the shared cloud")
 
@@ -186,11 +184,10 @@ struct TwoDeviceKillRestoreTests {
     /// A's clock is advanced +10 s relative to B's to guarantee deterministic LWW:
     /// A's contested write always wins (higher HLC). The assertion verifies that
     /// both estates show "contested-from-A" (not "contested-from-B").
-    ///
-    /// Map to TWO_DEVICE_SYNC_MATRIX scenarios 5b.
     @Test("(3) concurrent offline divergence: 10 unique + 1 contested — LWW consistent on both estates")
     func offlineDivergenceResolves() async throws {
         let fixture = try await TwoEstateFixture.make()
+        await fixture.detachAutomaticPush()
 
         let contestedID = UUID()
         let aOnlyIDs = (0..<5).map { _ in UUID() }
@@ -231,14 +228,12 @@ struct TwoDeviceKillRestoreTests {
         ])
 
         // Both estates rejoin: push → pull round.
-        for _ in 0..<20 { await Task.yield() }
         _ = try await fixture.engineA.push()
         _ = try await fixture.engineB.push()
         _ = try await fixture.engineA.pull()
         _ = try await fixture.engineB.pull()
 
         // Second round to settle any remaining state.
-        for _ in 0..<20 { await Task.yield() }
         _ = try await fixture.engineA.push()
         _ = try await fixture.engineB.push()
         _ = try await fixture.engineA.pull()

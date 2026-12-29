@@ -1,6 +1,6 @@
 // EstateFormalConceptsTests.swift
 //
-// Integration tests for `EstateFormalConcepts` (mission MX-3a).
+// Integration tests for `EstateFormalConcepts`.
 //
 // Two surfaces under test:
 //   1. `mineFormalConcepts(estate:miner:)` — reads audit log,
@@ -33,8 +33,8 @@ struct EstateFormalConceptsTests {
         let owner = OwnerCredentials(ownerIdentifier: "owner-efca-tests")
         let config = EstateConfiguration(estateID: UUID(), backend: .inMemory)
         let storage = InMemoryStorage(configuration: config)
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixedReferenceTime)
+        let handle = try await kit.open(storage: storage, owner: owner, now: fixedReferenceTime)
         return (kit, handle)
     }
 

@@ -1,7 +1,7 @@
 // MatrixCTests.swift
 //
 // Per-type suite for MatrixC (correlation matrix, marginals derived
-// from F). Mirrors the Rust `matrix_c.rs` inline #[test] set:
+// from F). Mirrors the Rust `matrix_c/tests.rs` set, among them:
 // zero_rows_gives_zero_matrix, derive_marginal_half,
 // derive_marginal_one_third (Float32 bit-identity anchor), wire_round_trip.
 
@@ -38,6 +38,26 @@ struct MatrixCTests {
         #expect(c[0, 0].bitPattern == 0x3eaa_aaab)
     }
 
+    @Test("wire rejects short and long payloads", arguments: [0, 863, 865])
+    func wireLengthMismatch(length: Int) {
+        #expect(throws: MatrixWireError.lengthMismatch) {
+            _ = try MatrixC.readWire([UInt8](repeating: 0, count: length))
+        }
+    }
+
+    @Test("wire preserves every Float32 bit pattern")
+    func wireFloatBits() throws {
+        let patterns: [UInt32] = [0x7FC01234, 0x7F800000, 0xFF800000, 0x80000000]
+        var bytes = [UInt8](repeating: 0, count: MatrixC.wireBytes)
+        for (index, pattern) in patterns.enumerated() {
+            for byte in 0..<4 { bytes[index * 4 + byte] = UInt8((pattern >> (byte * 8)) & 0xFF) }
+        }
+        let matrix = try MatrixC.readWire(bytes)
+        var encoded: [UInt8] = []
+        matrix.writeWire(into: &encoded)
+        #expect(encoded == bytes)
+    }
+
     @Test("wire encoding round-trips Float32 cells (including negatives)")
     func wireRoundTrip() throws {
         var c = MatrixC()
@@ -47,7 +67,7 @@ struct MatrixCTests {
         var bytes = [UInt8]()
         c.writeWire(into: &bytes)
         #expect(bytes.count == MatrixC.wireBytes)
-        let back = try #require(MatrixC.readWire(bytes))
+        let back = try MatrixC.readWire(bytes)
         #expect(back == c)
     }
 }

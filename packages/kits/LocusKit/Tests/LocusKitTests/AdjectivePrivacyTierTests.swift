@@ -2,23 +2,23 @@ import Foundation
 import Testing
 @testable import LocusKit
 
-/// Privacy-tier predicate coverage for `AdjectiveSensitivity` — data-movement privacy tiers
+/// Privacy-tier predicate coverage for `AdjectiveSensitivity`.
 ///
-/// data-movement privacy tiers defines three privacy tiers that map onto the existing
-/// four-value sensitivity axis without adding new bits or schema changes:
+/// The three privacy tiers map onto the existing four-value sensitivity axis
+/// without adding new bits or schema changes:
 ///
 ///   Normal tier  → `.normal` (raw 0) + `.elevated` (raw 16) — free bulk export
-///   Private tier → `.restricted` (raw 32)                   — bulk requires owner-held key (v1.0 gold)
+///   Private tier → `.restricted` (raw 32)   — bulk requires owner-held key
 ///   Secret tier  → `.secret` (raw 48)                       — never rides bulk channels
 ///
 /// This suite covers:
 ///   1. The exact truth table for all four values × all three predicates.
 ///   2. Exhaustiveness: every case maps to exactly one tier (mutually exclusive,
 ///      collectively exhaustive — exactly one of the three predicates is true per value).
-@Suite("AdjectivePrivacyTierTests")
+@Suite("AdjectivePrivacyTierTests", .scratchDirectory)
 struct AdjectivePrivacyTierTests {
 
-    // MARK: - isBulkExportable (Normal tier — data-movement privacy tiers)
+    // MARK: - isBulkExportable (Normal tier)
 
     @Test("isBulkExportable is true for .normal — data-movement privacy tiers Normal tier")
     func isBulkExportableNormal() {
@@ -40,7 +40,7 @@ struct AdjectivePrivacyTierTests {
         #expect(!AdjectiveSensitivity.secret.isBulkExportable)
     }
 
-    // MARK: - requiresOwnerKeyForBulk (Private tier — data-movement privacy tiers)
+    // MARK: - requiresOwnerKeyForBulk (Private tier)
 
     @Test("requiresOwnerKeyForBulk is false for .normal — data-movement privacy tiers Normal tier")
     func requiresOwnerKeyNormal() {
@@ -62,7 +62,7 @@ struct AdjectivePrivacyTierTests {
         #expect(!AdjectiveSensitivity.secret.requiresOwnerKeyForBulk)
     }
 
-    // MARK: - isExcludedFromBulk (Secret tier — data-movement privacy tiers)
+    // MARK: - isExcludedFromBulk (Secret tier)
 
     @Test("isExcludedFromBulk is false for .normal — data-movement privacy tiers Normal tier")
     func isExcludedFromBulkNormal() {
@@ -86,9 +86,9 @@ struct AdjectivePrivacyTierTests {
 
     // MARK: - Exhaustiveness: exactly one tier predicate is true per value
 
-    /// data-movement privacy tiers maps the four sensitivity values to three tiers.
-    /// The three predicates must be mutually exclusive and collectively
-    /// exhaustive: every case satisfies exactly one predicate.
+    /// The four sensitivity values map to three tiers. The three predicates
+    /// must be mutually exclusive and collectively exhaustive: every case
+    /// satisfies exactly one predicate.
     @Test("Each sensitivity value maps to exactly one privacy tier — data-movement privacy tiers exhaustiveness")
     func exhaustivenessEachValueMapsToExactlyOneTier() {
         let allCases: [AdjectiveSensitivity] = [.normal, .elevated, .restricted, .secret]

@@ -1,0 +1,2663 @@
+{
+  "description": "Stored template payload conversion, v3 field names to v4 fields (contract 2.0.0 C1b; mootx01 upgrade). Installed library: template_projection_v2_templates/ (the model lab's templates-v4), digest template-projection-v2. A payload is converted when some key is not a field of its installed template (kind convert): each slot_map slot takes the first source field whose value is non-empty after trimming (a field may feed two slots), each fixed slot takes its word, each template extra is copied when its value is non-empty after trimming, and every other key is dropped; values are copied untrimmed. `expected` is the model lab's shapes.py to_v4. A payload whose keys are all fields of its installed template is already v4 and keeps its fields (kind already_v4). Gold cases come from KGF_RUNS/labelpipe/e4/*/*/grind/r2_extractor.jsonl first, then the other labelpipe runs, then KGF_RUNS/labels (gold_source names the file). Written by template_v4_conversion_v1.py. Both ports read this file.",
+  "version": 1,
+  "templates_directory": "template_projection_v2_templates",
+  "library_digest": "template-projection-v2",
+  "cases": [
+    {
+      "name": "age_gold_1",
+      "kind": "convert",
+      "template": "age",
+      "gold_fact_id": "f:m1:spc:069658754cd573f5#4:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "age": "40"
+      },
+      "expected": {
+        "subject": "User 2",
+        "value": "40"
+      }
+    },
+    {
+      "name": "age_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "age",
+      "gold_fact_id": "f:m1:spc:069658754cd573f5#4:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "age": "40"
+      },
+      "expected": {
+        "subject": "User 2",
+        "value": "40"
+      }
+    },
+    {
+      "name": "age_gold_2",
+      "kind": "convert",
+      "template": "age",
+      "gold_fact_id": "f:m1:mlc:gen-010#35:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "Kit",
+        "age": "seven"
+      },
+      "expected": {
+        "subject": "Kit",
+        "value": "seven"
+      }
+    },
+    {
+      "name": "age_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "age",
+      "gold_fact_id": "f:m1:mlc:gen-010#35:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "Kit",
+        "age": "seven"
+      },
+      "expected": {
+        "subject": "Kit",
+        "value": "seven"
+      }
+    },
+    {
+      "name": "assignment_gold_1",
+      "kind": "convert",
+      "template": "assignment",
+      "gold_fact_id": "f:hand:longmemeval:566c4f377115c01e53eb0cb6997bcb194e66b19408f8f36180363f9a5db42817:0:2",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl",
+      "fields": {
+        "owner": "I",
+        "item": "ACL",
+        "role": "reviewing"
+      },
+      "expected": {
+        "actor": "I",
+        "action": "reviewing",
+        "object": "ACL"
+      }
+    },
+    {
+      "name": "assignment_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "assignment",
+      "gold_fact_id": "f:hand:longmemeval:566c4f377115c01e53eb0cb6997bcb194e66b19408f8f36180363f9a5db42817:0:2",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl",
+      "fields": {
+        "owner": "I",
+        "item": "ACL",
+        "role": "reviewing",
+        "period_as_written": ""
+      },
+      "expected": {
+        "actor": "I",
+        "action": "reviewing",
+        "object": "ACL"
+      }
+    },
+    {
+      "name": "assignment_gold_2",
+      "kind": "convert",
+      "template": "assignment",
+      "gold_fact_id": "f:hand:beam:9744e15b40cbd3b63faa29ab9b4bb54216119939f407a326e46324f80db207c1:0:2",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl",
+      "fields": {
+        "owner": "I",
+        "item": "4 junior writers",
+        "role": "mentor",
+        "period_as_written": "this quarter"
+      },
+      "expected": {
+        "actor": "I",
+        "action": "mentor",
+        "object": "4 junior writers",
+        "when": "this quarter"
+      }
+    },
+    {
+      "name": "assignment_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "assignment",
+      "gold_fact_id": "f:hand:beam:9744e15b40cbd3b63faa29ab9b4bb54216119939f407a326e46324f80db207c1:0:2",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl",
+      "fields": {
+        "owner": "I",
+        "item": "4 junior writers",
+        "role": "mentor",
+        "period_as_written": "this quarter"
+      },
+      "expected": {
+        "actor": "I",
+        "action": "mentor",
+        "object": "4 junior writers",
+        "when": "this quarter"
+      }
+    },
+    {
+      "name": "assistant_info_gold_1",
+      "kind": "convert",
+      "template": "assistant_info",
+      "gold_fact_id": "f:m1:mcm:assistant_facts_evidence/scene_69/session_1#22:0",
+      "gold_source": "labelpipe/gapfill-g2/grind/r2_extractor.jsonl",
+      "fields": {
+        "topic": "main dish",
+        "statement": "spinach hand pies"
+      },
+      "expected": {
+        "object": "main dish",
+        "action": "spinach hand pies"
+      }
+    },
+    {
+      "name": "assistant_info_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "assistant_info",
+      "gold_fact_id": "f:m1:mcm:assistant_facts_evidence/scene_69/session_1#22:0",
+      "gold_source": "labelpipe/gapfill-g2/grind/r2_extractor.jsonl",
+      "fields": {
+        "topic": "main dish",
+        "statement": "spinach hand pies"
+      },
+      "expected": {
+        "object": "main dish",
+        "action": "spinach hand pies"
+      }
+    },
+    {
+      "name": "assistant_info_gold_2",
+      "kind": "convert",
+      "template": "assistant_info",
+      "gold_fact_id": "f:m1:mcm:assistant_facts_evidence/scene_12/session_1#22:0",
+      "gold_source": "labelpipe/gapfill-g2/grind/r2_extractor.jsonl",
+      "fields": {
+        "topic": "opening check",
+        "statement": "inspect the wheel station before visitors arrive"
+      },
+      "expected": {
+        "object": "opening check",
+        "action": "inspect the wheel station before visitors arrive"
+      }
+    },
+    {
+      "name": "assistant_info_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "assistant_info",
+      "gold_fact_id": "f:m1:mcm:assistant_facts_evidence/scene_12/session_1#22:0",
+      "gold_source": "labelpipe/gapfill-g2/grind/r2_extractor.jsonl",
+      "fields": {
+        "topic": "opening check",
+        "statement": "inspect the wheel station before visitors arrive"
+      },
+      "expected": {
+        "object": "opening check",
+        "action": "inspect the wheel station before visitors arrive"
+      }
+    },
+    {
+      "name": "attribute_gold_1",
+      "kind": "convert",
+      "template": "attribute",
+      "gold_fact_id": "f:m1:loogle:23a98b722fba82fe:0",
+      "gold_source": "labelpipe/e4/A4/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "thing": "Macron's proposal",
+        "attribute": "retirement age",
+        "value": "from 62 to 64"
+      },
+      "expected": {
+        "subject": "Macron's proposal",
+        "value": "from 62 to 64",
+        "qualifier": "retirement age"
+      }
+    },
+    {
+      "name": "attribute_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "attribute",
+      "gold_fact_id": "f:m1:loogle:23a98b722fba82fe:0",
+      "gold_source": "labelpipe/e4/A4/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "thing": "Macron's proposal",
+        "attribute": "retirement age",
+        "value": "from 62 to 64"
+      },
+      "expected": {
+        "subject": "Macron's proposal",
+        "value": "from 62 to 64",
+        "qualifier": "retirement age"
+      }
+    },
+    {
+      "name": "attribute_gold_2",
+      "kind": "convert",
+      "template": "attribute",
+      "gold_fact_id": "f:m2:loogle:b8bf80fe8cd056ed:0",
+      "gold_source": "labelpipe/e4/A4/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "thing": "The third chapter",
+        "attribute": "story",
+        "value": "Heliodorus's attempt to tax the Temple"
+      },
+      "expected": {
+        "subject": "The third chapter",
+        "value": "Heliodorus's attempt to tax the Temple",
+        "qualifier": "story"
+      }
+    },
+    {
+      "name": "attribute_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "attribute",
+      "gold_fact_id": "f:m2:loogle:b8bf80fe8cd056ed:0",
+      "gold_source": "labelpipe/e4/A4/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "thing": "The third chapter",
+        "attribute": "story",
+        "value": "Heliodorus's attempt to tax the Temple"
+      },
+      "expected": {
+        "subject": "The third chapter",
+        "value": "Heliodorus's attempt to tax the Temple",
+        "qualifier": "story"
+      }
+    },
+    {
+      "name": "birthday_gold_1",
+      "kind": "convert",
+      "template": "birthday",
+      "gold_fact_id": "f:m2:loogle:2f0d915ef3b4de88:0",
+      "gold_source": "labelpipe/e4/A4/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "Picardo",
+        "date_as_written": "18 June 1919"
+      },
+      "expected": {
+        "subject": "Picardo",
+        "value": "18 June 1919"
+      }
+    },
+    {
+      "name": "birthday_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "birthday",
+      "gold_fact_id": "f:m2:loogle:2f0d915ef3b4de88:0",
+      "gold_source": "labelpipe/e4/A4/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "Picardo",
+        "date_as_written": "18 June 1919"
+      },
+      "expected": {
+        "subject": "Picardo",
+        "value": "18 June 1919"
+      }
+    },
+    {
+      "name": "birthday_gold_2",
+      "kind": "convert",
+      "template": "birthday",
+      "gold_fact_id": "f:hand:membench:14a4f29fc4bd1d3799666f701d143af052ee3e0a694a724fbb759acfc79a9914:0:0",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "Savannah Blake",
+        "date_as_written": "November 3rd"
+      },
+      "expected": {
+        "subject": "Savannah Blake",
+        "value": "November 3rd"
+      }
+    },
+    {
+      "name": "birthday_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "birthday",
+      "gold_fact_id": "f:hand:membench:14a4f29fc4bd1d3799666f701d143af052ee3e0a694a724fbb759acfc79a9914:0:0",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "Savannah Blake",
+        "date_as_written": "November 3rd"
+      },
+      "expected": {
+        "subject": "Savannah Blake",
+        "value": "November 3rd"
+      }
+    },
+    {
+      "name": "characteristic_gold_1",
+      "kind": "convert",
+      "template": "characteristic",
+      "gold_fact_id": "f:m1:spc:0035256840d17704#5:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 1",
+        "trait": "a law school dropout"
+      },
+      "expected": {
+        "subject": "User 1",
+        "value": "a law school dropout"
+      }
+    },
+    {
+      "name": "characteristic_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "characteristic",
+      "gold_fact_id": "f:m1:spc:0035256840d17704#5:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 1",
+        "trait": "a law school dropout"
+      },
+      "expected": {
+        "subject": "User 1",
+        "value": "a law school dropout"
+      }
+    },
+    {
+      "name": "characteristic_gold_2",
+      "kind": "convert",
+      "template": "characteristic",
+      "gold_fact_id": "f:m1:spc:0204d8f1ffa598c4#6:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 1",
+        "trait": "a goalie"
+      },
+      "expected": {
+        "subject": "User 1",
+        "value": "a goalie"
+      }
+    },
+    {
+      "name": "characteristic_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "characteristic",
+      "gold_fact_id": "f:m1:spc:0204d8f1ffa598c4#6:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 1",
+        "trait": "a goalie"
+      },
+      "expected": {
+        "subject": "User 1",
+        "value": "a goalie"
+      }
+    },
+    {
+      "name": "commitment_gold_1",
+      "kind": "convert",
+      "template": "commitment",
+      "gold_fact_id": "f:m2:spc:0043414c20b8031a#36:1",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "I",
+        "plan": "get more exercise"
+      },
+      "expected": {
+        "actor": "I",
+        "action": "get more exercise"
+      }
+    },
+    {
+      "name": "commitment_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "commitment",
+      "gold_fact_id": "f:m2:spc:0043414c20b8031a#36:1",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "I",
+        "plan": "get more exercise",
+        "when_as_written": ""
+      },
+      "expected": {
+        "actor": "I",
+        "action": "get more exercise"
+      }
+    },
+    {
+      "name": "commitment_gold_2",
+      "kind": "convert",
+      "template": "commitment",
+      "gold_fact_id": "f:m1:spc:00a989dc95c98a23#28:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "plan": "going to a concert with my friends"
+      },
+      "expected": {
+        "actor": "User 2",
+        "action": "going to a concert with my friends"
+      }
+    },
+    {
+      "name": "commitment_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "commitment",
+      "gold_fact_id": "f:m1:spc:00a989dc95c98a23#28:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "plan": "going to a concert with my friends",
+        "when_as_written": ""
+      },
+      "expected": {
+        "actor": "User 2",
+        "action": "going to a concert with my friends"
+      }
+    },
+    {
+      "name": "configuration_gold_1",
+      "kind": "convert",
+      "template": "configuration",
+      "gold_fact_id": "f:m1:swe-smith-trajectories:0269438046f3637a#4:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "setting": "__version__",
+        "value": "4.6.2"
+      },
+      "expected": {
+        "subject": "__version__",
+        "value": "4.6.2",
+        "qualifier": "__version__"
+      }
+    },
+    {
+      "name": "configuration_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "configuration",
+      "gold_fact_id": "f:m1:swe-smith-trajectories:0269438046f3637a#4:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "system": "",
+        "setting": "__version__",
+        "value": "4.6.2",
+        "scope": ""
+      },
+      "expected": {
+        "subject": "__version__",
+        "value": "4.6.2",
+        "qualifier": "__version__"
+      }
+    },
+    {
+      "name": "configuration_gold_2",
+      "kind": "convert",
+      "template": "configuration",
+      "gold_fact_id": "f:m1:swe-smith-trajectories:26dbdfa04f8fa21c#9:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "setting": "__version__",
+        "value": "0.14.0.dev0"
+      },
+      "expected": {
+        "subject": "__version__",
+        "value": "0.14.0.dev0",
+        "qualifier": "__version__"
+      }
+    },
+    {
+      "name": "configuration_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "configuration",
+      "gold_fact_id": "f:m1:swe-smith-trajectories:26dbdfa04f8fa21c#9:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "system": "",
+        "setting": "__version__",
+        "value": "0.14.0.dev0",
+        "scope": ""
+      },
+      "expected": {
+        "subject": "__version__",
+        "value": "0.14.0.dev0",
+        "qualifier": "__version__"
+      }
+    },
+    {
+      "name": "confirmation_gold_1",
+      "kind": "convert",
+      "template": "confirmation",
+      "gold_fact_id": "f:hand:beam:e7da21400c2d336bac405fcc9ea02eedd897b4e50d6f101c03e49a5532ade0b9:0:0",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl",
+      "fields": {
+        "item": "round-trip bus tickets",
+        "when_as_written": "April 20",
+        "where": "San Francisco",
+        "amount": "$45 each",
+        "status": "booked"
+      },
+      "expected": {
+        "action": "booked",
+        "object": "round-trip bus tickets",
+        "when": "April 20",
+        "where": "San Francisco",
+        "amount": "$45 each"
+      }
+    },
+    {
+      "name": "confirmation_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "confirmation",
+      "gold_fact_id": "f:hand:beam:e7da21400c2d336bac405fcc9ea02eedd897b4e50d6f101c03e49a5532ade0b9:0:0",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl",
+      "fields": {
+        "reference": "",
+        "item": "round-trip bus tickets",
+        "provider": "",
+        "when_as_written": "April 20",
+        "where": "San Francisco",
+        "amount": "$45 each",
+        "status": "booked"
+      },
+      "expected": {
+        "action": "booked",
+        "object": "round-trip bus tickets",
+        "when": "April 20",
+        "where": "San Francisco",
+        "amount": "$45 each"
+      }
+    },
+    {
+      "name": "confirmation_gold_2",
+      "kind": "convert",
+      "template": "confirmation",
+      "gold_fact_id": "f:hand:beam:23d610252ed795b8f018b5c6dd0d284798acc6d6a2399fa31301329e2133dd7d:0:1",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl",
+      "fields": {
+        "item": "the $50 donation",
+        "amount": "$50",
+        "status": "logging"
+      },
+      "expected": {
+        "action": "logging",
+        "object": "the $50 donation",
+        "amount": "$50"
+      }
+    },
+    {
+      "name": "confirmation_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "confirmation",
+      "gold_fact_id": "f:hand:beam:23d610252ed795b8f018b5c6dd0d284798acc6d6a2399fa31301329e2133dd7d:0:1",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl",
+      "fields": {
+        "reference": "",
+        "item": "the $50 donation",
+        "provider": "",
+        "when_as_written": "",
+        "where": "",
+        "amount": "$50",
+        "status": "logging"
+      },
+      "expected": {
+        "action": "logging",
+        "object": "the $50 donation",
+        "amount": "$50"
+      }
+    },
+    {
+      "name": "contact_gold_1",
+      "kind": "convert",
+      "template": "contact",
+      "gold_fact_id": "f:hand:membench:000202d0c81ed0413e3f83d15b2946b18b62716a857a8f606e0c0ea11f90d73b:0:0",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "My mom",
+        "channel": "email address",
+        "value": "ada.sinclair@pixelperfectdesigns.com"
+      },
+      "expected": {
+        "subject": "My mom",
+        "value": "ada.sinclair@pixelperfectdesigns.com",
+        "qualifier": "email address"
+      }
+    },
+    {
+      "name": "contact_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "contact",
+      "gold_fact_id": "f:hand:membench:000202d0c81ed0413e3f83d15b2946b18b62716a857a8f606e0c0ea11f90d73b:0:0",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "My mom",
+        "channel": "email address",
+        "value": "ada.sinclair@pixelperfectdesigns.com"
+      },
+      "expected": {
+        "subject": "My mom",
+        "value": "ada.sinclair@pixelperfectdesigns.com",
+        "qualifier": "email address"
+      }
+    },
+    {
+      "name": "contact_gold_2",
+      "kind": "convert",
+      "template": "contact",
+      "gold_fact_id": "f:hand:membench:0002b1ce3465bce70dee8c6f99858053ad0fe44aaae377a07deb4d4f6c1061ad:0:0",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "My nephew",
+        "channel": "email address",
+        "value": "samuel.hayes@urbannestrealty.com"
+      },
+      "expected": {
+        "subject": "My nephew",
+        "value": "samuel.hayes@urbannestrealty.com",
+        "qualifier": "email address"
+      }
+    },
+    {
+      "name": "contact_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "contact",
+      "gold_fact_id": "f:hand:membench:0002b1ce3465bce70dee8c6f99858053ad0fe44aaae377a07deb4d4f6c1061ad:0:0",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "My nephew",
+        "channel": "email address",
+        "value": "samuel.hayes@urbannestrealty.com"
+      },
+      "expected": {
+        "subject": "My nephew",
+        "value": "samuel.hayes@urbannestrealty.com",
+        "qualifier": "email address"
+      }
+    },
+    {
+      "name": "correction_gold_1",
+      "kind": "convert",
+      "template": "correction",
+      "gold_fact_id": "f:m1:mcm:changing_evidence/scene_316/session_2#11:0",
+      "gold_source": "labelpipe/gapfill-g2/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "proof color",
+        "cue": "replace the earlier entry",
+        "new_value": "amber"
+      },
+      "expected": {
+        "actor": "proof color",
+        "action": "amber"
+      }
+    },
+    {
+      "name": "correction_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "correction",
+      "gold_fact_id": "f:m1:mcm:changing_evidence/scene_316/session_2#11:0",
+      "gold_source": "labelpipe/gapfill-g2/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "proof color",
+        "cue": "replace the earlier entry",
+        "new_value": "amber",
+        "old_value": ""
+      },
+      "expected": {
+        "actor": "proof color",
+        "action": "amber"
+      }
+    },
+    {
+      "name": "correction_gold_2",
+      "kind": "convert",
+      "template": "correction",
+      "gold_fact_id": "f:m1:mcm:changing_evidence/scene_62/session_4#3:0",
+      "gold_source": "labelpipe/gapfill-g2/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "venue",
+        "cue": "replace the earlier venue",
+        "new_value": "the courtyard"
+      },
+      "expected": {
+        "actor": "venue",
+        "action": "the courtyard"
+      }
+    },
+    {
+      "name": "correction_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "correction",
+      "gold_fact_id": "f:m1:mcm:changing_evidence/scene_62/session_4#3:0",
+      "gold_source": "labelpipe/gapfill-g2/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "venue",
+        "cue": "replace the earlier venue",
+        "new_value": "the courtyard",
+        "old_value": ""
+      },
+      "expected": {
+        "actor": "venue",
+        "action": "the courtyard"
+      }
+    },
+    {
+      "name": "decision_gold_1",
+      "kind": "convert",
+      "template": "decision",
+      "gold_fact_id": "f:m1:swe-smith-trajectories:26dbdfa04f8fa21c#3:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "decision": "implement two new type guard functions: `is_ok()` and `is_err()`"
+      },
+      "expected": {
+        "action": "implement two new type guard functions: `is_ok()` and `is_err()`"
+      }
+    },
+    {
+      "name": "decision_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "decision",
+      "gold_fact_id": "f:m1:swe-smith-trajectories:26dbdfa04f8fa21c#3:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "topic": "",
+        "decider": "",
+        "decision": "implement two new type guard functions: `is_ok()` and `is_err()`",
+        "reason": "",
+        "date_as_written": ""
+      },
+      "expected": {
+        "action": "implement two new type guard functions: `is_ok()` and `is_err()`"
+      }
+    },
+    {
+      "name": "decision_gold_2",
+      "kind": "convert",
+      "template": "decision",
+      "gold_fact_id": "f:m2:nebius-swe-agent-trajectories:00943ec96509cbbc#5:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "topic": "get_index_from_word",
+        "decision": "return `None` when the word is not found"
+      },
+      "expected": {
+        "action": "return `None` when the word is not found",
+        "object": "get_index_from_word"
+      }
+    },
+    {
+      "name": "decision_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "decision",
+      "gold_fact_id": "f:m2:nebius-swe-agent-trajectories:00943ec96509cbbc#5:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "topic": "get_index_from_word",
+        "decider": "",
+        "decision": "return `None` when the word is not found",
+        "reason": "",
+        "date_as_written": ""
+      },
+      "expected": {
+        "action": "return `None` when the word is not found",
+        "object": "get_index_from_word"
+      }
+    },
+    {
+      "name": "education_gold_1",
+      "kind": "convert",
+      "template": "education",
+      "gold_fact_id": "f:m2:spc:0a112434af477e3e#3:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "I",
+        "school": "art school"
+      },
+      "expected": {
+        "subject": "I",
+        "value": "art school",
+        "qualifier": "art school"
+      }
+    },
+    {
+      "name": "education_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "education",
+      "gold_fact_id": "f:m2:spc:0a112434af477e3e#3:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "I",
+        "school": "art school",
+        "degree": ""
+      },
+      "expected": {
+        "subject": "I",
+        "value": "art school",
+        "qualifier": "art school"
+      }
+    },
+    {
+      "name": "education_gold_2",
+      "kind": "convert",
+      "template": "education",
+      "gold_fact_id": "f:m2:spc:00c7646bc87a7d68#5:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "degree": "Computer science"
+      },
+      "expected": {
+        "subject": "User 2",
+        "value": "Computer science"
+      }
+    },
+    {
+      "name": "education_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "education",
+      "gold_fact_id": "f:m2:spc:00c7646bc87a7d68#5:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "school": "",
+        "degree": "Computer science"
+      },
+      "expected": {
+        "subject": "User 2",
+        "value": "Computer science"
+      }
+    },
+    {
+      "name": "event_gold_1",
+      "kind": "convert",
+      "template": "event",
+      "gold_fact_id": "f:m2:spc:00b63b6450c2f4e9#6:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "I",
+        "event": "been on a few airplanes"
+      },
+      "expected": {
+        "actor": "I",
+        "action": "been on a few airplanes"
+      }
+    },
+    {
+      "name": "event_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "event",
+      "gold_fact_id": "f:m2:spc:00b63b6450c2f4e9#6:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "I",
+        "event": "been on a few airplanes",
+        "date_as_written": "",
+        "place": ""
+      },
+      "expected": {
+        "actor": "I",
+        "action": "been on a few airplanes"
+      }
+    },
+    {
+      "name": "event_gold_2",
+      "kind": "convert",
+      "template": "event",
+      "gold_fact_id": "f:m1:spc:04fc40aa7c4625da#15:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 1",
+        "event": "been to Canada, Mexico, and the United Kingdom"
+      },
+      "expected": {
+        "actor": "User 1",
+        "action": "been to Canada, Mexico, and the United Kingdom"
+      }
+    },
+    {
+      "name": "event_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "event",
+      "gold_fact_id": "f:m1:spc:04fc40aa7c4625da#15:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 1",
+        "event": "been to Canada, Mexico, and the United Kingdom",
+        "date_as_written": "",
+        "place": ""
+      },
+      "expected": {
+        "actor": "User 1",
+        "action": "been to Canada, Mexico, and the United Kingdom"
+      }
+    },
+    {
+      "name": "health_gold_1",
+      "kind": "convert",
+      "template": "health",
+      "gold_fact_id": "f:m1:spc:0d920e60942301e7#2:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "I",
+        "condition": "trouble feeling emotion"
+      },
+      "expected": {
+        "subject": "I",
+        "value": "trouble feeling emotion"
+      }
+    },
+    {
+      "name": "health_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "health",
+      "gold_fact_id": "f:m1:spc:0d920e60942301e7#2:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "I",
+        "condition": "trouble feeling emotion",
+        "state": "",
+        "when_as_written": ""
+      },
+      "expected": {
+        "subject": "I",
+        "value": "trouble feeling emotion"
+      }
+    },
+    {
+      "name": "health_gold_2",
+      "kind": "convert",
+      "template": "health",
+      "gold_fact_id": "f:m1:spc:029ac24b7631be19#5:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 1",
+        "condition": "partially blind"
+      },
+      "expected": {
+        "subject": "User 1",
+        "value": "partially blind"
+      }
+    },
+    {
+      "name": "health_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "health",
+      "gold_fact_id": "f:m1:spc:029ac24b7631be19#5:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 1",
+        "condition": "partially blind",
+        "state": "",
+        "when_as_written": ""
+      },
+      "expected": {
+        "subject": "User 1",
+        "value": "partially blind"
+      }
+    },
+    {
+      "name": "identifier_gold_1",
+      "kind": "convert",
+      "template": "identifier",
+      "gold_fact_id": "f:m1:swe-smith-trajectories:000c397832a69a12#4:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "thing": "regex validation",
+        "value": "line 1848"
+      },
+      "expected": {
+        "subject": "regex validation",
+        "value": "line 1848"
+      }
+    },
+    {
+      "name": "identifier_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "identifier",
+      "gold_fact_id": "f:m1:swe-smith-trajectories:000c397832a69a12#4:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "thing": "regex validation",
+        "id_type": "",
+        "value": "line 1848",
+        "location": "",
+        "cue": ""
+      },
+      "expected": {
+        "subject": "regex validation",
+        "value": "line 1848"
+      }
+    },
+    {
+      "name": "identifier_gold_2",
+      "kind": "convert",
+      "template": "identifier",
+      "gold_fact_id": "f:m1:nebius-swe-agent-trajectories:0370e6489e80d917#7:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "thing": "`Extension` class",
+        "location": "line 2604"
+      },
+      "expected": {
+        "subject": "`Extension` class",
+        "value": "line 2604"
+      }
+    },
+    {
+      "name": "identifier_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "identifier",
+      "gold_fact_id": "f:m1:nebius-swe-agent-trajectories:0370e6489e80d917#7:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "thing": "`Extension` class",
+        "id_type": "",
+        "value": "",
+        "location": "line 2604",
+        "cue": ""
+      },
+      "expected": {
+        "subject": "`Extension` class",
+        "value": "line 2604"
+      }
+    },
+    {
+      "name": "issue_gold_1",
+      "kind": "convert",
+      "template": "issue",
+      "gold_fact_id": "f:m1:swe-smith-trajectories:004905ed8f7fdbcb#2:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "problem": "the issue is related to the regex pattern used for character replacement"
+      },
+      "expected": {
+        "action": "the issue is related to the regex pattern used for character replacement"
+      }
+    },
+    {
+      "name": "issue_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "issue",
+      "gold_fact_id": "f:m1:swe-smith-trajectories:004905ed8f7fdbcb#2:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "problem": "the issue is related to the regex pattern used for character replacement",
+        "affected": "",
+        "workaround": "",
+        "cue": "",
+        "fix": "",
+        "cause": ""
+      },
+      "expected": {
+        "action": "the issue is related to the regex pattern used for character replacement"
+      }
+    },
+    {
+      "name": "issue_gold_2",
+      "kind": "convert",
+      "template": "issue",
+      "gold_fact_id": "f:m2:swe-smith-trajectories:01d99f502c0118e3#7:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "problem": "it's raising the error when trying to add a new security scheme",
+        "affected": "/testbed/src/apispec/core.py",
+        "fix": "if component_id in self.security_schemes:"
+      },
+      "expected": {
+        "object": "/testbed/src/apispec/core.py",
+        "action": "it's raising the error when trying to add a new security scheme",
+        "fix": "if component_id in self.security_schemes:"
+      }
+    },
+    {
+      "name": "issue_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "issue",
+      "gold_fact_id": "f:m2:swe-smith-trajectories:01d99f502c0118e3#7:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "problem": "it's raising the error when trying to add a new security scheme",
+        "affected": "/testbed/src/apispec/core.py",
+        "workaround": "",
+        "cue": "",
+        "fix": "if component_id in self.security_schemes:",
+        "cause": ""
+      },
+      "expected": {
+        "object": "/testbed/src/apispec/core.py",
+        "action": "it's raising the error when trying to add a new security scheme",
+        "fix": "if component_id in self.security_schemes:"
+      }
+    },
+    {
+      "name": "item_state_gold_1",
+      "kind": "convert",
+      "template": "item_state",
+      "gold_fact_id": "f:m2:swe-smith-trajectories:004905ed8f7fdbcb#7:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "item": "both the default behavior and custom pattern",
+        "result": "preserve the leading and trailing underscores"
+      },
+      "expected": {
+        "object": "both the default behavior and custom pattern",
+        "action": "preserve the leading and trailing underscores",
+        "outcome": "preserve the leading and trailing underscores"
+      }
+    },
+    {
+      "name": "item_state_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "item_state",
+      "gold_fact_id": "f:m2:swe-smith-trajectories:004905ed8f7fdbcb#7:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "item": "both the default behavior and custom pattern",
+        "identifier": "",
+        "state": "",
+        "date_as_written": "",
+        "blocked_by": "",
+        "check": "",
+        "result": "preserve the leading and trailing underscores"
+      },
+      "expected": {
+        "object": "both the default behavior and custom pattern",
+        "action": "preserve the leading and trailing underscores",
+        "outcome": "preserve the leading and trailing underscores"
+      }
+    },
+    {
+      "name": "item_state_gold_2",
+      "kind": "convert",
+      "template": "item_state",
+      "gold_fact_id": "f:m2:swe-smith-trajectories:0237dadb911d6e25#20:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "item": "known CPF (529.982.247-25)",
+        "result": "First check digit should be 2, got: 2"
+      },
+      "expected": {
+        "object": "known CPF (529.982.247-25)",
+        "action": "First check digit should be 2, got: 2",
+        "outcome": "First check digit should be 2, got: 2"
+      }
+    },
+    {
+      "name": "item_state_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "item_state",
+      "gold_fact_id": "f:m2:swe-smith-trajectories:0237dadb911d6e25#20:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "item": "known CPF (529.982.247-25)",
+        "identifier": "",
+        "state": "",
+        "date_as_written": "",
+        "blocked_by": "",
+        "check": "",
+        "result": "First check digit should be 2, got: 2"
+      },
+      "expected": {
+        "object": "known CPF (529.982.247-25)",
+        "action": "First check digit should be 2, got: 2",
+        "outcome": "First check digit should be 2, got: 2"
+      }
+    },
+    {
+      "name": "marital_status_gold_1",
+      "kind": "convert",
+      "template": "marital_status",
+      "gold_fact_id": "f:m2:spc:074fee9ac69eecce#3:1",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 1",
+        "status": "married"
+      },
+      "expected": {
+        "subject": "User 1",
+        "value": "married"
+      }
+    },
+    {
+      "name": "marital_status_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "marital_status",
+      "gold_fact_id": "f:m2:spc:074fee9ac69eecce#3:1",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 1",
+        "status": "married"
+      },
+      "expected": {
+        "subject": "User 1",
+        "value": "married"
+      }
+    },
+    {
+      "name": "marital_status_gold_2",
+      "kind": "convert",
+      "template": "marital_status",
+      "gold_fact_id": "f:m1:spc:0c30da447fb0c747#18:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "I",
+        "status": "in a committed relationship with one person"
+      },
+      "expected": {
+        "subject": "I",
+        "value": "in a committed relationship with one person"
+      }
+    },
+    {
+      "name": "marital_status_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "marital_status",
+      "gold_fact_id": "f:m1:spc:0c30da447fb0c747#18:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "I",
+        "status": "in a committed relationship with one person"
+      },
+      "expected": {
+        "subject": "I",
+        "value": "in a committed relationship with one person"
+      }
+    },
+    {
+      "name": "metric_gold_1",
+      "kind": "convert",
+      "template": "metric",
+      "gold_fact_id": "f:m2:swe-smith-trajectories:0d4762344050acbf#9:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "measure": "Reference module pickle size",
+        "value": "172"
+      },
+      "expected": {
+        "subject": "Reference module pickle size",
+        "value": "172",
+        "qualifier": "Reference module pickle size"
+      }
+    },
+    {
+      "name": "metric_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "metric",
+      "gold_fact_id": "f:m2:swe-smith-trajectories:0d4762344050acbf#9:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "",
+        "measure": "Reference module pickle size",
+        "value": "172",
+        "period_as_written": ""
+      },
+      "expected": {
+        "subject": "Reference module pickle size",
+        "value": "172",
+        "qualifier": "Reference module pickle size"
+      }
+    },
+    {
+      "name": "metric_gold_2",
+      "kind": "convert",
+      "template": "metric",
+      "gold_fact_id": "f:m2:swe-smith-trajectories:0d4762344050acbf#9:1",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "measure": "Value module pickle size",
+        "value": "69"
+      },
+      "expected": {
+        "subject": "Value module pickle size",
+        "value": "69",
+        "qualifier": "Value module pickle size"
+      }
+    },
+    {
+      "name": "metric_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "metric",
+      "gold_fact_id": "f:m2:swe-smith-trajectories:0d4762344050acbf#9:1",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "",
+        "measure": "Value module pickle size",
+        "value": "69",
+        "period_as_written": ""
+      },
+      "expected": {
+        "subject": "Value module pickle size",
+        "value": "69",
+        "qualifier": "Value module pickle size"
+      }
+    },
+    {
+      "name": "name_link_gold_1",
+      "kind": "convert",
+      "template": "name_link",
+      "gold_fact_id": "f:m1:loogle:3952bf85dcee2a67:0",
+      "gold_source": "labelpipe/e4/A4/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "name": "169 SE",
+        "other_name": "143 BCE",
+        "cue": "would correspond to"
+      },
+      "expected": {
+        "subject": "169 SE",
+        "value": "143 BCE",
+        "cue": "would correspond to"
+      }
+    },
+    {
+      "name": "name_link_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "name_link",
+      "gold_fact_id": "f:m1:loogle:3952bf85dcee2a67:0",
+      "gold_source": "labelpipe/e4/A4/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "name": "169 SE",
+        "other_name": "143 BCE",
+        "cue": "would correspond to",
+        "term": "",
+        "meaning": "",
+        "scope": ""
+      },
+      "expected": {
+        "subject": "169 SE",
+        "value": "143 BCE",
+        "cue": "would correspond to"
+      }
+    },
+    {
+      "name": "name_link_gold_2",
+      "kind": "convert",
+      "template": "name_link",
+      "gold_fact_id": "f:m1:loogle:363d184726b7ae95:1",
+      "gold_source": "labelpipe/e4/A4/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "name": "the Archbishop of Rouen",
+        "other_name": "Clement VI",
+        "cue": "taking the name"
+      },
+      "expected": {
+        "subject": "the Archbishop of Rouen",
+        "value": "Clement VI",
+        "cue": "taking the name"
+      }
+    },
+    {
+      "name": "name_link_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "name_link",
+      "gold_fact_id": "f:m1:loogle:363d184726b7ae95:1",
+      "gold_source": "labelpipe/e4/A4/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "name": "the Archbishop of Rouen",
+        "other_name": "Clement VI",
+        "cue": "taking the name",
+        "term": "",
+        "meaning": "",
+        "scope": ""
+      },
+      "expected": {
+        "subject": "the Archbishop of Rouen",
+        "value": "Clement VI",
+        "cue": "taking the name"
+      }
+    },
+    {
+      "name": "occupation_gold_1",
+      "kind": "convert",
+      "template": "occupation",
+      "gold_fact_id": "f:m1:spc:013028b377c7191f#6:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "role": "a first grade teacher"
+      },
+      "expected": {
+        "subject": "User 2",
+        "value": "a first grade teacher"
+      }
+    },
+    {
+      "name": "occupation_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "occupation",
+      "gold_fact_id": "f:m1:spc:013028b377c7191f#6:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "role": "a first grade teacher",
+        "employer": ""
+      },
+      "expected": {
+        "subject": "User 2",
+        "value": "a first grade teacher"
+      }
+    },
+    {
+      "name": "occupation_gold_2",
+      "kind": "convert",
+      "template": "occupation",
+      "gold_fact_id": "f:m1:spc:03623c7a3b850bec#22:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 1",
+        "role": "a classically trained chef"
+      },
+      "expected": {
+        "subject": "User 1",
+        "value": "a classically trained chef"
+      }
+    },
+    {
+      "name": "occupation_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "occupation",
+      "gold_fact_id": "f:m1:spc:03623c7a3b850bec#22:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 1",
+        "role": "a classically trained chef",
+        "employer": ""
+      },
+      "expected": {
+        "subject": "User 1",
+        "value": "a classically trained chef"
+      }
+    },
+    {
+      "name": "origin_gold_1",
+      "kind": "convert",
+      "template": "origin",
+      "gold_fact_id": "f:m2:spc:098c29c804509487#26:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "He",
+        "place": "South America"
+      },
+      "expected": {
+        "subject": "He",
+        "value": "South America"
+      }
+    },
+    {
+      "name": "origin_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "origin",
+      "gold_fact_id": "f:m2:spc:098c29c804509487#26:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "He",
+        "place": "South America"
+      },
+      "expected": {
+        "subject": "He",
+        "value": "South America"
+      }
+    },
+    {
+      "name": "origin_gold_2",
+      "kind": "convert",
+      "template": "origin",
+      "gold_fact_id": "f:m1:spc:156f01309dc59ad1#4:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "I",
+        "place": "New Mexico"
+      },
+      "expected": {
+        "subject": "I",
+        "value": "New Mexico"
+      }
+    },
+    {
+      "name": "origin_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "origin",
+      "gold_fact_id": "f:m1:spc:156f01309dc59ad1#4:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "I",
+        "place": "New Mexico"
+      },
+      "expected": {
+        "subject": "I",
+        "value": "New Mexico"
+      }
+    },
+    {
+      "name": "physical_gold_1",
+      "kind": "convert",
+      "template": "physical",
+      "gold_fact_id": "f:m1:spc:017404a99f3f4c77#4:1",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "attribute": "eyes",
+        "value": "blue"
+      },
+      "expected": {
+        "subject": "User 2",
+        "value": "blue",
+        "qualifier": "eyes"
+      }
+    },
+    {
+      "name": "physical_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "physical",
+      "gold_fact_id": "f:m1:spc:017404a99f3f4c77#4:1",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "attribute": "eyes",
+        "value": "blue"
+      },
+      "expected": {
+        "subject": "User 2",
+        "value": "blue",
+        "qualifier": "eyes"
+      }
+    },
+    {
+      "name": "physical_gold_2",
+      "kind": "convert",
+      "template": "physical",
+      "gold_fact_id": "f:m1:mlc:gen-018#2~0:0",
+      "gold_source": "labelpipe/evlink/moot-locomo/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "The hall doorway",
+        "attribute": "measures",
+        "value": "eighty centimeters"
+      },
+      "expected": {
+        "subject": "The hall doorway",
+        "value": "eighty centimeters",
+        "qualifier": "measures"
+      }
+    },
+    {
+      "name": "physical_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "physical",
+      "gold_fact_id": "f:m1:mlc:gen-018#2~0:0",
+      "gold_source": "labelpipe/evlink/moot-locomo/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "The hall doorway",
+        "attribute": "measures",
+        "value": "eighty centimeters"
+      },
+      "expected": {
+        "subject": "The hall doorway",
+        "value": "eighty centimeters",
+        "qualifier": "measures"
+      }
+    },
+    {
+      "name": "possession_gold_1",
+      "kind": "convert",
+      "template": "possession",
+      "gold_fact_id": "f:m1:spc:0137fcd03ad36a5d#19:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "item": "Milo"
+      },
+      "expected": {
+        "subject": "User 2",
+        "value": "Milo"
+      }
+    },
+    {
+      "name": "possession_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "possession",
+      "gold_fact_id": "f:m1:spc:0137fcd03ad36a5d#19:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "item": "Milo"
+      },
+      "expected": {
+        "subject": "User 2",
+        "value": "Milo"
+      }
+    },
+    {
+      "name": "possession_gold_2",
+      "kind": "convert",
+      "template": "possession",
+      "gold_fact_id": "f:m1:spc:0535becd23350512#20:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 1",
+        "item": "dogs"
+      },
+      "expected": {
+        "subject": "User 1",
+        "value": "dogs"
+      }
+    },
+    {
+      "name": "possession_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "possession",
+      "gold_fact_id": "f:m1:spc:0535becd23350512#20:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 1",
+        "item": "dogs"
+      },
+      "expected": {
+        "subject": "User 1",
+        "value": "dogs"
+      }
+    },
+    {
+      "name": "preference_gold_1",
+      "kind": "convert",
+      "template": "preference",
+      "gold_fact_id": "f:m1:spc:001f6e046e8e9fa3#7:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "item": "writing science fiction novels",
+        "polarity": "enjoy"
+      },
+      "expected": {
+        "subject": "User 2",
+        "value": "writing science fiction novels",
+        "qualifier": "enjoy"
+      }
+    },
+    {
+      "name": "preference_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "preference",
+      "gold_fact_id": "f:m1:spc:001f6e046e8e9fa3#7:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "item": "writing science fiction novels",
+        "polarity": "enjoy"
+      },
+      "expected": {
+        "subject": "User 2",
+        "value": "writing science fiction novels",
+        "qualifier": "enjoy"
+      }
+    },
+    {
+      "name": "preference_gold_2",
+      "kind": "convert",
+      "template": "preference",
+      "gold_fact_id": "f:m1:spc:001f6e046e8e9fa3#21:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "item": "hiking, biking, and camping",
+        "polarity": "enjoy"
+      },
+      "expected": {
+        "subject": "User 2",
+        "value": "hiking, biking, and camping",
+        "qualifier": "enjoy"
+      }
+    },
+    {
+      "name": "preference_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "preference",
+      "gold_fact_id": "f:m1:spc:001f6e046e8e9fa3#21:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "item": "hiking, biking, and camping",
+        "polarity": "enjoy"
+      },
+      "expected": {
+        "subject": "User 2",
+        "value": "hiking, biking, and camping",
+        "qualifier": "enjoy"
+      }
+    },
+    {
+      "name": "procedure_gold_1",
+      "kind": "convert",
+      "template": "procedure",
+      "gold_fact_id": "f:ins:swe-smith-trajectories:1f83687dd48f01cc#6~ins-a3:0",
+      "gold_source": "labelpipe/inserted-a3/grind/r2_extractor.jsonl",
+      "fields": {
+        "task": "locate a missing module in this repo",
+        "steps": "run find with a -name pattern from /testbed, then view the path it returns",
+        "tool": "find"
+      },
+      "expected": {
+        "object": "locate a missing module in this repo",
+        "action": "run find with a -name pattern from /testbed, then view the path it returns",
+        "tool": "find"
+      }
+    },
+    {
+      "name": "procedure_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "procedure",
+      "gold_fact_id": "f:ins:swe-smith-trajectories:1f83687dd48f01cc#6~ins-a3:0",
+      "gold_source": "labelpipe/inserted-a3/grind/r2_extractor.jsonl",
+      "fields": {
+        "task": "locate a missing module in this repo",
+        "steps": "run find with a -name pattern from /testbed, then view the path it returns",
+        "tool": "find",
+        "scope": ""
+      },
+      "expected": {
+        "object": "locate a missing module in this repo",
+        "action": "run find with a -name pattern from /testbed, then view the path it returns",
+        "tool": "find"
+      }
+    },
+    {
+      "name": "procedure_gold_2",
+      "kind": "convert",
+      "template": "procedure",
+      "gold_fact_id": "f:ins:swe-smith-trajectories:2662fa24bda11fde#2~ins-a3:0",
+      "gold_source": "labelpipe/inserted-a3/grind/r2_extractor.jsonl",
+      "fields": {
+        "task": "a bug report",
+        "steps": "read the source file first, then write a reproduce script, then run it before editing anything"
+      },
+      "expected": {
+        "object": "a bug report",
+        "action": "read the source file first, then write a reproduce script, then run it before editing anything"
+      }
+    },
+    {
+      "name": "procedure_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "procedure",
+      "gold_fact_id": "f:ins:swe-smith-trajectories:2662fa24bda11fde#2~ins-a3:0",
+      "gold_source": "labelpipe/inserted-a3/grind/r2_extractor.jsonl",
+      "fields": {
+        "task": "a bug report",
+        "steps": "read the source file first, then write a reproduce script, then run it before editing anything",
+        "tool": "",
+        "scope": ""
+      },
+      "expected": {
+        "object": "a bug report",
+        "action": "read the source file first, then write a reproduce script, then run it before editing anything"
+      }
+    },
+    {
+      "name": "project_status_gold_1",
+      "kind": "convert",
+      "template": "project_status",
+      "gold_fact_id": "f:m1:nebius-swe-agent-trajectories:2cc34d961b72c012#13:0",
+      "gold_source": "labelpipe/e4/A3/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "project": "update the availability sheet",
+        "next_step": "implement the logic to update the availability sheet"
+      },
+      "expected": {
+        "object": "update the availability sheet",
+        "action": "implement the logic to update the availability sheet",
+        "outcome": "implement the logic to update the availability sheet"
+      }
+    },
+    {
+      "name": "project_status_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "project_status",
+      "gold_fact_id": "f:m1:nebius-swe-agent-trajectories:2cc34d961b72c012#13:0",
+      "gold_source": "labelpipe/e4/A3/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "project": "update the availability sheet",
+        "status": "",
+        "next_step": "implement the logic to update the availability sheet",
+        "blocked_by": "",
+        "date_as_written": ""
+      },
+      "expected": {
+        "object": "update the availability sheet",
+        "action": "implement the logic to update the availability sheet",
+        "outcome": "implement the logic to update the availability sheet"
+      }
+    },
+    {
+      "name": "project_status_gold_2",
+      "kind": "convert",
+      "template": "project_status",
+      "gold_fact_id": "f:m2:nebius-swe-agent-trajectories:54e62d5da0f0f797#7:0",
+      "gold_source": "labelpipe/e4/A3/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "project": "`singleaxis` function",
+        "status": "The function's docstring has been updated to include the `min_angle` parameter.",
+        "next_step": "ensure that the corresponding classes `SingleAxisTracker` in `tracking` and `SingleAxisTrackerMount` in `pvsystem` are modified to include the `min_angle` parameter as well, and that appropriate tests are added"
+      },
+      "expected": {
+        "object": "`singleaxis` function",
+        "action": "The function's docstring has been updated to include the `min_angle` parameter.",
+        "outcome": "ensure that the corresponding classes `SingleAxisTracker` in `tracking` and `SingleAxisTrackerMount` in `pvsystem` are modified to include the `min_angle` parameter as well, and that appropriate tests are added"
+      }
+    },
+    {
+      "name": "project_status_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "project_status",
+      "gold_fact_id": "f:m2:nebius-swe-agent-trajectories:54e62d5da0f0f797#7:0",
+      "gold_source": "labelpipe/e4/A3/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "project": "`singleaxis` function",
+        "status": "The function's docstring has been updated to include the `min_angle` parameter.",
+        "next_step": "ensure that the corresponding classes `SingleAxisTracker` in `tracking` and `SingleAxisTrackerMount` in `pvsystem` are modified to include the `min_angle` parameter as well, and that appropriate tests are added",
+        "blocked_by": "",
+        "date_as_written": ""
+      },
+      "expected": {
+        "object": "`singleaxis` function",
+        "action": "The function's docstring has been updated to include the `min_angle` parameter.",
+        "outcome": "ensure that the corresponding classes `SingleAxisTracker` in `tracking` and `SingleAxisTrackerMount` in `pvsystem` are modified to include the `min_angle` parameter as well, and that appropriate tests are added"
+      }
+    },
+    {
+      "name": "purchase_gold_1",
+      "kind": "convert",
+      "template": "purchase",
+      "gold_fact_id": "f:m2:spc:00dd60a3d298a9ab#7:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "buyer": "I",
+        "item": "a new house"
+      },
+      "expected": {
+        "actor": "I",
+        "action": "bought",
+        "object": "a new house"
+      }
+    },
+    {
+      "name": "purchase_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "purchase",
+      "gold_fact_id": "f:m2:spc:00dd60a3d298a9ab#7:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "buyer": "I",
+        "item": "a new house",
+        "price": "",
+        "seller": "",
+        "date_as_written": "",
+        "recipient": ""
+      },
+      "expected": {
+        "actor": "I",
+        "action": "bought",
+        "object": "a new house"
+      }
+    },
+    {
+      "name": "purchase_gold_2",
+      "kind": "convert",
+      "template": "purchase",
+      "gold_fact_id": "f:m1:mlc:gen-001#45:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "buyer": "Dev",
+        "item": "six bags"
+      },
+      "expected": {
+        "actor": "Dev",
+        "action": "bought",
+        "object": "six bags"
+      }
+    },
+    {
+      "name": "purchase_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "purchase",
+      "gold_fact_id": "f:m1:mlc:gen-001#45:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "buyer": "Dev",
+        "item": "six bags",
+        "price": "",
+        "seller": "",
+        "date_as_written": "",
+        "recipient": ""
+      },
+      "expected": {
+        "actor": "Dev",
+        "action": "bought",
+        "object": "six bags"
+      }
+    },
+    {
+      "name": "rationale_gold_1",
+      "kind": "convert",
+      "template": "rationale",
+      "gold_fact_id": "f:m1:swe-smith-trajectories:05e1679c927024ff#8:1",
+      "gold_source": "labelpipe/e4/A3/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "topic": "summing uint64 values",
+        "reason": "we keep the uint64 dtype which can handle the full range of values"
+      },
+      "expected": {
+        "object": "summing uint64 values",
+        "action": "we keep the uint64 dtype which can handle the full range of values"
+      }
+    },
+    {
+      "name": "rationale_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "rationale",
+      "gold_fact_id": "f:m1:swe-smith-trajectories:05e1679c927024ff#8:1",
+      "gold_source": "labelpipe/e4/A3/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "topic": "summing uint64 values",
+        "reason": "we keep the uint64 dtype which can handle the full range of values",
+        "decider": ""
+      },
+      "expected": {
+        "object": "summing uint64 values",
+        "action": "we keep the uint64 dtype which can handle the full range of values"
+      }
+    },
+    {
+      "name": "rationale_gold_2",
+      "kind": "convert",
+      "template": "rationale",
+      "gold_fact_id": "f:m2:swe-smith-trajectories:1f54354c9f8791d1#10:1",
+      "gold_source": "labelpipe/e4/A3/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "topic": "self.last_used = time.time()",
+        "reason": "This ensures that the `last_used` timestamp is always the current time when the cache item is created, regardless of the `change_time` value."
+      },
+      "expected": {
+        "object": "self.last_used = time.time()",
+        "action": "This ensures that the `last_used` timestamp is always the current time when the cache item is created, regardless of the `change_time` value."
+      }
+    },
+    {
+      "name": "rationale_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "rationale",
+      "gold_fact_id": "f:m2:swe-smith-trajectories:1f54354c9f8791d1#10:1",
+      "gold_source": "labelpipe/e4/A3/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "topic": "self.last_used = time.time()",
+        "reason": "This ensures that the `last_used` timestamp is always the current time when the cache item is created, regardless of the `change_time` value.",
+        "decider": ""
+      },
+      "expected": {
+        "object": "self.last_used = time.time()",
+        "action": "This ensures that the `last_used` timestamp is always the current time when the cache item is created, regardless of the `change_time` value."
+      }
+    },
+    {
+      "name": "relationship_gold_1",
+      "kind": "convert",
+      "template": "relationship",
+      "gold_fact_id": "f:m2:spc:0180b2f01c2fc3c7#18:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "person": "one brother",
+        "relation": "brother"
+      },
+      "expected": {
+        "subject": "User 2",
+        "value": "one brother",
+        "qualifier": "brother"
+      }
+    },
+    {
+      "name": "relationship_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "relationship",
+      "gold_fact_id": "f:m2:spc:0180b2f01c2fc3c7#18:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "person": "one brother",
+        "relation": "brother"
+      },
+      "expected": {
+        "subject": "User 2",
+        "value": "one brother",
+        "qualifier": "brother"
+      }
+    },
+    {
+      "name": "relationship_gold_2",
+      "kind": "convert",
+      "template": "relationship",
+      "gold_fact_id": "f:m1:spc:029b43e0d6a74af0#8:1",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 1",
+        "person": "my husband",
+        "relation": "husband"
+      },
+      "expected": {
+        "subject": "User 1",
+        "value": "my husband",
+        "qualifier": "husband"
+      }
+    },
+    {
+      "name": "relationship_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "relationship",
+      "gold_fact_id": "f:m1:spc:029b43e0d6a74af0#8:1",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 1",
+        "person": "my husband",
+        "relation": "husband"
+      },
+      "expected": {
+        "subject": "User 1",
+        "value": "my husband",
+        "qualifier": "husband"
+      }
+    },
+    {
+      "name": "residence_gold_1",
+      "kind": "convert",
+      "template": "residence",
+      "gold_fact_id": "f:m1:spc:021fb679d42025a5#11:1",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 1",
+        "place": "close to the coast"
+      },
+      "expected": {
+        "subject": "User 1",
+        "value": "close to the coast"
+      }
+    },
+    {
+      "name": "residence_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "residence",
+      "gold_fact_id": "f:m1:spc:021fb679d42025a5#11:1",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 1",
+        "place": "close to the coast"
+      },
+      "expected": {
+        "subject": "User 1",
+        "value": "close to the coast"
+      }
+    },
+    {
+      "name": "residence_gold_2",
+      "kind": "convert",
+      "template": "residence",
+      "gold_fact_id": "f:m1:spc:021fb679d42025a5#11:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "place": "rural Wisconsin"
+      },
+      "expected": {
+        "subject": "User 2",
+        "value": "rural Wisconsin"
+      }
+    },
+    {
+      "name": "residence_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "residence",
+      "gold_fact_id": "f:m1:spc:021fb679d42025a5#11:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "place": "rural Wisconsin"
+      },
+      "expected": {
+        "subject": "User 2",
+        "value": "rural Wisconsin"
+      }
+    },
+    {
+      "name": "routine_gold_1",
+      "kind": "convert",
+      "template": "routine",
+      "gold_fact_id": "f:m1:spc:0105a0244292684c#24:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "activity": "watch anime and play video games"
+      },
+      "expected": {
+        "actor": "User 2",
+        "action": "watch anime and play video games"
+      }
+    },
+    {
+      "name": "routine_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "routine",
+      "gold_fact_id": "f:m1:spc:0105a0244292684c#24:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "activity": "watch anime and play video games",
+        "frequency": ""
+      },
+      "expected": {
+        "actor": "User 2",
+        "action": "watch anime and play video games"
+      }
+    },
+    {
+      "name": "routine_gold_2",
+      "kind": "convert",
+      "template": "routine",
+      "gold_fact_id": "f:m2:spc:056369cc75e40e5c#3:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "I",
+        "activity": "used to paint landscapes and still lifes"
+      },
+      "expected": {
+        "actor": "I",
+        "action": "used to paint landscapes and still lifes"
+      }
+    },
+    {
+      "name": "routine_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "routine",
+      "gold_fact_id": "f:m2:spc:056369cc75e40e5c#3:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "I",
+        "activity": "used to paint landscapes and still lifes",
+        "frequency": ""
+      },
+      "expected": {
+        "actor": "I",
+        "action": "used to paint landscapes and still lifes"
+      }
+    },
+    {
+      "name": "rule_policy_gold_1",
+      "kind": "convert",
+      "template": "rule_policy",
+      "gold_fact_id": "f:m1:loogle:4bfcb56ce00bf95f:1",
+      "gold_source": "labelpipe/e4/A4/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "rule": "the number of years that contributions would need to be made to qualify for the full state pension would increase from 42 to 43 in 2027"
+      },
+      "expected": {
+        "action": "the number of years that contributions would need to be made to qualify for the full state pension would increase from 42 to 43 in 2027"
+      }
+    },
+    {
+      "name": "rule_policy_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "rule_policy",
+      "gold_fact_id": "f:m1:loogle:4bfcb56ce00bf95f:1",
+      "gold_source": "labelpipe/e4/A4/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "rule": "the number of years that contributions would need to be made to qualify for the full state pension would increase from 42 to 43 in 2027",
+        "scope": "",
+        "condition": "",
+        "authority": "",
+        "limit_value": "",
+        "period_as_written": ""
+      },
+      "expected": {
+        "action": "the number of years that contributions would need to be made to qualify for the full state pension would increase from 42 to 43 in 2027"
+      }
+    },
+    {
+      "name": "rule_policy_gold_2",
+      "kind": "convert",
+      "template": "rule_policy",
+      "gold_fact_id": "f:m2:loogle:faed0316f18e8f81:0",
+      "gold_source": "labelpipe/e4/A4/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "rule": "protests in Paris were banned on the Place de la Concorde, opposite parliament, as well at the Champs-Élysées",
+        "period_as_written": "18 March"
+      },
+      "expected": {
+        "action": "protests in Paris were banned on the Place de la Concorde, opposite parliament, as well at the Champs-Élysées",
+        "when": "18 March"
+      }
+    },
+    {
+      "name": "rule_policy_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "rule_policy",
+      "gold_fact_id": "f:m2:loogle:faed0316f18e8f81:0",
+      "gold_source": "labelpipe/e4/A4/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "rule": "protests in Paris were banned on the Place de la Concorde, opposite parliament, as well at the Champs-Élysées",
+        "scope": "",
+        "condition": "",
+        "authority": "",
+        "limit_value": "",
+        "period_as_written": "18 March"
+      },
+      "expected": {
+        "action": "protests in Paris were banned on the Place de la Concorde, opposite parliament, as well at the Champs-Élysées",
+        "when": "18 March"
+      }
+    },
+    {
+      "name": "schedule_gold_1",
+      "kind": "convert",
+      "template": "schedule",
+      "gold_fact_id": "f:m1:spc:056369cc75e40e5c#11:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "what": "moving in with your boyfriend",
+        "when_as_written": "next week"
+      },
+      "expected": {
+        "action": "moving in with your boyfriend",
+        "when": "next week"
+      }
+    },
+    {
+      "name": "schedule_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "schedule",
+      "gold_fact_id": "f:m1:spc:056369cc75e40e5c#11:0",
+      "gold_source": "labelpipe/e4/A1/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "what": "moving in with your boyfriend",
+        "who": "",
+        "when_as_written": "next week",
+        "where": ""
+      },
+      "expected": {
+        "action": "moving in with your boyfriend",
+        "when": "next week"
+      }
+    },
+    {
+      "name": "schedule_gold_2",
+      "kind": "convert",
+      "template": "schedule",
+      "gold_fact_id": "f:m1:spc:023710cbbb8a7fc3#17:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "what": "going to the movies",
+        "who": "User 1",
+        "when_as_written": "on Saturday"
+      },
+      "expected": {
+        "actor": "User 1",
+        "action": "going to the movies",
+        "when": "on Saturday"
+      }
+    },
+    {
+      "name": "schedule_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "schedule",
+      "gold_fact_id": "f:m1:spc:023710cbbb8a7fc3#17:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "what": "going to the movies",
+        "who": "User 1",
+        "when_as_written": "on Saturday",
+        "where": ""
+      },
+      "expected": {
+        "actor": "User 1",
+        "action": "going to the movies",
+        "when": "on Saturday"
+      }
+    },
+    {
+      "name": "terms_gold_1",
+      "kind": "convert",
+      "template": "terms",
+      "gold_fact_id": "f:hand:beam:1d7f4442492051849a0b9baeca5b7596776fa4b0cb10f27edf2c060f47c3eb11:0:1",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl",
+      "fields": {
+        "agreement": "a job from James to take 50 photos for his March 15 event",
+        "party": "James",
+        "amount": "$500"
+      },
+      "expected": {
+        "actor": "James",
+        "object": "a job from James to take 50 photos for his March 15 event",
+        "action": "a job from James to take 50 photos for his March 15 event",
+        "amount": "$500"
+      }
+    },
+    {
+      "name": "terms_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "terms",
+      "gold_fact_id": "f:hand:beam:1d7f4442492051849a0b9baeca5b7596776fa4b0cb10f27edf2c060f47c3eb11:0:1",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl",
+      "fields": {
+        "agreement": "a job from James to take 50 photos for his March 15 event",
+        "party": "James",
+        "term": "",
+        "amount": "$500",
+        "when_as_written": ""
+      },
+      "expected": {
+        "actor": "James",
+        "object": "a job from James to take 50 photos for his March 15 event",
+        "action": "a job from James to take 50 photos for his March 15 event",
+        "amount": "$500"
+      }
+    },
+    {
+      "name": "terms_gold_2",
+      "kind": "convert",
+      "template": "terms",
+      "gold_fact_id": "f:hand:beam:3035ccdb1a48807956777b12be7e26deab21cd57f4c7c50f27018e5ccf4cc28b:0:0",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl",
+      "fields": {
+        "agreement": "USCIS filing fee",
+        "amount": "$1,760"
+      },
+      "expected": {
+        "object": "USCIS filing fee",
+        "action": "USCIS filing fee",
+        "amount": "$1,760"
+      }
+    },
+    {
+      "name": "terms_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "terms",
+      "gold_fact_id": "f:hand:beam:3035ccdb1a48807956777b12be7e26deab21cd57f4c7c50f27018e5ccf4cc28b:0:0",
+      "gold_source": "labelpipe/hand-v2/grind/r2_extractor.jsonl",
+      "fields": {
+        "agreement": "USCIS filing fee",
+        "party": "",
+        "term": "",
+        "amount": "$1,760",
+        "when_as_written": ""
+      },
+      "expected": {
+        "object": "USCIS filing fee",
+        "action": "USCIS filing fee",
+        "amount": "$1,760"
+      }
+    },
+    {
+      "name": "tool_behavior_gold_1",
+      "kind": "convert",
+      "template": "tool_behavior",
+      "gold_fact_id": "f:m1:swe-smith-trajectories:017c89fef3a33507#8:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "tool": "str_replace_editor",
+        "behavior": "Unrecognized command"
+      },
+      "expected": {
+        "actor": "str_replace_editor",
+        "action": "Unrecognized command"
+      }
+    },
+    {
+      "name": "tool_behavior_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "tool_behavior",
+      "gold_fact_id": "f:m1:swe-smith-trajectories:017c89fef3a33507#8:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "tool": "str_replace_editor",
+        "behavior": "Unrecognized command",
+        "condition": "",
+        "date_as_written": ""
+      },
+      "expected": {
+        "actor": "str_replace_editor",
+        "action": "Unrecognized command"
+      }
+    },
+    {
+      "name": "tool_behavior_gold_2",
+      "kind": "convert",
+      "template": "tool_behavior",
+      "gold_fact_id": "f:m1:nebius-swe-agent-trajectories:125bdba1dbf91a79#82:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "tool": "curl",
+        "behavior": "no URL specified!"
+      },
+      "expected": {
+        "actor": "curl",
+        "action": "no URL specified!"
+      }
+    },
+    {
+      "name": "tool_behavior_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "tool_behavior",
+      "gold_fact_id": "f:m1:nebius-swe-agent-trajectories:125bdba1dbf91a79#82:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "tool": "curl",
+        "behavior": "no URL specified!",
+        "condition": "",
+        "date_as_written": ""
+      },
+      "expected": {
+        "actor": "curl",
+        "action": "no URL specified!"
+      }
+    },
+    {
+      "name": "work_event_gold_1",
+      "kind": "convert",
+      "template": "work_event",
+      "gold_fact_id": "f:m2:swe-smith-trajectories:000c397832a69a12#12:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "action": "add \":\" to the character class",
+        "item": "/testbed/moto/apigateway/models.py",
+        "outcome": "has been edited"
+      },
+      "expected": {
+        "action": "add \":\" to the character class",
+        "object": "/testbed/moto/apigateway/models.py",
+        "outcome": "has been edited"
+      }
+    },
+    {
+      "name": "work_event_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "work_event",
+      "gold_fact_id": "f:m2:swe-smith-trajectories:000c397832a69a12#12:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "actor": "",
+        "action": "add \":\" to the character class",
+        "item": "/testbed/moto/apigateway/models.py",
+        "date_as_written": "",
+        "outcome": "has been edited"
+      },
+      "expected": {
+        "action": "add \":\" to the character class",
+        "object": "/testbed/moto/apigateway/models.py",
+        "outcome": "has been edited"
+      }
+    },
+    {
+      "name": "work_event_gold_2",
+      "kind": "convert",
+      "template": "work_event",
+      "gold_fact_id": "f:m2:swe-smith-trajectories:017c89fef3a33507#24:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "action": "fix the rest of the indentation",
+        "item": "/testbed/pydantic/functional_validators.py",
+        "outcome": "has been edited"
+      },
+      "expected": {
+        "action": "fix the rest of the indentation",
+        "object": "/testbed/pydantic/functional_validators.py",
+        "outcome": "has been edited"
+      }
+    },
+    {
+      "name": "work_event_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "work_event",
+      "gold_fact_id": "f:m2:swe-smith-trajectories:017c89fef3a33507#24:0",
+      "gold_source": "labelpipe/e4/A3/test/grind/r2_extractor.jsonl",
+      "fields": {
+        "actor": "",
+        "action": "fix the rest of the indentation",
+        "item": "/testbed/pydantic/functional_validators.py",
+        "date_as_written": "",
+        "outcome": "has been edited"
+      },
+      "expected": {
+        "action": "fix the rest of the indentation",
+        "object": "/testbed/pydantic/functional_validators.py",
+        "outcome": "has been edited"
+      }
+    },
+    {
+      "name": "work_location_gold_1",
+      "kind": "convert",
+      "template": "work_location",
+      "gold_fact_id": "f:m2:spc:072bba0c494f5ef7#11:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "place": "a house in the suburbs"
+      },
+      "expected": {
+        "subject": "User 2",
+        "value": "a house in the suburbs"
+      }
+    },
+    {
+      "name": "work_location_gold_1_with_empty_fields",
+      "kind": "convert",
+      "template": "work_location",
+      "gold_fact_id": "f:m2:spc:072bba0c494f5ef7#11:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 2",
+        "place": "a house in the suburbs"
+      },
+      "expected": {
+        "subject": "User 2",
+        "value": "a house in the suburbs"
+      }
+    },
+    {
+      "name": "work_location_gold_2",
+      "kind": "convert",
+      "template": "work_location",
+      "gold_fact_id": "f:m1:spc:0b7bd7965343bee3#7:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 1",
+        "place": "Seattle"
+      },
+      "expected": {
+        "subject": "User 1",
+        "value": "Seattle"
+      }
+    },
+    {
+      "name": "work_location_gold_2_with_empty_fields",
+      "kind": "convert",
+      "template": "work_location",
+      "gold_fact_id": "f:m1:spc:0b7bd7965343bee3#7:0",
+      "gold_source": "labelpipe/e4/A1/train/grind/r2_extractor.jsonl",
+      "fields": {
+        "subject": "User 1",
+        "place": "Seattle"
+      },
+      "expected": {
+        "subject": "User 1",
+        "value": "Seattle"
+      }
+    },
+    {
+      "name": "occupation_employer_feeds_value_and_qualifier",
+      "kind": "convert",
+      "template": "occupation",
+      "fields": {
+        "subject": "Ann",
+        "role": "",
+        "employer": "Acme"
+      },
+      "expected": {
+        "subject": "Ann",
+        "value": "Acme",
+        "qualifier": "Acme"
+      }
+    },
+    {
+      "name": "blank_source_falls_through",
+      "kind": "convert",
+      "template": "occupation",
+      "fields": {
+        "subject": "Ann",
+        "role": "  ",
+        "employer": "Acme"
+      },
+      "expected": {
+        "subject": "Ann",
+        "value": "Acme",
+        "qualifier": "Acme"
+      }
+    },
+    {
+      "name": "purchase_fixed_action_and_extras",
+      "kind": "convert",
+      "template": "purchase",
+      "fields": {
+        "buyer": "I",
+        "item": "a bike",
+        "price": "$300",
+        "seller": "",
+        "date_as_written": "May",
+        "recipient": ""
+      },
+      "expected": {
+        "actor": "I",
+        "action": "bought",
+        "object": "a bike",
+        "when": "May",
+        "price": "$300"
+      }
+    },
+    {
+      "name": "already_v4_factoid",
+      "kind": "already_v4",
+      "template": "age",
+      "fields": {
+        "subject": "Ann",
+        "value": "30",
+        "qualifier": ""
+      },
+      "expected": {
+        "subject": "Ann",
+        "value": "30",
+        "qualifier": ""
+      }
+    },
+    {
+      "name": "already_v4_converted_purchase",
+      "kind": "already_v4",
+      "template": "purchase",
+      "fields": {
+        "actor": "I",
+        "action": "bought",
+        "object": "a bike",
+        "price": "$300"
+      },
+      "expected": {
+        "actor": "I",
+        "action": "bought",
+        "object": "a bike",
+        "price": "$300"
+      }
+    }
+  ]
+}

@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PersistenceKit
 import PersistenceKitPostgreSQL
+import PersistenceKitPostgreSQLTestSupport
 import SubstrateTypes
 @testable import PersistenceKitPostgreSQL
 
@@ -12,7 +13,7 @@ struct PostgreSQLInventorySnapshotTests {
     private let zeroFingerprintHex = String(repeating: "00", count: 32)
 
     private func connectionString() -> String? {
-        ProcessInfo.processInfo.environment["POSTGRES_TEST_URL"]
+        PostgreSQLTestDatabase.url
     }
 
     private var schema: SchemaDeclaration {
@@ -72,7 +73,7 @@ struct PostgreSQLInventorySnapshotTests {
         await storage.close()
     }
 
-    @Test func conditionalBackendCapturePinsOneConnectionForBothStrictTables() async throws {
+    @Test(.freshPostgreSQLDatabase) func conditionalBackendCapturePinsOneConnectionForBothStrictTables() async throws {
         guard let connectionString = connectionString() else { return }
         let storage = PostgreSQLStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .postgresql(connectionString: connectionString, poolSize: 1)
@@ -161,7 +162,7 @@ struct PostgreSQLInventorySnapshotTests {
         }
     }
 
-    @Test func conditionalBackendSnapshotRejectsANativeDeclaredTypeMismatch() async throws {
+    @Test(.freshPostgreSQLDatabase) func conditionalBackendSnapshotRejectsANativeDeclaredTypeMismatch() async throws {
         guard let connectionString = connectionString() else { return }
         let storage = PostgreSQLStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .postgresql(connectionString: connectionString, poolSize: 1)
@@ -197,7 +198,7 @@ struct PostgreSQLInventorySnapshotTests {
         }
     }
 
-    @Test func conditionalBackendRejectsCanonicalFramingGapBeforeMaterializingTheBody() async throws {
+    @Test(.freshPostgreSQLDatabase) func conditionalBackendRejectsCanonicalFramingGapBeforeMaterializingTheBody() async throws {
         guard let connectionString = connectionString() else { return }
         let storage = PostgreSQLStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .postgresql(connectionString: connectionString, poolSize: 1)
@@ -210,8 +211,8 @@ struct PostgreSQLInventorySnapshotTests {
                 fingerprintHex: validFingerprintHex
             )
 
-            // Legacy field lengths remain below 190, while canonical text,
-            // JSON, and fingerprint framing crosses it. The new bound must
+            // Length-only field sizes stay below 190, while canonical text,
+            // JSON, and fingerprint framing crosses it. The bound must
             // reject before PostgreSQL yields the complete row body.
             let rowsBeforePreflight = await storage.backend.inventorySnapshotFullRowMaterializations
             await #expect(throws: InventorySnapshotError.byteLimitExceeded(limit: 190)) {
@@ -227,7 +228,7 @@ struct PostgreSQLInventorySnapshotTests {
         }
     }
 
-    @Test func conditionalBackendRejectsOversizedMalformedFingerprintBeforeMaterializingBody() async throws {
+    @Test(.freshPostgreSQLDatabase) func conditionalBackendRejectsOversizedMalformedFingerprintBeforeMaterializingBody() async throws {
         guard let connectionString = connectionString() else { return }
         let storage = PostgreSQLStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .postgresql(connectionString: connectionString, poolSize: 1)

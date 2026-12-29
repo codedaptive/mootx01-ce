@@ -1,5 +1,5 @@
 // brain/signals/consolidation.rs — consolidation sweep standing signal
-// (signal 11). Rust mirror of `ConsolidationSignal.swift`.
+// (signal 11).
 //
 // Cadence: daily (86 400 s) — the THETA-window cadence class. Each fire
 // runs ONE bounded sweep (the D9 candidate cap inside ConsolidationConfig
@@ -22,12 +22,10 @@ use crate::brain::scheduler::api::*;
 pub struct ConsolidationSignal;
 
 impl ConsolidationSignal {
-    /// Daily cadence in seconds — Wave-2 D9/D11 maintenance-window class.
-    /// Mirrors Swift's `ConsolidationSignal.defaultCadenceSeconds`.
+    /// Daily cadence in seconds — D9/D11 maintenance-window class.
     pub const DEFAULT_CADENCE_SECONDS: u64 = 86_400;
 
     /// Stable name surfaced in `SignalReport.name` (signal 11).
-    /// Mirrors Swift's `ConsolidationSignal.signalName`.
     pub const SIGNAL_NAME: &'static str = "consolidation-sweep";
 
     /// Build a signal spec that runs one bounded consolidation sweep per fire.
@@ -42,8 +40,6 @@ impl ConsolidationSignal {
     /// The single-write invariant applies: the closure persists vague drawers
     /// and constituent bitmap updates through the estate verb surface; the signal
     /// itself emits only a summary diagnostic, not re-dispatched proposals.
-    ///
-    /// Mirrors Swift `ConsolidationSignal.spec`.
     pub fn spec<F>(consolidation_cycle: Arc<F>) -> SignalSpec
     where
         F: Fn() -> Result<ConsolidationSweepReport, String> + Send + Sync + 'static,
@@ -66,7 +62,7 @@ impl ConsolidationSignal {
                         // repaired= counts under-tiered vague items corrected by
                         // the sensitivity repair prologue (§D.6 #4). Zero on a
                         // correctly-stamped estate; positive on an estate consolidated
-                        // before sensitivity inheritance shipped.
+                        // before sensitivity inheritance.
                         detail: format!(
                             "new={} foldIns={} foldInRejections={} repaired={}; signal={}",
                             report.new_vague_items,

@@ -28,7 +28,7 @@
     "download_homebrew": "brew install codedaptive/mootx01-ce/mootx01 (tap: codedaptive/homebrew-mootx01-ce; macOS and Linux); then wire clients with: mootx01 install",
     "download_macos_pkg": "mootx01-<version>-macos-<arch>.pkg from the GitHub release assets (signed and notarized); the post-install setup assistant wires clients",
     "wire_clients": "mootx01 install",
-    "local_build": "macOS: swift build -c release --package-path apps/aria-mcp-server; Linux: cd apps/aria-mcp-server/rust && cargo build --release",
+    "local_build": "From the repository root, build the CLI for your platform. Apple silicon, macOS 27+: swift build -c release --package-path apps/mootx01 --product mootx01 (locate the binary directory with swift build -c release --package-path apps/mootx01 --show-bin-path). Linux or Windows: cargo build --locked --release --manifest-path apps/mootx01/rust/Cargo.toml (use the Cargo release output directory). Put the directory containing the built mootx01 or mootx01.exe first on PATH for this session. Verify the resolved path and run mootx01 --version before mootx01 install.",
     "uninstall": "mootx01 uninstall"
   },
   "verify": {
@@ -66,6 +66,8 @@
       "windsurf": [".windsurf/rules/*.md", ".devin/rules/*.md", ".windsurfrules (legacy)"],
       "continue": [".continue/rules/*.md"],
       "openai-agents": ["system-prompt.md", "developer-message.md", "tool-contract.md"],
+      "gemini": ["GEMINI.md"],
+      "github-copilot": [".github/copilot-instructions.md", ".github/skills/mootx01-memory/SKILL.md"],
       "generic": ["custom-instructions.md"]
     }
   },

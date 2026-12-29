@@ -1,6 +1,7 @@
+// codechi:test rit
 // tests/dormant_surfaces.rs — shared-fixture tests for dormant-surfaces estate reads.
 //
-// Rust mirror of GLKDormantSurfacesTests.swift (dormant-surfaces mission, Part 5).
+// Rust mirror of GLKDormantSurfacesTests.swift.
 //
 // Covers:
 //   • event_lag_pairs: 5-event fixture with known HLCs and values; asserts
@@ -226,7 +227,7 @@ fn calibration_record_and_read_back_single_success_bucket_14() {
 #[test]
 fn calibration_unknown_model_returns_none() {
     let registry = MatrixCalibrationRegistry::new();
-    assert!(registry.curves.get("no-such-model").is_none());
+    assert!(!registry.curves.contains_key("no-such-model"));
 }
 
 #[test]

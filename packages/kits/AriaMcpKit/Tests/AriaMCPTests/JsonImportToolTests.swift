@@ -1,10 +1,9 @@
 // JsonImportToolTests — `moot_json_import` over the MCP dispatch surface.
 //
-// Part 5 of MXE-JI-1: the seed-file JSON lane (VaultKit JsonImportBridge)
-// registered on the ARIA surface. Verifies the tool round-trips a seed
-// fixture through a real dispatch call, and that the zero-partial-write
-// contract surfaces as an isError tool result (not a protocol throw) with
-// the offending element named.
+// The seed-file JSON lane (VaultKit JsonImportBridge) registered on the ARIA
+// surface. Verifies the tool round-trips a seed fixture through a real dispatch
+// call, and that the zero-partial-write contract surfaces as an isError tool
+// result (not a protocol throw) with the offending element named.
 
 import Testing
 import Foundation
@@ -12,9 +11,17 @@ import LocusKit
 import GeniusLocusKit
 import PersistenceKit
 import PersistenceKitInMemory
+import AriaMCPTestSupport
+import ServingLib
 @testable import AriaMCP
 
-@Suite("moot_json_import dispatch")
+/// A fresh storage did not classify as new, so there is no token to create its
+/// estate's current layout with.
+private struct NotANewEstateDatabase: Error {
+    let state: EstateDatabaseState
+}
+
+@Suite("moot_json_import dispatch", .scratchDirectory)
 struct JsonImportToolTests {
 
     /// Provision a GLK estate and build a ToolDispatcher on its handle,
@@ -24,30 +31,23 @@ struct JsonImportToolTests {
         let owner = OwnerCredentials(ownerIdentifier: "json-import-tool-tests")
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
+        let state = try await EstateDatabaseClassifier.classify(storage: storage)
+        guard case .new(let newDatabase) = state else { throw NotANewEstateDatabase(state: state) }
         let params = EstateProvisionParams(
             estateName: "JsonImport Tool Test Estate",
             kind: .glk,
             zoomWindowLow: 1,
             zoomWindowHigh: 10,
             frameworkProfile: "KnowledgeWork",
-            syncMode: .none
+            syncMode: .none, lifetime: .ephemeral
         )
         let handle = try await kit.provision(
-            storage: storage, owner: owner, params: params,
-            embeddingModels: [.deterministic])
+            newDatabase: newDatabase, storage: storage, owner: owner, params: params,
+            embeddingModels: [.deterministic], now: pinnedCaptureInstant)
         let dispatcher = ToolDispatcher(
             kit: kit, handle: handle,
             environment: ["MOOTX01_VAULT": "1"])
         return (dispatcher, kit, handle)
-    }
-
-    private func text(of result: JSONValue) -> String {
-        guard case let .object(obj) = result,
-              case let .array(content)? = obj["content"],
-              case let .object(first)? = content.first,
-              case let .string(s)? = first["text"]
-        else { return "" }
-        return s
     }
 
     private func isError(of result: JSONValue) -> Bool {
@@ -57,8 +57,7 @@ struct JsonImportToolTests {
     }
 
     private func tempSeedFile(_ json: String) throws -> URL {
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("mcp-json-import-\(UUID().uuidString).json")
+        let url = scratchURL("mcp-json-import", "json")
         try Data(json.utf8).write(to: url)
         return url
     }
@@ -90,7 +89,6 @@ struct JsonImportToolTests {
               {"id": "m1", "content": "opt in sentinel", "event_time": "2026-02-01T10:00:00Z", "room": "mcp/optin"}]}
             """
 
-        // Omitted: one block, exactly as before this argument existed.
         let url = try tempSeedFile(seed)
         defer { try? FileManager.default.removeItem(at: url) }
         let plain = try await dispatcher.dispatch(
@@ -100,6 +98,7 @@ struct JsonImportToolTests {
         // The receipt and the serialized structured payload every v2 result
         // carries; no id-map block.
         #expect(blockCount(of: plain) == 2)
+        #expect(plain.objectValue?["structuredContent"]?.objectValue?["data"]?.objectValue?["id_map"] == nil)
 
         // Explicit false is identical to omission: accepted, with no id-map block.
         let falseURL = try tempSeedFile(seed.replacingOccurrences(of: "\"m1\"", with: "\"m-false\""))
@@ -113,6 +112,7 @@ struct JsonImportToolTests {
         #expect(!isError(of: explicitFalse))
         #expect(blockCount(of: explicitFalse) == 2,
                 "return_id_map:false must not add an id-map content block")
+        #expect(explicitFalse.objectValue?["structuredContent"]?.objectValue?["data"]?.objectValue?["id_map"] == nil)
 
         // Explicit null is rejected rather than read as "use the default".
         let url2 = try tempSeedFile(seed.replacingOccurrences(of: "\"m1\"", with: "\"m2\""))
@@ -129,8 +129,7 @@ struct JsonImportToolTests {
 
     /// A record missing `event_time` is a decode failure of the caller's file: an
     /// `invalid_argument` refusal carrying the bridge's message, which names the
-    /// record (ruling 2026-09-17). Nothing is written. Rust twin:
-    /// selected_json_import_missing_event_time_is_an_invalid_argument_refusal.
+    /// record. Nothing is written.
     @Test("a record lacking event_time is an invalid_argument refusal naming the record")
     func missingEventTimeIsInvalidArgument() async throws {
         let (dispatcher, kit, handle) = try await makeDispatcher()
@@ -138,7 +137,7 @@ struct JsonImportToolTests {
         // The provisioned estate carries its charter drawers; the theorem is
         // that the refused import adds none.
         let before = try await kit.recall(
-            handle, RecallFrame(filterChain: [.unconfirmed], hydrationLevel: .structured, limit: 100)).count
+            handle, RecallFrame(filterChain: [.unconfirmed], hydrationLevel: .structured, limit: 100), now: pinnedCaptureInstant).count
         let url = try tempSeedFile("""
             {"format_version": 1, "name": "missing-event-time", "records": [
               {"id": "r1", "content": "no event time", "room": "handoff/room"}]}
@@ -156,18 +155,17 @@ struct JsonImportToolTests {
             #expect(message.contains(fragment), "message must name the record and field; got: \(message)")
         }
         let after = try await kit.recall(
-            handle, RecallFrame(filterChain: [.unconfirmed], hydrationLevel: .structured, limit: 100)).count
+            handle, RecallFrame(filterChain: [.unconfirmed], hydrationLevel: .structured, limit: 100), now: pinnedCaptureInstant).count
         #expect(after == before, "a refused import must write zero drawers")
     }
 
-    /// A path that does not resolve stays the availability refusal: the no-oracle
-    /// rule for paths is unchanged by the decode-class ruling.
+    /// A path that does not resolve is an availability refusal, not a decode
+    /// refusal (the no-oracle rule for paths).
     @Test("a nonexistent seed path stays a mobility_unavailable refusal")
     func nonexistentPathStaysMobilityUnavailable() async throws {
         let (dispatcher, kit, handle) = try await makeDispatcher()
         defer { Task { try? await kit.close(handle) } }
-        let absent = FileManager.default.temporaryDirectory
-            .appendingPathComponent("mcp-json-import-absent-\(UUID().uuidString).json")
+        let absent = scratchURL("mcp-json-import-absent", "json")
         let result = try await dispatcher.dispatch(
             name: "moot_json_import", arguments: .object(["path": .string(absent.path)]))
         #expect(isError(of: result), "an absent seed must be refused; got: \(result)")

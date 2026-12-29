@@ -1,14 +1,8 @@
+// codechi:test zit
 // row_key_public_api_agreement_tests.rs
 //
 // Gate: public deterministic_row_key returns THE SAME value the SQLite
 // backend assigns as the RowKey of a single-column TEXT-PK row.
-//
-// Rust twin of RowKeyDerivationAgreementTests.swift (LocusKit test target).
-// Introduced in KGFACT_AUDIT Unit 1 when deterministic_row_key was
-// documented as public API with a four-point contract. Prior file-header
-// comment in row_key_derivation.rs named RowKeyDerivationCrossCheckTests.swift
-// as the gate; that file never existed. This file, together with its Swift
-// twin, IS the gate.
 //
 // What it proves: contract point 1 — "the returned value IS the RowKey the
 // storage layer assigns to a single-column TEXT-primary-key row carrying that
@@ -21,11 +15,13 @@ use persistence_kit::{
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
-fn make_kg_facts_storage() -> SqliteStorage {
-    let path = std::env::temp_dir().join(format!(
-        "pk_rowkey_agreement_{}.sqlite",
-        Uuid::new_v4()
-    ));
+use crate::common;
+
+use common::{ScratchDir, Scratched};
+
+fn make_kg_facts_storage() -> Scratched<SqliteStorage> {
+    let scratch = ScratchDir::new("pk_rowkey_agreement");
+    let path = scratch.path().join("estate.sqlite");
     let config = EstateConfiguration::new(
         Uuid::new_v4(),
         BackendConfiguration::Sqlite {
@@ -48,7 +44,7 @@ fn make_kg_facts_storage() -> SqliteStorage {
         )],
     );
     storage.open(&schema).expect("open kg_facts schema");
-    storage
+    Scratched::new(storage, scratch)
 }
 
 /// Contract point 1 + 3: a non-UUID kg_facts id — the RowKey the SQLite

@@ -1,0 +1,128 @@
+{
+  "model_id": "fact-fixture-w4",
+  "model_version": "v1",
+  "dim": 4,
+  "read": "facts_matching_text",
+  "description": "factsMatchingText: CorpusKit BM25 (BM25Index, default k1 1.5 b 0.75, canonical keyword tokens) built at read time over every active fact's search_projection, the whole fact `subject + \" \" + predicate + \" \" + object` standing in for an empty projection (fact-b, indexed as \"delta works with beta\"). Retired fact-r is not indexed (it is also out of the document count). Facts with no query term are absent. Order: score desc, fact id asc (UTF-8 bytes). Scores are the BM25 quantised impact sums, pinned from the Swift port.",
+  "facts": [
+    {
+      "id": "fact-a",
+      "subject": "alpha",
+      "predicate": "relates to",
+      "object": "gamma",
+      "search_projection": "alpha beta gamma",
+      "source_drawer": "",
+      "retired": false,
+      "rows": []
+    },
+    {
+      "id": "fact-b",
+      "subject": "delta",
+      "predicate": "works with",
+      "object": "beta",
+      "search_projection": "",
+      "source_drawer": "",
+      "retired": false,
+      "rows": []
+    },
+    {
+      "id": "fact-c",
+      "subject": "subject of fact-c",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "delta epsilon",
+      "source_drawer": "",
+      "retired": false,
+      "rows": []
+    },
+    {
+      "id": "fact-d",
+      "subject": "subject of fact-d",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "beta beta zeta",
+      "source_drawer": "",
+      "retired": false,
+      "rows": []
+    },
+    {
+      "id": "fact-e",
+      "subject": "subject of fact-e",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "eta theta",
+      "source_drawer": "",
+      "retired": false,
+      "rows": []
+    },
+    {
+      "id": "fact-f",
+      "subject": "subject of fact-f",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "iota kappa",
+      "source_drawer": "",
+      "retired": false,
+      "rows": []
+    },
+    {
+      "id": "fact-g",
+      "subject": "subject of fact-g",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "lambda mu",
+      "source_drawer": "",
+      "retired": false,
+      "rows": []
+    },
+    {
+      "id": "fact-h",
+      "subject": "subject of fact-h",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "nu xi",
+      "source_drawer": "",
+      "retired": false,
+      "rows": []
+    },
+    {
+      "id": "fact-r",
+      "subject": "subject of fact-r",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "beta beta beta gamma",
+      "source_drawer": "",
+      "retired": true,
+      "rows": []
+    }
+  ],
+  "drawers": [],
+  "probe": {
+    "kind": "text",
+    "text": "Beta, gamma!"
+  },
+  "limit": 10,
+  "expected": [
+    {
+      "id": "fact-a",
+      "score": 251.0,
+      "half": null,
+      "span_index": null,
+      "source_drawer": ""
+    },
+    {
+      "id": "fact-d",
+      "score": 127.0,
+      "half": null,
+      "span_index": null,
+      "source_drawer": ""
+    },
+    {
+      "id": "fact-b",
+      "score": 74.0,
+      "half": null,
+      "span_index": null,
+      "source_drawer": ""
+    }
+  ]
+}

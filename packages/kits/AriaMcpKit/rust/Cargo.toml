@@ -2,10 +2,55 @@
 name = "aria-mcp"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.75"
+# 1.80 floor: ObserverSink needs it and this crate's tests use std::sync::LazyLock (stable in 1.80).
+rust-version = "1.80"
 description = "ARIA_MCP Rust server — the Rust vertical's counterpart to the Swift ARIA_MCP server. Links the Rust kits (cognition-kit, neuron-kit, genius-locus-kit, locus-kit, persistence-kit) and hosts them behind a JSON-RPC 2.0 / stdio MCP transport. Wire-contract peer of the Swift server; internal architecture is idiomatic Rust. Per the no-FFI law, this binary is a COMPLETE Rust vertical — it never calls Swift, Swift never calls it."
 license = "MIT OR Apache-2.0"
 publish = false
+autotests = false
+
+# Unit modules use tests/main.rs; integration targets live under tests/integration/ and the validation target under tests/validation/.
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# The integration group (S-456) holds whole modules and single tests using real on-disk
+# SQLite estates, real files, a real loopback TCP server or a child process.
+# scripts/moot-test runs it only for GROUP=integration; test = false keeps it out of a
+# plain unit run.
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
+
+# The stdio-loop integration group target.
+[[test]]
+name = "stdio"
+path = "tests/integration/stdio/main.rs"
+test = false
+
+# The contradiction-proposal integration group target.
+[[test]]
+name = "contradictions"
+path = "tests/integration/contradictions/main.rs"
+test = false
+
+[[test]]
+name = "estate_map_cluster_a"
+path = "tests/integration/estate_map_cluster_a/main.rs"
+test = false
+
+[[test]]
+name = "node_names_errors"
+path = "tests/integration/node_names_errors/main.rs"
+test = false
+
+# Validation-group program, run with GROUP=validation. Plain cargo test leaves it out;
+# moot-test exits 4 without test = false.
+[[test]]
+name = "validation"
+path = "tests/validation/main.rs"
+test = false
 
 # The server-logic library (testable). The reference-server binary that wires
 # stdin/stdout lives in apps/aria-mcp-server/rust and depends on this lib.
@@ -13,105 +58,127 @@ publish = false
 name = "aria_mcp"
 path = "src/lib.rs"
 
+[package.metadata.moot-test]
+test-features = ["arctic-selector", "native-classifier", "native-recall-compression"]
+
 [dependencies]
 serde       = { version = "1", features = ["derive"] }
-serde_json  = { version = "1" }
+serde_json  = { workspace = true }
 uuid        = { version = "1", features = ["v4"] }
 unicode-segmentation = "=1.13.3"
-# SHA-256 for the ARIA-layer drift-detection sidecar manifest
-# (Vault drift and candidate handling decision b). Already in the lock file as a transitive
-# dep; adding as direct dep so the version is explicit and stable.
+# SHA-256 for the vault drift-detection sidecar manifest. A direct dependency
+# so the version is explicit and stable.
 sha2        = { version = "0.10", features = [] }
 digest      = { version = "0.10" }
 
 # Kit path deps. From packages/kits/AriaMcpKit/rust/, kits are ../../<Kit>/rust.
 cognition-kit    = { path = "../../CognitionKit/rust" }
 genius-locus-kit = { path = "../../GeniusLocusKit/rust" }
-genius-locus-kit-migrations = { path = "../../GeniusLocusKit/rust-migrations", features = ["migration-floor-1-0"] }
+genius-locus-kit-migrations = { path = "../../GeniusLocusKit/rust/schema-migrations", features = ["migration-floor-1-0"] }
 locus-kit        = { path = "../../LocusKit/rust" }
 neuron-kit       = { path = "../../NeuronKit/rust" }
 substrate-ml     = { path = "../../../libs/SubstrateML/rust" }
 context-distill-lib = { path = "../../../libs/ContextDistillLib/rust" }
 # substrate-types: direct dep for Fingerprint256 (used in moot_lens_moment
 # and moot_lens_rhythm dispatch arms that call DrawerStore::fingerprints_captured_in
-# and DrawerStore::fingerprint_bit_series). Permitted per
-# in-repository dependency direction; dependency recorded in
-# the aria-tools mission blast-radius report.
+# and DrawerStore::fingerprint_bit_series).
 substrate-types  = { path = "../../../libs/SubstrateTypes/rust" }
 # vault-kit: VaultBridge + ObsidianAdapter + DrawerMapping — backing the
-# moot_vault_* tool family. In-repo path dep permitted per
-# in-repository dependency direction; dep recorded in
-# Vault drift and candidate handling decision (e) Rust analog.
+# moot_vault_* tool family.
 vault-kit        = { path = "../../VaultKit/rust" }
 # The estate registry opens in-memory estates using InMemoryStorage and
-# InMemoryDrawerStore — both production-path for v1. persistence-kit is
-# a regular dep, not dev-only, because it is used in the lib (estate_registry).
+# InMemoryDrawerStore. persistence-kit is a regular dep, not dev-only,
+# because the lib uses it (estate_registry).
 persistence-kit  = { path = "../../PersistenceKit/rust" }
 # corpus-kit and synapsekit: wired by the SQLite estate constructor to light up
-# the BM25 + vector semantic-recall lanes. Mirrors AriaMCPMain.swift's
-# wireSemanticRecall branch (SQLite only). Permitted per
-# in-repository dependency direction; dependency recorded in the
-# mcp-semantic-lanes mission blast-radius report.
+# the BM25 + vector semantic-recall lanes (SQLite estates only).
 corpus-kit       = { path = "../../CorpusKit/rust" }
-# corpus-kit-providers: the concrete five-signal ensemble (default_ensemble())
-# the estate constructor wires into Lane D. Permitted per
-# in-repository dependency direction; recorded in the 6a-iii-wire
-# blast-radius report. Downstream of the providers crate — no layering inversion.
-corpus-kit-providers = { path = "../../CorpusKit/rust-providers" }
+# corpus-kit-providers: default_ensemble(), the RandomIndexing-only recall
+# ensemble the estate constructor wires into Lane D (wing LSA is GeniusLocusKit's).
+corpus-kit-providers = { path = "../../CorpusKit/rust/providers" }
 synapsekit        = { path = "../../SynapseKit/rust" }
-# intellectus-lib: required for Intellectus::install / set_enabled / report!()
-# in autonomic_governor.rs (Part 4) and autonomic_governor_tests.rs (Part 1).
+# intellectus-lib: runtime.rs installs the Intellectus telemetry sink and
+# toggles it; tests/estate_host_tests.rs, tests/lens_bias_dispatch_clock_tests.rs,
+# tests/orchestration_dispatch_clock_tests.rs and
+# tests/integration/autonomic_governor_dreaming_tests.rs drive the Intellectus singleton.
 intellectus-lib  = { path = "../../../libs/IntellectusLib/rust" }
 # observer-sink: PersistenceStatsSink backed by StatsStore (SQLite). Wired at
-# startup by runtime.rs when in resident HTTP mode; path computed from the
-# configuration directory (ARIA_MCP_STATS_STORE env override removed per R6).
+# startup by runtime.rs when in resident HTTP mode; the path is
+# `daemon.stats_store` from config.json, else the computed default under the
+# configuration directory.
 observer-sink    = { path = "../../../libs/ObserverSink/rust" }
 # moot-product-identity: settings::load() reads config.json for
-# daemon.stats_store (R6) and the fact_extraction.* paths used by
+# daemon.stats_store and the fact_extraction.* paths used by
 # build_fact_extraction_cycle in runtime.rs.
-# Per in-repository dependency direction (app/kit → lib); no inversion.
 moot-product-identity = { path = "../../../libs/MootProductIdentity/rust" }
-# fact-extraction-kit: the FactExtractor trait, needed to call spec() on
-# NuExtractWorkerClient and to cast the Arc for activate_fact_extractor.
-# fact-extraction-kit is already compiled as a transitive dep of
-# genius-locus-kit; added here as a direct dep so the trait is nameable.
-# Per in-repository dependency direction (app/kit → kit); no inversion.
+# fact-extraction-kit: the FactExtractor trait, needed to call spec() on the
+# Arc<dyn FactExtractor> that extraction_cycle receives, and to cast the Arc
+# for activate_fact_extractor. genius-locus-kit also pulls it in transitively;
+# the direct dep makes the trait nameable here.
 fact-extraction-kit = { path = "../../FactExtractionKit/rust" }
-# fact-extraction-kit-providers: NuExtractWorkerClient is the concrete
-# FactExtractor for signal 14. Activated at estate open when the estate
-# setting is On and all four config.json paths are present. Most installs
-# carry no model; missing assets degrade silently (signal 14 inactive),
-# never an error. Per in-repository dependency direction; no inversion.
-fact-extraction-kit-providers = { path = "../../FactExtractionKit/rust-providers" }
-# lattice-lib: the resident Autonomic Governor drives `lattice::pool_reduce`
-# (novel-token merge-back — the second dormant learning loop) on a low cadence
-# from autonomic_governor.rs. App→lib path dep (downstream→upstream), no
-# inversion. Permitted per in-repository dependency direction.
+model-runtime-kit = { path = "../../ModelRuntimeKit/rust" }
+model-runtime-kit-providers = { path = "../../ModelRuntimeKit/rust/providers", optional = true }
+# onnx-runtime-lib: the serve and dream entries configure the process ONNX
+# Runtime from recall_compression.ort_library before they open the estate,
+# because the open builds a provisioned ONNX span encoder, which loads the
+# runtime; the lib links no runtime and loads only the library it is given.
+onnx-runtime-lib = { path = "../../../libs/OnnxRuntimeLib/rust" }
+# fact-extraction-kit-providers: signal 14's Tiny extractor and its client to the
+# mootai child, the finders, the judges and the Arctic selector, and `hosts`, which
+# of their packages the child hosts. Signal 14 is built when the estate setting
+# is On and the config.json paths are present. It stays inactive, with one logged
+# line, while the mootai child or the model assets are missing. Never an error.
+fact-extraction-kit-providers = { path = "../../FactExtractionKit/rust/providers" }
+# lattice-lib: src/lattice_scorer_builder.rs scores through
+# lattice_lib::lattice_scoring (behind native-classifier); tests drive its
+# word-class table and FDC recalculation version (tests/dispatch_tests.rs,
+# tests/autonomic_governor_tests.rs).
 lattice-lib      = { path = "../../../libs/LatticeLib/rust" }
+# lattice-lib-providers (behind native-classifier): the lattice classifier's
+# registration (process_model_runtime::backend_registrations), which the mootai
+# host and this process's model runtime both load it through.
+lattice-lib-providers = { path = "../../../libs/LatticeLib/rust/providers", optional = true }
 # eidetic-lib: maintenance FDC reclassification uses the same deterministic
 # text->anchor seam as GeniusLocusKit capture, through lookup_no_record so
 # estate audits do not populate the novel-token learning pool. Direct dep
 # avoids relying on genius-locus-kit's transitive dependency.
 eidetic-lib      = { path = "../../../libs/EideticLib/rust" }
-# queuekit: dream_runner.rs acquires the "dreaming" DrainLease (per-(estate,stream)
-# stampede prevention, recall-driven dreaming). QueueKit is already a transitive dep
-# via neuron-kit; added as a direct dep so dream_runner can name DrainLease explicitly.
-# Per in-repository dependency direction; recorded in  blast-radius.
+# queuekit: runtime.rs reads DRAIN_LEASE_TTL_SECS and tests/dream_runner_tests.rs
+# drives the real DrainLease (per-(estate,stream) stampede prevention for the
+# "dreaming" drain). neuron-kit also pulls it in transitively; the direct dep
+# makes both names resolvable here.
 queuekit = { path = "../../QueueKit/rust", features = ["persistencekit"] }
+# serving-lib: the JSON-RPC frames (JsonValue, request, response, error) and the reply encoder.
+serving-lib = { path = "../../../libs/ServingLib/rust" }
+loopback-http = { path = "../../../libs/LoopbackHTTP/rust" }
 
 [dev-dependencies]
-# convergence-kit: EstateStatusSyncTests (Rust) directly names NoSyncEngine and
-# SyncManifest to force-test the OP-1 honest sync vocabulary on the Rust port.
+# Keep durable test estates' identity keys in their scratch configuration directories.
+genius-locus-kit = { path = "../../GeniusLocusKit/rust", features = ["test-seams"] }
+# convergence-kit: tests/estate_status_sync_tests.rs directly names NoSyncEngine and
+# SyncManifest to test the honest sync vocabulary of the estate status.
 # genius-locus-kit carries convergence-kit as a transitive dep; naming it here
 # makes it an explicit dev-only entry so test code can import it without
-# depending on internal transitive crate names. App→kit layering, no inversion.
-# Per in-repository dependency direction (Rust no-inversion rule).
+# depending on internal transitive crate names.
 convergence-kit  = { path = "../../ConvergenceKit/rust" }
-# rusqlite: dev-only, used by persistence_tests.rs test 5 (write-survival
-# regression) to create a reserve=12 SQLite fixture via SQLITE_FCNTL_RESERVE_BYTES
-# (opcode 38) before handing the path to EstateRegistry::new_sqlite. Features and
-# version match persistence-kit's entry exactly — Cargo deduplicates to one
-# compiled instance, adding zero build cost.
-rusqlite         = { version = "0.31", features = ["bundled-sqlcipher-vendored-openssl"] }
+rusqlite         = { workspace = true }
+sqlcipher        = { path = "../../../libs/SQLCipher/rust", features = ["test-support"] }
+# synapsekit/test-support: SynapseKit's test-support feature is what makes the
+# direct VectorStore constructors (new, open and their variants) reachable from
+# another crate's tests once they become test-only; the withheld and contradictions
+# unit tests (tests/aria_v2_withheld_tests.rs,
+# tests/aria_v2_contradictions_tests.rs) build a store on a scratch storage.
+# Production code reaches the store through the shared per-storage lookup.
+synapsekit       = { path = "../../SynapseKit/rust", features = ["test-support"] }
+aria-mcp         = { path = ".", features = ["test-seams"] }
+fact-extraction-kit-providers = { path = "../../FactExtractionKit/rust/providers", features = ["test-support"] }
 
 [features]
+arctic-selector = []
+native-classifier = ["dep:lattice-lib-providers"]
+native-recall-compression = ["dep:model-runtime-kit-providers"]
+# developer: developer mode — the serve runtime configures the recall
+# signal log from `signal_log`.
+developer = ["genius-locus-kit/developer"]
+test-support = ["arctic-selector", "fact-extraction-kit-providers/test-support"]
+test-seams = ["test-support", "genius-locus-kit/test-seams"]

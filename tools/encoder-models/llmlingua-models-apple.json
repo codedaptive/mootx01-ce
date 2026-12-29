@@ -1,0 +1,36 @@
+{
+  "kind": "token_scorer",
+  "model_id": "llmlingua2-mbert-v1",
+  "model_version": "5f0c82792b7ea14c6484e015b6a072009496b7f2",
+  "files": [
+    {
+      "path": "model.aimodel",
+      "sha256": "8f0fe6dc92341a698c73e44f9d345259e9af1f5d061b03fbf566fbe465a923e5",
+      "type": "aimodel_dir"
+    },
+    {
+      "path": "tokenizer.json",
+      "sha256": "bf1b59b7b11c95f194f51708d918eea378e09d05f84c0e1656dc5180e8117088"
+    },
+    {
+      "path": "cl100k_base.tiktoken",
+      "sha256": "223921b76ee99bde995b7ff738513eef100fb51d18c93597a113bcffe865b2a7"
+    }
+  ],
+  "ext": {
+    "hf_repo": "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank",
+    "hf_revision": "5f0c82792b7ea14c6484e015b6a072009496b7f2",
+    "lab_package": "COL-small-fp16-coreai",
+    "lab_form_record": {
+      "path": "handed-packages/COL-small-fp16-coreai.json",
+      "sha256": "4dd1ef1321056dd1edc9796413470d4f5571f35a69ec19d0cfeaa68ed202b1d9"
+    },
+    "directory_hash_algorithm": "mootx01-directory-sha256-v1",
+    "vendor_files": {
+      "cl100k_base.tiktoken": {
+        "source": "https://openaipublic.blob.core.windows.net/encodings/cl100k_base.tiktoken",
+        "sha256": "223921b76ee99bde995b7ff738513eef100fb51d18c93597a113bcffe865b2a7"
+      }
+    }
+  }
+}

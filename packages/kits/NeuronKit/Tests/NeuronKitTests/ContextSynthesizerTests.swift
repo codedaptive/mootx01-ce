@@ -88,8 +88,7 @@ struct ContextSynthesisEngineTests {
 
     @Test("key insights fall back to content for all rows (adornment augmentation removed)")
     func keyInsightsFallbackToContentForAllRows() {
-        // Adornment augmentation removed in Encoder Rerank Program (2026-09-05).
-        // The synthesizer now always returns the first line of content per row.
+        // The synthesizer returns the first line of content per row.
         let rows = [
             drawer(content: "first line\nbody"),
             drawer(content: "single line"),
@@ -128,7 +127,7 @@ struct ContextSynthesizerInvariantTests {
         // The public `ContextSynthesizer.synthesize(from:estate:)`
         // is a pure delegator over `ContextSynthesisEngine.synthesize`
         // — the engine produces the document, the public function
-        // adds only the `estate:` shape required by spec § 4.2.
+        // adds only the `estate:` shape required by spec C-9.
         //
         // C-9 ("calls no estate verbs") is enforced at the source
         // level: the only estate touch in the public function is

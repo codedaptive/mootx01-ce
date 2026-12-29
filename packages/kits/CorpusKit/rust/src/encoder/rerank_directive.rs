@@ -6,33 +6,15 @@
 //! says WHETHER to rerank and WITH WHICH packaged profile; it carries no
 //! benchmark type, gold answer, expected identifier or difficulty guess. An
 //! absent directive means bypass.
-//!
-//! Mirror of Swift `RerankDirective.swift`.
+
+mod rerank_action;
+mod rerank_directive_impl;
+mod rerank_requirement;
 
 use serde::{Deserialize, Serialize};
 
-use super::cross_encoder_profile::CrossEncoderProfile;
-
-/// The requested action.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum RerankAction {
-    /// Leave the recall order as fused; the stage does not run.
-    Bypass,
-    /// Run the pair scorer over the head of the final pool and fuse.
-    Apply,
-}
-
-/// Execution contract for an apply request.  The default preserves the
-/// best-effort stage used by ordinary recall; transcript recall asks for the
-/// fail-closed source/span contract explicitly.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum RerankRequirement {
-    #[default]
-    BestEffort,
-    StrictTranscript,
-}
+pub use rerank_action::RerankAction;
+pub use rerank_requirement::RerankRequirement;
 
 /// Whether the recall request asks for cross-encoder reranking.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,42 +38,4 @@ pub struct RerankDirective {
 
 fn is_best_effort(value: &RerankRequirement) -> bool {
     *value == RerankRequirement::BestEffort
-}
-
-impl RerankDirective {
-    /// `apply` with the one qualified profile.
-    pub fn apply(reason: Option<&str>) -> Self {
-        Self {
-            action: RerankAction::Apply,
-            profile_id: CrossEncoderProfile::minilm_l6().model_id,
-            reason: reason.map(str::to_string),
-            requirement: RerankRequirement::BestEffort,
-        }
-    }
-
-    /// `bypass` with the one qualified profile.
-    pub fn bypass(reason: Option<&str>) -> Self {
-        Self {
-            action: RerankAction::Bypass,
-            profile_id: CrossEncoderProfile::minilm_l6().model_id,
-            reason: reason.map(str::to_string),
-            requirement: RerankRequirement::BestEffort,
-        }
-    }
-
-    /// The transcript operation's fixed recipe.  It is intentionally a
-    /// distinct typed request: generic applies retain their degradation and
-    /// fallback behaviour.
-    pub fn strict_transcript(reason: Option<&str>) -> Self {
-        Self {
-            action: RerankAction::Apply,
-            profile_id: CrossEncoderProfile::minilm_l6().model_id,
-            reason: reason.map(str::to_string),
-            requirement: RerankRequirement::StrictTranscript,
-        }
-    }
-
-    pub fn is_strict_transcript(&self) -> bool {
-        self.requirement == RerankRequirement::StrictTranscript
-    }
 }

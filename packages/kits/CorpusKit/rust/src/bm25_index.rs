@@ -1,11 +1,9 @@
-//! BM25 inverted index — wrapper over the Lane D engine layer.
+//! BM25 inverted index — wrapper over the engine layer.
 //!
-//! REFACTORED (Lane D): delegates to `BM25Weighting` (which builds an
-//! `InvertedIndex` with quantized per-posting impacts) and queries via
-//! WAND / Block-Max WAND. The original float-at-query-time path is
-//! replaced by the integer-only path mandated by §2.6.
+//! Delegates to `BM25Weighting`, which builds an `InvertedIndex` with quantized
+//! per-posting impacts. Queries run WAND / Block-Max WAND over those integer impacts.
 //!
-//! Public API is unchanged:
+//! Public API:
 //!   - `new(tokenizer)` / `with_parameters(tokenizer, params)`
 //!   - `index_documents(items)`  — index (doc_id UUID, text) pairs
 //!   - `remove(doc_id)`          — remove by UUID
@@ -13,10 +11,9 @@
 //!   - `top_k(k, tokens)`        — top-k (Uuid, f32), descending (takes &self)
 //!   - `tokenize_query(text)`    — convenience tokenizer forward
 //!
-//! UUID string sort order (UUID::to_string(), lowercase hex with dashes)
-//! is used as the item_id for postings — matching the Swift tie-break
-//! of UUID.uuidString (uppercase, but both are lexicographic on hex digits).
-//! The ordering is consistent within each port.
+//! Item ids are the lowercase, dashed UUID string, so ties break in string order.
+//! Swift's uppercase `uuidString` sorts the same way on hex digits, which keeps the
+//! two ports' tie-break identical.
 //!
 //! Interior-mutability note: `cached` is wrapped in `Mutex<Option<...>>`
 //! to let `top_k` take `&self`. `top_k` builds the `InvertedIndex` only
@@ -87,7 +84,6 @@ impl BM25Index {
                 self.term_freqs.entry(term).or_default().insert(item_id.clone(), freq);
             }
         }
-        // Invalidate the lazy cache after a write.
         if let Ok(mut c) = self.cached.lock() { *c = None; }
     }
 
@@ -119,16 +115,10 @@ impl BM25Index {
     /// Returns up to k `(Uuid, f32)` pairs, score descending,
     /// UUID string ascending on ties (matching Swift behaviour).
     ///
-    /// Takes `&self` — the lazy-built index cache is behind an interior
-    /// `Mutex<Option<...>>` so callers that hold `BM25Index` behind their
-    /// own `Mutex` do not need a mutable guard. The index is built at most
-    /// once per write: this call builds only when `cached` is `None`
-    /// (first query, or first query after `index_documents`/`remove`
-    /// invalidated it) and otherwise queries the already-built index in
-    /// place through the held guard. Previously this rebuilt the whole
-    /// `InvertedIndex` from the raw term-frequency table on every call —
-    /// O(vocabulary × documents) per query instead of O(query terms ×
-    /// matching postings).
+    /// Takes `&self`: the built index sits behind an interior `Mutex`, so callers
+    /// that hold `BM25Index` behind their own lock need no mutable guard. The index
+    /// is built once per write: a query builds it only when `cached` is `None`, which
+    /// is the first query or the first query after `index_documents` or `remove`.
     pub fn top_k(&self, k: usize, tokens: &[String]) -> Vec<(Uuid, f32)> {
         if k == 0 || tokens.is_empty() || self.doc_lengths.is_empty() {
             return Vec::new();

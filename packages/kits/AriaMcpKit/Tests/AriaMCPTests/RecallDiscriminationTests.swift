@@ -7,8 +7,8 @@
 //   - Edge cases (empty, one item, all-zero scores)
 //   - Result-line wording
 //   - Surface test: a low-discrimination recall result carries the low-confidence line
-//   - Parity vectors: same score vectors → same DiscriminationLevel as Rust
-//     (verified by matching the Rust parity_vectors_match_swift test)
+//   - Parity vectors: the same score vectors give the same DiscriminationLevel
+//     in both ports
 
 import Testing
 import Foundation
@@ -16,7 +16,11 @@ import GeniusLocusKit
 import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
+import ServingLib
 @testable import AriaMCP
+
+// Pin fixture filing independently of wall-clock dispatch and trace reads.
+private let fixtureCaptureInstant = Date(timeIntervalSince1970: 1_700_000_000)
 
 @Suite("RecallDiscrimination metric")
 struct RecallDiscriminationTests {
@@ -81,7 +85,7 @@ struct RecallDiscriminationTests {
         #expect(line == "discrimination: n/a — single/zero results.")
     }
 
-    // MARK: - notFound level (Wave B, Part 1a)
+    // MARK: - notFound level
 
     @Test func notFoundResultLineContainsKeyGuidance() {
         let line = RecallDiscrimination.resultLine(for: .notFound)
@@ -97,24 +101,24 @@ struct RecallDiscriminationTests {
         #expect(DiscriminationLevel.notFound != DiscriminationLevel.single)
     }
 
-    // MARK: - Parity vectors (must match Rust parity_vectors_match_swift)
+    // MARK: - Parity vectors (shared with the Rust port)
 
     @Test func parityVectorHighSeparation() {
-        // Vector A: high separation → High (mirrors Rust parity test)
+        // Vector A: high separation → High
         #expect(RecallDiscrimination.classify([1.0, 0.6]) == .high)
     }
 
     @Test func parityVectorFlatSpread() {
-        // Vector B: flat spread, tiny gap → Low (mirrors Rust parity test)
+        // Vector B: flat spread, tiny gap → Low
         #expect(RecallDiscrimination.classify([1.0, 0.99, 0.98, 0.97]) == .low)
     }
 
     @Test func parityVectorMediumSeparation() {
-        // Vector C: medium separation → Medium (mirrors Rust parity test)
+        // Vector C: medium separation → Medium
         #expect(RecallDiscrimination.classify([1.0, 0.9, 0.4]) == .medium)
     }
 
-    // MARK: - Dense-lane-dark cap (FIX 1)
+    // MARK: - Dense-lane-dark cap
 
     @Test func highDiscriminationIsNotClaimedWhenDenseLaneIsDark() {
         // A "high" discrimination score computed from scores alone must be
@@ -164,10 +168,10 @@ struct RecallDiscriminationTests {
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)
         )
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixtureCaptureInstant)
         let handle = try await kit.open(
             storage: storage, owner: owner,
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: fixtureCaptureInstant)
         return ToolDispatcher(kit: kit, handle: handle)
     }
 
@@ -185,21 +189,21 @@ struct RecallDiscriminationTests {
     /// An estate with near-identical memories must always carry the discrimination
     /// line in every moot_memory_search result — unconditionally, without opt-in.
     ///
-    /// BLOCKED: v2 gates the discrimination line behind `explain: true` at
-    /// AriaV2MemoryOperations.swift:728 (`if request.explain { ... }`). Without
+    /// BLOCKED: v2 gates the discrimination line behind `explain: true` in
+    /// `AriaV2MemoryOperations` (`if request.explain { ... }`). Without
     /// the flag, no discrimination line is emitted regardless of score spread.
     /// The v1 property — unconditional presence in every recall result — does not
     /// hold in v2. The five accepted label strings (low, medium, high, n/a,
     /// not_found) are preserved intact; do not narrow them when re-enabling.
-    @Test(.disabled("BLOCKED: v2 gates the discrimination line behind explain:true (AriaV2MemoryOperations.swift:728). Without explain the line is absent unconditionally; v1 asserted always-present. Awaiting catalog decision. Do not delete; do not weaken to pass."))
+    @Test(.disabled("BLOCKED: v2 gates the discrimination line behind explain:true (AriaV2MemoryOperations, explain branch). Without explain the line is absent unconditionally; v1 asserted always-present. Awaiting catalog decision. Do not delete; do not weaken to pass."))
     func memorySearchResultAlwaysContainsDiscriminationLine() async throws {
         let kit = GeniusLocusKit()
         let storage = InMemoryStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .inMemory))
         let owner = OwnerCredentials(ownerIdentifier: "recall-disc-test")
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixtureCaptureInstant)
         let handle = try await kit.open(storage: storage, owner: owner,
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: fixtureCaptureInstant)
 
         // File several near-identical memories so recall scores cluster.
         for i in 1...5 {
@@ -210,7 +214,7 @@ struct RecallDiscriminationTests {
                 latticeAnchor: .udc("635"),
                 addedBy: "test",
                 embeddingModelID: "test-model-v1")
-            _ = try await kit.capture(handle, frame)
+            _ = try await kit.capture(handle, frame, now: fixtureCaptureInstant)
             _ = i  // suppress unused-variable warning
         }
 

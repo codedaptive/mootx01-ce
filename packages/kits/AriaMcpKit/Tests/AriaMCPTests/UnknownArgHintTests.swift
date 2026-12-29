@@ -1,18 +1,15 @@
 // UnknownArgHintTests.swift
 //
-// Regression suite for Part A of the FIX-MCP mission: unrecognized argument
-// keys sent to any tool must produce a trailing hint line in the result
-// ("hint: unrecognized argument(s) ignored: <names>") rather than being
-// silently dropped.
+// Unrecognized argument keys sent to any tool must produce a trailing hint line
+// in the result ("hint: unrecognized argument(s) ignored: <names>") rather than
+// being silently dropped.
 //
-// The silence-on-unknown-arg pattern bit us twice in two days:
-//   - "location" constant arg sent to moot_memory_search was dropped silently,
-//     invalidating the search scope the caller intended to set.
-//   - Benchmark runner sent "n" (meant to be "impatient") to moot_file_memory;
-//     the capture ran without the impatient flag, invalidating a full benchmark
-//     comparison before anyone noticed.
+// Guards against two silent drops: a "location" constant arg sent to
+// moot_memory_search narrowing the intended search scope unnoticed, and "n"
+// (meant to be "impatient") sent to moot_file_memory running the capture
+// without the impatient flag.
 //
-// These tests pin both regression cases and verify the central mechanism in
+// These tests pin both cases and verify the central mechanism in
 // ToolDispatcher.appendUnknownArgsHint that prevents future silent drops.
 
 import Testing
@@ -22,6 +19,8 @@ import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import AriaMCP
+import AriaMCPTestSupport
+import ServingLib
 
 /// `.serialized`: tests open live in-memory estates; serial execution avoids
 /// contention between concurrent GLK estate opens.
@@ -35,8 +34,10 @@ struct UnknownArgHintTests {
     ) async throws -> EstateHandle {
         let storage = InMemoryStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        return try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
+        return try await kit.open(
+            storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: pinnedCaptureInstant)
     }
 
     /// Extract the text payload from a tool-result JSONValue.

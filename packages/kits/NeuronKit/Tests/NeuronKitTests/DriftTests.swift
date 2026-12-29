@@ -10,6 +10,20 @@ import Testing
 @Suite("Drift lens (SPEC § 7.5)")
 struct DriftTests {
 
+    @Test
+    func driftPartialOverlapSmoothedIsNonNegative() {
+        // CognitionKit Drift.run adds 0.5 per bin to unit counts for before={study,work}
+        // and after={work,lab}; normalizing over [lab, study, work] gives 1/7 and 3/7.
+        // The pinned KL and JS values are base-2 (bits) divergences, as SubstrateML InformationTheory computes them.
+        let p: [Float] = [1.0 / 7, 3.0 / 7, 3.0 / 7]
+        let q: [Float] = [3.0 / 7, 1.0 / 7, 3.0 / 7]
+        let score = NeuronKit.drift(from: p, to: q)
+        #expect(score.klDivergence >= 0)
+        #expect(score.jensenShannon >= 0)
+        #expect(abs(score.klDivergence - 0.452846) < 1e-4)
+        #expect(abs(score.jensenShannon - 0.1078411) < 1e-4)
+    }
+
     // DR-1: identical distributions have zero Jensen-Shannon drift —
     // no shift ⇒ no drift.
     @Test("identical distributions have zero drift")

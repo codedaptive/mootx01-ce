@@ -1,0 +1,38 @@
+# timestamp_epoch_seconds.tsv: Swift Date epoch-seconds writer and its Rust twin.
+# Columns: binary64 epoch seconds, expected ISO-8601 UTC text, case label.
+# Computed with Python binary64: subtract 978307200, add it back, multiply by 1000,
+# add 0.5, then floor and clamp to years 0001..9999 (NaN becomes epoch).
+# Calendar texts computed with Python datetime's proleptic Gregorian calendar.
+0	1970-01-01T00:00:00.000Z	epoch
+-0.0	1970-01-01T00:00:00.000Z	negative-zero
+1700000000	2023-11-14T22:13:20.000Z	whole-second
+1700000000.123	2023-11-14T22:13:20.123Z	millisecond-fraction
+0.0005	1970-01-01T00:00:00.000Z	epoch-positive-half
+1.0005	1970-01-01T00:00:01.000Z	one-second-positive-half
+1700000000.0005	2023-11-14T22:13:20.001Z	modern-first-half
+1700000000.0015	2023-11-14T22:13:20.002Z	modern-second-half
+-0.0005	1970-01-01T00:00:00.000Z	epoch-negative-half
+-0.0015	1969-12-31T23:59:59.998Z	epoch-negative-second-half
+-1.0005	1969-12-31T23:59:59.000Z	minus-one-second-half
+1.9995	1970-01-01T00:00:02.000Z	near-second-half
+1.9999	1970-01-01T00:00:02.000Z	near-second-over-half
+-15000000000.124	1494-09-01T21:19:59.876Z	pre-gregorian-124
+-15000000000.122	1494-09-01T21:19:59.878Z	pre-gregorian-122
+1e11	5138-11-16T09:46:40.000Z	large-in-range
+253402300799.999	9999-12-31T23:59:59.999Z	ceiling
+253402300799.9997	9999-12-31T23:59:59.999Z	above-ceiling
+1e15	9999-12-31T23:59:59.999Z	far-above-ceiling
+-62135596800.0	0001-01-01T00:00:00.000Z	floor
+-1e12	0001-01-01T00:00:00.000Z	below-floor
+1.7976931348623157e308	9999-12-31T23:59:59.999Z	maximum-finite
+-1.7976931348623157e308	0001-01-01T00:00:00.000Z	minimum-finite
+nan	1970-01-01T00:00:00.000Z	not-a-number
+inf	9999-12-31T23:59:59.999Z	positive-infinity
+-inf	0001-01-01T00:00:00.000Z	negative-infinity
+1700000000.5	2023-11-14T22:13:20.500Z	modern-half-second
+-1.0625	1969-12-31T23:59:58.938Z	minus-one-sixteenth
+1700000000.9996	2023-11-14T22:13:21.000Z	modern-near-second
+-0.0004	1970-01-01T00:00:00.000Z	epoch-negative-sub-half
+0.0625	1970-01-01T00:00:00.063Z	epoch-one-sixteenth
+253402300800.0	9999-12-31T23:59:59.999Z	ceiling-next-second
+-15000000000.123	1494-09-01T21:19:59.877Z	pre-gregorian-123

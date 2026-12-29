@@ -1,17 +1,24 @@
-//! svc_smoke — live Task Scheduler round-trip for the Windows service
-//! backend (register → start → restart → unregister), driving the real
-//! `core::service` code path including /TR quoting. Run on a Windows box:
+//! svc_smoke — Windows Task Scheduler smoke for the service backend's
+//! registration, start, restart, and unregister operations and launcher quoting.
 //!
-//!   cargo run --example svc_smoke
+//! Uses the current debug binary with `LOCALAPPDATA` redirected to scratch in
+//! both this process and the task command. The catalog, estate, daemon.port,
+//! and hidden VBScript launcher therefore resolve below scratch, not the
+//! installed configuration. The task name is always `mootx01-svc-smoke`.
 //!
-//! Uses the current debug binary and a scratch data dir; the daemon task is
-//! registered, started (the daemon hunts from 4242), verified via the
-//! daemon.port file, then unregistered and the process stopped. Leaves the
-//! machine clean. Exits nonzero on any failure.
+//! Requires Windows; cross-compilation alone does not prove startup or binding
+//! without installed models and client settings in the scratch configuration.
+//! On success the task is stopped and unregistered; scratch deletion is
+//! best-effort. A failure after registration may leave the smoke task behind.
+
+#[path = "../tests/support/scratch.rs"]
+mod scratch;
 
 #[cfg(target_os = "windows")]
 fn main() {
+    use genius_locus_kit::EstateCatalog;
     use mootx01_cli::core::service;
+    use scratch::ScratchDir;
     use std::time::{Duration, Instant};
 
     // Examples get no CARGO_BIN_EXE_* from cargo (that is integration-test
@@ -22,28 +29,36 @@ fn main() {
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|_| std::env::current_dir().unwrap().join("target"));
     let exe = target_dir.join("debug/mootx01.exe");
-    assert!(exe.exists(), "build first: cargo build (missing {})", exe.display());
+    assert!(exe.exists(), "build the Windows debug binary first (missing {})", exe.display());
 
-    let scratch = std::env::temp_dir().join(format!("moot-svc-smoke-{}", std::process::id()));
+    let scratch = ScratchDir::new("moot-svc-smoke");
     std::fs::create_dir_all(&scratch).unwrap();
-    let scratch_str = scratch.display().to_string();
+    let scratch_str = scratch.to_str().expect("scratch path must be valid Unicode");
+    assert!(
+        scratch_str.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '\\' | ':' | '.' | '_' | '-' | '~' | ' ')),
+        "scratch path must be cmd.exe-safe"
+    );
 
     const TASK: &str = "mootx01-svc-smoke"; // never the real task name
     // vault_on=true: smoke uses the default vault-on posture.
-    // Fails CLOSED if scratch_str contains cmd.exe-unsafe characters (it won't
-    // — temp_dir() paths are ASCII-clean on all supported Windows builds).
-    let (exec, arg) = service::daemon_task_command(&exe.display().to_string(), Some(&scratch_str), true)
-        .expect("scratch data-dir path must be cmd.exe-safe");
+    let (exec, arg) = service::daemon_task_command(&exe.display().to_string(), true);
+    const CMD_PREFIX: &str = "/c \"";
+    assert!(arg.starts_with(CMD_PREFIX), "unexpected daemon task command prefix");
+    let arg = format!("{CMD_PREFIX}set LOCALAPPDATA={scratch_str}&& {}", &arg[CMD_PREFIX.len()..]);
+    // The task needs its own assignment; the caller's also isolates the .vbs.
+    std::env::set_var("LOCALAPPDATA", scratch_str);
+    let configuration = EstateCatalog::configuration_directory();
+    assert!(configuration.starts_with(scratch.path()), "configuration must stay below scratch");
     println!("action: {exec} {arg}");
 
-    // Register + start.
+    // register_task also starts the task.
     match service::register_task(TASK, &exec, &arg) {
         service::RegisterOutcome::Registered(p) => println!("registered: {}", p.display()),
         other => panic!("register failed: {other:?}"),
     }
 
     // The daemon writes daemon.port once it binds (hunting from 4242).
-    let port_file = scratch.join("daemon.port");
+    let port_file = configuration.join("daemon.port");
     let deadline = Instant::now() + Duration::from_secs(30);
     let port = loop {
         if let Ok(s) = std::fs::read_to_string(&port_file) {
@@ -56,20 +71,17 @@ fn main() {
     };
     println!("daemon up on port {port}");
 
-    // Restart path.
     service::restart_task(TASK).expect("restart_task");
     println!("restarted");
 
-    // Unregister. The contract: the task is gone afterwards (a hard /End may
-    // skip the daemon's own port-file cleanup; that is status's stale-file
-    // job, not this smoke's).
+    // Contract: the task is gone afterwards. A hard /End may skip the daemon's
+    // own port-file cleanup; that stale file is status's job, not this smoke's.
     let existed = service::unregister_task(TASK).expect("unregister_task");
     assert!(existed, "task should have existed");
     let gone = service::unregister_task(TASK).expect("second unregister");
     assert!(!gone, "task should be gone");
     println!("unregistered clean");
 
-    let _ = std::fs::remove_dir_all(&scratch);
     println!("svc_smoke: OK");
 }
 

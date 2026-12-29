@@ -2,407 +2,37 @@
 //
 // Core distillation scoring: SNR gate, structural (recurrence) threshold, PMI graph,
 // dominant component selection, confidence score.
-// Rust port of DistillationScorer.swift (Ds3). Parity conformance verified in Dp1.
 //
-// Per DISTILLATION_MATH_SSA.md §2–6.
+// Per SUBSTRATEML_SPEC § 5.24.3.
 //
 // Critical: binary_entropy and PMI both use f32::log2, NOT f32::ln.
-// Swift uses Foundation.log2 — the Rust port must match exactly on
-// conformance vectors (f32::log2 produces the same bit pattern on
-// the same IEEE 754 inputs).
+// Must match the reference log2 bit-for-bit on the conformance vectors.
+// f32::log2 is NOT guaranteed bit-identical across platforms: Rust delegates
+// it to the platform libm, and IEEE 754 does not require log2 to be correctly
+// rounded, so two libms may differ in the last bit for the same input.
+// Cross-platform agreement rests on the platform-libm dependency recorded in
+// src/sampling.rs (CONFORMANCE note, lines 21-30), where the FFT output is
+// pinned by the harness-side CRC gate (0xeae5c063).
+//
+// This root is over 150 lines only because of its inline tests.
 
-use crate::typed_decay_weighting::DistillationFeatureType;
+mod distillation_scorer_impl;
+mod distillation_scorer_pmi_graph;
+mod distillation_snr;
+mod extracted_feature;
+mod extracted_feature_impl;
+mod feature_graph;
 
-// MARK: - Types
-
-/// A feature extracted from a cluster of memories, annotated with frequency
-/// and structural metrics. The distillation pipeline operates on arrays of these.
-///
-/// Mirrors Swift ExtractedFeature in DistillationScorer.swift.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ExtractedFeature {
-    /// Semantic type of the feature (entity, relation, temporal, numerical).
-    pub feature_type: DistillationFeatureType,
-    /// Canonical grouping key — the STEMMED feature value. Morphological variants
-    /// (migrate / migrates / migration) share one stem, so they accumulate one df
-    /// and one fingerprint bit. Vocabulary dedup, the incidence matrix, df/PMI,
-    /// and the feature fingerprint all key off `value`.
-    pub value: String,
-    /// Human-readable surface form rendered in the factoid prose (the original
-    /// lowercased token, e.g. "migration" for the stem "migrat"). When several
-    /// surface forms share a stem, the first-encountered surface is used. Defaults
-    /// to `value` when no distinct surface is supplied.
-    pub display: String,
-    /// Fraction of cluster memories that contain this feature: df(f) = (1/M) × Σ X_{ij}.
-    pub doc_frequency: f32,
-    /// Temporally-weighted document frequency df_w, per §5. Equals doc_frequency
-    /// when memory timestamps are unavailable (uniform weighting).
-    pub weighted_doc_frequency: f32,
-    /// Structural score σ(f) = df × (1 − H(df)), set by compute_structural_scores.
-    /// Rewards features appearing often and consistently; near-zero for borderline features.
-    pub structural_score: f32,
-}
-
-impl ExtractedFeature {
-    /// Initialize with a document frequency; weighted_doc_frequency defaults to
-    /// doc_frequency and structural_score defaults to 0 (populated by
-    /// compute_structural_scores). `display` defaults to `value` — the surface
-    /// form equals the grouping key when no distinct surface is supplied.
-    ///
-    /// Mirrors Swift `ExtractedFeature(type:value:docFrequency:)` (the
-    /// `display: String? = nil` → `display ?? value` default).
-    pub fn new(feature_type: DistillationFeatureType, value: impl Into<String>, doc_frequency: f32) -> Self {
-        let value = value.into();
-        let display = value.clone();
-        Self {
-            feature_type,
-            value,
-            display,
-            doc_frequency,
-            weighted_doc_frequency: doc_frequency,
-            structural_score: 0.0,
-        }
-    }
-
-    /// Initialize with a distinct human-readable `display` surface form that
-    /// differs from the stemmed grouping `value`. Used by the HMM feature
-    /// extractor: `value = stem(token)`, `display = lowercased token`.
-    ///
-    /// Mirrors Swift `ExtractedFeature(type:value:docFrequency:display:)`.
-    pub fn new_with_display(
-        feature_type: DistillationFeatureType,
-        value: impl Into<String>,
-        doc_frequency: f32,
-        display: impl Into<String>,
-    ) -> Self {
-        Self {
-            feature_type,
-            value: value.into(),
-            display: display.into(),
-            doc_frequency,
-            weighted_doc_frequency: doc_frequency,
-            structural_score: 0.0,
-        }
-    }
-}
-
-/// Signal-to-noise ratio for a feature cluster, indicating distillation readiness.
-/// Computed by compute_snr over all extracted features in a cluster.
-///
-/// Mirrors Swift DistillationSNR in DistillationScorer.swift.
-#[derive(Debug, Clone, PartialEq)]
-pub struct DistillationSNR {
-    /// Ratio of structural signal to episodic noise. Distillation proceeds when snr >= 2.0.
-    pub snr: f32,
-    /// Total structural weight from structural-threshold-passing features: Σ df(f) for f in V_thresh.
-    pub structural_signal: f32,
-    /// Total noise energy from sub-threshold features: Σ df(f) for f not in V_thresh.
-    pub episodic_noise: f32,
-    /// True when snr >= 2.0 — the cluster is coherent enough to distill into a factoid.
-    pub ready_to_distill: bool,
-}
-
-/// PMI-based feature coherence graph over the set of structural-threshold-passing features.
-/// Edges exist between feature pairs whose PMI > 0 (co-occur more than chance).
-///
-/// Mirrors Swift FeatureGraph in DistillationScorer.swift.
-#[derive(Debug, Clone)]
-pub struct FeatureGraph {
-    /// Threshold-passing features (V_thresh), indexed to match pmi_matrix positions.
-    pub nodes: Vec<ExtractedFeature>,
-    /// Symmetric PMI matrix; diagonal is 0. pmi_matrix[j][k] = PMI(f_j, f_k).
-    /// Values are f32::NEG_INFINITY when joint probability is zero.
-    pub pmi_matrix: Vec<Vec<f32>>,
-    /// Connected components of the positive-PMI subgraph, each as an index list into nodes.
-    /// Sorted by total weighted doc_frequency descending (max-weight component first).
-    pub components: Vec<Vec<usize>>,
-}
+pub use distillation_snr::DistillationSNR;
+pub use extracted_feature::ExtractedFeature;
+pub use feature_graph::FeatureGraph;
 
 // MARK: - Scorer
 
 /// Deterministic distillation scoring over extracted feature clusters.
 /// All methods are pure functions — no I/O, no state, no randomness.
-/// Per DISTILLATION_MATH_SSA.md §2–6.
+/// Per SUBSTRATEML_SPEC § 5.24.3.
 pub struct DistillationScorer;
-
-impl DistillationScorer {
-    // MARK: - Binary Entropy
-
-    /// Binary entropy H(p) = −p·log₂(p) − (1−p)·log₂(1−p).
-    /// Returns 0 at the boundaries p=0 and p=1 (entropy of certainty;
-    /// convention: 0·log₂(0) = 0). Uses log2 throughout — NOT log or ln.
-    ///
-    /// Matches Swift DistillationScorer.binaryEntropy exactly on IEEE 754 inputs.
-    pub(crate) fn binary_entropy(p: f32) -> f32 {
-        if p <= 0.0 || p >= 1.0 {
-            return 0.0;
-        }
-        -(p * p.log2()) - ((1.0 - p) * (1.0 - p).log2())
-    }
-
-    // MARK: - Stage 2: Structural (recurrence) Threshold
-
-    /// Structural threshold for INTRA-ITEM distillation: a feature is structural
-    /// iff it RECURS — appears in at least 2 of the item's M units (sentences).
-    /// τ_struct = 2 / M, i.e. `df ≥ 2/M` ⟺ count ≥ 2.
-    ///
-    /// This replaces the cross-memory majority vote (⌈(M+1)/2⌉/M). Distillation
-    /// is intra-item: a single document is reduced from its own sentences, where
-    /// the central entities recur across a MINORITY of sentences but dominate the
-    /// one-off scaffolding tail. Requiring a majority discards the real core
-    /// (`falcon` clears it; `database`/`migration`/`tables` do not) and the SNR
-    /// gate then holds every prose item. "Recurs at least twice" is the correct
-    /// intra-item rule — for one item, repetition is significance. Scale is
-    /// handled upstream by the multi-level tree (bounded section units), so
-    /// `count ≥ 2` never degrades to noise. (M=1 → τ=2.0, nothing recurs — an
-    /// un-chunked single unit is correctly not distillable.)
-    ///
-    /// Mirrors Swift `DistillationScorer.structuralThreshold(M:)` exactly.
-    pub fn structural_threshold(m: usize) -> f32 {
-        2.0_f32 / m as f32
-    }
-
-    /// Split features into structural (recurring) and episodic (one-off) sets.
-    /// The structural set forms V_thresh — the input to the PMI coherence stage.
-    pub fn apply_structural_threshold(
-        features: &[ExtractedFeature],
-        m: usize,
-    ) -> (Vec<ExtractedFeature>, Vec<ExtractedFeature>) {
-        let tau = Self::structural_threshold(m);
-        let mut passing = Vec::new();
-        let mut failing = Vec::new();
-        for f in features {
-            if f.doc_frequency >= tau {
-                passing.push(f.clone());
-            } else {
-                failing.push(f.clone());
-            }
-        }
-        (passing, failing)
-    }
-
-    // MARK: - SNR Gate
-
-    /// Compute cluster SNR per §1 to gate distillation readiness.
-    ///
-    /// structural_signal = Σ df(f) for features with df ≥ τ_struct (recurring).
-    /// episodic_noise    = Σ df(f) for features below threshold (one-off tail).
-    /// snr               = structural_signal / max(episodic_noise, 1e-6)
-    /// ready_to_distill  = snr ≥ 2.0
-    ///
-    /// Raw df accumulation is intentional and matches the spec and the Swift
-    /// port: σ(f) is reserved for confidence weighting (compute_structural_scores
-    /// / compute_confidence), NOT the SNR gate. (Prior to this fix the Rust port
-    /// accumulated σ for the numerator and (1 − df) for the denominator, which
-    /// diverged from Swift on BOTH terms — a cross-port SNR-gate parity break in
-    /// the cross-memory path.) The 1e-6 floor prevents division by zero when all
-    /// features are structural.
-    pub fn compute_snr(features: &[ExtractedFeature], m: usize) -> DistillationSNR {
-        let tau = Self::structural_threshold(m);
-        let mut structural_signal: f32 = 0.0;
-        let mut episodic_noise: f32 = 0.0;
-
-        for f in features {
-            if f.doc_frequency >= tau {
-                // df — raw document frequency as structural weight
-                structural_signal += f.doc_frequency;
-            } else {
-                // df — sub-threshold feature frequency as noise contribution
-                episodic_noise += f.doc_frequency;
-            }
-        }
-
-        let snr = structural_signal / episodic_noise.max(1e-6);
-        DistillationSNR {
-            snr,
-            structural_signal,
-            episodic_noise,
-            ready_to_distill: snr >= 2.0,
-        }
-    }
-
-    // MARK: - Stage 3: Structural Scores and PMI Graph
-
-    /// Compute structural scores σ(f) = df × (1 − H(df)) for each feature in place.
-    /// σ rewards features appearing often AND consistently — near 1.0 for universal features,
-    /// near 0.0 for borderline-threshold features. Used for confidence weighting, not filtering.
-    pub fn compute_structural_scores(features: &mut Vec<ExtractedFeature>) {
-        for f in features.iter_mut() {
-            let df = f.doc_frequency;
-            f.structural_score = df * (1.0 - Self::binary_entropy(df));
-        }
-    }
-
-    /// Build the PMI feature coherence graph over threshold-passing features per §4.
-    ///
-    /// PMI(f_j, f_k) = log₂(p(j∧k) / (p(j) × p(k))).
-    /// An edge exists iff PMI > 0 — features co-occur more than their individual
-    /// frequencies would predict, indicating semantic relatedness.
-    ///
-    /// Connected components are sorted by total weighted doc_frequency descending
-    /// so components[0] is always the dominant semantic cluster.
-    ///
-    /// - `threshold_features`: V_thresh — features that passed the structural (recurrence) threshold.
-    /// - `incidence_matrix`: Row i column j is true iff threshold_features[j] ∈ memory i.
-    /// - `m`: Number of memories in the cluster.
-    pub fn build_pmi_graph(
-        threshold_features: &[ExtractedFeature],
-        incidence_matrix: &[Vec<bool>],
-        m: usize,
-    ) -> FeatureGraph {
-        let n = threshold_features.len();
-        if n == 0 || m == 0 {
-            return FeatureGraph {
-                nodes: threshold_features.to_vec(),
-                pmi_matrix: vec![],
-                components: vec![],
-            };
-        }
-
-        // Bounds guard: the caller is responsible for passing an incidence_matrix
-        // with exactly m rows, each with exactly n columns. If the matrix is
-        // under-sized, indexing incidence_matrix[i][j] would panic. Return an
-        // empty graph rather than panic — the caller sees no edges, which is
-        // the safe degenerate result. The production caller (distillation_pipeline
-        // build_pmi_graph) always constructs the matrix consistently; this guard
-        // protects future callers and fuzz inputs.
-        if incidence_matrix.len() < m || incidence_matrix.iter().any(|row| row.len() < n) {
-            return FeatureGraph {
-                nodes: threshold_features.to_vec(),
-                pmi_matrix: vec![],
-                components: vec![],
-            };
-        }
-
-        let m_f = m as f32;
-
-        // Compute marginal probabilities p(j) = df(f_j) from incidence columns
-        let mut p_marginal = vec![0.0_f32; n];
-        for j in 0..n {
-            let mut count: f32 = 0.0;
-            for i in 0..m {
-                if incidence_matrix[i][j] {
-                    count += 1.0;
-                }
-            }
-            p_marginal[j] = count / m_f;
-        }
-
-        // Compute PMI matrix and positive-edge adjacency
-        let mut pmi = vec![vec![0.0_f32; n]; n];
-        let mut adjacency = vec![vec![false; n]; n];
-
-        for j in 0..n {
-            for k in (j + 1)..n {
-                // Joint probability: fraction of memories containing both features
-                let mut joint_count: f32 = 0.0;
-                for i in 0..m {
-                    if incidence_matrix[i][j] && incidence_matrix[i][k] {
-                        joint_count += 1.0;
-                    }
-                }
-                let p_joint = joint_count / m_f;
-                let p_product = p_marginal[j] * p_marginal[k];
-
-                // PMI = log₂(p(j∧k) / (p(j)·p(k))); NEG_INFINITY when joint = 0
-                let pmi_value: f32 = if p_joint > 0.0 && p_product > 0.0 {
-                    (p_joint / p_product).log2()
-                } else {
-                    f32::NEG_INFINITY
-                };
-
-                pmi[j][k] = pmi_value;
-                pmi[k][j] = pmi_value; // symmetric
-
-                if pmi_value > 0.0 {
-                    adjacency[j][k] = true;
-                    adjacency[k][j] = true;
-                }
-            }
-        }
-
-        // Find connected components via DFS, then sort by total weighted doc_frequency
-        let mut components = Self::find_connected_components(n, &adjacency);
-        components.sort_by(|a, b| {
-            let w_a: f32 = a.iter().map(|&i| threshold_features[i].weighted_doc_frequency).sum();
-            let w_b: f32 = b.iter().map(|&i| threshold_features[i].weighted_doc_frequency).sum();
-            w_b.partial_cmp(&w_a).unwrap_or(std::cmp::Ordering::Equal)
-        });
-
-        FeatureGraph {
-            nodes: threshold_features.to_vec(),
-            pmi_matrix: pmi,
-            components,
-        }
-    }
-
-    /// Return the features in the dominant (highest-weight) connected component (F* per §4.4).
-    /// Isolated features — those with PMI ≤ 0 with all neighbors — form singleton components
-    /// and are passed over when a larger coherent cluster exists.
-    /// Returns an empty Vec when the graph has no components.
-    pub fn select_dominant_component(graph: &FeatureGraph) -> Vec<ExtractedFeature> {
-        match graph.components.first() {
-            Some(dominant) => dominant.iter().map(|&i| graph.nodes[i].clone()).collect(),
-            None => vec![],
-        }
-    }
-
-    // MARK: - Stage 5: Confidence
-
-    /// Compute factoid confidence per §6.2.
-    ///
-    /// conf(F*) = mean_df(F*) × coherence_ratio(F*)
-    ///
-    /// mean_df(F*) = mean document frequency of selected features.
-    /// coherence_ratio = |F*| / |V_thresh| — penalizes fragmented V_thresh.
-    ///
-    /// A cluster where all threshold-passing features cluster together scores
-    /// conf = mean_df, while fragmented V_thresh (many isolated nodes) drives
-    /// coherence_ratio toward 0.
-    pub fn compute_confidence(
-        selected: &[ExtractedFeature],
-        all_threshold: &[ExtractedFeature],
-    ) -> f32 {
-        if selected.is_empty() || all_threshold.is_empty() {
-            return 0.0;
-        }
-        let mean_df: f32 = selected.iter().map(|f| f.doc_frequency).sum::<f32>()
-            / selected.len() as f32;
-        let coherence_ratio = selected.len() as f32 / all_threshold.len() as f32;
-        mean_df * coherence_ratio
-    }
-
-    // MARK: - Private helpers
-
-    /// DFS-based connected component discovery over a symmetric adjacency matrix.
-    /// O(n²) for n nodes — acceptable for |V_thresh| ≤ 150.
-    fn find_connected_components(node_count: usize, adjacency: &[Vec<bool>]) -> Vec<Vec<usize>> {
-        let mut visited = vec![false; node_count];
-        let mut components: Vec<Vec<usize>> = Vec::new();
-
-        for start in 0..node_count {
-            if visited[start] {
-                continue;
-            }
-            let mut component: Vec<usize> = Vec::new();
-            let mut stack = vec![start];
-            while let Some(node) = stack.pop() {
-                if visited[node] {
-                    continue;
-                }
-                visited[node] = true;
-                component.push(node);
-                for neighbor in 0..node_count {
-                    if !visited[neighbor] && adjacency[node][neighbor] {
-                        stack.push(neighbor);
-                    }
-                }
-            }
-            components.push(component);
-        }
-        components
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -513,8 +143,7 @@ mod tests {
 
     #[test]
     fn compute_snr_raw_df_value_conformance() {
-        // Cross-port anti-drift pin: SNR uses RAW df on BOTH terms (spec §1),
-        // identical to Swift DistillationScorerTests.computeSNR_rawDfValueConformance.
+        // Pins SNR to RAW df on BOTH terms (spec §1).
         // M=4 → τ_struct = 2/4 = 0.5. Structural {1.0, 0.75, 0.5} → Σ = 2.25;
         // episodic {0.25, 0.25} → Σ = 0.5; snr = 2.25 / 0.5 = 4.5.
         let features = vec![
@@ -651,8 +280,7 @@ mod tests {
     fn build_pmi_graph_malformed_matrix_too_few_rows_returns_empty() {
         // Caller claims m=3 but supplies only 1 row — the guard must catch this
         // and return an empty FeatureGraph rather than panic on out-of-bounds
-        // indexing. This exercises the bounds check added to protect against
-        // future callers passing inconsistently-shaped data.
+        // indexing. Covers inconsistently-shaped input from future callers.
         let features = vec![
             ExtractedFeature::new(DistillationFeatureType::Entity, "A", 1.0),
             ExtractedFeature::new(DistillationFeatureType::Entity, "B", 1.0),

@@ -3,7 +3,7 @@
 // LLM calibration curve per cookbook § 6.6.
 //
 // Records the empirical reliability of language-model confidence
-// claims. The cognition tier (§ 10) emits a (claimed_confidence,
+// claims. The cognition tier emits a (claimed_confidence,
 // actual_outcome) pair whenever a probabilistic claim resolves;
 // the curve bins claimed values into 20 buckets of width 0.05 and
 // records hit/miss counts per bucket.
@@ -23,13 +23,12 @@
 //                            over [0, 1] for calibration tracking.
 //
 // Decay: calibration HAS decay (cookbook § 6.8 table). Half-life:
-// 730 days (per MatrixDecay.swift's per-matrix half-life table).
+// 730 days (per DecayHalfLives.swift's per-matrix half-life table).
 // Decay is fractional rather than count-zeroing so older observations
 // contribute proportionally less.
 //
 // Used by:
 //   § 6.6   Calibration curve definition (this file)
-//   § 11.6  Recall confidence-interval annotation
 //   § 15    Dreaming daemon rule 5 (calibration refresh)
 
 import Foundation

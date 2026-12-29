@@ -1,6 +1,6 @@
 // HexCoding.swift
 //
-// Hex string encoding/decoding per `docs/test-vector-format.md`
+// Hex string encoding/decoding per `test-vector-format.md` (harness root)
 // § "Type encodings". Lowercase "0x..." everywhere, no padding
 // except where the type has a fixed width (f64 → 16 hex digits;
 // Fingerprint256 → 64 hex digits; UUID → 32 hex digits).

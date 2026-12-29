@@ -1,0 +1,7 @@
+{
+  "description": "The cross-encoder lane's three timing values and the retry wait schedule they produce (CROSSENCODER_SPEC 5.9). Read by GeniusLocusKit's Swift and Rust tests so the two ports cannot drift apart.",
+  "idle_unload_seconds": 900,
+  "retry_start_seconds": 30,
+  "retry_cap_seconds": 1800,
+  "retry_wait_seconds_by_consecutive_failure": [30, 60, 120, 240, 480, 960, 1800, 1800, 1800]
+}

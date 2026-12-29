@@ -24,6 +24,7 @@ import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 import SubstrateTypes
+import GeniusLocusKitTestSupport
 @testable import GeniusLocusKit
 
 @Suite("Q-ID-completion acceptance path — accepted enrichment proposal resolves the drawer")
@@ -40,11 +41,13 @@ struct EnrichmentAcceptanceTests {
             zoomWindowLow: 1,
             zoomWindowHigh: 10,
             frameworkProfile: "KnowledgeWork",
-            syncMode: .none
+            syncMode: .none,
+            lifetime: .ephemeral
         )
         let handle = try await kit.provision(
+            newDatabase: try await newEstateDatabase(storage),
             storage: storage, owner: owner, params: params,
-            embeddingModels: [.deterministic])
+            embeddingModels: [.deterministic], now: fixedReferenceTime)
         return (kit, handle)
     }
 
@@ -70,7 +73,7 @@ struct EnrichmentAcceptanceTests {
     @Test("accepted enrichment proposal writes the Q-ID into the anchor and flips status to qidCompleted")
     func acceptedProposalResolvesDrawer() async throws {
         let (kit, handle) = try await provisionGLKEstate()
-        let drawer = try await kit.capture(handle, captureFrame("differential geometry"))
+        let drawer = try await kit.capture(handle, captureFrame("differential geometry"), now: t0)
 
         // Stage the drawer at the terminal in-workflow state qidProposed (4),
         // as the maintenance daemon's completion branch would have left it.
@@ -110,15 +113,23 @@ struct EnrichmentAcceptanceTests {
     @Test("resolution preserves the drawer's other provenance bits")
     func resolutionPreservesOtherProvenanceBits() async throws {
         let (kit, handle) = try await provisionGLKEstate()
-        let drawer = try await kit.capture(handle, captureFrame("topology"))
+        let drawer = try await kit.capture(handle, captureFrame("topology"), now: t0)
 
-        // Stage qidProposed while also setting an unrelated provenance bit
-        // (confidence field, bits 24-29 = medium 32) to prove the status flip
-        // masks ONLY bits 36-41.
+        // Stage qidProposed with the confidence field (bits 24-29) set to
+        // medium 32 and the source-type field (bits 0-5) set to 2, a non-status
+        // bit outside the confidence field, so the status flip is shown to mask
+        // only bits 36-41 and there is a bit to lose. The status, confidence and
+        // source-type fields are cleared before their values are set, so the
+        // vector does not depend on the capture default. The Rust twin stages
+        // the same vector.
+        let confidenceMask: Int64 = 0x3F << 24
         let confidenceMedium: Int64 = 32 << 24
-        let staged = ((drawer.provenance & ~statusMask)
-            | (Int64(EnrichmentStatus.qidProposed.rawValue) << 36))
+        let sourceTypeMask: Int64 = 0x3F
+        let sourceTypeTwo: Int64 = 2
+        let staged = (drawer.provenance & ~(statusMask | confidenceMask | sourceTypeMask))
+            | (Int64(EnrichmentStatus.qidProposed.rawValue) << 36)
             | confidenceMedium
+            | sourceTypeTwo
         try await kit.updateEnrichmentStatus(
             in: handle,
             rowID: drawer.id,
@@ -137,9 +148,30 @@ struct EnrichmentAcceptanceTests {
 
         let resolved = try #require(
             try await kit.allDrawers(in: handle).first(where: { $0.id == drawer.id }))
-        // Status terminal, AND the unrelated confidence bits survived.
+        // Status terminal, and every non-status provenance bit survived.
         #expect(resolved.enrichmentStatus == .qidCompleted)
-        #expect((resolved.provenance & (0x3F << 24)) == confidenceMedium)
+        #expect((resolved.provenance & ~statusMask) == (staged & ~statusMask))
+    }
+
+    @Test("resolving on a stale handle returns estateNotOpen")
+    func resolvingOnStaleHandleReturnsEstateNotOpen() async throws {
+        let (kit, handle) = try await provisionGLKEstate()
+        try await kit.close(handle)
+
+        do {
+            try await kit.resolveEnrichmentProposal(
+                in: handle,
+                rowID: "does-not-exist",
+                wikidataQID: "Q1",
+                changedBy: "reviewer",
+                now: t0
+            )
+            Issue.record("Expected estateNotOpen for a stale handle")
+        } catch GeniusLocusKitError.estateNotOpen(let estateUUID) {
+            #expect(estateUUID == handle.estateUUID)
+        } catch {
+            Issue.record("Expected estateNotOpen, got \(error)")
+        }
     }
 
     @Test("resolving an absent drawer throws, not silently completing")

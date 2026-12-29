@@ -1,17 +1,18 @@
 // ISO8601FormatterTests.swift
 //
-// Verifies that the ISO8601 enum in SQLiteConnection produces correct
+// Verifies that the ISO8601 enum (PersistenceKit core, ISO8601.swift) produces correct
 // internet date-time format with fractional seconds, that round-trips
-// preserve the date within millisecond precision, and that cached
-// static formatter instances avoid per-call udat_open overhead.
-//
-// Test 4 (performance) is the RED gate for HOTFIX-HF2: it will fail
-// against per-call instantiation (~10s for 10_000 calls) and pass
-// after the static-let cache lands (~1ms for 10_000 calls).
+// preserve the date within millisecond precision, and that the writer
+// stays cheap: 10_000 calls under 500ms of calling-thread CPU time. The writer
+// prints the text by hand (proleptic Gregorian, see TimestampTextEdgesTests);
+// the gate is intended to catch per-call ICU formatter instantiation without
+// counting time spent descheduled under machine load.
 
+import PersistenceKit
 @testable import PersistenceKitSQLite
 import Testing
 import Foundation
+import Darwin
 
 @Suite("ISO8601 formatter — correctness and performance")
 struct ISO8601FormatterTests {
@@ -66,23 +67,24 @@ struct ISO8601FormatterTests {
         #expect(a == c, "same date must produce the same string")
     }
 
-    // RED gate for HOTFIX-HF2: 10_000 calls must complete in under 100ms on ARM64.
-    // Per-call ISO8601DateFormatter instantiation triggers udat_open (ICU format init)
-    // on every call — at 10_000 calls this takes > 10s. After the static-let cache
-    // this completes in < 10ms. The 100ms threshold is conservative (10× headroom)
-    // to avoid false failures under heavy CI load.
-    @Test("10_000 calls to string(from:) complete in under 100ms (cache gate)")
-    func cachedFormatterPerformance() {
+    // The 500ms CPU ceiling is intended to catch per-call formatter creation
+    // without counting time descheduled under machine load. No awaits occur
+    // between clock reads, so both readings measure the same calling thread.
+    @Test("10_000 calls to string(from:) use under 500ms of thread CPU time (cost gate)")
+    func writerCostGate() throws {
         let date = Date(timeIntervalSince1970: 1_000_000.0)
-        let start = CFAbsoluteTimeGetCurrent()
+        var start = timespec()
+        try #require(clock_gettime(CLOCK_THREAD_CPUTIME_ID, &start) == 0,
+                     "the calling thread's CPU clock must be available")
         for _ in 0..<10_000 {
             _ = ISO8601.string(from: date)
         }
-        let elapsed = CFAbsoluteTimeGetCurrent() - start
-        // Report elapsed time on failure to diagnose whether the cache is missing.
-        if elapsed >= 0.1 {
-            Issue.record("10_000 calls took \(String(format: "%.3f", elapsed))s — expected < 0.100s. Formatters must be cached as static constants, not created per call.")
-        }
-        #expect(elapsed < 0.1, "10_000 calls exceeded 100ms — formatter cache missing")
+        var end = timespec()
+        try #require(clock_gettime(CLOCK_THREAD_CPUTIME_ID, &end) == 0,
+                     "the calling thread's CPU clock must be available")
+        let elapsed = Double(end.tv_sec - start.tv_sec)
+            + Double(end.tv_nsec - start.tv_nsec) / 1_000_000_000
+        #expect(elapsed < 0.5,
+                "10_000 calls used \(String(format: "%.3f", elapsed)) CPU seconds — expected < 0.500s; avoid per-call formatter creation.")
     }
 }

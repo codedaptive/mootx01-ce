@@ -1,0 +1,29 @@
+{
+  "contract": "ADR032033/P02/v1",
+  "profiles": [
+    {"name": "fp32/2048", "dimensions": 2048, "kind": "fp32", "payloadBytes": 8192, "maximumAbsoluteError": 0.000001},
+    {"name": "int8/2048", "dimensions": 2048, "kind": "int8", "payloadBytes": 2048, "maximumAbsoluteError": 0.004},
+    {"name": "int8/512", "dimensions": 512, "kind": "int8", "payloadBytes": 512, "maximumAbsoluteError": 0.004}
+  ],
+  "queryPrefix": [1.0, 0.0, 0.0, 0.0],
+  "sources": [
+    {"id": "axis", "prefix": [1.0, 0.0, 0.0, 0.0]},
+    {"id": "near", "prefix": [0.8, 0.6, 0.0, 0.0]},
+    {"id": "side", "prefix": [0.0, 1.0, 0.0, 0.0]},
+    {"id": "opposite", "prefix": [-1.0, 0.0, 0.0, 0.0]}
+  ],
+  "expectedRank": ["axis", "near", "side", "opposite"],
+  "knownQuantization": {
+    "prefix": [0.5, -1.0, 0.25, 0.0],
+    "coefficients": [64, -127, 32, 0],
+    "scale": 0.007874015748031496
+  },
+  "invalidPayloadCases": ["wrong-dimensions", "short-bytes", "missing-scale", "zero-scale", "negative-scale", "nonfinite-scale", "nonfinite-fp32"],
+  "replacement": {"sourceId": "replace-source", "oldPrefix": [1.0, 0.0, 0.0, 0.0], "newPrefix": [0.0, 1.0, 0.0, 0.0]},
+  "storagePayload": [
+    {"modelId": "random-indexing-v1", "dimensions": 2048, "kind": "fp32", "prefixHex": "0000003f000080bf0000803e00000000", "byteCount": 8192, "scaleBits": null},
+    {"modelId": "random-indexing-int8-2048-v1", "dimensions": 2048, "kind": "int8", "prefixHex": "40812000", "byteCount": 2048, "scaleBits": 1006699012},
+    {"modelId": "random-indexing-int8-512-v1", "dimensions": 512, "kind": "int8", "prefixHex": "40812000", "byteCount": 512, "scaleBits": 1006699012},
+    {"modelId": "test-unrelated-float-v1", "dimensions": 384, "kind": "fp32", "prefixHex": "0000003f000080bf0000803e00000000", "byteCount": 1536, "scaleBits": null}
+  ]
+}

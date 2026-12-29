@@ -1,0 +1,59 @@
+{
+  "schema_version": "1",
+  "vectors": [
+    {
+      "id": "malformed_short",
+      "state": "malformed",
+      "code": "54",
+      "wire": {
+        "state": "malformed",
+        "code": "54"
+      }
+    },
+    {
+      "id": "malformed_empty",
+      "state": "malformed",
+      "code": "",
+      "wire": {
+        "state": "malformed",
+        "code": ""
+      }
+    },
+    {
+      "id": "known_base",
+      "state": "known",
+      "code": "540",
+      "wire": {
+        "state": "known",
+        "code": "540"
+      }
+    },
+    {
+      "id": "known_extension",
+      "state": "known",
+      "code": "540.12345678",
+      "wire": {
+        "state": "known",
+        "code": "540.12345678"
+      }
+    },
+    {
+      "id": "pending_extension",
+      "state": "pending",
+      "code": "547.1",
+      "wire": {
+        "state": "pending",
+        "code": "547.1"
+      }
+    },
+    {
+      "id": "pending_unicode_raw",
+      "state": "pending",
+      "code": "\u00e9.\u0301",
+      "wire": {
+        "state": "pending",
+        "code": "\u00e9.\u0301"
+      }
+    }
+  ]
+}

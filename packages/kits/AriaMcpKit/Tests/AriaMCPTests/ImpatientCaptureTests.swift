@@ -1,10 +1,8 @@
 // ImpatientCaptureTests.swift
 //
-// Dual-Path Intake — ARIA_MCP arg threading (D-A).
-//
-// `moot_file_memory` gains an optional `impatient: bool` (default false). It is
-// an EXECUTION OPTION on the write verb — threaded from the MCP arg to the GLK
-// verb param — NOT a field on CaptureFrame. These tests assert:
+// `moot_file_memory` takes an optional `impatient: bool` (default false). It is
+// an EXECUTION OPTION on the write verb, threaded from the MCP arg to the GLK
+// verb param, and NOT a field on CaptureFrame. These tests assert:
 //   1. the tool schema advertises the `impatient` property,
 //   2. an impatient file_memory makes the content immediately semantically
 //      searchable (no drain wait),
@@ -17,7 +15,15 @@ import GeniusLocusKit
 import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
+import AriaMCPTestSupport
+import ServingLib
 @testable import AriaMCP
+
+/// A fresh storage did not classify as new, so there is no token to create its
+/// estate's current layout with.
+private struct NotANewEstateDatabase: Error {
+    let state: EstateDatabaseState
+}
 
 @Suite("Dual-Path Intake — moot_file_memory impatient option (D-A)")
 struct ImpatientCaptureTests {
@@ -56,17 +62,19 @@ struct ImpatientCaptureTests {
         let owner = OwnerCredentials(ownerIdentifier: "impatient-capture-tests")
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
+        let state = try await EstateDatabaseClassifier.classify(storage: storage)
+        guard case .new(let newDatabase) = state else { throw NotANewEstateDatabase(state: state) }
         let params = EstateProvisionParams(
             estateName: "Impatient Capture Test Estate",
             kind: .glk,
             zoomWindowLow: 1,
             zoomWindowHigh: 10,
             frameworkProfile: "KnowledgeWork",
-            syncMode: .none
+            syncMode: .none, lifetime: .ephemeral
         )
         let handle = try await kit.provision(
-            storage: storage, owner: owner, params: params,
-            embeddingModels: [.deterministic])
+            newDatabase: newDatabase, storage: storage, owner: owner, params: params,
+            embeddingModels: [.deterministic], now: pinnedCaptureInstant)
         let dispatcher = ToolDispatcher(kit: kit, handle: handle)
         return (dispatcher, kit, handle)
     }
@@ -105,7 +113,7 @@ struct ImpatientCaptureTests {
             "subject": .string(String(content.prefix(120))),
             "location": .string("birds"),
             "impatient": .bool(true),
-        ])
+        ], now: pinnedCaptureInstant)
 
         // No awaitEncodeDrain — impatient encoded inline. Search must find it.
         let result = try await dispatcher.dispatch(name: "moot_memory_search", arguments: .object([
@@ -126,7 +134,7 @@ struct ImpatientCaptureTests {
             "content": .string(content),
             "subject": .string(String(content.prefix(120))),
             "location": .string("geology"),
-        ])
+        ], now: pinnedCaptureInstant)
 
         // Regular mode encodes in the background — wait for the encode queue.
         try await kit.awaitEncodeDrain(for: handle)

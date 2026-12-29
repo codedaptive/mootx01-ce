@@ -1,39 +1,19 @@
 // FederationApplyInboundAtomicityTests.swift
 //
-// N1 fix verification — Federation FederationStateActor.applyInbound.
+// FederationStateActor.applyInbound writes each record's value and its HLC bookkeeping
+// in one serializable storage.transaction. This covers the .fieldLevelLWW and
+// .lastWriterWinsByHLC arms, including their delete paths. A crash between the two
+// writes could otherwise leave a committed value with stale or missing HLC bookkeeping,
+// and a later stale edit could overwrite the newer value.
 //
-// Swift twin of ApplyInboundAtomicityTests.swift (ConvergenceKitCloudKitTests).
-// FederationStateActor.applyInbound carries the identical conflict-policy
-// apply structure as CloudKit's ApplyInbound.swift (both dispatch on
-// SyncedTable.conflictPolicy, both persist row-grain/column-grain HLC
-// bookkeeping in side tables), and had the identical N1 defect: the
-// `.fieldLevelLWW` and `.lastWriterWinsByHLC` arms (normal-apply and
-// tombstone paths) committed the application-row VALUE write
-// (upsertSync/deleteSync) and the HLC bookkeeping write(s)
-// (ColumnHLCStore.writeAll/clearAll, writeFedSyncHLC/writeFedTombstoneHLC)
-// as separate, non-transactional top-level `await` calls. A crash/kill
-// between those calls could leave a committed value with stale (or
-// missing) HLC bookkeeping, letting a later stale edit silently overwrite
-// the newer value.
+// Two kinds of proof:
 //
-// The fix wraps each arm's value write + HLC bookkeeping write(s) in ONE
-// `storage.transaction(isolation: .serializable) { txn in ... }` block —
-// identical treatment to CloudKit's ApplyInbound.swift and Rust's
-// federation.rs::apply_record.
+//   1. FORCED-FAILURE tests: run storage.transaction with the write shapes applyInbound
+//      uses, and throw between the value write and the HLC write. InMemoryStorage
+//      restores its pre-transaction snapshot on any thrown error, so neither write survives.
 //
-// Two kinds of proof, matching the doctrine in ApplyInboundAtomicityTests.swift
-// and LocusKit's AuditAPITests.swift ("Audit-write atomicity", codex 016fcb23):
-//
-//   1. FORCED-FAILURE tests: directly exercise `storage.transaction` with the
-//      exact write shapes `applyInbound` now performs, injecting a throw
-//      BETWEEN the value write and the HLC-bookkeeping write. InMemoryStorage
-//      rolls back to a pre-transaction snapshot on any thrown error, so this
-//      proves the crash window is closed for the same mechanism applyInbound
-//      now relies on.
-//
-//   2. SUCCESS-PATH tests: call `applyInbound` directly and verify BOTH the
-//      value row and its HLC bookkeeping are present afterward — proving the
-//      refactor did not change observable behavior on the non-crash path.
+//   2. SUCCESS-PATH tests: call applyInbound directly and check that the value row and
+//      its HLC bookkeeping are both present afterwards.
 
 import Testing
 import Foundation
@@ -92,10 +72,7 @@ struct FederationApplyInboundAtomicityTests {
         )
     }
 
-    /// Query `_fed_sync_meta` directly for (table, rowKey) — mirrors the
-    /// row-grain HLC bookkeeping check used in ApplyInboundAtomicityTests.swift
-    /// for CloudKit's `_ck_sync_meta`. `FederationStateActor.fedSyncMetaTable`
-    /// is internal (not private), reachable via @testable import.
+    /// Counts the row-grain HLC bookkeeping rows for (table, rowKey) in _fed_sync_meta.
     func fedSyncMetaRowCount(rowID: UUID, storage: any Storage) async throws -> Int {
         let rows = try await storage.rowStore.query(
             table: FederationStateActor.fedSyncMetaTable,
@@ -116,9 +93,8 @@ struct FederationApplyInboundAtomicityTests {
         let storage = try await makeStorage()
         let rowID = UUID()
 
-        // Mirrors the exact statement order inside applyInbound's .fieldLevelLWW
-        // transaction closure: value upsert, THEN column-HLC bookkeeping write.
-        // The forced throw lands in between — the precise crash window N1 closes.
+        // Mirrors the statement order in applyInbound's .fieldLevelLWW transaction:
+        // value upsert, then column-HLC write. The forced throw lands between them.
         do {
             try await storage.transaction(isolation: .serializable) { txn in
                 _ = try await txn.rowStore.upsertSync(
@@ -126,9 +102,8 @@ struct FederationApplyInboundAtomicityTests {
                     values: ["id": .uuid(rowID), "note": .text("would-be-committed"), "flags": .bitmap(0)],
                     conflictColumns: ["id"]
                 )
-                // Crash/kill simulated HERE — after the value write landed on the
-                // live transaction state, before the column-HLC write (which would
-                // run next, matching applyInbound's `.fieldLevelLWW` arm) executes.
+                // Crash simulated here: the value write has run, and the column-HLC
+                // write that applyInbound runs next has not.
                 throw ForcedFailure()
             }
             Issue.record("expected ForcedFailure to propagate out of the transaction")
@@ -163,9 +138,8 @@ struct FederationApplyInboundAtomicityTests {
                     values: ["id": .uuid(rowID), "note": .text("would-be-committed"), "flags": .bitmap(0)],
                     conflictColumns: ["id"]
                 )
-                // Crash/kill simulated HERE — mirrors applyInbound's
-                // .lastWriterWinsByHLC arm, where writeFedSyncHLC is the next
-                // statement after the value upsert.
+                // Crash simulated here, before writeFedSyncHLC runs. In applyInbound's
+                // .lastWriterWinsByHLC arm, that write comes right after the value upsert.
                 throw ForcedFailure()
             }
             Issue.record("expected ForcedFailure to propagate out of the transaction")
@@ -200,9 +174,9 @@ struct FederationApplyInboundAtomicityTests {
         let predicate = StoragePredicate.eq(Column(table: "items", name: "id"), .uuid(rowID))
         do {
             try await storage.transaction(isolation: .serializable) { txn in
-                _ = try? await txn.rowStore.deleteSync(table: "items", where: predicate)
-                // Crash/kill simulated HERE — mirrors the tombstone arm, where
-                // writeFedTombstoneHLC is the next statement after the delete.
+                _ = try await txn.rowStore.deleteSync(table: "items", where: predicate)
+                // Crash simulated here, before writeFedTombstoneHLC runs. In applyInbound's
+                // tombstone path, that write comes right after the delete.
                 throw ForcedFailure()
             }
             Issue.record("expected ForcedFailure to propagate out of the transaction")
@@ -262,9 +236,8 @@ struct FederationApplyInboundAtomicityTests {
         let metaRowCount = try await fedSyncMetaRowCount(rowID: rowID, storage: storage)
         #expect(metaRowCount == 1, "row-grain HLC bookkeeping must be present after commit")
 
-        // A stale re-apply (older HLC) must still be correctly rejected — confirms
-        // the transactional write path persisted a real, gate-effective HLC, not
-        // an inert placeholder.
+        // A stale re-apply (older HLC) must still be rejected. That shows the
+        // transactional write persisted a real HLC, not a placeholder.
         try await actor.applyInbound(
             makeRecord(id: rowID, note: "stale-should-be-rejected", hlcTime: 1),
             syncedTable: lwwTable, storage: storage)

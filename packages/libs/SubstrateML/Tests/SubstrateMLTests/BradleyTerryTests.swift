@@ -1,12 +1,9 @@
 // BradleyTerryTests.swift
 //
 // Bradley-Terry online preference learning per cookbook § 8.12.
-// swift-testing peer suite for Sources/SubstrateML/BradleyTerry.swift,
-// mirroring rust/src/bradley_terry.rs (4 #[test]). Rust's `RowId(n)`
-// newtype maps to Swift's `RowId = UUID`; this suite uses fixed
-// UUIDs in place of the small-integer row ids, preserving each
-// test's intent (winner up, loser down, repeated wins converge,
-// unobserved row neutral). Learning rate / L2 match the Rust seeds:
+// Test suite for Sources/SubstrateML/BradleyTerry.swift. This suite uses
+// fixed UUIDs as row ids, checking winner up, loser down, repeated wins
+// converge, and unobserved row neutral. Learning rate / L2 defaults:
 // default() ⇒ (0.05, 0.001); new(0.05, 0.0) ⇒ zero regularization.
 
 import Foundation
@@ -17,7 +14,7 @@ import SubstrateTypes
 @Suite("BradleyTerry")
 struct BradleyTerryTests {
 
-    // Stable row ids standing in for Rust's RowId(1/2/3/42).
+    // Stable row ids for the fixture.
     private func rid(_ n: UInt8) -> UUID {
         var bytes = [UInt8](repeating: 0, count: 16); bytes[15] = n
         return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5],

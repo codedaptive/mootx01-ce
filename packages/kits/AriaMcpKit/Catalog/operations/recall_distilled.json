@@ -1,0 +1,264 @@
+{
+  "identity": "recall_distilled",
+  "name": "moot_recall_distilled",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Recall compact distilled memory projections.",
+  "intents": [
+    "Recall compact distilled memory projections."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "compression": {
+        "enum": [
+          "deterministic",
+          "learned_preferred",
+          "learned_required"
+        ],
+        "type": "string"
+      },
+      "compression_work_limit": {
+        "default": 16384,
+        "description": "Maximum input words examined by learned compression; model context limits also apply.",
+        "maximum": 16384,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "echo_query": {
+        "type": "boolean"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "filter": {
+        "type": "string"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "preservation": {
+        "enum": [
+          "bounded",
+          "complete_source_on_failure"
+        ],
+        "type": "string"
+      },
+      "query": {
+        "type": "string"
+      },
+      "target_tokens": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "wing": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "capabilities": {
+            "additionalProperties": false,
+            "properties": {
+              "compression": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "actualTokens": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "attribution": {
+                      "type": "string"
+                    },
+                    "providerIdentity": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "requestedTokens": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "retainedSpans": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "endScalar": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "endUTF8Byte": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "startScalar": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "startUTF8Byte": {
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "startScalar",
+                          "endScalar",
+                          "startUTF8Byte",
+                          "endUTF8Byte"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "sourceID": {
+                      "type": "string"
+                    },
+                    "sourceRevision": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "strategyApplied": {
+                      "type": "string"
+                    },
+                    "tokenizerBudgetID": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "sourceID",
+                    "sourceRevision",
+                    "attribution",
+                    "status",
+                    "strategyApplied",
+                    "tokenizerBudgetID",
+                    "requestedTokens",
+                    "actualTokens",
+                    "retainedSpans"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "discrimination": {
+                "enum": [
+                  "low",
+                  "medium"
+                ],
+                "type": "string"
+              },
+              "distillation": {
+                "additionalProperties": false,
+                "properties": {
+                  "display": {
+                    "type": "string"
+                  },
+                  "estimated": {
+                    "type": "boolean"
+                  },
+                  "estimator": {
+                    "type": "string"
+                  },
+                  "originalTokens": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "returnedTokens": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "savedPercent": {
+                    "type": "integer"
+                  },
+                  "savedTokens": {
+                    "type": "integer"
+                  },
+                  "skim": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "omittedTokens": {
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "omittedTokens"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "returnedTokens",
+                  "originalTokens",
+                  "savedTokens",
+                  "savedPercent",
+                  "estimated",
+                  "estimator",
+                  "display"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "distillation"
+            ],
+            "type": "object"
+          },
+          "results": {
+            "items": {
+              "$fragment": "lens_memory_row_schema"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results",
+          "capabilities"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_recall_distilled"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 10
+}

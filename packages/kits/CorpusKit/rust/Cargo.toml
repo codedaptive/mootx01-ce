@@ -1,13 +1,24 @@
 [package]
 name = "corpus-kit"
+# autotests is off: tests/main.rs holds unit modules, tests/integration/main.rs the integration group.
+autotests = false
 version = "0.1.0"
 edition = "2021"
-# P8-secfix: trait-object upcasting (dyn Trait as dyn SuperTrait) requires 1.86;
-# CorpusKit uses this pattern so the 1.75 declaration was wrong.
+# Trait-object upcasting (dyn Trait as dyn SuperTrait) requires 1.86; this crate uses that pattern.
 rust-version = "1.86"
 description = "Rust CorpusKit: canonical-content BM25/vector retrieval with optional standalone range-only passages and legacy 1.0 chunk compatibility."
 license = "MIT OR Apache-2.0"
 publish = false
+
+# [package.metadata.moot-test] declares two test sets: the default set
+# (test-features) and the extra set (extra-test-features), which adds
+# standalone-passages so the `cfg(feature = "standalone-passages")` test arms
+# are in the extra set. Both
+# explicit test programs require test-seams, so every set lists it;
+# tests/main.rs includes corpus_tests and float_lane_tests as unit-group modules.
+[package.metadata.moot-test]
+test-features = ["test-seams"]
+extra-test-features = [["test-seams", "standalone-passages"]]
 
 [lib]
 name = "corpus_kit"
@@ -22,45 +33,25 @@ substrate-lib = { path = "../../../libs/SubstrateLib/rust" }
 # SubstrateKernel: sha256::hash for deterministic corpus UUID derivation,
 # used by the HashParentChainProvider (chunk → corpus parent chain).
 substrate-kernel = { path = "../../../libs/SubstrateKernel/rust" }
-# B2-5: the named EmbeddingModelConfig cases (MiniLM/MPNet/EmbeddingGemma)
-# project pooled vectors through substrate_ml::float_simhash::project — the
-# conformance-gated, bit-identical Swift/Rust SimHash. The Swift CorpusKit
-# core target carries the matching SubstrateML dependency for the same
-# CorpusTextProvider projection; this is the parity addition. Layering is
-# downstream->upstream (corpus-kit -> substrate-ml); no inversion.
-substrate-ml = { path = "../../../libs/SubstrateML/rust" }
 engram-lib = { path = "../../../libs/EngramLib/rust" }
 eidetic-lib = { path = "../../../libs/EideticLib/rust" }
 persistence-kit = { path = "../../PersistenceKit/rust" }
 convergence-kit = { path = "../../ConvergenceKit/rust" }
 synapsekit = { path = "../../SynapseKit/rust" }
-# QueueKit: CorpusKit owns its own ingest queue + drain worker pool, so it
-# mounts a QueueKit-backed encode queue (transient in-memory PersistenceKit
-# backend) and drains it directly — the SDK-standalone ingest pipeline (a
-# Corpus queues, drains, and encodes itself with no GeniusLocusKit). Mirrors
-# the Swift `import QueueKit` in CorpusKit. QueueKit is a low-level primitive
-# (substrate-types + persistence-kit + intellectus-lib); corpus-kit → queuekit
-# is downstream→upstream, no inversion.
-# Per in-repository dependency direction (Rust no-inversion rule).
+# QueueKit: CorpusKit owns its ingest queue and drain worker pool. It mounts a
+# QueueKit-backed encode queue (transient in-memory PersistenceKit backend) and
+# drains it directly, so a Corpus can queue, drain, and encode with no
+# GeniusLocusKit. QueueKit is a low-level primitive (substrate-types +
+# persistence-kit + intellectus-lib); corpus-kit → queuekit is downstream→upstream.
 queuekit = { path = "../../QueueKit/rust", features = ["persistencekit"] }
-# IntellectusLib: zero-dependency telemetry leaf. Added for P2
-# self-report coverage (cp-corpuskit-report). When monitoring is
-# disabled (the default), the report! macro expands to a single
-# AtomicBool::load + branch — zero allocation, no clock.
-# Layering-safe: intellectus-lib depends only on std.
+# IntellectusLib: zero-dependency telemetry leaf. When monitoring is disabled
+# (the default), the report! macro expands to a single AtomicBool::load + branch,
+# with no allocation and no clock. Layering-safe: depends only on std.
 intellectus-lib = { path = "../../../libs/IntellectusLib/rust" }
 uuid = { version = "1", features = ["v4", "v5", "serde"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-# InvertedIndexStore uses rusqlite directly for its SQLite persistence
-# sidecar — same bundled SQLite as PersistenceKit so no second copy of
-# the library ships. The bundled feature pins the version identically.
-rusqlite = { version = "0.31", features = ["bundled"] }
+serde_json = { workspace = true }
 
-# Integration tests need a concrete tokenizer; the test-fixture
-# `DeterministicTokenizer` lives in the sibling `corpus-kit-providers`
-# crate (mirrors the Swift `CorpusKitProviders` target). Dev-only so
-# the core kit stays provider-free in normal builds.
 [features]
 # Optional standalone passage indexing. GLK/MOOTx01 dependencies do not
 # enable this feature, so the segmenter, range table, and configuration
@@ -68,30 +59,52 @@ rusqlite = { version = "0.31", features = ["bundled"] }
 standalone-passages = []
 # Canonical-engine fault seams used by GLK integration tests. Kept separate
 # from the legacy Corpus test seams and absent from production builds.
+# Also enables `with_content_drain_claim_limit_on_this_thread` (as test-seams
+# does): GLK's test-seams turns this feature on, which lets GLK's and
+# AriaMcpKit's tests lower the content drain claim limit.
 canonical-test-seams = []
 # test-seams: enables the `open_with_provider` constructor and the
-# `forced_float_error` field on `Corpus`. These surfaces are deliberately
+# `forced_float_error` field on `Corpus`, and `weak_ingest_queue` on `Corpus`
+# and `CorpusContentEngine` (a weak handle to the mounted ingest queue, which
+# the drain-release integration tests read), and
+# `with_content_drain_claim_limit_on_this_thread` (the content drain claim
+# limit for one thread, and for a queue mounted there). These surfaces are deliberately
 # absent from normal production builds. GLK declares corpus-kit with this
 # feature in its [dev-dependencies] so the parity test suite can reach
 # them; nothing in the GLK production binary enables the feature.
 test-seams = []
 
 [dev-dependencies]
-corpus-kit-providers = { path = "../rust-providers" }
-# InvertedIndexStore round-trip test opens a real file-backed connection.
-rusqlite = { version = "0.31", features = ["bundled"] }
+# test-support: BlockHandleOnlyStorage, which proves this kit's transaction
+# blocks write through the block's own handle (PERSISTENCEKIT_SPEC B-2a). A
+# dev-dependency feature: it is absent from the production dependency above.
+persistence-kit = { path = "../../PersistenceKit/rust", features = ["test-support"] }
+synapsekit = { path = "../../SynapseKit/rust", features = ["test-support"] }
+# Integration tests need a concrete tokenizer: the test-fixture
+# `DeterministicTokenizer` lives in the sibling `corpus-kit-providers` crate.
+# Dev-only, so the core kit stays provider-free in normal builds.
+corpus-kit-providers = { path = "providers" }
+rusqlite = { workspace = true }
+sqlcipher = { path = "../../../libs/SQLCipher/rust", features = ["test-support"] }
 uuid = { version = "1", features = ["v4"] }
 
-# corpus_tests.rs uses forced_float_error and open_with_provider seams — declare
-# them as required-features so `cargo test` picks up the test-seams flag for this
-# integration-test binary automatically.
+# tests/main.rs includes the unit-group files as modules, including
+# float_lane_tests/ and shared_vector_store_tests/, which use the forced_float_error
+# and open_with_provider seams. The main test program requires test-seams;
+# without the feature Cargo skips main. `make test-one` enables test-seams
+# through [package.metadata.moot-test]; `make test-one-no-features` does not.
 [[test]]
-name = "corpus_tests"
+name = "main"
+path = "tests/main.rs"
 required-features = ["test-seams"]
 
-# float_lane_tests.rs is the whole-record float lane half of the legacy Corpus
-# tests (forced store errors, provider opt-out, farthest per signal). It needs
-# the test-seams flag for the forced_float_error seam.
+# Explicitly selected by GROUP=integration; absent from ordinary unit runs.
 [[test]]
-name = "float_lane_tests"
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
 required-features = ["test-seams"]
+
+# The float_lane_tests module covers legacy Corpus whole-record float reads
+# (forced store errors, provider opt-out, farthest per signal); main's
+# required test-seams feature exposes the forced_float_error seam.

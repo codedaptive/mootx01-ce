@@ -1,34 +1,20 @@
-//! Stdio framing integration tests — Rust version.
+// codechi:test rit
+//! Stdio framing unit tests.
 //!
-//! Mirrors the Swift `StdioFramingTests`: initialize round-trip, tools/list
-//! round-trip, parse error emits null-id response. The server runs against
-//! an in-memory Vec<u8> reader/writer rather than real stdin/stdout so the
-//! tests can assert on the bytes that would have been written.
+//! Cases: initialize round-trip, tools/list round-trip, parse error and
+//! invalid request emit null-id responses, frame size cap, notifications,
+//! ping and unknown method. The server runs against an in-memory Vec<u8>
+//! reader/writer rather than real stdin/stdout so the tests can assert on the
+//! bytes that would have been written. The nesting-depth cases live in
+//! tests/integration/stdio/main.rs.
 //!
 //! Each test drives the message loop end-to-end:
 //!   raw bytes → framing → parse → dispatch → response bytes.
 
-use std::io::Cursor;
+#[path = "stdio_support.rs"]
+mod stdio_support;
 
-use aria_mcp::server::{run_stdio_loop, ServerConfig};
-
-/// Drive the server loop with `input_bytes` and collect the output.
-fn run_with(input: &[u8]) -> Vec<u8> {
-    let reader = Cursor::new(input.to_vec());
-    let mut writer = Vec::<u8>::new();
-    let cfg = ServerConfig::default_inmemory();
-    run_stdio_loop(reader, &mut writer, cfg);
-    writer
-}
-
-/// Parse the first JSON-RPC response from a newline-delimited output buffer.
-fn parse_first(output: &[u8]) -> serde_json::Value {
-    let line = output
-        .split(|&b| b == b'\n')
-        .find(|l| !l.is_empty())
-        .expect("expected at least one response line");
-    serde_json::from_slice(line).expect("response must be valid JSON")
-}
+use stdio_support::{parse_first, run_with};
 
 #[test]
 fn initialize_round_trips_over_in_memory_io() {
@@ -135,7 +121,7 @@ fn parse_error_emits_null_id_response() {
     assert_eq!(error["code"], serde_json::json!(-32700_i64));
 }
 
-/// Verifies the frame size cap (CAND-051): a frame that exceeds `MAX_FRAME_BYTES`
+/// Verifies the frame size cap: a frame that exceeds `MAX_FRAME_BYTES`
 /// without a newline terminator causes `run_stdio_loop` to close the input
 /// cleanly rather than growing the buffer unboundedly. The writer gets no
 /// response — no frame was ever dispatched — and the call returns without panic.
@@ -229,6 +215,35 @@ fn ping_returns_empty_object() {
     let obj = resp.as_object().unwrap();
     assert_eq!(obj["id"], 99);
     assert_eq!(obj["result"], serde_json::json!({}));
+}
+
+#[test]
+fn final_line_framing() {
+    let rows: [(&str, &[u8], usize); 4] = [
+        ("crlf_after_cr_only_line", b"\r\n{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\r\n", 1),
+        ("crlf_after_cr_cr_line", b"\r\r\n{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\r\n", 1),
+        ("unterminated_at_eof", b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}", 1),
+        ("unterminated_cr_only_at_eof", b"\r", 0),
+    ];
+    for (name, input, replies) in rows {
+        let output = run_with(input);
+        if replies == 0 {
+            assert!(output.is_empty(), "row {name}: no reply expected, got {output:?}");
+            continue;
+        }
+
+        assert_eq!(output.last(), Some(&b'\n'), "row {name}: output must end in a newline");
+        assert_eq!(
+            output.iter().filter(|&&byte| byte == b'\n').count(),
+            1,
+            "row {name}: output must hold exactly one newline"
+        );
+        let response = parse_first(&output);
+        let response = response.as_object().unwrap();
+        assert_eq!(response["id"], 1, "row {name}: id");
+        assert!(response.contains_key("result"), "row {name}: result present");
+        assert!(!response.contains_key("error"), "row {name}: error absent");
+    }
 }
 
 #[test]

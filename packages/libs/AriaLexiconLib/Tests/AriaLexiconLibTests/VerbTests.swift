@@ -1,12 +1,11 @@
 // VerbTests.swift
 //
-// Per-type peer suite for `Verb` and its `Flow`. Mirrors the Rust
-// `verb_count_is_nine` and `verb_flows_partition` #[test] functions (spec
-// invariant I-7: the verb count is fixed at nine) and adds the type-local
-// surface: declaration-order identity of the nine verbs, the full per-case
-// flow mapping, the flow partition counts, the `Flow` category set, and
-// rawValue identity.
+// Per-type peer suite for `Verb` and its `Flow` (spec invariant I-7: the verb
+// count is fixed at nine): declaration-order identity of the nine verbs, the
+// flow partition counts, the `Flow` category set, `Verb` rawValue identity,
+// and JSON wire-string round trips for both enums.
 
+import Foundation
 import Testing
 @testable import AriaLexiconLib
 
@@ -50,6 +49,42 @@ struct VerbTests {
     @Test("There are three flows")
     func flowCount() {
         #expect(Flow.allCases.count == 3)
+    }
+
+    @Test("Verb encodes to its camelCase wire string in JSON and decodes back")
+    func verbWireStringsRoundTrip() throws {
+        let cases: [(Verb, String)] = [
+            (.capture, "capture"),
+            (.reanchor, "reanchor"),
+            (.mutate, "mutate"),
+            (.withdraw, "withdraw"),
+            (.expunge, "expunge"),
+            (.recall, "recall"),
+            (.propose, "propose"),
+            (.associate, "associate"),
+            (.learn, "learn"),
+        ]
+        #expect(cases.map(\.0) == Verb.allCases)
+        for (verb, wireString) in cases {
+            let data = try JSONEncoder().encode(verb)
+            #expect(String(decoding: data, as: UTF8.self) == "\"\(wireString)\"")
+            #expect(try JSONDecoder().decode(Verb.self, from: data) == verb)
+        }
+    }
+
+    @Test("Flow encodes to its camelCase wire string in JSON and decodes back")
+    func flowWireStringsRoundTrip() throws {
+        let cases: [(Flow, String)] = [
+            (.callerDriven, "callerDriven"),
+            (.substrateDriven, "substrateDriven"),
+            (.groundingDriven, "groundingDriven"),
+        ]
+        #expect(cases.map(\.0) == Flow.allCases)
+        for (flow, wireString) in cases {
+            let data = try JSONEncoder().encode(flow)
+            #expect(String(decoding: data, as: UTF8.self) == "\"\(wireString)\"")
+            #expect(try JSONDecoder().decode(Flow.self, from: data) == flow)
+        }
     }
 
     @Test("Verb raw values are stable and round-trip")

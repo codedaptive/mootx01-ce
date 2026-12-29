@@ -2,12 +2,9 @@
 //
 // Conformance and edge-case tests for the bounded FCA engine
 // (`FormalContext` closure operators + `BoundedConceptMiner`). All
-// vectors are in-code and hand-computed; the Rust version's inline
-// `#[cfg(test)] mod tests` in `rust/src/formal_concept_analysis.rs`
-// encodes the IDENTICAL cases and expected outputs — these tests are
-// the cross-language conformance contract. Everything here is exact
+// vectors are in-code and hand-computed. Everything here is exact
 // (sorted integer extents, sorted attribute intents, integer supports);
-// no float tolerance is involved because v1 omits stability.
+// no float tolerance is involved because stability is not computed.
 
 import Testing
 @testable import SubstrateML
@@ -224,7 +221,7 @@ struct FormalConceptAnalysisTests {
             .mine(context: ctx).isEmpty)
     }
 
-    // MARK: - 5. Determinism and v1 stability omission
+    // MARK: - 5. Determinism and stability omission
 
     @Test("two runs are identical")
     func twoRunsAreIdentical() {

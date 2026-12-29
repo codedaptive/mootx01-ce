@@ -1,9 +1,11 @@
 [package]
 name = "neuron-kit"
+# Unit-group test files are modules of tests/main.rs; integration-group tests are modules of tests/integration/main.rs.
+autotests = false
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.75"
-description = "The algorithms layer of the MOOTx01 substrate. Composes EideticLib's deterministic text-to-anchor lookup and wraps it in substrate-shaped LatticeAnchorInference records that carry the provenance enrichment_status bit transition per cookbook section 2.5. Conformance-gated against the Swift port at NeuronKit/Sources/NeuronKit. Per DESIGN_CONSTRAINTS.md C-1, no external runtime dependencies; ML capabilities live above the substrate, not within it."
+description = "The Rust port of NeuronKit: hybrid recall and reasoning lenses, dreaming and maintenance daemons, an autonomic governor, Bradley-Terry tournament ranking, SolverBandit, and reduction."
 license = "MIT OR Apache-2.0"
 publish = false
 
@@ -13,65 +15,126 @@ path = "src/lib.rs"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { workspace = true }
 eidetic-lib = { path = "../../../libs/EideticLib/rust" }
-# lattice-lib supplies the UAX #29 tokeniser (tokenizer::tokenize) and the
-# deterministic HMM/Viterbi novel-token tagger (word_class::hmm_tag). Both
-# are used by hmm_feature_extractor.rs, the production distillation feature
-# extractor. The HMM path is byte-identical Swift↔Rust (LatticeLib contract,
-# cookbook §2.2). Citation: mission feat/distillation-hmm-extractor.
+# ContextDistillLib supplies ReferenceExpansionLimits, the render bounds that
+# distill_cluster takes from its caller and passes to the SubstrateML pipeline.
+# SubstrateML does not re-export the type, so NeuronKit depends on the library
+# directly. Source modules: distillation. Integration tests: distillation_lens_conformance,
+# hmm_extractor_conformance. ContextDistillLib depends on no kit (no inversion);
+# precedent: GeniusLocusKit/rust/Cargo.toml.
+context-distill-lib = { path = "../../../libs/ContextDistillLib/rust" }
+# LatticeLib supplies tokenization, stemming, HMM tagging, Q-ID adjacency,
+# and novel-token pool reduction/table swaps.
+# Source modules: autonomic_governor, hmm_feature_extractor, reduction_signals.
+# Integration tests: hmm_extractor_conformance.
 lattice-lib = { path = "../../../libs/LatticeLib/rust" }
-# IntellectusLib is the zero-dependency telemetry leaf. NeuronKit emits
-# self-report metrics at hybrid recall, dreaming cycle, and tournament
-# boundaries (MANAGER_1.0_PLAN §4 P2 self-report coverage). When
-# monitoring is off (the default), the report! macro expands to a single
-# AtomicBool::load + branch — zero allocation, no clock. Layering-safe:
-# intellectus-lib depends only on std.
+# IntellectusLib supplies self-report telemetry at recall, dreaming, maintenance,
+# performance-health, Bradley-Terry, and proposal boundaries (NEURONKIT_SPEC § 10.1).
+# Source modules: dreaming_cycle, estate_dreaming_sink,
+# estate_performance_health_duty, hybrid_recall, maintenance_cycle, tournament.
+# When monitoring is off, report! checks the monitoring flag.
 intellectus-lib = { path = "../../../libs/IntellectusLib/rust" }
-# EngramLib supplies the typed `Engram` (Fingerprint256) and its Hamming
-# `distance` primitive. NEURONKIT_SPEC § 4.1 step 4's standalone MMR rerank
-# (`mmr_rank` / `MMREngine`) derives relevance and inter-candidate
-# similarity from that distance — the Rust port of the Swift MMRRank.swift.
+# EngramLib supplies Engram (Fingerprint256) and Hamming distance to
+# mmr_rank and moment_signature (typed-math access: NEURONKIT_SPEC § 5 B-1).
+# The hybrid-recall MMR path instead uses shingle Jaccard (§ 9 C-8).
 engram-lib = { path = "../../../libs/EngramLib/rust" }
-# The migration recall-fidelity benchmark and tournament (NEURONKIT_SPEC
-# § 4.7) score COW branches. GLK owns the branch surface; NeuronKit consumes
-# it, mirroring the Swift NeuronKit `import GeniusLocusKit` / `import LocusKit`
-# in BenchmarkAlgorithm.swift / Tournament.swift / BranchOps.swift. Acyclic:
-# GLK and LocusKit do not depend on NeuronKit.
+# GeniusLocusKit supplies the estate/branch verb surface and lens primitives.
+# The governor mints its signals lane via SerialLaneScheduler::for_estate, sweeps
+# its stale signals jobs through that lane, and uses GLK's format_iso8601 re-export.
+# The migration benchmark and tournament consume COW branches under
+# NEURONKIT_SPEC § 5 B-3/B-7; GLK owns the branch surface.
+# Source modules (including inline tests): autonomic_governor, benchmark_live,
+# branch_ops, calibration_lens, composition_grid, diffusion::node_anomaly,
+# diffusion::node_motion, estate_dreaming_reader, estate_dreaming_sink,
+# estate_maintenance_reader, estate_performance_health_duty, graph_centrality,
+# hybrid_recall, latent_themes, maintenance_cycle, preference_producer,
+# reduction_composition, reduction_signals, tournament_live.
+# Integration tests: branch_ops_tests, dreaming_alpha_gate_tests,
+# dreaming_think_emit_tests, estate_dreaming_reader_rows, estate_performance_health_duty_tests,
+# governor_default_session_id_tests,
+# governor_gc_sweep_tests, governor_graph_analytics_tests,
+# governor_hardening_tests, governor_health_duty_wiring_tests,
+# governor_hnsw_reclaim_tests, governor_injected_clock_tests,
+# governor_session_id_tests, governor_stop_tests, hybrid_recall_preference_read,
+# lens_conformance, neuronkit_telemetry_tests, recall_tombstone_filter, recall_tuning_composition_tests,
+# reduction_candidate_from_hit_tests, reduction_conformance.
 genius-locus-kit = { path = "../../GeniusLocusKit/rust" }
+# LocusKit supplies substrate value types (the NEURONKIT_SPEC § 4 I-2
+# read-only exception). Inline and integration tests also use its DrawerStore
+# implementations to open estates.
+# Source modules (including inline tests): autonomic_governor, benchmark_live,
+# estate_dreaming_reader, estate_dreaming_sink, estate_maintenance_reader,
+# estate_maintenance_sink, estate_manifest_policy_store, graph_centrality,
+# hybrid_recall, preference_producer, reduction_signals, tournament_live.
+# Integration tests: branch_ops_tests, dreaming_alpha_gate_tests,
+# dreaming_think_emit_tests, estate_dreaming_reader_rows,
+# estate_manifest_policy_store_tests, estate_performance_health_duty_tests,
+# governor_default_session_id_tests, governor_gc_sweep_tests,
+# governor_graph_analytics_tests, governor_hardening_tests,
+# governor_health_duty_wiring_tests, governor_hnsw_reclaim_tests,
+# governor_injected_clock_tests, governor_session_id_tests, governor_stop_tests,
+# graph_centrality_cap_tests, hybrid_recall_preference_read, neuronkit_telemetry_tests,
+# recall_tombstone_filter,
+# reduction_candidate_from_hit_tests.
 locus-kit = { path = "../../LocusKit/rust" }
-# ensure_scheduler mounts the shared per-estate
-# queue.sqlite signals lane (PersistenceKitBackend + DrainLease) on SQLite
-# estates, and a transient in-memory backend on non-SQLite estates. Mirrors the
-# Swift SignalAPI.ensureScheduler backend selection. Layering: neuron-kit
-# (composition) → queuekit (substrate) does NOT invert; queuekit has no
-# dependency on neuron-kit.
-queuekit = { path = "../../QueueKit/rust", features = ["persistencekit"] }
-# Keystones (Lens 1, Structure) surfaces SubstrateML's gated
-# EigenvalueCentrality as a NeuronKit reasoning function — the deep matrix
-# math lives in SubstrateML; NeuronKit shapes it into a substrate result.
+# SubstrateML supplies gated lens, recall, distillation, reduction, and sampling
+# primitives; NeuronKit shapes their inputs and results (NEURONKIT_SPEC I-17).
+# Source modules (including inline tests): anomaly_scan, anticipation,
+# complexity, composition_grid, constellation, distillation, drift,
+# hmm_feature_extractor, hybrid_recall, keystones, mind_overlap,
+# moment_signature, partial_recall, precedence, reduction_signals, rhythm,
+# solver_bandit, spreading_activation, theme_weather, topology_analysis.
+# Integration tests: distillation_lens_conformance, hmm_extractor_conformance,
+# lens_conformance.
 substrate-ml = { path = "../../../libs/SubstrateML/rust" }
-# FeelsLike (Lens 7) surfaces SubstrateML's partial_state_recall, whose
-# row id + fingerprint types (RowId, Fingerprint256) come from SubstrateTypes.
+# SubstrateTypes supplies row/fingerprint, HLC, lattice-anchor, and epoch-time
+# conversion types and helpers.
+# Source modules (including inline tests): anticipation, autonomic_governor,
+# diffusion::node_motion, dreaming_cycle, estate_dreaming_sink,
+# estate_maintenance_reader, estate_performance_health_duty, maintenance_cycle,
+# mind_overlap, moment_signature, partial_recall.
+# Integration tests: dreaming_think_emit_tests, lens_conformance.
 substrate-types = { path = "../../../libs/SubstrateTypes/rust" }
-# uuid: the AutonomicGovernor formats EstateHandle estate_uuid bytes as a
-# UUID string (via Uuid::from_bytes) when constructing estate IDs for topology
-# snapshots and telemetry event tags. Promoted from dev-dependencies when the
-# governor moved from AriaMcpKit to NeuronKit.
+# uuid: autonomic_governor uses from_bytes for estate IDs/tags and new_v4 for
+# default dreaming session IDs.
+# estate_dreaming_sink uses from_bytes for Think-event estate tags.
+# estate_performance_health_duty uses from_bytes for estate tags and from_u128
+# for audit-event row IDs.
 uuid = { version = "1", features = ["v4"] }
-# ensure_scheduler selects the SQLite vs in-memory
-# signals queue backend using persistence_kit::sqlite::SqliteStorage and
-# persistence_kit::inmemory::InMemoryStorage. Promoted from dev-dependencies
-# to production dep because autonomic_governor.rs uses both in non-test code.
-# Layering: neuron-kit (composition) → persistence-kit (substrate) does NOT
-# invert; persistence-kit has no dependency on neuron-kit.
-persistence-kit = { path = "../../PersistenceKit/rust" }
 
 [dev-dependencies]
+# Real governor tick faults are injected through GLK's provisioning API.
+# Its model configuration comes from CorpusKit; PersistenceKit supplies faults.
+# In-repo upstream test edges: SYSTEM_ENGINEERING_REFERENCE §2.1.
+corpus-kit = { path = "../../CorpusKit/rust" }
+corpus-kit-providers = { path = "../../CorpusKit/rust/providers" }
+genius-locus-kit = { path = "../../GeniusLocusKit/rust", features = ["test-seams"] }
+persistence-kit = { path = "../../PersistenceKit/rust", features = ["test-support"] }
+# QueueKit is a dev-dependency only. The K-327 and R-271 tests plant rows on the
+# signals queue of an SQLite estate, and read the same file back. Production code
+# reaches the signals queue through GeniusLocusKit's SerialLaneScheduler, not
+# through QueueKit (NEURONKIT_SPEC § 5 B-1).
+queuekit = { path = "../../QueueKit/rust", features = ["persistencekit"] }
 
-# uuid is also a production dep (AutonomicGovernor formats estate UUIDs).
-# Listed separately in [dependencies] above; the dev-dependencies entry is
-# kept for any test helpers that need v4 generation.
+# Repeats the production uuid dependency for test targets with the same v4
+# feature; this entry adds no features beyond the production dependency.
 uuid = { version = "1", features = ["v4"] }
 
 [features]
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# Integration-group program, run with GROUP=integration. Plain cargo test leaves it out;
+# moot-test exits 4 without test = false.
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
+
+[[test]]
+name = "theta_retrain_duty_claim"
+path = "tests/integration/theta_retrain_duty_claim_tests.rs"
+test = false

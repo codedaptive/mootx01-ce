@@ -1,7 +1,7 @@
 ---
-version: v0.1
+version: v0.1.1
 status: accepted
-date: 2026-08-23
+date: 2026-10-26
 description: >
   Project mandate: derived records that improve existing records
   one-for-one are a missing schema field, never sibling records.
@@ -16,8 +16,8 @@ description: >
 Before any design mints new records, apply the test: will the new
 records stand in roughly one-for-one correspondence with existing
 records, existing to improve them? If yes, the design is a missing
-FIELD on the existing schema — added with a migration via
-`mootx01 upgrade` — never a sibling record. The schema is not frozen
+FIELD on the existing schema (added with a migration via
+`mootx01 upgrade`) never a sibling record. The schema is not frozen
 precisely so that this field can be added.
 
 ## Rationale
@@ -58,4 +58,10 @@ derived, per-record enrichment returned with the payload.
 
 Third recurrence of this anti-pattern over several months; this record
 makes the test a standing gate for every design conversation and every
-pre-flight that introduces a record type.
+design review that introduces a record type.
+
+## Changelog
+
+### v0.1.1 -- 2026-10-26
+
+Team-process words reworded for publication (K-722).

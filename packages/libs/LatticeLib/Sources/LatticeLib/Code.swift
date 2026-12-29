@@ -5,13 +5,13 @@
 //
 //     code        := integer ( '.' digits )?
 //     integer     := three decimal digits, value 000..999
-//     digits      := one to N decimal digits (N=8 in v1; see below)
+//     digits      := one to N decimal digits (N=8; see below)
 //
 // The decimal extension carries leaf resolution under a spine code.
 // Each additional digit subdivides into ten — 540 -> 540.0 .. 540.9
-// -> 540.00 .. 540.99 and so on. v1 caps the extension length at
-// eight digits, which gives ten to the eighth distinct leaves per
-// spine code, far more than any plausible signature set will reach. The cap
+// -> 540.00 .. 540.99 and so on. The extension is capped at eight
+// digits, which gives ten to the eighth distinct leaves per spine
+// code, far more than any plausible signature set will reach. The cap
 // exists so the printable form fits in a reasonable column width
 // (twelve characters including the dot) and so encoders/decoders can
 // reason about an upper bound on string length.

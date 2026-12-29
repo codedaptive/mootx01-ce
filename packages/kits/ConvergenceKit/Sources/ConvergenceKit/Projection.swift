@@ -1,16 +1,16 @@
 // Projection.swift
 //
-// Pure column projection helpers for the sync boundary (R2).
+// Pure column projection helpers for the sync boundary.
 //
 // Operational stores carry derived columns that are recomputed locally on
 // every device (scores, caches, materialised explanations). Because the
 // outbox is observer-fed and observers fire on every write, derived-column
 // recomputes would otherwise become outbound traffic proportional to local
-// compute — a sync storm. Projection eliminates that storm at the source.
+// compute — a sync storm. Projection removes that storm at the source.
 //
 // Two enforcement points per backend:
 //   Outbound: strip before OutboxStore.append (CloudKit) or before
-//             pendingOutbound.append (Federation). An update whose entire
+//             FedOutboxStore.append (Federation). An update whose entire
 //             value map is excluded is not enqueued at all.
 //   Inbound:  strip before the conflict-policy switch in applyInbound.
 //             A peer on a different manifest version may send columns this

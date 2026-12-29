@@ -1,0 +1,4 @@
+mod support;
+
+mod upgrade_synapse_kit_schema_tests;
+mod vector_store_postgres_live_migration_tests;

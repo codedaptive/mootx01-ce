@@ -2,11 +2,10 @@
 //
 // Guard tests for the custom Decodable implementation on AprioriThresholds.
 //
-// SECURITY FIX (planned hardening 2026-06-28): Swift synthesises a
-// Decodable init that sets stored properties directly, bypassing the
-// public init's `max(2, maxK)` floor. A payload with maxK = 0 or 1
-// would produce an AprioriThresholds whose maxK is below the enforced
-// minimum, silently corrupting the for-loop `for _ in 2...thresholds.maxK`.
+// Swift's synthesised Decodable init sets stored properties directly,
+// bypassing the public init's `max(2, maxK)` floor. A payload with maxK = 0
+// or 1 would produce an AprioriThresholds whose maxK is below the enforced
+// minimum, and the loop `for _ in 2...thresholds.maxK` would then trap at range construction.
 // The custom init(from:) routes through the public init so the clamping
 // is always applied regardless of the serialised value.
 
@@ -72,7 +71,7 @@ struct AprioriThresholdsCodableGuardTests {
         #expect(decoded == original, "round-trip must preserve a valid AprioriThresholds")
     }
 
-    /// The public init(maxK:) still enforces the floor (non-regression).
+    /// The public init(maxK:) also enforces the floor.
     @Test func publicInit_maxKBelowFloor_clampedToTwo() {
         let thresholds = AprioriThresholds(minSupport: 0.1, minConfidence: 0.5, maxK: 1)
         #expect(thresholds.maxK == 2,

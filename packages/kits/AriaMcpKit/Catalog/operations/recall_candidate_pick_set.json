@@ -1,0 +1,82 @@
+{
+  "identity": "recall_candidate_pick_set",
+  "name": "moot_recall_candidate_pick_set",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Set how the server's cross-encoder re-ranker picks its candidates: `score` takes them by their retrieval score, `legacy` by their best rank in any lane (the round robin). Saves the pick for every later recall on this server and reports it read back. A frozen server refuses it.",
+  "intents": [
+    "set candidate pick"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "candidate_pick": {
+        "enum": [
+          "score",
+          "legacy"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "candidate_pick"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "origin": {
+            "enum": [
+              "setting",
+              "default"
+            ],
+            "type": "string"
+          },
+          "persisted": {
+            "enum": [
+              "score",
+              "legacy",
+              "refused"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "origin"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_recall_candidate_pick_set"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

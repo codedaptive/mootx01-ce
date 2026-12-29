@@ -12,7 +12,7 @@ context:
   - The identity/federation path is transcendental-free by construction.
 ---
 
-# ADR-001 — Transcendental-Isolation Invariant and Cross-Platform Gate Policy
+# ADR-001: Transcendental-Isolation Invariant and Cross-Platform Gate Policy
 
 **Scope:** SubstrateML, SubstrateKernel, the conformance harness, the porting standard.
 
@@ -20,7 +20,7 @@ context:
 
 The substrate's conformance gate requires **bit-identity**: every committed
 vector is a CRC32 over the exact little-endian bytes of the result, and the gate
-is uniform across primitives — integer and floating-point alike.
+is uniform across primitives, integer and floating-point alike.
 
 Bit-identity on floating point is achievable **only for the operations IEEE-754
 *mandates* to be correctly-rounded**: `+`, `−`, `*`, `/`, and `sqrt`. These
@@ -34,7 +34,7 @@ for `eigenvalue_centrality`/`nmf`, which use only `sqrt`).
 (Swift `Foundation.cos`, Rust `f64::cos`) resolve to the **same Apple system
 `libm`** on Apple Silicon, so they agree and the committed (Apple-generated)
 vectors pass. But the Rust port targets **PC/Linux x86_64 and aarch64**, where
-`f64::exp`/`sin`/`log` call **glibc/musl `libm`** — a different implementation.
+`f64::exp`/`sin`/`log` call **glibc/musl `libm`**: a different implementation.
 A 1-ULP transcendental difference flips the bit-exact CRC.
 
 Seven SubstrateML primitives use transcendentals: `fft` (`sin`/`cos`),
@@ -47,16 +47,16 @@ cross-*language*.
 
 Largely no, and by design:
 
-- **The identity path is transcendental-free.** Estate/drawer fingerprints —
-  the values that must be bit-identical across replicas and that drive sync,
-  dedup, and the KG — are SimHash over **integer bitmaps**. `FloatSimHash` and
+- **The identity path is transcendental-free.** Estate/drawer fingerprints
+  (the values that must be bit-identical across replicas and that drive sync,
+  dedup, and the KG) are SimHash over **integer bitmaps**. `FloatSimHash` and
   `TierContributionFingerprint` use **zero** transcendentals (grep-verified).
 - **Five of the seven are not yet consumed** by any kit (`fft`/rhythm,
   `info_theory`, `lattice_distance`, `dp_or_reduce`).
 - **The two with footprint feed soft consumers.** `bradley_terry` → preference
   ranking; `matrix_decay` → matrix-tier weights decayed locally by the dreaming
   daemon for recall scoring. A measured 2-ULP `exp` divergence flips the
-  bit-exact CRC but leaves the ranking identical — the product never observes it.
+  bit-exact CRC but leaves the ranking identical: the product never observes it.
 
 This matches the substrate's existing **federation-critical vs local-only** split:
 the federation-critical list is already transcendental-free; the transcendental
@@ -73,7 +73,7 @@ primitives are local-only.
 
 2. **Cross-platform gate policy.** The bit-exact CRC gate is correct and
    retained for: all integer primitives, and the correctly-rounded float
-   primitives (`+ − * / sqrt` only — e.g. `eigenvalue_centrality`, `nmf`,
+   primitives (`+ − * / sqrt` only: e.g. `eigenvalue_centrality`, `nmf`,
    `float_simhash`, `tier_contribution`). For the transcendental seven, bit-exact
    CRC is **same-platform only** (genuine Swift↔Rust agreement on one host). A
    cross-platform run of those seven is gated with **ULP-tolerance**, not
@@ -84,7 +84,7 @@ primitives are local-only.
    its own fixed `libm` (correctly-rounded or pinned-polynomial). This is **not**
    undertaken now, because the invariant (1) keeps divergence off the identity
    path. It becomes required only if a future design needs a transcendental
-   result on the federation/identity path — which (1) forbids by default.
+   result on the federation/identity path: which (1) forbids by default.
 
 ## Consequences
 

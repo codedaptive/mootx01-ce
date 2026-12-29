@@ -1,5 +1,5 @@
 {
-  "description": "One drawer with 65 CJK chars (U+7684 × 65). No subject; drawer_subject falls back to content prefix(60 chars). Rust &preview[..60] would panic on non-ASCII boundary; chars().take(60) must be used.",
+  "description": "One drawer with 65 CJK chars (U+7684 × 65). No subject; drawer_subject falls back to content prefix(60 grapheme clusters). Rust &preview[..60] would take only 20 chars; the cut must count grapheme clusters.",
   "drawers": [
     {
       "content": "的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的的",

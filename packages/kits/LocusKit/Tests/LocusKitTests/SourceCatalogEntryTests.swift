@@ -5,10 +5,8 @@ import Testing
 /// Conformance + persistence tests for the `SourceCatalogEntry` noun per arch
 /// spec §7.8.2. The durable, queryable record of an external source from which
 /// references are learned — the `source` slot of the grounding-driven `learn`
-/// verb. The Rust suite mirrors the value-type cases inline in
-/// `source_catalog_entry.rs`; the store round-trip mirrors
-/// `drawer_store_inmemory.rs` source-catalog coverage (conformance gate I-19).
-@Suite("SourceCatalogEntryTests")
+/// verb. Conformance gate I-19 covers the store round-trip.
+@Suite("SourceCatalogEntryTests", .scratchDirectory)
 struct SourceCatalogEntryTests {
 
     // MARK: - Fixture helpers
@@ -17,18 +15,12 @@ struct SourceCatalogEntryTests {
 
     private func makeTempURL() -> URL {
         let name = "locuskit-srccatalog-test-\(UUID().uuidString).sqlite"
-        return URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(name)
-    }
-
-    private func cleanup(_ url: URL) {
-        try? FileManager.default.removeItem(at: url)
-        try? FileManager.default.removeItem(at: url.appendingPathExtension("sqlite-wal"))
-        try? FileManager.default.removeItem(at: url.appendingPathExtension("sqlite-shm"))
+        return TestScratch.directory.appendingPathComponent(name)
     }
 
     private func makeStore() async throws -> (DrawerStore, URL) {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         return (store, url)
     }
 
@@ -66,7 +58,6 @@ struct SourceCatalogEntryTests {
     @Test("addSourceCatalogEntry + getSourceCatalogEntry round-trip every field")
     func store_roundTrip() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         let entry = sample(kind: .federation, udc: "005")
         try await store.addSourceCatalogEntry(entry)
         let loaded = try await store.getSourceCatalogEntry(id: "src-1")
@@ -78,14 +69,12 @@ struct SourceCatalogEntryTests {
     @Test("getSourceCatalogEntry returns nil for a missing id")
     func store_missingId() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         #expect(try await store.getSourceCatalogEntry(id: "no-such-source") == nil)
     }
 
     @Test("sourceCatalogEntry(forHandle:) resolves the source by handle")
     func store_byHandle() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         try await store.addSourceCatalogEntry(sample(id: "src-a", handle: "https://a.example"))
         try await store.addSourceCatalogEntry(sample(id: "src-b", handle: "https://b.example"))
         let a = try await store.sourceCatalogEntry(forHandle: "https://a.example")
@@ -97,7 +86,6 @@ struct SourceCatalogEntryTests {
     @Test("addSourceCatalogEntry rejects an empty lattice anchor")
     func store_rejectsEmptyAnchor() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         // An empty anchor would propagate a fabricated identity through learn.
         let bad = SourceCatalogEntry(
             id: "src-bad",

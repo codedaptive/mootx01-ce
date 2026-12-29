@@ -1,0 +1,19 @@
+# Historical flat fixtures: provenance (written by generate_historical_flat_fixtures).
+make command: make test-one DIR=packages/kits/PersistenceKit/rust CARGO_TEST_ARGS="--test main historical_fixtures::generate_historical_flat_fixtures -- --ignored --nocapture"
+source: Tests/Conformance/historical_flat_fixtures.sql (23259 bytes)
+engine: sqlite_version=3.53.1 sqlite_source_id=2026-05-05 10:34:17 c88b22011a54b4f6fbd149e9f8e4de77658ce58143a1af0e3785e4e64751alt1 cipher_version=4.16.0 community
+build: each section on a routed connection (DQS off), then DQS DML and DDL set on (test-only post-open set), section run, connection closed. Plaintext, no key, no WAL left behind.
+checksums: historical_fixtures.sha256 is maintained manually, not written by the generator. Run all commands from the repository root.
+checksum regeneration command: shasum -a 256 packages/kits/PersistenceKit/Tests/Conformance/historical_flat_fixtures.sql packages/kits/PersistenceKit/Tests/Conformance/historical_hist_swift.flat.sqlite packages/kits/PersistenceKit/Tests/Conformance/historical_hist_rust.flat.sqlite packages/kits/PersistenceKit/Tests/Conformance/historical_sentinel.flat.sqlite packages/kits/PersistenceKit/Tests/Conformance/historical_sentinel_zero.flat.sqlite packages/kits/PersistenceKit/Tests/Conformance/historical_stale_row.flat.sqlite packages/kits/PersistenceKit/Tests/Conformance/historical_stale_chrono.flat.sqlite packages/kits/PersistenceKit/Tests/Conformance/historical_old_shape.flat.sqlite packages/kits/PersistenceKit/Tests/Conformance/historical_sentinel_rust.flat.sqlite packages/kits/PersistenceKit/Tests/Conformance/historical_stale_row_rust.flat.sqlite
+checksum publication: replace packages/kits/PersistenceKit/Tests/Conformance/historical_fixtures.sha256 with the regeneration command's stdout using an editor, retaining the repository-relative paths.
+checksum verification command: shasum -a 256 -c packages/kits/PersistenceKit/Tests/Conformance/historical_fixtures.sha256
+variant	number	file	bytes
+HIST_SWIFT	1	historical_hist_swift.flat.sqlite	20480
+HIST_RUST	2	historical_hist_rust.flat.sqlite	20480
+SENTINEL	3	historical_sentinel.flat.sqlite	20480
+SENTINEL_ZERO	4	historical_sentinel_zero.flat.sqlite	20480
+STALE_ROW	5	historical_stale_row.flat.sqlite	20480
+STALE_CHRONO	6	historical_stale_chrono.flat.sqlite	20480
+OLD_SHAPE	7	historical_old_shape.flat.sqlite	28672
+SENTINEL_RUST	8	historical_sentinel_rust.flat.sqlite	20480
+STALE_ROW_RUST	9	historical_stale_row_rust.flat.sqlite	20480

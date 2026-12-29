@@ -32,7 +32,12 @@ public actor CorpusProviderConfigurationStore {
     }
 
     public func generationToken() async throws -> String? {
-        let rows = try await storage.rowStore.query(
+        try await generationToken(from: storage.rowStore)
+    }
+
+    /// Read the singleton generation token through the caller's row store.
+    func generationToken(from rowStore: any RowStore) async throws -> String? {
+        let rows = try await rowStore.query(
             table: "corpus_provider_configuration",
             where: .eq(
                 Column(table: "corpus_provider_configuration", name: "singleton_id"),
@@ -45,7 +50,12 @@ public actor CorpusProviderConfigurationStore {
     }
 
     public func markCurrent(_ token: String, now: Date) async throws {
-        _ = try await storage.rowStore.upsert(
+        try await markCurrent(token, now: now, into: storage.rowStore)
+    }
+
+    /// Upsert the singleton token and caller's instant through the supplied row store.
+    func markCurrent(_ token: String, now: Date, into rowStore: any RowStore) async throws {
+        _ = try await rowStore.upsert(
             table: "corpus_provider_configuration",
             values: [
                 "singleton_id": .int(1),
@@ -56,7 +66,12 @@ public actor CorpusProviderConfigurationStore {
     }
 
     public func invalidate() async throws {
-        _ = try await storage.rowStore.delete(
+        try await invalidate(into: storage.rowStore)
+    }
+
+    /// Delete the configuration attestation through the caller's row store.
+    func invalidate(into rowStore: any RowStore) async throws {
+        _ = try await rowStore.delete(
             table: "corpus_provider_configuration", where: .isTrue)
     }
 }

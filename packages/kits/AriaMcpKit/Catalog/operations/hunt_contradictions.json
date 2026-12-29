@@ -1,0 +1,152 @@
+{
+  "identity": "hunt_contradictions",
+  "name": "moot_hunt_contradictions",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Analyze authorized memories for contradiction candidates without filing links.",
+  "intents": [
+    "Analyze authorized memories for contradiction candidates without filing links."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "limit": {
+        "maximum": 1000,
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "analysis_ref": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "candidates": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "candidate_id": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "reason": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "source": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "event_time": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "excerpt": {
+                      "type": "string"
+                    },
+                    "fetch": {
+                      "$fragment": "fetch_schema"
+                    },
+                    "memory_id": {
+                      "format": "uuid",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "memory_id",
+                    "excerpt",
+                    "event_time",
+                    "fetch"
+                  ],
+                  "type": "object"
+                },
+                "target": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "event_time": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "excerpt": {
+                      "type": "string"
+                    },
+                    "fetch": {
+                      "$fragment": "fetch_schema"
+                    },
+                    "memory_id": {
+                      "format": "uuid",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "memory_id",
+                    "excerpt",
+                    "event_time",
+                    "fetch"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "candidate_id",
+                "reason",
+                "source",
+                "target"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "analysis_ref",
+          "expires_at",
+          "candidates"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_hunt_contradictions"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false,
+  "lens_lane_order": 12
+}

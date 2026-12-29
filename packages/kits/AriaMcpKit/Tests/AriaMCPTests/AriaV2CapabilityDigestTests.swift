@@ -2,12 +2,13 @@ import Foundation
 import Testing
 @testable import AriaMCP
 import AriaMCPWire
+import ServingLib
 
 @Suite("ARIA v2 capability digest")
 struct AriaV2CapabilityDigestTests {
     @Test func selectedCatalogDigestSharedVector() throws {
         let digest = AriaV2SelectedCatalog.capabilityDigest
-        #expect(digest == "c2b614a9099dc2bac3a63358944b781eb81b1c002fa18f556808d51a3a16c275")
+        #expect(digest == "2daa6c70cdd6468a0bdd67abcea78b88686bf4b721ad9e261d869ebb919b4627")
         let artifactURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .appendingPathComponent("../../Registry/aria-v2-selected-release.json")
@@ -107,7 +108,8 @@ struct AriaV2CapabilityDigestTests {
                 intents: ["synthetic"],
                 example: .object(["argument": .string("value")]),
                 prerequisites: ["synthetic-capability"]
-            )
+            ),
+            annotations: .init(readOnly: effect == .read, destructive: false, openWorld: false)
         )
     }
 }

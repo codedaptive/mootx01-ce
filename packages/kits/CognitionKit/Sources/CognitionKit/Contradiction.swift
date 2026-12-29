@@ -3,28 +3,15 @@ import GeniusLocusKit
 import LocusKit
 import NeuronKit
 
-/// The odd-ones-out: drawer ids whose cohesion with the recalled set is
-/// anomalously low, plus how many drawers were considered.
-public struct ContradictionOutput: Sendable, Equatable {
-    public let outliers: [String]
-    public let considered: Int
-    public init(outliers: [String], considered: Int) {
-        self.outliers = outliers
-        self.considered = considered
-    }
-}
-
 /// Contradiction / odd-one-out — the conscious "what doesn't fit"
 /// recipe (Lens 5, Surprise). Recall a set, score each drawer's content
 /// cohesion with its peers (mean shingle similarity), and flag the ones
-/// whose cohesion is anomalously LOW (a negative-z outlier) — the
-/// memory in tension with the rest. The estate notices when something
-/// doesn't belong.
+/// whose cohesion is anomalously LOW (a negative-z outlier): the memory in
+/// tension with the rest. The estate notices when something doesn't belong.
 ///
-/// Layer discipline (SPEC § 5, B-1/B-2): pure sequencing — recall via
-/// GLK + NeuronKit `shingleSimilarity` (cohesion) + NeuronKit
-/// `anomalies` (which surfaces SubstrateML's AnomalyDetection).
-/// Read-only (B-6, I-6). Swift version of `run_contradiction`.
+/// Layer discipline (SPEC § 7 B-1/B-2): pure sequencing. Recall via GLK,
+/// NeuronKit `shingleSimilarity` for cohesion, and NeuronKit `anomalies`
+/// (which surfaces SubstrateML's AnomalyDetection). Read-only (B-6, I-6).
 public enum Contradiction {
 
     /// Flag drawers that don't fit the recalled set: cohesion[i] = mean
@@ -33,26 +20,35 @@ public enum Contradiction {
     /// `threshold`) is in tension. Needs at least 3 drawers to define
     /// "fit". Read-only; a recall failure propagates.
     ///
-    /// Per spec § 7.3, `.structured` hydration returns `content = ""`
-    /// (blob loading is skipped unless the filter chain has a content
-    /// predicate or hydration is `.full`). This recipe requires the
-    /// content body to compute shingle similarity, so the caller's
-    /// hydration level is overridden to `.full` unconditionally. The
-    /// rest of the frame (filter chain, limit, ordering, asOf) is
-    /// preserved exactly as supplied.
+    /// Per LOCUSKIT_SPEC § 5 B-12, `.structured` hydration returns `content = ""`
+    /// unless the filter chain has a content predicate or hydration is
+    /// `.full`. This recipe needs the body for shingle similarity, so the
+    /// hydration level is overridden to `.full` unconditionally. The rest
+    /// of the frame (filter chain, limit, ordering, asOf) is preserved as
+    /// supplied.
+    ///
+    /// `now` is the caller's instant: every GLK recall the recipe makes runs
+    /// at it; GLK uses it for the lanes, the fetch window and the trace stamps.
     public static func run(
         kit: GeniusLocusKit,
         handle: EstateHandle,
         frame: LocusKit.RecallFrame,
-        threshold: Float
+        threshold: Float,
+        now: Date
     ) async throws -> ContradictionOutput {
-        // Override hydration to .full: shingleSimilarity operates on
-        // drawer.content, which is always "" under .structured (spec § 7.3).
-        // Without .full the pairwise similarity is uniformly 0 and the
-        // outlier detector runs on a flat cohesion vector — silent garbage.
+        try await run(reads: kit, handle: handle, frame: frame, threshold: threshold, now: now)
+    }
+
+    static func run(
+        reads: some RecipeEstateReads,
+        handle: EstateHandle,
+        frame: LocusKit.RecallFrame,
+        threshold: Float,
+        now: Date
+    ) async throws -> ContradictionOutput {
         var fullFrame = frame
         fullFrame.hydrationLevel = .full
-        let drawers = try await kit.recall(handle, fullFrame)
+        let drawers = try await reads.recall(handle, fullFrame, now: now)
         let count = drawers.count
         guard count >= 3 else {
             return ContradictionOutput(outliers: [], considered: count)

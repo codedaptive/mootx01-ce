@@ -1,0 +1,89 @@
+{
+  "identity": "vault_import",
+  "name": "moot_vault_import",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Import a local vault into the selected estate.",
+  "intents": [
+    "Import a local vault into the selected estate."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "mode": {
+        "type": "string"
+      },
+      "vaultPath": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "vaultPath"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "job_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "note_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "complete"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "status",
+          "note_count"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_vault_import"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [
+    "vault"
+  ],
+  "read_only": false,
+  "destructive": true,
+  "open_world": true
+}

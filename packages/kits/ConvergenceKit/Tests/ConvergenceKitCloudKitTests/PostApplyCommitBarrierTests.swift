@@ -1,3 +1,4 @@
+@testable import ConvergenceKitCloudKitTestSupport
 import CloudKit
 import ConvergenceKit
 import ConvergenceKitCloudKit
@@ -177,11 +178,7 @@ struct PostApplyCommitBarrierTests {
             values: ["id": .uuid(rowID), "title": .text("semantic barrier")],
             conflictColumns: ["id"]
         )
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-        while ContinuousClock.now < deadline,
-              try await OutboxStore.readBatch(from: sourceStorage).isEmpty {
-            await Task.yield()
-        }
+        _ = try await waitUntil { try await !OutboxStore.readBatch(from: sourceStorage).isEmpty }
         #expect(try await !OutboxStore.readBatch(from: sourceStorage).isEmpty)
         _ = try await source.push()
 

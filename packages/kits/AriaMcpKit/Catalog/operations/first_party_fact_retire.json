@@ -1,0 +1,90 @@
+{
+  "identity": "first_party_fact_retire",
+  "name": "moot_retire_fact",
+  "lanes": [
+    "first_party"
+  ],
+  "effect": "write",
+  "description": "Retire one fact with an explicit reason.",
+  "intents": [],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "oneOf": [
+      {
+        "not": {
+          "required": [
+            "fact_id"
+          ]
+        },
+        "required": [
+          "id"
+        ]
+      },
+      {
+        "not": {
+          "required": [
+            "id"
+          ]
+        },
+        "required": [
+          "fact_id"
+        ]
+      }
+    ],
+    "properties": {
+      "fact_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "reason": {
+        "type": "string"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "meta": {
+        "additionalProperties": true,
+        "properties": {
+          "effect": {
+            "const": "write"
+          }
+        },
+        "required": [
+          "effect"
+        ],
+        "type": "object"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_retire_fact"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

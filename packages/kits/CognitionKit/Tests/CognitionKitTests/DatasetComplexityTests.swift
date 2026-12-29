@@ -1,3 +1,5 @@
+// Over 150 lines: one suite's tests; the small-files rule starts a new test file past 300 lines.
+
 import Testing
 import Foundation
 import NeuronKit

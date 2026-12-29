@@ -1,0 +1,14 @@
+{
+  "vectors": [
+    {"name": "url with credentials and port", "connection_string": "postgres://user:secret@db.example.com:5432/estate", "expected": "db.example.com"},
+    {"name": "postgresql scheme without credentials", "connection_string": "postgresql://db.example.com/estate", "expected": "db.example.com"},
+    {"name": "bracketed ipv6 host", "connection_string": "postgres://u:p%40ss@[::1]:5432/db", "expected": "[::1]"},
+    {"name": "empty host is localhost", "connection_string": "postgres://u:pw@/db", "expected": "localhost"},
+    {"name": "query password with user only", "connection_string": "postgres://u@h?password=s3cret", "expected": "h"},
+    {"name": "host and port only", "connection_string": "postgres://h:5432", "expected": "h"},
+    {"name": "raw at in password follows the driver's first at", "connection_string": "postgres://u:p@ss/x@h/db", "expected": "ss"},
+    {"name": "host carrying the password is hidden", "connection_string": "postgres://u:dbhost@dbhost/estate", "expected": "[REDACTED]"},
+    {"name": "key value string is hidden", "connection_string": "host=db password=s3cret", "expected": "[REDACTED]"},
+    {"name": "other scheme is hidden", "connection_string": "mysql://u:pw@h/db", "expected": "[REDACTED]"}
+  ]
+}

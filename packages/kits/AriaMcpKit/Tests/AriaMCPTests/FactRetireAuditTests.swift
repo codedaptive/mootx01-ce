@@ -9,11 +9,11 @@
 //
 // Three assertions on the single audit event that must exist:
 //   1. verb == "retract"       — correct verb from withdrawKGFact
-//   2. actor == server identity — changedBy is now context.serverIdentity
-//   3. reason == caller reason  — reason is now forwarded from the request
+//   2. actor == server identity — changedBy is context.serverIdentity
+//   3. reason == caller reason  — reason is forwarded from the request
 //
 // Each assertion stands alone, so a failure names the field that moved:
-// the actor case also asserts the value is NOT the old hardcoded literal
+// the actor case also asserts the value is NOT the hardcoded literal
 // "aria-v2-retire-fact", and a third test covers an omitted reason.
 
 import Testing
@@ -23,6 +23,8 @@ import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 import SubstrateTypes
+import AriaMCPTestSupport
+import ServingLib
 @testable import AriaMCP
 
 // ---------------------------------------------------------------------------
@@ -43,11 +45,11 @@ private func openBareEstate(identity: String = "aria-mcp-server")
     let owner = OwnerCredentials(ownerIdentifier: "fact-retire-audit-tests")
     let storage = InMemoryStorage(
         configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-    _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
+    _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
     let handle = try await kit.open(
         storage: storage,
         owner: owner,
-        identityKeyStore: InMemoryEstateIdentityKeyStore())
+        identityKeyStore: InMemoryEstateIdentityKeyStore(), now: pinnedCaptureInstant)
     let dispatcher = ToolDispatcher(kit: kit, handle: handle, serverIdentity: identity)
     return (dispatcher, kit, handle)
 }
@@ -64,7 +66,7 @@ struct FactRetireAuditTests {
     // -----------------------------------------------------------------------
 
     /// Retire a fact with reason="audit-reason-a". The audit row must carry
-    /// that exact reason string. Before the fix, reason was always nil.
+    /// that exact reason string.
     @Test("moot_retire_fact: audit row carries the caller-supplied reason")
     func retireFactAuditRowCarriesReason() async throws {
         let (dispatcher, kit, handle) = try await openBareEstate()
@@ -87,8 +89,7 @@ struct FactRetireAuditTests {
                 "reason":  .string("audit-reason-a"),
             ]))
         let retiredData = try #require(data(retireResult))
-        #expect(retiredData["fact_id"]?.stringValue == factIDStr,
-                "moot_retire_fact must echo the fact_id in structuredContent.data")
+        #expect(retiredData.isEmpty, "moot_retire_fact must not echo the supplied fact_id")
 
         // Read the audit trail and check the single row.
         let events = try await kit.auditTrail(in: handle, rowID: factIDStr)
@@ -100,11 +101,11 @@ struct FactRetireAuditTests {
     }
 
     // -----------------------------------------------------------------------
-    // Test 2: actor is server identity, not the old constant
+    // Test 2: actor is server identity, not a constant
     // -----------------------------------------------------------------------
 
     /// The audit actor must equal the serverIdentity injected at dispatcher
-    /// construction, not the old hard-coded constant "aria-v2-retire-fact".
+    /// construction, not the hard-coded constant "aria-v2-retire-fact".
     @Test("moot_retire_fact: audit actor equals serverIdentity, not 'aria-v2-retire-fact'")
     func retireFactAuditActorEqualsServerIdentity() async throws {
         let serverID = "test-mootx01-host"

@@ -1,55 +1,35 @@
 // HLCTests.swift
 //
-// Per-type suite for HLC (Hybrid Logical Clock) + HLCGenerator.
-// Mirrors the Rust `hlc.rs` inline #[test] set:
+// Per-type suite for HLC (Hybrid Logical Clock). HLCGeneratorTests.swift
+// and HLC+SerializationTests.swift hold the generator and wire tests.
+// Mirrors the Rust `hlc/tests.rs` set:
 //   monotonic_within_same_millisecond, physical_advance_resets_logical,
 //   receive_advances_past_remote, total_order_uses_node_id_as_tiebreaker,
-//   wire_round_trip, causality_preserved_across_replicas.
-// Adds the packed 8-byte round-trip (Swift §12.3 surface).
+//   order_ranks_physical_then_logical_then_node, wire_round_trip, causality_preserved_across_replicas, hlc_wire_keys,
+//   diagnosis_vector_carries_counter, send_carries_at_counter_max,
+//   receive_both_at_max_carries, receive_both_at_max_takes_larger_counter,
+//   receive_local_at_max_carries,
+//   receive_remote_at_max_carries, send_refuses_at_top_of_range,
+//   receive_refuses_at_top_of_range, advanced_carries_at_counter_max,
+//   advanced_refuses_at_top_of_range.
+// Adds the packed 8-byte round-trip. The Rust packed() and from_packed
+// (hlc/hlc_impl.rs) carry no test, so this round-trip is covered here only.
 
+import Foundation
 import Testing
 @testable import SubstrateTypes
 
 @Suite("HLC — clock + generator")
 struct HLCTests {
 
-    @Test("send is monotonic within the same millisecond")
-    func monotonicWithinSameMillisecond() {
-        var g = HLCGenerator(nodeID: 7)
-        let a = g.send(now: 1000)
-        let b = g.send(now: 1000)
-        let c = g.send(now: 1000)
-        #expect(a < b)
-        #expect(b < c)
-        #expect(a.physicalTime == 1000)
-        #expect(b.physicalTime == 1000)
-        #expect(c.physicalTime == 1000)
-        #expect(a.logicalCount == 0)
-        #expect(b.logicalCount == 1)
-        #expect(c.logicalCount == 2)
-    }
-
-    @Test("physical advance resets the logical counter")
-    func physicalAdvanceResetsLogical() {
-        var g = HLCGenerator(nodeID: 7)
-        _ = g.send(now: 1000)
-        _ = g.send(now: 1000)
-        let c = g.send(now: 2000)
-        #expect(c.physicalTime == 2000)
-        #expect(c.logicalCount == 0)
-    }
-
-    @Test("receive advances past a higher remote timestamp")
-    func receiveAdvancesPastRemote() {
-        var g = HLCGenerator(nodeID: 7)
-        _ = g.send(now: 1000)
-        let remote = HLC(physicalTime: 5000, logicalCount: 10, nodeID: 99)
-        let t = g.receive(remote: remote, now: 500)
-        // Local wall (500) is behind both ours (1000) and remote (5000),
-        // so maxPhysical = remote.physicalTime = 5000, logical = remote+1.
-        #expect(t.physicalTime == 5000)
-        #expect(t.logicalCount == 11)
-        #expect(t.nodeID == 7)
+    /// Twin of `hlc_wire_keys` in the Rust hlc/tests.rs.
+    @Test func hlcWireKeys() throws {
+        let hlc = HLC(physicalTime: 1000, logicalCount: 2, nodeID: 3)
+        let wire = try #require(
+            try JSONSerialization.jsonObject(with: JSONEncoder().encode(hlc)) as? [String: Int])
+        #expect(wire == ["physicalTime": 1000, "logicalCount": 2, "nodeID": 3])
+        let json = Data(#"{"physicalTime":1000,"logicalCount":2,"nodeID":3}"#.utf8)
+        #expect(try JSONDecoder().decode(HLC.self, from: json) == hlc)
     }
 
     @Test("total order uses nodeID as the final tiebreaker")
@@ -59,30 +39,18 @@ struct HLCTests {
         #expect(a < b)
     }
 
-    @Test("wireBytes round-trips through init(wireBytes:)")
-    func wireRoundTrip() throws {
-        let t = HLC(physicalTime: 0x1234_5678_9ABC, logicalCount: 42, nodeID: 7)
-        let wire = t.wireBytes
-        let back = try HLC(wireBytes: wire)
-        #expect(t == back)
-    }
-
-    @Test("init(wireBytes:) rejects a wrong-length buffer")
-    func wireBytesWrongLengthThrows() {
-        #expect(throws: HLCError.invalidWireLength(15)) {
-            _ = try HLC(wireBytes: [UInt8](repeating: 0, count: 15))
-        }
-    }
-
-    @Test("causality is preserved across replicas (X → Y)")
-    func causalityPreservedAcrossReplicas() {
-        // Replica A sends X; replica B receives X then sends Y; HLC(X) < HLC(Y).
-        var a = HLCGenerator(nodeID: 1)
-        var b = HLCGenerator(nodeID: 2)
-        let x = a.send(now: 1000)
-        _ = b.receive(remote: x, now: 900)   // B's clock is slightly behind
-        let y = b.send(now: 900)
-        #expect(x < y)
+    @Test("order ranks physical time, then logical count, then node ID")
+    func orderRanksPhysicalThenLogicalThenNode() {
+        let a = HLC(physicalTime: 1000, logicalCount: 9, nodeID: 9)
+        let b = HLC(physicalTime: 1001, logicalCount: 0, nodeID: 0)
+        let c = HLC(physicalTime: 1000, logicalCount: 0, nodeID: 9)
+        let d = HLC(physicalTime: 1000, logicalCount: 1, nodeID: 0)
+        #expect(a < b)
+        #expect(!(b < a))
+        #expect(c < d)
+        #expect(!(d < c))
+        #expect(d < b)
+        #expect(!(b < d))
     }
 
     @Test("packed 8-byte form round-trips (low bits, federation surface)")
@@ -95,10 +63,26 @@ struct HLCTests {
         #expect(back.nodeID == 0x7F)
     }
 
+    @Test func advancedCarriesAtCounterMax() throws {
+        let previous = HLC(physicalTime: 100, logicalCount: Int32.max, nodeID: 7)
+        let stamp = try previous.advanced()
+        #expect(stamp == HLC(physicalTime: 101, logicalCount: 0, nodeID: 7))
+        #expect(stamp > previous)
+        #expect(try HLC(physicalTime: 100, logicalCount: 5, nodeID: 7).advanced()
+                == HLC(physicalTime: 100, logicalCount: 6, nodeID: 7))
+    }
+
+    @Test func advancedRefusesAtTopOfRange() {
+        let top = HLC(physicalTime: Int64.max, logicalCount: Int32.max, nodeID: 7)
+        #expect(throws: HLCError.counterExhausted) {
+            _ = try top.advanced()
+        }
+    }
+
     @Test("advanced() bumps logical and preserves physical + node")
-    func advancedBumpsLogical() {
+    func advancedBumpsLogical() throws {
         let t = HLC(physicalTime: 1000, logicalCount: 4, nodeID: 3)
-        let n = t.advanced()
+        let n = try t.advanced()
         #expect(n.physicalTime == 1000)
         #expect(n.logicalCount == 5)
         #expect(n.nodeID == 3)

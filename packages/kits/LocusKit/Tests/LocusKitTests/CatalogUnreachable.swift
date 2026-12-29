@@ -1,0 +1,1 @@
+struct CatalogUnreachable: Error {}

@@ -1,3 +1,4 @@
+// codechi:test zit
 // recall_signal_budget_parity.rs
 //
 // Conformance vectors for `RecallSignalBudget::resolve` (COL-1). The same
@@ -18,11 +19,18 @@ fn weights() -> RecallWeights {
         locus: 0.2,
         bm25: 0.3,
         vector: 0.3,
+        span: 0.0,
+        cross: 0.0,
         matrix: 0.1,
         field_fit: 0.1,
         diversity: 0.1,
         graph: 0.1,
     }
+}
+
+/// V8 weights: the COL-1 base plus span and cross slices of 0.2 (total 1.6).
+fn encoder_weights() -> RecallWeights {
+    RecallWeights { span: 0.2, cross: 0.2, ..weights() }
 }
 
 fn resolve(keys: &[(&str, f32)], absent: &[SignalColumn]) -> RecallSignalBudget {
@@ -122,7 +130,31 @@ fn v7_all_budgeted_excluded_is_all_zero_without_div_by_zero() {
     assert!(b.matrix == 0.0 && b.graph == 0.0 && b.preference == 0.0);
     assert_eq!(b.agreement, 1.0);
     assert_eq!(b.redistribution, 1.0);
-    assert_eq!(b.excluded.len(), 7);
+    assert_eq!(b.excluded.len(), 9);
+}
+
+/// V8: span and cross slices; an unscored cross column is absent and
+/// redistributes 1.6/1.4. Twin of Swift `v8EncoderColumns`.
+#[test]
+fn v8_encoder_columns_unscored_cross_redistributes_1_6_over_1_4() {
+    let w = encoder_weights();
+    let absent: HashSet<SignalColumn> = HashSet::from([SignalColumn::Cross]);
+    let b = RecallSignalBudget::resolve(&w, |_| 1.0, &absent);
+    assert!(near(b.redistribution, 1.1428572));
+    assert!(near(b.locus, 0.22857144));
+    assert!(near(b.bm25, 0.34285718));
+    assert!(near(b.vector, 0.34285718));
+    assert!(near(b.span, 0.22857144));
+    assert_eq!(b.cross, 0.0);
+    assert!(near(b.field_fit, 0.11428572));
+    assert!(near(b.matrix, 0.11428572));
+    assert!(near(b.graph, 0.11428572));
+    assert!(near(b.preference, 0.11428572));
+    assert_eq!(b.excluded, HashSet::from([SignalColumn::Cross]));
+    let neutral = RecallSignalBudget::resolve(&w, |_| 1.0, &HashSet::new());
+    assert!(neutral.span == w.span && neutral.cross == w.cross && neutral.redistribution == 1.0);
+    let no_span = RecallSignalBudget::resolve(&w, |k| if k == RecallShape::SIGNAL_SPAN { 0.0 } else { 1.0 }, &HashSet::new());
+    assert!(no_span.span == 0.0 && no_span.excluded == HashSet::from([SignalColumn::Span]), "signal:span at 0 excludes the span column");
 }
 
 #[test]
@@ -130,6 +162,8 @@ fn signal_key_constants_match_column_keys() {
     assert_eq!(RecallShape::SIGNAL_LOCUS, SignalColumn::Locus.lane_key());
     assert_eq!(RecallShape::SIGNAL_BM25, SignalColumn::Bm25.lane_key());
     assert_eq!(RecallShape::SIGNAL_VECTOR, SignalColumn::Vector.lane_key());
+    assert_eq!(RecallShape::SIGNAL_SPAN, SignalColumn::Span.lane_key());
+    assert_eq!(RecallShape::SIGNAL_CROSS, SignalColumn::Cross.lane_key());
     assert_eq!(RecallShape::SIGNAL_FIELD_FIT, SignalColumn::FieldFit.lane_key());
     assert_eq!(RecallShape::SIGNAL_MATRIX, SignalColumn::Matrix.lane_key());
     assert_eq!(RecallShape::SIGNAL_GRAPH, SignalColumn::Graph.lane_key());

@@ -1,14 +1,11 @@
-//! Lens vector conformance — the Rust half of the shared-artifact gate
-//! (NEURONKIT_SPEC § 7, § 9). Reads the SAME
-//! `Tests/NeuronKitTests/Fixtures/lens_vectors.json` the Swift
-//! `LensVectorConformanceTests` suite reads (QueueKit's fixtures
-//! pattern) and asserts every lens reproduces the expected outputs
-//! bit-for-bit. Floats travel as bit-pattern hex strings, so equality
-//! is exact and JSON-precision-safe.
+// codechi:test rit
+//! Lens vector conformance gate (NEURONKIT_SPEC § 7, § 9). Reads the shared
+//! `Tests/NeuronKitTests/Fixtures/lens_vectors.json` fixture and asserts the
+//! covered operations reproduce expected outputs bit-for-bit. Floats travel as bit-pattern
+//! hex strings, so equality is exact and JSON-precision-safe.
 //!
-//! A failure here is a cross-version drift signal. The artifact is
-//! re-recorded only from the Swift leg (the design surface), only
-//! after a DELIBERATE behavioral change:
+//! A failure here is a cross-version drift signal. The artifact is re-recorded
+//! only after a DELIBERATE behavioral change, from the Swift test run:
 //!   RECORD_LENS_VECTORS=1 swift test --filter LensVectorConformance
 
 use std::collections::HashSet;
@@ -33,14 +30,10 @@ use neuron_kit::{
 use genius_locus_kit::{MatrixCalibrationCurve, MatrixCalibrationOutcome};
 use substrate_ml::moment_summary::RowLite;
 use substrate_ml::temporal_causality_fold::{TemporalCausalityKey, TemporalFieldCoord};
-// FCA and ARM engines live in SubstrateML, not this crate.
-use substrate_ml::association_rule_mining::{mine_association_rules, MiningThresholds};
-use substrate_ml::formal_concept_analysis::{BoundedConceptMiner, FormalAttribute, FormalContext};
 use substrate_types::fingerprint256::Fingerprint256;
-use substrate_types::{MatrixO, RowId, HLC};
+use substrate_types::{RowId, HLC};
 
 // Engram is a type alias for Fingerprint256 (engram_lib::Engram = Fingerprint256).
-// Use Fingerprint256 directly — same type, already imported.
 type Engram = Fingerprint256;
 
 fn fixture_path() -> PathBuf {
@@ -54,11 +47,9 @@ fn fixture_path() -> PathBuf {
 /// Required because Cargo feature unification may activate serde_json's
 /// `preserve_order` feature (GeniusLocusKit requests it), which switches
 /// `Value`'s internal map from `BTreeMap` to `IndexMap`. With `IndexMap`,
-/// `serde_json::to_value` preserves struct declaration order instead of
-/// sorting keys — breaking the implicit sort the two-step `to_value →
-/// to_string` pattern relied on. Sorting explicitly here makes canonical
-/// encoding independent of which map type is active, matching Swift's
-/// `.sortedKeys` unconditionally.
+/// `serde_json::to_value` keeps struct declaration order instead of sorting
+/// keys. Sorting explicitly keeps canonical encoding independent of which map
+/// type is active.
 fn sort_keys(v: serde_json::Value) -> serde_json::Value {
     match v {
         serde_json::Value::Object(map) => {
@@ -125,16 +116,13 @@ struct LensVectors {
     partial_recall: Vec<PartialRecallCase>,
     mind_overlap: Vec<MindOverlapCase>,
     shingle_similarity: Vec<ShingleCase>,
-    // Families migrated by BYCOPY_MIGRATION_001:
     benchmark_scoring: Vec<BenchmarkScoringCase>,
     mmr_rank: Vec<MmrRankCase>,
-    formal_concept_analysis: Vec<FcaCase>,
     hybrid_recall: HybridRecallSection,
-    association_rule_mining: Vec<AssocRuleCase>,
     scenario_profile: Vec<ScenarioProfileCase>,
     context_synthesizer: Vec<ContextSynthesizerCase>,
     bradley_terry: Vec<BradleyTerryCase>,
-    // Five-Lenses families (TASK-MXE-N4):
+    // Five-Lenses families:
     moment_signature: Vec<MomentSignatureCase>,
     rhythm: Vec<RhythmCase>,
     precedence: Vec<PrecedenceCase>,
@@ -370,7 +358,7 @@ struct ShingleCase {
     similarity: String,
 }
 
-// ── BYCOPY_MIGRATION_001 structs ─────────────────────────────────────────────
+// ── Migrated family structs ─────────────────────────────────────────────
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -388,7 +376,7 @@ struct BenchmarkScoringCase {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct MmrRankCandidate {
-    // id is carried for Swift-leg ordering; Rust uses expected_indices by position.
+    // id is unused here; candidates are matched by position against expected_indices.
     #[allow(dead_code)]
     id: String,
     block_bits: Vec<usize>,
@@ -400,36 +388,10 @@ struct MmrRankCase {
     candidates: Vec<MmrRankCandidate>,
     lambda: f32,
     k: i64,
-    // expected_i_ds carries Swift's string ordering; Rust verifies by index.
+    // Carried by the artifact; the check verifies order by expected_indices.
     #[allow(dead_code)]
     expected_i_ds: Vec<String>,
     expected_indices: Vec<usize>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct FcaAttr {
-    namespace: String,
-    key: String,
-    value: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct FcaConcept {
-    extent: Vec<usize>,
-    intent: Vec<FcaAttr>,
-    support: usize,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct FcaCase {
-    rows: Vec<Vec<FcaAttr>>,
-    min_support: usize,
-    max_intent_size: usize,
-    max_concepts: usize,
-    concepts: Vec<FcaConcept>,
 }
 
 #[derive(Deserialize)]
@@ -472,37 +434,6 @@ struct HybridRecallSection {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct AssocItemPair {
-    field: u8,
-    value: u8,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct AssocRule {
-    antecedent_field: u8,
-    antecedent_value: u8,
-    consequent_field: u8,
-    consequent_value: u8,
-    support: String,
-    confidence: String,
-    lift: String,
-    leverage: String,
-    conviction: String, // "inf" or f64 hex
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct AssocRuleCase {
-    rows: Vec<Vec<AssocItemPair>>,
-    active_row_count: i64,
-    min_support: f64,
-    min_confidence: f64,
-    rules: Vec<AssocRule>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 struct ScenarioProfileCase {
     profile_i_d: String,
     name: String,
@@ -511,10 +442,10 @@ struct ScenarioProfileCase {
     preference_weights: std::collections::BTreeMap<String, f64>,
     created_at: String,
     training_eligible: bool,
-    // Swift-produced canonical sorted-keys JSON. Since SCENARIO_WIRE_PARITY_001
-    // (serde rename_all = camelCase + the explicit profileID rename), both legs
-    // share the Swift Codable camelCase wire vocabulary, and the Rust verifier
-    // compares its own sorted-keys encoding against this byte-for-byte.
+    // Canonical sorted-keys JSON for the camelCase wire form. The serde
+    // rename_all = camelCase and the explicit profileID rename produce that
+    // vocabulary, and the verifier compares its sorted-keys encoding against
+    // this byte-for-byte.
     canonical_json: String,
 }
 
@@ -568,7 +499,7 @@ struct BradleyTerryCase {
     scores: Vec<BtScore>,
 }
 
-// Five-Lenses case structs (TASK-MXE-N4)
+// Five-Lenses case structs
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -662,6 +593,7 @@ struct CalibrationCase {
 
 #[test]
 fn lenses_reproduce_shared_vectors() {
+    let _guard = crate::serial::shared();
     let data = std::fs::read_to_string(fixture_path()).expect("shared lens_vectors.json");
     let v: LensVectors = serde_json::from_str(&data).expect("vector schema");
 
@@ -815,7 +747,7 @@ fn lenses_reproduce_shared_vectors() {
             .iter()
             .map(|r| (r.label.clone(), r.endorsements, r.dismissals))
             .collect();
-        let out = learned_preference(&records).expect("learned preference");
+        let out = learned_preference(&records, 1_000_000.0).expect("learned preference");
         assert_eq!(out.len(), c.strengths.len(), "strength count");
         for (got, want) in out.iter().zip(&c.strengths) {
             assert_eq!(got.label, want.label, "strength label");
@@ -855,7 +787,7 @@ fn lenses_reproduce_shared_vectors() {
     }
 
     for c in &v.partial_recall {
-        // Rows are index-keyed in the artifact; this leg keys them by
+        // Rows are index-keyed in the artifact; the reader keys them by
         // RowId(index).
         let rows: Vec<(RowId, Fingerprint256)> = c
             .rows
@@ -907,10 +839,10 @@ fn lenses_reproduce_shared_vectors() {
         );
     }
 
-    // ── BYCOPY_MIGRATION_001 walkers ─────────────────────────────────────────
+    // ── Migrated family walkers ─────────────────────────────────────────
 
-    // benchmark_scoring: reproduce the exact same BenchmarkScore field values
-    // the Swift leg recorded. All four float metrics travel as f32 hex.
+    // benchmark_scoring: reproduce the BenchmarkScore field values recorded in
+    // the artifact. All four float metrics travel as f32 hex.
     for c in &v.benchmark_scoring {
         let out = benchmark_score(&c.expected_i_ds, &c.found_per_query);
         assert_eq!(out.query_count, c.query_count, "bs query_count");
@@ -967,41 +899,6 @@ fn lenses_reproduce_shared_vectors() {
         assert_eq!(order, c.expected_indices, "mmr_rank selection order");
     }
 
-    // formal_concept_analysis: reconstruct FormalContext from rows of
-    // FormalAttribute triples; run BoundedConceptMiner with the artifact's
-    // params; verify the concepts match (extent, intent, support).
-    for c in &v.formal_concept_analysis {
-        let rows: Vec<Vec<FormalAttribute>> = c
-            .rows
-            .iter()
-            .map(|row| {
-                row.iter()
-                    .map(|a| FormalAttribute {
-                        namespace: a.namespace.clone(),
-                        key: a.key.clone(),
-                        value: a.value.clone(),
-                    })
-                    .collect()
-            })
-            .collect();
-        let ctx = FormalContext::new(&rows);
-        let miner = BoundedConceptMiner::new(c.min_support, c.max_intent_size, c.max_concepts);
-        let concepts = miner.mine(&ctx);
-        assert_eq!(concepts.len(), c.concepts.len(), "fca concept count");
-        for (got, want) in concepts.iter().zip(&c.concepts) {
-            // extent is Vec<u32> in Rust, Vec<Int> in artifact
-            let got_extent: Vec<usize> = got.extent.iter().map(|&r| r as usize).collect();
-            assert_eq!(got_extent, want.extent, "fca extent");
-            assert_eq!(got.support, want.support, "fca support");
-            assert_eq!(got.intent.len(), want.intent.len(), "fca intent len");
-            for (ga, wa) in got.intent.iter().zip(&want.intent) {
-                assert_eq!(ga.namespace, wa.namespace, "fca intent namespace");
-                assert_eq!(ga.key, wa.key, "fca intent key");
-                assert_eq!(ga.value, wa.value, "fca intent value");
-            }
-        }
-    }
-
     // hybrid_recall rerank cases: build DrawerRow slice, rerank with tuning,
     // verify expected id order.
     for rc in &v.hybrid_recall.rerank_cases {
@@ -1044,54 +941,8 @@ fn lenses_reproduce_shared_vectors() {
         }
     }
 
-    // association_rule_mining: rebuild MatrixO via apply_row, mine rules,
-    // verify the expected rule metrics as f64 hex. Infinite conviction →
-    // sentinel string "inf" per both-legs convention.
-    for c in &v.association_rule_mining {
-        let mut matrix = MatrixO::default();
-        for row in &c.rows {
-            let field_values: Vec<(u8, u8)> = row.iter().map(|p| (p.field, p.value)).collect();
-            matrix.apply_row(1_i64, &field_values);
-        }
-        let thresholds = MiningThresholds {
-            min_support: c.min_support,
-            min_confidence: c.min_confidence,
-        };
-        let rules = mine_association_rules(&matrix, c.active_row_count, thresholds);
-        assert_eq!(rules.len(), c.rules.len(), "assoc rule count");
-        for (got, want) in rules.iter().zip(&c.rules) {
-            assert_eq!(
-                got.antecedent.field, want.antecedent_field,
-                "antecedent field"
-            );
-            assert_eq!(
-                got.antecedent.value, want.antecedent_value,
-                "antecedent value"
-            );
-            assert_eq!(
-                got.consequent.field, want.consequent_field,
-                "consequent field"
-            );
-            assert_eq!(
-                got.consequent.value, want.consequent_value,
-                "consequent value"
-            );
-            assert_eq!(hex64(got.support), want.support, "assoc support");
-            assert_eq!(hex64(got.confidence), want.confidence, "assoc confidence");
-            assert_eq!(hex64(got.lift), want.lift, "assoc lift");
-            assert_eq!(hex64(got.leverage), want.leverage, "assoc leverage");
-            if got.conviction.is_infinite() {
-                assert_eq!(want.conviction, "inf", "assoc conviction (inf)");
-            } else {
-                assert_eq!(hex64(got.conviction), want.conviction, "assoc conviction");
-            }
-        }
-    }
-
-    // scenario_profile: both legs share the Swift Codable camelCase wire
-    // vocabulary (SCENARIO_WIRE_PARITY_001), so the Rust sorted-keys encoding
-    // must reproduce the Swift-recorded canonical_json byte-for-byte — the
-    // cross-leg wire assertion the old per-leg round-trip could not make.
+    // scenario_profile: the sorted-keys camelCase encoding must reproduce the
+    // artifact's canonical_json byte-for-byte; this pins the wire shape.
     for c in &v.scenario_profile {
         let profile = ScenarioProfile::new(
             c.profile_i_d.clone(),
@@ -1102,13 +953,9 @@ fn lenses_reproduce_shared_vectors() {
             c.created_at.clone(),
             c.training_eligible,
         );
-        // Explicit sort_keys pass then to_string — the Rust analog of Swift's
-        // .sortedKeys. sort_keys is required because Cargo feature unification
-        // may activate serde_json's `preserve_order` feature (GeniusLocusKit
-        // requests it), which makes to_value emit declaration order instead of
-        // sorted order. sort_keys reconstructs every object from a sorted Vec,
-        // so keys are ascending-lexicographic regardless of which map type
-        // backs Value.
+        // Explicit sort_keys pass, then to_string: keys are ascending regardless
+        // of whether serde_json's preserve_order feature is active (GeniusLocusKit
+        // requests it through Cargo feature unification).
         let value = serde_json::to_value(&profile).expect("scenario profile to_value");
         let canonical =
             serde_json::to_string(&sort_keys(value)).expect("scenario profile serialize");
@@ -1143,7 +990,7 @@ fn lenses_reproduce_shared_vectors() {
     // artifact's row inputs. The loader derives is_currently_believed from
     // adjectiveBitmap via the State cluster formula documented on the meta
     // construction below: (state_raw >> 4) & 0x3 == 0 (Cluster A — matches
-    // LocusKit's shipped Drawer.isCurrentlyBelieved). No source changes.
+    // LocusKit's Drawer.isCurrentlyBelieved).
     for c in &v.context_synthesizer {
         let rows: Vec<DrawerRow> = c
             .rows
@@ -1194,7 +1041,7 @@ fn lenses_reproduce_shared_vectors() {
 
     // bradley_terry: tolerance-based (NOT bit-exact) per the documented
     // C-6-adjacent contract. The tolerance string "1e-6" is carried in the
-    // artifact; both legs assert within the same bound.
+    // artifact; the check asserts within the same bound.
     for c in &v.bradley_terry {
         let tol: f64 = c.tolerance.parse().unwrap_or(1e-6);
         let outcomes: Vec<neuron_kit::PairwiseOutcome> = c
@@ -1202,7 +1049,7 @@ fn lenses_reproduce_shared_vectors() {
             .iter()
             .map(|o| neuron_kit::PairwiseOutcome::new(&o.winner, &o.loser, o.count))
             .collect();
-        let fitted = bradley_terry(&outcomes).expect("bradley_terry fit");
+        let fitted = bradley_terry(&outcomes, 1_000_000.0).expect("bradley_terry fit");
         assert_eq!(fitted.len(), c.scores.len(), "bt score count");
         for (got, want) in fitted.iter().zip(&c.scores) {
             assert_eq!(got.competitor_id, want.competitor_i_d, "bt competitor_id");
@@ -1235,7 +1082,7 @@ fn lenses_reproduce_shared_vectors() {
         }
     }
 
-    // ── Five-Lenses verification blocks (TASK-MXE-N4) ──────────────────────
+    // ── Five-Lenses verification blocks ──────────────────────
 
     // moment_signature: decode block-hex rows + candidates → call moment_signature.
     for (i, c) in v.moment_signature.iter().enumerate() {

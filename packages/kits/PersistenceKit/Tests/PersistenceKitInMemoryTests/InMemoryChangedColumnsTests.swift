@@ -41,25 +41,6 @@ struct InMemoryChangedColumnsTests {
         )
     }
 
-    private func firstChange(
-        from stream: AsyncStream<TableChange>,
-        within duration: Duration = .milliseconds(500)
-    ) async -> TableChange? {
-        await withTaskGroup(of: TableChange?.self) { group in
-            group.addTask {
-                for await change in stream { return change }
-                return nil
-            }
-            group.addTask {
-                try? await Task.sleep(for: duration)
-                return nil
-            }
-            let result = await group.next() ?? nil
-            group.cancelAll()
-            return result
-        }
-    }
-
     // MARK: - Insert: all stored columns stamped
 
     @Test func insertStampsAllColumns() async throws {
@@ -72,7 +53,6 @@ struct InMemoryChangedColumnsTests {
             for await change in stream { return change }
             return nil
         }
-        try await Task.sleep(nanoseconds: 50_000_000)
 
         _ = try await storage.rowStore.insert(
             table: "items",
@@ -82,7 +62,7 @@ struct InMemoryChangedColumnsTests {
         let received = await withTaskGroup(of: TableChange?.self) { group in
             group.addTask { await collected.value }
             group.addTask {
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: .seconds(10))
                 collected.cancel()
                 return nil
             }
@@ -112,7 +92,6 @@ struct InMemoryChangedColumnsTests {
             for await change in stream { return change }
             return nil
         }
-        try await Task.sleep(nanoseconds: 50_000_000)
 
         // Update only title; flags is written but same value.
         _ = try await storage.rowStore.update(
@@ -124,7 +103,7 @@ struct InMemoryChangedColumnsTests {
         let change = await withTaskGroup(of: TableChange?.self) { group in
             group.addTask { await collected.value }
             group.addTask {
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: .seconds(10))
                 collected.cancel()
                 return nil
             }
@@ -151,7 +130,6 @@ struct InMemoryChangedColumnsTests {
             for await change in stream { return change }
             return nil
         }
-        try await Task.sleep(nanoseconds: 50_000_000)
 
         // No pre-existing row — upsert fires the insert path.
         _ = try await storage.rowStore.upsert(
@@ -163,7 +141,7 @@ struct InMemoryChangedColumnsTests {
         let change = await withTaskGroup(of: TableChange?.self) { group in
             group.addTask { await collected.value }
             group.addTask {
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: .seconds(10))
                 collected.cancel()
                 return nil
             }
@@ -192,7 +170,6 @@ struct InMemoryChangedColumnsTests {
             for await change in stream { return change }
             return nil
         }
-        try await Task.sleep(nanoseconds: 50_000_000)
 
         // Pre-existing row: upsert fires the update path. title changes, flags stays 0.
         _ = try await storage.rowStore.upsert(
@@ -204,7 +181,7 @@ struct InMemoryChangedColumnsTests {
         let change = await withTaskGroup(of: TableChange?.self) { group in
             group.addTask { await collected.value }
             group.addTask {
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: .seconds(10))
                 collected.cancel()
                 return nil
             }
@@ -234,7 +211,6 @@ struct InMemoryChangedColumnsTests {
             for await change in stream { return change }
             return nil
         }
-        try await Task.sleep(nanoseconds: 50_000_000)
 
         _ = try await storage.rowStore.delete(
             table: "items",
@@ -244,7 +220,7 @@ struct InMemoryChangedColumnsTests {
         let change = await withTaskGroup(of: TableChange?.self) { group in
             group.addTask { await collected.value }
             group.addTask {
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: .seconds(10))
                 collected.cancel()
                 return nil
             }

@@ -1,10 +1,10 @@
 // MomentSummaryTests.swift
 //
-// Moment-summary fingerprint per cookbook § 8.7. swift-testing peer
-// suite for Sources/SubstrateML/MomentSummary.swift, mirroring
-// rust/src/moment_summary.rs (6 #[test]) case-for-case, using the
-// same RowLite + captured_during call path.
+// Moment-summary fingerprint per cookbook § 8.7. Test suite for
+// Sources/SubstrateML/MomentSummary.swift, using the same RowLite +
+// captured_during call path.
 
+import Foundation
 import Testing
 import SubstrateTypes
 @testable import SubstrateML
@@ -15,6 +15,25 @@ struct MomentSummaryTests {
     private func hlc(_ t: Int64) -> HLC { HLC(physicalTime: t, logicalCount: 0, nodeID: 1) }
     private func row(_ t: Int64, _ fp: Fingerprint256) -> RowLite {
         RowLite(fingerprint: fp, captureHLC: hlc(t))
+    }
+
+    @Test func summarizeRowsMatchesRowLite() {
+        let fingerprints = [
+            Fingerprint256(block0: 0x10, block1: 1, block2: 0, block3: 0),
+            Fingerprint256(block0: 0x01, block1: 0, block2: 2, block3: 0),
+            Fingerprint256(block0: 0x80, block1: 0, block2: 0, block3: 4)
+        ]
+        let rows = fingerprints.enumerated().map { i, fp in
+            Row(id: UUID(), nounType: .drawer, state: i < 2 ? .active : .pending,
+                adjectiveBitmap: 0, operationalBitmap: 0, provenanceBitmap: 0,
+                fingerprint: fp, latticeAnchor: LatticeAnchor(udcCode: 0))
+        }
+        let lite = zip([Int64(10), 20, 200], fingerprints).map { row($0.0, $0.1) }
+        let window = TimeRange(start: hlc(0), end: hlc(100))
+        let full = MomentSummary.summarize(rows: rows, window: window) { row, _ in row.state == .active }
+        let lightweight = MomentSummary.summarize(rows: lite, window: window, activeDuring: MomentSummary.capturedDuring)
+        #expect(full == lightweight)
+        #expect(full == Fingerprint256(block0: 0x11, block1: 1, block2: 2, block3: 0))
     }
 
     @Test("empty input summarizes to the zero fingerprint")

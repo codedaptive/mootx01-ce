@@ -1,13 +1,10 @@
 // AdjectiveTests.swift
 //
-// Per-type peer suite for `Adjective`. Mirrors the Rust `adjective_count_is_four`
-// #[test] (spec invariant I-8: the adjective category count is fixed at four).
-// Thin by design: the lexicon names the four cross-noun categories, not their
-// values — the values within each category are a bitmap-layout concern reified
-// in LocusKit, deliberately NOT modeled here (so the two do not fork). There is
-// no per-value behavioral surface to assert; this suite pins the four category
-// identities and their stable raw values.
+// Pins the four adjective categories and the trust category's seven named
+// values, including their LocusKit raw tiers. Other categories' values stay
+// in LocusKit.
 
+import Foundation
 import Testing
 @testable import AriaLexiconLib
 
@@ -24,6 +21,22 @@ struct AdjectiveTests {
         #expect(Adjective.allCases == [.state, .trust, .sensitivity, .exportability])
     }
 
+    @Test("Adjective encodes to its camelCase wire string in JSON and decodes back")
+    func adjectiveWireStringsRoundTrip() throws {
+        let cases: [(Adjective, String)] = [
+            (.state, "state"),
+            (.trust, "trust"),
+            (.sensitivity, "sensitivity"),
+            (.exportability, "exportability"),
+        ]
+        #expect(cases.map(\.0) == Adjective.allCases)
+        for (adjective, wireString) in cases {
+            let data = try JSONEncoder().encode(adjective)
+            #expect(String(decoding: data, as: UTF8.self) == "\"\(wireString)\"")
+            #expect(try JSONDecoder().decode(Adjective.self, from: data) == adjective)
+        }
+    }
+
     @Test("Adjective raw values are stable and round-trip")
     func rawValueIdentity() {
         #expect(Adjective.state.rawValue == "state")
@@ -32,6 +45,66 @@ struct AdjectiveTests {
         #expect(Adjective.exportability.rawValue == "exportability")
         for adjective in Adjective.allCases {
             #expect(Adjective(rawValue: adjective.rawValue) == adjective)
+        }
+    }
+}
+
+@Suite("TrustValue")
+struct TrustValueTests {
+    @Test("Trust has seven named values")
+    func trustValueCountIsSeven() {
+        #expect(TrustValue.allCases.count == 7)
+    }
+
+    @Test("Trust values retain their declaration order")
+    func trustValueDeclarationOrder() {
+        #expect(TrustValue.allCases == [
+            .verbatim, .observed, .imported, .canonical, .derived, .proposed, .ambient,
+        ])
+    }
+
+    @Test("Trust bitmap raws match LocusKit")
+    func trustValueBitmapRawsMatchLocusKit() {
+        let cases: [(TrustValue, Int)] = [
+            (.verbatim, 0),
+            (.observed, 1),
+            (.imported, 2),
+            (.canonical, 3),
+            (.derived, 4),
+            (.proposed, 5),
+            (.ambient, 6),
+        ]
+        #expect(cases.map(\.0) == TrustValue.allCases)
+        for (value, bitmapRaw) in cases {
+            #expect(value.bitmapRaw == bitmapRaw)
+        }
+        #expect(TrustValue.ambient.bitmapRaw == 6)
+    }
+
+    @Test("Trust values encode and decode their wire strings")
+    func trustValueWireStringsRoundTrip() throws {
+        let cases: [(TrustValue, String)] = [
+            (.verbatim, "verbatim"),
+            (.observed, "observed"),
+            (.imported, "imported"),
+            (.canonical, "canonical"),
+            (.derived, "derived"),
+            (.proposed, "proposed"),
+            (.ambient, "ambient"),
+        ]
+        for (value, wireString) in cases {
+            let data = try JSONEncoder().encode(value)
+            #expect(String(decoding: data, as: UTF8.self) == "\"\(wireString)\"")
+            #expect(try JSONDecoder().decode(TrustValue.self, from: data) == value)
+            #expect(value.rawValue == wireString)
+        }
+    }
+
+    @Test("Undeclared trust names do not decode")
+    func trustValueUndeclaredNameDoesNotDecode() {
+        #expect(TrustValue(rawValue: "unknown") == nil)
+        #expect(throws: (any Error).self) {
+            try JSONDecoder().decode(TrustValue.self, from: Data("\"trusted\"".utf8))
         }
     }
 }

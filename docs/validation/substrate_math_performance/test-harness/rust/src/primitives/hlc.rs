@@ -1,7 +1,7 @@
 // src/primitives/hlc.rs
 //
-// Mirror of Swift HLCPrimitive.swift. Calls real reference at
-// glref-rust-hlc.rs via the geniuslocus-reference crate.
+// Mirror of Swift HLCPrimitive.swift. Calls the production reference
+// at substrate_types::hlc (the substrate-types crate).
 //
 // Input schema:
 //   a : HLC wire bytes (32-char hex, 16 bytes LE: 8 phys + 4 log + 4 node)
@@ -32,7 +32,7 @@ impl HLCPrimitive {
         PrimitiveDescriptor {
             name: "hlc",
             cookbook_section: "§5.2",
-            reference_file: "glref-rust-hlc.rs",
+            reference_file: "SubstrateTypes/rust/src/hlc.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -90,7 +90,7 @@ impl HLCPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-hlc.rs".to_string(),
+                reference_file: "SubstrateTypes/rust/src/hlc.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

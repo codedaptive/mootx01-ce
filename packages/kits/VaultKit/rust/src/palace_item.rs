@@ -1,5 +1,5 @@
 //! palace_item — the language-neutral, four-noun unit the canonical palace
-//! pump moves. Rust parallel of the Swift `PalaceItem` / `PalaceNoun`.
+//! pump moves.
 //!
 //! `NoteIR` is the drawer/Obsidian IR; `PalaceItem` is the generic carrier for
 //! the WHOLE mootx01 data model (drawer, tunnel, KG fact, diary entry). The
@@ -21,26 +21,14 @@
 //! object keys explicitly — top-level BTree ordering alone is not sufficient
 //! if nested `serde_json::Value` maps use `IndexMap` order.
 
+mod palace_noun;
+
+pub use palace_noun::PalaceNoun;
+
 use std::collections::BTreeMap;
 
-/// Which mootx01 noun a [`PalaceItem`] carries. Drives the mapper's tool
-/// choice, the response parser's id key, the verify strategy, and per-noun
-/// report counts. Mirrors Swift `PalaceNoun` (the same lowerCamelCase raw
-/// values: `drawer`, `tunnel`, `kgFact`, `diaryEntry`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum PalaceNoun {
-    #[serde(rename = "drawer")]
-    Drawer,
-    #[serde(rename = "tunnel")]
-    Tunnel,
-    #[serde(rename = "kgFact")]
-    KgFact,
-    #[serde(rename = "diaryEntry")]
-    DiaryEntry,
-}
-
-/// One unit of the data model, ready to write to MemPalace. Mirrors Swift
-/// `PalaceItem`. `native_fields` map into native MemPalace tool arguments;
+/// One unit of the data model, ready to write to MemPalace. `native_fields`
+/// map into native MemPalace tool arguments;
 /// `envelope_fields` are every remaining field, preserved losslessly in the
 /// content envelope. `BTreeMap` keeps both deterministic.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]

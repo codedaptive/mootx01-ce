@@ -1,15 +1,13 @@
-// brain/signals/span_encode.rs — Rust mirror of `SpanEncodeSignal.swift`.
+// brain/signals/span_encode.rs
 //
 // ENCODER_RERANK_CONTRACT §10, signal 13. Fires the span-encode drain duty
-// on each REM-ALPHA (30 s) tick and
-// surfaces the encoded-drawer count as a diagnostic.
+// on each REM-ALPHA (30 s) tick and surfaces the encoded-drawer count as a
+// diagnostic.
 //
-// Mirrors `AnomalySweepSignal` exactly in structure: 30 s cadence (REM-ALPHA),
-// `.single` concurrency, diagnostic-only emission, injected closure for the
-// live cycle. The `spec` factory accepts a closure returning the encoded-drawer
-// count; `default_spec` is the no-op scaffold variant used when no live encoder
-// is available (correct for test scaffolds and `default_standing_signal_specs`
-// before a live encoder is wired).
+// 30 s cadence (REM-ALPHA), `.single` concurrency, diagnostic-only emission,
+// injected closure for the live cycle. The `spec` factory accepts a closure
+// returning the encoded-drawer count; `default_spec` is the no-op variant used
+// when no live encoder is wired.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,20 +19,20 @@ pub struct SpanEncodeSignal;
 impl SpanEncodeSignal {
     /// REM-ALPHA cadence in seconds — 30 s, matching `RemCycleTable`.
     /// Fast span indexing bounds bit-27-clear debt to at most one poll interval.
-    /// Mirrors Swift `SpanEncodeSignal.defaultCadenceSeconds`.
     pub const DEFAULT_CADENCE_SECONDS: u64 = 30;
 
     /// Stable name surfaced in `SignalReport.name`.
     /// Contract §10: signal name is "span-encode".
-    /// Mirrors Swift `SpanEncodeSignal.signalName`.
     pub const SIGNAL_NAME: &'static str = "span-encode";
 
     /// Build a signal spec that invokes the span-encode drain on each fire.
     ///
-    /// `span_encode_cycle` is called on each emit and returns the number of
-    /// drawers encoded (`Ok(count)`) or an error description (`Err(msg)`).
-    /// `Ok(0)` is correct when no unindexed drawers are present or the
-    /// encoder is nil. Errors are surfaced as "span-encode.error" diagnostics
+    /// `span_encode_cycle` is called on each emit and returns the units paid
+    /// (`Ok(count)`): drawers whose span rows were written and bit 27 set,
+    /// plus facts whose two span vectors were written and retired facts
+    /// whose vectors were deleted; or an error description (`Err(msg)`).
+    /// `Ok(0)` is correct when nothing is owed, or the encoder is nil and no
+    /// retired fact holds vectors. Errors are surfaced as "span-encode.error" diagnostics
     /// so the scheduler's drain loop is not interrupted.
     pub fn spec<F>(span_encode_cycle: Arc<F>) -> SignalSpec
     where
@@ -62,8 +60,7 @@ impl SpanEncodeSignal {
                 }
                 Err(msg) => {
                     // Surface drain errors as diagnostics so the scheduler's
-                    // drain loop is not interrupted. Matches the Swift spec
-                    // factory's catch block behaviour.
+                    // drain loop is not interrupted.
                     let diagnostic = DiagnosticReport {
                         title: "span-encode.error".into(),
                         detail: format!("{}; signal={}", msg, context.signal_id.0),

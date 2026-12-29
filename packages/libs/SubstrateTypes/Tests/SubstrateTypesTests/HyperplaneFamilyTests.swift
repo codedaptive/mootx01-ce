@@ -1,67 +1,107 @@
 // HyperplaneFamilyTests.swift
 //
-// Per-type suite for HyperplaneFamily + Hyperplane. Mirrors the Rust
-// `hyperplane.rs` inline #[test] set: deterministic_generation,
-// different_seeds_differ, sign_positive_when_majority_aligned.
+// Per-type suite for HyperplaneFamily + Hyperplane decoding. Rust-twinned tests
+// use camelCase names matching their snake_case counterparts in the Rust
+// `hyperplane/tests.rs` module, including the family wire-shape test.
 
+import Foundation
 import Testing
 @testable import SubstrateTypes
 
 @Suite("HyperplaneFamily + Hyperplane")
 struct HyperplaneFamilyTests {
 
-    @Test("generation is deterministic for a fixed seed")
-    func deterministicGeneration() {
-        let seed = [UInt8](repeating: 0xAB, count: 32)
-        let f1 = HyperplaneFamily.generate(seed: seed, blockIndex: 0,
-                                           inputBitLength: 192, density: 1.0)
-        let f2 = HyperplaneFamily.generate(seed: seed, blockIndex: 0,
-                                           inputBitLength: 192, density: 1.0)
-        #expect(f1 == f2)
+    /// Twin of `hyperplane_family_wire_shape` in the Rust hyperplane/tests.rs.
+    @Test func hyperplaneFamilyWireShape() throws {
+        let family = HyperplaneFamily.blockFamilies(baseSeed: [UInt8](repeating: 0x42, count: 32))[1]
+        let json = try JSONEncoder().encode(family)
+        let wire = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any])
+        #expect(Set(wire.keys) == Set(["blockIndex", "inputBitLength", "planes"]))
+        #expect(wire["blockIndex"] as? Int == 1)
+        #expect(wire["inputBitLength"] as? Int == 64)
+        let planes = try #require(wire["planes"] as? [Any])
+        #expect(planes.count == 64)
+        #expect(try JSONDecoder().decode(HyperplaneFamily.self, from: json) == family)
     }
 
-    @Test("different seeds produce different families")
-    func differentSeedsDiffer() {
-        let seedA = [UInt8](repeating: 0xAB, count: 32)
-        let seedB = [UInt8](repeating: 0xCD, count: 32)
-        let fa = HyperplaneFamily.generate(seed: seedA, blockIndex: 0,
-                                           inputBitLength: 64, density: 1.0)
-        let fb = HyperplaneFamily.generate(seed: seedB, blockIndex: 0,
-                                           inputBitLength: 64, density: 1.0)
-        #expect(fa != fb)
+    private func plane(bitLength: Int = 64) -> [String: Any] {
+        ["positiveMask": [5], "negativeMask": [2], "bitLength": bitLength]
     }
 
-    @Test("sign is positive when the +1 entries outweigh the -1 entries")
-    func signPositiveWhenMajorityAligned() {
-        // +1 at bits 0,1,2,3; -1 at bit 4.
-        let h = Hyperplane(positiveMask: [0b0000_1111],
-                           negativeMask: [0b0001_0000],
-                           bitLength: 5)
-        // input with bits 0..3 set, bit 4 unset → 4 pos, 0 neg → true
-        #expect(h.sign(over: [0b0000_1111]))
-        // input with only bit 4 set → 0 pos, 1 neg → false
-        #expect(!h.sign(over: [0b0001_0000]))
+    private func family(blockIndex: Int = 1, inputBitLength: Int = 64,
+                        planes: [[String: Any]]) -> [String: Any] {
+        ["blockIndex": blockIndex, "inputBitLength": inputBitLength, "planes": planes]
     }
 
-    @Test("canonicalHash is stable and seed-sensitive")
-    func canonicalHashStableAndSensitive() {
-        let seedA = [UInt8](repeating: 0x01, count: 32)
-        let a1 = HyperplaneFamily.generate(seed: seedA, blockIndex: 1, inputBitLength: 64)
-        let a2 = HyperplaneFamily.generate(seed: seedA, blockIndex: 1, inputBitLength: 64)
-        let b = HyperplaneFamily.generate(seed: [UInt8](repeating: 0x02, count: 32),
-                                          blockIndex: 1, inputBitLength: 64)
-        #expect(a1.canonicalHash() == a2.canonicalHash())
-        #expect(a1.canonicalHash() != b.canonicalHash())
+    private func refuses<T: Decodable>(_ type: T.Type, json: Data, message: String) -> Bool {
+        do {
+            _ = try JSONDecoder().decode(type, from: json)
+            return false
+        } catch {
+            guard case DecodingError.dataCorrupted(let context) = error else { return false }
+            return context.debugDescription.contains(message)
+        }
     }
 
-    @Test("blockFamilies builds four independent canonical-width families")
-    func blockFamiliesAreIndependent() {
-        let seed = [UInt8](repeating: 0x42, count: 32)
-        let fams = HyperplaneFamily.blockFamilies(baseSeed: seed)
-        #expect(fams.count == 4)
-        #expect(fams[0].inputBitLength == 192)
-        #expect(fams[1].inputBitLength == 64)
-        // Per-block seed diversification → distinct families.
-        #expect(fams[1].canonicalHash() != fams[2].canonicalHash())
+    /// Twin of `hyperplane_decode_refuses_unequal_mask_lengths` in the Rust hyperplane/tests.rs.
+    @Test func hyperplaneDecodeRefusesUnequalMaskLengths() throws {
+        let json = try JSONSerialization.data(withJSONObject: [
+            "positiveMask": [5], "negativeMask": [2, 0], "bitLength": 64,
+        ])
+        #expect(refuses(Hyperplane.self, json: json,
+                        message: "positiveMask and negativeMask must have equal length"))
+    }
+
+    /// Twin of `hyperplane_decode_refuses_masks_shorter_than_bit_length` in the Rust hyperplane/tests.rs.
+    @Test func hyperplaneDecodeRefusesMasksShorterThanBitLength() throws {
+        let json = try JSONSerialization.data(withJSONObject: plane(bitLength: 65))
+        #expect(refuses(Hyperplane.self, json: json, message: "masks must cover bitLength"))
+    }
+
+    /// Twin of `hyperplane_decode_accepts_masks_covering_bit_length_exactly` in the Rust hyperplane/tests.rs.
+    @Test func hyperplaneDecodeAcceptsMasksCoveringBitLengthExactly() throws {
+        let json = try JSONSerialization.data(withJSONObject: plane())
+        let decoded = try JSONDecoder().decode(Hyperplane.self, from: json)
+        #expect(decoded == Hyperplane(positiveMask: [5], negativeMask: [2], bitLength: 64))
+    }
+
+    /// Twin of `hyperplane_decode_refuses_negative_bit_length` in the Rust hyperplane/tests.rs.
+    @Test func hyperplaneDecodeRefusesNegativeBitLength() throws {
+        let json = try JSONSerialization.data(withJSONObject: plane(bitLength: -1))
+        #expect(refuses(Hyperplane.self, json: json, message: "bitLength must not be negative"))
+    }
+
+    /// Twin of `hyperplane_family_decode_refuses_block_index_out_of_range` in the Rust hyperplane/tests.rs.
+    @Test func hyperplaneFamilyDecodeRefusesBlockIndexOutOfRange() throws {
+        for blockIndex in [4, -1] {
+            let json = try JSONSerialization.data(withJSONObject: family(
+                blockIndex: blockIndex, planes: Array(repeating: plane(), count: 64)))
+            #expect(refuses(HyperplaneFamily.self, json: json, message: "blockIndex must be 0...3"))
+        }
+    }
+
+    /// Twin of `hyperplane_family_decode_refuses_wrong_plane_count` in the Rust hyperplane/tests.rs.
+    @Test func hyperplaneFamilyDecodeRefusesWrongPlaneCount() throws {
+        for count in [63, 65] {
+            let json = try JSONSerialization.data(withJSONObject: family(
+                planes: Array(repeating: plane(), count: count)))
+            #expect(refuses(HyperplaneFamily.self, json: json, message: "family requires exactly 64 planes"))
+        }
+    }
+
+    /// Twin of `hyperplane_family_decode_refuses_plane_width_mismatch` in the Rust hyperplane/tests.rs.
+    @Test func hyperplaneFamilyDecodeRefusesPlaneWidthMismatch() throws {
+        var planes = Array(repeating: plane(), count: 64)
+        planes[31] = plane(bitLength: 63)
+        let json = try JSONSerialization.data(withJSONObject: family(planes: planes))
+        #expect(refuses(HyperplaneFamily.self, json: json,
+                        message: "every plane's bitLength must equal inputBitLength"))
+    }
+
+    /// Twin of `hyperplane_family_decode_refuses_negative_input_bit_length` in the Rust hyperplane/tests.rs.
+    @Test func hyperplaneFamilyDecodeRefusesNegativeInputBitLength() throws {
+        let json = try JSONSerialization.data(withJSONObject: family(
+            inputBitLength: -1, planes: Array(repeating: plane(), count: 64)))
+        #expect(refuses(HyperplaneFamily.self, json: json, message: "inputBitLength must not be negative"))
     }
 }

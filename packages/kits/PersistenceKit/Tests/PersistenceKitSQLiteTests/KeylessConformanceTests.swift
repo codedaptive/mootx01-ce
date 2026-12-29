@@ -19,14 +19,15 @@ import Foundation
 import PersistenceKit
 import PersistenceKitSQLite
 import SQLCipher
+import PersistenceKitTestSupport
 
 // MARK: - Helpers
 
 /// Create a SQLite database at the given URL and execute SQL, then close.
-/// Uses the raw SQLCipher C API (no kit layer) to produce a bare database file.
+/// Opens through SQLiteOpen and executes SQL through the SQLCipher C API to produce a bare file.
 private func createRawSQLiteFile(at url: URL, sql: String) throws {
     var db: OpaquePointer?
-    let rc = sqlite3_open(url.path, &db)
+    let rc = try SQLiteOpen.sqliteOpenV2(url.path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil)
     defer { sqlite3_close(db) }
     guard rc == SQLITE_OK, let db else {
         throw StorageError.backendError(underlying: "createRawSQLiteFile open failed rc=\(rc)")
@@ -42,7 +43,7 @@ private func createRawSQLiteFile(at url: URL, sql: String) throws {
 
 // MARK: - Conformance Suite
 
-@Suite("SQLCipher keyless conformance")
+@Suite("SQLCipher keyless conformance", .persistenceScratchDirectory)
 struct KeylessConformanceTests {
 
     /// A keyless SQLCipher database must be byte-compatible with stock SQLite:
@@ -51,9 +52,7 @@ struct KeylessConformanceTests {
     /// accommodate the per-page IV+HMAC overhead).
     @Test("keyless db: header magic bytes 0–15 and zero reserve at byte 20")
     func keyless_db_header_magic_and_reserve_zero() throws {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("keyless-magic-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = try PersistenceScratchDirectory.directory("keyless-magic")
         let dbURL = dir.appendingPathComponent("test.sqlite")
 
         // Open and close a keyless database — no PRAGMA key, no encryption.
@@ -79,24 +78,22 @@ struct KeylessConformanceTests {
     /// skipped entirely, regardless of the main database's reserve geometry.
     @Test("ATTACH KEY '' succeeds on keyless database")
     func keyless_attach_key_empty_string_succeeds() throws {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("keyless-attach-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = try PersistenceScratchDirectory.directory("keyless-attach")
         let shardURL = dir.appendingPathComponent("shard.sqlite")
         let mainURL = dir.appendingPathComponent("main.sqlite")
 
         // Build a source shard with one table.
         try createRawSQLiteFile(at: shardURL, sql: "CREATE TABLE items (id TEXT PRIMARY KEY, label TEXT NOT NULL)")
 
-        // Open main connection via raw C API and ATTACH the shard with KEY ''.
+        // Open main connection through SQLiteOpen and ATTACH the shard with KEY ''.
         var mainDB: OpaquePointer?
-        let openRC = sqlite3_open(mainURL.path, &mainDB)
+        let openRC = try SQLiteOpen.sqliteOpenV2(mainURL.path, &mainDB, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil)
         defer { sqlite3_close(mainDB) }
         #expect(openRC == SQLITE_OK, "Main database open must succeed")
         guard let mainDB else { return }
 
-        // This SQL matches what SQLiteShard.swift:126 emits on the plaintext
-        // branch (keyLiteral = "''"). Test paths are temp-dir paths without
+        // This SQL matches what SQLiteBackend.mergeShard (SQLiteBackend+MergeShard.swift)
+        // emits on the plaintext branch (keyLiteral = "''"). Test paths are temp-dir paths without
         // apostrophes so interpolation is safe here.
         let attachSQL = "ATTACH DATABASE '\(shardURL.path)' AS shard KEY ''"
         var attachErr: UnsafeMutablePointer<CChar>?
@@ -125,9 +122,7 @@ struct KeylessConformanceTests {
     /// that were never encrypted.
     @Test("VACUUM succeeds on keyless SQLCipher database")
     func keyless_vacuum_succeeds() throws {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("keyless-vacuum-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = try PersistenceScratchDirectory.directory("keyless-vacuum")
         let dbURL = dir.appendingPathComponent("test.sqlite")
 
         // Create a database with data, then delete to give VACUUM something to reclaim.
@@ -138,7 +133,7 @@ struct KeylessConformanceTests {
 
         // Reopen and run VACUUM on the keyless database.
         var db: OpaquePointer?
-        let openRC = sqlite3_open(dbURL.path, &db)
+        let openRC = try SQLiteOpen.sqliteOpenV2(dbURL.path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil)
         defer { sqlite3_close(db) }
         #expect(openRC == SQLITE_OK, "Reopen for VACUUM must succeed")
         guard let db else { return }
@@ -153,12 +148,11 @@ struct KeylessConformanceTests {
     /// KEY '' internally, routing through the safe SQLITE_TEXT/BLOB branch.
     /// If this test fails, it means the attachFunc heuristic fired and rejected
     /// the ATTACH — a SQLCipher vendor regression or a key-selection logic bug
-    /// in SQLiteShard.swift.
+    /// in SQLiteBackend+MergeShard.swift. A second empty merge proves the first detached the
+    /// shard.
     @Test("mergeShard plaintext branch uses KEY '' — no codec rejection")
     func merge_shard_plaintext_branch_uses_key_empty_string() async throws {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("keyless-mergeshard-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = try PersistenceScratchDirectory.directory("keyless-mergeshard")
         let shardURL = dir.appendingPathComponent("shard.sqlite")
         let mainURL = dir.appendingPathComponent("main.sqlite")
 
@@ -167,7 +161,7 @@ struct KeylessConformanceTests {
         try createRawSQLiteFile(at: shardURL, sql: "CREATE TABLE sentinel (id TEXT)")
 
         // Open a keyless target estate (no encryption config → keyHex = nil →
-        // SQLiteShard.swift selects keyLiteral = "''" on the plaintext branch).
+        // SQLiteBackend.mergeShard selects keyLiteral = "''" on the plaintext branch).
         let target = try SQLiteStorage(configuration: EstateConfiguration(
             estateID: UUID(),
             backend: .sqlite(url: mainURL, busyTimeout: 5.0)
@@ -181,6 +175,8 @@ struct KeylessConformanceTests {
         // An empty copySQL exercises ATTACH + BEGIN IMMEDIATE + COMMIT + DETACH
         // without executing any copy statements. If ATTACH fails (codec rejection),
         // this call throws and the test fails — that is the pin.
+        try await target.mergeShard(url: shardURL, copySQL: [])
+        // A shard left attached would make this ATTACH fail.
         try await target.mergeShard(url: shardURL, copySQL: [])
     }
 }

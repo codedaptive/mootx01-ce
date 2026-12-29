@@ -15,28 +15,28 @@
 
 import Foundation
 
-/// Block 2a/2b code uses `HammingDistance.distance(_:_:)` (the
-/// explicit-namespace form). Canonical implementation is
-/// `Hamming.distance(_:_:)`; this alias re-exports the namespace.
+/// Explicit-namespace alias for `Hamming`; the canonical implementation
+/// is `Hamming.distance(_:_:)`.
 public typealias HammingDistance = Hamming
 
+/// Hamming distance and similarity over `Fingerprint256`. Stateless namespace.
 public enum Hamming {
 
     /// Hamming distance between two 256-bit fingerprints. Default
     /// uses all four blocks (full 256-bit distance). Restrict via
     /// `blocks` for per-aspect distance.
     ///
-    /// Returns an integer in [0, 64 * blocks.blockCount]. For the
-    /// full fingerprint that's [0, 256].
+    /// Returns an integer in [0, 64 * popcount(blocks.rawValue & 0x0F)].
+    /// For the full fingerprint that's [0, 256]. Bits 4–7 are ignored.
     ///
-    /// Phase 4.1 (decision 2026-05-28 §6.4.1): the `Set<Int>`
-    /// parameter is replaced with `BlockMask: OptionSet<UInt8>`.
-    /// Zero allocation, branchless `contains`. Mirrors the Rust
-    /// side's existing `u8` block-mask shape.
+    /// `blocks` is a `BlockMask` (an OptionSet over `UInt8`), so the
+    /// selection costs no allocation and each `contains` check is branchless.
     @inlinable
     public static func distance(_ a: Fingerprint256,
                                 _ b: Fingerprint256,
                                 blocks: BlockMask = .all) -> Int {
+        // Only the four fingerprint blocks contribute, including on the fast path.
+        let blocks = BlockMask(rawValue: blocks.rawValue & 0x0F)
         // Full-blocks fast path — the common case.
         if blocks == .all {
             return a.zip4(b, ^).popcount()
@@ -51,9 +51,14 @@ public enum Hamming {
 
     /// Hamming similarity in [0, 1]. 1.0 = identical, 0.0 =
     /// maximally distant. Defined as 1 - (distance / max).
+    /// Bits 4–7 are ignored. Returns 1.0 when no defined block is selected,
+    /// because the denominator is zero.
+    /// This differs from `Jaccard.similarity`, which returns 0.0 for empty input.
     public static func similarity(_ a: Fingerprint256,
                                    _ b: Fingerprint256,
                                    blocks: BlockMask = .all) -> Double {
+        // Undefined selector bits must not inflate the maximum distance.
+        let blocks = BlockMask(rawValue: blocks.rawValue & 0x0F)
         let max = 64 * blocks.blockCount
         guard max > 0 else { return 1.0 }
         return 1.0 - Double(distance(a, b, blocks: blocks)) / Double(max)
@@ -64,22 +69,21 @@ public enum Hamming {
 //
 // On Apple Silicon, the natural implementation is the loop above
 // — four 64-bit XORs and four popcount instructions per pair.
-// That's ~5ns per pair on M-series cores; for top-K search over
-// 1M rows the bottleneck is memory bandwidth (read 1M × 32 bytes
-// = 32 MB) at ~60 GB/s = ~500 µs total. Well within the cookbook
-// § 17 budget.
+// The figures here are estimates, not recorded measurements: about 5 ns
+// per pair on M-series cores. For top-K search over 1M rows the bottleneck
+// is memory bandwidth (1M × 32 bytes = 32 MB), so at an assumed 60 GB/s the
+// scan takes about 500 µs. That is the cookbook § 17.5 bandwidth floor for
+// the scan; the § 17.1 budget is 100 µs and § 17.6.2 gives the reconciliation.
 //
-// The NeuronKit production implementation wraps this in a kernel
-// layer (cookbook § 4.4) that selects AMX, AVX-512, NEON, or
-// scalar based on CPU detection. The scalar reference here is
-// the authoritative source: every backend MUST produce the same
-// integer output for every input pair (validated by CRC against
-// the v0.36 reference vectors in conformance/kernel/).
+// The kernel layer is SubstrateKernel's `PortableKernel`. Backend selection
+// is specified in SUBSTRATEKERNEL_SPEC § 5.3.
+// The scalar reference here is the authoritative source: every
+// backend MUST produce the same integer output for every input pair.
 
 // MARK: - Test vectors (illustrative)
 //
-//   distance(zero, zero)                            = 0
-//   distance(zero, fingerprint(1, 0, 0, 0))         = 1
-//   distance(zero, fingerprint(~0, ~0, ~0, ~0))     = 256
-//   distance(a, b, blocks: [0]) ∈ [0, 64]
-//   similarity(a, a)                                = 1.0
+//   distance(.zero, .zero)                                          = 0
+//   distance(.zero, Fingerprint256(block0: 1, block1: 0, block2: 0, block3: 0)) = 1
+//   distance(.zero, Fingerprint256(block0: ~0, block1: ~0, block2: ~0, block3: ~0)) = 256
+//   distance(a, b, blocks: .block0) ∈ [0, 64]
+//   similarity(a, a)                                                = 1.0

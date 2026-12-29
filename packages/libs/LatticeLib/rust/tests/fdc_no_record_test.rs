@@ -1,19 +1,18 @@
-// fdc_no_record_test.rs — Integration tests for the secfix/fdc-pool
-// non-recording encode-anchor path.
+// codechi:test zit
+// fdc_no_record_test.rs — Integration tests for the non-recording
+// encode-anchor path.
 //
-// Tests here are PARALLELISM-SAFE: they test tag identity and result identity
-// only, with no assertions on the SHARED_NOVEL_CACHE singleton count.
-// Pool-accumulation non-recording gate tests live in a SEPARATE file
-// (no_record_accumulation_test.rs) where a single-test binary guarantees
-// a clean slate and no concurrent recording interference.
+// These identity checks hold the shared lock to exclude exclusive table swaps;
+// recording tests and the first bundle seed can run alongside them. The cache-count gate in
+// no_record_accumulation_test.rs takes the exclusive mode to exclude all
+// concurrent recorders while comparing before/after counts.
 //
 // Three invariants:
 //   1. word_class_no_record returns the same WordClass as word_class (tag identity).
 //   2. Fdc::encode_anchor_no_record returns the same (code, qid) as Fdc::encode_anchor
 //      (result identity).
 //   3. UNRESOLVED-code text: code is None from the no-record path (same as standard
-//      path). Note: qid MAY be non-None even when code is None — this is correct
-//      behavior when a bag term resolves to a Q-ID but no FDC code matches.
+//      path).
 
 use lattice_lib::{
     Fdc,
@@ -22,12 +21,13 @@ use lattice_lib::{
     word_class_no_record,
 };
 
-// MARK: - word_class_no_record tag identity
+// word_class_no_record tag identity
 
 /// A table-resident verb and noun must produce the same classification
 /// from both the recording and non-recording paths.
 #[test]
 fn word_class_no_record_table_resident_identity() {
+    let _guard = crate::serial::shared_lock();
     assert_eq!(word_class("engine"), word_class_no_record("engine"));
     assert_eq!(word_class("compute"), word_class_no_record("compute"));
     assert_eq!(word_class("run"), word_class_no_record("run"));
@@ -36,6 +36,7 @@ fn word_class_no_record_table_resident_identity() {
 /// An empty token must return WordClass::Other from both paths.
 #[test]
 fn word_class_no_record_empty_token() {
+    let _guard = crate::serial::shared_lock();
     assert_eq!(word_class_no_record(""), WordClass::Other);
     assert_eq!(word_class(""), WordClass::Other);
 }
@@ -44,6 +45,7 @@ fn word_class_no_record_empty_token() {
 /// WordClass from both paths — only the pool side effect differs.
 #[test]
 fn word_class_no_record_novel_identity() {
+    let _guard = crate::serial::shared_lock();
     // "zorbquinate" is almost certainly not in any shipped word-class table.
     let novel = "zorbquinate";
     assert_eq!(
@@ -53,12 +55,14 @@ fn word_class_no_record_novel_identity() {
     );
 }
 
-// MARK: - Fdc::encode_anchor_no_record result identity
+// Fdc::encode_anchor_no_record result identity
 
 /// The anchor (code, qid) pair must be byte-identical whether the recording
 /// or non-recording variant is used.
 #[test]
 fn encode_anchor_no_record_result_identity() {
+    // slow: end-to-end product validation (FDC build)
+    let _guard = crate::serial::shared_lock();
     if !Fdc::is_available() {
         return;
     }
@@ -72,12 +76,11 @@ fn encode_anchor_no_record_result_identity() {
 }
 
 /// Text with clearly unresolvable fictional content: code must be None.
-/// Note: qid may still be non-None if any token resolves to a Q-ID entry in
-/// the lexicon that has no matching FDC signature (correct per encode_from_bag
-/// logic, line 339: `return (None, qid)` when no candidate codes match).
-/// We only assert on the code here.
+/// Only the code is asserted here.
 #[test]
 fn encode_anchor_no_record_unresolvable_fictional_text_code_is_none() {
+    // slow: end-to-end product validation (FDC build)
+    let _guard = crate::serial::shared_lock();
     if !Fdc::is_available() {
         return;
     }

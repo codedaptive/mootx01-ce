@@ -4,7 +4,7 @@ version: 1.0.0
 status: implementation-grade specification
 author: "MOOTx01 maintainers"
 date: 2026-06-15
-description: Localization rules for MOOTx01 view code — how display chrome is expressed through the localization system versus how runtime data is handled verbatim.
+description: "Localization rules for MOOTx01 view code: how display chrome is expressed through the localization system versus how runtime data is handled verbatim."
 relates_to:
   - docs/reference/ARIA_LEXICON_SPEC.md
   - VERSIONING.md
@@ -21,8 +21,8 @@ stays verbatim.
 ## The Rule: String(localized:) for display chrome
 
 Every user-visible string literal produced by a View or ViewModel that
-constitutes display chrome — labels, button titles, placeholder text, section
-headers, status descriptors — MUST be expressed through `String(localized:)`
+constitutes display chrome (labels, button titles, placeholder text, section
+headers, status descriptors) MUST be expressed through `String(localized:)`
 in Swift (or the equivalent `tr!()` / locale-aware binding in Rust UI targets).
 
 English is used as the key. No `.strings` catalog ships in the initial release,
@@ -44,7 +44,7 @@ Button("Submit", action: submit)
 ## What counts as display chrome
 
 Display chrome is any text the user reads as part of the application's own
-UI — not content the user or the substrate produced. Examples:
+UI: not content the user or the substrate produced. Examples:
 
 - Tab bar labels
 - Button titles
@@ -56,8 +56,8 @@ UI — not content the user or the substrate produced. Examples:
 
 ## What does NOT go through localization
 
-Model-driven text — results returned by the substrate, wire JSON, mapping
-data, identifiers, log output — is content, not display chrome. It stays
+Model-driven text (results returned by the substrate, wire JSON, mapping
+data, identifiers, log output) is content, not display chrome. It stays
 verbatim. Wrapping substrate output in `String(localized:)` would corrupt
 its meaning.
 
@@ -75,7 +75,7 @@ Text(String(localized: call.responseJSON))
 
 - All ordinals via `NumberFormatter` with `numberStyle = .ordinal`.
 - All plural forms via `.stringsdict` entries (never manual `"\(n) item\(n == 1 ? "" : "s")"`).
-- All dates via `DateFormatter` or `FormatStyle` — never raw ISO8601 strings
+- All dates via `DateFormatter` or `FormatStyle`: never raw ISO8601 strings
   in display positions.
 
 ---

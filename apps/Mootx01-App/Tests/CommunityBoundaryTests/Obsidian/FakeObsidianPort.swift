@@ -1,12 +1,12 @@
 import Foundation
 import MootCommunityUI
 
-// MARK: - FakeObsidianPort  (APP-05 boundary tests)
+// MARK: - FakeObsidianPort
 //
 // Contract-compatible fake daemon conformer for ObsidianSyncPort.
 // Lives in the test tree; production code never imports or instantiates this.
 //
-// The real gateway adapter (INTEGRATION-02) substitutes at the same
+// The real gateway adapter substitutes at the same
 // ObsidianSyncPort abstraction in production.
 //
 // Design: actor so Swift 6 strict concurrency is satisfied without
@@ -30,7 +30,7 @@ actor FakeObsidianPort: ObsidianSyncPort {
     /// Status returned by subsequent `loadStatus()` calls after a successful enable.
     /// Simulates the daemon state change that follows enablement.
     private var _statusAfterEnable: ObsidianSyncStatus?
-    /// FIX 5: last successful checkpoint returned by loadLastCheckpoint(), independent
+    /// Last successful checkpoint returned by loadLastCheckpoint(), independent
     /// of the current sync status. nil simulates a first-run (no prior checkpoint).
     private var _lastCheckpoint: ObsidianCheckpoint?
 

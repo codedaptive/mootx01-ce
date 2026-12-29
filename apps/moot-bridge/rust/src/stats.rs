@@ -1,21 +1,19 @@
-//! stats.rs — standing/rolling statistics for a live bridge session (Rust twin).
+//! stats.rs — standing/rolling statistics for a live bridge session.
 //!
-//! Mirrors the Swift `BridgeStats`: per-backend named latency series (mean / p95 /
-//! count over a bounded sliding window) plus a secondary-failure count — the
-//! number of write fan-outs to the non-primary backend that failed and were
-//! swallowed so the client never saw an error. Per Bob: the bridge tracks stats.
+//! Per-backend named latency series (mean / p95 / count over a bounded sliding
+//! window) plus a secondary-failure count: the number of mirrored writes to the
+//! non-primary backend that failed and were swallowed so the client never saw an
+//! error.
 //!
-//! Concurrency: the bridge's run loop is single-threaded (one client line at a
-//! time, fully handled before the next), so a plain owned struct suffices here —
-//! no lock needed, unlike the Swift actor (Swift's mirror fan-out is an async
-//! task on a shared actor; the Rust twin runs the fan-out inline on the same
-//! thread). Stats flush to stderr on shutdown (never stdout — the JSON-RPC
-//! channel).
+//! Concurrency: the run loop is single-threaded (one client line at a time, fully
+//! handled before the next), so this plain owned struct needs no lock. The mirror
+//! runs inline on that thread. Stats flush to stderr on shutdown, never to stdout,
+//! which carries the JSON-RPC channel.
 
 use std::collections::BTreeMap;
 
 /// Sliding-window capacity per series. 4096 keeps p95 stable over recent traffic
-/// while bounding memory, matching the Swift `BridgeSeries` cap.
+/// while bounding memory.
 const SERIES_CAP: usize = 4096;
 
 /// A single named latency series with running mean / p95 over a bounded window.
@@ -45,7 +43,6 @@ impl BridgeSeries {
     }
 
     /// 95th percentile over the retained window (nearest-rank), or 0 when empty.
-    /// Same method as the Swift twin so the two surfaces report on one scale.
     fn p95(&self) -> f64 {
         if self.samples.is_empty() {
             return 0.0;

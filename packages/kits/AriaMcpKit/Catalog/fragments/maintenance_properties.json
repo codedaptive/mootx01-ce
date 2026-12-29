@@ -1,0 +1,118 @@
+{
+  "completed": {
+    "type": "boolean"
+  },
+  "failure": {
+    "type": "string"
+  },
+  "lanes": {
+    "enum": [
+      "all",
+      "dense"
+    ],
+    "type": "string"
+  },
+  "lexicon_wing_count": {
+    "minimum": 0,
+    "type": "integer"
+  },
+  "lexicon_wings": {
+    "items": {
+      "type": "string"
+    },
+    "type": "array"
+  },
+  "lsa_lane": {
+    "enum": [
+      "disabled"
+    ],
+    "type": "string"
+  },
+  "owed_signal_count": {
+    "minimum": 0,
+    "type": "integer"
+  },
+  "owed_signals": {
+    "items": {
+      "additionalProperties": false,
+      "properties": {
+        "lane": {
+          "enum": [
+            "lsa",
+            "lexicon",
+            "topics"
+          ],
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "scope_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "lane",
+        "reason",
+        "scope_id"
+      ],
+      "type": "object"
+    },
+    "type": "array"
+  },
+  "owed_topic_room_count": {
+    "minimum": 0,
+    "type": "integer"
+  },
+  "owed_topic_rooms": {
+    "items": {
+      "type": "string"
+    },
+    "type": "array"
+  },
+  "rebuilt_wing_count": {
+    "minimum": 0,
+    "type": "integer"
+  },
+  "rebuilt_wings": {
+    "items": {
+      "type": "string"
+    },
+    "type": "array"
+  },
+  "scope": {
+    "enum": [
+      "estate",
+      "wing",
+      "import"
+    ],
+    "type": "string"
+  },
+  "topic_room_count": {
+    "minimum": 0,
+    "type": "integer"
+  },
+  "topic_rooms": {
+    "items": {
+      "type": "string"
+    },
+    "type": "array"
+  },
+  "topics": {
+    "enum": [
+      "cycle",
+      "now"
+    ],
+    "type": "string"
+  },
+  "touched_wing_count": {
+    "minimum": 0,
+    "type": "integer"
+  },
+  "touched_wings": {
+    "items": {
+      "type": "string"
+    },
+    "type": "array"
+  }
+}

@@ -1,8 +1,7 @@
 // QIDFactsTests.swift
 //
 // Pins for the vendored Wikidata property subset (QIDFacts.json,
-// DECISION_DENSE_LANE_ENRICHMENT v0.2). Cross-port literal twins in
-// rust qid_facts tests.
+// docs/reference/LATTICELIB_SPEC.md §8.1). Pinned literals are identical across ports.
 
 import Testing
 @testable import LatticeLib

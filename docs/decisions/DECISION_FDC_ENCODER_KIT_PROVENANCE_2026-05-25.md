@@ -1,8 +1,10 @@
 ---
-status: decided
+status: superseded
+superseded_by: "../reference/FDC_ENCODER_CANONICAL.md § 1: the FDC engine lives in LatticeLib (FDC, FDCMatcher), and EideticLib.lookup calls it"
 question: Which kit owns the FDC encoder, and does it require a new kit?
 authors: MOOTx01 maintainers
-date: 2026-05-25
+date: 2026-11-13
+version: 1.0.4
 relates_to:
   - docs/reference/FDC_ENCODER_CANONICAL.md
 supersedes: none
@@ -13,7 +15,7 @@ context:
     existing kit boundary.
 ---
 
-# FDC Encoder — Kit Provenance
+# FDC Encoder: Kit Provenance
 
 **References:** FDC_ENCODER_CANONICAL.md
 
@@ -46,7 +48,7 @@ is a standalone maintainer utility, not a shipped kit.
 
 ---
 
-## 3. LatticeLib — Existing Role and Transition
+## 3. LatticeLib: Existing Role and Transition
 
 LatticeLib today owns:
 - The MDCC notation spec and assembler (`mdcc-build` executable)
@@ -71,9 +73,9 @@ two kits decouple and communicate only through versioned JSON artifacts.
 
 ---
 
-## 4. The Seed Generator — Standalone Maintainer Utility
+## 4. The Seed Generator: Standalone Maintainer Utility
 
-**Placement:** `tools/seed-generator/` in the repository root, not
+**Placement:** maintainer tooling, not
 inside any kit directory. It is not a shipped library target. It is not
 imported by any kit at runtime.
 
@@ -112,7 +114,7 @@ Each artifact carries an explicit version string. EideticLib reads all
 three at startup, caches them for the process lifetime, and records
 their versions in every `Anchor` it returns for audit traceability.
 
-**Pool reduction tool:** a second maintainer utility, `tools/pool-reducer/`,
+**Pool reduction tool:** a second maintainer utility,
 periodically processes crowd-sourced novel-token submissions from the
 pool, runs the NLTagger/HMM-Viterbi agreement check, and produces an
 updated WordClassTable.json for maintainers to review and commit.
@@ -120,7 +122,7 @@ This is also a standalone tool, not a kit.
 
 ---
 
-## 5. SubstrateLib — Shared Primitives
+## 5. SubstrateLib: Shared Primitives
 
 SubstrateLib contributes `FloatSimHash` and `Fingerprint256` to the
 encoder's Step 4 pre-filter. EideticLib already sits downstream of
@@ -130,7 +132,7 @@ change is needed for this function.
 
 ---
 
-## 6. Dependency Graph — Before and After
+## 6. Dependency Graph: Before and After
 
 **Before (current):**
 ```
@@ -145,8 +147,8 @@ EideticLib → SubstrateLib  (for FloatSimHash in Step 4)
 NeuronKit → EideticLib
 LatticeLib    (standalone, no longer imported by EideticLib)
 SubstrateLib (no local deps)
-tools/seed-generator  (maintainer only, not in the shipped graph)
-tools/pool-reducer    (maintainer only, not in the shipped graph)
+seed generator  (maintainer tooling, not in the shipped graph)
+pool reducer    (maintainer tooling, not in the shipped graph)
 ```
 
 The import cycle risk (EideticLib ↔ LatticeLib) is eliminated by
@@ -167,7 +169,7 @@ import LatticeLib's types.
 
 ---
 
-## 8. Open Item — STOP_THRESHOLD
+## 8. Open Item: STOP_THRESHOLD
 
 Step 5's descent halts when no child signature overlap meets
 `STOP_THRESHOLD`. This value is a pinned parameter: two parties using
@@ -176,3 +178,5 @@ It must be determined empirically against the real signatures once the
 Seed Generator produces them, committed as a named constant in
 `FDC_ENCODER_CANONICAL.md` §4, and documented here. This is the
 one remaining open item before the encoder specification is complete.
+
+---

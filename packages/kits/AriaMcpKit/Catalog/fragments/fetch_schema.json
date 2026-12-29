@@ -1,0 +1,26 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "arguments": {
+      "additionalProperties": false,
+      "properties": {
+        "memory_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "memory_id"
+      ],
+      "type": "object"
+    },
+    "tool": {
+      "const": "moot_memory_get"
+    }
+  },
+  "required": [
+    "tool",
+    "arguments"
+  ],
+  "type": "object"
+}

@@ -1,0 +1,87 @@
+{
+  "identity": "estate_ping",
+  "name": "moot_estate_ping",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Check whether the selected estate is reachable.",
+  "intents": [
+    "estate ping",
+    "check estate"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "build_serial": {
+            "type": "string"
+          },
+          "estate_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "estate_name": {
+            "type": "string"
+          },
+          "lsa_retraining_degraded": {
+            "type": "string"
+          },
+          "state": {
+            "const": "mounted"
+          },
+          "update_available": {
+            "type": "string"
+          },
+          "version_skew": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "build_serial",
+          "estate_id",
+          "estate_name",
+          "state"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_estate_ping"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

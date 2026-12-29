@@ -1,17 +1,26 @@
 // CoreAIPairInference.swift
 //
 // The cross encoder's pair-logit seam on the Core AI framework (ADR-029 D2).
-// Loads the `<artifact>.aimodel` the bundling unit places beside `vocab.txt`
-// and scores ONE chunk of pairs per inference: Int32 `input_ids`,
-// `attention_mask` and `token_type_ids` of shape `[B, L]`, L the longest
-// pair of the chunk, reading the `logits` output of shape `[B]`. The asset is
-// exported float32 with the classifier's own pooler and head inside, by
+// Loads the two fp16 assets the bundling unit places beside `vocab.txt`
+// (`CoreAITwoAssetNames`: `<artifact>-embed.aimodel` and
+// `<artifact>-encode.aimodel`), each through `CoreAIEntrypointModel` (the
+// Neural Engine load policy), and scores ONE chunk of pairs per inference on
+// the smallest `InferenceShape` of the ladder that holds it, chaining the
+// two: `embed_r<B>_l<L>` takes the ids' Float16 digit planes `input_hi` and
+// `input_lo` and the Float16 `token_type_ids`, all `[B, L]`, to Float16
+// `embeddings` `[B, 384, 1, L]`; `encode_r<B>_l<L>` takes those and the
+// Float16 `attention_mask` `[B, L]` to Float16 `logits` `[B]`, read as
+// `Float` with the padded rows dropped. The pairs are sorted by token count
+// and cut into chunks by the ladder's plan, and every logit is written back
+// to its span's index. The assets are exported with the classifier's own
+// pooler and head inside encode and the pad masked with a finite -1e4, by
 // `tools/encoder-models/export-coreai.py --kind cross-encoder`.
 //
 // The batch unit is the chunk `ProviderPairScorer` hands over (`batchSize`
-// pairs); a chunk above the asset's batch bound is split here. The asset is
-// dynamic in both axes, so `fixedLength` reports `nil` and the profile's
-// `maxSequence` is the tokenizer's clamp.
+// pairs); the plan splits it onto the shapes. `fixedLength` reports the
+// ladder's longest shape (the export's 512, the profile's `maxSequence`) so
+// the factory clamps the tokenizer to the assets should an export ever be
+// shorter.
 
 import Foundation
 import CoreAI
@@ -21,151 +30,100 @@ import CorpusKit
 public final class CoreAIPairInference: PairInference, @unchecked Sendable {
 
     /// The input and output names the export fixes.
-    static let inputIDsName = "input_ids"
-    static let attentionMaskName = "attention_mask"
+    static let inputHiName = "input_hi"
+    static let inputLoName = "input_lo"
     static let tokenTypeIDsName = "token_type_ids"
+    static let embeddingsName = "embeddings"
+    static let attentionMaskName = "attention_mask"
     static let logitsName = "logits"
-    /// The upper bound of the asset's dynamic batch axis; the export sets 64.
-    static let maxBatch = 64
 
     public let backend = "coreai"
-    /// Dynamic asset: no compiled fixed length. The factory clamps to the
-    /// profile's `maxSequence` alone.
-    public var fixedLength: Int? { nil }
+    /// The ladder's longest shape: the export's 512 today, equal to the
+    /// profile's `maxSequence`, so the factory's clamp does not fire.
+    public var fixedLength: Int? { ladder.maxLength }
 
-    private let function: InferenceFunction
+    let embed: CoreAIEntrypointModel
+    let encode: CoreAIEntrypointModel
+    /// The shapes both assets carry (the embed asset's ladder).
+    let ladder: ShapeLadder
     /// The pair tokenizer, `maxTokens` = the profile's `maxSequence`.
     public let tokenizer: WordPieceTokenizer
     private let modelID: String
 
-    /// Load `<artifact>.aimodel` from `modelDirectory`.
-    ///
-    /// - Throws: `EncoderError.modelUnavailable` when the directory holds no
-    ///   `.aimodel`, `EncoderError.loadFailed` when the framework rejects it
-    ///   or its `main` function lacks the three inputs or the logits output.
-    public init(modelDirectory: URL, modelID: String, tokenizer: WordPieceTokenizer) async throws {
-        let assetURL = try CoreAISpanInference.locateAsset(in: modelDirectory)
-        let model: AIModel
-        do {
-            // A 22M-parameter classifier with dynamic shapes; the Neural
-            // Engine is the preferred unit, the runtime falls back where a
-            // graph cannot run there.
-            model = try await AIModel(
-                contentsOf: assetURL, options: SpecializationOptions(preferredComputeUnitKind: .neuralEngine))
-        } catch {
-            throw EncoderError.loadFailed("\(assetURL.lastPathComponent): \(error)")
-        }
-        guard let function = try model.loadFunction(named: "main") else {
-            throw EncoderError.loadFailed("\(assetURL.lastPathComponent): no 'main' function")
-        }
-        let inputs = Set(function.descriptor.inputNames)
-        for name in [Self.inputIDsName, Self.attentionMaskName, Self.tokenTypeIDsName] where !inputs.contains(name) {
-            throw EncoderError.loadFailed("\(assetURL.lastPathComponent): inputs \(inputs.sorted()) lack '\(name)'")
-        }
-        guard function.descriptor.outputNames.contains(Self.logitsName) else {
-            throw EncoderError.loadFailed(
-                "\(assetURL.lastPathComponent): outputs \(function.descriptor.outputNames) lack '\(Self.logitsName)'")
-        }
-        self.function = function
+    /// Load `<artifactName>-embed.aimodel` and `<artifactName>-encode.aimodel`
+    /// from `modelDirectory` on `computeUnit` (see `CoreAIEntrypointModel` for
+    /// the engine retry and the reported fallback in the order neural-engine,
+    /// gpu, cpu). The caller always names the unit; the factories default it
+    /// to the engine.
+    public init(modelDirectory: URL, profile: CrossEncoderProfile, tokenizer: WordPieceTokenizer,
+                computeUnit: ComputePlacement.Unit) async throws {
+        let assets = try CoreAITwoAssetNames(artifactName: profile.artifactName).locate(in: modelDirectory)
+        let models = try await CoreAIEntrypointModel.load(
+            [CoreAIEntrypointAsset(url: assets.embed, functionPrefix: CoreAITwoAssetNames.embedFunctionPrefix,
+                                   inputNames: [Self.inputHiName, Self.inputLoName, Self.tokenTypeIDsName],
+                                   outputName: Self.embeddingsName),
+             CoreAIEntrypointAsset(url: assets.encode, functionPrefix: CoreAITwoAssetNames.encodeFunctionPrefix,
+                                   inputNames: [Self.embeddingsName, Self.attentionMaskName], outputName: Self.logitsName)],
+            modelID: profile.modelID, computeUnit: computeUnit)
+        (self.embed, self.encode) = (models[0], models[1])
+        self.ladder = try Self.matchedShapes(embed: embed.ladder, encode: encode.ladder)
         self.tokenizer = tokenizer
-        self.modelID = modelID
+        self.modelID = profile.modelID
+    }
+
+    /// The embed ladder, when the encode ladder carries the same shapes: a
+    /// planned shape must have an entrypoint in both assets.
+    ///
+    /// - Throws: `EncoderError.loadFailed` naming both shape lists otherwise.
+    static func matchedShapes(embed: ShapeLadder, encode: ShapeLadder) throws -> ShapeLadder {
+        guard embed.shapes == encode.shapes else {
+            throw EncoderError.loadFailed(
+                "the embed asset's shapes \(embed.shapes) differ from the encode asset's \(encode.shapes)")
+        }
+        return embed
+    }
+
+    public var deadReason: String? { embed.gate.deadReason ?? encode.gate.deadReason }
+
+    public func computePlacement() async -> ComputePlacement? {
+        let embedPlacement = await embed.computePlacement()
+        return embedPlacement.fallbackReason != nil ? embedPlacement : await encode.computePlacement()
+    }
+
+    /// Re-attempt the Neural Engine for each asset that asked for it and is
+    /// on a fallback (`CoreAIEntrypointActor.reattemptEngine`).
+    public func reattemptEngine() async {
+        await embed.reattemptEngine()
+        await encode.reattemptEngine()
     }
 
     public func logits(query: String, spans: [String]) async throws -> [Float] {
-        var out: [Float] = []
-        out.reserveCapacity(spans.count)
-        var start = 0
-        while start < spans.count {
-            let end = min(start + Self.maxBatch, spans.count)
-            let pairs = spans[start..<end].map { tokenizer.tokenizePair(query, $0) }
-            let batch = Self.batchInputs(pairs: pairs, padTokenID: tokenizer.padTokenID)
-            out += try await run(batch)
-            start = end
+        let pairs = spans.map { tokenizer.tokenizePair(query, $0) }
+        return try await ladder.runPlanned(pairs, tokenCount: { $0.ids.count }) { chunk, shape in
+            try await logits(for: Self.batchInputs(pairs: chunk, shape: shape, padTokenID: tokenizer.padTokenID))
         }
-        return out
     }
 
-    /// The `[B, L]` row-major buffers for one chunk of pairs: every row
-    /// padded to the chunk's longest pair with `padTokenID`, attention 1 on
-    /// real tokens and 0 on the pad, segment ids 0 on the pad. An empty pair
-    /// becomes one masked pad position so every row has a position to read.
-    struct BatchInputs: Equatable {
-        let rows: Int
-        let length: Int
-        let ids: [Int32]
-        let mask: [Int32]
-        let types: [Int32]
-    }
-
-    static func batchInputs(pairs: [PairTokens], padTokenID: Int32) -> BatchInputs {
-        let length = max(1, pairs.map(\.ids.count).max() ?? 0)
-        var ids = [Int32](repeating: padTokenID, count: pairs.count * length)
-        var mask = [Int32](repeating: 0, count: pairs.count * length)
-        var types = [Int32](repeating: 0, count: pairs.count * length)
-        for (row, pair) in pairs.enumerated() {
-            let base = row * length
-            for (i, token) in pair.ids.enumerated() {
-                ids[base + i] = token
-                mask[base + i] = 1
-                types[base + i] = i < pair.tokenTypeIDs.count ? pair.tokenTypeIDs[i] : 0
-            }
-        }
-        return BatchInputs(rows: pairs.count, length: length, ids: ids, mask: mask, types: types)
-    }
-
-    /// One inference: fill the three inputs through their storage, run,
-    /// read the `[B]` logits back.
-    private func run(_ batch: BatchInputs) async throws -> [Float] {
-        let shape = [batch.rows, batch.length]
-        var inputs: [String: NDArray] = [:]
-        do {
-            inputs[Self.inputIDsName] = try makeInput(named: Self.inputIDsName, shape: shape, values: batch.ids)
-            inputs[Self.attentionMaskName] = try makeInput(named: Self.attentionMaskName, shape: shape, values: batch.mask)
-            inputs[Self.tokenTypeIDsName] = try makeInput(named: Self.tokenTypeIDsName, shape: shape, values: batch.types)
-        } catch {
-            throw EncoderError.inferenceFailed("\(modelID): building inputs: \(error)")
-        }
-        let logitsValue: NDArray?
-        do {
-            var outputs = try await function.run(inputs: inputs)
-            logitsValue = outputs.remove(Self.logitsName)?.ndArray
-        } catch {
-            throw EncoderError.inferenceFailed("\(modelID): prediction: \(error)")
-        }
-        guard let logits = logitsValue else {
-            throw EncoderError.inferenceFailed("\(modelID): prediction returned no '\(Self.logitsName)' output")
-        }
-        guard logits.scalarType == .float32 else {
-            throw EncoderError.inferenceFailed("\(modelID): '\(Self.logitsName)' is \(logits.scalarType), expected float32")
-        }
-        let values: [Float] = logits.view(as: Float.self).withUnsafePointer { ptr, outShape, strides in
-            precondition(outShape.count == 1, "logits output must be rank 1")
-            return (0..<outShape[0]).map { ptr[$0 * strides[0]] }
-        }
-        guard values.count == batch.rows else {
+    /// One chunk through embed then encode on its shape's entrypoints: read
+    /// the `[B]` logits back and keep the real rows'.
+    func logits(for batch: BatchInputs) async throws -> [Float] {
+        let embedded = try await embed.run(
+            shape: batch.shape,
+            inputs: [Self.inputHiName: .float16(batch.hi), Self.inputLoName: .float16(batch.lo),
+                     Self.tokenTypeIDsName: .float16(batch.types)])
+        guard embedded.shape.first == batch.shape.rows, embedded.shape.last == batch.shape.length else {
             throw EncoderError.inferenceFailed(
-                "\(modelID): '\(Self.logitsName)' holds \(values.count) values for \(batch.rows) pairs")
+                "\(modelID): '\(Self.embeddingsName)' is \(embedded.shape) for shape \(batch.shape)")
         }
-        return values
-    }
-
-    /// An Int32 `[B, L]` input filled through its storage, stride-aware.
-    private func makeInput(named name: String, shape: [Int], values: [Int32]) throws -> NDArray {
-        guard case .ndArray(let descriptor) = function.descriptor.inputDescriptor(of: name) else {
-            throw EncoderError.inferenceFailed("\(modelID): input '\(name)' is not an array")
+        // The embeddings come back fp16 -> Float; Float -> fp16 is exact, so the pass-through loses nothing.
+        let logits = try await encode.run(
+            shape: batch.shape,
+            inputs: [Self.embeddingsName: .float16Tensor(embedded.values.map { Float16($0) }, shape: embedded.shape),
+                     Self.attentionMaskName: .float16(batch.mask)])
+        guard logits.shape.count == 1, logits.values.count == batch.shape.rows else {
+            throw EncoderError.inferenceFailed(
+                "\(modelID): '\(Self.logitsName)' is \(logits.shape) for \(batch.shape.rows) rows")
         }
-        let resolved = descriptor.resolvingDynamicDimensions(shape)
-        var array = NDArray(descriptor: resolved)
-        var view = array.mutableView(as: Int32.self)
-        view.withUnsafeMutablePointer { ptr, arrayShape, strides in
-            precondition(arrayShape.count == 2 && arrayShape[0] == shape[0] && arrayShape[1] == shape[1],
-                         "input '\(name)' resolved to an unexpected shape")
-            for r in 0..<shape[0] {
-                for c in 0..<shape[1] {
-                    ptr[r * strides[0] + c * strides[1]] = values[r * shape[1] + c]
-                }
-            }
-        }
-        return array
+        return Array(logits.values.prefix(batch.rows))
     }
 }

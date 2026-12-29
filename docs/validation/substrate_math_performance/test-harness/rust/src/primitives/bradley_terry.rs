@@ -1,8 +1,7 @@
 // src/primitives/bradley_terry.rs
 //
-// Mirror of Swift's BradleyTerryPrimitive. Calls real reference
-// at glref-rust-bradley_terry.rs via the geniuslocus-reference
-// crate.
+// Mirror of Swift's BradleyTerryPrimitive. Calls the production
+// reference at substrate_ml::bradley_terry (the substrate-ml crate).
 //
 // Row IDs are 16-byte synthetic identifiers. Rust uses u128
 // (little-endian) to key the estimator's HashMap; the same bytes
@@ -45,7 +44,7 @@ impl BradleyTerryPrimitive {
         PrimitiveDescriptor {
             name: "bradley_terry",
             cookbook_section: "§8.12",
-            reference_file: "glref-rust-bradley_terry.rs",
+            reference_file: "SubstrateML/rust/src/bradley_terry.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -155,7 +154,7 @@ impl BradleyTerryPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-bradley_terry.rs".to_string(),
+                reference_file: "SubstrateML/rust/src/bradley_terry.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

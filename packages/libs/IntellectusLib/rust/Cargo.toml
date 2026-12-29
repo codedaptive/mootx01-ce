@@ -16,4 +16,3 @@ path = "src/lib.rs"
 [dependencies]
 
 [dev-dependencies]
-# No external test deps needed.

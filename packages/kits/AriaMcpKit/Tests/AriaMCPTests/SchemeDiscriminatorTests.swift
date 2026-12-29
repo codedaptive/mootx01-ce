@@ -5,16 +5,14 @@ import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import AriaMCP
+import AriaMCPTestSupport
+import ServingLib
 
 /// Input-validation coverage for `moot_file_memory` at the ARIA_MCP
-/// boundary (MCP-INT-01 replacement for the old scheme-discriminator tests).
-///
-/// The old classification-scheme discriminator (`classificationScheme`
-/// on `moot_capture_drawer`) is no longer surfaced — the server owns
-/// infrastructure fields. This suite covers the equivalent boundary:
-/// optional parameters that the AI client MAY supply (sensitivity, kind)
-/// must be accepted when valid and must fail out-of-band when the
-/// required fields are missing.
+/// boundary: optional parameters that the AI client MAY supply (sensitivity,
+/// kind) must be accepted when valid and must fail out-of-band when the
+/// required fields are missing. The server owns infrastructure fields, so there
+/// is no classification-scheme argument.
 ///
 /// `.serialized`: each case opens a live in-memory estate; preserve
 /// one-at-a-time execution to prevent GeniusLocusKit actor contention.
@@ -28,8 +26,10 @@ struct SchemeDiscriminatorTests {
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)
         )
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
+        let handle = try await kit.open(
+            storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: pinnedCaptureInstant)
         let info = ARIA_MCPDispatcher.ServerInfo(name: "ARIA_MCP", version: "test")
         let tooling = ToolDispatcher(kit: kit, handle: handle)
         return ARIA_MCPDispatcher(info: info, tooling: tooling)

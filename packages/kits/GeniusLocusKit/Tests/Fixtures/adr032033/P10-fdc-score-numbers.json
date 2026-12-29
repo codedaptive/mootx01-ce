@@ -1,0 +1,113 @@
+{
+  "claim": "fdc-score.v2 number form. Each case is an IEEE 754 double (bits, big-endian hex) and the text Swift's JSONEncoder writes for it, measured on this toolchain. Both ports encode LatticeScore {code \"fdc:001\", rawScore <bits>, scoreKind sigmoid} through the fdc-score canonical encoder (Swift DerivationIdentity.canonicalData, Rust DerivationIdentity::canonical_data_swift_numbers) and must produce exactly {\"code\":\"fdc:001\",\"rawScore\":<text>,\"scoreKind\":\"sigmoid\"}; each port decodes those bytes back to the same bits. The first nine cases are the ruled edge values (0, -0, 1, 1e-4, 9.99e-5, 1e-5, 1e-7, 5e-324, 2^53); the rest pin the boundaries: the largest double below 1e-4 and 2^53 + 2 are exponential, 1e15 is decimal, 1e16 is exponential. The last four are exact ties (two shortest digit strings equally close to the value; Swift takes the even last digit, Rust's own formatter the other): 0.5 + 2^-17 (a Float32 value widened), a decimal and an exponential tie and a negative one.",
+  "cases": [
+    {
+      "bits": "0000000000000000",
+      "text": "0"
+    },
+    {
+      "bits": "8000000000000000",
+      "text": "-0"
+    },
+    {
+      "bits": "3ff0000000000000",
+      "text": "1"
+    },
+    {
+      "bits": "3f1a36e2eb1c432d",
+      "text": "0.0001"
+    },
+    {
+      "bits": "3f1a302cee759401",
+      "text": "9.99e-05"
+    },
+    {
+      "bits": "3ee4f8b588e368f1",
+      "text": "1e-05"
+    },
+    {
+      "bits": "3e7ad7f29abcaf48",
+      "text": "1e-07"
+    },
+    {
+      "bits": "0000000000000001",
+      "text": "5e-324"
+    },
+    {
+      "bits": "4340000000000000",
+      "text": "9007199254740992"
+    },
+    {
+      "bits": "4340000000000001",
+      "text": "9.007199254740994e+15"
+    },
+    {
+      "bits": "4341c37937e08000",
+      "text": "1e+16"
+    },
+    {
+      "bits": "430c6bf526340000",
+      "text": "1000000000000000"
+    },
+    {
+      "bits": "3fb999999999999a",
+      "text": "0.1"
+    },
+    {
+      "bits": "3fd5555555555555",
+      "text": "0.3333333333333333"
+    },
+    {
+      "bits": "3fe8000000000000",
+      "text": "0.75"
+    },
+    {
+      "bits": "4059000000000000",
+      "text": "100"
+    },
+    {
+      "bits": "bff8000000000000",
+      "text": "-1.5"
+    },
+    {
+      "bits": "3f1a36e2eb1c432c",
+      "text": "9.999999999999999e-05"
+    },
+    {
+      "bits": "7fefffffffffffff",
+      "text": "1.7976931348623157e+308"
+    },
+    {
+      "bits": "0010000000000000",
+      "text": "2.2250738585072014e-308"
+    },
+    {
+      "bits": "7e37e43c8800759c",
+      "text": "1e+300"
+    },
+    {
+      "bits": "3fe0000000000000",
+      "text": "0.5"
+    },
+    {
+      "bits": "3fbf9add3739635f",
+      "text": "0.123456789"
+    },
+    {
+      "bits": "3fe0001000000000",
+      "text": "0.5000076293945312"
+    },
+    {
+      "bits": "430627c4a759c2fa",
+      "text": "779521882798175.2"
+    },
+    {
+      "bits": "3eb2000000000000",
+      "text": "1.0728836059570312e-06"
+    },
+    {
+      "bits": "c30627c4a759c2fa",
+      "text": "-779521882798175.2"
+    }
+  ]
+}

@@ -3340,11 +3340,11 @@
   ],
   "cookbook_section": "§6.9",
   "format_version": "1",
-  "generated_at": "2026-05-17T16:01:17Z",
+  "generated_at": "2026-10-18T11:22:18Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "glref-swift-NMFAlternatingLeastSquares.swift"
+    "reference_file": "GeniusLocusReference/glref-swift-NMFAlternatingLeastSquares.swift"
   },
   "output_crc32": "0x300bf633",
   "primitive": "nmf",

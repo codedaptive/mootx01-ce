@@ -2,8 +2,8 @@
 //
 // Honesty tests for a PARTIAL lineage expunge (MXE-FA).
 //
-// The audit gate refuses `accepted → tombstoned` (S-3), so a lineage
-// expunge that meets an accepted sibling scrubs only the admitted
+// The storage expunge refuses a drawer that was ever accepted (LocusKit S-3), so a
+// lineage expunge that meets an accepted sibling scrubs only the admitted
 // members. These tests pin the end-to-end consequences of that refusal
 // at the GLK layer:
 //
@@ -27,11 +27,14 @@ import PersistenceKit
 import PersistenceKitInMemory
 import SubstrateTypes
 import SubstrateML
+import GeniusLocusKitTestSupport
 @testable import LocusKit     // Estate.store access for ledger/byte-identity probes
 @testable import GeniusLocusKit
 
 @Suite("Expunge — a refused sibling makes the expunge partial, honestly")
 struct ExpungePartialLineageTests {
+
+    private static let writeInstant = Date(timeIntervalSince1970: 1_800_000_000)
 
     // MARK: - Helpers
 
@@ -50,8 +53,9 @@ struct ExpungePartialLineageTests {
             syncMode: .none
         )
         let handle = try await kit.provision(
+            newDatabase: try await newEstateDatabase(storage),
             storage: storage, owner: owner, params: params,
-            embeddingModels: [.deterministic])
+            embeddingModels: [.deterministic], now: fixedReferenceTime)
         return (kit, handle)
     }
 
@@ -78,15 +82,15 @@ struct ExpungePartialLineageTests {
         let d1 = try await kit.capture(
             handle,
             captureFrame(content: "accepted ruthenium ledger entry kept verbatim for audit"),
-            mode: .impatient)
-        // S-1: accept requires trust ≥ canonical.
-        try await kit.mutate(handle, MutateFrame(rowID: d1.id, kind: .correctTrust(.canonical)))
-        try await kit.mutate(handle, MutateFrame(rowID: d1.id, kind: .accept))
+            mode: .impatient, now: Self.writeInstant)
+        // S-1: an accepted row's trust is canonical, derived or proposed (raw 3 to 5).
+        try await kit.mutate(handle, MutateFrame(rowID: d1.id, kind: .correctTrust(.canonical)), now: Self.writeInstant)
+        try await kit.mutate(handle, MutateFrame(rowID: d1.id, kind: .accept), now: Self.writeInstant)
 
         var d2Frame = captureFrame(
             content: "active ruthenium draft note superseding nothing yet")
         d2Frame.lineageID = d1.lineageID
-        let d2 = try await kit.capture(handle, d2Frame, mode: .impatient)
+        let d2 = try await kit.capture(handle, d2Frame, mode: .impatient, now: Self.writeInstant)
         return (d1, d2)
     }
 
@@ -124,11 +128,11 @@ struct ExpungePartialLineageTests {
         let estate = try await kit.estate(for: handle)
         let d1Before = try #require(try await estate.drawerById(rowID: d1.id))
 
-        // Expunge the head. The gate refuses the accepted sibling (S-3).
+        // Expunge the head. LocusKit S-3 refuses the accepted sibling.
         // P3 — the verb returns the refusal to the caller instead of
         // summarising the partial expunge as a plain success.
         let outcome = try await kit.expunge(handle, ExpungeFrame(
-            rowID: d2.id, reason: "partial lineage expunge probe", confirmation: true))
+            rowID: d2.id, reason: "partial lineage expunge probe", confirmation: true), now: Self.writeInstant)
         #expect(outcome.refusedSiblingIDs == [d1.id],
                 "the verb must name exactly the refused accepted sibling; got \(outcome.refusedSiblingIDs)")
 
@@ -164,13 +168,13 @@ struct ExpungePartialLineageTests {
         defer { Task { try? await kit.close(handle) } }
 
         let v1 = try await kit.capture(
-            handle, captureFrame(content: "plain hafnium note first draft"), mode: .impatient)
+            handle, captureFrame(content: "plain hafnium note first draft"), mode: .impatient, now: Self.writeInstant)
         var v2Frame = captureFrame(content: "plain hafnium note second draft")
         v2Frame.lineageID = v1.lineageID
-        let v2 = try await kit.capture(handle, v2Frame, mode: .impatient)
+        let v2 = try await kit.capture(handle, v2Frame, mode: .impatient, now: Self.writeInstant)
 
         let outcome = try await kit.expunge(handle, ExpungeFrame(
-            rowID: v2.id, reason: "full lineage expunge control", confirmation: true))
+            rowID: v2.id, reason: "full lineage expunge control", confirmation: true), now: Self.writeInstant)
         #expect(outcome.refusedSiblingIDs.isEmpty,
                 "a lineage with no accepted members must report no refusals")
 

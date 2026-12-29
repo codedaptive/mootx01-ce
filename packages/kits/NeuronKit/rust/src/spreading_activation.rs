@@ -5,23 +5,23 @@
 //! Keystones (global centrality) and Constellation (clusters). Deterministic
 //! for a fixed `rng_seed` (B-5). Owns no math (I-17); pure and total (I-18,
 //! B-8).
+//
+// Over 150 lines: the inline tests, which stay in the module root so their test IDs hold.
+
+mod activation;
 
 use substrate_ml::random_walks::RandomWalks;
 
-/// One node's activation: the fraction of walk steps that landed on it, in
-/// `[0, 1]`. Higher = more strongly associated with the seed.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Activation {
-    pub node: usize,
-    pub activation: f64,
-}
+pub use activation::Activation;
 
 /// Walk `walk_length` steps from `seed` over `adjacency` (`adjacency[i]` =
 /// node `i`'s weighted out-edges), teleporting home with probability
 /// `restart_prob`, and return the top `k` nodes by visit frequency —
 /// descending, ties by ascending node index. The seed is excluded (association
 /// is what the seed reaches, not the seed). An out-of-range seed, a zero-length
-/// walk, or `k == 0` yields nothing (C-16).
+/// walk, `k == 0`, or a `restart_prob` outside [0, 1) yields nothing (C-16).
+/// Invalid edges (an out-of-range neighbour, or a weight that is NaN, infinite
+/// or negative) are dropped, and the walk runs over the valid edges.
 pub fn spreading_activation(
     adjacency: &[Vec<(usize, f64)>],
     seed: usize,
@@ -41,13 +41,18 @@ pub fn spreading_activation(
         return Vec::new();
     }
 
-    // RandomWalks::walk asserts every neighbor index into [0, n); an out-of-range
-    // node from a caller would panic. Drop structurally-invalid edges (keep every
-    // valid one) before forwarding. Mirrors the Swift spreadingActivation filter.
+    // RandomWalks::walk asserts every neighbour index is in [0, n) and every
+    // weight is finite and >= 0; either kind of invalid edge from a caller would
+    // panic. Drop both kinds before forwarding, keeping every valid edge in order.
     let n = adjacency.len();
     let walk_graph: Vec<Vec<(usize, f64)>> = adjacency
         .iter()
-        .map(|row| row.iter().copied().filter(|&(node, _)| node < n).collect())
+        .map(|row| {
+            row.iter()
+                .copied()
+                .filter(|&(node, w)| node < n && w.is_finite() && w >= 0.0)
+                .collect()
+        })
         .collect();
 
     let visits = RandomWalks::walk(&walk_graph, seed, walk_length, restart_prob, rng_seed);

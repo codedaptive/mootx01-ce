@@ -5,7 +5,7 @@
 // `facts(forContent:)` is the new schema-19 API that writes `ssc_facts`.
 // The HMM path is deterministic (word-class baseline + bundled FDC canon),
 // so these literals are CROSS-PORT golden pins — the Rust twin asserts
-// the same strings in brain/enrichment_stage.rs tests.
+// the same strings in brain/enrichment_stage/enrichment_stage_tests.rs.
 
 import Testing
 import EideticLib
@@ -24,40 +24,33 @@ struct EnrichmentStageTests {
     }
 
     @Test("trailer is grammar-v1 shaped with (*[ … ]*) delimiters")
-    func trailerShape() {
+    func trailerShape() throws {
         let t = EnrichmentStage.trailer(
             forContent: "I finally finished my first full screenplay and printed it last Friday.")
-        if !t.isEmpty {
-            #expect(t.hasPrefix(" (*[ "))
-            #expect(t.hasSuffix(" ]*)"))
-        }
+        try #require(!t.isEmpty, "the screenplay fixture must anchor a noun")
+        #expect(t.hasPrefix(" (*[ "))
+        #expect(t.hasSuffix(" ]*)"))
         // Determinism: same input, same output.
         #expect(t == EnrichmentStage.trailer(
             forContent: "I finally finished my first full screenplay and printed it last Friday."))
     }
 
     @Test("facts(forContent:) returns bare pair list — no delimiters")
-    func factsNoBareDelimiters() {
-        let f = EnrichmentStage.facts(forContent: "We visited the Louvre in Paris last Tuesday.")
-        if let f {
-            // No grammar-v1 delimiters in the bare pair list.
-            #expect(!f.contains("(*["))
-            #expect(!f.contains("]*)"))
-            // Must contain at least one pair.
-            #expect(f.contains(":"))
-        }
+    func factsNoBareDelimiters() throws {
+        let f = try #require(EnrichmentStage.facts(forContent: "We visited the Louvre in Paris last Tuesday."))
+        // No grammar-v1 delimiters in the bare pair list.
+        #expect(!f.contains("(*["))
+        #expect(!f.contains("]*)"))
+        #expect(f.contains(":"), "the fixture must produce at least one pair")
     }
 
     @Test("evaluative adjectives do not appear in facts — stop list applied")
-    func evaluativeAdjectivesBlocked() {
+    func evaluativeAdjectivesBlocked() throws {
         // Failure mode: stop list missing "good" → "entity: good" appears.
-        let content = "We met Sarah at the Louvre on Tuesday, it was good"
-        let f = EnrichmentStage.facts(forContent: content)
-        if let f {
-            #expect(!f.contains("entity: good"), "evaluative adjective leaked into facts")
-        }
-        // Sarah and louvre should appear (NER or HMM)
-        // (HMM may or may not anchor proper names — exact assertion is NER-path only)
+        let f = try #require(EnrichmentStage.facts(
+            forContent: "We met Sarah at the Louvre on Tuesday, it was good"))
+        try #require(!f.isEmpty, "the named-entity fixture must produce facts")
+        #expect(!f.contains("entity: good"), "evaluative adjective leaked into facts")
     }
 
     @Test("function words never become facts")
@@ -79,16 +72,15 @@ struct EnrichmentStageTests {
     }
 
     @Test("facts are capped and deduplicated")
-    func capAndDedup() {
+    func capAndDedup() throws {
         let long = Array(repeating: "painting music travel robot guitar camera festival", count: 5)
             .joined(separator: " ")
         let t = EnrichmentStage.trailer(forContent: long)
-        if !t.isEmpty {
-            let inner = t.dropFirst(" (*[ ".count).dropLast(" ]*)".count)
-            let pairs = inner.split(separator: ",")
-            #expect(pairs.count <= EnrichmentStage.maxFacts)
-            #expect(Set(pairs.map { $0.trimmingCharacters(in: .whitespaces) }).count == pairs.count)
-        }
+        try #require(!t.isEmpty, "the repeated noun fixture must anchor")
+        let pairs = t.dropFirst(" (*[ ".count).dropLast(" ]*)".count).split(separator: ",")
+        #expect(!pairs.isEmpty)
+        #expect(pairs.count <= EnrichmentStage.maxFacts)
+        #expect(Set(pairs.map { $0.trimmingCharacters(in: .whitespaces) }).count == pairs.count)
     }
 }
 
@@ -97,12 +89,6 @@ struct EnrichmentStageTests {
 @Suite("QueryLatticeAnchor")
 struct QueryLatticeAnchorTests {
 
-    @Test("multi-word phrase anchors first and carries the phrase QID")
-    func phraseAnchors() {
-        let a = QueryLatticeAnchor.derive(from: "Where is Rio de Janeiro?")
-        #expect(a.qid == "Q8678")
-        #expect(a.udcCode == "")
-    }
 
     @Test("first anchoring noun wins and matches EideticLib's anchor")
     func nounAnchors() {
@@ -134,9 +120,9 @@ struct QueryLatticeAnchorTests {
         #expect(a.udcCode == "" && a.qid == "")
     }
 
-    // GOLDEN PIN (M4 — cross-port vector, mirrored in enrichment_stage.rs #[test]
-    // query_anchor_golden_pin_m4). Same input/output asserted in both ports.
-    @Test("M4 golden pin: phrase-anchored query → Q8678")
+    // Golden pin (cross-port conformance vector), mirrored in enrichment_stage/enrichment_stage_tests.rs
+    // (#[test] query_anchor_golden_pin_m4). Same input/output asserted in both ports.
+    @Test("Golden pin: phrase-anchored query → Q8678")
     func m4GoldenPin() {
         let a = QueryLatticeAnchor.derive(from: "Where is Rio de Janeiro?")
         // Multi-word phrase "rio de janeiro" matches QIDFacts → QID Q8678, no FDC code.

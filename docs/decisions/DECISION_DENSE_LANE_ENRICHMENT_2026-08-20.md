@@ -2,7 +2,7 @@
 version: 1.0.0
 status: superseded
 date: 2026-09-06
-description: Dense-lane enrichment doctrine — platform-unique evolving dense text, trailer grammar v1, capability-shape parity, engine provenance, benchmark defaults
+description: "Dense-lane enrichment doctrine: platform-unique evolving dense text, trailer grammar v1, capability-shape parity, engine provenance, benchmark defaults"
 superseded_by: ../decisions/DECISION_RETIRED_TECHNIQUES_LEDGER.md
 ---
 
@@ -17,7 +17,7 @@ The Dense Lane text (the drawer's `distilled` representation and everything
 derived from it) is **platform-unique, optimized, and evolving** for
 interaction with the LLM and LLM-driven retrieval, to the best abilities of
 the host OS. It is "a hyperplane shape optimized and evolving for
-interaction with the LLM — it empowers the deterministic layer without
+interaction with the LLM: it empowers the deterministic layer without
 attempting to be the deterministic layer."
 
 Consequences:
@@ -28,12 +28,12 @@ Consequences:
    mismatch → re-enrich; every body-mutating verb clears both atomically),
    parse the trailer grammar below, and record engine provenance. The
    enrichment TEXT produced on each platform is data, not a conformance
-   surface — an AI never writes the same body twice, and the dense lane
+   surface: an AI never writes the same body twice, and the dense lane
    inherits that nature.
 2. **Deterministic enrichment is the default engine** (tagger + FDC/
    Wikidata lookup + recency coreference; cheap, both ports, always
    available). LLM enrichment is an opt-in quality upgrade gated by cost,
-   availability, and user consent — NOT by determinism.
+   availability, and user consent: NOT by determinism.
 3. **Engine provenance is mandatory**: `distilled_pipeline_version` carries
    the producing contract + engine (e.g. `p2-det`, `p2-llm-apple`), so any
    enrichment is auditable and re-dreamable.
@@ -47,7 +47,7 @@ parenthetical trailer:
 (*[ kind: hobby, entity: painting, place: rio de janeiro, country: brazil, fdc: arts ]*)
 ```
 
-- Delimiters `(*[` and `]*)` — chosen because the pair cannot occur in
+- Delimiters `(*[` and `]*)`: chosen because the pair cannot occur in
   natural prose. Parsed by a scanner, never regex-on-structure.
 - Fixed label vocabulary v1: `kind` (hypernym/category of a body noun),
   `entity` (the noun as normalized), `place` (toponym), `country`
@@ -65,7 +65,7 @@ parenthetical trailer:
   deterministic engine is the default, benchmarkable-by-both-ports mode
   (namespace tag `-enrich_det`).
 - LLM-generated estates are an optional mode intended to be benchmarked by
-  ONE port only — the port whose engine generated them. That scope is
+  ONE port only: the port whose engine generated them. That scope is
   carried by FILE NAME CONVENTION ONLY (e.g. `-enrich_apple-swiftonly`,
   `-enrich_<engine>-rustonly`): either code base can still read the
   estate; there is no code gate. Single-port figures are never compared
@@ -87,9 +87,9 @@ parenthetical trailer:
 
 ## Changelog
 
-- **v0.2 (2026-08-20)** — Acceptance rulings: p2-det default accepted; Wikidata property subset green-lit.
+- **v0.2 (2026-08-20)**: Acceptance rulings: p2-det default accepted; Wikidata property subset green-lit.
 
-- **v0.1 (2026-08-20)** — Initial record from the enrichment program
+- **v0.1 (2026-08-20)**: Initial record from the enrichment program
   planning session (Gaps 1/2/3, oracle-gated waves).
 
 ## Supersession changelog

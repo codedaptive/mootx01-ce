@@ -1,0 +1,29 @@
+[package]
+name = "observer-sink-schema-migrations"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+publish = false
+autotests = false
+
+[lib]
+name = "observer_sink_schema_migrations"
+path = "src/lib.rs"
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
+
+[dependencies]
+observer-sink = { path = ".." }
+persistence-kit = { path = "../../../../kits/PersistenceKit/rust" }
+persistence-kit-schema-migrations = { path = "../../../../kits/PersistenceKit/rust/schema-migrations" }
+
+[dev-dependencies]
+rusqlite = { workspace = true }
+sqlcipher = { path = "../../../SQLCipher/rust", features = ["test-support"] }

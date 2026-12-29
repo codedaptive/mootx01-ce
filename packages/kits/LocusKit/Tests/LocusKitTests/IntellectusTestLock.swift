@@ -5,42 +5,24 @@
 //   (b) calls a telemetry-emitting function (addDrawer, drawersIn,
 //       allDrawers, addKGFact, kgFacts, allKGFacts, addTunnel).
 //
-// WHY THIS IS NECESSARY
-// Swift Testing runs test functions from different suites concurrently.
-// The `.serialized` trait on a suite serialises tests WITHIN that suite
-// but does not prevent tests from OTHER suites running in parallel.
-// The Intellectus singleton (enabled flag + installed sink) is
-// process-wide state. A telemetry test that installs a capturing sink
-// and enables monitoring, running concurrently with a KGFact or
-// DrawerStore test that emits into that same sink, corrupts the
-// telemetry test's exact-count assertions — producing intermittent
-// failures under the default parallel runner.
+// Swift Testing runs suites in parallel, and the Intellectus singleton
+// (enabled flag and installed sink) is process-wide. A telemetry test that
+// counts events in its sink would miscount if a DrawerStore or KGFact test
+// emitted into that sink at the same time. `.serialized` orders tests only
+// within one suite, so this lock spans suites.
 //
-// SOLUTION (mirrors NeuronKit + SynapseKit)
-// This is the Swift equivalent of the `GLOBAL_LOCK: Mutex<()>` held by
-// every test in locuskit_telemetry_tests.rs, including disabled-path
-// tests. A disabled-path test that runs lock-free can interleave with
-// a lock-held enabled-path test and corrupt it — so the lock is
-// unconditional on all emitting-function callers.
+// Disabled-path tests take the lock too: one that runs lock-free can
+// interleave with an enabled-path test and corrupt its sink.
 //
-// IMPLEMENTATION (Swift 6 strict concurrency)
-// All affected test functions are declared `async`. This allows a single
-// async actor mutex to be used uniformly, with no sync/async bridge.
-//
-// `withIntellectusLock` suspends the calling task cooperatively (no
-// thread is blocked) and ensures mutual exclusion across all test
-// functions that touch the singleton or call emitting functions.
-//
-// The underlying actor uses a FIFO continuation queue — no task starves.
-//
-// Copied verbatim from NeuronKit's IntellectusTestLock.swift.
+// Affected tests are `async`, so one actor mutex serves them all with no
+// sync/async bridge. `withIntellectusLock` suspends the caller rather than
+// blocking a thread, and the actor's FIFO queue means no waiter starves.
 
 import Foundation
 
 // MARK: - Actor-based mutex
 
-/// Serialises all LocusKit tests that share the Intellectus singleton.
-/// Fair FIFO queue of waiting continuations — no task starves.
+/// Serialises tests that share the Intellectus singleton. Waiters resume in FIFO order.
 final actor IntellectusTestMutex {
     private var held = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -74,13 +56,10 @@ let intellectusTestMutex = IntellectusTestMutex()
 
 /// Acquire the mutex, run `body`, release on return or throw.
 ///
-/// ALL affected test functions are declared `async` to use this helper
-/// uniformly. Swift Testing supports async test functions; the runner
-/// handles them correctly and no behaviour changes are visible to tests.
+/// Affected test functions are `async` and use this helper uniformly.
 ///
-/// Using a cooperative async mutex (not DispatchSemaphore) ensures
-/// correctness under Swift 6 strict concurrency and avoids blocking
-/// any thread in the cooperative thread pool.
+/// A cooperative async mutex (not DispatchSemaphore) stays correct under
+/// Swift 6 strict concurrency and never blocks a thread in the cooperative pool.
 func withIntellectusLock<R>(
     _ body: () async throws -> R
 ) async throws -> R {

@@ -6,9 +6,8 @@
 //   (b) explicit .nlTagger opt-in is stored
 //   (c) explicit .hmm is stored
 //   (d) existing call sites (no taggerChoice arg) produce .hmm
-//   (e) NovelTokenTaggerChoice enum cases are distinct
-//   (f) default static accessor (.default) agrees with default init (.hmm)
-//   (g) StorageError.invalidConfiguration error case carries a reason string
+//   (e) default static accessor (.default) agrees with default init (.hmm)
+//   (f) StorageError.invalidConfiguration error case carries a reason string
 
 import Foundation
 import Testing
@@ -18,9 +17,7 @@ import Testing
 struct NovelTokenTaggerChoiceTests {
 
     // (a) Default creation yields .hmm — the cross-platform baseline.
-    // This confirms the Apple-default flip: formerly NLTagger was the
-    // implicit default on Apple via `#if canImport(NaturalLanguage)`;
-    // after Layer-2a the default is explicitly .hmm everywhere.
+    // The default is explicitly .hmm on every platform; it is not NLTagger on Apple.
     @Test("default EstateConfiguration uses .hmm novel-token tagger")
     func defaultIsHMM() {
         let config = EstateConfiguration(estateID: .init(), backend: .inMemory)
@@ -64,19 +61,13 @@ struct NovelTokenTaggerChoiceTests {
         #expect(config.novelTokenTagger == .hmm)
     }
 
-    // (e) NovelTokenTaggerChoice enum cases exist and are distinct.
-    @Test("NovelTokenTaggerChoice cases are distinct")
-    func casesAreDistinct() {
-        #expect(NovelTokenTaggerChoice.hmm != NovelTokenTaggerChoice.nlTagger)
-    }
-
-    // (f) Default static accessor agrees with default init.
+    // (e) Default static accessor agrees with default init.
     @Test("NovelTokenTaggerChoice.default is .hmm")
     func defaultStaticIsHMM() {
         #expect(NovelTokenTaggerChoice.default == .hmm)
     }
 
-    // (g) The invalidConfiguration error case is present in StorageError.
+    // (f) The invalidConfiguration error case is present in StorageError.
     // This validates that the cross-port error parity is shipped in Swift.
     @Test("StorageError.invalidConfiguration carries reason string")
     func invalidConfigurationError() {

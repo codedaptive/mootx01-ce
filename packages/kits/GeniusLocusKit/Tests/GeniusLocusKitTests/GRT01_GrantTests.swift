@@ -8,8 +8,10 @@ import PersistenceKitInMemory
 
 /// GRT-01 — Grant object and custody modes 1–2 surface.
 ///
-/// Eight tests against the federation grant surface per
-/// federation disclosure controls and Appendix B.1/B.2.
+/// Tests against the federation grant surface per
+/// federation disclosure controls and Appendix B.1/B.2. Sections 1–7 are
+/// here; the mode-3 parameter guards are in GRT01_GrantTests+DecayParameters.swift
+/// and section 8 in GRT01_GrantTests+Payload.swift.
 /// Custody modes 1 (mediated) and 2 (handed-over) are production at
 /// v1.0; mode 3 (decay-derived) is gated behind IP clearance; mode 4
 /// (time-aging) is a shippable software decay policy enforced on the
@@ -26,7 +28,7 @@ struct GRT01_GrantTests {
     // MARK: - Harness
 
     /// Fresh isolated in-memory storage for one estate.
-    private func makeStorage() -> InMemoryStorage {
+    func makeStorage() -> InMemoryStorage {
         let config = EstateConfiguration(estateID: UUID(), backend: .inMemory)
         return InMemoryStorage(configuration: config)
     }
@@ -34,17 +36,17 @@ struct GRT01_GrantTests {
     /// Open one estate through `GeniusLocusKit` over a fresh storage,
     /// returning the kit, the handle, and the storage (so a test can
     /// re-open the same storage to check manifest stability).
-    private func openOneEstate() async throws -> (GeniusLocusKit, EstateHandle, InMemoryStorage) {
+    func openOneEstate() async throws -> (GeniusLocusKit, EstateHandle, InMemoryStorage) {
         let kit = GeniusLocusKit()
         let owner = OwnerCredentials(ownerIdentifier: "owner-grt01")
         let storage = makeStorage()
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, federate: true)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixedReferenceTime)
+        let handle = try await kit.open(storage: storage, owner: owner, federate: true, now: fixedReferenceTime)
         return (kit, handle, storage)
     }
 
     /// A whole-estate grant options value for the named custody mode.
-    private func options(
+    func options(
         _ custody: CustodyMode,
         grantee: UUID = UUID(),
         lifetime: GrantLifetime = .permanent
@@ -62,7 +64,7 @@ struct GRT01_GrantTests {
     @Test
     func issueGrantMode1HoldsKeyInVault() async throws {
         let (kit, handle, _) = try await openOneEstate()
-        let result = try await kit.issueGrant(handle, options(.mediated))
+        let result = try await kit.issueGrant(handle, options(.mediated), now: fixedReferenceTime)
 
         let storeOpt = await kit.grantStore(for: handle)
         let store = try #require(storeOpt)
@@ -83,7 +85,7 @@ struct GRT01_GrantTests {
     @Test
     func issueGrantMode2ReturnsKeyNotRetained() async throws {
         let (kit, handle, _) = try await openOneEstate()
-        let result = try await kit.issueGrant(handle, options(.handedOver))
+        let result = try await kit.issueGrant(handle, options(.handedOver), now: fixedReferenceTime)
 
         // Mode 2: the scope key is derived once and handed to the
         // recipient at issue; the vault keeps no copy.
@@ -99,9 +101,9 @@ struct GRT01_GrantTests {
     @Test
     func grantSignatureVerifiesAgainstEstatePublicKey() async throws {
         let (kit, handle, storage) = try await openOneEstate()
-        let result = try await kit.issueGrant(handle, options(.mediated))
+        let result = try await kit.issueGrant(handle, options(.mediated), now: fixedReferenceTime)
 
-        let estate = try await LocusKit.Estate.open(storage: storage, owner: OwnerCredentials(ownerIdentifier: "owner-grt01"), federate: true)
+        let estate = try await LocusKit.Estate.open(storage: storage, owner: OwnerCredentials(ownerIdentifier: "owner-grt01"), federate: true, now: fixedReferenceTime)
         let manifest = try await estate.manifest
         let pubKeyData = try #require(manifest.ed25519PublicKey)
         let pubKey = try Curve25519.Signing.PublicKey(rawRepresentation: pubKeyData)
@@ -117,11 +119,11 @@ struct GRT01_GrantTests {
     @Test
     func revokeMode1RemovesKeyAndBlocksAccess() async throws {
         let (kit, handle, _) = try await openOneEstate()
-        let result = try await kit.issueGrant(handle, options(.mediated))
+        let result = try await kit.issueGrant(handle, options(.mediated), now: fixedReferenceTime)
         let vaultOpt = await kit.scopeVault(for: handle)
         let vault = try #require(vaultOpt)
 
-        try await kit.revokeGrant(handle, grantID: result.grant.id)
+        try await kit.revokeGrant(handle, grantID: result.grant.id, now: fixedReferenceTime)
 
         let holds = await vault.holdsScopeKey(for: result.grant.id)
         #expect(!holds, "mode 1 clawback removes the scope key from the vault")
@@ -142,11 +144,11 @@ struct GRT01_GrantTests {
     @Test
     func revokeMode2WritesRecordWithoutFaulting() async throws {
         let (kit, handle, _) = try await openOneEstate()
-        let result = try await kit.issueGrant(handle, options(.handedOver))
+        let result = try await kit.issueGrant(handle, options(.handedOver), now: fixedReferenceTime)
 
         // Mode 2 clawback is best-effort: it records the revocation and
         // does not fault on a (here, absent) offline recipient.
-        try await kit.revokeGrant(handle, grantID: result.grant.id)
+        try await kit.revokeGrant(handle, grantID: result.grant.id, now: fixedReferenceTime)
 
         let storeOpt = await kit.grantStore(for: handle)
         let store = try #require(storeOpt)
@@ -165,7 +167,7 @@ struct GRT01_GrantTests {
             experimentalIPClearanceConfirmed: false
         )
         do {
-            _ = try await kit.issueGrant(handle, options(mode3))
+            _ = try await kit.issueGrant(handle, options(mode3), now: fixedReferenceTime)
             Issue.record("mode 3 without clearance must throw")
         } catch let error as GrantError {
             guard case .experimentalModeNotActivated = error else {
@@ -203,174 +205,5 @@ struct GRT01_GrantTests {
                 return
             }
         }
-    }
-
-    // MARK: - Degenerate mode-3 custody parameters (Finding #2 regression)
-
-    /// Mode 3 with `threshold = 0` must be rejected even when IP clearance is
-    /// confirmed.  A zero threshold causes Lagrange reconstruction to interpolate
-    /// an empty share set → `DecayFieldElement.zero` — a constant anyone can
-    /// precompute, breaking the custody model (planned security hardening — B1
-    /// finding #2).
-    @Test("Mode-3 grant with threshold=0 is rejected (degenerate key guard)")
-    func decayDerivedRejectsZeroThreshold() async throws {
-        let (kit, handle, _) = try await openOneEstate()
-
-        let mode3 = CustodyMode.decayDerived(
-            threshold: 0, totalShares: 3, driftRatePerDay: .slow,
-            experimentalIPClearanceConfirmed: true
-        )
-        do {
-            _ = try await kit.issueGrant(handle, options(mode3))
-            Issue.record("threshold=0 must throw invalidCustodyParameters")
-        } catch let error as GrantError {
-            guard case .invalidCustodyParameters = error else {
-                Issue.record("expected invalidCustodyParameters, got \(error)")
-                return
-            }
-        }
-    }
-
-    /// Mode 3 where `totalShares < threshold` must be rejected — you cannot
-    /// reconstruct a secret from fewer shares than the threshold requires.
-    @Test("Mode-3 grant with totalShares < threshold is rejected (degenerate key guard)")
-    func decayDerivedRejectsTotalSharesBelowThreshold() async throws {
-        let (kit, handle, _) = try await openOneEstate()
-
-        let mode3 = CustodyMode.decayDerived(
-            threshold: 5, totalShares: 3, driftRatePerDay: .slow,
-            experimentalIPClearanceConfirmed: true
-        )
-        do {
-            _ = try await kit.issueGrant(handle, options(mode3))
-            Issue.record("totalShares < threshold must throw invalidCustodyParameters")
-        } catch let error as GrantError {
-            guard case .invalidCustodyParameters = error else {
-                Issue.record("expected invalidCustodyParameters, got \(error)")
-                return
-            }
-        }
-    }
-
-    /// Mode 3 where `totalShares > 255` must be rejected — the implementation
-    /// cap (`maxDecayShares = 255`) guards against pathological share counts
-    /// that would stress Lagrange interpolation.
-    @Test("Mode-3 grant with totalShares > 255 is rejected (degenerate key guard)")
-    func decayDerivedRejectsTotalSharesAboveCap() async throws {
-        let (kit, handle, _) = try await openOneEstate()
-
-        let mode3 = CustodyMode.decayDerived(
-            threshold: 2, totalShares: 256, driftRatePerDay: .slow,
-            experimentalIPClearanceConfirmed: true
-        )
-        do {
-            _ = try await kit.issueGrant(handle, options(mode3))
-            Issue.record("totalShares > 255 must throw invalidCustodyParameters")
-        } catch let error as GrantError {
-            guard case .invalidCustodyParameters = error else {
-                Issue.record("expected invalidCustodyParameters, got \(error)")
-                return
-            }
-        }
-    }
-
-    /// Valid mode-3 parameters (threshold > 0, totalShares ≥ threshold, ≤ 255,
-    /// clearance confirmed) must succeed.  This verifies the guard is not a
-    /// spurious barrier on the happy path.
-    @Test("Mode-3 grant with valid parameters is accepted (gate not a spurious barrier)")
-    func decayDerivedAcceptsValidParameters() async throws {
-        let (kit, handle, _) = try await openOneEstate()
-
-        let mode3 = CustodyMode.decayDerived(
-            threshold: 2, totalShares: 3, driftRatePerDay: .slow,
-            experimentalIPClearanceConfirmed: true
-        )
-        // Must not throw.
-        _ = try await kit.issueGrant(handle, options(mode3))
-    }
-
-    // MARK: - 8. canonicalPayload byte encoding (ADV-2 cross-leg parity)
-
-    /// GRT-01-PAY-1: `Grant.canonicalPayload` encodes whole-number `Double`
-    /// fields with a trailing decimal point (`"1.0"`, `"0.0"`) so the bytes
-    /// are identical to Rust's `Grant::canonical_payload` after the
-    /// `format_f64_payload` fix.
-    ///
-    /// This is the Swift-side anchor for the cross-leg pinned-vector test
-    /// `GRT-04e` in `grants_parity.rs`. Both tests hard-code the same expected
-    /// byte string; if Swift's encoding changes the Rust test will catch it and
-    /// vice versa.
-    @Test
-    func canonicalPayloadEncodesWholeBudgetWithDecimalPoint() throws {
-        let id = try #require(UUID(uuidString: "12345678-1234-1234-1234-123456789ABC"))
-        let grantee = try #require(UUID(uuidString: "ABCDEF01-2345-6789-ABCD-EF0123456789"))
-        // issuedAt = 0 Apple-reference seconds (2001-01-01T00:00:00Z).
-        let issuedAt = Date(timeIntervalSinceReferenceDate: 0)
-
-        let payload = Grant.canonicalPayload(
-            id: id,
-            granteeEstateID: grantee,
-            scope: .wholeEstate,
-            contentLevel: 3,
-            lifetime: .permanent,
-            custodyMode: .mediated,
-            reSharePermission: .none,
-            inferenceRemainingBudget: 1.0,
-            issuedAt: issuedAt
-        )
-
-        let expected = "grant-v1|12345678-1234-1234-1234-123456789ABC|ABCDEF01-2345-6789-ABCD-EF0123456789|estate|3|permanent|mediated|none|1.0|0.0"
-        let payloadString = String(data: payload, encoding: .utf8)
-        #expect(
-            payloadString == expected,
-            "canonical payload must encode 1.0 as \"1.0\" and 0.0 as \"0.0\" — whole-number Double fields must carry the decimal point so cross-leg signature verification is byte-identical"
-        )
-    }
-
-    /// GRT-01-PAY-2: `Grant.canonicalPayload` encodes a whole-number `Until`
-    /// timestamp with a trailing decimal point (`"until:1700000000.0"`) matching
-    /// Rust's fixed `format_f64_payload` output.
-    @Test
-    func canonicalPayloadEncodesUntilTimestampWithDecimalPoint() throws {
-        let id = try #require(UUID(uuidString: "12345678-1234-1234-1234-123456789ABC"))
-        let grantee = try #require(UUID(uuidString: "ABCDEF01-2345-6789-ABCD-EF0123456789"))
-        // until timestamp = 1_700_000_000 Apple-reference seconds (whole number).
-        let until = Date(timeIntervalSinceReferenceDate: 1_700_000_000)
-
-        let payload = Grant.canonicalPayload(
-            id: id,
-            granteeEstateID: grantee,
-            scope: .wholeEstate,
-            contentLevel: 0,
-            lifetime: .until(until),
-            custodyMode: .handedOver,
-            reSharePermission: .none,
-            inferenceRemainingBudget: 1.0,
-            issuedAt: Date(timeIntervalSinceReferenceDate: 0)
-        )
-
-        let expected = "grant-v1|12345678-1234-1234-1234-123456789ABC|ABCDEF01-2345-6789-ABCD-EF0123456789|estate|0|until:1700000000.0|handedOver|none|1.0|0.0"
-        let payloadString = String(data: payload, encoding: .utf8)
-        #expect(
-            payloadString == expected,
-            "Until lifetime timestamp must carry decimal point in canonical payload"
-        )
-    }
-
-    // MARK: - 8. Manifest Ed25519 keypair present and stable
-
-    @Test
-    func manifestKeypairPresentAndStableAcrossReopen() async throws {
-        let storage = makeStorage()
-        let owner = OwnerCredentials(ownerIdentifier: "owner-grt01")
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-
-        let first = try await LocusKit.Estate.open(storage: storage, owner: owner, federate: true)
-        let firstKey = try await first.manifest.ed25519PublicKey
-        #expect(firstKey != nil, "estate open generates an Ed25519 public key")
-
-        let second = try await LocusKit.Estate.open(storage: storage, owner: owner, federate: true)
-        let secondKey = try await second.manifest.ed25519PublicKey
-        #expect(firstKey == secondKey, "keypair is stable across re-open from the same storage")
     }
 }

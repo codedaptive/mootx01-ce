@@ -1,29 +1,15 @@
+@testable import ConvergenceKitCloudKitTestSupport
 // LocalWriteColumnHLCGateTests.swift
 //
-// Gap 3 fix verification — CloudKit CloudKitStateActor.recordOutbound.
+// Local writes are recorded in the column HLC store by CloudKitStateActor.recordOutbound.
 //
-// GAP 3 (upstream memory 7F348C7C): `_ck_sync_meta_cols` (ColumnHLCStore, the
-// per-column HLC store) was written ONLY by the receive side (ApplyInbound).
-// A device's OWN local writes never recorded/bumped the column HLC locally.
-// Result: a window where a fresh LOCAL edit is silently clobbered by a
-// delayed STALE REMOTE edit — when the stale remote arrives, ApplyInbound's
-// `.fieldLevelLWW` per-column comparison finds no local baseline for the
-// column this device just wrote (`FieldLWWMerge.merge`:
-// `localColumnHLC == nil` → `shouldApply = true`, i.e. "first write wins"),
-// so the stale-but-present remote HLC wins unconditionally. No crash needed.
-//
-// THE FIX: `recordOutbound` already computed a `ColumnHLCMap` (`colMap`) from
-// the SAME local-write HLC used to build the outbox entry, for fieldLevelLWW
-// tables — but only ever encoded it into the outbox entry's wire payload,
-// never persisted it locally. It now ALSO calls `ColumnHLCStore.writeAll`
-// with that exact map, committed in the SAME transaction as the outbox
-// append (reusing the gap-4 transaction overloads), so the local column-HLC
+// recordOutbound stamps a column HLC baseline for each local write. A stale remote edit
+// that arrives later is gated against that baseline, so it cannot clobber the local edit.
+// The column map is written in the same transaction as the outbox append, so the
 // baseline and the outbox entry commit or roll back together.
 //
-// These two tests exercise the REAL local-write path end-to-end: a live
-// `CloudKitSyncEngine.enable()` wires the storage observer that calls
-// `recordOutbound` asynchronously after a plain (non-sync-tagged) row write —
-// exactly how a host app's local edit reaches ConvergenceKit in production.
+// These tests drive the real local-write path: a live enable() wires the storage
+// observer, which calls recordOutbound after a plain (non-sync-tagged) row write.
 
 import Testing
 import Foundation
@@ -82,20 +68,6 @@ struct LocalWriteColumnHLCGateTests {
         return engine
     }
 
-    /// Poll-deadline (no fixed sleeps) — mirrors the pattern used throughout
-    /// this test target (TwoEstateFixture.writeLocal, DebouncerTests.pollUntil).
-    func pollUntil(
-        timeout: Duration = .seconds(5),
-        _ condition: @Sendable () async throws -> Bool
-    ) async throws -> Bool {
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        while ContinuousClock.now < deadline {
-            await Task.yield()
-            if try await condition() { return true }
-        }
-        return false
-    }
-
     // MARK: - (a) local write records the column HLC
 
     @Test("a local write records the column HLC in _ck_sync_meta_cols")
@@ -115,7 +87,7 @@ struct LocalWriteColumnHLCGateTests {
             conflictColumns: ["id"]
         )
 
-        let observed = try await pollUntil {
+        let observed = try await waitUntil {
             try await OutboxStore.readBatch(from: storage).count > before
         }
         #expect(observed, "outbox must reflect the local write (recordOutbound must have run)")
@@ -147,7 +119,7 @@ struct LocalWriteColumnHLCGateTests {
             values: ["id": .uuid(rowID), "note": .text("local-fresh")],
             conflictColumns: ["id"]
         )
-        let observed = try await pollUntil {
+        let observed = try await waitUntil {
             try await OutboxStore.readBatch(from: storage).count > before
         }
         #expect(observed, "outbox must reflect the local write before the stale remote edit arrives")
@@ -178,10 +150,8 @@ struct LocalWriteColumnHLCGateTests {
         )
         try await engine.stateActor.applyInbound(staleRecord, syncedTable: Self.syncedTable, storage: storage)
 
-        // 3. THE MONEY ASSERTION: the local value must survive. Before the gap-3
-        // fix, this failed — the stale remote clobbered the local edit because
-        // ColumnHLCStore had no entry for "note" (first-write-wins fallback in
-        // FieldLWWMerge.merge treated the stale remote as the first-ever write).
+        // 3. The money assertion: the local value must survive. Without a column baseline,
+        // FieldLWWMerge.merge treats the stale remote as the first write for 'note', so it wins.
         let rows = try await storage.rowStore.query(
             table: "items", where: .eq(Column(table: "items", name: "id"), .uuid(rowID)))
         #expect(rows.first?["note"] == .text("local-fresh"),

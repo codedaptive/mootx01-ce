@@ -1,132 +1,37 @@
-//! The live branch tournament (NEURONKIT_SPEC § 4.4, NK-TOUR-01 model) —
-//! the Rust parity of the Swift `NeuronKit.runTournament` / `rankTournament`
-//! in Tournament.swift.
+//! The live branch tournament (NEURONKIT_SPEC I-16, NK-TOUR-01 model).
 //!
 //! Benchmark a set of COW branches, disqualify any with silent migration
 //! loss (C-13), rank the survivors, and surface an ADVISORY winner. Spec
 //! invariant I-16: the tournament performs ZERO substrate writes and never
-//! promotes — its only substrate touch is the read-only `benchmark_live`,
-//! which itself drives only `branch.recall_with(_)`. The winner is advisory.
+//! promotes. Its only substrate touch is the read-only `benchmark_live`,
+//! which drives only `branch.recall_with(_, now)`.
 //!
-//! As in Swift, the ranking/gate/tie-break logic is a PURE core
-//! (`rank_tournament`) separated from the benchmark I/O, because a single
-//! shared corpus yields a non-disqualified report for at most one branch
-//! (benchmark compares corpus ids against per-branch minted drawer ids). So
-//! multi-branch ranking + tie-break is exercised with fabricated
-//! `BenchmarkReport`s fed to `rank_tournament`, and the real wiring is
-//! exercised end-to-end through `run_tournament`.
+//! The ranking, gate, and tie-break logic is a PURE core (`rank_tournament`),
+//! kept apart from the benchmark I/O. A single shared corpus yields a
+//! non-disqualified report for at most one branch, because benchmark compares
+//! corpus ids against per-branch minted drawer ids. Multi-branch ranking and
+//! tie-break are therefore tested with fabricated `BenchmarkReport`s fed to
+//! `rank_tournament`; the real wiring is tested end-to-end through
+//! `run_tournament`.
+//
+// Over 150 lines: the inline tests, which stay in the module root so their test IDs hold.
 
-use genius_locus_kit::branches::EstateBranch;
-use locus_kit::filter::RecallFrame;
+mod disqualification_reason;
+mod branch_score;
+mod disqualified_branch;
+mod tournament_report;
+mod rank_tournament;
+mod run_tournament;
 
-use crate::benchmark_live::{benchmark, BenchmarkReport};
+pub use disqualification_reason::DisqualificationReason;
+pub use branch_score::BranchScore;
+pub use disqualified_branch::DisqualifiedBranch;
+pub use tournament_report::TournamentReport;
+pub use rank_tournament::rank_tournament;
+pub use run_tournament::run_tournament;
 
-/// Why a branch was excluded from ranking.
-#[derive(Debug, Clone, PartialEq)]
-pub enum DisqualificationReason {
-    /// The branch's benchmark found at least one missing concept (C-13).
-    SilentLoss { not_found_count: usize },
-}
-
-/// A ranked survivor: the branch id, its benchmark report, and the combined
-/// score (`recall_overlap * mean_reciprocal_rank`).
-#[derive(Debug, Clone, PartialEq)]
-pub struct BranchScore {
-    pub branch_id: String,
-    pub report: BenchmarkReport,
-    pub combined_score: f32,
-}
-
-/// A branch excluded by the zero-silent-loss gate, retained with its reason
-/// and report so the disqualification is visible and auditable.
-#[derive(Debug, Clone, PartialEq)]
-pub struct DisqualifiedBranch {
-    pub branch_id: String,
-    pub reason: DisqualificationReason,
-    pub report: BenchmarkReport,
-}
-
-/// The outcome of a tournament. `winner` is advisory (I-16): the tournament
-/// never promotes. `None` when every branch was disqualified or the input
-/// was empty.
-#[derive(Debug, Clone, PartialEq)]
-pub struct TournamentReport {
-    pub winner: Option<BranchScore>,
-    pub ranking: Vec<BranchScore>,
-    pub disqualified: Vec<DisqualifiedBranch>,
-    /// Caller-supplied evaluation instant (never a system clock).
-    pub evaluated_at: i64,
-}
-
-/// The pure, deterministic gate-plus-ranking core (parity of the Swift
-/// `rankTournament`). Applies the C-13 gate BEFORE ranking, scores
-/// survivors by `recall_overlap * mean_reciprocal_rank`, and ranks
-/// descending with an ascending-branch-id tie-break for reproducibility.
-/// No substrate touch, no clock.
-pub fn rank_tournament(scored: Vec<(String, BenchmarkReport)>, now: i64) -> TournamentReport {
-    let mut ranking: Vec<BranchScore> = Vec::new();
-    let mut disqualified: Vec<DisqualifiedBranch> = Vec::new();
-
-    for (branch_id, report) in scored {
-        // Zero-silent-loss gate, BEFORE ranking (C-13): a branch whose
-        // benchmark found a missing concept is disqualified, retained with
-        // its reason, and never scored or ranked.
-        let not_found_count = report.not_found_in_branch.len();
-        if not_found_count > 0 {
-            disqualified.push(DisqualifiedBranch {
-                branch_id,
-                reason: DisqualificationReason::SilentLoss { not_found_count },
-                report,
-            });
-            continue;
-        }
-        let combined = report.recall_overlap * report.mean_reciprocal_rank;
-        ranking.push(BranchScore {
-            branch_id,
-            report,
-            combined_score: combined,
-        });
-    }
-
-    // Descending by combined score; equal scores break by ascending branch
-    // id string so the ordering is reproducible.
-    ranking.sort_by(|a, b| {
-        b.combined_score
-            .partial_cmp(&a.combined_score)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| a.branch_id.cmp(&b.branch_id))
-    });
-
-    let winner = ranking.first().cloned();
-    TournamentReport {
-        winner,
-        ranking,
-        disqualified,
-        evaluated_at: now,
-    }
-}
-
-/// Benchmark each branch against the corpus, then gate + rank (parity of the
-/// Swift `runTournament`). `make_queries` rebuilds the per-branch query
-/// frames (the Swift signature reuses one `queries` array; the Rust frames
-/// are consumed by `benchmark`, so a builder is taken instead). All branches
-/// are scored at the same deterministic `now`.
-pub fn run_tournament<F>(
-    branches: &[EstateBranch],
-    expected_ids: &[String],
-    make_queries: F,
-    now: i64,
-) -> TournamentReport
-where
-    F: Fn() -> Vec<RecallFrame>,
-{
-    let mut scored: Vec<(String, BenchmarkReport)> = Vec::with_capacity(branches.len());
-    for branch in branches {
-        let report = benchmark(branch, expected_ids, make_queries(), now);
-        scored.push((branch.branch_id.to_string(), report));
-    }
-    rank_tournament(scored, now)
-}
+#[cfg(test)]
+use crate::benchmark_live::BenchmarkReport;
 
 #[cfg(test)]
 mod tests {
@@ -141,10 +46,9 @@ mod tests {
     use locus_kit::filter::{Filter, HydrationLevel, Ordering, RecallFrame};
     use locus_kit::frames::CaptureFrame;
 
-    const NOW: i64 = 1_700_000_000;
+    const NOW: i64 = 1_700_000_000_000;
 
-    /// Fabricate a benchmark report — the way the Swift tournament tests feed
-    /// `rankTournament` deterministic ranking inputs.
+    /// Fabricate a benchmark report with deterministic inputs for `rank_tournament`.
     fn report(branch_id: &str, overlap: f32, mrr: f32, not_found: &[&str]) -> BenchmarkReport {
         BenchmarkReport {
             branch_id: branch_id.to_string(),
@@ -223,7 +127,6 @@ mod tests {
     // benchmarked, survives the gate, and is the advisory winner.
     #[test]
     fn tr5_run_tournament_end_to_end() {
-        // The Swift model: mint the branch through the kit's verb.
         // InMemoryDrawerStore::new allocates InMemoryStorage internally.
         let mut coord = EstateCoordinator::new();
         let store: Arc<dyn DrawerStore> = Arc::new(InMemoryDrawerStore::new(NOW, None).unwrap());
@@ -256,7 +159,7 @@ mod tests {
             let mk = || {
                 let mut f = RecallFrame::new(vec![Filter::Unconfirmed]);
                 f.hydration_level = HydrationLevel::Structured;
-                f.ordering = Ordering::ByCaptureTimeDesc;
+                f.ordering = Ordering::ByEventTimeDesc;
                 f
             };
             vec![mk(), mk()]

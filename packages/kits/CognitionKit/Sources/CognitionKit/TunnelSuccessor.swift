@@ -1,17 +1,6 @@
 import Foundation
 import GeniusLocusKit
 
-/// A predicted-next memory: the target drawer id and how many tunnels
-/// lead to it from the anchor.
-public struct Successor: Sendable, Equatable, Codable {
-    public let id: String
-    public let weight: Int
-    public init(id: String, weight: Int) {
-        self.id = id
-        self.weight = weight
-    }
-}
-
 /// TunnelSuccessor — directed-tunnel successor prediction (prediction
 /// lens, category 8). Given an anchor memory, follow its OUTGOING
 /// tunnels (the directed association graph) and rank where they lead by
@@ -19,14 +8,12 @@ public struct Successor: Sendable, Equatable, Codable {
 ///
 /// This is NOT Anticipate. Anticipate is the LEARNED action-outcome /
 /// temporal-causality model — "after you DO X you tend to NEED Y." This
-/// recipe is the simpler, explicit-graph successor signal: what the
-/// author linked downstream, not what behaviour tends to follow. Kept as
-/// its own honest lens; named for what it actually computes.
+/// recipe reads the explicit graph: what the author linked downstream, not
+/// what behaviour tends to follow. The name describes what it computes.
 ///
-/// Layer discipline (SPEC § 5, B-1/B-2, I-1/I-2): a pure graph read over
+/// Layer discipline (SPEC § 7 B-1/B-2, § 9 I-1/I-2): a pure graph read over
 /// GLK `recallTunnels` — it sequences no reasoning surface and implements
 /// no algorithm beyond counting. Read-only — no estate write (B-6, I-6).
-/// Swift version of `run_tunnel_successor`.
 public enum TunnelSuccessor {
 
     /// Predict the memories most likely to follow `anchorID` in `wing`:
@@ -40,7 +27,18 @@ public enum TunnelSuccessor {
         anchorID: String,
         k: Int
     ) async throws -> [Successor] {
-        let tunnels = try await kit.recallTunnels(handle, wing: wing)
+        try await run(reads: kit, handle: handle, wing: wing, anchorID: anchorID, k: k)
+    }
+
+    /// Rank outgoing tunnel targets from the anchor through the supplied reads.
+    static func run(
+        reads: some RecipeEstateReads,
+        handle: EstateHandle,
+        wing: String,
+        anchorID: String,
+        k: Int
+    ) async throws -> [Successor] {
+        let tunnels = try await reads.recallTunnels(handle, wing: wing, includingRestricted: false)
 
         var counts: [String: Int] = [:]
         for tunnel in tunnels
@@ -53,7 +51,7 @@ public enum TunnelSuccessor {
             .map { Successor(id: $0.key, weight: $0.value) }
             .sorted { a, b in
                 if a.weight != b.weight { return a.weight > b.weight }
-                return a.id < b.id   // ties by ascending id
+                return a.id < b.id
             }
         return Array(ranked.prefix(k))
     }

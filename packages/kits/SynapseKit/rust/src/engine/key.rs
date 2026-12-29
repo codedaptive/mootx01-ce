@@ -1,21 +1,23 @@
 //! VectorRecordKey — the multi-vector primary key.
 //!
-//! Parallel to Swift `VectorRecordKey`. The three-tuple
-//! `(item_id, vector_index, model_id)` uniquely identifies a row in the
-//! `vectors` table. `vector_index` is 0 for single-vector models and
+//! The key carries `(item_id, vector_index, model_id, model_version)`.
+//! The `vectors` table's UNIQUE constraint is `(item_id, vector_index,
+//! model_id, generation)`: model_version is not part of it, and generation
+//! is not part of the key. `vector_index` is 0 for single-vector models and
 //! counts token position for multi-vector models (ColBERT, late interaction).
 //!
 //! `model_version` travels with the key to avoid gratuitous re-fetches —
 //! callers that already know the version don't need an extra lookup.
 //!
 //! Ordering: lexicographic over `(item_id, vector_index, model_id,
-//! model_version)`, consistent with the universal tie-break rule
-//! (retrieval algorithms reference §0.3): smaller id wins.
+//! model_version)`. The engines use it as the FINAL backstop of the
+//! search tie-break, after distance and vec_hash (SPEC B-6).
 
-use std::cmp::Ordering;
+mod vector_record_key_ord;
+mod vector_record_key_partial_ord;
 
-/// Three-tuple multi-vector primary key plus the model version for
-/// convenience. Parallel to Swift `VectorRecordKey`.
+/// Key carrying item ID, vector index, model ID and model version.
+/// The version travels with the key to avoid an extra lookup.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct VectorRecordKey {
     pub item_id: String,
@@ -39,22 +41,6 @@ impl VectorRecordKey {
             model_id: model_id.into(),
             model_version: model_version.into(),
         }
-    }
-}
-
-impl Ord for VectorRecordKey {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.item_id
-            .cmp(&other.item_id)
-            .then(self.vector_index.cmp(&other.vector_index))
-            .then(self.model_id.cmp(&other.model_id))
-            .then(self.model_version.cmp(&other.model_version))
-    }
-}
-
-impl PartialOrd for VectorRecordKey {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
     }
 }
 

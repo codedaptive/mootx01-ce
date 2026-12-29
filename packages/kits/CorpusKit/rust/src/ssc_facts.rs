@@ -1,10 +1,9 @@
-//! SSC fact supplement for the BM25 lexical lane. Rust twin of Swift
-//! `CorpusKit/SSCFacts.swift`.
+//! SSC fact supplement for the BM25 lexical lane.
 //!
-//! Schema 19: facts are stored in `drawers.ssc_facts` as a bare comma-separated
-//! pair list (e.g. `"entity: louvre, place: paris"`). The supplement appends
-//! these tokens to the verbatim BM25 document at index time. The function
-//! reads the column value directly — no scanning, no delimiter dependency.
+//! Facts live in the `drawers.ssc_facts` column as a bare comma-separated pair
+//! list (e.g. `"entity: louvre, place: paris"`). The supplement appends these
+//! tokens to the verbatim BM25 document at index time. The function reads the
+//! column value directly, with no scanning and no delimiter dependency.
 
 /// Returns the lexical supplement for BM25 indexing: the `ssc_facts` column
 /// value prefixed with one separating space, or `""` when `facts` is `None` or
@@ -40,8 +39,8 @@ mod tests {
 
     #[test]
     fn bare_pair_list_no_delimiters() {
-        // Old content may contain (*[ … ]*) in the verbatim text.
-        // The supplement must NOT scan for delimiters — it passes through as-is.
+        // Verbatim text may contain (*[ … ]*) delimiters.
+        // The supplement does not scan for delimiters; it passes the value through as-is.
         let facts = "entity: snake, place: paris";
         assert_eq!(lexical_supplement(Some(facts)), " entity: snake, place: paris");
     }

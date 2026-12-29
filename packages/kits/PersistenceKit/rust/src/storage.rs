@@ -1,533 +1,61 @@
-//! Storage trait and EstateConfiguration.
+//! The `Storage` trait, kept whole: its default methods are its body. Every other storage item lives in `storage/`; the public ones are re-exported here.
 
 use crate::audit_log::AuditLog;
 use crate::blob_store::BlobStore;
-use crate::cache_config::EstateCacheConfig;
+use crate::bulk_write_options::BulkWriteOptions;
 use crate::dataset_store::DatasetStore;
-use crate::encryption::EstateEncryptionConfig;
 use crate::error::{StorageError, StorageResult};
 use crate::observer::StorageObserver;
 use crate::row_store::RowStore;
 use crate::schema::SchemaDeclaration;
+use crate::wal_checkpoint_mode::WalCheckpointMode;
+use crate::wal_checkpoint_result::WalCheckpointResult;
 use std::sync::Arc;
 
-// ---------------------------------------------------------------------------
-// NovelTokenTaggerChoice
-// ---------------------------------------------------------------------------
+mod estate_configuration_sqlite_cache;
+mod sqlite_temp_store;
+mod sqlite_synchronous;
+mod estate_configuration_sqlite_synchronous;
+mod backend_configuration;
+mod backend_configuration_debug;
+mod derive_queue_sibling_id;
+mod estate_configuration;
+mod estate_configuration_constructors;
+mod estate_configuration_queue_sibling;
+mod isolation_level;
+mod novel_token_tagger_choice;
+mod physical_memory_bytes;
+mod residency_hint;
+mod resident_index_budget;
+mod schema_kit_rename_outcome;
+mod schema_ledger_version;
+pub(crate) mod schema_ladder_backend;
+pub(crate) mod schema_ladder_base;
+mod storage_transaction;
+mod validate_table_exists_name;
+mod with_transaction;
 
-/// Estate-creation-time selection of the novel-token tagger (Layer-2a, v1.0).
-///
-/// This choice is fixed at estate creation. Change-after-creation and
-/// re-tagging migration are v1.1 features. Mirrors
-/// `PersistenceKit.NovelTokenTaggerChoice` in Swift.
-///
-/// # Rust constraint
-///
-/// `NlTagger` is an **invalid** selection on Rust: the Apple
-/// `NaturalLanguage` framework is not available outside the Apple ecosystem.
-/// The variant exists in this enum for schema parity (an estate configuration
-/// stored by the Swift port must be readable by the Rust port), but it cannot
-/// be **constructed** via the safe `EstateConfiguration::new` or
-/// `EstateConfiguration::new_with_tagger` entry points on Rust.
-/// `new_with_tagger(NlTagger)` returns `StorageError::InvalidConfiguration`.
-/// `new` defaults to `Hmm`.
-///
-/// # Federation constraint (v1.1 enforcement)
-///
-/// An estate tagged with `NlTagger` (on Swift/Apple) produces novel-token
-/// classifications that differ from `Hmm` estates. Federating such an estate
-/// with a Rust or HMM-configured Swift estate corrupts concept-bag recall.
-/// Federation enforcement (refusing to sync incompatible estates) is out of
-/// scope for v1.0 and will be added in v1.1. Document this constraint in any
-/// cross-estate sync configuration.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NovelTokenTaggerChoice {
-    /// Deterministic HMM/Viterbi tagger — the default and cross-port baseline.
-    ///
-    /// Byte-identical to the Swift HMM port. Safe for all platforms and
-    /// federatable with all other `Hmm` estates regardless of platform.
-    Hmm,
+pub use backend_configuration::BackendConfiguration;
+pub use estate_configuration::EstateConfiguration;
+pub use isolation_level::IsolationLevel;
+pub use novel_token_tagger_choice::NovelTokenTaggerChoice;
+pub use physical_memory_bytes::physical_memory_bytes;
+pub use residency_hint::ResidencyHint;
+pub use resident_index_budget::ResidentIndexBudget;
+pub use schema_kit_rename_outcome::SchemaKitRenameOutcome;
+pub use schema_ledger_version::SchemaLedgerVersion;
+pub use schema_ladder_base::SchemaLadderBase;
+pub use sqlite_temp_store::SqliteTempStore;
+pub use sqlite_synchronous::SqliteSynchronous;
+pub use storage_transaction::StorageTransaction;
+pub use with_transaction::with_transaction;
+// The backends' `table_exists` reach it as `crate::storage::validate_table_exists_name`.
+pub(crate) use validate_table_exists_name::validate_table_exists_name;
 
-    /// Apple NaturalLanguage `NLTagger` — Apple-only.
-    ///
-    /// This variant exists for schema parity with the Swift port. It is an
-    /// **invalid** active selection on Rust. `EstateConfiguration::new_with_tagger`
-    /// returns `StorageError::InvalidConfiguration` when called with this value.
-    /// A configuration row written by the Swift port and read back by the Rust
-    /// port will surface `NlTagger` from the stored field; the Rust tagging path
-    /// will fall back to `Hmm` because no NaturalLanguage framework is available.
-    NlTagger,
-}
-
-impl Default for NovelTokenTaggerChoice {
-    fn default() -> Self {
-        // HMM is the cross-platform default. Swift and Rust agree.
-        NovelTokenTaggerChoice::Hmm
-    }
-}
-
-// ---------------------------------------------------------------------------
-// EstateConfiguration
-// ---------------------------------------------------------------------------
-
-#[derive(Debug, Clone)]
-pub struct EstateConfiguration {
-    pub estate_id: uuid::Uuid,
-    pub backend: BackendConfiguration,
-    /// At-rest encryption configuration for this estate (PAR-5-PK). Defaults
-    /// to `EstateEncryptionConfig::plaintext()` so existing call sites are
-    /// unchanged: a plaintext estate behaves exactly as before, with no crypto
-    /// on any path. Mirrors Swift's `EstateConfiguration.encryptionConfig`.
-    pub encryption_config: EstateEncryptionConfig,
-    /// Cache configuration for this estate (Mission PK-CACHE-A). Defaults
-    /// to `EstateCacheConfig::disabled()` so existing call sites are unchanged:
-    /// a disabled-cache estate behaves exactly as before.
-    pub cache_config: EstateCacheConfig,
-    /// Novel-token tagger choice for this estate (Layer-2a, v1.0). Defaults
-    /// to `NovelTokenTaggerChoice::Hmm` — the deterministic, cross-platform
-    /// baseline. `NlTagger` is a stored schema-parity field only on Rust;
-    /// the Rust tagging path falls back to HMM because NaturalLanguage is absent.
-    /// On Rust, constructing a configuration with `NlTagger` via
-    /// `new_with_tagger` returns an error (fail-closed).
-    pub novel_token_tagger: NovelTokenTaggerChoice,
-    /// Controls whether kits hold computed indexes in heap between queries
-    /// (RamResident, the default) or load from the durable store on demand
-    /// (DiskBacked). Parallel to Swift `EstateConfiguration.residencyHint`.
-    pub residency_hint: ResidencyHint,
-    /// Ceiling on the combined heap footprint of all per-model float indexes
-    /// held resident in VectorStore. Evaluated at admission time before any
-    /// index is built; over-ceiling estates fall back to the table-scan path
-    /// and return correct results without allocating the refused index.
-    /// Defaults to `ResidentIndexBudget::SystemFraction(0.25)` — 25 % of
-    /// physical RAM — which is far above any realistic single-estate index
-    /// and keeps behaviour below the cap identical to the pre-cap baseline.
-    /// Parallel to Swift `EstateConfiguration.residentIndexBudget`.
-    pub resident_index_budget: ResidentIndexBudget,
-}
-
-/// Controls whether kits hold computed indexes in heap between queries
-/// or load from the durable store on demand. Parallel to Swift `ResidencyHint`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ResidencyHint {
-    /// Indexes loaded from the durable store on demand; OS page cache manages
-    /// RAM residency. Float NN search scans the vectors table on every query.
-    DiskBacked,
-    /// All indexes cached in heap for minimum query latency. The float-lane
-    /// index is built lazily on first query per model and evicted on demand,
-    /// falling back to the table scan. Default for all production estates.
-    RamResident,
-}
-
-impl Default for ResidencyHint {
-    fn default() -> Self { Self::RamResident }
-}
-
-// ---------------------------------------------------------------------------
-// ResidentIndexBudget
-// ---------------------------------------------------------------------------
-
-/// Ceiling on the combined heap footprint of all per-model float indexes
-/// (`FloatBruteForceIndex` plus any associated `HNSWIndex`) held resident in
-/// `VectorStore`. Parallel to Swift `ResidentIndexBudget`.
-///
-/// # Default — `SystemFraction(0.25)`
-///
-/// The resident float index is one of several claimants on the same RAM: the
-/// SQLite page cache, the binary-lane resident array, HNSW graphs, the
-/// embedding provider's weights, and the host app (GUI or daemon). A quarter
-/// of physical memory is the largest share one subsystem cache may claim while
-/// the process stays healthy. It is also far above any realistic single-estate
-/// index in production, which is what keeps behaviour below the cap identical
-/// to the pre-admission baseline.
-///
-/// # When physical memory cannot be detected
-///
-/// If `physical_memory_bytes()` returns `None` the budget resolves to **no
-/// cap** rather than a guessed constant. An undetectable platform must not
-/// silently degrade every estate onto the slow disk-backed path when the
-/// operator has no way to override a guess.
-#[derive(Debug, Clone, PartialEq)]
-pub enum ResidentIndexBudget {
-    /// Ceiling derived from a fraction of detected physical RAM.
-    /// The **default is 0.25** (25 % of physical memory).
-    SystemFraction(f64),
-    /// Explicit absolute ceiling in bytes.
-    Bytes(u64),
-    /// No cap — exact pre-admission behaviour, available as an explicit
-    /// opt-out (e.g. `MOOTX01_RESIDENCY=ram:unbounded`).
-    Unbounded,
-}
-
-impl Default for ResidentIndexBudget {
-    fn default() -> Self {
-        // 25 % of physical RAM: the largest fraction one subsystem cache may
-        // claim while the daemon stays healthy, and far above any realistic
-        // single-estate float index in production.
-        Self::SystemFraction(0.25)
-    }
-}
-
-impl ResidentIndexBudget {
-    /// Resolve to an optional byte ceiling given the detected physical RAM.
-    ///
-    /// Returns `None` when the budget is `Unbounded` OR when
-    /// `physical_ram` is `None` (undetectable platform). A `None` result
-    /// means no cap is applied — the admission gate must not degrade every
-    /// estate on an undetectable platform.
-    pub fn ceiling_bytes(&self, physical_ram: Option<u64>) -> Option<u64> {
-        match self {
-            Self::Unbounded => None,
-            Self::Bytes(n) => Some(*n),
-            Self::SystemFraction(frac) => {
-                let ram = physical_ram?;
-                if ram == 0 {
-                    // Zero can appear when detection fails silently; treat as
-                    // undetectable rather than computing a zero ceiling.
-                    return None;
-                }
-                // Clamp the fraction to (0, 1] to guard against misconfiguration.
-                // The Swift twin clamps to exactly the same bounds, so both ports
-                // resolve the same ceiling for the same inputs. Without this a
-                // negative or greater-than-one fraction would make the two ports
-                // disagree about admission, which is the one thing the cross-port
-                // agreement contract forbids.
-                let clamped = frac.max(1e-9).min(1.0);
-                // `as u64` on f64 saturates in Rust rather than wrapping or
-                // trapping, so an out-of-range product clamps to u64::MAX.
-                Some((ram as f64 * clamped) as u64)
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// physical_memory_bytes — platform helpers (four cfg branches)
-// ---------------------------------------------------------------------------
-
-/// Detect total installed physical RAM in bytes.
-///
-/// Used by `ResidentIndexBudget::SystemFraction` to derive an absolute ceiling
-/// without a hardcoded constant. Returns `None` on platforms where detection
-/// is unavailable or fails — callers interpret `None` as "no cap" (fail-open)
-/// so an undetectable platform does not silently degrade every estate onto the
-/// disk-backed scan path.
-///
-/// Implementation mirrors `CorpusKit.content_engine::physical_memory_bytes()`.
-/// The code is duplicated (not shared) because CorpusKit is downstream of
-/// PersistenceKit and the topology forbids the reverse dependency.
-/// Consolidation into SubstrateTypes is a recorded follow-up (BRR §8 item 4).
-#[cfg(target_os = "macos")]
-pub fn physical_memory_bytes() -> Option<u64> {
-    // macOS: sysctl hw.memsize via sysctlbyname (libc, unix-only dep).
-    // Returns the machine's total installed DRAM in bytes.
-    let mut memsize: u64 = 0;
-    let mut size: libc::size_t = std::mem::size_of::<u64>();
-    let name = b"hw.memsize\0";
-    let ret = unsafe {
-        libc::sysctlbyname(
-            name.as_ptr() as *const libc::c_char,
-            &mut memsize as *mut u64 as *mut libc::c_void,
-            &mut size,
-            std::ptr::null_mut(),
-            0,
-        )
-    };
-    if ret == 0 && memsize > 0 { Some(memsize) } else { None }
-}
-
-/// Detect total installed physical RAM in bytes.
-///
-/// See the macOS variant for the full contract. On Linux this reads the
-/// `MemTotal` line from `/proc/meminfo` (in kibibytes) and converts to bytes.
-#[cfg(target_os = "linux")]
-pub fn physical_memory_bytes() -> Option<u64> {
-    use std::io::{BufRead, BufReader};
-    let file = std::fs::File::open("/proc/meminfo").ok()?;
-    let reader = BufReader::new(file);
-    for line in reader.lines().flatten() {
-        if let Some(rest) = line.strip_prefix("MemTotal:") {
-            // Format: "MemTotal:       <N> kB"
-            let kb: u64 = rest
-                .split_whitespace()
-                .next()
-                .and_then(|s| s.parse().ok())?;
-            return Some(kb * 1024);
-        }
-    }
-    None
-}
-
-/// Detect total installed physical RAM in bytes.
-///
-/// See the macOS variant for the full contract. On Windows this calls
-/// `GlobalMemoryStatusEx` (kernel32, always linked) using an inline extern
-/// declaration to avoid adding the winapi crate as a dependency.
-#[cfg(target_os = "windows")]
-pub fn physical_memory_bytes() -> Option<u64> {
-    // MEMORYSTATUSEX layout from the Windows SDK (64-bit target).
-    // All fields must be present for sizeof to match the OS expectation;
-    // only `ull_total_phys` is read.
-    #[repr(C)]
-    struct MEMORYSTATUSEX {
-        dw_length:                  u32,
-        dw_memory_load:             u32,
-        ull_total_phys:             u64,
-        ull_avail_phys:             u64,
-        ull_total_page_file:        u64,
-        ull_avail_page_file:        u64,
-        ull_total_virtual:          u64,
-        ull_avail_virtual:          u64,
-        ull_avail_extended_virtual: u64,
-    }
-    extern "system" {
-        fn GlobalMemoryStatusEx(lp_buffer: *mut MEMORYSTATUSEX) -> i32;
-    }
-    let mut info = std::mem::MaybeUninit::<MEMORYSTATUSEX>::zeroed();
-    unsafe {
-        let p = info.as_mut_ptr();
-        (*p).dw_length = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
-        if GlobalMemoryStatusEx(p) != 0 {
-            let bytes = info.assume_init().ull_total_phys;
-            if bytes > 0 { Some(bytes) } else { None }
-        } else {
-            None
-        }
-    }
-}
-
-/// Detect total installed physical RAM in bytes.
-///
-/// See the macOS variant for the full contract. On unrecognised platforms
-/// this always returns `None` (fail-open: no cap). A guessed constant is
-/// more dangerous than no cap on an unknown platform.
-#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
-pub fn physical_memory_bytes() -> Option<u64> {
-    None
-}
-
-impl EstateConfiguration {
-    /// Construct an estate configuration with plaintext encryption, disabled
-    /// cache, and the HMM novel-token tagger (the cross-platform default).
-    /// Existing call sites compile and behave identically.
-    pub fn new(estate_id: uuid::Uuid, backend: BackendConfiguration) -> Self {
-        EstateConfiguration {
-            estate_id,
-            backend,
-            encryption_config: EstateEncryptionConfig::plaintext(),
-            cache_config: EstateCacheConfig::disabled(),
-            novel_token_tagger: NovelTokenTaggerChoice::Hmm,
-            residency_hint: ResidencyHint::default(),
-            resident_index_budget: ResidentIndexBudget::default(),
-        }
-    }
-
-    /// Derive a sibling `EstateConfiguration` pointing at a per-estate queue
-    /// database file beside the estate's own database file.
-    ///
-    /// The sibling file is named `<estate-stem>.<filename>` (e.g. for estate
-    /// `<dir>/<uuid>.sqlite` and filename `"queue.sqlite"` the result is
-    /// `<dir>/<uuid>.queue.sqlite`). This guarantees cross-estate isolation:
-    /// two estates in the same directory produce DIFFERENT sibling paths, so
-    /// one estate's encode/dreaming queue is never accessible to another estate's
-    /// workers. Within the same estate, the path is deterministic across
-    /// processes — all processes that open the same estate file share exactly
-    /// one queue file (recall-driven dreaming: one per-estate queue).
-    ///
-    /// The encryption configuration is carried over verbatim — an encrypted
-    /// estate produces an encrypted queue, sharing the cipher key so QueueKit
-    /// can open the queue file without additional key distribution.
-    ///
-    /// # Backend behaviour
-    ///
-    /// - `Sqlite { path, busy_timeout_secs }` — returns a new `Sqlite` config
-    ///   at `<estate-dir>/<estate-stem>.<filename>`, preserving `busy_timeout_secs`
-    ///   and carrying the same `encryption_config`.
-    /// - `InMemory` — returns an InMemory config. The queue is ephemeral
-    ///   alongside the ephemeral estate, which is correct for testing and
-    ///   transient session estates.
-    /// - `Postgresql {... }` — **deferred**. The queue sibling is SQLite-first;
-    ///   this branch returns `StorageError::FeatureGated` with a clear message.
-    ///   A caller relying on a Postgres-backed queue will learn immediately
-    ///   that this path is not yet implemented, rather than receiving a
-    ///   silently wrong or half-initialised configuration.
-    ///
-    /// # Estate-id derivation
-    ///
-    /// The sibling's `estate_id` is derived deterministically from this
-    /// estate's `estate_id` and the `filename` parameter using an XOR-fold.
-    /// The fold mixes the filename's UTF-8 bytes into a 16-byte tag, then
-    /// XORs that tag with the estate UUID bytes. This guarantees:
-    /// - Distinct from the parent — the XOR is never an identity for any
-    ///   non-empty filename (the tag has at least one non-zero byte).
-    /// - Deterministic — same estate UUID + same filename → same sibling UUID.
-    /// - No random minting — `Uuid::new_v4()` is never called on this path.
-    ///
-    /// Mirrors Swift `EstateConfiguration.queueSibling(filename:)`.
-    pub fn queue_sibling(&self, filename: &str) -> StorageResult<EstateConfiguration> {
-        let sibling_id = derive_queue_sibling_id(self.estate_id, filename);
-
-        match &self.backend {
-            BackendConfiguration::Sqlite { path, busy_timeout_secs } => {
-                // Derive the per-estate sibling filename from the estate's own
-                // file stem so two estates in the same directory never share a
-                // queue file (recall-driven dreaming isolation correctness).
-                // Estate: <dir>/<stem>.sqlite → sibling: <dir>/<stem>.<filename>
-                // E.g. <dir>/abc123.sqlite + "queue.sqlite" → <dir>/abc123.queue.sqlite
-                let estate_path = std::path::Path::new(path);
-                let stem = estate_path
-                    .file_stem()
-                    .map(|s| s.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                let per_estate_filename = if stem.is_empty() {
-                    filename.to_owned()
-                } else {
-                    format!("{}.{}", stem, filename)
-                };
-                let parent = estate_path
-                    .parent()
-                    .map(|p| p.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                let sibling_path = if parent.is_empty() {
-                    per_estate_filename
-                } else {
-                    format!("{}/{}", parent, per_estate_filename)
-                };
-                Ok(EstateConfiguration {
-                    estate_id: sibling_id,
-                    backend: BackendConfiguration::Sqlite {
-                        path: sibling_path,
-                        busy_timeout_secs: *busy_timeout_secs,
-                    },
-                    encryption_config: self.encryption_config.clone(),
-                    cache_config: self.cache_config.clone(),
-                    novel_token_tagger: self.novel_token_tagger,
-                    residency_hint: self.residency_hint,
-                    // Forward the parent's budget: the queue sibling and the
-                    // estate share the same residency posture. Mirrors the
-                    // residency_hint forwarding pattern above it.
-                    resident_index_budget: self.resident_index_budget.clone(),
-                })
-            }
-
-            BackendConfiguration::InMemory => {
-                // An InMemory estate gets an InMemory queue: both are ephemeral
-                // and live only for the duration of the session. Correct for
-                // tests and transient session estates.
-                Ok(EstateConfiguration {
-                    estate_id: sibling_id,
-                    backend: BackendConfiguration::InMemory,
-                    encryption_config: self.encryption_config.clone(),
-                    cache_config: self.cache_config.clone(),
-                    novel_token_tagger: self.novel_token_tagger,
-                    residency_hint: self.residency_hint,
-                    // Forward the parent's budget — same posture for the
-                    // ephemeral queue sibling as for the estate itself.
-                    resident_index_budget: self.resident_index_budget.clone(),
-                })
-            }
-
-            BackendConfiguration::Postgresql { .. } => {
-                // TODO: implement the PostgreSQL queue-sibling
-                // path. The Postgres backend requires coordination primitives beyond
-                // a simple file-sibling (connection-string scoping, schema namespacing)
-                // and is explicitly deferred while queue storage remains SQLite-first.
-                // Fail loud so any caller depending on a Postgres queue learns
-                // immediately that this is not implemented, rather than receiving a
-                // silently wrong or half-initialised configuration.
-                Err(StorageError::FeatureGated {
-                    feature: "queue_sibling for PostgreSQL backend is deferred. \
-                              Use SQLite or InMemory estates \
-                              for per-estate queue configuration."
-                        .to_owned(),
-                })
-            }
-        }
-    }
-
-    /// Construct an estate configuration with an explicit novel-token tagger
-    /// choice. Returns an error if `NlTagger` is requested on Rust (no
-    /// NaturalLanguage framework is available — fail-closed).
-    pub fn new_with_tagger(
-        estate_id: uuid::Uuid,
-        backend: BackendConfiguration,
-        novel_token_tagger: NovelTokenTaggerChoice,
-    ) -> StorageResult<Self> {
-        if novel_token_tagger == NovelTokenTaggerChoice::NlTagger {
-            return Err(StorageError::InvalidConfiguration {
-                reason: "NovelTokenTaggerChoice::NlTagger is unavailable on Rust: \
-                         the Apple NaturalLanguage framework is not present on non-Apple \
-                         platforms. Use NovelTokenTaggerChoice::Hmm instead."
-                    .to_owned(),
-            });
-        }
-        Ok(EstateConfiguration {
-            estate_id,
-            backend,
-            encryption_config: EstateEncryptionConfig::plaintext(),
-            cache_config: EstateCacheConfig::disabled(),
-            novel_token_tagger,
-            residency_hint: ResidencyHint::default(),
-            resident_index_budget: ResidentIndexBudget::default(),
-        })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub enum BackendConfiguration {
-    InMemory,
-    /// SQLite backend (sqlite.rs) — WAL-mode rusqlite over a
-    /// filesystem path; the durable backend behind SqliteDrawerStore
-    /// and the servers' SQLite estates.
-    Sqlite {
-        path: String,
-        busy_timeout_secs: f64,
-    },
-    /// PostgreSQL backend (postgres.rs) — synchronous postgres
-    /// crate, one client per estate; conformance verified against a
-    /// live server via PERSISTENCEKIT_PG_URL.
-    Postgresql {
-        connection_string: String,
-        pool_size: usize,
-        connection_timeout_secs: f64,
-        idle_timeout_secs: f64,
-    },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IsolationLevel {
-    ReadCommitted,
-    RepeatableRead,
-    Serializable,
-}
-
-/// The transactional view handed to a `Storage::transaction` block. Its
-/// stores participate in the active transaction; the unit commits or rolls
-/// back when the block returns. Mirrors Swift's `StorageTransaction` (minus
-/// the observer, which fires on commit).
-pub trait StorageTransaction {
-    fn row_store(&self) -> Arc<dyn RowStore>;
-    fn blob_store(&self) -> Arc<dyn BlobStore>;
-    fn audit_log(&self) -> Arc<dyn AuditLog>;
-}
-
-/// Storage trait. Mirror of Swift's Storage protocol. One adaptation:
-/// Swift's `transaction<T>(_:)` returns a generic value, but Rust's trait
-/// must stay object-safe (`dyn Storage` is used throughout), so the Rust
-/// `transaction` is non-generic — the block returns `StorageResult<()>`
+/// Storage trait. `transaction` is non-generic: the trait must stay object-safe
+/// (`dyn Storage` is used throughout), so the block returns `StorageResult<()>`
 /// (Ok commits, Err rolls back) and surfaces results via its own closure
 /// environment.
-/// The result of `Storage::rename_schema_kit` (SPEC I-7a). Twin of Swift
-/// `SchemaKitRenameOutcome`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SchemaKitRenameOutcome {
-    /// A row under the old id moved to the new id; `version` is the version it carried.
-    Renamed { version: i32 },
-    /// No row exists under the old id; nothing changed.
-    NoRow,
-    /// Rows exist under both ids; nothing changed.
-    Conflict { old_version: i32, new_version: i32 },
-}
-
 pub trait Storage: Send + Sync {
     fn configuration(&self) -> &EstateConfiguration;
     fn row_store(&self) -> Arc<dyn RowStore>;
@@ -553,23 +81,69 @@ pub trait Storage: Send + Sync {
         ))
     }
 
-    /// Dataset store for user-defined tabular data (MX-TAB-1).
+    /// Dataset store for user-defined tabular data.
     ///
     /// Returns `Err(StorageError::FeatureGated { feature: "datasetStore" })` by
-    /// default so existing `Storage` conformers — including Postgres (deferred,
-    /// MX-TAB-2) and any third-party conformers — keep compiling without
-    /// modification. Only `SqliteStorage` and `InMemoryStorage` override this.
-    ///
-    /// Mirrors Swift's `var datasetStore: any DatasetStore { get throws }` with
-    /// the same default-throws protocol-extension pattern.
+    /// default so existing `Storage` conformers, including third-party
+    /// conformers, keep compiling without modification. `SqliteStorage`,
+    /// `PostgresStorage` and `InMemoryStorage` override this.
     fn dataset_store(&self) -> StorageResult<Arc<dyn DatasetStore>> {
         Err(StorageError::FeatureGated {
             feature: "datasetStore".to_string(),
         })
     }
 
-    /// Open the backend (run migrations up to the declared
-    /// schema version).
+    /// Merge a bulk-import shard database into this estate in one pass:
+    /// attach the shard file at `shard_path` as `shard`, keyed with this
+    /// estate's own whole-file key, run `copy_sql` in one transaction, commit,
+    /// and always detach. Copy statements name the shard's tables as
+    /// `shard.<table>`, e.g.
+    /// `INSERT OR REPLACE INTO iix_termfreqs SELECT ... FROM shard.iix_termfreqs ORDER BY term, item_id`.
+    ///
+    /// The merge is a write on the estate connection, so it takes the
+    /// foreign-write gate: while another thread's transaction is open it
+    /// waits for that transaction to end rather than joining it
+    /// (PERSISTENCEKIT_SPEC B-2a). Inside the caller's own transaction
+    /// it is refused before the connection is touched: the merge opens its own
+    /// `BEGIN IMMEDIATE`, which cannot nest, and SQLite accepts an ATTACH
+    /// inside an open transaction but cannot DETACH the shard until that
+    /// transaction ends, so the shard would stay attached and every later
+    /// merge would fail.
+    ///
+    /// `SqliteStorage` refuses a `shard_path` that is absent or a zero-length
+    /// regular file beside its `<shard_path>.pre-encryption` aside with
+    /// `BackendError` carrying the R-93 guard text, before the ATTACH, and nothing
+    /// is created or altered (PERSISTENCEKIT_SPEC R-93, R-123).
+    ///
+    /// The merge delivers no row change notifications: the copy statements run as raw SQL.
+    /// A caching implementation (`SqliteStorage`) evicts its own present-read cache
+    /// entries on every return, success or failure; other observers are not notified.
+    ///
+    /// Returns `Err(StorageError::FeatureGated { feature: "mergeShard" })` by
+    /// default: only `SqliteStorage` has a file to attach. A `Storage` that
+    /// wraps a SQLite estate for a consumer that merges shards must forward
+    /// this to its base, or the consumer gets the `FeatureGated` default.
+    fn merge_shard(&self, shard_path: &str, copy_sql: &[String]) -> StorageResult<()> {
+        let _ = (shard_path, copy_sql);
+        Err(StorageError::FeatureGated {
+            feature: "mergeShard".to_string(),
+        })
+    }
+
+    /// True when the estate is meant to be whole-file encrypted (something is
+    /// at its install key path, or the configuration carries a FullDatabase
+    /// key) but its file is still plaintext, so it was opened plaintext
+    /// (ruling R-32): "encryption pending: run `mootx01 upgrade`", which
+    /// encrypts it with the same key. Defaults to `false`; `SqliteStorage`
+    /// overrides it, and a `Storage` that wraps another forwards it.
+    fn encryption_pending(&self) -> bool {
+        false
+    }
+
+    /// Open the backend (run migrations up to the declared schema version).
+    /// First validate all declared SQL identifiers, then require a non-empty
+    /// kit ID containing only bytes 0x21..=0x7e (`ConstraintViolation`). Both
+    /// checks precede write admission, ledger access and registration.
     fn open(&self, schema: &SchemaDeclaration) -> StorageResult<()>;
 
     /// Close the backend cleanly. Idempotent.
@@ -581,17 +155,162 @@ pub trait Storage: Send + Sync {
     /// Current schema version for a specific kit on this backend.
     /// Each kit migrates independently when multiple kits share one storage;
     /// this method returns the version recorded for `kit_id` alone, not the
-    /// global maximum across all kits. Returns 0 if no migrations have been
-    /// applied for this kit yet.
+    /// global maximum across all kits.
+    ///
+    /// SQLite, PostgreSQL and InMemory answer through
+    /// `schema_ledger_version_for`: an absent ledger (`Absent`) is 0, a
+    /// present ledger with no row for the kit is 0, `Version(n)` is n, and
+    /// every error from that read (a failed probe or read, a closed
+    /// PostgreSQL pool, a non-integer stored version, a ledger without a
+    /// `version` column) propagates; none is reported as 0.
     fn current_schema_version_for(&self, _kit_id: &str) -> StorageResult<i32> {
-        // Default falls back to the global version for backwards compatibility.
-        // Backends that track per-kit versions override this.
+        // The default answers with the global `current_schema_version`, for a
+        // conformer that keeps no per-kit ledger. The in-kit backends override it.
         self.current_schema_version()
+    }
+
+    /// The schema ledger's state for `kit_id`, read from the backend.
+    ///
+    /// `Ok(SchemaLedgerVersion::Absent)` means exactly that the ledger base
+    /// table does not exist: on SQLite no `table` named
+    /// `_storagekit_migrations` (ASCII case folded) in `main.sqlite_master`; on
+    /// PostgreSQL no base or partitioned table `_storagekit_meta` under the
+    /// pool's search path (a view of that name is not a ledger); on InMemory no
+    /// `open` or `migrate` on this instance has passed identifier validation.
+    /// `open_existing` does not create the ledger. An `open` or `migrate`
+    /// refused by identifier validation stops before the ledger is created and
+    /// leaves it absent; one that fails after that point (a ladder hole, a
+    /// non-integer stored version, a failed hop) can leave the ledger present.
+    /// A transaction rollback restores the ledger the transaction started with.
+    ///
+    /// When the ledger exists the answer is `Version(n)`, the kit's stored
+    /// version, and `Version(0)` when it holds no row for the kit; that case is
+    /// never `Absent`. A stored value that is not an integer is an error
+    /// (SQLite `BackendError`, PostgreSQL `CorruptStoredValue`).
+    ///
+    /// Only absence is `Absent`. Any other failure (a failed probe or read, a
+    /// closed PostgreSQL pool, a ledger table without a `version` column) is
+    /// returned as an error and never mapped to `Absent` or `Version(0)`.
+    ///
+    /// Read only: no DDL, no row or audit write, no write turn, no registry or
+    /// cache change.
+    ///
+    /// Returns `Err(StorageError::FeatureGated { feature: "schemaLedgerVersion" })`
+    /// by default: a `Storage` that wraps another must forward this to its
+    /// base, or its callers get the `FeatureGated` default.
+    fn schema_ledger_version_for(&self, kit_id: &str) -> StorageResult<SchemaLedgerVersion> {
+        let _ = kit_id;
+        Err(StorageError::FeatureGated {
+            feature: "schemaLedgerVersion".to_string(),
+        })
+    }
+
+    /// Whether a base table named `name` is physically present in this
+    /// estate's storage, read from the backend catalog.
+    ///
+    /// The answer is independent of declarations and reads no registry: a
+    /// declared table that is physically absent answers `false`, and a
+    /// physically present table no declaration names answers `true`. A view,
+    /// an index or a sequence of that name answers `false`. Nothing is written
+    /// and no write turn is taken.
+    ///
+    /// Order of checks, identical on every backend:
+    /// 1. `validate_sql_identifier(name)`: a refused name is
+    ///    `InvalidIdentifier`, before any SQL or state access.
+    /// 2. A name under the reserved `_storagekit_` prefix is
+    ///    `InvalidQuery { detail: "reserved table name: <name>" }`: the
+    ///    kit-internal tables exist on SQLite and PostgreSQL but not on
+    ///    InMemory, and answering them would break cross-backend parity. The
+    ///    prefix check is ASCII case-insensitive on SQLite, which folds ASCII
+    ///    case on lookup, and exact on PostgreSQL and InMemory.
+    /// 3. The catalog lookup, with the name bound as a parameter.
+    ///
+    /// Case follows each backend's read resolution: SQLite folds ASCII case
+    /// (`T` finds `t`), PostgreSQL and InMemory are exact. SQLite looks in
+    /// `main` only, so a transiently attached shard and temp tables are not
+    /// seen. PostgreSQL resolves through the pool's pinned search path, as
+    /// reads do.
+    ///
+    /// Only absence is `Ok(false)`. Any other failure (a failed catalog
+    /// statement, a closed or unreachable PostgreSQL pool) is returned
+    /// unchanged and never mapped to `false`.
+    ///
+    /// Returns `Err(StorageError::FeatureGated { feature: "tableExists" })` by
+    /// default: a `Storage` that wraps another must forward this to its base,
+    /// or its callers get the `FeatureGated` default.
+    fn table_exists(&self, name: &str) -> StorageResult<bool> {
+        let _ = name;
+        Err(StorageError::FeatureGated {
+            feature: "tableExists".to_string(),
+        })
+    }
+
+    /// Whether the kit-internal base table `_storagekit_audit` is present,
+    /// read from the backend catalog on the storage's own connection.
+    ///
+    /// A view or an index of that name is not the table and answers `false`.
+    /// Nothing is written: no write turn, no migration, no second connection.
+    /// `table_exists` still refuses the reserved `_storagekit_` prefix; this is
+    /// the one question it answers for the audit table.
+    ///
+    /// Per backend:
+    /// - SQLite: a `type = 'table'` row of `main.sqlite_master` with the name
+    ///   compared `COLLATE NOCASE`.
+    /// - PostgreSQL: a `pg_class` row of `relkind` `r` or `p`, resolved through
+    ///   the pool's pinned search path.
+    /// - InMemory: the virtual audit table, which a non-empty audit append
+    ///   materializes.
+    ///
+    /// Only absence is `Ok(false)`. Any other failure (a failed catalog
+    /// statement, a closed or unreachable PostgreSQL pool) is returned
+    /// unchanged and never mapped to `false`.
+    ///
+    /// Returns `Err(StorageError::FeatureGated { feature: "auditTableExists" })`
+    /// by default: a `Storage` that wraps another must forward this to its
+    /// base, or its callers get the `FeatureGated` default.
+    fn audit_table_exists(&self) -> StorageResult<bool> {
+        Err(StorageError::FeatureGated {
+            feature: "auditTableExists".to_string(),
+        })
+    }
+
+    fn has_no_tables(&self) -> StorageResult<bool> {
+        Err(StorageError::FeatureGated {
+            feature: "hasNoTables".to_string(),
+        })
+    }
+
+    fn schema_ladder_base(&self) -> Option<SchemaLadderBase<'_>> {
+        None
+    }
+
+    fn database_has_user_tables(&self) -> StorageResult<bool> {
+        Err(StorageError::FeatureGated {
+            feature: "databaseHasUserTables".to_string(),
+        })
+    }
+
+    fn open_existing(&self, schema: &SchemaDeclaration) -> StorageResult<()> {
+        let _ = schema;
+        Err(StorageError::FeatureGated {
+            feature: "readOnlySchemaRegistration".to_string(),
+        })
+    }
+
+    fn open_existing_for_upgrade(&self, schema: &SchemaDeclaration) -> StorageResult<()> {
+        let _ = schema;
+        Err(StorageError::FeatureGated {
+            feature: "openExistingForUpgrade".to_string(),
+        })
     }
 
     /// Move the schema-version ledger row recorded for `old_kit_id` to
     /// `new_kit_id`, keeping its version and its applied-at instant (SPEC
-    /// I-7a). Twin of Swift `renameSchemaKit(from:to:)`.
+    /// I-7a). Both inputs must be non-empty kit IDs whose bytes are all in
+    /// 0x21..=0x7e. An invalid input returns `ConstraintViolation` before write
+    /// admission, pool checkout, transaction creation or ledger access, even
+    /// when both IDs are equal or no row exists. No normalization or trimming
+    /// occurs; punctuation in that range is valid.
     ///
     /// A kit's ledger row is keyed by its `kit_id`. When a kit changes its id
     /// the row must move with it, or `open` under the new id reads version 0
@@ -600,6 +319,10 @@ pub trait Storage: Send + Sync {
     /// `Renamed { version }` when a row under `old_kit_id` moved; `NoRow` when
     /// no row exists under `old_kit_id` (nothing changed); `Conflict { .. }`
     /// when rows exist under both ids (nothing changed; the caller decides).
+    /// Registered table-declaration ownership follows a successful ledger move
+    /// immediately, including inside a transaction, and returns to the source
+    /// kit if that transaction level rolls back. NoRow, Conflict and a failed
+    /// ledger update leave ownership unchanged.
     fn rename_schema_kit(
         &self,
         old_kit_id: &str,
@@ -607,7 +330,22 @@ pub trait Storage: Send + Sync {
     ) -> StorageResult<SchemaKitRenameOutcome>;
 
     /// Apply migrations forward to the schema's declared version.
-    /// Forward-only, fail-fast per Q4.
+    /// Validate all SQL identifiers, then the kit ID as `open` does, before
+    /// write admission, ledger access or registration.
+    /// Forward-only, fail-fast per Q4. On SQLite a rolled-back transaction
+    /// restores the table declarations this migrate registered, replaced or
+    /// pruned (SPEC transaction rule, S-50). A `migrate` that is refused, or
+    /// that fails before any of its hops commits, leaves the table declarations
+    /// and kit ownership it found, outside a transaction and when the owner
+    /// catches the failure and then commits (SPEC I-7a, S-59). With pending
+    /// hops, newly declared tables belong to the first hop and roll back with
+    /// it (S-88). After each committed hop, all backends keep that hop's
+    /// resulting declarations, so a later failure preserves the committed
+    /// layout (S-89). SQLite and PostgreSQL seed unregistered tables inside the
+    /// first hop, after table creation, from declared columns physically present;
+    /// registered tables seed from the registry. They register the full declaration
+    /// after the ladder and DDL succeed. InMemory refuses a ladder hole before
+    /// changing state and restores a failed hop's entry state.
     fn migrate(&self, schema: &SchemaDeclaration) -> StorageResult<()>;
 
     /// Run `block` inside a transaction. The block receives a
@@ -621,15 +359,168 @@ pub trait Storage: Send + Sync {
         block: &mut dyn FnMut(&dyn StorageTransaction) -> StorageResult<()>,
     ) -> StorageResult<()>;
 
+    /// Run `block` as one bulk-write pass: the automatic WAL checkpoint is
+    /// raised to a bounded log size for its duration, and the log is
+    /// checkpointed with TRUNCATE (back to zero bytes) when the pass ends
+    /// (success or failure). A panic unwinding out of `block` also closes the
+    /// bracket (depth and threshold restored, checkpoint run) and propagates.
+    ///
+    /// SQLite checkpoints (and fsyncs) inside whichever commit pushes the WAL
+    /// past its auto-checkpoint threshold, so at the default 1000 pages a pass
+    /// that commits many large transactions pays a checkpoint per commit.
+    /// Inside this bracket the threshold is the enclosing deferred bracket's
+    /// (`with_deferred_checkpoints`), else `sqlite::BULK_WRITE_WAL_PAGES`
+    /// (about 128 MB): one checkpoint folds many commits, the next write
+    /// restarts the log, and the WAL file never holds more than the bound plus
+    /// one transaction however long the pass runs. Committed transactions are
+    /// exactly as durable as before, unless the caller opts out
+    /// (`with_bulk_writes_options`). Brackets nest; only the outermost sets
+    /// and restores the threshold. Backends with no write-ahead log run
+    /// `block` unchanged (the default), and a wrapping backend must forward to
+    /// the one it wraps.
+    fn with_bulk_writes(
+        &self,
+        block: &mut dyn FnMut() -> StorageResult<()>,
+    ) -> StorageResult<()> {
+        block()
+    }
+
+    /// Run `block` as one bulk-write pass (`with_bulk_writes`) with `options`.
+    /// `BulkWriteOptions::DURABLE` is exactly `with_bulk_writes`.
+    ///
+    /// `BulkWriteOptions::RELAXED_DURABILITY` (off by default) lets SQLite run
+    /// the span with `PRAGMA synchronous = OFF`: the outermost bracket reads
+    /// and saves its connection's level, sets OFF, and its close restores the
+    /// saved level first, then the threshold and the checkpoint, on `Ok`, on
+    /// `Err` and on a panic unwinding out of `block`. Only the outermost
+    /// bracket's options count: an opted-in outermost keeps OFF across every
+    /// bracket nested in it, and an opt-in nested in a durable bracket is
+    /// ignored. The opted-in entry waits, as a write does, for another
+    /// thread's open transaction to end; inside the caller's own transaction
+    /// it fails with `BackendError` (SQLite refuses to change the level in a
+    /// transaction) and `block` does not run. A failed opted-in entry leaves
+    /// depth and the threshold as they were and restores `synchronous`.
+    ///
+    /// No write outside an open opted-in bracket ever runs at OFF. A restore
+    /// that fails, at entry or at close, stays pending: every later write,
+    /// transaction and bracket entry first retries it and, while it keeps
+    /// failing, is refused with `BackendError` naming the pending synchronous
+    /// restore, before anything is written. A close whose restore fails
+    /// skips its TRUNCATE checkpoint (the threshold is still restored) and
+    /// returns `BackendError` naming the restore, with `block`'s error
+    /// appended when `block` failed too; when the restore succeeds, `block`'s
+    /// error is returned unchanged. `close` retries a pending restore once.
+    /// While a restore is pending, SQLite's checkpoint on close is off, so
+    /// closing or dropping the storage runs no checkpoint at OFF. A panic unwinding out of `block` leaves a
+    /// failed restore pending for the next write's retry. A restore never
+    /// becomes pending inside a transaction: the opted-in entry is refused in
+    /// the caller's own, the close waits out other threads', and `block`'s end
+    /// before it returns.
+    ///
+    /// The risk: an OS crash or power loss during the span can lose
+    /// transactions committed in it, and SQLite does not promise the file
+    /// survives intact; an application crash alone loses nothing committed.
+    ///
+    /// Backends that do not override this (every non-SQLite backend) ignore
+    /// the options and run `with_bulk_writes` (the default): the opt-in is a
+    /// permission to relax, never a requirement.
+    fn with_bulk_writes_options(
+        &self,
+        _options: BulkWriteOptions,
+        block: &mut dyn FnMut() -> StorageResult<()>,
+    ) -> StorageResult<()> {
+        self.with_bulk_writes(block)
+    }
+
+    /// Run `block` with the named secondary indices dropped, and recreate them
+    /// when it ends (success or failure), so a bulk load does not maintain them
+    /// row by row.
+    ///
+    /// Every name is checked first, in the order given, before anything is
+    /// dropped: a name no schema registered on this storage declares, or a
+    /// UNIQUE index (dropping it would let duplicates in), fails with
+    /// `InvalidQuery` naming the first such name, and `block` does not run.
+    /// Duplicate names count once; an empty list runs `block`. An admitted
+    /// storage that is not activated refuses before any check. Windows nest
+    /// with each other and with the checkpoint brackets: a name stays dropped
+    /// until the last open window naming it closes, and only the names this
+    /// window named are recreated, from their declarations.
+    ///
+    /// A failed drop recreates the names already dropped and fails with
+    /// `BackendError` without running `block`. When every recreate succeeds
+    /// the result is `block`'s, unchanged. A failed recreate fails the call
+    /// with `BackendError` naming the first failing index, with `block`'s own
+    /// error appended when it failed too; a recreate failure is never dropped.
+    /// A panic unwinding out of `block` also closes the window as a failure
+    /// does (counts lowered, the last window's names recreated, every name
+    /// attempted) and propagates.
+    /// After a crash inside the window the index stays absent until the next
+    /// activated writer `open` or `migrate` of a schema declaring it recreates
+    /// it; `open_existing` and admission do not. Backends whose indices cost
+    /// nothing to keep, or that should not take DDL locks, run `block`
+    /// unchanged (the default), and a wrapping backend must forward to the one
+    /// it wraps.
+    fn with_indices_dropped(
+        &self,
+        names: &[&str],
+        block: &mut dyn FnMut() -> StorageResult<()>,
+    ) -> StorageResult<()> {
+        let _ = names;
+        block()
+    }
+
+    /// Run `block` with WAL checkpoints deferred to a bounded log size: the
+    /// automatic checkpoint fires only once the WAL holds `wal_pages` pages, not
+    /// at SQLite's default 1000.
+    ///
+    /// For a long run of steady writes (a drain's duty batches) whose commits each
+    /// dirty hundreds of scattered pages of a large database: at the default
+    /// threshold nearly every commit pays a checkpoint that copies its pages into
+    /// the main file and fsyncs it; deferred, one checkpoint folds many commits,
+    /// and a page rewritten by several of them is copied once. The WAL stays
+    /// bounded, other connections keep reading throughout, and committed
+    /// transactions are exactly as durable as before. Brackets nest; the outermost
+    /// sets and restores the threshold however `block` ends, a panic included;
+    /// a bulk-write bracket opened inside one takes
+    /// this bound, and one already open keeps its own until it closes. Backends
+    /// with no write-ahead log run `block` unchanged (the default), and a wrapping
+    /// backend must forward to the one it wraps.
+    fn with_deferred_checkpoints(
+        &self,
+        wal_pages: i64,
+        block: &mut dyn FnMut() -> StorageResult<()>,
+    ) -> StorageResult<()> {
+        let _ = wal_pages;
+        block()
+    }
+
+    /// Run one WAL checkpoint now, so a caller can checkpoint off its writer
+    /// thread instead of leaving it to the automatic one a commit triggers.
+    /// The result is SQLite's `PRAGMA wal_checkpoint(<mode>)` row as returned.
+    /// `Passive` never waits; `Truncate` waits up to the busy timeout for
+    /// readers and the writer, and when it gets through (`busy` false) it has
+    /// checkpointed every frame and truncated the `-wal` file to 0 bytes
+    /// (`WalCheckpointMode`).
+    ///
+    /// Inside an open deferred-checkpoint or bulk-write bracket it runs
+    /// without changing either bracket's depth or threshold, and it neither
+    /// opens nor closes one. An admitted storage that is not activated
+    /// refuses with `BackendError`, as does a storage with a transaction open
+    /// on it. Backends with no write-ahead log answer
+    /// `WalCheckpointResult::NO_WAL` (the default), and a wrapping backend
+    /// must forward to the one it wraps.
+    fn checkpoint_wal(&self, mode: WalCheckpointMode) -> StorageResult<WalCheckpointResult> {
+        let _ = mode;
+        Ok(WalCheckpointResult::NO_WAL)
+    }
+
     /// Estimate of the filesystem bytes `perform_maintenance` would release
-    /// (shared-content 1.1 P5). SQLite: freelist pages × page size + WAL
+    /// SQLite: freelist pages × page size + WAL
     /// file bytes. Default (and the explicit contract for backends with no
     /// client-reclaimable pages): 0.
     ///
     /// Lives on `Storage` (defaulted) rather than a separate trait because
-    /// `dyn Storage` cannot be capability-probed the way Swift's
-    /// `as? StorageMaintenance` can. Mirrors Swift's
-    /// `StorageMaintenance.estimatedReclaimableBytes`.
+    /// `dyn Storage` cannot be capability-probed at runtime.
     fn estimated_reclaimable_bytes(
         &self,
     ) -> Result<i64, crate::maintenance::MaintenanceError> {
@@ -642,8 +533,7 @@ pub trait Storage: Send + Sync {
     /// cancellation, and post-operation introspection. The default is the
     /// explicit "not implemented" no-op report; SQLite overrides with the
     /// real operation, in-memory and PostgreSQL override with their
-    /// documented no-op reports. Mirrors Swift's
-    /// `StorageMaintenance.performMaintenance(progress:shouldCancel:)`.
+    /// documented no-op reports.
     fn perform_maintenance(
         &self,
         progress: Option<&(dyn Fn(crate::maintenance::MaintenanceProgress) + Send + Sync)>,
@@ -656,43 +546,4 @@ pub trait Storage: Send + Sync {
             "backend does not implement physical maintenance",
         ))
     }
-}
-
-// ---------------------------------------------------------------------------
-// Queue-sibling ID derivation — deterministic, no random minting
-// ---------------------------------------------------------------------------
-
-/// Derive a deterministic `Uuid` for a queue sibling from the parent estate's
-/// `Uuid` and the sibling `filename`. Mirrors Swift's `deriveQueueSiblingID`.
-///
-/// Algorithm: fold the filename's UTF-8 bytes into a 16-byte tag by cycling
-/// through each byte position (XOR-reduce). Then XOR that tag with the parent
-/// UUID's raw bytes. For any non-empty filename the tag is never all-zeros, so
-/// the result always differs from the parent ID — they can never collide.
-///
-/// Guarantees:
-/// - Deterministic: same `parent_id` + same `filename` → same result.
-/// - Distinct: result != `parent_id` for all non-empty filenames.
-/// - No random minting: `Uuid::new_v4()` is never called on this path.
-fn derive_queue_sibling_id(parent_id: uuid::Uuid, filename: &str) -> uuid::Uuid {
-    let filename_bytes = filename.as_bytes();
-    if filename_bytes.is_empty() {
-        // Empty filename is a programming error; return the parent ID so the
-        // caller sees a detectable mismatch rather than a silent wrong config.
-        return parent_id;
-    }
-
-    // Fold filename UTF-8 bytes into a 16-byte tag (XOR-reduce cycling positions).
-    let mut tag = [0u8; 16];
-    for (i, &byte) in filename_bytes.iter().enumerate() {
-        tag[i % 16] ^= byte;
-    }
-
-    // XOR the parent UUID's raw bytes with the derived tag.
-    let mut bytes = *parent_id.as_bytes();
-    for i in 0..16 {
-        bytes[i] ^= tag[i];
-    }
-
-    uuid::Uuid::from_bytes(bytes)
 }

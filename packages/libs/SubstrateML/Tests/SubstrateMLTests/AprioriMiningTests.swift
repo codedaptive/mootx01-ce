@@ -2,8 +2,7 @@
 //
 // Conformance and edge-case tests for `AprioriMining.mine`.
 //
-// The Rust version (`apriori_mining.rs`) encodes IDENTICAL input cases
-// and expected outputs, gated against the vectors in
+// Input cases and expected outputs are gated against the vectors in
 // docs/engineering/substrate_reference/test-harness/vectors/apriori_mining.json.
 // Float comparisons use tolerance 1e-12 (exact IEEE-754 double results
 // of small-integer divisions reproduce deterministically on any IEEE-754

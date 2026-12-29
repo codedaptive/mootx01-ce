@@ -1,0 +1,68 @@
+{
+  "identity": "drain_status",
+  "name": "moot_drain_status",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Inspect background drain progress.",
+  "intents": [
+    "drain status",
+    "background progress"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "drains": {
+            "items": {
+              "$fragment": "drain_entry_schema"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "drains"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_drain_status"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

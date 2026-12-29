@@ -1,23 +1,35 @@
 [package]
 name = "substrate-kernel"
-version = "1.0.0-skeleton"
+version = "1.0.0"
 edition = "2021"
-rust-version = "1.75"
-description = "Layer 2 of the SubstrateLib three-package split: bandwidth-bound bit operations, AuditGate, HLCGenerator, SHA-256 seal. See cookbook v1.0 §20 and HARNESS_REFERENCE §2.1."
+# rust-version is the oldest stable toolchain that compiles this crate.
+# kernel_avx512.rs is compiled on every x86_64 target and uses AVX-512
+# target features and intrinsics. Rust 1.89.0 (2025-08-07) stabilised the
+# avx512 target features (rust-lang/rust#138940) and the AVX-512 intrinsics
+# (rust-lang/rust#111137). Release notes:
+# https://github.com/rust-lang/rust/blob/master/RELEASES.md#version-1890-2025-08-07
+rust-version = "1.89"
+description = "Layer 2 of the substrate split: the kernel dispatch surface (scalar reference, SimdKernel under simd-nightly, Avx512HammingKernel on x86_64), HammingNN top-K, BitField, SHA-256, HKDF, FloatVecOps and Int8Vec. See cookbook v1.0 §20 and HARNESS_REFERENCE §6.2."
 license = "MIT OR Apache-2.0"
 publish = false
+# autotests is off so no file in tests/ becomes its own program: tests/main.rs includes them all.
+autotests = false
 
 [lib]
 name = "substrate_kernel"
 path = "src/lib.rs"
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
 
 [dependencies]
 substrate-types = { path = "../../SubstrateTypes/rust" }
 # IntellectusLib is the substrate's zero-dep telemetry leaf.
 # Adding it here lets for_current_platform() emit the
 # backend_selected metric at the selection site.
-# Authority: in-repository dependency direction +
-#            MANAGER_1.0_PLAN.md §2 (SubstrateLib bullet).
+# Authority: in-repository dependency direction (a lib depends
+#            only on libs below it).
 # Layering: intellectus-lib has zero repo deps; this is strictly
 # downstream→upstream, no cycle.
 intellectus-lib = { path = "../../IntellectusLib/rust" }
@@ -26,6 +38,11 @@ intellectus-lib = { path = "../../IntellectusLib/rust" }
 # Opt-in nightly portable-SIMD backend (std::simd::u64x4).
 # When enabled, SimdKernel becomes available; on stable, the
 # whole kernel_simd module is compiled away and ScalarKernel
-# remains the only implementation. Bit-identical output to the
-# scalar reference is conformance-gated for both modes.
+# remains the only implementation. SimdKernel's count-fold is compared
+# with ScalarKernel by the kernel_simd/tests.rs tests and by
+# count_fold_conformance_across_kernels in kernel/tests.rs, which reaches it on
+# any architecture with this feature. OR-reduce and Hamming distance are
+# compared by the kernel/tests.rs dispatcher tests, which reach SimdKernel only
+# on aarch64 with this feature. Top-K and batched SimHash are compared with
+# ScalarKernel by the kernel_simd/tests.rs tests, which compile only with this feature.
 simd-nightly = []

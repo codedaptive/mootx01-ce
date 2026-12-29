@@ -6,7 +6,7 @@ import SubstrateML
 
 /// DCP M2 — projection + coordinate index, Swift leg. The hardcoded
 /// key/transaction-time/stableID literals are the CROSS-PORT FIXTURE:
-/// `brain/conflict_projection_pass.rs` asserts the byte-identical strings
+/// `brain/conflict_projection_pass/conflict_projection_pass_tests.rs` asserts the byte-identical strings
 /// from the same fact, so the two ports cannot silently diverge in key
 /// derivation, units handling, or identity. Ledger case F16 (oversized
 /// bucket → truncation diagnostics) lives here per SUBSTRATEML_SPEC § 5.29.

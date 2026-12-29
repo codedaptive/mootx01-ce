@@ -2,7 +2,7 @@
 //
 // Entry point for the MOOTx01 setup assistant. Single-window SwiftUI app
 // launched by the macOS .pkg postinstall script to wire MCP clients.
-// Also usable standalone: `swift run Mootx01Setup`.
+// Also usable standalone: `make run-setup`.
 
 import SwiftUI
 

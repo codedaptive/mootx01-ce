@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import MootCommunityUI
 
-// MARK: - Community engine identity label (MF-MOOT-LINEAGE-LANGUAGE)
+// MARK: - Community engine identity label
 //
 // Human-language acceptance law applied to the Community Engine form (census
 // com.engine.identity-token, R-C8): the estate identity token is a technical

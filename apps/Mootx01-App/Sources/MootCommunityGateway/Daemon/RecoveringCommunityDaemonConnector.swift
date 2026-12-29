@@ -1,4 +1,7 @@
+// Kept over 150 lines: RecoveringCommunityDaemonCaller is a private helper of this
+// connector alone; moving it out would widen its access.
 import AriaMCPWire
+import ServingLib
 import Foundation
 
 /// Turns one admitted Community connection into a runtime-backed caller.
@@ -204,13 +207,16 @@ private actor RecoveringCommunityDaemonCaller: MootEstateCalling {
         admitted = nil
     }
 
+    /// No admitted caller can carry this request after reconnect fails, so the
+    /// request never leaves the app and its disposition is `.notSent`.
     private static func unavailableCall(method: String) -> GatewayCall {
         GatewayCall(
             requestJSON: "",
             responseJSON: "",
             text: "The authenticated daemon is unavailable for \(method)",
             structured: nil,
-            isError: true
+            isError: true,
+            failureDisposition: .notSent
         )
     }
 

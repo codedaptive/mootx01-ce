@@ -11,7 +11,7 @@ import NeuronKit
 /// The recipe entry point is `Keystones`; the result type is the bare
 /// `NeuronKit.Keystone` (no shadow — recipe is plural, type is singular).
 ///
-/// Layer discipline (SPEC § 5, B-1/B-2, I-1/I-2): the recipe only SEQUENCES.
+/// Layer discipline (SPEC § 7 B-1/B-2, § 9 I-1/I-2): the recipe only SEQUENCES.
 /// It reads the graph via GLK (`recallTunnels`) and ranks via NeuronKit
 /// (`keystones`, which surfaces SubstrateML's eigenvalue centrality). It
 /// implements no algorithm and reaches no substrate kit directly. No
@@ -26,9 +26,8 @@ public enum Keystones {
     /// failure propagates.
     ///
     /// - Parameters:
-    ///   - now: Caller-supplied timestamp for VizGraph telemetry. Threaded
-    ///          down to SubstrateML so analytics rows carry the correct ts.
-    ///          Never call Date() inside a kit — the caller provides `now`.
+    ///   - now: Caller-supplied timestamp for VizGraph telemetry, threaded
+    ///          down to SubstrateML. The kit never reads the wall clock.
     public static func run(
         kit: GeniusLocusKit,
         handle: EstateHandle,
@@ -36,7 +35,18 @@ public enum Keystones {
         topK: Int,
         now: Date
     ) async throws -> [Keystone] {
-        let tunnels = try await kit.recallTunnels(handle, wing: wing)
+        try await run(reads: kit, handle: handle, wing: wing, topK: topK, now: now)
+    }
+
+    /// Rank load-bearing tunnel-graph memories in a wing through the supplied reads.
+    static func run(
+        reads: some RecipeEstateReads,
+        handle: EstateHandle,
+        wing: String,
+        topK: Int,
+        now: Date
+    ) async throws -> [Keystone] {
+        let tunnels = try await reads.recallTunnels(handle, wing: wing, includingRestricted: false)
 
         // Edges: drawer-to-drawer tunnels only (an absent endpoint is dropped).
         let edges: [(String, String)] = tunnels.compactMap { t in
@@ -53,8 +63,8 @@ public enum Keystones {
         }
         let nodeIDs = nodeSet.sorted()
 
-        // Thread estate and now so VizGraph analytics carry the correct estate
-        // tag and timestamp instead of the empty defaults.
+        // Pass estate and now through so VizGraph analytics carry the estate
+        // tag and timestamp.
         return NeuronKit.keystones(nodeIDs: nodeIDs, edges: edges, topK: topK,
                                    estate: handle.estateUUID.uuidString, now: now)
     }

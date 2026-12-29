@@ -1,0 +1,136 @@
+{
+  "identity": "memory_list",
+  "name": "moot_memory_list",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Enumerate a complete authorized structural memory inventory with revision-bound pagination.",
+  "intents": [
+    "list memories",
+    "enumerate memory"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "cursor": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "filter": {
+        "enum": [
+          "missing_subject",
+          "exportable"
+        ],
+        "type": "string"
+      },
+      "limit": {
+        "maximum": 200,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "room": {
+        "type": "string"
+      },
+      "wing": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "wing"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "has_more": {
+            "type": "boolean"
+          },
+          "memories": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "context": {
+                  "type": "string"
+                },
+                "event_time": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "fetch": {
+                  "$fragment": "fetch_schema"
+                },
+                "memory_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "provenance": {
+                  "type": "string"
+                },
+                "score": {
+                  "type": "number"
+                },
+                "subject": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "memory_id",
+                "event_time",
+                "fetch"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "memories",
+          "has_more",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_memory_list"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

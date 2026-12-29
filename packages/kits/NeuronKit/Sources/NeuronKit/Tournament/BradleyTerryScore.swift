@@ -1,8 +1,8 @@
 // BradleyTerryScore.swift
 //
 // One competitor's fitted result from the Bradley-Terry batch MLE
-// ranker (mission NK-BT-01). Output element of
-// `bradleyTerry(outcomes:)`.
+// ranker. Output element of
+// `bradleyTerry(outcomes:now:)`.
 //
 // This is a NeuronKit reasoning value type: no behaviour, no substrate,
 // no SQL (B-1/B-3). Plain Sendable/Equatable/Codable record.
@@ -25,7 +25,7 @@ import Foundation
 /// BT strengths are identifiable only up to an additive constant on the
 /// log scale (multiplying every `p` by the same factor leaves every
 /// win probability unchanged). To make the numbers comparable across
-/// separate `bradleyTerry(outcomes:)` calls, the fitter pins the gauge
+/// separate `bradleyTerry(outcomes:now:)` calls, the fitter pins the gauge
 /// so the **log strengths sum to zero** — equivalently, the linear
 /// strengths have geometric mean 1. A `strength` of 0 therefore means
 /// "exactly average competitor"; positive is above average, negative
@@ -61,7 +61,7 @@ public struct BradleyTerryScore: Sendable, Equatable, Codable {
     public let confidenceHigh: Double
 
     /// Creates a Bradley-Terry score. Normally constructed only by
-    /// `bradleyTerry(outcomes:)`; public so callers can build fixtures
+    /// `bradleyTerry(outcomes:now:)`; public so callers can build fixtures
     /// and decode persisted results.
     public init(
         competitorID: String,

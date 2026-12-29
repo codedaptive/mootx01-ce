@@ -1,12 +1,12 @@
 # PersistenceKit Changelog
 
-## 2026-06-28 — SECFIX-C-SQLITE-INJECT: SQLite identifier injection + DB file hardening (HIGH + MEDIUM)
+## 2026-06-28: SECFIX-C-SQLITE-INJECT: SQLite identifier injection + DB file hardening (HIGH + MEDIUM)
 
 **Branch:** `secfix/c-sqlite-inject`
 
 **Security classification:** HIGH (CAND-047) + MEDIUM (CAND-052)
 
-### CAND-047 (HIGH) — SQLite SQL-identifier injection on insert/upsert/update (both ports)
+### CAND-047 (HIGH): SQLite SQL-identifier injection on insert/upsert/update (both ports)
 
 **Surface:** `sqlite.rs::SqliteStorage::insert/upsert/update` (Rust) + `SQLiteStorage.insertRow/upsertRow/updateRows` (Swift)
 
@@ -17,15 +17,15 @@ and UPDATE SET SQL strings without validation. A column name containing `"` or
 (SQL-identifier injection). The PostgreSQL backend and the `queryProjected` path
 were already guarded; the write paths were not.
 
-**Fix:** Both ports — call the EXISTING shared validator (`validate_sql_identifier`
+**Fix:** Both ports, call the EXISTING shared validator (`validate_sql_identifier`
 in Rust `error.rs`; `validateSQLIdentifier` in Swift `SQLiteStorage`) on every
 caller-supplied column name before any SQL is constructed. This is the same
-validator already used by `queryProjected` and the Postgres backend — one seam,
+validator already used by `queryProjected` and the Postgres backend: one seam,
 no forked copy. Reject with `StorageError::InvalidIdentifier` / `StorageError.invalidIdentifier`.
 11 new Rust regression tests; 10 new Swift regression tests covering all three
 write paths and the projected-read regression.
 
-### CAND-052 (MEDIUM) — SQLite estate DB file not verified private / symlink-resistant
+### CAND-052 (MEDIUM): SQLite estate DB file not verified private / symlink-resistant
 
 **Surface:** `sqlite.rs::SqliteStorage::new` (Rust) + `SQLiteConnection.init` (Swift)
 
@@ -50,14 +50,14 @@ readable by other OS users.
 refusal + 0600 creation mode) to `PERSISTENCEKIT_SPEC.md` (v1.6.0). Added
 `StorageError.invalidIdentifier` to `PERSISTENCEKIT_INTERFACE.md` (v1.6.0).
 
-## 2026-06-28 — SECFIX-C-PG-TLS-DOWNGRADE: Rust PostgreSQL TLS no-downgrade fix (HIGH)
+## 2026-06-28: SECFIX-C-PG-TLS-DOWNGRADE: Rust PostgreSQL TLS no-downgrade fix (HIGH)
 
 **Branch:** `secfix/c-pg-tls-downgrade`
 
-**Security classification:** HIGH — silent TLS downgrade of operator-specified
+**Security classification:** HIGH, silent TLS downgrade of operator-specified
 security boundaries.
 
-### CAND-029 (c-pg-tls-downgrade) — No-downgrade guarantee for DSN sslmode
+### CAND-029 (c-pg-tls-downgrade): No-downgrade guarantee for DSN sslmode
 
 **Surface:** `postgres.rs::Pool::open_connection` + `postgres_tls.rs` (Rust)
 
@@ -65,7 +65,7 @@ security boundaries.
 unconditionally, replacing any existing `sslmode=` in the operator's
 connection string. When the env var `ARIA_MCP_POSTGRES_TLS` was absent
 (defaulting to `Prefer`), a DSN containing `sslmode=require` was silently
-rewritten to `sslmode=prefer` — downgrading a mandatory-TLS boundary to
+rewritten to `sslmode=prefer`: downgrading a mandatory-TLS boundary to
 TLS-optional/plaintext-fallback. The code comment claiming "Never silently
 downgrades from Require" described the intended behaviour, not the actual
 behaviour.
@@ -80,7 +80,7 @@ effective mode (not the raw env mode), closing the secondary case where
 connection.
 
 Unrecognised DSN sslmode values (future libpq values) are preserved verbatim
-and force TLS connector selection — conservative handling.
+and force TLS connector selection: conservative handling.
 
 **Changes:**
 - `postgres_tls.rs`: New `SslModeRank` enum (pub, derives Ord for security
@@ -99,26 +99,26 @@ and force TLS connector selection — conservative handling.
 (`parseConnectionString` extracts host/port/user/password/database from the
 URL) and never reads a `sslmode=` parameter from the DSN. TLS mode comes
 exclusively from the env var via `parseTLSMode(host:)`. The Swift side has no
-equivalent downgrade path — **no Swift change needed**.
+equivalent downgrade path: **no Swift change needed**.
 
 **Test counts:**
-- Rust: 272 (was 259 — added 13 pure-function tests in secfix_tests.rs)
+- Rust: 272 (was 259: added 13 pure-function tests in secfix_tests.rs)
 - Swift: build complete, no test regressions
 
 ---
 
-## 2026-06-28 — SECFIX-C-PG-TLS: Rust PostgreSQL TLS transport wired (CAND-029 completion)
+## 2026-06-28: SECFIX-C-PG-TLS: Rust PostgreSQL TLS transport wired (CAND-029 completion)
 
 **Branch:** `secfix/c-pg-tls`
 
-**Security classification:** MEDIUM — planned hardening completion.
+**Security classification:** MEDIUM, planned hardening completion.
 
 Completes CAND-029 for the Rust port. The Swift side shipped a full TLS
 transport in SECFIX-C-PG-DBKEY; the Rust side had the `PostgresTlsMode`
 knob but `Pool::open_connection` was fail-closed for `Prefer`/`Require`
 pending a C-1 per-crate exception. That exception is now approved.
 
-### CAND-029 — Rust PostgreSQL TLS transport (completion)
+### CAND-029: Rust PostgreSQL TLS transport (completion)
 
 **Surface:** `postgres.rs::Pool::open_connection` (Rust)
 
@@ -127,7 +127,7 @@ exception recorded in `the Rust PostgreSQL TLS approval`).
 `Pool::open_connection` now selects the transport via a `match` on
 `PostgresTlsMode`:
 
-- `Disable` → `NoTls` (unchanged — plaintext, loopback/Unix-socket only)
+- `Disable` → `NoTls` (unchanged: plaintext, loopback/Unix-socket only)
 - `Prefer` → `MakeTlsConnector` (platform TLS) + `sslmode=prefer` in the
   connection string. Attempts TLS; falls back to plaintext if the server
   declines. Mirrors Swift's `.prefer(NIOSSLContext)`.
@@ -147,24 +147,24 @@ NIOSSL `disable`/`prefer`/`require` semantics. Default remains `prefer`.
   proves the transport is compiled in and the fail-closed stub is removed.
 
 **Test counts:**
-- Rust: 259 (was 259 — same count; test extended, not split)
+- Rust: 259 (was 259: same count; test extended, not split)
 
 ---
 
-## 2026-06-28 — SECFIX-C-PG-DBKEY: Planned security hardening (CAND-052/055, CAND-047, CAND-029)
+## 2026-06-28: SECFIX-C-PG-DBKEY: Planned security hardening (CAND-052/055, CAND-047, CAND-029)
 
 **Branch:** `secfix/c-pg-dbkey`
 
-**Security classification:** MEDIUM — desktop audit revalidation at HEAD.
+**Security classification:** MEDIUM, desktop audit revalidation at HEAD.
 
 Three planned hardening items: db.key creation race, PostgreSQL identifier
 injection gap, and PostgreSQL TLS configuration knob. Both ports. Framed as
 a planned lockdown of data security surfaces.
 
-### CAND-052/055 — db.key atomic creation (F-key)
+### CAND-052/055: db.key atomic creation (F-key)
 
 **Surface:** `encryption.rs::load_or_create_install_key` (Rust). Swift uses
-Apple Keychain (`KeychainKeyStore.swift`) which is inherently atomic — no
+Apple Keychain (`KeychainKeyStore.swift`) which is inherently atomic: no
 change needed on the Swift side.
 
 The Rust db.key was written with `std::fs::write` then `chmod 0600` applied
@@ -183,16 +183,16 @@ The creation logic was extracted to `create_key_file_atomic()` for
 independent testability.
 
 **Regression tests added:**
-- `key_file_permissions_are_0600_at_creation` — verifies mode 0o600 using
+- `key_file_permissions_are_0600_at_creation`: verifies mode 0o600 using
   `std::fs::metadata().permissions().mode()` immediately after creation.
-- `key_file_creation_refuses_pre_planted_symlink` — plants a dangling symlink
+- `key_file_creation_refuses_pre_planted_symlink`: plants a dangling symlink
   at the key path and verifies that `ensure_install_key` returns `Err`, with
   the symlink still present afterward.
 
-### CAND-047 — PostgreSQL identifier injection gap (F2)
+### CAND-047: PostgreSQL identifier injection gap (F2)
 
 **Surfaces:**
-- `postgres.rs::PgRowStore::query_projected` (Rust) — missing guard
+- `postgres.rs::PgRowStore::query_projected` (Rust): missing guard
 - `PostgreSQLStores.swift::PostgreSQLRowStore.insert/upsert/update` (Swift)
 
 The SQLite backend and `TxRowStore::query_projected` (Rust) already validate
@@ -213,16 +213,16 @@ to SQLite's `validateSQLIdentifier`) to `PostgreSQLRowStore`; called at the
 top of `insert`, `upsert`, and `update` for each column key. `conflictColumns`
 in `upsert` are also validated.
 
-### CAND-029 — PostgreSQL TLS disabled (F3)
+### CAND-029: PostgreSQL TLS disabled (F3)
 
 **Surfaces:**
-- `PostgreSQLPool.swift::parseConnectionString` (Swift) — hardcoded `.disable`
-- `postgres.rs::Pool::open_connection` (Rust) — hardcoded `NoTls`
+- `PostgreSQLPool.swift::parseConnectionString` (Swift): hardcoded `.disable`
+- `postgres.rs::Pool::open_connection` (Rust): hardcoded `NoTls`
 
 **Fix (Swift):** Added `parseTLSMode(host:)` and `makeTLSContext()` to
 `PostgreSQLPool`. Reads `ARIA_MCP_POSTGRES_TLS` env var; maps `disable` →
 `.disable`, `require` → `.require(NIOSSLContext)`, anything else (including
-absent) → `.prefer(NIOSSLContext)`. The default is `prefer` — encrypts when
+absent) → `.prefer(NIOSSLContext)`. The default is `prefer`: encrypts when
 the server agrees, no connection failure on legacy servers. `NIOSSL` is
 already a transitive dep (PostgresNIO requires `swift-nio-ssl`); made explicit
 in `PersistenceKitPostgreSQL` target deps in `Package.swift`.
@@ -231,7 +231,7 @@ in `PersistenceKitPostgreSQL` target deps in `Package.swift`.
 and `from_env()` parser. Wired into `Pool::open_connection`. At this point,
 `Prefer` and `Require` returned `StorageError::InvalidConfiguration` (fail-
 closed placeholder pending C-1 dep approval). The full transport was
-completed in stream `secfix/c-pg-tls` — see the entry above.
+completed in stream `secfix/c-pg-tls`: see the entry above.
 
 **Regression tests added:**
 - Rust `secfix_tests.rs`: `postgres_tls_mode_env_defaults_to_prefer`,
@@ -252,18 +252,18 @@ completed in stream `secfix/c-pg-tls` — see the entry above.
 
 ---
 
-## 2026-06-28 — SECFIX-QUEUE-ISOLATION: Per-estate queue isolation
+## 2026-06-28: SECFIX-QUEUE-ISOLATION: Per-estate queue isolation
 
 **Branch:** `secfix/queue-isolation`
 
-**Security classification:** HIGH — cross-estate isolation defect.
+**Security classification:** HIGH, cross-estate isolation defect.
 
 `EstateConfiguration.queueSibling(filename:)` (Swift) and
 `EstateConfiguration::queue_sibling` (Rust) previously derived the queue
 sibling file path by replacing only the last path component with the caller's
 literal `"queue.sqlite"` filename. For two estates in the same directory
 (`<dir>/<uuidA>.sqlite`, `<dir>/<uuidB>.sqlite`), both produced the same
-`<dir>/queue.sqlite` — one shared queue. A CorpusKit encode-drain worker for
+`<dir>/queue.sqlite`: one shared queue. A CorpusKit encode-drain worker for
 estate B could claim estate A's encode jobs, enabling cross-estate corpus
 disclosure and corruption.
 
@@ -273,8 +273,8 @@ Same estate across processes = deterministic same path; different estates in the
 same directory = different paths. The fix restores strict per-estate queue isolation.
 
 **Scope:**
-- `EstateConfiguration.queueSibling(filename:)` — Swift path derivation
-- `EstateConfiguration::queue_sibling` — Rust path derivation
+- `EstateConfiguration.queueSibling(filename:)`: Swift path derivation
+- `EstateConfiguration::queue_sibling`: Rust path derivation
 - Docstrings updated to describe per-estate isolation, not shared queue semantics
 
 **Tests added:** `twoEstatesInSameDirectoryGetDifferentSiblingPaths`,
@@ -283,7 +283,7 @@ and corresponding Rust twin to assert the stem-prefixed filename.
 
 ---
 
-## 2026-06-28 — SECFIX-WS2-PK: Planned security hardening
+## 2026-06-28: SECFIX-WS2-PK: Planned security hardening
 
 **Branch:** `secfix/ws2-pk`
 
@@ -291,7 +291,7 @@ Six planned security hardening items implemented across Swift and Rust ports.
 The unifying contract: nothing from an uncommitted/rolled-back transaction is
 ever observable, replicated, hashed, or synced; deletes propagate to replicas.
 
-### F1 — SQL identifier injection guard
+### F1: SQL identifier injection guard
 
 **Surfaces:** `SQLiteBackend.queryRows(columns:)` (Swift), `SqliteRowStore::query_projected` (Rust), `PostgresRowStore::query_projected` (Rust).
 
@@ -304,7 +304,7 @@ can escape the delimiter and alter the query.
 
 New shared utility: `validateSQLIdentifier(_:)` (Swift), `validate_sql_identifier` (Rust, in `error.rs`).
 
-### F2 — InMemory transaction row-change notification isolation
+### F2: InMemory transaction row-change notification isolation
 
 **Surface:** `InMemoryStorage.transaction` (Swift + Rust).
 
@@ -320,17 +320,17 @@ rolled back.
 **Rust:** Added `in_transaction`, `pending_row_events`, `pending_blob_events` to
 `State` (part of the snapshot so rollback automatically resets them).
 
-### F3 — SQLite blob observer isolation
+### F3: SQLite blob observer isolation
 
 **Surface:** `SQLiteBackend.putBlob` / `deleteBlob` (Swift).
 
 Blob change events (`BlobChange`) are now buffered while a SQLite transaction
 is active (`inTransaction == true`) and flushed to the blob observer on COMMIT.
 A ROLLBACK discards the pending buffer. Prior to this fix, blob events were
-emitted immediately after the SQLite step — before COMMIT — so a ROLLBACK left
+emitted immediately after the SQLite step (before COMMIT) so a ROLLBACK left
 blob observers holding phantom-payload notifications.
 
-### F4 — InMemory blob observer isolation
+### F4: InMemory blob observer isolation
 
 **Surface:** `InMemoryBlobStore.put` / `delete` (Rust).
 
@@ -339,7 +339,7 @@ emitted via `blob_hub` on commit; discarded on rollback via snapshot restore.
 Swift's InMemory backend gained the same fix under F2 (unified notification
 buffering for rows and blobs).
 
-### F5 — Blob delete propagation in full snapshot replication
+### F5: Blob delete propagation in full snapshot replication
 
 **Surface:** `StorageReplicator.replicateFull` (Swift).
 
@@ -349,7 +349,7 @@ this fix, the replication was additive-only for blobs: blobs hard-deleted from
 the source survived indefinitely in replicas. The delete propagation runs inside
 the same serializable transaction as the rest of the replication payload.
 
-### F6 — Hash-on-write correctness for update and upsert
+### F6: Hash-on-write correctness for update and upsert
 
 **Surfaces:** `HashingRowStore.update` / `upsert` (Swift + Rust).
 
@@ -374,9 +374,9 @@ the same column set regardless of whether the write is an insert or an update.
 |---|---|---|
 | F1 | `PersistenceKitSQLiteTests/SecurityHardeningTests.swift` | `tests/secfix_tests.rs` |
 | F2 | `PersistenceKitInMemoryTests/SecurityHardeningTests.swift` | `tests/secfix_tests.rs` |
-| F3 | `PersistenceKitSQLiteTests/SecurityHardeningTests.swift` | — (Rust SQLite observer is NoOp) |
+| F3 | `PersistenceKitSQLiteTests/SecurityHardeningTests.swift` |(Rust SQLite observer is NoOp) |
 | F4 | `PersistenceKitInMemoryTests/SecurityHardeningTests.swift` | `tests/secfix_tests.rs` |
-| F5 | `PersistenceKitReplicationTests/SecurityHardeningTests.swift` | — (Rust replication not yet ported) |
+| F5 | `PersistenceKitReplicationTests/SecurityHardeningTests.swift` |(Rust replication not yet ported) |
 | F6 | `PersistenceKitInMemoryTests/HashingRowStoreF6Tests.swift` | `tests/secfix_tests.rs` |
 
 **Test counts after hardening:** Swift: 332 (was 312, +20). Rust: 249 (was 237, +12).

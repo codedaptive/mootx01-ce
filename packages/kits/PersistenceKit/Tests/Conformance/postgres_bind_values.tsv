@@ -1,0 +1,39 @@
+# postgres_bind_values.tsv: shared fixture for the PostgreSQL fingerprint, array and JSON binds (PERSISTENCEKIT_SPEC B-21).
+# Swift: PostgreSQLBindValuesTests (PersistenceKitPostgreSQLTests). Rust: postgres::bind_value_tests (postgres/bind_value_tests.rs).
+# Columns, tab-separated: kind, label, input, expected.
+# kind array: input is the element list (comma-separated type:value items, '-' for no elements); expected is the JSON
+#   text the array binds as. Element values: float as its 64-bit pattern in hex; text, json and the expected column
+#   percent-encoded (UTF-8 bytes) where a byte is not printable ASCII or is '%', ',' or a tab; uuid as given;
+#   timestamp as epoch milliseconds; blob as hex; hlc as physical.logical.node; fingerprint as four hex u64 blocks
+#   joined by '.'; 'array:' is an empty nested array.
+# kind fingerprint: input is four hex u64 blocks joined by '.'; expected is the 32 bound bytes in hex.
+# kind json: input is the JSON value's bytes in hex; expected is the bytes bound into a JSONB parameter in hex (version
+#   byte 01, then the UTF-8 text), or 'error' when the bind refuses the value (bytes that are not UTF-8). The server, not
+#   the bind, refuses text that is valid UTF-8 but not JSON.
+# Expected array text is what Swift's JSONSerialization writes on Darwin (doubles as C "%.17g", '/' escaped as '\/', C0
+# controls other than \b \f \n \r \t as lowercase \u00xx, DEL and non-ASCII raw). A non-finite float, a blob, json,
+# hlc, fingerprint or nested array element is null.
+# Lines starting with # are comments.
+array	empty	-	[]
+array	scalars	null:,bool:true,bool:false,int:0,int:-1,int:9223372036854775807,int:-9223372036854775808,bitmap:5	[null,true,false,0,-1,9223372036854775807,-9223372036854775808,5]
+array	floats-short	float:3ff8000000000000,float:3ff0000000000000,float:8000000000000000,float:0000000000000000,float:4059000000000000,float:c004000000000000,float:4023000000000000,float:3fe0000000000000	[1.5,1,-0,0,100,-2.5,9.5,0.5]
+array	floats-17g	float:3fb999999999999a,float:3fd3333333333334,float:419d6f34547df3b6,float:3f33a92a30553261,float:3f50624dd2f1a9fc,float:3f1a36e2eb1c432d	[0.10000000000000001,0.30000000000000004,123456789.123,0.00029999999999999997,0.001,0.0001]
+array	floats-exponent	float:4415af1d78b58c40,float:444b1ae4d6e2ef50,float:3e7ad7f29abcaf48,float:3ee4f8b588e368f1,float:4376345785d8a000,float:43e56a95319d63e1,float:54b249ad2594c37d	[1e+20,1e+21,9.9999999999999995e-08,1.0000000000000001e-05,1e+17,1.2345678901234567e+19,1e+100]
+array	floats-fixed-boundary	float:4341c37937e08000,float:430c6bf526340000,float:4330000000000001	[10000000000000000,1000000000000000,4503599627370497]
+array	floats-extremes	float:0000000000000001,float:7fefffffffffffff,float:01bac9a7b3b7302f,float:fe3ddd4baa009303,float:000e61acf033d1a4	[4.9406564584124654e-324,1.7976931348623157e+308,2.5e-300,-1.2500000000000001e+300,1.9999999999999998e-308]
+array	floats-non-finite	float:7ff8000000000000,float:7ff0000000000000,float:fff0000000000000	[null,null,null]
+array	text-escapes	text:a"b\c/d%0A%09%0D%08%0C%01%1F%7F%C3%A9%F0%9F%98%80%E2%80%A8,text:	["a\"b\\c\/d\n\t\r\b\f\u0001\u001f%7F%C3%A9%F0%9F%98%80%E2%80%A8",""]
+array	text-delimiters	text:x%2Cy%25z%09w:v	["x,y%25z\tw:v"]
+array	uuid-uppercase	uuid:123e4567-e89b-12d3-a456-426614174000,uuid:00000000-0000-0000-0000-000000000000	["123E4567-E89B-12D3-A456-426614174000","00000000-0000-0000-0000-000000000000"]
+array	timestamps	timestamp:1791220920500,timestamp:-62135596800000,timestamp:253402300799999,timestamp:253402300800000,timestamp:-1	["2026-10-05T17:22:00.500Z","0001-01-01T00:00:00.000Z","9999-12-31T23:59:59.999Z","9999-12-31T23:59:59.999Z","1969-12-31T23:59:59.999Z"]
+array	null-defaults	blob:00ff,json:%7B%7D,hlc:1.2.3,fingerprint:0000000000000001.0000000000000002.0000000000000003.0000000000000004,array:	[null,null,null,null,null]
+array	mixed	int:7,text:seven,float:401c000000000000,bool:false,null:	[7,"seven",7,false,null]
+fingerprint	ascending-bytes	0807060504030201.100f0e0d0c0b0a09.1817161514131211.201f1e1d1c1b1a19	0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20
+fingerprint	zero	0000000000000000.0000000000000000.0000000000000000.0000000000000000	0000000000000000000000000000000000000000000000000000000000000000
+fingerprint	all-ones	ffffffffffffffff.ffffffffffffffff.ffffffffffffffff.ffffffffffffffff	ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+fingerprint	block-order	0000000000000001.0000000000000002.0000000000000003.8000000000000000	0100000000000000020000000000000003000000000000000000000000000080
+json	object	7b2261223a317d	017b2261223a317d
+json	non-ascii	7b226b223a22c3a9227d	017b226b223a22c3a9227d
+json	array	5b312c6e756c6c2c2278225d	015b312c6e756c6c2c2278225d
+json	not-json-utf8	6e6f7065	016e6f7065
+json	not-utf8	7bff7d	error

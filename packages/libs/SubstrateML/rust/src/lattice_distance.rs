@@ -1,146 +1,22 @@
 // lattice_distance.rs
 //
-// Lattice distance per cookbook § 8.3. Mirror of
-// glref-swift-LatticeDistance.swift.
+// Lattice distance per cookbook § 8.3.
+//
+// This root is over 150 lines only because of its inline tests.
 
-use std::collections::HashSet;
+mod lattice_anchor_str;
+mod lattice_anchor_str_impl;
+mod lattice_distance_impl;
+mod udc_tree_distance;
+mod udc_tree_distance_impl;
+mod wikidata_adjacency_provider;
+mod wikidata_graph_distance;
+mod wikidata_graph_distance_impl;
 
-/// Lattice anchor with UDC string and optional Wikidata Q-ID.
-/// (Distinct from the packed 16-byte form used in verbs.rs;
-/// the distance reference works on the rich string form so it
-/// can be tested directly with human-readable UDC codes.)
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct LatticeAnchorStr {
-    pub udc: String,
-    pub qid: u64, // 0 = null
-}
-
-impl LatticeAnchorStr {
-    pub fn new(udc: impl Into<String>, qid: u64) -> Self {
-        Self { udc: udc.into(), qid }
-    }
-}
-
-// ============================================================
-// UDC tree distance
-// ============================================================
-
-pub struct UDCTreeDistance;
-
-impl UDCTreeDistance {
-    /// Longest common prefix length, in characters.
-    #[inline]
-    pub fn longest_common_prefix_length(a: &str, b: &str) -> usize {
-        let a_chars: Vec<char> = a.chars().collect();
-        let b_chars: Vec<char> = b.chars().collect();
-        let n = a_chars.len().min(b_chars.len());
-        let mut i = 0;
-        while i < n && a_chars[i] == b_chars[i] {
-            i += 1;
-        }
-        i
-    }
-
-    /// UDC tree distance per glref oracle (cookbook § 8.3).
-    ///
-    /// Formula: raw = (len_a - lcp) + (len_b - lcp), divisor = max(len_a, len_b).
-    /// Guard: both-empty strings are equal (caught by the identity check);
-    /// when max_len = 0, return 0.0.
-    ///
-    /// The raw metric's codomain is [0, 2] (e.g. two non-empty strings with
-    /// no common prefix and equal length yield raw = 2 * len / len = 2.0).
-    /// CompositeDistance requires a normalized [0, 1] component and asserts
-    /// this invariant. Clamp before returning to satisfy that invariant at
-    /// the source. Mirrors Swift `UDCTreeDistance.distance`.
-    pub fn distance(a: &str, b: &str) -> f64 {
-        if a == b {
-            return 0.0;
-        }
-        let len_a = a.chars().count();
-        let len_b = b.chars().count();
-        let max_len = len_a.max(len_b);
-        // Guard: both-empty are equal and caught above; a non-empty vs
-        // empty pair yields max_len > 0. Explicit guard to match glref.
-        if max_len == 0 {
-            return 0.0;
-        }
-        let lcp = Self::longest_common_prefix_length(a, b);
-        let raw = ((len_a - lcp) + (len_b - lcp)) as f64;
-        // Clamp to [0, 1] — the raw metric's codomain is [0, 2] but
-        // composite_distance requires a normalized [0, 1] component.
-        (raw / max_len as f64).clamp(0.0, 1.0)
-    }
-}
-
-// ============================================================
-// Wikidata graph distance
-// ============================================================
-
-/// Adjacency over subclass_of / instance_of / part_of.
-pub trait WikidataAdjacencyProvider {
-    fn neighbors(&self, qid: u64) -> HashSet<u64>;
-}
-
-pub struct WikidataGraphDistance;
-
-impl WikidataGraphDistance {
-    pub const MAX_DEPTH: usize = 4;
-    pub const NORMALIZATION_SCALE: f64 = 3.0;
-
-    /// BFS over `provider` up to `max_depth`. Returns shortest
-    /// path length or None.
-    pub fn shortest_path_length(
-        a: u64,
-        b: u64,
-        provider: &dyn WikidataAdjacencyProvider,
-        max_depth: usize,
-    ) -> Option<usize> {
-        if a == b {
-            return Some(0);
-        }
-        let mut visited: HashSet<u64> = HashSet::new();
-        visited.insert(a);
-        let mut frontier: HashSet<u64> = HashSet::new();
-        frontier.insert(a);
-        for depth in 1..=max_depth {
-            let mut next: HashSet<u64> = HashSet::new();
-            for &node in &frontier {
-                for neighbor in provider.neighbors(node) {
-                    if neighbor == b {
-                        return Some(depth);
-                    }
-                    if !visited.contains(&neighbor) {
-                        visited.insert(neighbor);
-                        next.insert(neighbor);
-                    }
-                }
-            }
-            if next.is_empty() {
-                return None;
-            }
-            frontier = next;
-        }
-        None
-    }
-
-    pub fn distance(
-        a: u64,
-        b: u64,
-        provider: &dyn WikidataAdjacencyProvider,
-        max_depth: usize,
-    ) -> f64 {
-        if a == 0 || b == 0 {
-            return 1.0;
-        }
-        if a == b {
-            return 0.0;
-        }
-        match Self::shortest_path_length(a, b, provider, max_depth) {
-            Some(path_length) => 1.0 - (-(path_length as f64) / Self::NORMALIZATION_SCALE).exp(),
-            None => 1.0,
-        }
-    }
-}
+pub use lattice_anchor_str::LatticeAnchorStr;
+pub use udc_tree_distance::UDCTreeDistance;
+pub use wikidata_adjacency_provider::WikidataAdjacencyProvider;
+pub use wikidata_graph_distance::WikidataGraphDistance;
 
 // ============================================================
 // Combined lattice distance
@@ -148,23 +24,8 @@ impl WikidataGraphDistance {
 
 pub struct LatticeDistance;
 
-impl LatticeDistance {
-    pub const DEFAULT_ALPHA_UDC: f64 = 0.5;
-    pub const DEFAULT_ALPHA_QID: f64 = 0.5;
-
-    pub fn distance(
-        a: &LatticeAnchorStr,
-        b: &LatticeAnchorStr,
-        provider: &dyn WikidataAdjacencyProvider,
-        alpha_udc: f64,
-        alpha_qid: f64,
-    ) -> f64 {
-        let udc_d = UDCTreeDistance::distance(&a.udc, &b.udc);
-        let qid_d = WikidataGraphDistance::distance(
-            a.qid, b.qid, provider, WikidataGraphDistance::MAX_DEPTH);
-        alpha_udc * udc_d + alpha_qid * qid_d
-    }
-}
+#[cfg(test)]
+use std::collections::HashSet;
 
 // ============================================================
 // Tests
@@ -185,8 +46,8 @@ mod tests {
             Self { adj: HashMap::new() }
         }
         fn edge(&mut self, a: u64, b: u64) -> &mut Self {
-            self.adj.entry(a).or_insert_with(HashSet::new).insert(b);
-            self.adj.entry(b).or_insert_with(HashSet::new).insert(a);
+            self.adj.entry(a).or_default().insert(b);
+            self.adj.entry(b).or_default().insert(a);
             self
         }
     }
@@ -235,7 +96,7 @@ mod tests {
     fn udc_bounded_unit() {
         // Pairs where d ∈ [0.0, 1.0] (shared prefix keeps raw ≤ max_len).
         // Note: pairs with no common prefix and len_a ≠ len_b can exceed 1.0
-        // per the glref formula — those are excluded from this bounded check.
+        // per the reference formula — those are excluded from this bounded check.
         let pairs: &[(&str, &str)] = &[
             ("004.42", "004.5"),  // d = 0.5
             ("", "004"),          // max=3, raw=3, d=1.0
@@ -246,7 +107,7 @@ mod tests {
         for &(a, b) in pairs {
             let d = UDCTreeDistance::distance(a, b);
             assert!(
-                d >= 0.0 && d <= 1.0,
+                (0.0..=1.0).contains(&d),
                 "d={} for ({}, {}) is out of [0,1]",
                 d, a, b
             );

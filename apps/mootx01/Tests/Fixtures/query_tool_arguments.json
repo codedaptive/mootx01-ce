@@ -1,0 +1,25 @@
+{
+  "_comment": "Shared vector for `mootx01 query`: the argv after `query`, and the verb, --db, --json and tool arguments both ports derive from it, or `error: true` when both refuse it. Read by Swift Mootx01CLITests/QueryArgumentsTests.swift and Rust rust/src/commands/query.rs `query_argv_matches_the_shared_vector`.",
+  "cases": [
+    {"argv": ["reindex", "--lanes", "dense"],
+     "verb": "reindex", "db": null, "json": false, "arguments": {"lanes": "dense"}},
+    {"argv": ["reindex", "--lanes", "dense", "--db", "/tmp/estates/x"],
+     "verb": "reindex", "db": "/tmp/estates/x", "json": false, "arguments": {"lanes": "dense"}},
+    {"argv": ["memory_search", "--query", "support group", "--limit", "5", "--json"],
+     "verb": "memory_search", "db": null, "json": true, "arguments": {"query": "support group", "limit": 5}},
+    {"argv": ["drawer_recall", "--", "--limit", "5", "--json"],
+     "verb": "drawer_recall", "db": null, "json": false, "arguments": {"limit": 5, "json": true}},
+    {"argv": ["drawer_recall", "--key", "v", "--", "--db", "w"],
+     "verb": "drawer_recall", "db": null, "json": false, "arguments": {"key": "v", "db": "w"}},
+    {"argv": ["status", "--verbose", "--limit", "5"],
+     "verb": "status", "db": null, "json": false, "arguments": {"verbose": true, "limit": 5}},
+    {"argv": ["status", "--ratio", "2.5", "--ids", "[\"a\",\"b\"]", "--flag", "false", "--name", "plain words"],
+     "verb": "status", "db": null, "json": false,
+     "arguments": {"ratio": 2.5, "ids": ["a", "b"], "flag": false, "name": "plain words"}},
+    {"argv": ["status", "oops"], "error": true},
+    {"argv": ["status", "--key", "v", "stray"], "error": true},
+    {"argv": ["reindex", "--lanes", "dense", "--db=/tmp/estates/x"],
+     "verb": "reindex", "db": "/tmp/estates/x", "json": false, "arguments": {"lanes": "dense"}},
+    {"argv": ["reindex", "--db", "-x"], "error": true}
+  ]
+}

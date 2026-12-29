@@ -26,7 +26,7 @@ public enum FFTPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "fft",
         cookbookSection: "§8.10",
-        referenceFile: "glref-swift-FFT.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-FFT.swift",
         generate: generate,
         validate: validate
     )
@@ -74,7 +74,7 @@ public enum FFTPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-FFT.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-FFT.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

@@ -2,12 +2,12 @@
 //
 // Conformance + behaviour coverage for the preference PRODUCER
 // (AutonomicGovernor.preferenceScan + PreferenceCache + PreferenceOutcomes).
-// The producer is the cadence wrapper that takes the recall `preference` score
-// column from DARK to LIVE: nothing previously fitted per-drawer Bradley-Terry
-// preference strengths and registered the PreferenceStore the matrixAware/
-// unionBest recall reads. It is the SIBLING of the graph-centrality producer.
+// The producer is the cadence wrapper that fits per-drawer Bradley-Terry
+// preference strengths and registers the PreferenceStore the matrixAware/
+// unionBest recall reads for its `preference` score column. It is the SIBLING
+// of the graph-centrality producer.
 //
-// The proofs here mirror the Rust port's `preference_producer_parity.rs`:
+// The proofs here:
 //   - faithful-wrapper: the producer's records + cache equal a DIRECT
 //     NeuronKit.learnedPreference call on the same (label, endorsements,
 //     dismissals) records;
@@ -16,7 +16,7 @@
 //   - C-16 totality: an estate with no recall traces yields an all-zero store;
 //   - cadence: the producer fires on the first tick and respects its interval;
 //   - end-to-end: after a scan, a unionBest+matrixAware recall reads a non-zero
-//     `preference` column for an endorsed drawer (dark→live, proving registration).
+//     `preference` column for an endorsed drawer (proving registration).
 
 import Testing
 import Foundation
@@ -26,6 +26,9 @@ import NeuronKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import AriaMCP
+
+// One fixed instant for fixture filing, the recall traces and their reads.
+private let fixtureCaptureInstant = Date(timeIntervalSince1970: 1_700_000_000)
 
 @Suite("Preference producer", .serialized)
 struct PreferenceProducerTests {
@@ -37,8 +40,10 @@ struct PreferenceProducerTests {
         let owner = OwnerCredentials(ownerIdentifier: ownerID)
         let storage = InMemoryStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixtureCaptureInstant)
+        let handle = try await kit.open(
+            storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: fixtureCaptureInstant)
         return (kit, handle)
     }
 
@@ -49,27 +54,27 @@ struct PreferenceProducerTests {
             content: content, channel: .typed, room: "preference",
             latticeAnchor: .udc("004"), addedBy: "preference-tests",
             embeddingModelID: "test-model-v1")
-        return try await kit.capture(handle, frame).id
+        return try await kit.capture(handle, frame, now: fixtureCaptureInstant).id
     }
 
     /// Run an EXTERNAL recall with a trace budget so the surfaced drawers get
     /// recall-trace rows written (the reward-cycle input the producer reads).
     /// Returns the recalled hit ids. All trace rows start unused. The
-    /// RecallDirector timestamps the trace rows with Date() (wall clock), so
-    /// callers capture their window `now` AFTER this returns.
+    /// RecallDirector stamps the trace rows at `now`, so a caller that marks
+    /// and scans at the same `now` has its window cover them.
     @discardableResult
     private func recallWritingTraces(
-        _ kit: GeniusLocusKit, _ handle: EstateHandle, traceLimit: Int
+        _ kit: GeniusLocusKit, _ handle: EstateHandle, traceLimit: Int, now: Date
     ) async throws -> [String] {
         let req = GLKRecallRequest(
             frame: RecallFrame(
                 filterChain: [.unconfirmed],
                 hydrationLevel: .structured,
-                ordering: .byCaptureTimeDesc),
+                ordering: .byEventTimeDesc),
             mode: .unionBest, scoring: .matrixAware, limit: 50,
             fallback: .failClosed, traceLimit: traceLimit,
             origin: .external, recallShape: nil)
-        let result = try await kit.recall(handle, req)
+        let result = try await kit.recall(handle, req, now: now)
         return result.hits.map(\.id)
     }
 
@@ -84,7 +89,7 @@ struct PreferenceProducerTests {
         let strengths = try NeuronKit.learnedPreference(
             records: records.map {
                 (label: $0.label, endorsements: $0.endorsements, dismissals: $0.dismissals)
-            })
+            }, now: now)
         var expected: [String: Float] = [:]
         for s in strengths { expected[s.label] = Float(s.strength) }
         return (PreferenceCache(scores: expected), expected, records)
@@ -104,13 +109,13 @@ struct PreferenceProducerTests {
         let picked = try await capture(kit, handle, "picked memory")
         _ = try await capture(kit, handle, "passed over one")
         _ = try await capture(kit, handle, "passed over two")
-        _ = try await recallWritingTraces(kit, handle, traceLimit: 50)
-        // The GLK RecallDirector timestamps recall-trace rows with the wall clock
-        // (Date()), so capture the window `now` AFTER the recall writes them; the
-        // markRecallUsed window [now-retention, now] then covers them. (The fit
-        // math — the cross-port conformance subject — is timestamp-independent: it
-        // sees only the (label, endorsements, dismissals) records.)
-        let now = Date()
+        // The GLK RecallDirector stamps recall-trace rows at the recall's `now`;
+        // marking at the same `now` keeps them inside the markRecallUsed window
+        // [now-retention, now]. (The fit math — the cross-port conformance
+        // subject — is timestamp-independent: it sees only the (label,
+        // endorsements, dismissals) records.)
+        let now = fixtureCaptureInstant
+        _ = try await recallWritingTraces(kit, handle, traceLimit: 50, now: now)
         _ = try await kit.markRecallUsed(handle, target: picked, now: now)
 
         let (store, expected, records) = try await producedStore(kit, handle, now: now)
@@ -132,10 +137,10 @@ struct PreferenceProducerTests {
         let (kit, handle) = try await openEstate(owner: "pref-rank")
         let endorsed = try await capture(kit, handle, "the drawer the user picks")
         let dismissed = try await capture(kit, handle, "the drawer the user ignores")
-        _ = try await recallWritingTraces(kit, handle, traceLimit: 50)
-        // Wall-clock `now` captured AFTER the recall writes traces (Date()-stamped);
-        // the mark window then covers them. See the faithful-wrapper test.
-        let now = Date()
+        // Recall and mark share one instant, so the mark window covers the
+        // traces. See the faithful-wrapper test.
+        let now = fixtureCaptureInstant
+        _ = try await recallWritingTraces(kit, handle, traceLimit: 50, now: now)
         _ = try await kit.markRecallUsed(handle, target: endorsed, now: now)
 
         let (store, _, _) = try await producedStore(kit, handle, now: now)
@@ -188,7 +193,7 @@ struct PreferenceProducerTests {
     @Test("preference producer fires on the first tick")
     func firesOnFirstTick() async throws {
         let (kit, handle) = try await openEstate(owner: "pref-cadence-first")
-        // ce-fdcpool test isolation: nil pool paths skip the reduce path so a tick
+        // Test isolation: nil pool paths skip the reduce path so a tick
         // never reads or writes the real user pool.
         let governor = AutonomicGovernor(kit: kit, handle: handle, preferenceIntervalMs: 0, poolDirectory: nil, poolTableArtifactURL: nil)
         let report = await governor.tick(now: Date(timeIntervalSince1970: 6_000_000))
@@ -199,7 +204,7 @@ struct PreferenceProducerTests {
     @Test("preference producer respects its cadence")
     func respectsCadence() async throws {
         let (kit, handle) = try await openEstate(owner: "pref-cadence-interval")
-        // ce-fdcpool test isolation: nil pool paths skip the reduce path.
+        // Test isolation: nil pool paths skip the reduce path.
         let governor = AutonomicGovernor(kit: kit, handle: handle, poolDirectory: nil, poolTableArtifactURL: nil)  // 10-min default
         let t0 = Date(timeIntervalSince1970: 7_000_000)
         let first = await governor.tick(now: t0)
@@ -211,13 +216,13 @@ struct PreferenceProducerTests {
         try await kit.close(handle)
     }
 
-    // MARK: - End-to-end: dark → live (proves registration)
+    // MARK: - End-to-end: producer registers the store
 
     /// After the producer scans an estate with recall-trace reward history, a
     /// unionBest+matrixAware recall reads a NON-ZERO `preference` column for an
-    /// endorsed drawer. This closes the dark-column gap: without the producer the
-    /// column was 0.0 for every hit. It also proves the duty actually REGISTERED
-    /// the store on the kit (the recall path reads `preferenceStores[handle]`).
+    /// endorsed drawer; without the producer the column is 0.0 for every hit. It
+    /// also proves the duty actually REGISTERED the store on the kit (the recall
+    /// path reads `preferenceStores[handle]`).
     @Test("unionBest+matrixAware recall reads a live preference column after a scan")
     func recallReadsLivePreferenceColumn() async throws {
         let (kit, handle) = try await openEstate(owner: "pref-e2e")
@@ -225,11 +230,10 @@ struct PreferenceProducerTests {
         _ = try await capture(kit, handle, "dismissed spoke one")
         _ = try await capture(kit, handle, "dismissed spoke two")
         // Seed reward history: surface all, the user picks the endorsed drawer.
-        _ = try await recallWritingTraces(kit, handle, traceLimit: 50)
-        // Wall-clock `now` captured AFTER the recall writes traces (Date()-stamped);
-        // the mark window and the producer's trace read [.., now] then cover them.
-        // See the faithful-wrapper test for the rationale.
-        let now = Date()
+        // Recall, mark and the producer's trace read [.., now] share one
+        // instant, so the window covers the traces. See the faithful-wrapper test.
+        let now = fixtureCaptureInstant
+        _ = try await recallWritingTraces(kit, handle, traceLimit: 50, now: now)
         _ = try await kit.markRecallUsed(handle, target: endorsed, now: now)
 
         // Run the producer — registers the live PreferenceStore on the kit.
@@ -239,10 +243,10 @@ struct PreferenceProducerTests {
             frame: RecallFrame(
                 filterChain: [.unconfirmed],
                 hydrationLevel: .structured,
-                ordering: .byCaptureTimeDesc),
+                ordering: .byEventTimeDesc),
             mode: .unionBest, scoring: .matrixAware, limit: 50,
             fallback: .failClosed, origin: .internal, recallShape: nil)
-        let result = try await kit.recall(handle, req)
+        let result = try await kit.recall(handle, req, now: now)
 
         let endorsedHit = try #require(result.hits.first { $0.id == endorsed },
             "the endorsed drawer must be recalled")

@@ -1,4 +1,7 @@
+// Kept over 150 lines: exchange, notify, handle and call each read the actor's private
+// transport, id counter and failure observer, so they stay with that stored state.
 import AriaMCPWire
+import ServingLib
 import Foundation
 
 // MARK: - MootCaller
@@ -15,11 +18,6 @@ import Foundation
 // `handle` is the one member of that surface whose remote form is not a
 // straight forward: ids chosen by a LAN peer share a connection with this
 // actor's own numbering and must be remapped. See the method for the argument.
-//
-// That symmetry is the point of this file, and it is why the two types share
-// `GatewayResponseDecoder` instead of each flattening MCP results their own
-// way: the embedded and remote paths must not be able to drift on what
-// `isError`, `text`, or `structuredContent` mean.
 //
 // The one behavior the bridge has no equivalent for is transport failure. The
 // dispatcher is in-process and cannot be unreachable; a daemon can. Every such
@@ -57,8 +55,8 @@ public actor MootCaller {
     /// stands between that and a corrupted estate.
     public nonisolated let estateIdentity: EstateIdentity
 
-    /// The stable provider contract proved during MCP initialization.
-    /// Nil callers can serve legacy/community test seams; the native macOS
+    /// The stable provider contract proved during MCP initialization. Nil for
+    /// callers built without a required provider (test seams); the native macOS
     /// runtime releases only callers carrying a verified value.
     public nonisolated let firstPartyProviderCompatibility: FirstPartyProviderCompatibility?
 
@@ -261,32 +259,6 @@ public actor MootCaller {
         }
     }
 
-    /// Convenience for the common `tools/call` path: name + arguments object.
-    /// Returns the full GatewayCall (request + response JSON + text + isError).
-    ///
-    /// - Parameters:
-    ///   - name: The `moot_*` tool name.
-    ///   - arguments: The tool's arguments object.
-    /// - Returns: The rendered call record.
-    public func callToolFull(_ name: String, arguments: [String: JSONValue]) async -> GatewayCall {
-        await call(method: "tools/call", params: Self.toolCallParams(name: name, arguments: arguments))
-    }
-
-    /// The raw `tools/list` result (the `moot_*` tool descriptors the daemon
-    /// projects). Never throws — a read used to paint UI degrades to an empty
-    /// list rather than taking the surface down with the daemon.
-    ///
-    /// - Returns: The `tools/list` result, or `{"tools": []}` when the daemon
-    ///   is unreachable or answered with an error.
-    public func toolsList() async -> JSONValue {
-        let empty: JSONValue = .object(["tools": .array([])])
-        guard let response = try? await exchange(method: "tools/list", params: nil),
-              case .result(let value) = response.payload else {
-            return empty
-        }
-        return value
-    }
-
     // MARK: Request construction
 
     /// Build the next request frame, consuming one id from the monotonic counter.
@@ -308,30 +280,5 @@ public actor MootCaller {
         }
         params["first_party_provider"] = compatibility.jsonValue
         return JSONRPCRequest(id: request.id, method: request.method, params: .object(params))
-    }
-
-    /// The `tools/call` params object. Shared by `callToolFull` and the
-    /// `MootToolCalling` conformance so the two cannot build different frames
-    /// for the same tool invocation.
-    private static func toolCallParams(name: String, arguments: [String: JSONValue]) -> JSONValue {
-        .object([
-            "name": .string(name),
-            "arguments": .object(arguments),
-        ])
-    }
-}
-
-/// Failures the caller itself detects, independent of any transport.
-public enum MootCallerError: Error, CustomStringConvertible {
-
-    /// The peer answered with a JSON-RPC id other than the one sent. Fails
-    /// closed: an unpaired result cannot be attributed to this call.
-    case responseIdentifierMismatch(method: String)
-
-    public var description: String {
-        switch self {
-        case .responseIdentifierMismatch(let method):
-            return "The daemon answered \(method) with a JSON-RPC id that does not match the request"
-        }
     }
 }

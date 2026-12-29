@@ -3,12 +3,14 @@
 // GLK-level capture-into-wing conformance tests.
 //
 // Verifies that the wing slot on CaptureFrame threads all the way through
-// the GeniusLocusKit capture surface (kit.capture → EncodeIntake → EstateVerbs)
-// so the stored drawer lands in the requested wing.
+// the GeniusLocusKit capture surface (`capture(_:_:mode:now:)` in
+// GeniusLocusKit+captureWithMode.swift → `capture(_:_:now:)` in
+// GeniusLocusKit+capture.swift → `Estate.capture`) so the stored drawer lands
+// in the requested wing.
 //
 // Tests at this layer complement the LocusKit-level CaptureIntoWingTests:
-// LocusKit tests prove the estate_verbs layer; these tests prove the GLK
-// VerbSurface + EncodeIntake layer does not swallow the wing before dispatch.
+// LocusKit tests prove the Estate capture layer; these tests prove the GLK
+// capture verbs do not swallow the wing before dispatch.
 
 import Testing
 import Foundation
@@ -16,10 +18,13 @@ import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 import SubstrateTypes
+import GeniusLocusKitTestSupport
 @testable import GeniusLocusKit
 
 @Suite("GLK Capture-into-wing — CaptureFrame.wing threads through GLK")
 struct CaptureIntoWingTests {
+
+    private static let writeInstant = Date(timeIntervalSince1970: 1_800_000_000)
 
     // MARK: - Infrastructure
 
@@ -39,8 +44,9 @@ struct CaptureIntoWingTests {
             syncMode: .none
         )
         let handle = try await kit.provision(
+            newDatabase: try await newEstateDatabase(storage),
             storage: storage, owner: owner, params: params,
-            embeddingModels: [.deterministic])
+            embeddingModels: [.deterministic], now: fixedReferenceTime)
         return (kit, handle)
     }
 
@@ -62,7 +68,7 @@ struct CaptureIntoWingTests {
         )
         // Use .impatient so the drawer returns synchronously with no drain wait
         // — we only need the LocusKit Drawer from capture, not BM25 indexing.
-        let drawer = try await kit.capture(handle, frame, mode: .impatient)
+        let drawer = try await kit.capture(handle, frame, mode: .impatient, now: Self.writeInstant)
         let estate = try await kit.estate(for: handle)
         let names = try await estate.resolveNodeNames(parentNodeIds: [drawer.parentNodeId])
         #expect(names[drawer.parentNodeId]?.wing == "User Canon",
@@ -83,7 +89,7 @@ struct CaptureIntoWingTests {
             embeddingModelID: "test-model-v1",
             wing: "Personal"
         )
-        let drawer = try await kit.capture(handle, frame, mode: .impatient)
+        let drawer = try await kit.capture(handle, frame, mode: .impatient, now: Self.writeInstant)
         let estate = try await kit.estate(for: handle)
         let names = try await estate.resolveNodeNames(parentNodeIds: [drawer.parentNodeId])
         #expect(names[drawer.parentNodeId]?.wing == "Personal")
@@ -105,7 +111,7 @@ struct CaptureIntoWingTests {
             addedBy: "glk-test-agent",
             embeddingModelID: "test-model-v1"
         )
-        let drawer = try await kit.capture(handle, frame, mode: .impatient)
+        let drawer = try await kit.capture(handle, frame, mode: .impatient, now: Self.writeInstant)
         let estate = try await kit.estate(for: handle)
         let names = try await estate.resolveNodeNames(parentNodeIds: [drawer.parentNodeId])
         #expect(names[drawer.parentNodeId]?.wing == defaultWingName,

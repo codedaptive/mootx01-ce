@@ -5,8 +5,10 @@ import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 import Testing
+import AriaMCPTestSupport
 @testable import AriaMCP
 import AriaMCPWire
+import ServingLib
 
 private extension JSONValue {
     /// Return the text content from a textResult object (first text item).
@@ -24,29 +26,24 @@ private extension JSONValue {
 /// The call chain has three phases with independent position spaces:
 /// transform (pre-decode), ingress/record (post-guard, post-decode), egress.
 ///
-/// Each gate discriminates a specific aspect of the wiring:
+/// Each group discriminates a specific aspect of the wiring:
 ///
-/// GATE 1 — slot reservation: egress position 1 is unoccupied in the
+/// Slot reservation: egress position 1 is unoccupied in the
 ///           production registrations. The discriminating assertions are the
 ///           position checks; the test fails when egressCoaching is set to 1.
 ///
-/// GATE 2 — record phase placement: a frozen-estate v2 mutation refusal leaves
+/// Record phase placement: a frozen-estate v2 mutation refusal leaves
 ///           the session call counter at zero; a malformed-argument call also
 ///           leaves the counter at zero. The record phase runs after the frozen
 ///           guard and after decode, so neither advances the counter. These
 ///           tests fail when the record phase is moved above the frozen guard
 ///           or above decode.
 ///
-/// GATE 3 — golden fixture untouched (proved via git diff --stat, not tested
-///           here; see report).
-///
-/// GATE 4 — live binary smoke test (external invocation; see report).
-///
-/// GATE 5 — egress wiring: the coaching block appears at call 25 and not
+/// Egress wiring: the coaching block appears at call 25 and not
 ///           before. This test fails if the egress chain invocation is removed
 ///           from dispatchV2.
 ///
-/// GATE 6 — transform wiring: a hook registered on the transform phase strips
+/// Transform wiring: a hook registered on the transform phase strips
 ///           a decoder-rejected key before decode runs, and the call succeeds.
 ///           This test fails if the transform phase is not wired before decode.
 @Suite("AriaV2ChainAdoptionTests")
@@ -66,11 +63,11 @@ struct AriaV2ChainAdoptionTests {
         let owner = OwnerCredentials(ownerIdentifier: "aria-v2-chain-adoption-tests")
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
         let handle = try await kit.open(
             storage: storage,
             owner: owner,
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: pinnedCaptureInstant)
         return (
             ToolDispatcher(
                 kit: kit,
@@ -81,7 +78,7 @@ struct AriaV2ChainAdoptionTests {
             handle)
     }
 
-    // MARK: - GATE 1: Slot reservation
+    // MARK: - Slot reservation
 
     /// The production factory leaves egress position 1 (the reserved exit-gate
     /// slot) unoccupied. The discriminating assertions are the position checks:
@@ -154,7 +151,7 @@ struct AriaV2ChainAdoptionTests {
             "egress result must be the gate's halt payload, got \(egressOutcome.result)")
     }
 
-    // MARK: - GATE 2: Record phase placement
+    // MARK: - Record phase placement
 
     /// A frozen-estate v2 MUTATION refusal returns before the record (ingress)
     /// phase runs. The session call counter must remain at zero.
@@ -212,7 +209,7 @@ struct AriaV2ChainAdoptionTests {
             "malformed-argument decode failure must not advance the session counter; got \(snap.totalCalls)")
     }
 
-    // MARK: - GATE 5: Egress wiring
+    // MARK: - Egress wiring
 
     /// The egress chain is wired into the live dispatcher: calls 1 to 24
     /// produce no coaching block; call 25 produces "[Moot coaching".
@@ -244,7 +241,7 @@ struct AriaV2ChainAdoptionTests {
             "call 25: coaching block must appear at the default cadence of 25 calls")
     }
 
-    // MARK: - GATE 6: Transform wiring
+    // MARK: - Transform wiring
 
     /// A transform hook registered before decode can strip a key the strict
     /// argument decoder rejects, and the call succeeds.

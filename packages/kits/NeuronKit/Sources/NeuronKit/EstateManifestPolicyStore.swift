@@ -1,4 +1,5 @@
 // EstateManifestPolicyStore.swift
+// Over 150 lines: both stores hold the file-private `EstateManifestCodec`, so they share its file (S-551 item 4).
 //
 // Manifest-backed implementations of the dreaming and maintenance policy
 // stores. These satisfy the daemon persistence seams by
@@ -17,50 +18,6 @@
 
 import Foundation
 import GeniusLocusKit
-import LocusKit
-
-/// Namespaced manifest keys for NeuronKit daemon state. Namespaced
-/// to avoid collision with the typed v1 `ManifestKey` set.
-enum NeuronKitManifestKey {
-    static let dreamingPolicy = "neuronkit.dreaming.policy"
-    static let dreamingBandit = "neuronkit.dreaming.bandit"
-    static let dreamingState = "neuronkit.dreaming.state"
-    static let maintenancePolicy = "neuronkit.maintenance.policy"
-    static let maintenanceState = "neuronkit.maintenance.state"
-
-    // Governor compute-cache keys avoid retaining full-estate state in memory.
-    // Each duty persists its computed output + a change-detection watermark
-    // so that the next cadence invocation can skip an expensive full-estate
-    // load when the estate is unchanged.
-    //
-    // Key format: "governor.<duty>.scores.v1" (JSON blob of [String: Float])
-    //             "governor.<duty>.count.v1"  (watermark string, format varies
-    //                                          by duty — see below)
-    //
-    // Watermark formats by duty:
-    //   centralityCount, topologyCount:
-    //     Composite topology-change signature produced by
-    //     `GeniusLocusKit.topologyChangeSignature(for:)`:
-    //     "\(auditCount),\(tunnelCount),\(kgFactCount)" — three O(1) COUNT(*)
-    //     values that together detect drawer, tunnel, AND KG-fact writes.
-    //     Tunnel and KG-fact writes produce no audit event, so an audit-only
-    //     watermark missed them (stale centrality / topology after
-    //     tunnel-only or fact-only writes — Kong finding, resolved here).
-    //     A bare-Int value written by the OLD watermark is treated as changed
-    //     (format mismatch → one-time recompute on upgrade; safe and correct).
-    //
-    //   preferenceCount:
-    //     Bare audit-event count as a decimal Int string, read via
-    //     `hasAuditGrown(for:since:)`. Preferences model recall-trace reward
-    //     history, which is driven by drawer captures (audited). Tunnels and
-    //     KG-facts do not affect recall traces, so the audit-only watermark
-    //     is correct and sufficient for the preference duty.
-    static let centralityScores = "governor.centrality.scores.v1"
-    static let centralityCount  = "governor.centrality.count.v1"
-    static let preferenceScores = "governor.preference.scores.v1"
-    static let preferenceCount  = "governor.preference.count.v1"
-    static let topologyCount    = "governor.topology.count.v1"
-}
 
 /// Deterministic JSON encoder (sorted keys) so the persisted manifest value is
 /// byte-stable across writes — matches the substrate's `.sortedKeys` convention.
@@ -70,25 +27,34 @@ private let neuronKitManifestEncoder: JSONEncoder = {
     return e
 }()
 
-/// Shared estate-manifest JSON load/save over GeniusLocusKit's handle-scoped meta verbs.
+/// Shared estate-manifest JSON load/save over one estate's manifest get and set.
 /// A present-but-undecodable value returns nil (fail-soft: the daemon falls back
 /// to its defaults rather than crashing on a manifest written by a newer schema).
-private enum EstateManifestCodec {
-    static func load<T: Decodable>(
-        _ type: T.Type, key: String, handle: EstateHandle, kit: GeniusLocusKit
-    ) async throws -> T? {
-        guard let json = try await kit.meta(in: handle, key: key),
+private struct EstateManifestCodec: Sendable {
+    /// The manifest value stored under a key, nil when absent.
+    let meta: @Sendable (String) async throws -> String?
+    /// Stores a manifest value under a key: `(key, value)`.
+    let setMeta: @Sendable (String, String) async throws -> Void
+
+    /// Binds the manifest get and set to GeniusLocusKit's handle-scoped
+    /// `meta(in:key:)` and `setMeta(in:key:value:)` verbs.
+    static func estate(handle: EstateHandle, kit: GeniusLocusKit) -> EstateManifestCodec {
+        EstateManifestCodec(
+            meta: { key in try await kit.meta(in: handle, key: key) },
+            setMeta: { key, value in try await kit.setMeta(in: handle, key: key, value: value) })
+    }
+
+    func load<T: Decodable>(_ type: T.Type, key: String) async throws -> T? {
+        guard let json = try await meta(key),
               let data = json.data(using: .utf8)
         else { return nil }
         return try? JSONDecoder().decode(T.self, from: data)
     }
 
-    static func save<T: Encodable>(
-        _ value: T, key: String, handle: EstateHandle, kit: GeniusLocusKit
-    ) async throws {
+    func save<T: Encodable>(_ value: T, key: String) async throws {
         let data = try neuronKitManifestEncoder.encode(value)
         guard let json = String(data: data, encoding: .utf8) else { return }
-        try await kit.setMeta(in: handle, key: key, value: json)
+        try await setMeta(key, json)
     }
 }
 
@@ -96,43 +62,56 @@ private enum EstateManifestCodec {
 /// Thompson-Sampling bandit, and the daemon's cycle state to the estate manifest.
 public struct EstateManifestDreamingPolicyStore: DreamingPolicyStore {
 
-    private let handle: EstateHandle
-    private let kit: GeniusLocusKit
+    private let manifest: EstateManifestCodec
 
     /// Construct a store bound to the addressed estate.
     public init(handle: EstateHandle, kit: GeniusLocusKit) {
-        self.handle = handle
-        self.kit = kit
+        manifest = .estate(handle: handle, kit: kit)
+    }
+
+    /// Construct a store over the given manifest get and set. The public
+    /// `init(handle:kit:)` binds them to `GeniusLocusKit.meta(in:key:)` and
+    /// `setMeta(in:key:value:)`; tests pass an in-memory manifest so the
+    /// store's encoding round-trips with no estate.
+    ///
+    /// - Parameters:
+    ///   - meta: the manifest value stored under a key, nil when absent.
+    ///   - setMeta: stores a manifest value under a key, as `(key, value)`.
+    init(
+        meta: @escaping @Sendable (String) async throws -> String?,
+        setMeta: @escaping @Sendable (String, String) async throws -> Void
+    ) {
+        manifest = EstateManifestCodec(meta: meta, setMeta: setMeta)
     }
 
     public func loadPolicy() async throws -> DreamingPolicy? {
-        try await EstateManifestCodec.load(
-            DreamingPolicy.self, key: NeuronKitManifestKey.dreamingPolicy, handle: handle, kit: kit)
+        try await manifest.load(
+            DreamingPolicy.self, key: NeuronKitManifestKey.dreamingPolicy)
     }
 
     public func savePolicy(_ policy: DreamingPolicy) async throws {
-        try await EstateManifestCodec.save(
-            policy, key: NeuronKitManifestKey.dreamingPolicy, handle: handle, kit: kit)
+        try await manifest.save(
+            policy, key: NeuronKitManifestKey.dreamingPolicy)
     }
 
     public func loadBandit() async throws -> SolverBandit? {
-        try await EstateManifestCodec.load(
-            SolverBandit.self, key: NeuronKitManifestKey.dreamingBandit, handle: handle, kit: kit)
+        try await manifest.load(
+            SolverBandit.self, key: NeuronKitManifestKey.dreamingBandit)
     }
 
     public func saveBandit(_ bandit: SolverBandit) async throws {
-        try await EstateManifestCodec.save(
-            bandit, key: NeuronKitManifestKey.dreamingBandit, handle: handle, kit: kit)
+        try await manifest.save(
+            bandit, key: NeuronKitManifestKey.dreamingBandit)
     }
 
     public func loadDaemonState() async throws -> DreamingDaemonState? {
-        try await EstateManifestCodec.load(
-            DreamingDaemonState.self, key: NeuronKitManifestKey.dreamingState, handle: handle, kit: kit)
+        try await manifest.load(
+            DreamingDaemonState.self, key: NeuronKitManifestKey.dreamingState)
     }
 
     public func saveDaemonState(_ state: DreamingDaemonState) async throws {
-        try await EstateManifestCodec.save(
-            state, key: NeuronKitManifestKey.dreamingState, handle: handle, kit: kit)
+        try await manifest.save(
+            state, key: NeuronKitManifestKey.dreamingState)
     }
 }
 
@@ -140,32 +119,45 @@ public struct EstateManifestDreamingPolicyStore: DreamingPolicyStore {
 /// the daemon's cycle state to the estate manifest.
 public struct EstateManifestMaintenancePolicyStore: MaintenancePolicyStore {
 
-    private let handle: EstateHandle
-    private let kit: GeniusLocusKit
+    private let manifest: EstateManifestCodec
 
     /// Construct a store bound to the addressed estate.
     public init(handle: EstateHandle, kit: GeniusLocusKit) {
-        self.handle = handle
-        self.kit = kit
+        manifest = .estate(handle: handle, kit: kit)
+    }
+
+    /// Construct a store over the given manifest get and set. The public
+    /// `init(handle:kit:)` binds them to `GeniusLocusKit.meta(in:key:)` and
+    /// `setMeta(in:key:value:)`; tests pass an in-memory manifest so the
+    /// store's encoding round-trips with no estate.
+    ///
+    /// - Parameters:
+    ///   - meta: the manifest value stored under a key, nil when absent.
+    ///   - setMeta: stores a manifest value under a key, as `(key, value)`.
+    init(
+        meta: @escaping @Sendable (String) async throws -> String?,
+        setMeta: @escaping @Sendable (String, String) async throws -> Void
+    ) {
+        manifest = EstateManifestCodec(meta: meta, setMeta: setMeta)
     }
 
     public func loadPolicy() async throws -> MaintenancePolicy? {
-        try await EstateManifestCodec.load(
-            MaintenancePolicy.self, key: NeuronKitManifestKey.maintenancePolicy, handle: handle, kit: kit)
+        try await manifest.load(
+            MaintenancePolicy.self, key: NeuronKitManifestKey.maintenancePolicy)
     }
 
     public func savePolicy(_ policy: MaintenancePolicy) async throws {
-        try await EstateManifestCodec.save(
-            policy, key: NeuronKitManifestKey.maintenancePolicy, handle: handle, kit: kit)
+        try await manifest.save(
+            policy, key: NeuronKitManifestKey.maintenancePolicy)
     }
 
     public func loadDaemonState() async throws -> MaintenanceDaemonState? {
-        try await EstateManifestCodec.load(
-            MaintenanceDaemonState.self, key: NeuronKitManifestKey.maintenanceState, handle: handle, kit: kit)
+        try await manifest.load(
+            MaintenanceDaemonState.self, key: NeuronKitManifestKey.maintenanceState)
     }
 
     public func saveDaemonState(_ state: MaintenanceDaemonState) async throws {
-        try await EstateManifestCodec.save(
-            state, key: NeuronKitManifestKey.maintenanceState, handle: handle, kit: kit)
+        try await manifest.save(
+            state, key: NeuronKitManifestKey.maintenanceState)
     }
 }

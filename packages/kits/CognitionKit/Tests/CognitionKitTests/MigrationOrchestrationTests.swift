@@ -3,7 +3,7 @@
 // Conformance fixtures for the portable migration orchestration. These
 // exact inputs, the recorded CALL SEQUENCE, and the assembled report are
 // mirrored by the Rust version's `migration_orchestration` tests
-// (CognitionKit/rust/src/migration_orchestration.rs) — both versions run the
+// (CognitionKit/rust/src/migration_orchestration/tests.rs) — both versions run the
 // identical logic over an identical deterministic fake and must agree.
 //
 // SHARED FIXTURES (keep in lockstep with the Rust tests):
@@ -16,6 +16,7 @@
 //
 // The fake mints DETERMINISTIC ids: branch -> "branch-<plan>", drawer ->
 // "drawer-<branchID>-<captureIndex>". The Rust fake mints the same.
+// Over 150 lines: one suite's tests; the small-files rule starts a new test file past 300 lines.
 
 import Testing
 import Foundation
@@ -30,15 +31,26 @@ private final class FakeSubstrate: RecipeSubstrate {
     ///   "benchmark:<branchID>"
     private(set) var calls: [String] = []
 
+    /// Ordered log of every `disqualifyBranch` call. It is kept apart from
+    /// `calls` so the SEAM sequences stay the derive/capture/benchmark record.
+    /// Format (identical in Rust): "disqualify:<branchID>:<reason>".
+    private(set) var disqualifications: [String] = []
+
     /// Contents the benchmark treats as unrecallable (drives the
     /// benchmark-loss path). Matched on the captured entry's content.
     private let unrecallable: Set<String>
 
+    /// Branch ids whose every capture is reported unrecallable. This is a
+    /// plan-scoped loss: it disqualifies that plan and no other, which the
+    /// content-matched `unrecallable` set cannot do.
+    private let losingBranches: Set<String>
+
     /// Per-branch capture counter, for deterministic minted ids.
     private var captureCount: [String: Int] = [:]
 
-    init(unrecallable: Set<String> = []) {
+    init(unrecallable: Set<String> = [], losingBranches: Set<String> = []) {
         self.unrecallable = unrecallable
+        self.losingBranches = losingBranches
     }
 
     func deriveBranch(planName: String) -> String {
@@ -60,13 +72,19 @@ private final class FakeSubstrate: RecipeSubstrate {
         branchID: String, corpus: [MigrationOrchestration.CorpusEntry]
     ) -> MigrationOrchestration.BenchmarkOutcome {
         calls.append("benchmark:\(branchID)")
-        let notFound = corpus.filter { unrecallable.contains($0.content) }.map(\.id)
+        let notFound = corpus.filter {
+            unrecallable.contains($0.content) || losingBranches.contains(branchID)
+        }.map(\.id)
         let total = corpus.count
         let found = total - notFound.count
         let overlap: Float = total == 0 ? 0 : Float(found) / Float(total)
         let mrr: Float = found == 0 ? 0 : 1.0
         return MigrationOrchestration.BenchmarkOutcome(
             recallOverlap: overlap, meanReciprocalRank: mrr, notFound: notFound)
+    }
+
+    func disqualifyBranch(branchID: String, reason: String) {
+        disqualifications.append("disqualify:\(branchID):\(reason)")
     }
 }
 
@@ -182,5 +200,60 @@ struct MigrationOrchestrationTests {
                 origin: [MigrationOrchestration.OriginEntry(id: "a", content: "x")])
         }
         #expect(fake.calls.isEmpty)
+    }
+
+    // run marks exactly the disqualified plans, each with the shared
+    // reason text. A survivor's branch is never marked.
+    @Test("run disqualifies exactly the losing plans, with the literal reason")
+    func runDisqualifiesExactlyTheLosingPlans() throws {
+        let fake = FakeSubstrate(losingBranches: ["branch-sealed"])
+        let origin = [
+            MigrationOrchestration.OriginEntry(id: "a", content: "alpha"),
+            MigrationOrchestration.OriginEntry(id: "b", content: "beta"),
+        ]
+        let report = try MigrationOrchestration.run(
+            substrate: fake,
+            plans: [plan("flat", "r1", "000"), plan("sealed", "r2", "100")],
+            origin: origin)
+
+        #expect(report.disqualified.map(\.name) == ["sealed"])
+        #expect(report.rankings.map(\.name) == ["flat"])
+        #expect(fake.disqualifications == [
+            "disqualify:branch-sealed:silentConceptLoss: lost 2 concept(s): drawer-branch-sealed-0, drawer-branch-sealed-1",
+        ])
+    }
+
+    // Reason vectors: the shared pure function, byte-identical to Rust.
+    @Test("disqualification reason formats the lost ids")
+    func disqualificationReasonFormatsLostConcepts() {
+        #expect(MigrationOrchestration.disqualificationReason(lostConcepts: ["c2", "c9"])
+            == "silentConceptLoss: lost 2 concept(s): c2, c9")
+        #expect(MigrationOrchestration.disqualificationReason(lostConcepts: ["x"])
+            == "silentConceptLoss: lost 1 concept(s): x")
+    }
+
+    @Test("core disqualified entry exposes the same reason")
+    func coreDisqualifiedEntryExposesReason() throws {
+        let report = try MigrationOrchestration.run(
+            substrate: FakeSubstrate(),
+            plans: [plan("only", "r1", "000")],
+            origin: [
+                MigrationOrchestration.OriginEntry(id: "good", content: "valid"),
+                MigrationOrchestration.OriginEntry(id: "blank", content: "   "),
+            ])
+        #expect(report.disqualified.first?.reason == "silentConceptLoss: lost 1 concept(s): blank")
+    }
+
+    @Test("clean run never disqualifies a branch")
+    func cleanRunNeverDisqualifies() throws {
+        let fake = FakeSubstrate()
+        _ = try MigrationOrchestration.run(
+            substrate: fake,
+            plans: [plan("flat", "r1", "000"), plan("nested", "r2", "100")],
+            origin: [
+                MigrationOrchestration.OriginEntry(id: "a", content: "alpha"),
+                MigrationOrchestration.OriginEntry(id: "b", content: "beta"),
+            ])
+        #expect(fake.disqualifications.isEmpty)
     }
 }

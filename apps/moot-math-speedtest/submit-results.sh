@@ -18,10 +18,11 @@
 #   apps/moot-math-speedtest/submit-results.sh --tag MY-RIG     # override hw tag
 #   apps/moot-math-speedtest/submit-results.sh --product-binary /path/to/mootx01
 #
-# This script handles only the Rust + Swift ports that ship with the
-# project. To include Go or Python results, run those binaries
-# separately and drop their JSON into the same bundle directory
-# before opening the PR.
+# Only the Rust and Swift benches run here; other results go into the bundle by hand.
+#
+# This script stays one file past 150 lines: it is a single bundle script run top
+# to bottom under set -e. Split into sourced pieces, it would have to resolve
+# their paths, and a reader would gain nothing.
 
 set -e
 
@@ -63,7 +64,7 @@ if [ -z "$TAG" ]; then
 fi
 # Sanitize: strip anything that isn't alphanumeric, hyphen, or underscore.
 # The tag flows into directory names and through eval in run_bin; shell
-# metacharacters in it would be a command injection (#100).
+# metacharacters in it would be a command injection.
 TAG="$(echo "$TAG" | tr -cd '[:alnum:]_-')"
 [ -z "$TAG" ] && TAG="unknown"
 DATE="$(date -u +%Y-%m-%d)"
@@ -73,7 +74,7 @@ mkdir -p "$BUNDLE"
 
 # ---- select Rust toolchain/features --------------------------------
 if command -v rustup >/dev/null 2>&1 && rustup toolchain list | grep -q '^nightly-2026-05-16'; then
-    RUST_RUN="cargo +nightly-2026-05-16 run --release --quiet"
+    RUST_RUN="cargo +nightly-2026-05-16 run --release --quiet --features simd-nightly"
     RUST_NOTE="pinned nightly-2026-05-16 portable-SIMD enabled"
 else
     RUST_RUN="cargo run --release --quiet --no-default-features"
@@ -112,6 +113,13 @@ run_bin() {
 (
     cd swift-bench
     swift build -c release 2>&1 | tail -1
+    # The pipeline's status is tail's, so a failed build reads as success
+    # unless swift's own status is checked here. Stop before any swift bench
+    # runs, since each would fail on a missing .build/release binary.
+    if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+        echo "error: swift build -c release failed; no swift benches were run" >&2
+        exit 1
+    fi
     run_bin "swift topk-bench  " ".build/release/topk-bench"  "../$BUNDLE/hamming_topk-swift.json"
     run_bin "swift stress-test " ".build/release/stress-test" "../$BUNDLE/"
     run_bin "swift ml-bench    " ".build/release/ml-bench"    "../$BUNDLE/substrate_ml-swift.json"

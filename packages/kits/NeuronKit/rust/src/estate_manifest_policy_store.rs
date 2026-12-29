@@ -1,121 +1,40 @@
 //! Manifest-backed implementations of the dreaming and maintenance policy
-//! stores. These satisfy the daemon persistence seams by reading
-//! and writing the estate manifest THROUGH the substrate's public key-value
-//! surface (`DrawerStore::get_meta` / `set_meta`, backed by the durable manifest
-//! table), so policy and daemon cycle state survive a process restart.
+//! stores. They read and write the estate manifest through GLK's per-estate
+//! metadata verbs (`EstateCoordinator::meta` / `set_meta`), so policy and
+//! daemon cycle state survive a process restart without NeuronKit touching
+//! the substrate store (B-1).
 //!
-//! The Rust governor already holds the `Arc<dyn DrawerStore>` the estate was
-//! opened with (the sink write path), so these stores take it directly — the
-//! same public KV surface `Estate::meta`/`set_meta` delegates to. The substrate
-//! OWNS the durable storage; NeuronKit owns the typed serialization of what goes
-//! in it (Interface Rules: features owned at the lowest level). Mirrors Swift
-//! `EstateManifestPolicyStore.swift`.
+//! Both stores are generic over `CoordinatorAccess`: the governor passes its
+//! shared `Arc<Mutex<EstateCoordinator>>` (each call takes the lock), and a
+//! caller that already holds the coordinator guard passes `&EstateCoordinator`.
+//! A `load_value` read returns `None` on any GLK error, an unreachable
+//! coordinator or a value that does not decode. The dreaming store's
+//! `try_load_policy` returns `Err` for a GLK error or an unreachable
+//! coordinator, and `Ok(None)` for an absent or undecodable value. A save is
+//! best-effort and drops every failure, including GLK's refusal to write to a
+//! quiesced or draining estate. GLK owns
+//! the durable storage; NeuronKit owns the typed serialization of what goes in
+//! it (Interface Rules: features owned at the lowest level).
 
-use std::sync::Arc;
+mod coordinator_access;
+mod coordinator_access_for_arc_mutex;
+mod coordinator_access_for_ref;
+mod estate_manifest_dreaming_policy_store;
+mod estate_manifest_maintenance_policy_store;
+mod load_value;
+mod save_value;
+mod try_load_value;
 
-use serde::de::DeserializeOwned;
-use serde::Serialize;
-
-use locus_kit::drawer_store::DrawerStore;
-
-use crate::dreaming_cycle::{DreamingDaemonState, DreamingPolicy, DreamingPolicyStore};
-use crate::maintenance_cycle::{
-    MaintenanceDaemonState, MaintenancePolicy, MaintenancePolicyStore,
-};
-use crate::solver_bandit::SolverBandit;
+pub use coordinator_access::CoordinatorAccess;
+pub use estate_manifest_dreaming_policy_store::EstateManifestDreamingPolicyStore;
+pub use estate_manifest_maintenance_policy_store::EstateManifestMaintenancePolicyStore;
 
 /// Namespaced manifest keys for NeuronKit daemon state. Namespaced to
-/// avoid collision with the typed v1 manifest keys. Keys match the Swift port.
+/// avoid collision with the typed v1 manifest keys.
 mod keys {
     pub const DREAMING_POLICY: &str = "neuronkit.dreaming.policy";
     pub const DREAMING_BANDIT: &str = "neuronkit.dreaming.bandit";
     pub const DREAMING_STATE: &str = "neuronkit.dreaming.state";
     pub const MAINTENANCE_POLICY: &str = "neuronkit.maintenance.policy";
     pub const MAINTENANCE_STATE: &str = "neuronkit.maintenance.state";
-}
-
-/// Decode a JSON manifest value by key. A present-but-undecodable value returns
-/// `None` (fail-soft: the daemon falls back to its defaults rather than failing
-/// on a value written by a newer schema). A store read error also yields `None`.
-fn load_value<T: DeserializeOwned>(store: &Arc<dyn DrawerStore>, key: &str) -> Option<T> {
-    let json = store.get_meta(key).ok().flatten()?;
-    serde_json::from_str(&json).ok()
-}
-
-/// Encode and upsert a JSON manifest value. Best-effort: a serialization or
-/// store-write failure is dropped (the daemon keeps running on in-memory state).
-fn save_value<T: Serialize>(store: &Arc<dyn DrawerStore>, key: &str, value: &T) {
-    if let Ok(json) = serde_json::to_string(value) {
-        let _ = store.set_meta(key, &json);
-    }
-}
-
-/// Manifest-backed `DreamingPolicyStore`: persists the dreaming policy and the
-/// daemon's cycle state to the estate manifest.
-pub struct EstateManifestDreamingPolicyStore {
-    store: Arc<dyn DrawerStore>,
-}
-
-impl EstateManifestDreamingPolicyStore {
-    /// Construct a store over the estate's backing `DrawerStore`.
-    pub fn new(store: Arc<dyn DrawerStore>) -> Self {
-        Self { store }
-    }
-}
-
-impl DreamingPolicyStore for EstateManifestDreamingPolicyStore {
-    fn load_policy(&self) -> Option<DreamingPolicy> {
-        load_value(&self.store, keys::DREAMING_POLICY)
-    }
-
-    fn save_policy(&mut self, policy: DreamingPolicy) {
-        save_value(&self.store, keys::DREAMING_POLICY, &policy);
-    }
-
-    fn load_bandit(&self) -> Option<SolverBandit> {
-        load_value(&self.store, keys::DREAMING_BANDIT)
-    }
-
-    fn save_bandit(&mut self, bandit: SolverBandit) {
-        save_value(&self.store, keys::DREAMING_BANDIT, &bandit);
-    }
-
-    fn load_daemon_state(&self) -> Option<DreamingDaemonState> {
-        load_value(&self.store, keys::DREAMING_STATE)
-    }
-
-    fn save_daemon_state(&mut self, state: DreamingDaemonState) {
-        save_value(&self.store, keys::DREAMING_STATE, &state);
-    }
-}
-
-/// Manifest-backed `MaintenancePolicyStore`: persists the maintenance policy and
-/// the daemon's cycle state to the estate manifest.
-pub struct EstateManifestMaintenancePolicyStore {
-    store: Arc<dyn DrawerStore>,
-}
-
-impl EstateManifestMaintenancePolicyStore {
-    /// Construct a store over the estate's backing `DrawerStore`.
-    pub fn new(store: Arc<dyn DrawerStore>) -> Self {
-        Self { store }
-    }
-}
-
-impl MaintenancePolicyStore for EstateManifestMaintenancePolicyStore {
-    fn load_policy(&self) -> Option<MaintenancePolicy> {
-        load_value(&self.store, keys::MAINTENANCE_POLICY)
-    }
-
-    fn save_policy(&mut self, policy: MaintenancePolicy) {
-        save_value(&self.store, keys::MAINTENANCE_POLICY, &policy);
-    }
-
-    fn load_daemon_state(&self) -> Option<MaintenanceDaemonState> {
-        load_value(&self.store, keys::MAINTENANCE_STATE)
-    }
-
-    fn save_daemon_state(&mut self, state: MaintenanceDaemonState) {
-        save_value(&self.store, keys::MAINTENANCE_STATE, &state);
-    }
 }

@@ -1,9 +1,12 @@
+// Kept over 150 lines: every method writes the model's `private(set)` state through its private
+// port, and an extension in another file can reach neither.
+
 import Foundation
 import Observation
 
-// MARK: - ObsidianSyncModel  (APP-05 — Obsidian Synchronization Controls)
+// MARK: - ObsidianSyncModel  (Obsidian Synchronization Controls)
 //
-// Observable presentation model for APP-05.
+// Observable presentation model for the Obsidian sync controls.
 // Backed by an injected ObsidianSyncPort conformer (no singleton, no global
 // writer). All mutable state is driven by daemon-supplied values; the model
 // never recomputes a business outcome the port did not supply.
@@ -73,15 +76,11 @@ public final class ObsidianSyncModel {
     /// The daemon's response to the most recent retry request.
     public private(set) var lastRetryOutcome: ObsidianRetryOutcome?
 
-    // MARK: - Checkpoint (FIX 5 — CONTRACT-05 losslessness)
+    // MARK: - Checkpoint (CONTRACT-05 losslessness)
 
-    /// FIX 5: The last successful synchronization checkpoint, stored independently
-    /// of the current sync status.
-    ///
-    /// Previously, the checkpoint was only accessible from `.idle`'s associated
-    /// value, dropping it silently during `.interrupted`, `.waiting`, `.paused`,
-    /// and `.synchronizing` states. This property carries it across all statuses
-    /// so the view can surface it regardless of what `syncStatus` currently holds.
+    /// The last successful synchronization checkpoint, stored independently of the
+    /// current sync status. It is carried across all statuses, so the view can
+    /// surface it regardless of what `syncStatus` currently holds.
     ///
     /// `nil` until the first `loadStatus()` call, or when no successful checkpoint
     /// exists. Set to `nil` only when the daemon confirms no prior checkpoint —
@@ -90,7 +89,7 @@ public final class ObsidianSyncModel {
 
     // MARK: - Port
 
-    /// Injected port. Production: INTEGRATION-02 adapter.
+    /// Injected port. Production: DaemonObsidianSyncPort.
     /// Tests: FakeObsidianPort (defined in CommunityBoundaryTests/Obsidian/).
     private let port: any ObsidianSyncPort
 
@@ -106,10 +105,9 @@ public final class ObsidianSyncModel {
 
     /// Load the daemon's current sync status and last successful checkpoint.
     ///
-    /// FIX 5: loads both `syncStatus` and `lastCheckpoint` in a single call to
-    /// keep them temporally consistent. `lastCheckpoint` is carried independently
-    /// of `syncStatus` so interrupted/waiting/paused/synchronizing states no longer
-    /// drop the checkpoint (CONTRACT-05 losslessness).
+    /// Both are loaded in one call so they are temporally consistent. `lastCheckpoint`
+    /// is carried independently of `syncStatus`, so interrupted, waiting, paused, and
+    /// synchronizing states keep the checkpoint.
     ///
     /// Fail-closed: if the daemon is unavailable, the port returns `.blocked`;
     /// the model stores that verbatim — it never substitutes `.idle`.
@@ -119,7 +117,7 @@ public final class ObsidianSyncModel {
         isLoadingStatus = true
         defer { isLoadingStatus = false }
         syncStatus = await port.loadStatus()
-        // FIX 5: load the checkpoint independently so it survives non-idle statuses.
+        // Load the checkpoint independently so it survives non-idle statuses.
         // The port returns nil when no checkpoint exists; the model stores that verbatim.
         lastCheckpoint = await port.loadLastCheckpoint()
     }
@@ -190,7 +188,6 @@ public final class ObsidianSyncModel {
         defer { isOperationInFlight = false }
         let report = await port.disableSync()
         lastDisablementReport = report
-        // Reload status to reflect daemon's new state after disablement.
         syncStatus = await port.loadStatus()
     }
 
@@ -216,21 +213,5 @@ public final class ObsidianSyncModel {
         }
         // .refused and .failed: status is not mutated (the prior state is still
         // the daemon's last confirmed word).
-    }
-
-    // MARK: - Derived helpers (view-layer convenience; no business logic)
-
-    /// Whether the retry control should be offered to the user.
-    ///
-    /// Requirement 6 (verbatim): "Retry is offered only for retryable conditions."
-    /// This is a purely structural test against the current `syncStatus`; the model
-    /// does not contact the daemon to evaluate retryability.
-    public var isRetryAvailable: Bool {
-        guard let status = syncStatus else { return false }
-        switch status {
-        case .interrupted(_, let retryable): return retryable
-        case .failed(_, let retryable):      return retryable
-        default:                              return false
-        }
     }
 }

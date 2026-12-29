@@ -1,8 +1,9 @@
 // FormalConceptAnalysisPrimitive.swift
 //
 // Validation primitive for FormalConceptAnalysis (cookbook § 8, pure engine).
-// Validator-only: vectors are hand-crafted by the Rust harness generator;
-// the Swift side only validates existing formal_concept_analysis.json.
+// Validator-only: the vectors are hand-crafted and no generator in either
+// port writes them (the Rust generate() returns an error too); the Swift
+// side only validates the checked-in formal_concept_analysis.json.
 // Mirrors rust/src/primitives/formal_concept_analysis.rs case-for-case.
 //
 // Input schema per case:
@@ -41,8 +42,8 @@ public enum FormalConceptAnalysisPrimitive {
         validate: validate
     )
 
-    /// Vectors are hand-crafted by the Rust harness generator; Swift
-    /// does not regenerate them. Throw so the caller skips generation.
+    /// The vectors are hand-crafted; neither port's generator writes
+    /// them. Throw so the caller skips generation.
     public static func generate(seed: UInt64) throws -> VectorFile {
         throw HarnessError.generatorNotAvailable(
             "formal_concept_analysis vectors are hand-crafted; " +

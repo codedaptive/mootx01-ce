@@ -1,0 +1,350 @@
+{
+  "cases": [
+    {"label":"memory_list_foreign_estate","tool":"moot_memory_list","arguments":{"wing":"Agentic Memory","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"hunt_contradictions_foreign_estate","tool":"moot_hunt_contradictions","arguments":{"estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"write","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"propose_contradictions_foreign_estate","tool":"moot_propose_contradictions","arguments":{"estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab","analysis_ref":"analysis_missing","candidate_ids":["candidate_missing"]},"effect":"write","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"precise malformed common start date","tool":"moot_recall_precise","arguments":{"query":"window probe","start_date":"June 2024"},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"start_date must be an ISO-8601 date (YYYY-MM-DD) or instant (YYYY-MM-DDTHH:MM:SSZ).","retryable":false}},
+    {"label":"composed malformed common start date","tool":"moot_recall_composed","arguments":{"query":"window probe","gather":[{"search":{"door":"locus","limit":10}}],"sequence":{"key":"event_time"},"select":{"pick":"latest"},"start_date":"June 2024"},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"start_date must be an ISO-8601 date (YYYY-MM-DD) or instant (YYYY-MM-DDTHH:MM:SSZ).","retryable":false}},
+    {"label":"moment malformed common start date","tool":"moot_lens_moment","arguments":{"windowStart":"2024-06-01T00:00:00Z","windowEnd":"2024-06-02T00:00:00Z","start_date":"June 2024"},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"start_date must be an ISO-8601 date (YYYY-MM-DD) or instant (YYYY-MM-DDTHH:MM:SSZ).","retryable":false}},
+    {"label":"composed gathered unit missing span score","tool":"moot_recall_composed","setup":{"memories":[{"content":"Versailles indemnity was forty-six million marks.","subject":"Versailles indemnity","location":"history/versailles"}]},"arguments":{"query":"Versailles indemnity","gather":[{"search":{"door":"locus","limit":10}}],"sequence":{"key":"event_time"},"select":{"score":["span"],"thresholds":[{"floor":{"signal":"span","value":0.0}}],"pick":"latest"}},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"reads the `span` column, which a unit does not carry (its source is not registered)","retryable":false}},
+    {"label":"empty scoped cue","tool":"moot_recall_scoped","arguments":{"query":"x","cue":"   "},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"Argument 'cue' must not be empty.","retryable":false}},
+    {"label":"composed time window missing end date","tool":"moot_recall_composed","arguments":{"query":"x","gather":[{"search":{"door":"locus","limit":10}}],"sequence":{"key":"event_time"},"select":{"thresholds":[{"time_window":86400}],"pick":"latest"}},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"Argument 'select.thresholds' holds a time_window threshold, which measures from end_date; pass end_date.","retryable":false}},
+    {"label":"unknown recall filter","tool":"moot_recall_precise","arguments":{"query":"x","filter":"no-such-filter"},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"Unknown filter 'no-such-filter'.","retryable":false}},
+    {"label":"unknown temporal selector","tool":"moot_recall_temporal","arguments":{"query":"x","window":"no-such-window"},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"Unknown temporal window or grab selector.","retryable":false}},
+    {"label":"topic routed missing room","tool":"moot_recall_shaped","arguments":{"query":"x","preset":"topic_routed"},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"topic_routed requires a room UUID.","retryable":false}},
+    {"label":"lexicon expanded missing wing","tool":"moot_recall_shaped","arguments":{"query":"x","preset":"lexicon_expanded"},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"lexicon_expanded requires a wing UUID.","retryable":false}},
+    {"label":"unknown compression","tool":"moot_recall_distilled","arguments":{"query":"x","compression":"no-such-compression"},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"Unknown compression strategy.","retryable":false}},
+    {"label":"unknown preservation","tool":"moot_recall_distilled","arguments":{"query":"x","preservation":"no-such-preservation"},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"Unknown preservation policy.","retryable":false}},
+    {"label":"compression work limit","tool":"moot_recall_distilled","arguments":{"query":"x","compression_work_limit":16385},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"Maximum is 16384 input words.","retryable":false}},
+    {"label":"foreign recall estate","tool":"moot_recall_precise","arguments":{"query":"x","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {
+      "arguments": {"query": "Versailles indemnity", "composition": "no-such-composition"},
+      "effect": "read",
+      "error": {"code": "invalid_argument", "message": "unknown composition 'no-such-composition'; valid names: bm25, composite, dense-fused, hamming, hamming+text, hamming+tokenExact, lattice, lattice+hamming, matrix, matrix+hamming, matrix-weighted, temporal, temporalState, temporalText, text, text+assembly, text+matrix, text+mmr, text+temporal, text+tokenExact, tokenExact, tokenExact+assembly, vector, weighted-all", "retryable": false},
+      "frozen": false,
+      "label": "unknown precise composition",
+      "tool": "moot_recall_precise"
+    },
+    {
+      "arguments": {"query": "Versailles indemnity", "preset": "no-such-preset"},
+      "effect": "read",
+      "error": {"code": "invalid_argument", "message": "unknown preset 'no-such-preset'; valid presets: anti_redundant, anti_redundant_lsa, anti_redundant_ri, associative, balanced, broad, conceptual, connection, consensus, fast, field, field_preference, float-dot, float-l2, jaccard, lexical, lexicon_expanded, lsa_forward, matrix_decayed, no_agreement, no_bm25, no_encoder, no_field_fit, no_graph, no_locus, no_matrix, no_preference, no_vector, not_lexical, precise, preference, ri_forward, routed, session_hybrid, structural, temporal, temporal_connection, topic_routed", "retryable": false},
+      "frozen": false,
+      "label": "unknown shaped preset",
+      "tool": "moot_recall_shaped"
+    },
+    {
+      "arguments": {
+        "content": "x",
+        "location": "l",
+        "subject": "s"
+      },
+      "effect": "write",
+      "error": {
+        "code": "estate_frozen",
+        "message": "estate is frozen (serve --frozen): moot_file_memory is a mutating tool and was refused",
+        "retryable": false
+      },
+      "frozen": true,
+      "label": "frozen refusal of a mutating tool",
+      "tool": "moot_file_memory"
+    },
+    {
+      "arguments": {
+        "memory_id": "5f0b8a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5b"
+      },
+      "effect": "read",
+      "error": {
+        "code": "memory_not_found",
+        "message": "No authorized memory matched the requested reference.",
+        "retryable": false
+      },
+      "frozen": false,
+      "label": "read operation: unknown memory on moot_memory_get",
+      "tool": "moot_memory_get"
+    },
+    {
+      "arguments": {
+        "exportability": "public",
+        "memory_id": "5f0b8a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5b",
+        "mutation": "correct_exportability"
+      },
+      "effect": "write",
+      "error": {
+        "code": "memory_not_found",
+        "message": "No authorized memory matched the requested reference.",
+        "retryable": false
+      },
+      "frozen": false,
+      "label": "write operation: unknown memory on correct_exportability",
+      "tool": "moot_update_memory"
+    },
+    {
+      "arguments": {
+        "query": "x",
+        "start_date": "2026-10-05T10:00:00Zjunk"
+      },
+      "effect": "read",
+      "error": {
+        "code": "invalid_argument",
+        "message": "start_date must be an ISO-8601 date (YYYY-MM-DD) or instant (YYYY-MM-DDTHH:MM:SSZ).",
+        "retryable": false
+      },
+      "frozen": false,
+      "label": "argument refused after decode: malformed event-window bound",
+      "tool": "moot_fact_search"
+    },
+    {"label":"foreign estate moot_lens_keystones","tool":"moot_lens_keystones","arguments":{"wing":"main","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_lens_constellation","tool":"moot_lens_constellation","arguments":{"wing":"main","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_lens_free_association","tool":"moot_lens_free_association","arguments":{"wing":"main","seed_memory_id":"abcdefab-cdef-abcd-efab-cdefabcdefab","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_lens_bias","tool":"moot_lens_bias","arguments":{"estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_lens_cohesion","tool":"moot_lens_cohesion","arguments":{"estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_lens_contradiction","tool":"moot_lens_contradiction","arguments":{"estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_lens_theme_weather","tool":"moot_lens_theme_weather","arguments":{"estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_lens_latent_themes","tool":"moot_lens_latent_themes","arguments":{"estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_lens_drift","tool":"moot_lens_drift","arguments":{"splitAt":"2024-06-01T00:00:00Z","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_lens_trust_synthesis","tool":"moot_lens_trust_synthesis","arguments":{"estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_lens_partial_cue","tool":"moot_lens_partial_cue","arguments":{"anchor_memory_id":"abcdefab-cdef-abcd-efab-cdefabcdefab","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_lens_anticipate","tool":"moot_lens_anticipate","arguments":{"targetKind":"prose","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_lens_node_motion","tool":"moot_lens_node_motion","arguments":{"memory_id":"abcdefab-cdef-abcd-efab-cdefabcdefab","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_lens_successors","tool":"moot_lens_successors","arguments":{"wing":"main","anchor_memory_id":"abcdefab-cdef-abcd-efab-cdefabcdefab","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_lens_overlap","tool":"moot_lens_overlap","arguments":{"comparison_estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_lens_divergence","tool":"moot_lens_divergence","arguments":{"comparison_estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_lens_associations","tool":"moot_lens_associations","arguments":{"estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_lens_concepts","tool":"moot_lens_concepts","arguments":{"estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_lens_apriori","tool":"moot_lens_apriori","arguments":{"estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_lens_moment","tool":"moot_lens_moment","arguments":{"windowStart":"2024-06-01T00:00:00Z","windowEnd":"2024-06-02T00:00:00Z","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_lens_rhythm","tool":"moot_lens_rhythm","arguments":{"bit":"0","bucketSeconds":"3600","bucketCount":"24","endingAt":"2024-06-02T00:00:00Z","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_lens_precedence","tool":"moot_lens_precedence","arguments":{"windowStart":"2024-06-01T00:00:00Z","windowEnd":"2024-06-02T00:00:00Z","targetField":"kind","targetValue":"prose","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_lens_complexity","tool":"moot_lens_complexity","arguments":{"fieldA":"kind","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"lens_unavailable","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_file_memory","tool":"moot_file_memory","arguments":{"content":"estate probe","subject":"estate probe","location":"estate probe","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"write","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_memory_get","tool":"moot_memory_get","arguments":{"memory_id":"abcdefab-cdef-abcd-efab-cdefabcdefab","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_memory_search","tool":"moot_memory_search","arguments":{"query":"estate probe","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_update_memory","tool":"moot_update_memory","arguments":{"memory_id":"5f0b8a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5b","mutation":"contest","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"write","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_withdraw_memory","tool":"moot_withdraw_memory","arguments":{"memory_id":"5f0b8a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5b","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"write","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_erase_memory","tool":"moot_erase_memory","arguments":{"memory_id":"5f0b8a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5b","confirmation":true,"estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"write","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_confirm_memory","tool":"moot_confirm_memory","arguments":{"memory_id":"5f0b8a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5b","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"write","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_move_memory","tool":"moot_move_memory","arguments":{"memory_id":"5f0b8a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5b","wing":"main","room":"room","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"write","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_link_memories","tool":"moot_link_memories","arguments":{"from_id":"5f0b8a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5b","to_id":"6f0b8a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5b","relationship":"relates","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"write","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_review_tunnel","tool":"moot_review_tunnel","arguments":{"tunnel_id":"5f0b8a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5b","decision":"endorse","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"write","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate precedes user-only accept on moot_update_memory","tool":"moot_update_memory","arguments":{"memory_id":"5f0b8a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5b","mutation":"accept","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"write","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_recall_temporal","tool":"moot_recall_temporal","arguments":{"query":"estate probe","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_recall_connected","tool":"moot_recall_connected","arguments":{"query":"estate probe","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_recall_shaped","tool":"moot_recall_shaped","arguments":{"query":"estate probe","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_recall_scoped","tool":"moot_recall_scoped","arguments":{"query":"estate probe","cue":"estate","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_recall_composed","tool":"moot_recall_composed","arguments":{"query":"estate probe","gather":[{"search":{"door":"locus","limit":10}}],"sequence":{"key":"event_time"},"select":{"pick":"latest"},"estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_recall_distilled","tool":"moot_recall_distilled","arguments":{"query":"estate probe","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_recall_vague","tool":"moot_recall_vague","arguments":{"query":"estate probe","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_recall_walk","tool":"moot_recall_walk","arguments":{"query":"estate probe","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}},
+    {"label":"foreign estate moot_recall_shaped explicit signal","tool":"moot_recall_shaped","arguments":{"query":"estate probe","signal":{"kind":"dense","model":"test-model","scope":{"estate":true}},"mode":"only","estate_id":"abcdefab-cdef-abcd-efab-cdefabcdefab"},"effect":"read","frozen":false,"error":{"code":"invalid_argument","message":"The requested estate is not available to this caller.","retryable":false}}
+  ],
+  "scorer_cases": [
+    {
+      "label": "scorer_dry_run_limit",
+      "arguments": {
+        "mode": "scorer",
+        "apply": false,
+        "limit": 600
+      },
+      "error": {
+        "code": "invalid_scored_limit",
+        "message": "Scorer review limit must be at most 500.",
+        "retryable": false
+      }
+    },
+    {
+      "label": "scorer_dry_run_selections",
+      "arguments": {
+        "mode": "scorer",
+        "apply": false,
+        "selections": [
+          {
+            "source_id": "$visible0",
+            "result_id": "r370-result-00",
+            "source_revision_digest": "r370-digest-00"
+          }
+        ]
+      },
+      "error": {
+        "code": "invalid_scored_selection",
+        "message": "A dry run takes no selections; send selections only with apply: true.",
+        "retryable": false
+      }
+    },
+    {
+      "label": "scorer_apply_empty",
+      "arguments": {
+        "mode": "scorer",
+        "apply": true,
+        "selections": []
+      },
+      "error": {
+        "code": -32602,
+        "message": "Explicit selections are required to apply."
+      }
+    },
+    {
+      "label": "scorer_apply_26",
+      "arguments": {
+        "mode": "scorer",
+        "apply": true,
+        "selections": [
+          {
+            "source_id": "$visible0",
+            "result_id": "r370-result-00",
+            "source_revision_digest": "r370-digest-00"
+          },
+          {
+            "source_id": "$visible1",
+            "result_id": "r370-result-01",
+            "source_revision_digest": "r370-digest-01"
+          },
+          {
+            "source_id": "$visible2",
+            "result_id": "r370-result-02",
+            "source_revision_digest": "r370-digest-02"
+          },
+          {
+            "source_id": "$visible3",
+            "result_id": "r370-result-03",
+            "source_revision_digest": "r370-digest-03"
+          },
+          {
+            "source_id": "$visible4",
+            "result_id": "r370-result-04",
+            "source_revision_digest": "r370-digest-04"
+          },
+          {
+            "source_id": "$visible5",
+            "result_id": "r370-result-05",
+            "source_revision_digest": "r370-digest-05"
+          },
+          {
+            "source_id": "$visible6",
+            "result_id": "r370-result-06",
+            "source_revision_digest": "r370-digest-06"
+          },
+          {
+            "source_id": "$visible7",
+            "result_id": "r370-result-07",
+            "source_revision_digest": "r370-digest-07"
+          },
+          {
+            "source_id": "$visible8",
+            "result_id": "r370-result-08",
+            "source_revision_digest": "r370-digest-08"
+          },
+          {
+            "source_id": "$visible9",
+            "result_id": "r370-result-09",
+            "source_revision_digest": "r370-digest-09"
+          },
+          {
+            "source_id": "$visible10",
+            "result_id": "r370-result-10",
+            "source_revision_digest": "r370-digest-10"
+          },
+          {
+            "source_id": "$visible11",
+            "result_id": "r370-result-11",
+            "source_revision_digest": "r370-digest-11"
+          },
+          {
+            "source_id": "$visible12",
+            "result_id": "r370-result-12",
+            "source_revision_digest": "r370-digest-12"
+          },
+          {
+            "source_id": "$visible13",
+            "result_id": "r370-result-13",
+            "source_revision_digest": "r370-digest-13"
+          },
+          {
+            "source_id": "$visible14",
+            "result_id": "r370-result-14",
+            "source_revision_digest": "r370-digest-14"
+          },
+          {
+            "source_id": "$visible15",
+            "result_id": "r370-result-15",
+            "source_revision_digest": "r370-digest-15"
+          },
+          {
+            "source_id": "$visible16",
+            "result_id": "r370-result-16",
+            "source_revision_digest": "r370-digest-16"
+          },
+          {
+            "source_id": "$visible17",
+            "result_id": "r370-result-17",
+            "source_revision_digest": "r370-digest-17"
+          },
+          {
+            "source_id": "$visible18",
+            "result_id": "r370-result-18",
+            "source_revision_digest": "r370-digest-18"
+          },
+          {
+            "source_id": "$visible19",
+            "result_id": "r370-result-19",
+            "source_revision_digest": "r370-digest-19"
+          },
+          {
+            "source_id": "$visible20",
+            "result_id": "r370-result-20",
+            "source_revision_digest": "r370-digest-20"
+          },
+          {
+            "source_id": "$visible21",
+            "result_id": "r370-result-21",
+            "source_revision_digest": "r370-digest-21"
+          },
+          {
+            "source_id": "$visible22",
+            "result_id": "r370-result-22",
+            "source_revision_digest": "r370-digest-22"
+          },
+          {
+            "source_id": "$visible23",
+            "result_id": "r370-result-23",
+            "source_revision_digest": "r370-digest-23"
+          },
+          {
+            "source_id": "$visible24",
+            "result_id": "r370-result-24",
+            "source_revision_digest": "r370-digest-24"
+          },
+          {
+            "source_id": "$visible25",
+            "result_id": "r370-result-25",
+            "source_revision_digest": "r370-digest-25"
+          }
+        ]
+      },
+      "error": {
+        "code": -32602,
+        "message": "At most 25 selections are allowed."
+      }
+    },
+    {
+      "label": "scorer_apply_hidden",
+      "arguments": {
+        "mode": "scorer",
+        "apply": true,
+        "selections": [
+          {
+            "source_id": "$hidden",
+            "result_id": "r370-result-00",
+            "source_revision_digest": "r370-digest-00"
+          }
+        ]
+      },
+      "error": {
+        "code": "invalid_scored_selection",
+        "message": "Apply requires explicit visible result and source revision selections.",
+        "retryable": false
+      }
+    }
+  ],
+  "description": "One v2 refusal of each kind, and what a client reads in structuredContent: the error object and the refusal meta (ruling R5 A). The meta carries exactly build_id and capability_digest (the serve's, as moot_help reports them), effect (the tool's catalog effect, given here) and completeness \"incomplete\". frozen names a dispatcher in frozen posture. Both ports return these values (compared as parsed JSON). Read by Swift AriaV2RefusalMetaParityTests and Rust aria_v2_refusal_meta_parity_tests and aria_v2_recall_configuration_live_tests; scorer_cases by Swift FdcScorerSelectionIntegrationTests and Rust moot_reclassify_fdc_dry_run_tests."
+}

@@ -3,19 +3,17 @@ import Testing
 @testable import VaultKit
 
 // PalacePumpTests.swift — unit tests for the outbound MemPalace pump's pure
-// cores (Swift leg). Conformance-gated against the Rust `palace_pump_units.rs`:
-// the SAME note vectors, the SAME assertions, so the envelope codec, the
-// per-item arg mapping, the response parsers, and the drift detector are proven
-// byte-for-byte equivalent across the two ports.
+// cores: the envelope codec, the per-item arg mapping, the response parsers, and
+// the drift detector. The note vectors and assertions are shared across ports,
+// so each port proves identical behavior.
 //
-// No live server here — the live scratch-pump path is exercised by the guarded
-// integration tests (Swift `tools/moot-pump` PumpIntegrationTests and the Rust
-// `palace_pump_live.rs`).
+// No live server here. The live scratch-pump path is exercised by the opt-in
+// integration tests.
 
 // MARK: - shared vector
 
-/// A richly-populated note exercising every lossy field — the exact twin of the
-/// Rust `full_note()` fixture so both ports assert against identical input.
+/// A richly-populated note exercising every lossy field. Every port builds the
+/// same note, so all assert against identical input.
 private func fullNote() -> NoteIR {
     let note = NoteIR(
         stableSourceKey: "projects/alpha/notes/benzene",
@@ -96,7 +94,7 @@ private func fullNote() -> NoteIR {
     }
 }
 
-// MARK: - per-item arg mapping (GAP A)
+// MARK: - per-item arg mapping
 
 @Test func argBuildingDerivesWingRoomFromPathComponents() throws {
     let note = fullNote()
@@ -130,7 +128,7 @@ private func fullNote() -> NoteIR {
     #expect(PalacePumpMapping.sanitize("***") == "")
 }
 
-// MARK: - response parsing (GAP B / GAP C)
+// MARK: - response parsing
 
 @Test func parseAddDrawerIDHandlesFreshAndDuplicateShapes() throws {
     let fresh = [#"{"success": true, "drawer_id": "drawer_w_r_abc", "wing": "w", "room": "r"}"#]
@@ -152,7 +150,7 @@ private func fullNote() -> NoteIR {
     #expect(fetched.content == "the full verbatim body")
 }
 
-// MARK: - drift detection (GAP F)
+// MARK: - drift detection
 
 @Test func driftDetectorPassesOnTheVerifiedLiveSurface() {
     // The full four-noun live surface (v3.3.3): the four write tools (one per
@@ -176,7 +174,7 @@ private func fullNote() -> NoteIR {
 }
 
 @Test func driftDetectorFlagsARenamedTool() {
-    // add_drawer renamed → create_drawer: the pump's tool is now missing.
+    // The live surface has create_drawer and no add_drawer, so the pump's tool is missing.
     let live = [
         PalaceLiveTool(name: "mempalace_create_drawer", requiredArgs: ["wing", "room", "content"]),
     ]
@@ -202,7 +200,7 @@ private func fullNote() -> NoteIR {
     #expect(tools[0].requiredArgs.contains("wing"))
 }
 
-// MARK: - Security: tool-name allowlist (Finding 3)
+// MARK: - Security: tool-name allowlist
 
 /// Regression: the four noun write tools are the only tools `PalacePump.processItemJob`
 /// may invoke from a persisted payload. This test verifies the allowlist constants match

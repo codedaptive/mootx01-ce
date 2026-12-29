@@ -1,13 +1,11 @@
 //! Human-readable explanation lines for a selected recall hit.
 //!
-//! Twin of Swift `RecallExplainer` (RecallExplainer.swift). Explanations are
-//! computed ONLY for hits that survived the UnionBest selection pass, never
-//! for frontier candidates, so the cost is proportional to the result limit,
-//! not to frontierK.
+//! Explanations are computed ONLY for hits that survived the UnionBest selection
+//! pass, never for frontier candidates, so the cost is proportional to the result
+//! limit, not to frontierK.
 //!
-//! Each explanation is a small array of strings, one per semantic line, and
-//! the two ports must render them byte-identically (the ARIA `explain`
-//! argument surfaces them verbatim under each candidate row):
+//! Each explanation is a small array of strings, one per semantic line. The ARIA
+//! `explain` argument surfaces them verbatim under each candidate row:
 //!   "sources: corpusBM25, locusBitmap"
 //!   "score: locus=0.82 bm25=0.71 vector=0.00 dense=0.00 fieldFit=0.44 coOccurrence=0.00 temporal=0.00 graph=0.00 preference=0.00 agreement=0.02 final=0.412 span:1:0.744"
 //!   "mode: unionBest | scoring: matrixAware"
@@ -26,14 +24,12 @@ use crate::recall::{GLKRecallScoring, RecallHit, RecallPlan};
 ///
 /// Returns the explanation lines characterising the hit's evidence sources,
 /// score decomposition, recall mode, and a "why" sentence. `has_query_text`
-/// is the request's `query_text.is_some()` (Swift reads the compiled sketch's
-/// `queryText`; the sketch carries the request text unchanged, so the request
-/// field is the same predicate). `agreement` is the signal-agreement bonus the
-/// hit earned in the UnionBest MatrixAware weighted score
+/// is the request's `query_text.is_some()`. `agreement` is the signal-agreement
+/// bonus the hit earned in the UnionBest MatrixAware weighted score
 /// (`budget.agreement × 0.05 × popcount(sourceMask) / 5`); callers on paths
 /// that add no bonus pass 0. `sub_span_unscored` is true when the step 5.8
-/// sub-span window budget ran out before this hit was scored (Swift
-/// `subSpanUnscored`); callers on paths without step 5.8 pass false.
+/// sub-span window budget ran out before this hit was scored; callers on paths
+/// without step 5.8 pass false.
 pub fn explain(
     hit: &RecallHit,
     has_query_text: bool,
@@ -44,9 +40,7 @@ pub fn explain(
 ) -> Vec<String> {
     let mut lines: Vec<String> = Vec::with_capacity(4);
 
-    // Line 1 — active evidence sources, sorted by raw value for deterministic
-    // output (Swift sorts the Set's rawValues; Rust sorts the Vec's raw_values,
-    // the same total order on the same ASCII names).
+    // Line 1 — active evidence sources, sorted by raw value for deterministic output.
     let mut source_names: Vec<&'static str> = hit.sources.iter().map(|s| s.raw_value()).collect();
     source_names.sort_unstable();
     source_names.dedup();
@@ -57,9 +51,8 @@ pub fn explain(
     // weighted score, then the agreement bonus and the fused final to 3 dp (so
     // two hits that differ only in the third decimal still read as ordered). A
     // column that reads 0.00 is evidence in its own right when the question is
-    // which column moved a ranking (COL-1). `{:.2}` on an f32 and Swift's
-    // `String(format: "%.2f", Float)` both round the exact binary value to
-    // nearest-even, so the rendered digits agree.
+    // which column moved a ranking (COL-1). `{:.2}` rounds the exact binary value
+    // to nearest-even.
     let sv = &hit.score;
     let mut score_line = format!(
         "score: locus={:.2} bm25={:.2} vector={:.2} dense={:.2} fieldFit={:.2} coOccurrence={:.2} temporal={:.2} graph={:.2} preference={:.2} agreement={:.2} final={:.3}",
@@ -67,14 +60,17 @@ pub fn explain(
         sv.temporal, sv.graph, sv.preference, agreement, sv.final_score
     );
     // Span rerank evidence (sheet §8): index of the best span and its cosine to
-    // 3 dp, only for hits the stage scored. Swift renders the same
-    // `span:%u:%.3f` token.
+    // 3 dp, only for hits the stage scored.
     if let Some(span) = &hit.span_hit {
         score_line.push_str(&format!(" span:{}:{:.3}", span.best_span_index, span.cosine));
     }
+    // Cross-encoder evidence: the classifier's best logit for this hit, only
+    // when the cross column scored it.
+    if !hit.score.cross.is_nan() {
+        score_line.push_str(&format!(" cross:{:.3}", hit.score.cross));
+    }
     // Sub-span budget evidence: the dense column of this hit is the stored
     // signal alone because the step 5.8 window budget ran out before it.
-    // Swift renders the same `subSpan:budget` token.
     if sub_span_unscored {
         score_line.push_str(" subSpan:budget");
     }
@@ -92,8 +88,7 @@ pub fn explain(
     lines
 }
 
-/// Build the "why" sentence from the active query signals. Same reasons, same
-/// order, same joiner as the Swift `whyLine`.
+/// Build the "why" sentence from the active query signals.
 fn why_line(hit: &RecallHit, has_query_text: bool) -> String {
     let mut reasons: Vec<&'static str> = Vec::new();
     reasons.push(if has_query_text { "content query" } else { "bitmap filter match" });

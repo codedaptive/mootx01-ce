@@ -1,0 +1,388 @@
+{
+ "description": "WING-LEXICON-BATCH-FOLD shared vector. Each wing's changes run through foldMutations / fold_mutations as one batch on fresh storage (now in seconds); the expected counts blob is the canonical encoding produced by the pre-batch one-at-a-time fold over the same sequence. Both ports assert the exact bytes, document count, vocabulary size and references.",
+ "now": 1790000000,
+ "wings": [
+  {
+   "wingID": "2f17c1ab-86b5-48a1-9d46-80e077660701",
+   "changes": [
+    {
+     "sourceID": "source-a",
+     "previous": null,
+     "current": {
+      "id": "source-a",
+      "revision": 1,
+      "digest": "digest-source-a-1",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "Anchor apple bright item10 item9"
+     }
+    },
+    {
+     "sourceID": "source-b",
+     "previous": null,
+     "current": {
+      "id": "source-b",
+      "revision": 1,
+      "digest": "digest-source-b-1",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "anchor apple calm café ａｐｐｌｅ"
+     }
+    },
+    {
+     "sourceID": "source-c",
+     "previous": null,
+     "current": {
+      "id": "source-c",
+      "revision": 1,
+      "digest": "digest-source-c-1",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "anchor apple clear 𐌰𐌱 東京 path/like"
+     }
+    },
+    {
+     "sourceID": "source-a",
+     "previous": {
+      "id": "source-a",
+      "revision": 1,
+      "digest": "digest-source-a-1",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "Anchor apple bright item10 item9"
+     },
+     "current": {
+      "id": "source-a",
+      "revision": 2,
+      "digest": "digest-source-a-2",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "anchor berry bright"
+     }
+    },
+    {
+     "sourceID": "source-a",
+     "previous": {
+      "id": "source-a",
+      "revision": 2,
+      "digest": "digest-source-a-2",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "anchor berry bright"
+     },
+     "current": {
+      "id": "source-a",
+      "revision": 3,
+      "digest": "digest-source-a-3",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "anchor berry brighter"
+     }
+    },
+    {
+     "sourceID": "source-b",
+     "previous": {
+      "id": "source-b",
+      "revision": 1,
+      "digest": "digest-source-b-1",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "anchor apple calm café ａｐｐｌｅ"
+     },
+     "current": null
+    },
+    {
+     "sourceID": "source-c",
+     "previous": {
+      "id": "source-c",
+      "revision": 1,
+      "digest": "digest-source-c-1",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "anchor apple clear 𐌰𐌱 東京 path/like"
+     },
+     "current": null
+    },
+    {
+     "sourceID": "source-a",
+     "previous": {
+      "id": "source-a",
+      "revision": 3,
+      "digest": "digest-source-a-3",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "anchor berry brighter"
+     },
+     "current": {
+      "id": "source-a",
+      "revision": 3,
+      "digest": "digest-source-a-3",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "anchor berry brighter"
+     }
+    },
+    {
+     "sourceID": "source-d",
+     "previous": null,
+     "current": {
+      "id": "source-d",
+      "revision": 1,
+      "digest": "digest-source-d-1",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "delta echo foxtrot"
+     }
+    },
+    {
+     "sourceID": "source-d",
+     "previous": {
+      "id": "source-d",
+      "revision": 0,
+      "digest": "digest-source-d-0",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "delta echo"
+     },
+     "current": {
+      "id": "source-d",
+      "revision": 2,
+      "digest": "digest-source-d-2",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "delta echo foxtrot golf"
+     }
+    },
+    {
+     "sourceID": "source-e",
+     "previous": null,
+     "current": {
+      "id": "source-e",
+      "revision": 1,
+      "digest": "digest-source-e-1",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "golf hotel india"
+     }
+    }
+   ],
+   "expected": {
+    "counts": "{\"dirty\":true,\"membershipRevision\":\"pending:source-e\",\"pairs\":{\"anchor\":{\"berry\":1,\"brighter\":1},\"berry\":{\"anchor\":1,\"brighter\":1},\"brighter\":{\"anchor\":1,\"berry\":1},\"delta\":{\"echo\":1,\"foxtrot\":1},\"echo\":{\"delta\":1,\"foxtrot\":1},\"foxtrot\":{\"delta\":1,\"echo\":1}},\"reason\":\"revisedSource\"}",
+    "docCount": 2,
+    "vocabSize": 6,
+    "references": [
+     {
+      "contentID": "source-a",
+      "revision": 3,
+      "digest": "digest-source-a-3"
+     }
+    ]
+   }
+  },
+  {
+   "wingID": "7a3e2b10-5c4d-4e6f-8a9b-0c1d2e3f4a5b",
+   "changes": [
+    {
+     "sourceID": "source-c",
+     "previous": null,
+     "current": {
+      "id": "source-c",
+      "revision": 1,
+      "digest": "digest-source-c-1",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "anchor apple clear 𐌰𐌱 東京 path/like"
+     }
+    },
+    {
+     "sourceID": "source-f",
+     "previous": null,
+     "current": {
+      "id": "source-f",
+      "revision": 1,
+      "digest": "digest-source-f-1",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "juliet kilo lima"
+     }
+    },
+    {
+     "sourceID": "source-f",
+     "previous": null,
+     "current": {
+      "id": "source-f",
+      "revision": 1,
+      "digest": "digest-source-f-1",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "juliet kilo lima"
+     }
+    },
+    {
+     "sourceID": "source-g",
+     "previous": null,
+     "current": {
+      "id": "source-g",
+      "revision": 1,
+      "digest": "digest-source-g-1",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "repeat": {
+       "unit": "orchard apricot ",
+       "count": 65000
+      }
+     }
+    },
+    {
+     "sourceID": "source-h",
+     "previous": null,
+     "current": {
+      "id": "source-h",
+      "revision": 1,
+      "digest": "digest-source-h-1",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "mike november oscar"
+     }
+    },
+    {
+     "sourceID": "source-c",
+     "previous": {
+      "id": "source-c",
+      "revision": 1,
+      "digest": "digest-source-c-1",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "anchor apple clear 𐌰𐌱 東京 path/like"
+     },
+     "current": {
+      "id": "source-c",
+      "revision": 1,
+      "digest": "digest-source-c-1",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "anchor apple clear 𐌰𐌱 東京 path/like"
+     }
+    }
+   ],
+   "expected": {
+    "counts": "{\"dirty\":true,\"membershipRevision\":\"pending:source-h\",\"pairs\":{\"anchor\":{\"apple\":1,\"clear\":1,\"東京\":1,\"𐌰𐌱\":1},\"apple\":{\"anchor\":1,\"clear\":1,\"path\":1,\"東京\":1,\"𐌰𐌱\":1},\"clear\":{\"anchor\":1,\"apple\":1,\"like\":1,\"path\":1,\"東京\":1,\"𐌰𐌱\":1},\"juliet\":{\"kilo\":1,\"lima\":1},\"kilo\":{\"juliet\":1,\"lima\":1},\"like\":{\"clear\":1,\"path\":1,\"東京\":1,\"𐌰𐌱\":1},\"lima\":{\"juliet\":1,\"kilo\":1},\"path\":{\"apple\":1,\"clear\":1,\"like\":1,\"東京\":1,\"𐌰𐌱\":1},\"東京\":{\"anchor\":1,\"apple\":1,\"clear\":1,\"like\":1,\"path\":1,\"𐌰𐌱\":1},\"𐌰𐌱\":{\"anchor\":1,\"apple\":1,\"clear\":1,\"like\":1,\"path\":1,\"東京\":1}},\"reason\":\"workLimit\"}",
+    "docCount": 2,
+    "vocabSize": 10,
+    "references": [
+     {
+      "contentID": "source-c",
+      "revision": 1,
+      "digest": "digest-source-c-1"
+     },
+     {
+      "contentID": "source-f",
+      "revision": 1,
+      "digest": "digest-source-f-1"
+     }
+    ]
+   }
+  },
+  {
+   "wingID": "0b6c3a52-91e4-4f0d-b7a8-3d2e1f0c9b8a",
+   "changes": [
+    {
+     "sourceID": "source-a",
+     "previous": null,
+     "current": {
+      "id": "source-a",
+      "revision": 1,
+      "digest": "digest-source-a-1",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "Anchor apple bright item10 item9"
+     }
+    },
+    {
+     "sourceID": "source-b",
+     "previous": null,
+     "current": {
+      "id": "source-b",
+      "revision": 1,
+      "digest": "digest-source-b-1",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "anchor apple calm café ａｐｐｌｅ"
+     }
+    },
+    {
+     "sourceID": "source-c",
+     "previous": null,
+     "current": {
+      "id": "source-c",
+      "revision": 1,
+      "digest": "digest-source-c-1",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "anchor apple clear 𐌰𐌱 東京 path/like"
+     }
+    },
+    {
+     "sourceID": "source-a",
+     "previous": {
+      "id": "source-a",
+      "revision": 1,
+      "digest": "digest-source-a-1",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "Anchor apple bright item10 item9"
+     },
+     "current": {
+      "id": "source-a",
+      "revision": 2,
+      "digest": "digest-source-a-2",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "anchor berry bright"
+     }
+    },
+    {
+     "sourceID": "source-a",
+     "previous": {
+      "id": "source-a",
+      "revision": 2,
+      "digest": "digest-source-a-2",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "anchor berry bright"
+     },
+     "current": {
+      "id": "source-a",
+      "revision": 3,
+      "digest": "digest-source-a-3",
+      "rawState": 0,
+      "rawSensitivity": 0,
+      "text": "anchor berry brighter"
+     }
+    }
+   ],
+   "expected": {
+    "counts": "{\"dirty\":true,\"membershipRevision\":\"pending:source-a\",\"pairs\":{\"anchor\":{\"apple\":2,\"berry\":1,\"brighter\":1,\"café\":1,\"calm\":1,\"clear\":1,\"東京\":1,\"ａｐｐｌｅ\":1,\"𐌰𐌱\":1},\"apple\":{\"anchor\":2,\"café\":1,\"calm\":1,\"clear\":1,\"path\":1,\"東京\":1,\"ａｐｐｌｅ\":1,\"𐌰𐌱\":1},\"berry\":{\"anchor\":1,\"brighter\":1},\"brighter\":{\"anchor\":1,\"berry\":1},\"café\":{\"anchor\":1,\"apple\":1,\"calm\":1,\"ａｐｐｌｅ\":1},\"calm\":{\"anchor\":1,\"apple\":1,\"café\":1,\"ａｐｐｌｅ\":1},\"clear\":{\"anchor\":1,\"apple\":1,\"like\":1,\"path\":1,\"東京\":1,\"𐌰𐌱\":1},\"like\":{\"clear\":1,\"path\":1,\"東京\":1,\"𐌰𐌱\":1},\"path\":{\"apple\":1,\"clear\":1,\"like\":1,\"東京\":1,\"𐌰𐌱\":1},\"東京\":{\"anchor\":1,\"apple\":1,\"clear\":1,\"like\":1,\"path\":1,\"𐌰𐌱\":1},\"ａｐｐｌｅ\":{\"anchor\":1,\"apple\":1,\"café\":1,\"calm\":1},\"𐌰𐌱\":{\"anchor\":1,\"apple\":1,\"clear\":1,\"like\":1,\"path\":1,\"東京\":1}},\"reason\":\"sourceMutation\"}",
+    "docCount": 3,
+    "vocabSize": 12,
+    "references": [
+     {
+      "contentID": "source-a",
+      "revision": 3,
+      "digest": "digest-source-a-3"
+     },
+     {
+      "contentID": "source-b",
+      "revision": 1,
+      "digest": "digest-source-b-1"
+     },
+     {
+      "contentID": "source-c",
+      "revision": 1,
+      "digest": "digest-source-c-1"
+     }
+    ]
+   }
+  }
+ ]
+}

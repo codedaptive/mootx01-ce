@@ -1,0 +1,23 @@
+pub const AUDIT_TABLE: &str = r#"CREATE TABLE IF NOT EXISTS "_storagekit_audit" (
+  "event_id" TEXT NOT NULL,
+  "hlc" BIGINT NOT NULL,
+  "physical_time" BIGINT NOT NULL,
+  "logical_count" BIGINT NOT NULL,
+  "node_id" BIGINT NOT NULL,
+  "estate_uuid" TEXT NOT NULL,
+  "row_id" TEXT NOT NULL,
+  "verb" TEXT NOT NULL,
+  "before_adjective" BIGINT,
+  "before_operational" BIGINT,
+  "before_provenance" BIGINT,
+  "after_adjective" BIGINT NOT NULL,
+  "after_operational" BIGINT NOT NULL,
+  "after_provenance" BIGINT NOT NULL,
+  "before_lattice_anchor" BIGINT,
+  "after_lattice_anchor" BIGINT NOT NULL,
+  "before_lattice_qid" BIGINT,
+  "after_lattice_qid" BIGINT NOT NULL DEFAULT 0,
+  "actor" TEXT NOT NULL,
+  "reason" TEXT,
+  PRIMARY KEY ("event_id", "hlc")
+)"#;

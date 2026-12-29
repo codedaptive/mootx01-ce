@@ -1,0 +1,73 @@
+{
+  "identity": "timing_report",
+  "name": "moot_timing_report",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Read the current timing report.",
+  "intents": [
+    "timing report",
+    "performance timing"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "since_ms": {
+            "const": 0
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "watermark_ms": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "since_ms",
+          "truncated",
+          "watermark_ms"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_timing_report"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

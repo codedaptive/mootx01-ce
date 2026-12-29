@@ -137,11 +137,11 @@
   ],
   "cookbook_section": "NT-P0",
   "format_version": "1",
-  "generated_at": "2026-06-21T00:57:59Z",
+  "generated_at": "2026-10-18T11:21:38Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "SubstrateKernel/MerkleCommitment.swift"
+    "reference_file": "GeniusLocusTestHarness/Sources/Harness/Primitives/MerkleCommitmentSpike.swift"
   },
   "output_crc32": "0x2476cee9",
   "primitive": "merkle_commitment",

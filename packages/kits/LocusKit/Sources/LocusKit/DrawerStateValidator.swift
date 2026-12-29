@@ -1,43 +1,28 @@
 import Foundation
 // ─────────────────────────────────────────────────────────────────
 // DO NOT REIMPLEMENT SUBSTRATE MATH.
-//
-// The substrate publishes conformance-gated, byte-identical
-// Swift+Rust implementations of every primitive listed in
-// docs/engineering/HARNESS_REFERENCE.md. If you
-// need SimHash, Hamming, OR-reduce, Fingerprint256 ops, HammingNN
-// top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
-// NMF, FFT, eigenvalue centrality, or any other substrate primitive,
-// it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
-// Kernel,ML}/AGENTS.md.
+// Substrate primitives are conformance-gated across both ports; a local copy drifts.
+// See packages/libs/Substrate{Types,Kernel,ML}/AGENTS.md.
 // ─────────────────────────────────────────────────────────────────
 import SubstrateLib
 import SubstrateTypes
 
 /// Validates a proposed `State` transition against cookbook §9.2 via
-/// `SubstrateLib.RowStateAutomaton` — the single canonical implementation
-/// of the row-state finite-state automaton (mandate M1: SubstrateLib
-/// owns substrate math; LocusKit consumes).
+/// `SubstrateLib.RowStateAutomaton`, the single canonical implementation
+/// of the row-state finite-state automaton. SubstrateLib owns the
+/// cookbook § 9 lifecycle transition table; LocusKit consumes it.
 ///
-/// F14 cascade (2026-05-27): replaced LocusKit's parallel `TransitionVerb`
-/// enum and `isLegal` table (which permitted 4 transitions cookbook §9
-/// disallows — `contested→superseded`, `withdrawn/expired/superseded→active`,
-/// `any→accepted`, and `any→tombstoned` including the S-3 violation
-/// `accepted→tombstoned`). All four tighten under SubstrateLib's
-/// transition map, which encodes the cookbook §9.2 spec exactly.
+/// This is a pure function — no I/O, no side effects. An illegal transition
+/// surfaces as a thrown error. No production path calls it: writes are
+/// admitted by SubstrateLib's `AuditGate.admit`, which runs the same
+/// automaton. S-3 (cookbook §9.5: Accepted MUST NOT transition to
+/// Tombstoned) is enforced by the cookbook § 9 lifecycle transition table, which has no
+/// entry for it.
 ///
-/// This is a pure function — no I/O, no side effects. It is called by
-/// `DrawerStore.mutateState` before any SQLite write so an illegal
-/// transition surfaces as a thrown error and zero rows change. S-3
-/// (cookbook §9.5: Accepted MUST NOT transition to Tombstoned) is
-/// enforced by SubstrateLib's transition table omitting the entry.
-///
-/// For safety-invariant enforcement on the FIELD level (S-1: Accepted
-/// requires trust ≥ Canonical; forbidden bitmap combinations per I-22),
-/// callers can route directly through `RowStateAutomaton.validate(from:on:targetingFields:)`
-/// with the row's adjective/operational/provenance bitmaps. This file
-/// only validates transition legality, not field-level invariants.
+/// This overload validates transition legality only. Field-level invariants
+/// (S-1: Accepted admits only trust Canonical, Derived or Proposed, raw 3-5;
+/// forbidden bitmap combinations per I-22) are checked by the
+/// `targetingFields:` overload below.
 public enum DrawerStateValidator {
 
     /// Validate a proposed state transition.
@@ -56,8 +41,8 @@ public enum DrawerStateValidator {
         to: State,
         via: RowVerb
     ) throws {
-        // Bridge LocusKit.State → SubstrateLib.RowState (raws identical
-        // per cookbook §2.3; both share the F11 scale-gapped layout).
+        // Map LocusKit.State to SubstrateTypes.RowState (raws identical
+        // per cookbook §2.3; both use the scale-gapped layout).
         guard let priorRowState = RowState(rawValue: UInt8(from.rawValue)) else {
             throw LocusKitError.disciplineViolation(
                 from: from.rawValue,
@@ -83,16 +68,18 @@ public enum DrawerStateValidator {
         }
     }
 
-    /// S-1 cascade (2026-05-27): validate transition AND field-level
-    /// invariants in one shot. Routes through SubstrateLib's
+    /// Validates the transition and the field-level invariants (S-1) in one
+    /// shot. Routes through SubstrateLib's
     /// `RowStateAutomaton.validate(from:on:targetingFields:)` which
     /// composes `transition()` with `ForbiddenCombinations.check`,
-    /// enforcing cookbook §9.5.1 (accepted ⇒ trust ≥ canonical) and
-    /// §9.5.2 (withdrawn/rejected raw-value invariants).
+    /// enforcing cookbook §9.5 (accepted is for proposals: the store-level
+    /// check admits trust canonical, derived or proposed, raw 3-5, and refuses
+    /// every other raw) and §9.5.2 (withdrawn/rejected raw-value invariants).
+    /// The `accept` pre-check in `Estate.mutate` (`Estate+mutate.swift`) enforces the same set, so
+    /// the verb and the store gate refuse the same rows.
     ///
-    /// `DrawerStore.mutateState` calls this overload; legality-only
-    /// callers (e.g. `StateTransitionTests`) continue using the
-    /// 3-argument overload above.
+    /// No Swift caller in the repository uses this overload. The
+    /// 3-argument overload above is the one `StateTransitionTests` calls.
     ///
     /// - Parameters:
     ///   - from: current state of the row.

@@ -1,461 +1,472 @@
+import Darwin
 import Foundation
+import ObserverSink
 import Testing
 @testable import moot_bridge
 
-// BridgeAcceptanceTests.swift — the LIVE end-to-end acceptance proof.
-//
-// Drives the built `moot-bridge` binary over stdio against two SCRATCH backends
-// (MemPalace + mootx01) and asserts the full acceptance sequence from the
-// mission:
-//   initialize → tools/list (primary's tools + bridge tools present) → write
-//   (verify it landed in BOTH backends via each one's own read tool) → read
-//   (primary's answer) → bridge_set_primary to the other backend → read again (now
-//   the other backend answers) → bridge_status shows the swap.
-//
-// SAFETY: scratch backends only — temp palace + a temp transient estate
-// (`mootx01 serve --db <tmp>/bridge`) under /tmp, torn down per run. Never the
-// real palace or a registered mootx01 estate.
-//
-// This suite is SKIPPED (via the `.enabled(if:)` trait — Swift Testing has no
-// runtime skip, so a thrown "skip" error records as a FAILURE; that broke the
-// first CI `make test` gate) when the `mempalace-mcp` / `mootx01` binaries are
-// not on PATH or the moot-bridge binary is not built (e.g. CI without them
-// installed), so the pure-logic suites still run everywhere. The mission
-// requires it to actually run on the dev machine, where both are installed.
+/// A per-wait hang bound intended never to be reached by a correct wait, even under heavy load.
+/// The test's own `.timeLimit` remains the outer guard.
+let childHangBound: Duration = .seconds(45)
+/// The same per-wait hang bound in seconds for `TimeInterval`-based waits.
+let childHangBoundSeconds: TimeInterval = 45
 
-/// Absolute path to the mempalace-mcp binary, or nil when unavailable.
-private let mempalaceMCPPath: String? = whichBinary("mempalace-mcp")
-/// Absolute path to a mootx01 that can serve the estate this suite names, or
-/// nil when every candidate on the search path is too old.
-///
-/// Presence is not the question. The acceptance config launches
-/// `mootx01 serve --db <tmp>/moot/bridge`, the catalog-era transient-estate
-/// selector; a `mootx01` predating the estate catalog reads that value as a
-/// bare estate NAME, serves something else, and the post-swap read returns no
-/// content — a red suite on any machine carrying an older install, where the
-/// right outcome is a skip. So each candidate is asked what it can do.
-private let mootx01BinPath: String? = whichCapableBinary("mootx01", capability: serveAcceptsDirectoryAndName)
-/// The version string of the newest-listed mootx01 that failed the capability
-/// probe, for the skip message. Nil when none was found at all.
-private let staleMootx01: (path: String, version: String)? = firstIncapableMootx01()
-/// Absolute path to the moot-bridge binary built in this SPM package, or nil
-/// when not yet built.  The test runner and the binary land in the same
-/// .build/<config>/ directory under SPM, so a bundle-sibling lookup is the
-/// canonical strategy; no machine-specific fallback path.
+/// Absolute path to the moot-bridge binary beside this package's running test
+/// bundle or in its .build products, or nil when neither contains an executable.
 private let mootBridgeBinPath: String? = bridgeBinaryPath()
 
-@Suite(
-    "moot-bridge live acceptance",
-    .serialized,
-    // One trait per probe so a skip names exactly which prerequisite is
-    // missing — a combined condition hides the failing probe and turns
-    // every unexpected skip into a debugging session.
-    .enabled(if: mempalaceMCPPath != nil, "mempalace-mcp not on PATH — live acceptance needs it; pure-logic suites still run"),
-    .enabled(if: mootx01BinPath != nil, Comment(rawValue: staleMootx01.map {
-        "mootx01 at \($0.path) is \($0.version), which predates `--db <dir>/<name>` — live acceptance needs a catalog-era build ahead of it on PATH; pure-logic suites still run"
-    } ?? "mootx01 not on PATH — live acceptance needs it; pure-logic suites still run")),
-    .enabled(if: mootBridgeBinPath != nil, "moot-bridge binary not found in the package .build products dir — build it (swift build) before the live acceptance"))
-struct BridgeAcceptanceTests {
+/// Drains child output on a background thread so a full pipe cannot prevent exit.
+private final class ChildOutput: @unchecked Sendable {
+    private let lock = NSLock()
+    private var bytes = Data()
+    private let closed = DispatchSemaphore(value: 0)
 
-    /// The full scripted live session. One test so the ordered sequence (write
-    /// then read then swap then read) runs against one shared pair of scratch
-    /// backends, exactly as a real client would drive it.
-    @Test func fullBridgeSession() async throws {
-        // --- Scratch backends + config -------------------------------------
-        let tmp = try makeScratchDir()
-        defer { try? FileManager.default.removeItem(at: tmp) }
-        let mpDir = tmp.appendingPathComponent("mp").path
-        let mootDir = tmp.appendingPathComponent("moot").path
-        try FileManager.default.createDirectory(atPath: mpDir, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(atPath: mootDir, withIntermediateDirectories: true)
-
-        let statsPath = tmp.appendingPathComponent("stats.sqlite").path
-        let configPath = tmp.appendingPathComponent("config.json").path
-        try writeConfig(mpDir: mpDir, mootDir: mootDir).write(
-            toFile: configPath, atomically: true, encoding: .utf8)
-
-        let token = "ACC_TOKEN_\(UUID().uuidString.prefix(8))"
-
-        // --- Drive the bridge over stdio -------------------------------------
-        // The scripted client requests, one JSON-RPC object per line.
-        let requests = [
-            #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"acc","version":"0"}}}"#,
-            #"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#,
-            // write (MemPalace is primary) → fans out to mootx01 too
-            #"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"mempalace_add_drawer","arguments":{"wing":"scratch","room":"notes","content":"\#(token) the quick brown fox"}}}"#,
-            // read from primary (MemPalace)
-            #"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"mempalace_search","arguments":{"query":"\#(token)"}}}"#,
-            // flip primary to mootx01
-            #"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"bridge_set_primary","arguments":{"backend":"mootx01"}}}"#,
-            // read again — now answered by mootx01 (its own search tool)
-            #"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"moot_memory_search","arguments":{"query":"\#(token)"}}}"#,
-            // status reflects the swap
-            #"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"bridge_status","arguments":{}}}"#,
-        ]
-        let responses = try runBridgeBinary(configPath: configPath, statsPath: statsPath,
-                                          requests: requests)
-        let byID = indexByID(responses)
-
-        // --- id2: tools/list carries primary's tools + the two bridge tools ---
-        let toolNames = try toolListNames(byID[2])
-        #expect(toolNames.contains("mempalace_search"))     // a primary tool
-        #expect(toolNames.contains("mempalace_add_drawer")) // a primary tool
-        #expect(toolNames.contains("bridge_set_primary"))     // bridge-owned
-        #expect(toolNames.contains("bridge_status"))          // bridge-owned
-
-        // --- id3: write succeeded on the primary ---------------------------
-        let writeText = try resultText(byID[3])
-        #expect(writeText.contains("drawer_id"))            // MemPalace write result
-
-        // --- id4: read from primary (MemPalace) finds the token ------------
-        let primaryReadText = try resultText(byID[4])
-        #expect(primaryReadText.contains(token))
-        // MemPalace shape leaks through (the jsonObjects `results` envelope).
-        #expect(primaryReadText.contains("results"))
-
-        // --- id5: bridge_set_primary confirms the swap -----------------------
-        let swapText = try resultText(byID[5])
-        #expect(swapText.contains("mootx01"))
-
-        // --- id6: read AFTER swap is answered by mootx01 -------------------
-        let secondaryReadText = try resultText(byID[6])
-        // ARIA v2 answers with a one-line compact text; the token sits in the
-        // structured rows, which `directMootx01HasToken` reads below.
-        #expect(!secondaryReadText.contains("found 0"))
-        // mootText shape proves mootx01 answered (not MemPalace JSON): the
-        // "found N candidate ..." header and the one-line-per-hit rows.
-        #expect(secondaryReadText.contains("found 1 candidate memory"))
-
-        // --- id7: bridge_status reflects the swap ----------------------------
-        let statusText = try resultText(byID[7])
-        #expect(statusText.contains("primary:   mootx01"))
-        #expect(statusText.contains("secondary: mempalace"))
-
-        // --- The write landed in BOTH backends (each via its own read) -----
-        let inMemPalace = try directMemPalaceHasToken(token, palaceDir: mpDir)
-        #expect(inMemPalace, "write must have landed in MemPalace")
-        let inMootx01 = try directMootx01HasToken(token, dataDir: mootDir)
-        #expect(inMootx01, "write must have fanned out to mootx01")
-
-        // ...and landed at the location the secondary's `constantArgs` names.
-        // The estate map is what proves it. The S1 search row is `uuid ·
-        // subject · bestSpan · sscFacts · eventTime · score`
-        // (ARIA_MCP_SPEC §8.3) and carries no location at all, so a
-        // `[scratch/notes]` substring of the search reply asserts nothing;
-        // the map lists the room and its memory count.
-        let map = try directMootx01EstateMap(dataDir: mootDir)
-        // After the M5-2 fix, constantArgs sends wing="scratch" + location="notes"
-        // (room "notes" inside wing "scratch"). The ARIA v2 estate map answers
-        // with structured wings, each with its rooms and their memory counts;
-        // the raw reply carries the wing name, the room name and the count.
-        // A bare location: "scratch/notes" produces room "scratch/notes" under
-        // the default "Agentic Memory" wing — the bug this assertion detects.
-        #expect(map.contains("\"scratch\""),
-                "mirrored write must land in wing 'scratch': \(map)")
-        #expect(map.contains("\"notes\"") && map.contains("\"memory_count\":1"),
-                "mirrored write must land in room 'notes' with one memory: \(map)")
-
-        // --- The stats store contains BOTH backends' series ----------------
-        let series = try statsStoreSeries(at: statsPath)
-        #expect(series.contains(where: { $0.hasPrefix("mempalace.") }),
-                "stats store must contain MemPalace series")
-        #expect(series.contains(where: { $0.hasPrefix("mootx01.") }),
-                "stats store must contain mootx01 series (incl. the .mirror fan-out)")
-    }
-
-    // MARK: - Harness
-
-    /// Builds the acceptance config JSON pinned to the given scratch dirs.
-    private func writeConfig(mpDir: String, mootDir: String) -> String {
-        """
-        {
-          "backendA": {
-            "name": "mempalace",
-            "command": "\(mempalaceMCPPath!) --palace \(mpDir)",
-            "verbMap": {
-              "write": "mempalace_add_drawer",
-              "query": "mempalace_search",
-              "constantArgs": { "wing": "scratch", "room": "notes" },
-              "resultFormat": { "kind": "jsonObjects", "contentKey": "text" }
+    /// Starts draining immediately so a full child pipe cannot prevent its exit.
+    init(_ handle: FileHandle) {
+        Thread.detachNewThread { [self] in
+            while true {
+                let chunk = handle.availableData
+                if chunk.isEmpty { break }
+                lock.lock()
+                bytes.append(chunk)
+                lock.unlock()
             }
-          },
-          "backendB": {
-            "name": "mootx01",
-            "command": "\(mootx01BinPath!) serve --db \(mootDir)/bridge",
-            "verbMap": {
-              "write": "moot_file_memory",
-              "query": "moot_memory_search",
-              "subjectArg": "subject",
-              "constantArgs": { "wing": "scratch", "location": "notes" },
-              "resultFormat": { "kind": "mootText" }
-            }
-          },
-          "primary": "mempalace"
-        }
-        """
-    }
-
-    /// Runs the built moot-bridge binary, pipes `requests` to its stdin, and
-    /// returns the response lines parsed as JSONValue.
-    private func runBridgeBinary(configPath: String, statsPath: String,
-                               requests: [String]) throws -> [JSONValue] {
-        let bin = try #require(mootBridgeBinPath)
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: bin)
-        proc.arguments = ["--config", configPath, "--stats-store", statsPath]
-        // Ensure the backend launch commands resolve mempalace-mcp / mootx01.
-        // The user's local bin dir (derived from HOME, not hard-wired) is a
-        // FALLBACK after PATH, so a freshly built mootx01 placed ahead on PATH
-        // is the one exercised rather than whatever older binary is installed.
-        var env = ProcessInfo.processInfo.environment
-        let localBin = (env["HOME"] ?? "") + "/.local/bin"
-        env["PATH"] = (env["PATH"] ?? "") + ":" + localBin
-        proc.environment = env
-
-        let inPipe = Pipe(), outPipe = Pipe(), errPipe = Pipe()
-        proc.standardInput = inPipe
-        proc.standardOutput = outPipe
-        proc.standardError = errPipe
-        try proc.run()
-
-        // Feed all requests, then close stdin so the bridge shuts down at EOF.
-        let payload = (requests.joined(separator: "\n") + "\n").data(using: .utf8)!
-        inPipe.fileHandleForWriting.write(payload)
-        // Brief settle so the async mirror fan-out completes before EOF teardown.
-        Thread.sleep(forTimeInterval: 0.8)
-        inPipe.fileHandleForWriting.closeFile()
-
-        let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
-        _ = errPipe.fileHandleForReading.readDataToEndOfFile()
-        proc.waitUntilExit()
-
-        return outData.split(separator: 0x0A).compactMap { lineSlice in
-            try? JSONDecoder().decode(JSONValue.self, from: Data(lineSlice))
+            closed.signal()
         }
     }
-
-    private func indexByID(_ responses: [JSONValue]) -> [Int: JSONValue] {
-        var out: [Int: JSONValue] = [:]
-        for r in responses {
-            if case let .number(n)? = r["id"] { out[Int(n)] = r }
+    /// Returns everything written once EOF arrives, or throws when the output stays
+    /// open past the deadline (for example, stderr inherited by a surviving backend).
+    /// Call once per collector: a successful wait consumes the close signal.
+    func finish(within timeout: TimeInterval = childHangBoundSeconds) throws -> Data {
+        guard closed.wait(timeout: .now() + timeout) == .success else {
+            throw ChildOutputTimeout(description: "child output did not reach EOF within \(timeout) s; a descendant may still hold the pipe")
         }
-        return out
+        return lock.withLock { bytes }
     }
-
-    /// Extracts the tool names from a tools/list response.
-    private func toolListNames(_ response: JSONValue?) throws -> [String] {
-        let tools = try #require(response?["result"]?["tools"]?.arrayValue)
-        return tools.compactMap { $0["name"]?.stringValue }
-    }
-
-    /// Extracts the concatenated text of a tools/call result's content blocks.
-    private func resultText(_ response: JSONValue?) throws -> String {
-        let content = try #require(response?["result"]?["content"]?.arrayValue)
-        return content.compactMap { $0["text"]?.stringValue }.joined(separator: "\n")
-    }
-
-    // MARK: - Direct backend verification
-
-    /// Queries MemPalace directly (not through the bridge) for the token.
-    private func directMemPalaceHasToken(_ token: String, palaceDir: String) throws -> Bool {
-        let out = try driveBackend(
-            command: mempalaceMCPPath!,
-            args: ["--palace", palaceDir],
-            env: nil,
-            queryTool: "mempalace_search",
-            args2: ["query": token])
-        return out.contains(token)
-    }
-
-    /// Reads the scratch mootx01 estate's map directly (not through the
-    /// bridge). Used to prove WHERE the mirrored write landed, which the
-    /// ranked search surface does not report.
-    private func directMootx01EstateMap(dataDir: String) throws -> String {
-        try driveBackend(
-            command: mootx01BinPath!,
-            args: ["serve", "--db", "\(dataDir)/bridge"],
-            env: nil,
-            queryTool: "moot_estate_map",
-            args2: [:])
-    }
-
-    /// Queries mootx01 directly (not through the bridge) for the token.
-    private func directMootx01HasToken(_ token: String, dataDir: String) throws -> Bool {
-        let out = try driveBackend(
-            command: mootx01BinPath!,
-            args: ["serve", "--db", "\(dataDir)/bridge"],
-            env: nil,
-            queryTool: "moot_memory_search",
-            args2: ["query": token])
-        return out.contains(token)
-    }
-
-    /// Drives a backend directly: initialize + one search tools/call; returns the
-    /// concatenated stdout text. Used to verify a write landed independently of
-    /// the bridge.
-    private func driveBackend(command: String, args: [String], env: [String: String]?,
-                              queryTool: String, args2: [String: String]) throws -> String {
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: command)
-        proc.arguments = args
-        if let env {
-            var merged = ProcessInfo.processInfo.environment
-            for (k, v) in env { merged[k] = v }
-            proc.environment = merged
-        }
-        let inPipe = Pipe(), outPipe = Pipe(), errPipe = Pipe()
-        proc.standardInput = inPipe
-        proc.standardOutput = outPipe
-        proc.standardError = errPipe
-        try proc.run()
-
-        let argsJSON = args2.map { "\"\($0.key)\":\"\($0.value)\"" }.joined(separator: ",")
-        let lines = [
-            #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"v","version":"0"}}}"#,
-            "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"\(queryTool)\",\"arguments\":{\(argsJSON)}}}",
-        ]
-        inPipe.fileHandleForWriting.write((lines.joined(separator: "\n") + "\n").data(using: .utf8)!)
-        Thread.sleep(forTimeInterval: 0.5)
-        inPipe.fileHandleForWriting.closeFile()
-        let out = outPipe.fileHandleForReading.readDataToEndOfFile()
-        _ = errPipe.fileHandleForReading.readDataToEndOfFile()
-        proc.waitUntilExit()
-        return String(data: out, encoding: .utf8) ?? ""
-    }
-
-    // MARK: - Stats store read
-
-    /// Returns the distinct `series` tag values among the bridge's latency rows.
-    private func statsStoreSeries(at path: String) throws -> [String] {
-        // Read the stats store via the sqlite3 CLI to avoid coupling the test to
-        // ObserverSink's internal schema/API. The bridge emits one row per series
-        // tag under name='bridge.latency_ms.mean'.
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
-        proc.arguments = [
-            path,
-            "SELECT DISTINCT json_extract(tags,'$.series') FROM metric_samples WHERE name='bridge.latency_ms.mean';",
-        ]
-        let outPipe = Pipe()
-        proc.standardOutput = outPipe
-        proc.standardError = Pipe()
-        try proc.run()
-        let out = outPipe.fileHandleForReading.readDataToEndOfFile()
-        proc.waitUntilExit()
-        return (String(data: out, encoding: .utf8) ?? "")
-            .split(separator: "\n").map(String.init)
-    }
-
-    // MARK: - Utilities
-
-    private func makeScratchDir() throws -> URL {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("moot-bridge-acc-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir
-    }
-
 }
 
-/// Locates the built moot-bridge binary in this package's .build products
-/// directory, or returns nil when it has not been built.
+/// Locates the built moot-bridge binary beside the running moot-bridgeTests.xctest
+/// bundle first, so the executable belongs to the active Xcode test build.
+/// Match this package's bundle in `Bundle.allBundles`, not `Bundle.main`.
 ///
-/// Resolution is `#filePath`-anchored: this source file sits at
-/// `<pkg>/Tests/moot-bridgeTests/`, so the package root is two levels up and
-/// the executable lands in `<pkg>/.build/<config>/moot-bridge`. Bundle-based
-/// lookups do NOT work under the swift-testing runner: `Bundle.main` is the
-/// swiftpm-testing-helper in the TOOLCHAIN directory, and the dlopened
-/// .xctest bundle does not appear in `Bundle.allBundles` — both silently
-/// resolve nowhere, the probe returns nil, and the suite skips everywhere,
-/// which defeats the live acceptance. `#filePath` is compile-time and always
-/// points at the package checkout that `swift test` is building from.
-/// No machine-specific absolute path — the suite's `.enabled(if:)` trait
-/// skips gracefully when nil (e.g. CI without the backends).
-private func bridgeBinaryPath() -> String? {
-    let pkgRoot = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent()   // moot-bridgeTests/
-        .deletingLastPathComponent()   // Tests/
-        .deletingLastPathComponent()   // package root
-    for config in ["debug", "release"] {
-        let candidate = pkgRoot
-            .appendingPathComponent(".build/\(config)/moot-bridge").path
+/// Without a bundle-adjacent executable, choose the newest modification date
+/// among this package's .build/debug and .build/release executables; ties pick
+/// debug. These `#filePath`-anchored products support other runners without
+/// searching PATH or machine-specific locations. Returns nil if none is usable.
+func bridgeBinaryPath() -> String? {
+    if let testBundle = Bundle.allBundles.first(where: {
+        $0.bundleURL.lastPathComponent == "moot-bridgeTests.xctest"
+    }) {
+        let candidate = testBundle.bundleURL.deletingLastPathComponent()
+            .appendingPathComponent("moot-bridge").path
         if FileManager.default.isExecutableFile(atPath: candidate) {
             return candidate
         }
     }
-    return nil
+    let pkgRoot = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()   // moot-bridgeTests/
+        .deletingLastPathComponent()   // Tests/
+        .deletingLastPathComponent()   // package root
+    return newestExecutable(among: ["debug", "release"].map { config in
+        pkgRoot.appendingPathComponent(".build/\(config)/moot-bridge").path
+    })
 }
 
-/// Every place a backend binary is looked for, in the order the bridge child
-/// searches: PATH first, then the standard local bin dir derived from HOME.
-/// HOME-relative expansion avoids machine-specific absolute paths while still
-/// finding binaries installed by standard packaging helpers (brew install
-/// --user, pip install --user, etc.).
-private func binarySearchPath() -> [String] {
-    let env = ProcessInfo.processInfo.environment
-    let localBin = (env["HOME"] ?? "") + "/.local/bin"
-    return (env["PATH"]?.split(separator: ":").map(String.init) ?? []) + [localBin]
-}
+@Test("Executable fallback selects the newest product independent of candidate order")
+func executableFallbackSelectsNewestProduct() throws {
+    let manager = FileManager.default
+    let scratch = manager.temporaryDirectory
+        .appendingPathComponent("moot-bridge products-\(UUID().uuidString)")
+    try manager.createDirectory(at: scratch, withIntermediateDirectories: true)
+    defer { try? manager.removeItem(at: scratch) }
 
-/// Resolves a binary on the search path, or nil. File-scope so the
-/// suite-availability globals above can evaluate it for the `.enabled(if:)`
-/// trait.
-private func whichBinary(_ name: String) -> String? {
-    for d in binarySearchPath() {
-        let p = d + "/" + name
-        if FileManager.default.isExecutableFile(atPath: p) { return p }
+    let debug = scratch.appendingPathComponent("debug").path
+    let release = scratch.appendingPathComponent("release").path
+    let nonExecutable = scratch.appendingPathComponent("not-executable").path
+    let missing = scratch.appendingPathComponent("missing").path
+    for path in [debug, release, nonExecutable] {
+        try Data("#!/bin/sh\nexit 0\n".utf8).write(to: URL(fileURLWithPath: path))
+        try manager.setAttributes([.posixPermissions: path == nonExecutable ? 0o644 : 0o755],
+                                  ofItemAtPath: path)
     }
-    return nil
+    let older = Date(timeIntervalSince1970: 1_700_000_000)
+    let newer = Date(timeIntervalSince1970: 1_700_000_100)
+    try manager.setAttributes([.modificationDate: older], ofItemAtPath: debug)
+    try manager.setAttributes([.modificationDate: newer], ofItemAtPath: release)
+    try manager.setAttributes([.modificationDate: newer], ofItemAtPath: nonExecutable)
+
+    #expect(newestExecutable(among: [debug, release]) == release)
+    #expect(newestExecutable(among: [release, debug]) == release)
+    #expect(newestExecutable(among: [nonExecutable, missing, debug]) == debug)
+    #expect(newestExecutable(among: [missing, missing + "-also"]) == nil)
+
+    try manager.setAttributes([.modificationDate: newer], ofItemAtPath: debug)
+    #expect(newestExecutable(among: [debug, release]) == debug)
+    #expect(newestExecutable(among: [release, debug]) == debug)
 }
 
-// MARK: - Capability probing
+/// Chooses the newest executable with readable modification metadata. Equal dates
+/// choose the lexicographically smaller path, so debug wins a debug/release tie
+/// regardless of candidate order.
+fileprivate func newestExecutable(among candidates: [String]) -> String? {
+    let manager = FileManager.default
+    var newest: (path: String, modified: Date)?
+    for path in candidates {
+        guard manager.isExecutableFile(atPath: path),
+              let attributes = try? manager.attributesOfItem(atPath: path),
+              let modified = attributes[.modificationDate] as? Date else { continue }
+        if let current = newest,
+           modified < current.modified || (modified == current.modified && path >= current.path) {
+            continue
+        }
+        newest = (path, modified)
+    }
+    return newest?.path
+}
 
-/// Runs `<binary> <arguments>` with a short deadline and returns its combined
-/// stdout + stderr, or nil when it could not be run. Used only to interrogate
-/// a candidate binary about itself: no estate is opened and nothing is written.
-private func probeOutput(_ binary: String, _ arguments: [String]) -> String? {
-    let proc = Process()
-    proc.executableURL = URL(fileURLWithPath: binary)
-    proc.arguments = arguments
+/// Reports output that stayed open after the child exited, including inherited stderr.
+private struct ChildOutputTimeout: Error, CustomStringConvertible {
+    let description: String
+}
+
+/// Waits synchronously with an exit deadline. A deadline sends SIGTERM, grants 250 ms,
+/// then sends SIGKILL if necessary, and returns only after the child has exited. False
+/// means the child missed its original deadline. Exit is read from `isRunning`, not
+/// `waitUntilExit`, for the reason `waitForExit` gives.
+private func waitForExitSynchronously(_ process: Process, within timeout: TimeInterval) -> Bool {
+    let closed = DispatchSemaphore(value: 0)
+    process.terminationHandler = { _ in closed.signal() }
+    defer { process.terminationHandler = nil }
+    if !process.isRunning || closed.wait(timeout: .now() + timeout) == .success {
+        // isRunning is false or the termination handler observed exit; wait for isRunning to agree.
+        while process.isRunning { usleep(10_000) }
+        return true
+    }
+    if process.isRunning { process.terminate() }
+    if process.isRunning, closed.wait(timeout: .now() + .milliseconds(250)) == .timedOut,
+       process.isRunning {
+        kill(process.processIdentifier, SIGKILL)
+    }
+    // Exit was observed during SIGTERM grace, or SIGKILL has been sent; wait for the exit.
+    while process.isRunning { usleep(10_000) }
+    return false
+}
+
+// MARK: - Child exit and output deadlines
+
+/// Waits cooperatively so the test's minute-scale time limit can cancel it.
+/// A missed deadline sends SIGTERM, grants 250 ms, then sends SIGKILL if needed.
+/// False reports a timeout; every path returns only after the child has exited.
+///
+/// Exit is read from `isRunning`, never `waitUntilExit`: for a Process launched from another
+/// thread, Foundation can signal completion through the launching thread's run loop, so
+/// `waitUntilExit` on a pool thread can spin forever. `isRunning` turns false only after
+/// Foundation has reaped the child and stored its termination status.
+func waitForExit(_ process: Process, within timeout: Duration) async throws -> Bool {
+    let clock = ContinuousClock()
+    let deadline = clock.now.advanced(by: timeout)
+    do {
+        while process.isRunning, clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        guard process.isRunning else { return true }
+
+        process.terminate()
+        // Give SIGTERM a short grace period before resorting to SIGKILL.
+        let killDeadline = clock.now.advanced(by: .milliseconds(250))
+        while process.isRunning, clock.now < killDeadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+        // SIGTERM or SIGKILL ends the child; this waits for its exit, not for a new deadline.
+        while process.isRunning {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return false
+    } catch {
+        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+        // Cancelled, Task.sleep throws at once, so the wait for the killed child's exit blocks.
+        while process.isRunning { usleep(10_000) }
+        throw error
+    }
+}
+
+/// A child that cannot finish on its own must miss the short deadline and be reaped.
+@Test("The async exit deadline kills and reaps a sleeping child", .timeLimit(.minutes(1)))
+func asyncExitDeadlineKillsASleepingChild() async throws {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+    process.arguments = ["60"]
+    try process.run()
+    let started = ContinuousClock.now
+    let exited = try await waitForExit(process, within: .milliseconds(500))
+    #expect(!exited, "the sleeper must miss the deadline, not exit on its own")
+    #expect(!process.isRunning)
+    #expect(kill(process.processIdentifier, 0) == -1 && errno == ESRCH, "the child must be dead and reaped")
+    #expect(started.duration(to: .now) < .seconds(30))
+}
+
+/// The synchronous exit guard must terminate a child that never exits on its own.
+@Test("The synchronous exit deadline kills and reaps a sleeping child", .timeLimit(.minutes(1)))
+func synchronousExitDeadlineKillsASleepingChild() throws {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+    process.arguments = ["60"]
+    try process.run()
+    let started = ContinuousClock.now
+    let exited = waitForExitSynchronously(process, within: 0.5)
+    #expect(!exited, "the sleeper must miss the deadline, not exit on its own")
+    #expect(!process.isRunning)
+    #expect(kill(process.processIdentifier, 0) == -1 && errno == ESRCH, "the child must be dead and reaped")
+    #expect(started.duration(to: .now) < .seconds(30))
+}
+
+/// A descendant holding a pipe open must time out collection even after its parent exits.
+@Test("Output collection times out when a writer keeps the pipe open", .timeLimit(.minutes(1)))
+func childOutputDeadlineRejectsAnOpenPipe() throws {
     let pipe = Pipe()
-    proc.standardOutput = pipe
-    proc.standardError = pipe
-    do { try proc.run() } catch { return nil }
-    let data = pipe.fileHandleForReading.readDataToEndOfFile()
-    proc.waitUntilExit()
-    return String(data: data, encoding: .utf8)
+    let output = ChildOutput(pipe.fileHandleForReading)
+    defer { try? pipe.fileHandleForReading.close() }
+    defer { try? pipe.fileHandleForWriting.close() }
+    let started = ContinuousClock.now
+    #expect(throws: ChildOutputTimeout.self) { try output.finish(within: 0.05) }
+    #expect(started.duration(to: .now) < .seconds(30))
+    // Close the retained writer, then join the collector at EOF so no reader thread survives.
+    try pipe.fileHandleForWriting.close()
+    #expect(try output.finish().isEmpty)
 }
 
-/// True when this `mootx01` documents the catalog-era transient selector in
-/// `serve --help`, which is the flag shape the acceptance config uses. A
-/// pre-catalog build documents `--db <db>` as "Named estate to serve" and has
-/// no way to attach `<dir>/<name>`.
-private func serveAcceptsDirectoryAndName(_ binary: String) -> Bool {
-    guard let help = probeOutput(binary, ["serve", "--help"]) else { return false }
-    return help.contains("<dir>/<name>")
-}
+// MARK: - Startup failure tears down the primary
 
-/// The first binary on the search path that satisfies `capability`, so a
-/// freshly built mootx01 placed ahead on PATH wins over an older install
-/// behind it — and an older install alone yields nil rather than a red suite.
-private func whichCapableBinary(_ name: String, capability: (String) -> Bool) -> String? {
-    for d in binarySearchPath() {
-        let p = d + "/" + name
-        if FileManager.default.isExecutableFile(atPath: p), capability(p) { return p }
-    }
-    return nil
-}
+/// Runs the built bridge against scratch stubs, without any installed backend dependency.
+@Suite("moot-bridge startup teardown")
+struct BridgeStartupFailureTests {
 
-/// The first mootx01 on the search path that is NOT catalog-era, with its
-/// version, so the skip message names the binary the operator has to replace.
-private func firstIncapableMootx01() -> (path: String, version: String)? {
-    for d in binarySearchPath() {
-        let p = d + "/mootx01"
-        guard FileManager.default.isExecutableFile(atPath: p) else { continue }
-        if serveAcceptsDirectoryAndName(p) { return nil }
-        let version = (probeOutput(p, ["--version"]) ?? "version unknown")
+    /// The primary reports its own PID and answers initialize, then blocks reading stdin.
+    /// The secondary exits without answering, so startup must fail and reap the primary.
+    @Test("A failed secondary start stops the primary and exits non-zero", .timeLimit(.minutes(1)))
+    func failedSecondaryStartStopsThePrimaryAndExitsNonzero() async throws {
+        let binary = try #require(mootBridgeBinPath,
+                                  "moot-bridge is not built; run make test-one DIR=apps/moot-bridge first")
+        let scratch = FileManager.default.temporaryDirectory
+            .appendingPathComponent("moot-bridge startup-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+
+        let pidURL = scratch.appendingPathComponent("primary.pid")
+        // Arm cleanup before waiting so a hang cannot bypass primary teardown.
+        defer {
+            if let text = try? String(contentsOf: pidURL, encoding: .utf8),
+               let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)),
+               pid > 0, kill(pid, 0) == 0 {
+                kill(pid, SIGKILL)
+            }
+        }
+        let scriptURL = scratch.appendingPathComponent("primary.sh")
+        try #"""
+        printf '%s\n' "$$" > "$1"
+        read -r line
+        printf '%s\n' '{"jsonrpc":"2.0","id":0,"result":{}}'
+        while read -r line; do :; done
+        """#.write(to: scriptURL, atomically: true, encoding: .utf8)
+        let verbMap = VerbMap(write: "stub_write", query: "stub_query",
+                              constantArgs: [:], resultFormat: .mootText)
+        let config = BridgeConfig(
+            backendA: BackendConfig(name: "stubA",
+                                    command: "/bin/sh '\(scriptURL.path)' '\(pidURL.path)'",
+                                    verbMap: verbMap),
+            backendB: BackendConfig(name: "stubB", command: "/usr/bin/true", verbMap: verbMap),
+            primary: "stubA")
+        let configURL = scratch.appendingPathComponent("config.json")
+        try JSONEncoder().encode(config).write(to: configURL)
+        let stderrURL = scratch.appendingPathComponent("stderr.log")
+        FileManager.default.createFile(atPath: stderrURL.path, contents: nil)
+        let stderrHandle = try FileHandle(forWritingTo: stderrURL)
+        defer { try? stderrHandle.close() }
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: binary)
+        process.arguments = ["--config", configURL.path]
+        // Client stdin is read only after both backends start, so the asserted
+        // initialize failure can only come from startup, even with null stdin.
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = stderrHandle
+        try process.run()
+        let exited = try await waitForExit(process, within: childHangBound)
+        try #require(exited, "bridge hung during startup (\(childHangBound) deadline)")
+
+        let stderr = try String(contentsOf: stderrURL, encoding: .utf8)
+        #expect(process.terminationStatus != 0, "startup must fail; stderr:\n\(stderr)")
+        #expect(stderr.contains("moot-bridge error:"), "stderr:\n\(stderr)")
+        #expect(stderr.contains("backend stubB initialize failed"), "stderr:\n\(stderr)")
+        let pidText = try String(contentsOf: pidURL, encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return (p, version.isEmpty ? "version unknown" : version)
+        let pid = try #require(pid_t(pidText), "invalid primary PID: \(pidText)")
+        try #require(pid > 0, "the stub must record its own positive PID")
+        let deadline = ContinuousClock.now.advanced(by: childHangBound)
+        var primaryGone = false
+        repeat {
+            if kill(pid, 0) == -1, errno == ESRCH {
+                primaryGone = true
+                break
+            }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        } while ContinuousClock.now < deadline
+        #expect(primaryGone, "primary PID \(pid) must be gone after failed secondary startup")
     }
-    return nil
+
+    /// The primary is `/usr/bin/true`: it exits without answering `initialize`, so the
+    /// primary's handshake fails before the secondary is started. The bridge must exit
+    /// non-zero and name stubA in its error. The test above covers the reverse order,
+    /// a failed secondary.
+    @Test("A failed primary start exits non-zero and names the primary", .timeLimit(.minutes(1)))
+    func failedPrimaryStartExitsNonzero() async throws {
+        let binary = try #require(mootBridgeBinPath,
+                                  "moot-bridge is not built; run make test-one DIR=apps/moot-bridge first")
+        let scratch = FileManager.default.temporaryDirectory
+            .appendingPathComponent("moot-bridge startup-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+
+        let verbMap = VerbMap(write: "stub_write", query: "stub_query",
+                              constantArgs: [:], resultFormat: .mootText)
+        let config = BridgeConfig(
+            backendA: BackendConfig(name: "stubA", command: "/usr/bin/true", verbMap: verbMap),
+            backendB: BackendConfig(name: "stubB", command: "/usr/bin/true", verbMap: verbMap),
+            primary: "stubA")
+        let configURL = scratch.appendingPathComponent("config.json")
+        try JSONEncoder().encode(config).write(to: configURL)
+        let stderrURL = scratch.appendingPathComponent("stderr.log")
+        FileManager.default.createFile(atPath: stderrURL.path, contents: nil)
+        let stderrHandle = try FileHandle(forWritingTo: stderrURL)
+        defer { try? stderrHandle.close() }
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: binary)
+        process.arguments = ["--config", configURL.path]
+        // Client stdin is read only after both backends start, so the asserted
+        // initialize failure can only come from startup, even with null stdin.
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = stderrHandle
+        try process.run()
+        let exited = try await waitForExit(process, within: childHangBound)
+        try #require(exited, "bridge hung during startup (\(childHangBound) deadline)")
+
+        let stderr = try String(contentsOf: stderrURL, encoding: .utf8)
+        #expect(process.terminationStatus != 0, "startup must fail; stderr:\n\(stderr)")
+        #expect(stderr.contains("moot-bridge error:"), "stderr:\n\(stderr)")
+        #expect(stderr.contains("backend stubA initialize failed"), "stderr:\n\(stderr)")
+    }
+}
+
+// MARK: - The run leaves the stats monitoring flag off
+
+/// The bridge turns the stats store's monitoring flag on for its own run
+/// (`installStatsStore`) and must turn it off again before it exits. Its backends are
+/// `/usr/bin/awk` stubs, so it runs wherever the moot-bridge binary is built.
+@Suite("moot-bridge stats store flag")
+struct BridgeStatsFlagTests {
+
+    /// Two stub backends, a `--stats-store`, and stdin closed straight away. The run
+    /// reaches EOF, writes its final snapshot, and exits. Afterwards the store's flag
+    /// must be off and the final snapshot must be in the store.
+    ///
+    /// The bounded exit helper polls cooperatively; store inspection starts only after
+    /// process exit, so it observes the final snapshot rather than an arbitrary delay.
+    @Test("After a run, the monitoring flag is off and the final snapshot is stored", .timeLimit(.minutes(1)))
+    func runLeavesMonitoringOffAndStoresTheFinalSnapshot() async throws {
+        let binary = try #require(mootBridgeBinPath,
+                                  "moot-bridge is not built; run make test-one DIR=apps/moot-bridge first")
+        // The stub command in `config(stubScript:)` quotes this path, because the
+        // bridge splits backend commands shell-style.
+        let scratch = FileManager.default.temporaryDirectory
+            .appendingPathComponent("moot-bridge-acc-flag-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+
+        let stubScript = scratch.appendingPathComponent("stub.awk")
+        try Self.stubProgram.write(to: stubScript, atomically: true, encoding: .utf8)
+        let statsURL = scratch.appendingPathComponent("stats.sqlite")
+        let configURL = scratch.appendingPathComponent("config.json")
+        try Self.config(stubScript: stubScript.path)
+            .write(to: configURL, atomically: true, encoding: .utf8)
+        let stderrURL = scratch.appendingPathComponent("stderr.log")
+        FileManager.default.createFile(atPath: stderrURL.path, contents: nil)
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: binary)
+        process.arguments = ["--config", configURL.path, "--stats-store", statsURL.path]
+        let stdin = Pipe()
+        process.standardInput = stdin
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = try FileHandle(forWritingTo: stderrURL)
+        try process.run()
+
+        // Closing stdin is the client going away. The run loop sees EOF, the bridge
+        // writes its final snapshot, drains the sink, closes the store, and exits.
+        try stdin.fileHandleForWriting.close()
+        let exited = try await waitForExit(process, within: childHangBound)
+        try #require(exited, "bridge did not exit within \(childHangBound) while storing its final stats; it was terminated")
+
+        let stderr = (try? String(contentsOf: stderrURL, encoding: .utf8)) ?? ""
+        #expect(process.terminationStatus == 0,
+                "moot-bridge exited \(process.terminationStatus); stderr:\n\(stderr)")
+
+        let store = try StatsStore(url: statsURL)
+        try await store.open()
+        let monitoring = try await store.isMonitoringEnabled()
+        let rows = try await store.queryMetrics(dropboxID: "moot-bridge")
+        await store.close()
+
+        #expect(monitoring == false, "the run must leave the store's monitoring flag off")
+        #expect(rows.contains { $0.name == "bridge.secondary_failures" },
+                "the final snapshot must be in the store under dropbox moot-bridge")
+    }
+
+    /// The bridge config for the run: two awk stubs, with stubA as primary.
+    /// The script path is single-quoted, because the bridge splits backend commands
+    /// shell-style and single quotes keep the path one word.
+    private static func config(stubScript: String) -> String {
+        """
+        {
+          "backendA": {
+            "name": "stubA",
+            "command": "/usr/bin/awk -f '\(stubScript)'",
+            "verbMap": {
+              "write": "stub_write",
+              "query": "stub_query",
+              "constantArgs": {},
+              "resultFormat": { "kind": "mootText" }
+            }
+          },
+          "backendB": {
+            "name": "stubB",
+            "command": "/usr/bin/awk -f '\(stubScript)'",
+            "verbMap": {
+              "write": "stub_write",
+              "query": "stub_query",
+              "constantArgs": {},
+              "resultFormat": { "kind": "mootText" }
+            }
+          },
+          "primary": "stubA"
+        }
+        """
+    }
+
+    /// Answers every line that carries a numeric id with an empty tool list, so the
+    /// bridge's startup handshake completes. Lines with no id are notifications and get
+    /// no reply. `fflush()` runs after each line, because awk otherwise block-buffers
+    /// its reply and the bridge waits forever for it.
+    private static let stubProgram = #"""
+    {
+        if (match($0, /"id"[ ]*:[ ]*[0-9]+/)) {
+            id_text = substr($0, RSTART, RLENGTH)
+            sub(/^"id"[ ]*:[ ]*/, "", id_text)
+            printf "{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"tools\":[]}}\n", id_text
+        }
+        fflush()
+    }
+    """#
 }

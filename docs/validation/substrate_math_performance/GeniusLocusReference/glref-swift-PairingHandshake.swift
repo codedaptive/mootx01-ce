@@ -13,9 +13,9 @@
 //      the nonce mixed with the lower estate UUID. The
 //      determinism guarantees both estates produce the same
 //      family without further coordination.
-//   3. Family commit: each estate writes the shared family
-//      to its manifest under H_shared_<case>_<peer_uuid_short>
-//      (first 8 chars of peer UUID).
+//   3. Family key: H_shared_<case>_<peer_uuid_short> names the
+//      shared hyperplane family. PairingRecord carries the key;
+//      storing the family is the caller's responsibility.
 //   4. Initial sync: each estate exchanges its scope-shareable
 //      audit log with the other, applying G-Set union.
 //   5. Handshake audit event: each estate appends an audit
@@ -78,7 +78,8 @@ public struct PairingNonce: Sendable, Equatable {
 public struct PairingRecord: Sendable, Equatable {
     public let peerEstate: UUID
     public let federationCase: FederationCase
-    public let sharedFamilyKey: String     // "H_shared_<case>_<peer_uuid>"
+    /// H_shared_<case>_<peer_uuid_short>, with lowercase hex of the peer UUID's first 4 bytes.
+    public let sharedFamilyKey: String
     public let pairedAt: HLC
     public var dissolvedAt: HLC?
     public var lastSyncAt: HLC
@@ -153,7 +154,7 @@ public enum PairingHandshake {
         case .fleet:     caseName = "fleet"
         case .industry:  caseName = "industry"
         }
-        let peerShort = String(peerEstate.uuidString.prefix(8))
+        let peerShort = peerEstate.uuidString.prefix(8).lowercased()
         return "H_shared_\(caseName)_\(peerShort)"
     }
 

@@ -5,7 +5,7 @@ This document is the install fact sheet for humans and AI assistants.
 Use it as the source of truth for what a product install is expected to do.
 
 > **Machine-readable companion:** `docs/start-here/AI_INSTALL_MANIFEST.json` carries these same
-> facts as structured JSON for an AI agent to parse. Keep the two in sync — this document is
+> facts as structured JSON for an AI agent to parse. Keep the two in sync: this document is
 > authoritative for humans.
 
 ## Default Local Addresses
@@ -36,7 +36,7 @@ A complete install is **two phases**. Phase 1 installs the runtime and gives the
 tools; Phase 2 makes the AI actually *use* them. Stopping after Phase 1 leaves a user whose
 tools are installed but whose AI does not instinctively reach for them.
 
-### Phase 1 — Install the runtime
+### Phase 1: Install the runtime
 
 1. Download or build the product binary.
 2. Run `mootx01 install`.
@@ -46,12 +46,12 @@ tools are installed but whose AI does not instinctively reach for them.
 6. Verify with `mootx01 status` (and the session-start tool checks under Verification below).
 7. Restart AI clients if needed.
 
-### Phase 2 — Activate MOOTx01 agent behavior
+### Phase 2: Activate MOOTx01 agent behavior
 
 8. Install the matching harness adapter from `apps/moot-agent-skills/<client>/` into the
-   client's rules/skills config — **only after** Phase 1 verifies. This is what teaches the
+   client's rules/skills config: **only after** Phase 1 verifies. This is what teaches the
    AI to reach for MOOTx01 automatically (memory, recall, facts, links, grounded synthesis)
-   instead of waiting to be told. **Merge, don't overwrite** — append the MOOTx01 blocks to
+   instead of waiting to be told. **Merge, don't overwrite**: append the MOOTx01 blocks to
    any existing config rather than replacing it, and **get the user's explicit approval before
    changing an existing instruction file.** Keep `apps/moot-agent-skills/shared/` nearby as
    reference; do not load all of it into context.
@@ -72,15 +72,7 @@ AI assistants should check the current repository scripts and release notes befo
 
 ## Expected Commands
 
-Normal source install from the checked-out repository:
-
-    # macOS 26+
-    swift build -c release --package-path apps/aria-mcp-server
-
-    # PC/Linux
-    cd apps/aria-mcp-server/rust && cargo build --release
-
-    mootx01 install
+From the repository root, build the CLI for your platform. Apple silicon, macOS 27+: `swift build -c release --package-path apps/mootx01 --product mootx01` (locate the binary directory with `swift build -c release --package-path apps/mootx01 --show-bin-path`). Linux or Windows: `cargo build --locked --release --manifest-path apps/mootx01/rust/Cargo.toml` (use the Cargo release output directory). Put the directory containing the built `mootx01` or `mootx01.exe` first on PATH for this session. Verify the resolved path and run `mootx01 --version` before `mootx01 install`.
 
 Do not pipe a mutable remote installer into a shell. Use prebuilt binaries only when they are pinned to a release artifact and authenticated before any installer code runs.
 

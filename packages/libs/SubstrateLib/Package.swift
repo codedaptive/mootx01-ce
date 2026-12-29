@@ -12,13 +12,7 @@
 // direct dependency; callers that need sub-package symbols import them
 // separately.
 //
-// The mathematics across the four packages is conformance-gated. Every
-// backend produces bit-identical output to the scalar reference. See
-// Tests/SubstrateLibConformanceTests/ for the gate fixtures.
-//
-// SubstrateLib was promoted from
-// docs/engineering/substrate_reference/GeniusLocusReference/
-// on 2026-05-19 per current kit ownership.
+// Cross-backend bit-identity is gated in the sub-packages' own tests.
 
 import PackageDescription
 
@@ -46,8 +40,7 @@ let package = Package(
         // model + StatsSink + Intellectus global holder + short-circuit
         // report gate. It sits BELOW SubstrateLib in the topology
         // (depends on nothing in the repo), so this dependency does not
-        // invert layering. Wired here per PACKAGES.md "Mission 2" note
-        // and in-repository dependency direction.
+        // invert layering.
         .package(path: "../IntellectusLib"),
     ],
     targets: [
@@ -71,16 +64,6 @@ let package = Package(
                 .product(name: "IntellectusLib", package: "IntellectusLib"),
             ],
             path: "Tests/SubstrateLibTests"
-        ),
-        .testTarget(
-            name: "SubstrateLibConformanceTests",
-            dependencies: [
-                "SubstrateLib",
-                "SubstrateTypes",
-                "SubstrateKernel",
-                "SubstrateML",
-            ],
-            path: "Tests/SubstrateLibConformanceTests"
         ),
     ]
 )

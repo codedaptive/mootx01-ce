@@ -31,10 +31,11 @@ struct ScenarioProfileTests {
 
     @Test("default initializer fields line up")
     func defaultInitializerFieldsLineUp() {
-        // The initializer assigns profileID via UUID() when omitted —
-        // verify the remaining fields land in their declared slots.
+        // profileID is passed as a fixed literal so the expected profile is the
+        // same on every run. The remaining fields are checked for their slots.
         let now = Date(timeIntervalSince1970: 1)
         let p = ScenarioProfile(
+            profileID: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
             name: "x",
             framingParameters: [:],
             scoringBreakdown: [:],
@@ -47,17 +48,16 @@ struct ScenarioProfileTests {
         #expect(p.preferenceWeights == [:])
         #expect(p.createdAt == now)
         #expect(!p.trainingEligible)
-        // tournamentReport defaults to nil when not supplied.
         #expect(p.tournamentReport == nil)
     }
 
     @Test("tournamentReport is runtime-only — absent from JSON wire shape")
     func tournamentReportNotSerialised() throws {
-        // `tournamentReport` carries `any BranchHandle`, which is not
-        // Codable. ScenarioProfile excludes it via custom CodingKeys so
-        // the JSON wire shape is stable and backwards-compatible with
-        // persisted profiles that were saved before the field existed.
+        // `tournamentReport` carries `any BranchHandle`, which is not Codable.
+        // ScenarioProfile excludes it via custom CodingKeys so the JSON wire shape
+        // stays backwards-compatible with persisted profiles.
         let p = ScenarioProfile(
+            profileID: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!,
             name: "y",
             framingParameters: [:],
             scoringBreakdown: [:],
@@ -75,8 +75,8 @@ struct ScenarioProfileTests {
 
     @Test("tournamentReport field is present and populated at init time")
     func tournamentReportFieldPresent() throws {
-        // The field is live on the type — callers can attach the report
-        // from saveScenarioProfile; it survives in memory for the session.
+        // Callers can attach a tournament report at construction time;
+        // it is carried in memory alongside the profile, not in JSON.
         let report = TournamentReport(
             winner: nil,
             ranking: [],
@@ -88,6 +88,7 @@ struct ScenarioProfileTests {
             )
         )
         let p = ScenarioProfile(
+            profileID: UUID(uuidString: "00000000-0000-0000-0000-000000000003")!,
             name: "z",
             framingParameters: [:],
             scoringBreakdown: [:],
@@ -96,7 +97,6 @@ struct ScenarioProfileTests {
             tournamentReport: report
         )
         #expect(p.tournamentReport != nil)
-        // JSON still omits the field — wire shape is unchanged.
         let encoder = JSONEncoder()
         let data = try encoder.encode(p)
         let json = String(data: data, encoding: .utf8) ?? ""

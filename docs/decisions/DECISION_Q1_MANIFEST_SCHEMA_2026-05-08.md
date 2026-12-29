@@ -1,10 +1,10 @@
 ---
 status: decided
-question: Q1 (parent — manifest schema specifics)
+question: "Q1 (parent: manifest schema specifics)"
 authors: MOOTx01 maintainers
 date: 2026-05-08
 relates_to:
-  - DECISION_Q1_PROVENANCE_BITMAP_2026-05-08.md (sibling — provenance representation)
+  - DECISION_Q1_PROVENANCE_BITMAP_2026-05-08.md (sibling; provenance representation)
   - DECISION_LATTICE_CITATION_UDC_WIKIDATA_2026-05-07.md (manifest carries lattice_citation)
 supersedes: none
 context:
@@ -12,23 +12,23 @@ context:
     field format, and v1 field set. The provenance representation slice
     was decided 2026-05-08 in a sibling decision record; this record
     decides everything else about the manifest.
-  - Driving question surfaced mid-discussion — does the manifest deliver
+  - Driving question surfaced mid-discussion; does the manifest deliver
     on the VPF self-describing-bootstrap promise, or only the
     spec-as-bootstrap promise? Resolved by adding two fields that make
     the manifest a true bootstrap for everything that varies per estate.
 ---
 
-# Q1 Decision — Manifest Schema (Parent)
+# Q1 Decision: Manifest Schema (Parent)
 
 ## The question
 
 Q1 has four sub-decisions:
 
-1. **Column shape** — JSON blob, key/value table, or typed columns?
-2. **Storage location** — same SQLite file as drawers, or sidecar?
-3. **Version field format** — how does the manifest declare which
+1. **Column shape**: JSON blob, key/value table, or typed columns?
+2. **Storage location**: same SQLite file as drawers, or sidecar?
+3. **Version field format**: how does the manifest declare which
    schema version it conforms to?
-4. **v1 field set** — what fields ship in the initial manifest?
+4. **v1 field set**: what fields ship in the initial manifest?
 
 This record decides all four. The provenance representation
 question (sub-decision of Q1) is resolved separately in
@@ -71,7 +71,7 @@ CorpusKit virtual tables. One file, atomic backups, atomic
 transactions across all GLK state.
 
 Sidecar files were considered and rejected. The single benefit
-(readable without opening the database) is weak — opening a SQLite
+(readable without opening the database) is weak: opening a SQLite
 file is cheap and the manifest is small. The downsides are real:
 two-file atomicity, sync drift, backup complexity. No forcing
 function justifies the split.
@@ -87,7 +87,7 @@ explicitly, fail loud when it doesn't match. The engine never
 silently operates on a manifest version it doesn't understand.
 
 A separate `schema_version` row declares the version of the
-*storage schema* (drawers, enrichments, etc.) — these can drift
+*storage schema* (drawers, enrichments, etc.): these can drift
 independently from the manifest schema, though in practice they
 will usually move together.
 
@@ -113,7 +113,7 @@ will usually move together.
 | `created_at` | string (ISO8601) | when the estate was created |
 | `last_modified` | string (ISO8601) | when the manifest was last written |
 
-## §5 — The two justified JSON / structured values
+## §5: The two justified JSON / structured values
 
 Most manifest fields are integers, strings, or bitmaps. Two are
 not, and the reason matters because it's the only place the
@@ -123,7 +123,7 @@ JSON-blob escape hatch is used in the v1 schema.
 
 Full profile content lives in the manifest. The `framework_profile`
 string is the profile's *name and version*; the
-`framework_profile_definition` is the actual content — wing
+`framework_profile_definition` is the actual content: wing
 vocabulary, room types, depth-anchoring rules, lane vocabulary,
 channel extensions if any.
 
@@ -157,10 +157,10 @@ spec.**
 A comma-separated list of optional tables that exist in this
 database. Examples:
 
-- `"profiling_runs,provenance_audit,devices"` — all optional
+- `"profiling_runs,provenance_audit,devices"`: all optional
   tables present
-- `"provenance_audit,devices"` — never ran profiling
-- `""` — minimal estate (early version or no enrichment activity)
+- `"provenance_audit,devices"`: never ran profiling
+- `""`: minimal estate (early version or no enrichment activity)
 
 A reader runs `SELECT value FROM manifest WHERE key =
 'tables_present'` and learns immediately what's available. No
@@ -177,7 +177,7 @@ The `tables_present` field is the smaller half of the VPF
 file-as-bootstrap argument: federation and third-party readers
 benefit from knowing what's there before they query.
 
-## §6 — What this enables
+## §6: What this enables
 
 ### For the spec
 
@@ -201,8 +201,8 @@ coordinates. No out-of-band profile registry.
 
 ### For third-party tools
 
-A tool written against the GLK spec — published openly, no GLK
-codebase access required — can read any GLK estate written by any
+A tool written against the GLK spec (published openly, no GLK
+codebase access required) can read any GLK estate written by any
 application. The estate carries its own profile. The estate
 declares which optional tables exist. Schema is published. The
 reader bootstraps from the manifest in three queries:
@@ -217,34 +217,34 @@ SELECT * FROM enrichments WHERE rung_type = 'precis'          -- précis rungs
 This is the durability claim the publication makes, fulfilled at
 the schema level.
 
-## §7 — What this decision does NOT cover
+## §7: What this decision does NOT cover
 
-- **Provenance representation** — decided in
+- **Provenance representation**: decided in
   `DECISION_Q1_PROVENANCE_BITMAP_2026-05-08.md` (Int64 bitmap on drawers).
   This record decides where provenance *defaults* live (manifest,
   as `provenance_defaults` integer bitmap).
-- **Provenance schema specifics (Q2.5)** — defaults block content,
+- **Provenance schema specifics (Q2.5)**: defaults block content,
   mutability rules per axis, audit retention, retrieval-layer
   filter semantics. Open.
-- **Multi-rung schema (Q2)** — does the embedding vector live in
+- **Multi-rung schema (Q2)**: does the embedding vector live in
   `enrichments` or in CorpusKit's `vec_drawers` virtual table? Open.
-- **Framework profile format (Q4)** — Swift literal vs JSON vs YAML
+- **Framework profile format (Q4)**: Swift literal vs JSON vs YAML
   for *authoring* profiles. The manifest stores the *content* as a
   JSON blob regardless of which authoring format the developer or
   user used. Q4 decides the developer-facing authoring shape.
-- **Federation conflict resolution (Q5)** — what happens when two
+- **Federation conflict resolution (Q5)**: what happens when two
   estates federate and Estate A and Estate B disagree on a shared
   room. Open.
-- **Profiling run schema, devices schema, corrections schema** —
+- **Profiling run schema, devices schema, corrections schema**:
   these are sibling tables in the same SQLite file but their
   internal columns are decided in their own decision records.
 
-## §8 — Open follow-ups (not blocking)
+## §8: Open follow-ups (not blocking)
 
 - Should `tables_present` be enforced (engine refuses to open if
   declared tables don't exist) or advisory (engine opens, missing
   tables are treated as if present-but-empty)? Leaning
-  enforced — drift between manifest and reality is the failure
+  enforced: drift between manifest and reality is the failure
   mode the manifest exists to prevent.
 - Should `framework_profile_definition` be deduplicated across
   estates that share a profile? At v1 scale (one human, a handful
@@ -254,7 +254,7 @@ the schema level.
   Belongs in its own decision record once the access posture
   taxonomy is settled (probably during Q5 federation work).
 
-## §9 — Schema (full)
+## §9: Schema (full)
 
 ```sql
 CREATE TABLE manifest (

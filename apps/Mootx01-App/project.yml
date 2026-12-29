@@ -29,7 +29,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.codedaptive.mootx01.community.macos
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         PRODUCT_NAME: "Mootx01 Community"
-        MARKETING_VERSION: "1.1.0"
+        MARKETING_VERSION: "1.1.8"
         CURRENT_PROJECT_VERSION: "1"
         DEVELOPMENT_TEAM: G94X5T5GK7
         CODE_SIGN_STYLE: Automatic

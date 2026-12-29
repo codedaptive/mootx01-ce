@@ -1,0 +1,1 @@
+pub const SSE_HEARTBEAT_INTERVAL_MS: u64 = 15_000;

@@ -1,9 +1,10 @@
-//! Import stamp parity gate — Part 2 parity gate (MXE-JI-5).
+// codechi:test rit
+//! Import stamp parity gate.
 //!
 //! Asserts that `IMPORT_EMBEDDING_MODEL_ID` (locus_kit) is the single source
 //! of truth for every import writer: DrawerMapping default, PalaceBridge, and
 //! JsonImportBridge all route through it; the constant itself is pinned to
-//! the canonical string. Mirrors `ImportStampParityTests.swift`.
+//! the canonical string.
 
 use locus_kit::dataset_handle::IMPORT_EMBEDDING_MODEL_ID;
 use vault_kit::DrawerMapping;

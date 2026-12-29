@@ -1,0 +1,97 @@
+{
+  "description": "Shared conflict-policy vectors for SPEC C-4; each vector uses a fresh receiver; each step delivers one record to it and pulls.",
+  "kitID": "TestKit",
+  "schemaVersion": 1,
+  "table": "items",
+  "vectors": [
+    {"name":"L1", "policy":"lastWriterWinsByHLC", "allowsTombstones":false, "rule":"An absent row is inserted.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}}]},
+    {"name":"L2", "policy":"lastWriterWinsByHLC", "allowsTombstones":false, "rule":"A newer update replaces the held row.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"update", "value":"b", "hlc":2000, "expect":{"value":"b", "pulled":1, "conflicts":0}}]},
+    {"name":"L3", "policy":"lastWriterWinsByHLC", "allowsTombstones":false, "rule":"An equal HLC update replaces the held row.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"update", "value":"b", "hlc":1000, "expect":{"value":"b", "pulled":1, "conflicts":0}}]},
+    {"name":"L4", "policy":"lastWriterWinsByHLC", "allowsTombstones":false, "rule":"A strictly older update is dropped.", "note":"B-4 is silent on this count; pulled 1 and conflicts 0 follow both ports' behaviour: a record the policy declines returns normally and counts as pulled.", "steps":[
+      {"event":"insert", "value":"a", "hlc":2000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"update", "value":"b", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}}]},
+    {"name":"L5", "policy":"lastWriterWinsByHLC", "allowsTombstones":false, "rule":"A strictly older delete is rejected.", "note":"B-4 is silent on this count; pulled 1 and conflicts 0 follow both ports' behaviour: a record the policy declines returns normally and counts as pulled.", "steps":[
+      {"event":"insert", "value":"a", "hlc":2000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"delete", "value":null, "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}}]},
+    {"name":"L6", "policy":"lastWriterWinsByHLC", "allowsTombstones":false, "rule":"A delete at the held HLC removes the row.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"delete", "value":null, "hlc":1000, "expect":{"value":null, "pulled":1, "conflicts":0}}]},
+    {"name":"L7", "policy":"lastWriterWinsByHLC", "allowsTombstones":false, "rule":"A newer delete removes the row.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"delete", "value":null, "hlc":2000, "expect":{"value":null, "pulled":1, "conflicts":0}}]},
+    {"name":"L8", "policy":"lastWriterWinsByHLC", "allowsTombstones":false, "rule":"A tombstone rejects an older insert.", "note":"B-4 is silent on this count; pulled 1 and conflicts 0 follow both ports' behaviour: a record the policy declines returns normally and counts as pulled.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"delete", "value":null, "hlc":2000, "expect":{"value":null, "pulled":1, "conflicts":0}},
+      {"event":"insert", "value":"b", "hlc":1500, "expect":{"value":null, "pulled":1, "conflicts":0}}]},
+    {"name":"L9", "policy":"lastWriterWinsByHLC", "allowsTombstones":false, "rule":"An insert at the tombstone HLC is applied.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"delete", "value":null, "hlc":2000, "expect":{"value":null, "pulled":1, "conflicts":0}},
+      {"event":"insert", "value":"b", "hlc":2000, "expect":{"value":"b", "pulled":1, "conflicts":0}}]},
+    {"name":"L10", "policy":"lastWriterWinsByHLC", "allowsTombstones":false, "rule":"An insert newer than the tombstone is applied.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"delete", "value":null, "hlc":2000, "expect":{"value":null, "pulled":1, "conflicts":0}},
+      {"event":"insert", "value":"b", "hlc":3000, "expect":{"value":"b", "pulled":1, "conflicts":0}}]},
+    {"name":"A1", "policy":"appendOnly", "allowsTombstones":false, "rule":"An absent row is inserted.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}}]},
+    {"name":"A2", "policy":"appendOnly", "allowsTombstones":false, "rule":"A differing record for a held row is not written.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"update", "value":"b", "hlc":2000, "expect":{"value":"a", "pulled":1, "conflicts":0}}]},
+    {"name":"A3", "policy":"appendOnly", "allowsTombstones":false, "rule":"An identical record for a held row is not written.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"update", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}}]},
+    {"name":"A4", "policy":"appendOnly", "allowsTombstones":false, "rule":"An older record for a held row is not written.", "steps":[
+      {"event":"insert", "value":"a", "hlc":2000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"update", "value":"b", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}}]},
+    {"name":"A5", "policy":"appendOnly", "allowsTombstones":false, "rule":"A remote delete is rejected without tombstones.", "note":"B-4 is silent on this count; pulled 1 and conflicts 0 follow both ports' behaviour: a record the policy declines returns normally and counts as pulled.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"delete", "value":null, "hlc":2000, "expect":{"value":"a", "pulled":1, "conflicts":0}}]},
+    {"name":"T1", "policy":"appendOnly", "allowsTombstones":true, "rule":"An absent row is inserted.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}}]},
+    {"name":"T2", "policy":"appendOnly", "allowsTombstones":true, "rule":"A differing record for a held row is not written.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"update", "value":"b", "hlc":2000, "expect":{"value":"a", "pulled":1, "conflicts":0}}]},
+    {"name":"T3", "policy":"appendOnly", "allowsTombstones":true, "rule":"A newer remote delete uses the tombstone path.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"delete", "value":null, "hlc":2000, "expect":{"value":null, "pulled":1, "conflicts":0}}]},
+    {"name":"T4", "policy":"appendOnly", "allowsTombstones":true, "rule":"An insert at the tombstone HLC is skipped.", "note":"B-4 is silent on this count; pulled 1 and conflicts 0 follow both ports' behaviour: a record the policy declines returns normally and counts as pulled.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"delete", "value":null, "hlc":2000, "expect":{"value":null, "pulled":1, "conflicts":0}},
+      {"event":"insert", "value":"b", "hlc":2000, "expect":{"value":null, "pulled":1, "conflicts":0}}]},
+    {"name":"T5", "policy":"appendOnly", "allowsTombstones":true, "rule":"An insert older than the tombstone is skipped.", "note":"B-4 is silent on this count; pulled 1 and conflicts 0 follow both ports' behaviour: a record the policy declines returns normally and counts as pulled.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"delete", "value":null, "hlc":2000, "expect":{"value":null, "pulled":1, "conflicts":0}},
+      {"event":"insert", "value":"b", "hlc":1500, "expect":{"value":null, "pulled":1, "conflicts":0}}]},
+    {"name":"T6", "policy":"appendOnly", "allowsTombstones":true, "rule":"An insert newer than the tombstone is applied.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"delete", "value":null, "hlc":2000, "expect":{"value":null, "pulled":1, "conflicts":0}},
+      {"event":"insert", "value":"b", "hlc":3000, "expect":{"value":"b", "pulled":1, "conflicts":0}}]},
+    {"name":"R1", "policy":"remoteWins", "allowsTombstones":false, "rule":"An absent row is inserted.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}}]},
+    {"name":"R2", "policy":"remoteWins", "allowsTombstones":false, "rule":"An older update replaces the held row without an HLC check.", "steps":[
+      {"event":"insert", "value":"a", "hlc":2000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"update", "value":"b", "hlc":1000, "expect":{"value":"b", "pulled":1, "conflicts":0}}]},
+    {"name":"R3", "policy":"remoteWins", "allowsTombstones":false, "rule":"An older delete removes the row without an HLC check.", "steps":[
+      {"event":"insert", "value":"a", "hlc":2000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"delete", "value":null, "hlc":1000, "expect":{"value":null, "pulled":1, "conflicts":0}}]},
+    {"name":"R4", "policy":"remoteWins", "allowsTombstones":false, "rule":"An older insert after a delete is applied without an HLC check.", "steps":[
+      {"event":"insert", "value":"a", "hlc":2000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"delete", "value":null, "hlc":3000, "expect":{"value":null, "pulled":1, "conflicts":0}},
+      {"event":"insert", "value":"b", "hlc":1000, "expect":{"value":"b", "pulled":1, "conflicts":0}}]},
+    {"name":"W1", "policy":"localWins", "allowsTombstones":false, "rule":"An absent row is inserted.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}}]},
+    {"name":"W2", "policy":"localWins", "allowsTombstones":false, "rule":"A newer update for a held row is not written.", "note":"B-4 is silent on this count; pulled 1 and conflicts 0 follow both ports' behaviour: a record the policy declines returns normally and counts as pulled.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"update", "value":"b", "hlc":2000, "expect":{"value":"a", "pulled":1, "conflicts":0}}]},
+    {"name":"W3", "policy":"localWins", "allowsTombstones":false, "rule":"A remote delete is rejected.", "note":"B-4 is silent on this count; pulled 1 and conflicts 0 follow both ports' behaviour: a record the policy declines returns normally and counts as pulled.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"delete", "value":null, "hlc":2000, "expect":{"value":"a", "pulled":1, "conflicts":0}}]},
+    {"name":"W4", "policy":"localWins", "allowsTombstones":false, "rule":"An older update for a held row is not written.", "note":"B-4 is silent on this count; pulled 1 and conflicts 0 follow both ports' behaviour: a record the policy declines returns normally and counts as pulled.", "steps":[
+      {"event":"insert", "value":"a", "hlc":1000, "expect":{"value":"a", "pulled":1, "conflicts":0}},
+      {"event":"update", "value":"b", "hlc":500, "expect":{"value":"a", "pulled":1, "conflicts":0}}]}
+  ]
+}

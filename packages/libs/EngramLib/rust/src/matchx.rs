@@ -1,4 +1,5 @@
-//! Match — result type for find_nearest and find_within.
+//! `Match`, the result type of `find_nearest`, `find_nearest_one`, and
+//! `find_within`.
 
 use serde::{Deserialize, Serialize};
 

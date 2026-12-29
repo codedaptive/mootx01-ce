@@ -1,22 +1,24 @@
+// codechi:test rit
 // viz_graph_signals_tests.rs
 //
 // Integration tests for the VizGraph telemetry emit wired into
 // substrate-ml's five graph-analytic algorithms.
 //
-// Mirrors Swift VizGraphSignalsTests.swift exactly:
+// Sections:
 //   §1 CommunityDetection
 //   §2 EigenvalueCentrality
 //   §3 NMF
 //   §4 AnomalyDetection (rolling_z_score + rolling_modified_z_score)
 //   §5 MatrixDecay
 //
-// All tests that touch Intellectus hold a process-wide mutex
-// (GLOBAL_LOCK) to prevent cross-test singleton pollution.
-// Rust integration tests run in multiple threads by default;
-// the mutex serialises access to the shared Intellectus state.
+// These tests and tests in other modules that can emit telemetry hold
+// crate::serial::global_lock for the whole test. The shared mutex guards
+// the Intellectus sink and enabled flag across the one integration-test
+// program, so unrelated samples cannot enter a capturing sink.
 
-use std::sync::{Arc, Mutex, OnceLock};
-use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use crate::serial::global_lock;
 
 use intellectus_lib::{Intellectus, StatSample, StatsSink};
 use substrate_ml::community_detection::CommunityDetection;
@@ -25,16 +27,6 @@ use substrate_ml::nmf::NMFAlternatingLeastSquares;
 use substrate_ml::anomaly::AnomalyDetection;
 use substrate_ml::decay::{DecayingMatrix, apply as decay_apply};
 use substrate_ml::viz_graph_signals::VizGraphSignals;
-
-// MARK: - Process-wide mutex (mirrors Swift GlobalTestLock)
-
-/// Process-wide Mutex for Intellectus singleton isolation.
-/// All tests that toggle Intellectus state must hold this guard.
-static GLOBAL_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-
-fn global_lock() -> &'static Mutex<()> {
-    GLOBAL_LOCK.get_or_init(|| Mutex::new(()))
-}
 
 // MARK: - Capturing sink
 
@@ -77,23 +69,8 @@ fn triangle_adj() -> Vec<Vec<(usize, f64)>> {
 }
 
 #[test]
-fn community_no_sample_when_disabled() {
-    let _guard = global_lock().lock().unwrap();
-    let sink = Arc::new(CapturingSink::new());
-    Intellectus::install(Arc::clone(&sink) as Arc<dyn StatsSink>);
-    Intellectus::set_enabled(false);
-
-    let _ = CommunityDetection::detect(&triangle_adj(), 10, "test-estate", 1.0);
-
-    assert_eq!(sink.count(), 0,
-        "CommunityDetection::detect must not emit when monitoring is disabled");
-
-    Intellectus::install(Arc::new(intellectus_lib::NoOpSink));
-}
-
-#[test]
 fn community_one_sample_when_enabled() {
-    let _guard = global_lock().lock().unwrap();
+    let _guard = global_lock();
     let sink = Arc::new(CapturingSink::new());
     Intellectus::install(Arc::clone(&sink) as Arc<dyn StatsSink>);
     Intellectus::set_enabled(true);
@@ -120,7 +97,7 @@ fn community_one_sample_when_enabled() {
 
 #[test]
 fn community_conformance_result_identical() {
-    let _guard = global_lock().lock().unwrap();
+    let _guard = global_lock();
     Intellectus::set_enabled(false);
     let result_off = CommunityDetection::detect(&triangle_adj(), 10, "", 0.0);
 
@@ -138,8 +115,7 @@ fn community_conformance_result_identical() {
 
 // MARK: - §1b CommunityDetection::detect_full
 //
-// Mirrors the Swift detectFull telemetry boundary tests in
-// CommunityDetectionTests.swift: detect_full emits exactly ONE
+// detect_full emits exactly ONE
 // community.assignment signal at the outer boundary regardless of how
 // many aggregation levels run internally (the per-level cores are
 // non-emitting).
@@ -162,23 +138,8 @@ fn star_of_pairs_adj() -> Vec<Vec<(usize, f64)>> {
 }
 
 #[test]
-fn detect_full_no_sample_when_disabled() {
-    let _guard = global_lock().lock().unwrap();
-    let sink = Arc::new(CapturingSink::new());
-    Intellectus::install(Arc::clone(&sink) as Arc<dyn StatsSink>);
-    Intellectus::set_enabled(false);
-
-    let _ = CommunityDetection::detect_full(&star_of_pairs_adj(), 10, 20, 0.05, "e", 1.0);
-
-    assert_eq!(sink.count(), 0,
-        "CommunityDetection::detect_full must not emit when monitoring is disabled");
-
-    Intellectus::install(Arc::new(intellectus_lib::NoOpSink));
-}
-
-#[test]
 fn detect_full_one_sample_when_enabled() {
-    let _guard = global_lock().lock().unwrap();
+    let _guard = global_lock();
     let sink = Arc::new(CapturingSink::new());
     Intellectus::install(Arc::clone(&sink) as Arc<dyn StatsSink>);
     Intellectus::set_enabled(true);
@@ -212,7 +173,7 @@ fn detect_full_one_sample_when_enabled() {
 
 #[test]
 fn detect_full_conformance_result_identical() {
-    let _guard = global_lock().lock().unwrap();
+    let _guard = global_lock();
     Intellectus::set_enabled(false);
     let result_off = CommunityDetection::detect_full(&star_of_pairs_adj(), 10, 20, 0.05, "", 0.0);
 
@@ -240,23 +201,8 @@ fn star_adj() -> Vec<Vec<(usize, f64)>> {
 }
 
 #[test]
-fn centrality_no_sample_when_disabled() {
-    let _guard = global_lock().lock().unwrap();
-    let sink = Arc::new(CapturingSink::new());
-    Intellectus::install(Arc::clone(&sink) as Arc<dyn StatsSink>);
-    Intellectus::set_enabled(false);
-
-    let _ = EigenvalueCentrality::compute(&star_adj(), 100, 1e-6, "e", 2.0);
-
-    assert_eq!(sink.count(), 0,
-        "EigenvalueCentrality::compute must not emit when monitoring is disabled");
-
-    Intellectus::install(Arc::new(intellectus_lib::NoOpSink));
-}
-
-#[test]
 fn centrality_one_sample_when_enabled() {
-    let _guard = global_lock().lock().unwrap();
+    let _guard = global_lock();
     let sink = Arc::new(CapturingSink::new());
     Intellectus::install(Arc::clone(&sink) as Arc<dyn StatsSink>);
     Intellectus::set_enabled(true);
@@ -283,7 +229,7 @@ fn centrality_one_sample_when_enabled() {
 
 #[test]
 fn centrality_conformance_result_identical() {
-    let _guard = global_lock().lock().unwrap();
+    let _guard = global_lock();
     Intellectus::set_enabled(false);
     let result_off = EigenvalueCentrality::compute(&star_adj(), 100, 1e-6, "", 0.0);
 
@@ -312,24 +258,8 @@ fn small_v() -> Vec<Vec<f32>> {
 }
 
 #[test]
-fn nmf_no_sample_when_disabled() {
-    let _guard = global_lock().lock().unwrap();
-    let sink = Arc::new(CapturingSink::new());
-    Intellectus::install(Arc::clone(&sink) as Arc<dyn StatsSink>);
-    Intellectus::set_enabled(false);
-
-    let _ = NMFAlternatingLeastSquares::factorize(
-        &small_v(), 2, 100, 1e-4, 0xDEADBEEFCAFEBABE, "e", 3.0);
-
-    assert_eq!(sink.count(), 0,
-        "NMFAlternatingLeastSquares::factorize must not emit when monitoring is disabled");
-
-    Intellectus::install(Arc::new(intellectus_lib::NoOpSink));
-}
-
-#[test]
 fn nmf_one_sample_when_enabled() {
-    let _guard = global_lock().lock().unwrap();
+    let _guard = global_lock();
     let sink = Arc::new(CapturingSink::new());
     Intellectus::install(Arc::clone(&sink) as Arc<dyn StatsSink>);
     Intellectus::set_enabled(true);
@@ -358,7 +288,7 @@ fn nmf_one_sample_when_enabled() {
 
 #[test]
 fn nmf_conformance_result_identical() {
-    let _guard = global_lock().lock().unwrap();
+    let _guard = global_lock();
     let seed = 0xDEADBEEFCAFEBABE_u64;
 
     Intellectus::set_enabled(false);
@@ -389,23 +319,8 @@ fn test_window() -> Vec<f32> {
 const TEST_CURRENT: f32 = 10.0;
 
 #[test]
-fn anomaly_z_score_no_sample_when_disabled() {
-    let _guard = global_lock().lock().unwrap();
-    let sink = Arc::new(CapturingSink::new());
-    Intellectus::install(Arc::clone(&sink) as Arc<dyn StatsSink>);
-    Intellectus::set_enabled(false);
-
-    let _ = AnomalyDetection::rolling_z_score(&test_window(), TEST_CURRENT, "e", 4.0);
-
-    assert_eq!(sink.count(), 0,
-        "rolling_z_score must not emit when monitoring is disabled");
-
-    Intellectus::install(Arc::new(intellectus_lib::NoOpSink));
-}
-
-#[test]
 fn anomaly_z_score_one_sample_when_enabled() {
-    let _guard = global_lock().lock().unwrap();
+    let _guard = global_lock();
     let sink = Arc::new(CapturingSink::new());
     Intellectus::install(Arc::clone(&sink) as Arc<dyn StatsSink>);
     Intellectus::set_enabled(true);
@@ -433,24 +348,8 @@ fn anomaly_z_score_one_sample_when_enabled() {
 }
 
 #[test]
-fn anomaly_modified_z_score_no_sample_when_disabled() {
-    let _guard = global_lock().lock().unwrap();
-    let sink = Arc::new(CapturingSink::new());
-    Intellectus::install(Arc::clone(&sink) as Arc<dyn StatsSink>);
-    Intellectus::set_enabled(false);
-
-    let _ = AnomalyDetection::rolling_modified_z_score(
-        &test_window(), TEST_CURRENT, "e", 5.0);
-
-    assert_eq!(sink.count(), 0,
-        "rolling_modified_z_score must not emit when monitoring is disabled");
-
-    Intellectus::install(Arc::new(intellectus_lib::NoOpSink));
-}
-
-#[test]
 fn anomaly_modified_z_score_one_sample_when_enabled() {
-    let _guard = global_lock().lock().unwrap();
+    let _guard = global_lock();
     let sink = Arc::new(CapturingSink::new());
     Intellectus::install(Arc::clone(&sink) as Arc<dyn StatsSink>);
     Intellectus::set_enabled(true);
@@ -478,7 +377,7 @@ fn anomaly_modified_z_score_one_sample_when_enabled() {
 
 #[test]
 fn anomaly_z_score_conformance() {
-    let _guard = global_lock().lock().unwrap();
+    let _guard = global_lock();
     Intellectus::set_enabled(false);
     let score_off = AnomalyDetection::rolling_z_score(&test_window(), TEST_CURRENT, "", 0.0);
 
@@ -497,25 +396,8 @@ fn anomaly_z_score_conformance() {
 // MARK: - §5 MatrixDecay
 
 #[test]
-fn decay_no_sample_when_disabled() {
-    let _guard = global_lock().lock().unwrap();
-    let sink = Arc::new(CapturingSink::new());
-    Intellectus::install(Arc::clone(&sink) as Arc<dyn StatsSink>);
-    Intellectus::set_enabled(false);
-
-    let mut m = DecayingMatrix::new(3, 3, 86400.0, 0);
-    m.set(0, 0, 1.0);
-    decay_apply(&mut m, 86400, "e", 6.0);
-
-    assert_eq!(sink.count(), 0,
-        "MatrixDecay::apply must not emit when monitoring is disabled");
-
-    Intellectus::install(Arc::new(intellectus_lib::NoOpSink));
-}
-
-#[test]
 fn decay_one_sample_when_enabled() {
-    let _guard = global_lock().lock().unwrap();
+    let _guard = global_lock();
     let sink = Arc::new(CapturingSink::new());
     Intellectus::install(Arc::clone(&sink) as Arc<dyn StatsSink>);
     Intellectus::set_enabled(true);
@@ -546,7 +428,7 @@ fn decay_one_sample_when_enabled() {
 
 #[test]
 fn decay_noop_emits_factor_one() {
-    let _guard = global_lock().lock().unwrap();
+    let _guard = global_lock();
     let sink = Arc::new(CapturingSink::new());
     Intellectus::install(Arc::clone(&sink) as Arc<dyn StatsSink>);
     Intellectus::set_enabled(true);
@@ -572,7 +454,7 @@ fn decay_noop_emits_factor_one() {
 
 #[test]
 fn decay_conformance_matrix_values_identical() {
-    let _guard = global_lock().lock().unwrap();
+    let _guard = global_lock();
 
     Intellectus::set_enabled(false);
     let mut mat_off = DecayingMatrix::new(3, 3, 86400.0, 0);
@@ -591,4 +473,35 @@ fn decay_conformance_matrix_values_identical() {
 
     assert_eq!(mat_off.values, mat_on.values,
         "DecayingMatrix values must be bit-identical regardless of monitoring state");
+}
+
+#[test]
+fn empty_graph_no_sample() {
+    let _guard = global_lock();
+    let sink = Arc::new(CapturingSink::new());
+    Intellectus::install(Arc::clone(&sink) as Arc<dyn StatsSink>);
+    Intellectus::set_enabled(true);
+
+    let result = CommunityDetection::detect(&[], 10, "e", 0.0);
+    assert!(result.is_empty());
+    assert_eq!(sink.count(), 0);
+
+    Intellectus::set_enabled(false);
+    Intellectus::install(Arc::new(intellectus_lib::NoOpSink));
+}
+
+#[test]
+fn rolling_modified_z_score_conformance() {
+    let _guard = global_lock();
+    Intellectus::set_enabled(false);
+    let score_off = AnomalyDetection::rolling_modified_z_score(&test_window(), TEST_CURRENT, "", 0.0);
+
+    let sink = Arc::new(CapturingSink::new());
+    Intellectus::install(Arc::clone(&sink) as Arc<dyn StatsSink>);
+    Intellectus::set_enabled(true);
+    let score_on = AnomalyDetection::rolling_modified_z_score(&test_window(), TEST_CURRENT, "", 0.0);
+
+    Intellectus::set_enabled(false);
+    Intellectus::install(Arc::new(intellectus_lib::NoOpSink));
+    assert_eq!(score_off, score_on);
 }

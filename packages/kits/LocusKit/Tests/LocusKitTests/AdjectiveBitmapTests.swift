@@ -11,7 +11,7 @@ import Testing
 /// bit-extraction accessors, predicates, and Codable equality.
 /// Persistence coverage for `adjectiveBitmap` lives in
 /// `DrawerStoreTests.swift`.
-@Suite("AdjectiveBitmapTests")
+@Suite("AdjectiveBitmapTests", .scratchDirectory)
 struct AdjectiveBitmapTests {
 
     // MARK: - State enum raw values (spec § 5.5)
@@ -119,7 +119,7 @@ struct AdjectiveBitmapTests {
 
     @Test("isCurrentlyBelieved is true for Cluster A (active/pending/contested/accepted) per cookbook §2.3")
     func currentlyBelievedTrue() {
-        // F11 cascade: accepted moved into Cluster A per cookbook §2.3.
+        // accepted is in Cluster A per cookbook §2.3.
         for s: State in [.active, .pending, .contested, .accepted] {
             let drawer = makeDrawer(adjectiveBitmap: Int64(s.rawValue))
             #expect(drawer.isCurrentlyBelieved, "expected isCurrentlyBelieved for \(s)")
@@ -152,7 +152,7 @@ struct AdjectiveBitmapTests {
 
     @Test("isTerminal is true for Cluster C (rejected, tombstoned) per cookbook §2.3")
     func terminalTrue() {
-        // F11 cascade: accepted moved OUT of isTerminal into isCurrentlyBelieved.
+        // accepted is not terminal: it is in isCurrentlyBelieved.
         // Cluster C is "externally rejected/removed," not "no further transitions."
         for s: State in [.rejected, .tombstoned] {
             let drawer = makeDrawer(adjectiveBitmap: Int64(s.rawValue))

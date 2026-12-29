@@ -1,57 +1,52 @@
-//! timing_derivation.rs — Rust twin of `TimingDerivation.swift`.
+//! timing_derivation.rs — derives INGEST and CYCLE timing samples from audit markers.
 //!
-//! C3 + A6 (benchmark reset 2026-08-13): ONE derivation from audit markers to
-//! the INGEST and CYCLE timing metrics, TWO consumers — the benchmark harness
-//! (via the `moot_timing_report` MCP tool) and the daily performance-health
-//! duty (A7, future) — per the §6b one-derivation-two-consumers ruling.
+//! One derivation from audit markers to the INGEST and CYCLE timing metrics,
+//! with two consumers: the benchmark harness (via the `moot_timing_report` MCP
+//! tool) and the daily performance-health duty. `derive_timings` (timing_derivation/derive_timings.rs)
+//! is the single source, so the two consumers cannot disagree.
 //!
-//! Inputs are the A2/A3/C3 audit markers:
+//! Inputs are the audit markers:
 //!   capture           — per-row start (the write landing)
 //!   encodeComplete    — per drain unit, anchored on the unit's first drawer,
-//!                       reason "session=<id> rows=<n>" (A2)
-//!   dreamStart/dreamEnd — estate-anchored cycle brackets (A3)
-//!   reindexComplete   — estate-anchored basis-retrain completion (C3), the
+//!                       reason "session=<id> rows=<n>"
+//!   dreamStart/dreamEnd — estate-anchored cycle brackets
+//!   reindexComplete   — estate-anchored basis-retrain completion, the
 //!                       CYCLE tier-3 boundary
 //!
-//! Outputs (M11/M12): INGEST samples and bulk-throughput samples, and the four
+//! Outputs: INGEST samples and bulk-throughput samples, and the four
 //! CYCLE tiers per captured row — tier 1 lexical is 0 by construction, tier 2
 //! vector == INGEST, tier 3 novel-term = first reindexComplete after the
-//! capture (UNBOUNDED when no retrain has happened — the honest P1 state),
-//! tier 4 dreamt = first dreamEnd after the capture.
+//! capture (UNBOUNDED when no retrain has happened yet), tier 4 dreamt = first
+//! dreamEnd after the capture.
 //!
-//! READ and WRITE times stay client-side stopwatches (C3).
+//! READ and WRITE times stay client-side stopwatches: HLC physical time is
+//! millisecond-grained, reads need finer, and the write ack is a client
+//! observation by definition.
 //!
-//! WATERMARK (A6): the audit log is append-only; callers page events via the
-//! audit log's `iterate(after: …)` and feed them here with the previous
-//! watermark; the returned watermark is the HLC physical time of the last
-//! event consumed. Pure and deterministic: no clock, no I/O.
+//! WATERMARK: the audit log is append-only. Callers page events via the audit
+//! log's `iterate(after: …)` and feed them here with the previous watermark; the
+//! returned watermark is the HLC physical time of the last event consumed. Pure
+//! and deterministic: no clock, no I/O.
 //!
-//! Pairing semantics mirror the Swift engine exactly: a marker in the same
+//! Pairing semantics: a marker in the same
 //! millisecond as the capture pairs (delta 0) — sub-millisecond encode is
 //! real on an in-memory estate — and only captures strictly after the
 //! watermark are measured, so a row is measured exactly once across scans.
+//
+// Over 150 lines: the inline tests, which stay in the module root so their test IDs hold.
 
-use std::collections::HashMap;
+mod timing_audit_event;
+mod derive_timings;
+mod marker_rows;
+mod first_at_or_after;
 
-/// One audit event reduced to the fields the derivation reads. Constructed by
-/// the caller from its port's audit-event type so this engine stays free of
-/// storage dependencies. Twin of Swift `TimingAuditEvent`.
-#[derive(Debug, Clone)]
-pub struct TimingAuditEvent {
-    pub verb: String,
-    /// HLC physical time, epoch milliseconds.
-    pub physical_time_ms: i64,
-    /// The event's row anchor (a drawer id for capture/encodeComplete; the
-    /// estate uuid for the estate-anchored markers). String form — the
-    /// engine only needs equality, and the ports' uuid types differ.
-    pub row_id: String,
-    /// The marker payload column ("session=<id> rows=<n>") — None for most
-    /// mutation events.
-    pub reason: Option<String>,
-}
+pub use timing_audit_event::TimingAuditEvent;
+pub use derive_timings::derive_timings;
+
+#[cfg(test)]
+use marker_rows::marker_rows;
 
 /// The derived timing samples for one scan window.
-/// Twin of Swift `TimingDerivation` (see that file for per-field rationale).
 #[derive(Debug, Clone, Default)]
 pub struct TimingDerivation {
     /// Exact per-row INGEST ms (rows=1 units only), sorted ascending.
@@ -59,113 +54,17 @@ pub struct TimingDerivation {
     /// Bulk-unit throughput samples: (rows, wall_ms) per unit with rows > 1.
     pub ingest_bulk: Vec<(usize, i64)>,
     /// CYCLE tier-2 (vector) per anchored row — identical to ingest_exact_ms
-    /// by construction; named so reports need not re-derive (M11).
+    /// by construction; named so reports need not re-derive it.
     pub cycle_vector_ms: Vec<i64>,
     /// CYCLE tier-3 (novel-term) per captured row, sorted; unbounded rows are
-    /// COUNTED, not averaged in and not silently dropped (P1 honesty).
+    /// COUNTED, not averaged in and not silently dropped.
     pub cycle_novel_ms: Vec<i64>,
     pub cycle_novel_unbounded: usize,
     /// CYCLE tier-4 (dreamt) per captured row, sorted; unbounded counted.
     pub cycle_dreamt_ms: Vec<i64>,
     pub cycle_dreamt_unbounded: usize,
-    /// HLC physical time of the last event consumed (A6 watermark).
+    /// HLC physical time of the last event consumed (the audit-log watermark).
     pub watermark_ms: i64,
-}
-
-/// Derives INGEST and CYCLE samples from one window of audit events.
-/// `events` must be in HLC order; `since_exclusive_ms` is the previous
-/// watermark and bounds only the CAPTURES measured. Twin of Swift
-/// `deriveTimings(events:sinceExclusiveMs:)`.
-pub fn derive_timings(events: &[TimingAuditEvent], since_exclusive_ms: i64) -> TimingDerivation {
-    let mut captures: Vec<(&str, i64)> = Vec::new();
-    let mut encode_markers: Vec<(&str, i64, usize)> = Vec::new();
-    let mut reindex_times: Vec<i64> = Vec::new();
-    let mut dream_end_times: Vec<i64> = Vec::new();
-    let mut watermark = since_exclusive_ms;
-
-    for e in events {
-        watermark = watermark.max(e.physical_time_ms);
-        match e.verb.as_str() {
-            "capture" => {
-                if e.physical_time_ms > since_exclusive_ms {
-                    captures.push((e.row_id.as_str(), e.physical_time_ms));
-                }
-            }
-            "encodeComplete" => {
-                let rows = marker_rows(e.reason.as_deref()).unwrap_or(1);
-                encode_markers.push((e.row_id.as_str(), e.physical_time_ms, rows));
-            }
-            "reindexComplete" => reindex_times.push(e.physical_time_ms),
-            "dreamEnd" => dream_end_times.push(e.physical_time_ms),
-            _ => {}
-        }
-    }
-
-    // First capture per row wins (matches Swift's `?? existing` insert).
-    let mut capture_by_row: HashMap<&str, i64> = HashMap::new();
-    for (row, t) in &captures {
-        capture_by_row.entry(row).or_insert(*t);
-    }
-
-    let mut ingest_exact: Vec<i64> = Vec::new();
-    let mut bulk: Vec<(usize, i64)> = Vec::new();
-    for (anchor, t, rows) in &encode_markers {
-        let Some(&t0) = capture_by_row.get(anchor) else { continue };
-        if *t < t0 {
-            continue;
-        }
-        if *rows == 1 {
-            ingest_exact.push(*t - t0);
-        } else {
-            bulk.push((*rows, *t - t0));
-        }
-    }
-    ingest_exact.sort_unstable();
-
-    reindex_times.sort_unstable();
-    dream_end_times.sort_unstable();
-    let mut novel: Vec<i64> = Vec::new();
-    let mut novel_unbounded = 0usize;
-    let mut dreamt: Vec<i64> = Vec::new();
-    let mut dreamt_unbounded = 0usize;
-    for (_, t) in &captures {
-        match first_at_or_after(*t, &reindex_times) {
-            Some(m) => novel.push(m - t),
-            None => novel_unbounded += 1,
-        }
-        match first_at_or_after(*t, &dream_end_times) {
-            Some(m) => dreamt.push(m - t),
-            None => dreamt_unbounded += 1,
-        }
-    }
-    novel.sort_unstable();
-    dreamt.sort_unstable();
-
-    TimingDerivation {
-        cycle_vector_ms: ingest_exact.clone(),
-        ingest_exact_ms: ingest_exact,
-        ingest_bulk: bulk,
-        cycle_novel_ms: novel,
-        cycle_novel_unbounded: novel_unbounded,
-        cycle_dreamt_ms: dreamt,
-        cycle_dreamt_unbounded: dreamt_unbounded,
-        watermark_ms: watermark,
-    }
-}
-
-/// Parses `rows=<n>` out of a marker reason ("session=<id> rows=<n>").
-/// Twin of Swift `markerRows`.
-fn marker_rows(reason: Option<&str>) -> Option<usize> {
-    reason?
-        .split(' ')
-        .find_map(|tok| tok.strip_prefix("rows=").and_then(|n| n.parse().ok()))
-}
-
-/// First element >= t in an ascending-sorted slice (binary search).
-/// Twin of Swift `firstAtOrAfter`.
-fn first_at_or_after(t: i64, sorted: &[i64]) -> Option<i64> {
-    let idx = sorted.partition_point(|&x| x < t);
-    sorted.get(idx).copied()
 }
 
 #[cfg(test)]
@@ -197,7 +96,7 @@ mod tests {
     }
 
     /// Bulk unit (rows>1): a throughput sample against the ANCHOR row's
-    /// capture, never an exact per-row sample (M9/M10).
+    /// capture, never an exact per-row sample.
     #[test]
     fn bulk_unit_is_throughput_not_exact() {
         let events = vec![
@@ -211,7 +110,7 @@ mod tests {
     }
 
     /// Tier 3/4 pair each capture with the FIRST estate marker at-or-after
-    /// it; rows with none are counted unbounded (P1), never dropped.
+    /// it; rows with none are counted unbounded, never dropped.
     #[test]
     fn cycle_tiers_and_unbounded_counts() {
         let events = vec![

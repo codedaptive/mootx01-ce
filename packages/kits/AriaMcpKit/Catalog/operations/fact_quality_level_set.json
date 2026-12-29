@@ -1,0 +1,93 @@
+{
+  "identity": "fact_quality_level_set",
+  "name": "moot_fact_quality_level_set",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Set one fact kind's quality level: a Jev confidence level, 95 (fewest, most accurate facts) to 75 (more facts, less accurate). The installed finder package turns the level into that kind's accept rule; a level it has no rule for falls back to the next looser level, then to the kind's bins cut. Saves the level for the next fact extractor build (the server's next start, or fact extraction turned on) and reports it read back. A frozen server refuses it.",
+  "intents": [
+    "set fact quality level",
+    "fact accuracy for a kind"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "kind": {
+        "$fragment": "fact_quality_level_kinds"
+      },
+      "level": {
+        "enum": [
+          "95",
+          "90",
+          "85",
+          "80",
+          "75"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "kind",
+      "level"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "level": {
+            "enum": [
+              "95",
+              "90",
+              "85",
+              "80",
+              "75"
+            ],
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "setting",
+              "default",
+              "refused"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "origin"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_fact_quality_level_set"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

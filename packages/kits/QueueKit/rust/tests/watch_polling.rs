@@ -2,16 +2,16 @@
 //
 // These tests run when the `watch` feature is disabled
 // (`cargo test --no-default-features --features filesystem`), exercising the
-// poll-only path directly. Since `watch` is now a default feature, these tests
-// are EXCLUDED from the default `cargo test` run — they are preserved for:
+// poll-only path directly. Since `watch` is a default feature, these tests are
+// EXCLUDED from the default `cargo test` run — they are kept for:
 //   - Explicit poll-path validation in constrained / embedded builds.
 //   - Regression guard: the polling contract must hold independently of the
 //     evented path. The same contract (drain-first, fail-closed, near-realtime)
 //     is tested via `poll_watch_loop` called directly in `watch_evented.rs`.
 //
-// CONTRACT UNDER TEST (QUEUEKIT_SPEC §3, §5 B-3):
+// CONTRACT UNDER TEST (QUEUEKIT_SPEC § 5 B-3):
 //   1. poll_watch_loop is not BackendUnavailable — it always delivers jobs.
-//   2. Drain-first semantics: handler is called through drain_available(), not
+//   2. Drain-first semantics: handler is called through drain_available(limit), not
 //      the wake payload. A job written AFTER the loop starts is delivered within
 //      a bounded time (near-realtime via 200 ms polling).
 //   3. handler() errors propagate fail-closed (SPEC §5 B-3).
@@ -23,36 +23,12 @@
 
 #[cfg(not(feature = "watch"))]
 mod polling_tests {
-    use std::path::PathBuf;
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
-    use queuekit::{
-        FilesystemBackend, HLC, Job, JobId, QueueBackend, QueueError, StreamId,
-    };
-    use serde_json::Map;
+    use queuekit::{FilesystemBackend, QueueBackend, QueueError};
 
-    fn make_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir()
-            .join(format!("qk-watch-poll-{}-{}", tag, uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    fn make_job(tag: &str) -> Job {
-        Job {
-            id: JobId(uuid::Uuid::new_v4().to_string().replace('-', "")),
-            stream_id: StreamId("watch-test".to_string()),
-            submitted_at: HLC {
-                physical_time: 1_700_000_000_000,
-                logical_count: 0,
-                node_id: 1,
-            },
-            priority: 50,
-            payload: tag.as_bytes().to_vec(),
-            extensions: Map::new(),
-        }
-    }
+    use crate::filesystem_support::{make_dir, watch_job};
 
     // --- TEST 1 ---
     // watch() is NOT BackendUnavailable in a default build.
@@ -65,7 +41,7 @@ mod polling_tests {
         let backend = Arc::new(FilesystemBackend::new(&dir, 1).unwrap());
 
         // Write a job BEFORE watch() so it lands in the initial drain pass.
-        backend.write(&make_job("preload")).unwrap();
+        backend.write(&watch_job("preload", "watch-test")).unwrap();
 
         let collected: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(vec![]));
         let collected2 = Arc::clone(&collected);
@@ -103,7 +79,7 @@ mod polling_tests {
     // --- TEST 2 ---
     // Drain-first: a job written AFTER watch() starts is delivered within a
     // bounded time via polling. The job payload is NOT the wake argument —
-    // it comes from drain_available() inside the poll loop.
+    // it comes from drain_available(limit) inside the poll loop.
     //
     // Approach: watch() blocks on a thread. A second thread writes a job after a
     // short stagger. The handler records the payload and stops watch() via Err.
@@ -132,7 +108,7 @@ mod polling_tests {
         // interval is 200 ms so we wait 300 ms before writing.
         std::thread::sleep(Duration::from_millis(300));
 
-        backend.write(&make_job("after-start")).unwrap();
+        backend.write(&watch_job("after-start", "watch-test")).unwrap();
 
         // The watcher must deliver the job within 1 s (5 poll ticks at 200 ms).
         let deadline = Instant::now() + Duration::from_secs(1);
@@ -161,14 +137,14 @@ mod polling_tests {
     // --- TEST 3 ---
     // Drain-first semantics verified directly: the job delivered by the handler
     // is confirmed to have been moved from new/ to cur/ (claimed by
-    // drain_available()), not still sitting in new/. This verifies that the
+    // drain_available(limit)), not still sitting in new/. This verifies that the
     // handler receives the job through the drain path, not a separate mechanism.
     #[test]
     fn watch_handler_receives_claimed_job_not_raw_file() {
         let dir = make_dir("claim-check");
         let backend = Arc::new(FilesystemBackend::new(&dir, 3).unwrap());
 
-        backend.write(&make_job("claim-me")).unwrap();
+        backend.write(&watch_job("claim-me", "watch-test")).unwrap();
 
         // Confirm the job is in new/ before watch().
         assert_eq!(backend.pending_count().unwrap(), 1);
@@ -185,7 +161,7 @@ mod polling_tests {
         assert_eq!(backend.pending_count().unwrap(), 0,
             "job still in new/ after handler ran — drain-first semantics broken");
 
-        // The job is now in cur/ (in-flight): drain_available() claimed it and
+        // The job is now in cur/ (in-flight): drain_available(limit) claimed it and
         // the backend called handler() before complete() was called. In-flight
         // confirms it was processed through the drain path.
         let in_flight = backend.in_flight().unwrap();
@@ -194,7 +170,7 @@ mod polling_tests {
     }
 
     // --- TEST 4 ---
-    // Handler error propagates fail-closed: when drain_available() would return
+    // Handler error propagates fail-closed: when drain_available(limit) would return
     // an error in production, watch() surfaces it (SPEC §5 B-3). We test this
     // via handler Err propagation, which exercises the same code path (the
     // `?` on `handler(job, session_id)?` inside the loop).
@@ -203,7 +179,7 @@ mod polling_tests {
         let dir = make_dir("fail-closed");
         let backend = FilesystemBackend::new(&dir, 4).unwrap();
 
-        backend.write(&make_job("fail-me")).unwrap();
+        backend.write(&watch_job("fail-me", "watch-test")).unwrap();
 
         let result = backend.watch(Box::new(|_job, _session| {
             Err(QueueError::BackendUnavailable("injected-failure".to_string()))
@@ -217,21 +193,20 @@ mod polling_tests {
 
     // Crash recovery: a job claimed (new -> cur) by a process that exits before
     // completing it must be re-drivable after restart. reclaim_in_flight() moves
-    // it cur -> new so the next drain returns it. Mirrors the Swift
-    // FilesystemBackendTests.reclaimInFlightMovesCurBackToNew.
+    // it cur -> new so the next drain returns it.
     #[test]
     fn reclaim_in_flight_moves_cur_back_to_new() {
         let dir = make_dir("reclaim");
         let fs = FilesystemBackend::new(&dir, 1).unwrap();
-        fs.write(&make_job("recover-me")).unwrap();
+        fs.write(&watch_job("recover-me", "watch-test")).unwrap();
         // Claim it — simulates an in-flight job at crash time.
-        let claimed = fs.drain_available().unwrap();
+        let claimed = fs.drain_available(100_000).unwrap();
         assert_eq!(claimed.len(), 1);
         // Restart recovery.
         let reclaimed = fs.reclaim_in_flight().unwrap();
         assert_eq!(reclaimed, 1);
         // The reclaimed job is re-drivable.
-        let again = fs.drain_available().unwrap();
+        let again = fs.drain_available(100_000).unwrap();
         assert_eq!(again.len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }

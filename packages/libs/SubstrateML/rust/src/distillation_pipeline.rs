@@ -1,597 +1,58 @@
 // distillation_pipeline.rs
 //
 // Full five-stage cold-path distillation algorithm.
-// Rust port of DistillationPipeline.swift (Ds4). Parity conformance to be verified in Dp1.
 //
-// Per DISTILLATION_MATH_SSA.md §1–7 and DISTILLATION_MATH_DIFFUSION.md §1–8.
+// Per SUBSTRATEML_SPEC § 5.24.4.
 //
 // Stage 1: Build feature incidence matrix from extract_features.
 // Stage 2: Apply typed decay weighting (if timestamps), compute SNR gate
 //          (skipped under intra_item), apply structural (recurrence) threshold.
 // Stage 2.5: DeltaFeatureExtractor pass on failing features; rescue
-//             CONVERGENT/MONOTONE sequences.
+//             CONVERGENT sequences.
 // Stage 3: Build PMI coherence graph, select dominant component (F*).
 // Stage 4: Compute structural scores on F*.
 // Stage 5: Compute confidence, optionally render complete source-ordered text,
 //          compute feature_fingerprint.
 //
-// Critical: f32::log2 is used in DistillationScorer (not f32::ln) — conformance with Swift.
+// Critical: f32::log2 is used in DistillationScorer (not f32::ln) to keep conformance bit-identical.
 // Critical: FEATURE_SIM_HASH_SEED = 0x44495354494C4C41 — "DISTILLA" in ASCII.
 //           Changing this invalidates all stored distillation fingerprints.
+//
+// This root is over 150 lines only because of its inline tests.
 
+mod distillation_input;
+mod distillation_input_impl;
+mod distillation_output;
+mod distillation_output_impl;
+mod distillation_pipeline_default_extractor;
+mod distillation_pipeline_feature_hash;
+mod distillation_pipeline_impl;
+mod feature_extractor;
+
+pub use distillation_input::DistillationInput;
+pub use distillation_output::DistillationOutput;
+pub use feature_extractor::FeatureExtractor;
+
+#[cfg(test)]
+use context_distill_lib::complete_content::ReferenceExpansionLimits;
+#[cfg(test)]
 use substrate_types::fingerprint256::Fingerprint256;
 
-use crate::delta_feature_extractor::{DeltaFeatureExtractor, DeltaType};
-use crate::distillation_scorer::{DistillationScorer, ExtractedFeature};
-use crate::typed_decay_weighting::{DistillationFeatureType, TypedDecayWeighting};
-
-// MARK: - Feature extractor type alias
-
-/// Injected feature extraction function. Called once per (memory text, feature type) pair.
-/// Returns extracted features; doc_frequency field is ignored (computed by pipeline).
-/// Use a function pointer — closures are boxed at the call site if captures are needed.
-pub type FeatureExtractor = fn(&str, DistillationFeatureType) -> Vec<ExtractedFeature>;
-
-// MARK: - Input / Output types
-
-/// Input to the five-stage distillation pipeline.
-///
-/// Mirrors Swift DistillationInput in DistillationPipeline.swift.
-#[derive(Debug, Clone)]
-pub struct DistillationInput {
-    /// Raw text content of each memory in the cluster.
-    pub memory_contents: Vec<String>,
-    /// Optional timestamps as Unix epoch seconds (f64). None means uniform weighting.
-    pub memory_timestamps: Option<Vec<f64>>,
-    /// UUID of the cluster being distilled (written to lineage_id on the factoid drawer).
-    pub cluster_id: String,
-    /// UUIDs of the source memory drawers (for provenance chain).
-    pub source_ids: Vec<String>,
-}
-
-impl DistillationInput {
-    pub fn new(
-        memory_contents: Vec<String>,
-        memory_timestamps: Option<Vec<f64>>,
-        cluster_id: impl Into<String>,
-        source_ids: Vec<String>,
-    ) -> Self {
-        Self {
-            memory_contents,
-            memory_timestamps,
-            cluster_id: cluster_id.into(),
-            source_ids,
-        }
-    }
-
-    /// Number of memories in the cluster.
-    pub fn m(&self) -> usize {
-        self.memory_contents.len()
-    }
-}
-
-/// Output from the five-stage distillation pipeline.
-///
-/// Mirrors Swift DistillationOutput in DistillationPipeline.swift.
-#[derive(Debug, Clone, PartialEq)]
-pub struct DistillationOutput {
-    /// Complete content rendered in source order by ContextDistillLib.
-    /// Empty when rendering is explicitly disabled for fingerprint-only work.
-    pub distilled_text: String,
-    /// Confidence score conf(F*) ∈ [0, 1].
-    pub confidence: f32,
-    /// True when conf ∈ [0.4, 0.7): signal to inject with additional provenance.
-    pub uncertain: bool,
-    /// Cluster SNR at distillation time.
-    pub snr: f32,
-    /// DeltaType if a delta feature was the dominant contributor; None for static clusters.
-    pub delta_type: Option<DeltaType>,
-    /// True when a factoid was successfully produced (conf >= 0.4; intra-item
-    /// path may bypass the SNR gate).
-    pub succeeded: bool,
-    /// Human-readable reason for failure when succeeded == false.
-    pub failure_reason: Option<String>,
-    /// Structural fingerprint for the distilled tier's SynapseKit lane.
-    /// OR-reduce of feature_hash(f.value) for each feature f in F*.
-    /// Stored in SynapseKit under model_id = "distillation-features-v1".
-    /// No embedding model inference — pure Hamming arithmetic.
-    pub feature_fingerprint: Fingerprint256,
-}
-
-impl DistillationOutput {
-    /// Construct a failure output with zero fingerprint.
-    fn failure(snr: f32, reason: impl Into<String>) -> Self {
-        Self {
-            distilled_text: String::new(),
-            confidence: 0.0,
-            uncertain: false,
-            snr,
-            delta_type: None,
-            succeeded: false,
-            failure_reason: Some(reason.into()),
-            feature_fingerprint: Fingerprint256::ZERO,
-        }
-    }
-}
+#[cfg(test)]
+use crate::delta_feature_extractor::DeltaType;
+#[cfg(test)]
+use crate::distillation_scorer::ExtractedFeature;
+#[cfg(test)]
+use crate::typed_decay_weighting::DistillationFeatureType;
 
 // MARK: - DistillationPipeline
 
 /// The five-stage cold-path distillation pipeline.
 ///
 /// Pure function — no I/O, no state. Feature extraction is injected via
-/// FeatureExtractor so callers supply the EideticLib HMM tagger or a test stub.
-///
-/// Mirrors Swift DistillationPipeline in DistillationPipeline.swift.
+/// FeatureExtractor so callers supply the LatticeLib HMM tagger (NeuronKit
+/// `hmm_feature_extractor`) or a test stub (`DistillationPipeline::default_extractor`).
 pub struct DistillationPipeline;
-
-impl DistillationPipeline {
-    /// Fixed seed for feature-to-Fingerprint256 hashing.
-    ///
-    /// "DISTILLA" encoded as ASCII bytes in big-endian u64:
-    ///   D=0x44 I=0x49 S=0x53 T=0x54 I=0x49 L=0x4C L=0x4C A=0x41
-    ///   → 0x44495354494C4C41
-    ///
-    /// Changing this constant invalidates all stored distillation fingerprints —
-    /// requires a full re-distillation sweep of all clusters.
-    /// Must be identical in the Swift port (conformance gate).
-    pub const FEATURE_SIM_HASH_SEED: u64 = 0x44495354494C4C41;
-
-    /// Hash a single feature value string to a Fingerprint256 using the fixed seed.
-    ///
-    /// Algorithm: mix each UTF-8 byte into the seed state using SplitMix64 avalanche
-    /// steps, then expand the resulting 64-bit state to four blocks via SplitMix64.
-    /// Deterministic and bit-identical to the Swift featureHash implementation.
-    ///
-    /// feature_hash("") does not panic; returns a deterministic non-zero fingerprint.
-    pub fn feature_hash(value: &str) -> Fingerprint256 {
-        let mut state: u64 = Self::FEATURE_SIM_HASH_SEED;
-        for byte in value.bytes() {
-            // XOR-fold the byte, then apply one SplitMix64 avalanche round (state updated in place)
-            state ^= byte as u64;
-            state = state.wrapping_add(0x9E3779B97F4A7C15);
-            state ^= state >> 30;
-            state = state.wrapping_mul(0xBF58476D1CE4E5B9);
-            state ^= state >> 27;
-            state = state.wrapping_mul(0x94D049BB133111EB);
-            state ^= state >> 31;
-        }
-        // Expand 64-bit state to four 64-bit blocks via SplitMix64 next()
-        let block0 = Self::split_mix64_next(&mut state);
-        let block1 = Self::split_mix64_next(&mut state);
-        let block2 = Self::split_mix64_next(&mut state);
-        let block3 = Self::split_mix64_next(&mut state);
-        Fingerprint256::new(block0, block1, block2, block3)
-    }
-
-    /// Compute the query fingerprint for distilled recall.
-    ///
-    /// Extracts features from the query string for each feature type, hashes each
-    /// feature value via feature_hash, then OR-reduces into a single Fingerprint256.
-    ///
-    /// Called by DistilledRecall at query time — no embedding model inference.
-    /// The result is a probe for Hamming NN over the distillation-features-v1 lane.
-    pub fn query_fingerprint(
-        query: &str,
-        extract_features: FeatureExtractor,
-    ) -> Fingerprint256 {
-        // Iterate over all four feature types — DistillationFeatureType has no CaseIterable;
-        // the fixed array matches the Swift CaseIterable allCases order.
-        const ALL_TYPES: [DistillationFeatureType; 4] = [
-            DistillationFeatureType::Entity,
-            DistillationFeatureType::Relation,
-            DistillationFeatureType::Temporal,
-            DistillationFeatureType::Numerical,
-        ];
-        let mut result = Fingerprint256::ZERO;
-        for feature_type in ALL_TYPES {
-            let features = extract_features(query, feature_type);
-            for feature in features {
-                result = result.zip4(&Self::feature_hash(&feature.value), |a, b| a | b);
-            }
-        }
-        result
-    }
-
-    /// Capitalization-heuristic feature extractor for testing.
-    ///
-    /// Extracts ENT features: words starting with an uppercase letter that are
-    /// not the first word of the text (to avoid treating sentence-initial words
-    /// as named entities). Returns empty for non-entity feature types.
-    pub fn default_extractor(text: &str, feature_type: DistillationFeatureType) -> Vec<ExtractedFeature> {
-        if feature_type != DistillationFeatureType::Entity {
-            return Vec::new();
-        }
-        let mut results = Vec::new();
-        // Split on space ONLY, dropping empty segments — exact parity with the
-        // Swift twin's `text.split(separator: " ")`, which omits empty
-        // subsequences but does NOT split on newlines/tabs. A bare split(' ')
-        // kept leading empties, shifting word indices so the i == 0
-        // sentence-initial guard skipped the empty slot instead of the first
-        // word; on multi-item combined text (space-prefixed segments) that let
-        // sentence-initial capitalized words leak into the entity features and
-        // diverge the cross-port combined fingerprints.
-        let words: Vec<&str> = text.split(' ').filter(|w| !w.is_empty()).collect();
-        for (i, word) in words.iter().enumerate() {
-            if i == 0 {
-                continue;
-            }
-            let first_char = match word.chars().next() {
-                Some(c) => c,
-                None => continue,
-            };
-            if !first_char.is_uppercase() || word.len() <= 1 {
-                continue;
-            }
-            let trimmed = word.trim_matches(|c: char| c.is_ascii_punctuation());
-            if trimmed.is_empty() {
-                continue;
-            }
-            results.push(ExtractedFeature::new(
-                DistillationFeatureType::Entity,
-                trimmed,
-                0.0,
-            ));
-        }
-        results
-    }
-
-    // MARK: - run()
-
-    /// Execute the five-stage distillation pipeline on a memory cluster.
-    ///
-    /// This function is intentionally long: the five stages share `per_memory_features`,
-    /// `incidence`, and `vocab_*` state that cannot be extracted into helpers without
-    /// expensive cloning. Each stage is clearly marked with a "── Stage N:" banner.
-    ///
-    /// - `input`: the reduction units (one item's sentences for intra-item
-    ///   distillation), optional timestamps, source id, source IDs.
-    /// - `extract_features`: feature extraction function (injected by caller).
-    /// - `intra_item`: distill a SINGLE item from its own units (sentences) rather
-    ///   than a cross-memory cluster. This turns off the pipeline's cross-memory
-    ///   consensus machinery, which otherwise discards a single item's signal:
-    ///     • SNR hold — a single item never grows, so the "wait for the cluster
-    ///       to accumulate more members" hold does not apply; the item is reduced
-    ///       now from whatever recurring structure it carries (confidence
-    ///       annotates quality / injection depth rather than blocking).
-    ///     • PMI dominant-component pruning — a single document is ONE coherent
-    ///       thing, so EVERY recurring feature is its content. "Pick the single
-    ///       shared theme across memories" splits the item and drops real content
-    ///       (the Falcon doc lost database/tables/shadow to a non-dominant
-    ///       component). Intra-item keeps all structural features.
-    ///   Default false (caller passes `false`) preserves the cross-memory cluster
-    ///   behaviour. Swift gives this an `= false` default; Rust has no default
-    ///   params, so every call site passes the flag explicitly.
-    ///
-    /// Returns DistillationOutput with distilled_text, confidence, feature_fingerprint.
-    pub fn run(
-        input: &DistillationInput,
-        extract_features: FeatureExtractor,
-        intra_item: bool,
-    ) -> DistillationOutput {
-        Self::run_with_rendering(input, extract_features, intra_item, true)
-    }
-
-    /// Run structural analysis with optional complete-content rendering.
-    /// Disabling rendering leaves all structural results unchanged.
-    pub fn run_with_rendering(
-        input: &DistillationInput,
-        extract_features: FeatureExtractor,
-        intra_item: bool,
-        render_text: bool,
-    ) -> DistillationOutput {
-        let m = input.m();
-        if m == 0 {
-            return DistillationOutput::failure(0.0, "Empty cluster");
-        }
-
-        // ── Stage 1: Feature extraction and incidence matrix ──────────────────
-
-        // Collect extracted features per memory (all four feature types)
-        const ALL_TYPES: [DistillationFeatureType; 4] = [
-            DistillationFeatureType::Entity,
-            DistillationFeatureType::Relation,
-            DistillationFeatureType::Temporal,
-            DistillationFeatureType::Numerical,
-        ];
-        let per_memory_features: Vec<Vec<ExtractedFeature>> = input.memory_contents.iter().map(|memory| {
-            let mut features: Vec<ExtractedFeature> = Vec::new();
-            for ft in ALL_TYPES {
-                features.extend(extract_features(memory, ft));
-            }
-            features
-        }).collect();
-
-        // Build vocabulary in encounter order. The key is the stemmed `value`;
-        // the first surface form seen for each stem is kept as the display form
-        // for the factoid prose. Track type and display per entry.
-        let mut vocab_order: Vec<String> = Vec::new();
-        let mut vocab_index: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
-        let mut vocab_types: Vec<DistillationFeatureType> = Vec::new();
-        let mut vocab_display: Vec<String> = Vec::new();
-
-        for features in &per_memory_features {
-            for feature in features {
-                if !vocab_index.contains_key(&feature.value) {
-                    let idx = vocab_order.len();
-                    vocab_index.insert(feature.value.clone(), idx);
-                    vocab_order.push(feature.value.clone());
-                    vocab_types.push(feature.feature_type.clone());
-                    vocab_display.push(feature.display.clone());
-                }
-            }
-        }
-
-        let v = vocab_order.len();
-        if v == 0 {
-            return DistillationOutput::failure(0.0, "No features extracted from memories");
-        }
-
-        // Build incidence matrix: incidence[i][j] = true iff feature j appears in memory i
-        let incidence: Vec<Vec<bool>> = (0..m).map(|i| {
-            let present: std::collections::HashSet<&str> =
-                per_memory_features[i].iter().map(|f| f.value.as_str()).collect();
-            vocab_order.iter().map(|v| present.contains(v.as_str())).collect()
-        }).collect();
-
-        // ── Stage 2: Frequency scoring, SNR gate, majority threshold ──────────
-
-        // Carry the display surface form so the factoid prose renders readable
-        // words, not stems.
-        let mut all_features: Vec<ExtractedFeature> = vocab_order.iter().enumerate().map(|(j, value)| {
-            ExtractedFeature::new_with_display(
-                vocab_types[j].clone(),
-                value.as_str(),
-                0.0,
-                vocab_display[j].as_str(),
-            )
-        }).collect();
-
-        if let Some(ref ts) = input.memory_timestamps {
-            if ts.len() == m {
-                // Weighted: type-specific decay
-                let ref_time = ts.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-                for j in 0..v {
-                    let presence_timestamps: Vec<f64> = (0..m)
-                        .filter(|&i| incidence[i][j])
-                        .map(|i| ts[i])
-                        .collect();
-                    let df = presence_timestamps.len() as f32 / m as f32;
-                    let wdf = TypedDecayWeighting::weighted_doc_frequency(
-                        vocab_types[j].clone(),
-                        &presence_timestamps,
-                        ts.as_slice(),
-                        ref_time,
-                        86_400.0,
-                    );
-                    all_features[j].doc_frequency = df;
-                    all_features[j].weighted_doc_frequency = wdf;
-                }
-            } else {
-                // Timestamp count mismatch — fall back to uniform
-                Self::compute_uniform_frequencies(&mut all_features, &incidence, m, v);
-            }
-        } else {
-            Self::compute_uniform_frequencies(&mut all_features, &incidence, m, v);
-        }
-
-        // SNR gate: check cluster quality before running full distillation.
-        // Intra-item distillation never SNR-holds — a single item never grows,
-        // so the "wait for the cluster to accumulate more members" hold does not
-        // apply; the item is reduced now from whatever recurring structure it
-        // carries (confidence annotates quality, it does not block).
-        let snr_result = DistillationScorer::compute_snr(&all_features, m);
-        if !intra_item && !snr_result.ready_to_distill {
-            return DistillationOutput::failure(
-                snr_result.snr,
-                format!("SNR {:.4} < 2.0: cluster is episodically dense, not ready", snr_result.snr),
-            );
-        }
-
-        // Apply the structural (recurrence) threshold: keep features that recur
-        // across ≥2 of the item's units; the one-off tail is episodic.
-        let (mut passing, failing) = DistillationScorer::apply_structural_threshold(&all_features, m);
-
-        // ── Stage 2.5: Delta pre-pass ─────────────────────────────────────────
-        //
-        // For failing features, group by predicate key (part before ":" in value).
-        // Analyze each key's value sequence across memories for convergence.
-        // Promote CONVERGENT or MONOTONE terminal values to the passing set.
-
-        let mut delta_type_for_factoid: Option<DeltaType> = None;
-
-        if !failing.is_empty() {
-            // Build key → list of (memory_index, full_feature_value)
-            let mut key_to_occurrences: std::collections::HashMap<String, Vec<(usize, String)>> =
-                std::collections::HashMap::new();
-
-            for (i, features) in per_memory_features.iter().enumerate() {
-                for feature in features {
-                    let key: String = if let Some(colon_pos) = feature.value.find(':') {
-                        feature.value[..colon_pos].to_string()
-                    } else {
-                        feature.value.clone()
-                    };
-                    key_to_occurrences
-                        .entry(key)
-                        .or_default()
-                        .push((i, feature.value.clone()));
-                }
-            }
-
-            let failing_values: std::collections::HashSet<&str> =
-                failing.iter().map(|f| f.value.as_str()).collect();
-
-            for (_key, occurrences) in &key_to_occurrences {
-                // Skip keys with no failing features
-                let has_failing = occurrences.iter().any(|(_, v)| failing_values.contains(v.as_str()));
-                if !has_failing {
-                    continue;
-                }
-
-                // Sort by memory index (chronological)
-                let mut sorted = occurrences.clone();
-                sorted.sort_by_key(|(idx, _)| *idx);
-
-                // Build categorical sequence with timestamps or index proxies
-                let cat_seq: Vec<(String, f64)> = if let Some(ref ts) = input.memory_timestamps {
-                    if ts.len() == m {
-                        sorted.iter().map(|(idx, val)| (val.clone(), ts[*idx])).collect()
-                    } else {
-                        sorted.iter().enumerate().map(|(pos, (_, val))| (val.clone(), pos as f64)).collect()
-                    }
-                } else {
-                    // No timestamps: use memory index as proxy (seconds from epoch)
-                    sorted.iter().enumerate().map(|(pos, (_, val))| (val.clone(), pos as f64)).collect()
-                };
-
-                // decay_lambda = 0.5: categorical default (REL/ENT) per DISTILLATION_MATH_DIFFUSION.md §2.
-                let analysis = DeltaFeatureExtractor::analyze_categorical(&cat_seq, 0.5);
-
-                if analysis.delta_type == DeltaType::Convergent || analysis.delta_type == DeltaType::Monotone {
-                    let terminal = &analysis.terminal_value;
-                    if failing_values.contains(terminal.as_str()) {
-                        // Find the failing feature with this terminal value and promote it
-                        if let Some(fail_idx) = failing.iter().position(|f| &f.value == terminal) {
-                            let mut promoted = failing[fail_idx].clone();
-                            promoted.weighted_doc_frequency = analysis.confidence;
-                            if passing.is_empty() {
-                                promoted.doc_frequency = 0.5;
-                            }
-                            passing.push(promoted);
-                            if delta_type_for_factoid.is_none() {
-                                delta_type_for_factoid = Some(analysis.delta_type.clone());
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if passing.is_empty() {
-            return DistillationOutput::failure(
-                snr_result.snr,
-                "No features survived threshold or delta pre-pass",
-            );
-        }
-
-        // ── Stage 3: PMI coherence graph and dominant component ───────────────
-
-        // Build incidence matrix restricted to passing features
-        let passing_values: std::collections::HashSet<&str> =
-            passing.iter().map(|f| f.value.as_str()).collect();
-        let passing_indices: Vec<usize> = vocab_order.iter().enumerate()
-            .filter_map(|(j, v)| if passing_values.contains(v.as_str()) { Some(j) } else { None })
-            .collect();
-
-        let restricted_incidence: Vec<Vec<bool>> = (0..m).map(|i| {
-            passing_indices.iter().map(|&j| incidence[i][j]).collect()
-        }).collect();
-
-        let graph = DistillationScorer::build_pmi_graph(&passing, &restricted_incidence, m);
-        let mut selected: Vec<ExtractedFeature> = if intra_item {
-            // Intra-item: the item is ONE coherent thing — every recurring,
-            // non-stopword feature is its content. Keep them all (the PMI graph
-            // is the cross-memory "single shared theme" pruner and would split
-            // the document and drop real content).
-            passing.clone()
-        } else {
-            let mut sel = DistillationScorer::select_dominant_component(&graph);
-            // Ubiquity inclusion: a feature present in (near) ALL members is the
-            // spine — yet PMI isolates it. A feature in every member has
-            // p(f∧x) = p(x), so PMI(f,x) = log₂(1) = 0 with EVERY other feature,
-            // giving it no positive edges, so select_dominant_component drops it,
-            // silently discarding the most central feature. Re-add any passing
-            // feature in ≥ M-1 of the M members not already selected: core by
-            // ubiquity, not frequent-but-independent noise.
-            let ubiquity_threshold = (m - 1) as f32 / m as f32;
-            let selected_values: std::collections::HashSet<&str> =
-                sel.iter().map(|f| f.value.as_str()).collect();
-            let mut to_add: Vec<ExtractedFeature> = passing.iter()
-                .filter(|f| f.doc_frequency >= ubiquity_threshold
-                    && !selected_values.contains(f.value.as_str()))
-                .cloned()
-                .collect();
-            sel.append(&mut to_add);
-            sel
-        };
-
-        if selected.is_empty() {
-            return DistillationOutput::failure(
-                snr_result.snr,
-                "PMI graph produced no dominant component",
-            );
-        }
-
-        // ── Stage 4: Structural scores ────────────────────────────────────────
-        DistillationScorer::compute_structural_scores(&mut selected);
-
-        // ── Stage 5: Confidence, content, fingerprint ─────────────────────────
-
-        let confidence = DistillationScorer::compute_confidence(&selected, &passing);
-        let uncertain = confidence >= 0.4 && confidence < 0.7;
-
-        // Preserve source order and unit boundaries independently of structural
-        // selection. Invalid/reserved input fails unchanged, never to a skim.
-        let distilled_text = if render_text {
-            let source = input.memory_contents.join("\n");
-            context_distill_lib::complete_content::CompleteContentReducer::distill(
-                &source, context_distill_lib::digest::estimate_tokens,
-            ).map(|result| result.text).unwrap_or(source)
-        } else {
-            String::new()
-        };
-
-        // Feature fingerprint: OR-reduce of feature_hash for each selected feature
-        let fingerprint = selected.iter().fold(Fingerprint256::ZERO, |acc, feature| {
-            acc.zip4(&Self::feature_hash(&feature.value), |a, b| a | b)
-        });
-
-        DistillationOutput {
-            distilled_text,
-            confidence,
-            uncertain,
-            snr: snr_result.snr,
-            delta_type: delta_type_for_factoid,
-            succeeded: confidence >= 0.4,
-            failure_reason: if confidence < 0.4 {
-                Some(format!("Confidence {confidence:.4} below 0.4 threshold"))
-            } else {
-                None
-            },
-            feature_fingerprint: fingerprint,
-        }
-    }
-
-    // MARK: - Private helpers
-
-    /// Advance a SplitMix64 RNG state by one step and return the output.
-    ///
-    /// State is updated in place. Output is the mixed value after the state increment.
-    /// Matches Swift SplitMix64.next() bit-for-bit.
-    #[inline]
-    fn split_mix64_next(state: &mut u64) -> u64 {
-        *state = state.wrapping_add(0x9E3779B97F4A7C15);
-        let mut z = *state;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB);
-        z ^ (z >> 31)
-    }
-
-    /// Compute uniform (non-weighted) document frequencies for all features.
-    fn compute_uniform_frequencies(
-        all_features: &mut Vec<ExtractedFeature>,
-        incidence: &[Vec<bool>],
-        m: usize,
-        v: usize,
-    ) {
-        for j in 0..v {
-            let count = (0..m).filter(|&i| incidence[i][j]).count() as f32;
-            let df = count / m as f32;
-            all_features[j].doc_frequency = df;
-            all_features[j].weighted_doc_frequency = df;
-        }
-    }
-}
 
 // MARK: - Tests
 
@@ -614,14 +75,6 @@ mod tests {
         let a = DistillationPipeline::feature_hash("");
         let b = DistillationPipeline::feature_hash("");
         assert_eq!(a, b);
-    }
-
-    #[test]
-    fn feature_hash_idempotent_or() {
-        // A OR A == A (identity under bitwise OR)
-        let h = DistillationPipeline::feature_hash("A");
-        let union = h.zip4(&h, |a, b| a | b);
-        assert_eq!(union, h);
     }
 
     #[test]
@@ -667,11 +120,17 @@ mod tests {
         assert_eq!(fp1, fp2);
     }
 
+    /// The bounds the product's default settings give; the engine takes the
+    /// caller's limits, so tests state them.
+    fn test_limits() -> ReferenceExpansionLimits {
+        ReferenceExpansionLimits::new(8_388_608, 64)
+    }
+
     // MARK: - Full pipeline run
 
     // Five-memory cluster: Alice+CERN in 4/5 memories (df=0.8 > τ=2/5), M4 has no features.
-    // No sub-threshold features → episodic_noise=0 → SNR=∞. Both ports use
-    // raw df for structural_signal and episodic_noise (compute_snr / computeSNR).
+    // No sub-threshold features → episodic_noise=0 → SNR=∞. structural_signal and
+    // episodic_noise use raw df (compute_snr).
     fn five_memory_cluster() -> DistillationInput {
         DistillationInput::new(
             vec![
@@ -690,7 +149,7 @@ mod tests {
     #[test]
     fn full_pipeline_on_five_memory_cluster_succeeds_with_conf_gt_0_6() {
         let input = five_memory_cluster();
-        let output = DistillationPipeline::run(&input, DistillationPipeline::default_extractor, false);
+        let output = DistillationPipeline::run(&input, DistillationPipeline::default_extractor, false, test_limits());
         assert!(output.succeeded, "pipeline should succeed; failure_reason={:?}", output.failure_reason);
         assert!(output.confidence > 0.6, "confidence should exceed 0.6, got {}", output.confidence);
         assert_ne!(output.feature_fingerprint, Fingerprint256::ZERO);
@@ -698,14 +157,11 @@ mod tests {
 
     #[test]
     fn rendering_has_no_inline_metadata() {
-        // SPEC_DISTILLATION_STORAGE §5.2: the [DIST|...] header is retired;
-        // every byte of the rendering is payload. Mirrors Swift
-        // `renderingHasNoInlineMetadata`.
+        // SUBSTRATEML_SPEC § 5.24.4: no inline [DIST|...] header; every byte
+        // of the rendering is payload.
         let input = five_memory_cluster();
-        let output = DistillationPipeline::run(&input, DistillationPipeline::default_extractor, false);
-        if !output.succeeded {
-            return;
-        }
+        let output = DistillationPipeline::run(&input, DistillationPipeline::default_extractor, false, test_limits());
+        assert!(output.succeeded, "pipeline should succeed; failure_reason={:?}", output.failure_reason);
         assert!(!output.distilled_text.starts_with("[DIST|"));
         assert!(!output.distilled_text.contains("conf="));
         assert!(!output.distilled_text.contains("snr="));
@@ -721,7 +177,7 @@ mod tests {
     fn rendering_preserves_source_order() {
         let mut input = five_memory_cluster();
         input.memory_contents.rotate_right(1);
-        let output = DistillationPipeline::run(&input, DistillationPipeline::default_extractor, false);
+        let output = DistillationPipeline::run(&input, DistillationPipeline::default_extractor, false, test_limits());
         assert!(output.succeeded);
         let text = &output.distilled_text;
         let core_idx = text.find("Alice").expect("core sentence must render");
@@ -735,8 +191,8 @@ mod tests {
     #[test]
     fn fingerprint_only_skips_rendering_without_changing_structural_results() {
         let input = five_memory_cluster();
-        let rendered = DistillationPipeline::run(&input, DistillationPipeline::default_extractor, false);
-        let analysis = DistillationPipeline::run_with_rendering(&input, DistillationPipeline::default_extractor, false, false);
+        let rendered = DistillationPipeline::run(&input, DistillationPipeline::default_extractor, false, test_limits());
+        let analysis = DistillationPipeline::run_with_rendering(&input, DistillationPipeline::default_extractor, false, None);
         assert!(!rendered.distilled_text.is_empty());
         assert!(analysis.distilled_text.is_empty());
         assert_eq!(analysis.feature_fingerprint, rendered.feature_fingerprint);
@@ -760,7 +216,7 @@ mod tests {
             "test-cluster-snr",
             vec!["s0".into(), "s1".into(), "s2".into()],
         );
-        let output = DistillationPipeline::run(&disjoint, DistillationPipeline::default_extractor, false);
+        let output = DistillationPipeline::run(&disjoint, DistillationPipeline::default_extractor, false, test_limits());
         assert!(!output.succeeded, "disjoint cluster should fail SNR gate");
     }
 
@@ -780,9 +236,7 @@ mod tests {
         //     rescue — at exactly one occurrence it is episodic by recurrence but
         //     structural by convergence.
         //
-        // Note: Swift computeSNR sums raw df (structural=8×0.9=7.2, episodic=0.2);
-        //   Rust uses sigma formula (more conservative). This cluster is designed to
-        //   pass the Rust gate. Parity verification is in Dp1.
+        // Note: the SNR gate sums raw df on both terms (see compute_snr).
         //
         // Pipe-delimited controlled extractor to keep feature sets precise.
         fn pipe_extractor(text: &str, feature_type: DistillationFeatureType) -> Vec<ExtractedFeature> {
@@ -825,7 +279,7 @@ mod tests {
             "test-cluster-delta",
             (0..10).map(|i| format!("src-{i}")).collect(),
         );
-        let output = DistillationPipeline::run(&input, pipe_extractor, false);
+        let output = DistillationPipeline::run(&input, pipe_extractor, false, test_limits());
         assert!(output.succeeded, "delta pre-pass should rescue CONVERGENT feature; failure={:?}", output.failure_reason);
         assert_eq!(output.delta_type, Some(DeltaType::Convergent));
         assert_ne!(output.feature_fingerprint, Fingerprint256::ZERO);
@@ -839,32 +293,17 @@ mod tests {
             "test-cluster-fail",
             vec!["s1".into(), "s2".into(), "s3".into()],
         );
-        let output = DistillationPipeline::run(&input, DistillationPipeline::default_extractor, false);
-        if !output.succeeded {
-            assert!(output.distilled_text.is_empty());
-            assert!(output.failure_reason.is_some());
-            assert_eq!(output.confidence, 0.0);
-        }
-    }
-
-    #[test]
-    fn feature_fingerprint_is_or_union_idempotent() {
-        let input = five_memory_cluster();
-        let output = DistillationPipeline::run(&input, DistillationPipeline::default_extractor, false);
-        if !output.succeeded {
-            return;
-        }
-        assert_ne!(output.feature_fingerprint, Fingerprint256::ZERO);
-        // OR-idempotent: fp | fp == fp
-        let fp = output.feature_fingerprint;
-        let union = fp.zip4(&fp, |a, b| a | b);
-        assert_eq!(union, fp);
+        let output = DistillationPipeline::run(&input, DistillationPipeline::default_extractor, false, test_limits());
+        assert!(!output.succeeded, "single-word memories should extract no features");
+        assert!(output.distilled_text.is_empty());
+        assert!(output.failure_reason.is_some());
+        assert_eq!(output.confidence, 0.0);
     }
 
     #[test]
     fn empty_cluster_returns_failure() {
         let input = DistillationInput::new(vec![], None, "test-cluster-empty", vec![]);
-        let output = DistillationPipeline::run(&input, DistillationPipeline::default_extractor, false);
+        let output = DistillationPipeline::run(&input, DistillationPipeline::default_extractor, false, test_limits());
         assert!(!output.succeeded);
         assert!(output.failure_reason.is_some());
     }
@@ -877,7 +316,7 @@ mod tests {
             "test-cluster-single",
             vec!["s1".into()],
         );
-        let output = DistillationPipeline::run(&input, DistillationPipeline::default_extractor, false);
+        let output = DistillationPipeline::run(&input, DistillationPipeline::default_extractor, false, test_limits());
         if output.succeeded {
             assert!(output.confidence >= 0.4);
             assert!(!output.distilled_text.is_empty());
@@ -936,7 +375,7 @@ mod tests {
             "item-falcon",
             vec!["item-falcon".to_string()],
         );
-        let output = DistillationPipeline::run(&input, marked_ent_extractor, true);
+        let output = DistillationPipeline::run(&input, marked_ent_extractor, true, test_limits());
         assert!(output.succeeded, "intra-item must succeed; failure={:?}", output.failure_reason);
         // All four recurring stems must appear in the prose as their display forms.
         for surface in ["database", "tables", "shadow", "migration"] {
@@ -965,8 +404,8 @@ mod tests {
             "item-sparse",
             vec!["item-sparse".to_string()],
         );
-        let cross = DistillationPipeline::run(&input, marked_ent_extractor, false);
-        let intra = DistillationPipeline::run(&input, marked_ent_extractor, true);
+        let cross = DistillationPipeline::run(&input, marked_ent_extractor, false, test_limits());
+        let intra = DistillationPipeline::run(&input, marked_ent_extractor, true, test_limits());
         // The cross-memory path may hold (SNR gate); the intra-item path must not
         // fail for SNR reasons — it produces from the recurring 'spine'.
         assert!(intra.succeeded, "intra-item must not SNR-hold; failure={:?}", intra.failure_reason);
@@ -999,7 +438,7 @@ mod tests {
             "cluster-ubiquity",
             (0..4).map(|i| format!("src-{i}")).collect(),
         );
-        let output = DistillationPipeline::run(&input, marked_ent_extractor, false);
+        let output = DistillationPipeline::run(&input, marked_ent_extractor, false, test_limits());
         assert!(output.succeeded, "ubiquity cluster must succeed; failure={:?}", output.failure_reason);
         assert!(
             output.distilled_text.contains("spine"),
@@ -1010,9 +449,8 @@ mod tests {
 
     // Prose renders the display surface form, not the stemmed grouping value.
     /// The rendering is built from the item's SOURCE sentences (compacted),
-    /// never from the feature bag — SPEC_DISTILLATION_STORAGE §5.1/§7.4.
-    /// (Replaces the retired display-vs-stem prose test: features no longer
-    /// render at all; sentences do, so surface forms survive by construction.)
+    /// never from the feature bag — SUBSTRATEML_SPEC § 5.24.4.
+    /// Features never render; sentences do, so surface forms survive by construction.
     #[test]
     fn rendering_is_source_derived_not_feature_bag() {
         let input = DistillationInput::new(
@@ -1025,7 +463,7 @@ mod tests {
             "item-stem",
             vec!["item-stem".to_string()],
         );
-        let output = DistillationPipeline::run(&input, marked_ent_extractor, true);
+        let output = DistillationPipeline::run(&input, marked_ent_extractor, true, test_limits());
         assert!(output.succeeded, "failure={:?}", output.failure_reason);
         // Each unit sentence survives verbatim-compacted into the rendering.
         assert!(

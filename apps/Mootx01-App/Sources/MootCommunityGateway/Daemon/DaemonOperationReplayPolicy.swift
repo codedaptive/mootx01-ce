@@ -1,5 +1,6 @@
 import AriaMCP
 import AriaMCPWire
+import ServingLib
 import Foundation
 
 /// Fail-closed automatic replay policy for an authenticated daemon lease.
@@ -20,9 +21,6 @@ public enum DaemonOperationReplayPolicy {
             .map(\.publicName)
     )
 
-    /// Read endpoints from the frozen Community 1.1 contract. This explicit
-    /// set keeps a newly added endpoint non-replayable until its effect has
-    /// been reviewed in the client as well as in the daemon contract.
     private static let communityReadTools: Set<String> = [
         "moot_community_contract_identity",
         "moot_community_estate_inspect",
@@ -41,6 +39,8 @@ public enum DaemonOperationReplayPolicy {
         "moot_community_lan_policy",
     ]
 
+    /// Permit known read-only requests; hosted-estates reads require absent params.
+    /// Unknown methods and mutations remain non-replayable.
     public static func permitsAutomaticReplay(
         method: String,
         params: JSONValue?
@@ -48,6 +48,8 @@ public enum DaemonOperationReplayPolicy {
         switch method {
         case "initialize", "ping", "tools/list":
             return true
+        case ServingProfile.mootx01.hostedEstatesMethod:
+            return params == nil
         case "tools/call":
             guard let name = params?.objectValue?["name"]?.stringValue else {
                 return false

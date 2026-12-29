@@ -1,4 +1,4 @@
-# MootCalendarIngest — Friendly Guide
+# MootCalendarIngest: Friendly Guide
 
 ## What is this?
 
@@ -6,7 +6,7 @@ This is a small app that gives your calendar a memory.
 
 Apple Calendar is an app you cannot change. You do not own its code. But it
 holds something useful: your events. This app reads those events and copies them
-into the MOOT — a memory store you *do* control. Your calendar is never changed.
+into the MOOT: a memory store you *do* control. Your calendar is never changed.
 We only read it. Think of it like taking notes from a book without writing in the
 book.
 
@@ -15,7 +15,7 @@ book.
 There are two sides:
 
 - **Reading:** The app asks iOS for permission to look at your calendar. Then it
-  reads this week's events. That is all it does to the calendar — look.
+  reads this week's events. That is all it does to the calendar: look.
 - **Writing:** For each event, the app files a little note into the MOOT. The
   note says the event's name and time. Now the event lives in your memory store,
   and you can search for it.

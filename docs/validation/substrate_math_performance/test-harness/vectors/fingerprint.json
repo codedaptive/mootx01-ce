@@ -420,11 +420,11 @@
   ],
   "cookbook_section": "§3.1",
   "format_version": "1",
-  "generated_at": "2026-05-17T13:30:31Z",
+  "generated_at": "2026-10-18T11:19:37Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "glref-swift-Fingerprint256.swift"
+    "reference_file": "GeniusLocusReference/glref-swift-Fingerprint256.swift"
   },
   "output_crc32": "0x4449238e",
   "primitive": "fingerprint",

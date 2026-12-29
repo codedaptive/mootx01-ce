@@ -1,0 +1,722 @@
+{
+ "schema": "gliclass_prompt_ids_v1",
+ "tokenizer": "gliclass_tokenizer_v1.json",
+ "tokenizer_sha256": "879c2bc610c79b03a3fb72e1e80b6d966615b957bdaedf137f1e87270c90935b",
+ "reference": "HF tokenizers 0.23.2, Tokenizer.from_file(tokenizer.json).encode(prompt, add_special_tokens=True); prompt = \"<<LABEL>>\"+label ... + \"<<SEP>>\" + text",
+ "label_names": [
+  "age",
+  "assignment",
+  "assistant_info",
+  "attribute",
+  "birthday",
+  "characteristic",
+  "commitment",
+  "configuration",
+  "confirmation",
+  "contact",
+  "correction",
+  "decision",
+  "education",
+  "event",
+  "health",
+  "identifier",
+  "issue",
+  "item_state",
+  "marital_status",
+  "metric",
+  "name_link",
+  "occupation",
+  "origin",
+  "physical",
+  "possession",
+  "preference",
+  "procedure",
+  "project_status",
+  "purchase",
+  "rationale",
+  "relationship",
+  "residence",
+  "routine",
+  "rule_policy",
+  "schedule",
+  "terms",
+  "tool_behavior",
+  "work_event",
+  "work_location"
+ ],
+ "cases": [
+  {
+   "name": "plain_39",
+   "labels": [
+    "age: the stated age of a person in years",
+    "assignment: who owns or is assigned to an item, task or role",
+    "assistant info: the assistant tells the user something specific about the user or their own situation",
+    "attribute: an attribute value of a thing, system or record",
+    "birthday: the date of a person's birthday",
+    "characteristic: a person's trait, skill, identity, value or lasting condition",
+    "commitment: a person's future plan, intention or goal",
+    "configuration: a setting value or version of a system",
+    "confirmation: a booking, order or payment confirmation with its reference, item or amount",
+    "contact: a phone, email, address or handle of a person or organisation",
+    "correction: a correction of something stated earlier",
+    "decision: a settled or explicitly open decision, approval or rejection",
+    "education: a person's school, degree or field of study",
+    "event: a completed personal event or experience",
+    "health: a person's health condition",
+    "identifier: an identifier, code or location of a thing or record",
+    "issue: a problem, bug or incident with a thing or system",
+    "item state: the state or state change of a work item, order or record, or a check result",
+    "marital status: whether a person is married, single, engaged, divorced or widowed",
+    "metric: a measured value or count of something",
+    "name link: two names that refer to the same thing",
+    "occupation: a person's job, role or employer",
+    "origin: where a person comes from or grew up",
+    "physical: a physical attribute of a person with its value",
+    "possession: something a person owns or has, including pets",
+    "preference: an explicit like, dislike or favourite, including tools, process and output style",
+    "procedure: the steps or standing process for doing a task",
+    "project status: where a project, workstream or plan step stands, or its planned next step",
+    "purchase: something bought, with buyer, price or seller",
+    "rationale: the reason given for a decision, rule or design choice",
+    "relationship: the tie between a person and another specific person",
+    "residence: where a person lives",
+    "routine: a habitual or recurring activity of a person",
+    "rule policy: a binding rule, policy or limit",
+    "schedule: an appointment or deadline with a stated time",
+    "terms: a quote, contract, renewal or amount owed",
+    "tool behavior: how a named tool, system, command or model behaves, returns or fails when used",
+    "work event: an action a person or agent took on the work, such as a fix, run, change or mistake",
+    "work location: where a person works"
+   ],
+   "text": "I moved to Denver last spring and I work as a nurse.",
+   "ids": [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50368,515,5567,8692,27,253,13372,8599,253,2608,1633,2173,670,253,2608,390,616,1211,4112,50368,15810,27,271,11104,1318,273,247,2181,13,985,390,1924,50368,25857,1201,27,253,3522,273,247,1436,434,14348,50368,17932,2531,27,247,1436,434,18177,13,10861,13,6489,13,1318,390,21692,1617,50368,25756,420,27,247,1436,434,2852,2098,13,8208,390,4736,50368,24693,27,247,4758,1318,390,2715,273,247,985,50368,38286,318,27,247,30170,13,1340,390,7830,16883,342,697,3806,13,5382,390,2408,50368,22045,27,247,4481,13,4579,13,2953,390,6016,273,247,1436,390,19156,50368,5528,15831,27,247,10618,273,1633,4767,4321,50368,33642,27,247,11371,390,11120,1527,3061,13,9612,390,18235,50368,43052,27,247,1436,434,2143,13,4248,390,1673,273,1263,50368,8045,27,247,6312,3367,2362,390,2793,50368,15356,27,247,1436,434,1786,1617,50368,31668,27,271,21674,13,2127,390,4328,273,247,2181,390,1924,50368,15697,27,247,1895,13,7505,390,7119,342,247,2181,390,985,50368,4835,1375,27,253,1375,390,1375,1818,273,247,789,5382,13,1340,390,1924,13,390,247,2451,906,50368,4175,1562,3708,27,1880,247,1436,310,7028,13,2014,13,9583,13,32806,390,5261,12997,50368,10994,27,247,4080,1318,390,1385,273,1633,50368,1590,3048,27,767,4454,326,3730,281,253,1072,2181,50368,20774,318,27,247,1436,434,2628,13,2554,390,11169,50368,27422,27,835,247,1436,3249,432,390,8899,598,50368,29079,27,247,3520,11104,273,247,1436,342,697,1318,50368,993,12426,27,1633,247,1436,21186,390,556,13,1690,29286,50368,3456,1793,27,271,6843,751,13,34941,390,18069,13,1690,5657,13,1232,285,3453,3740,50368,45760,27,253,5018,390,6306,1232,323,2509,247,4836,50368,10408,3708,27,835,247,2199,13,789,4963,390,2098,3213,9572,13,390,697,9355,1735,3213,50368,81,25125,27,1633,8686,13,342,22894,13,4376,390,24451,50368,40328,70,27,253,1921,1677,323,247,3061,13,4086,390,2216,4327,50368,46397,27,253,13898,875,247,1436,285,1529,2173,1436,50368,373,1435,27,835,247,1436,4852,50368,27861,460,27,247,41633,390,36108,2425,273,247,1436,50368,15093,3646,27,247,4865,4086,13,3646,390,2701,50368,44128,27,271,14286,390,20639,342,247,4767,673,50368,27169,27,247,14430,13,3310,13,29956,390,2408,22584,50368,19210,3879,27,849,247,4907,4968,13,985,13,3923,390,1566,37824,13,6548,390,10224,672,908,50368,1601,2362,27,271,2250,247,1436,390,5570,2335,327,253,789,13,824,347,247,4993,13,1408,13,1818,390,10551,50368,1601,4328,27,835,247,1436,2987,50369,42,4395,281,20734,1390,7203,285,309,789,347,247,15339,15,50282],
+   "special_tokens_mask": [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1]
+  },
+  {
+   "name": "plain_2",
+   "labels": [
+    "age: the stated age of a person in years",
+    "assignment: who owns or is assigned to an item, task or role"
+   ],
+   "text": "She is 34 years old.",
+   "ids": [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50369,2993,310,5910,1107,1711,15,50282],
+   "special_tokens_mask": [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1]
+  },
+  {
+   "name": "unicode_nfc",
+   "labels": [
+    "age: the stated age of a person in years",
+    "assignment: who owns or is assigned to an item, task or role",
+    "assistant info: the assistant tells the user something specific about the user or their own situation"
+   ],
+   "text": "Zoë met Renée at the café in São Paulo; naïve résumé.",
+   "ids": [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50368,515,5567,8692,27,253,13372,8599,253,2608,1633,2173,670,253,2608,390,616,1211,4112,50369,59,80,10093,1313,12751,7678,387,253,36241,275,34215,31138,28,36060,9568,2204,860,15,50282],
+   "special_tokens_mask": [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1]
+  },
+  {
+   "name": "unicode_nfd",
+   "labels": [
+    "age: the stated age of a person in years",
+    "assignment: who owns or is assigned to an item, task or role",
+    "assistant info: the assistant tells the user something specific about the user or their own situation"
+   ],
+   "text": "Zoë met Renée at the café in São Paulo; naïve résumé.",
+   "ids": [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50368,515,5567,8692,27,253,13372,8599,253,2608,1633,2173,670,253,2608,390,616,1211,4112,50369,59,80,10093,1313,12751,7678,387,253,36241,275,34215,31138,28,36060,9568,2204,860,15,50282],
+   "special_tokens_mask": [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1]
+  },
+  {
+   "name": "unicode_mixed_scripts",
+   "labels": [
+    "age: the stated age of a person in years",
+    "assignment: who owns or is assigned to an item, task or role"
+   ],
+   "text": "東京に住んでいます。 Привет, мир! 😀 👩🏽‍💻 ﬁ Ⅻ",
+   "ids": [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50369,12676,111,5494,107,5444,7111,226,13639,6344,5151,15625,4340,21146,1697,16423,7508,13,8277,20650,2,49042,211,22692,228,104,14931,226,123,325,224,14931,229,121,16141,107,212,3384,216,106,50282],
+   "special_tokens_mask": [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1]
+  },
+  {
+   "name": "whitespace",
+   "labels": [
+    "age: the stated age of a person in years",
+    "assignment: who owns or is assigned to an item, task or role"
+   ],
+   "text": "tabs\there\nnew  lines\r\n  and   runs   ",
+   "ids": [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50369,33754,186,1568,187,1826,50276,8737,2379,50276,395,50275,83,4539,50275,50282],
+   "special_tokens_mask": [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1]
+  },
+  {
+   "name": "code_heredoc_raw",
+   "labels": [
+    "age: the stated age of a person in years",
+    "assignment: who owns or is assigned to an item, task or role"
+   ],
+   "text": "cat <<EOF > out.txt\nhello\nEOF\nx = 1 << 3",
+   "ids": [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50369,8076,5291,34812,2239,562,15,10134,187,25521,187,34812,187,89,426,337,5291,495,50282],
+   "special_tokens_mask": [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1]
+  },
+  {
+   "name": "code_heredoc_rewritten",
+   "labels": [
+    "age: the stated age of a person in years",
+    "assignment: who owns or is assigned to an item, task or role"
+   ],
+   "text": "cat < <EOF > out.txt\nhello\nEOF\nx = 1 < < 3",
+   "ids": [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50369,8076,654,654,34812,2239,562,15,10134,187,25521,187,34812,187,89,426,337,654,654,495,50282],
+   "special_tokens_mask": [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1]
+  },
+  {
+   "name": "triple_angle_raw",
+   "labels": [
+    "age: the stated age of a person in years",
+    "assignment: who owns or is assigned to an item, task or role"
+   ],
+   "text": "a <<< b and c<<d",
+   "ids": [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50369,66,5291,29,270,285,260,14193,69,50282],
+   "special_tokens_mask": [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1]
+  },
+  {
+   "name": "other_added_tokens",
+   "labels": [
+    "age: the stated age of a person in years",
+    "assignment: who owns or is assigned to an item, task or role"
+   ],
+   "text": "mask [MASK] pad [PAD] unk [UNK] example <<EXAMPLE>> unused [unused80].",
+   "ids": [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50369,12477,50284,13229,209,50283,440,76,209,50280,1650,209,50370,30732,209,50365,15,50282],
+   "special_tokens_mask": [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1]
+  },
+  {
+   "name": "trailing_mask",
+   "labels": [
+    "age: the stated age of a person in years",
+    "assignment: who owns or is assigned to an item, task or role"
+   ],
+   "text": "ends with [MASK]",
+   "ids": [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50369,1727,342,50284,50282],
+   "special_tokens_mask": [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1]
+  },
+  {
+   "name": "empty_text",
+   "labels": [
+    "age: the stated age of a person in years",
+    "assignment: who owns or is assigned to an item, task or role"
+   ],
+   "text": "",
+   "ids": [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50369,50282],
+   "special_tokens_mask": [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1]
+  },
+  {
+   "name": "whitespace_runs",
+   "labels": [
+    "age: the stated age of a person in years",
+    "assignment: who owns or is assigned to an item, task or role"
+   ],
+   "text": "a  b   c    d          e\t\t f\n\n\n g  \n  h",
+   "ids": [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50369,66,50276,67,50275,68,50274,69,50268,70,623,269,2756,305,50276,187,50276,73,50282],
+   "special_tokens_mask": [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1]
+  },
+  {
+   "name": "placeholder_tokens",
+   "labels": [
+    "age: the stated age of a person in years",
+    "assignment: who owns or is assigned to an item, task or role"
+   ],
+   "text": "mail |||EMAIL_ADDRESS||| phone |||PHONE_NUMBER||| ip |||IP_ADDRESS|||",
+   "ids": [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50369,5719,209,50277,4481,209,50278,13997,209,0,50282],
+   "special_tokens_mask": [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1]
+  },
+  {
+   "name": "adjacent_added_tokens",
+   "labels": [
+    "age: the stated age of a person in years",
+    "assignment: who owns or is assigned to an item, task or role"
+   ],
+   "text": "[MASK][PAD][unused80]<<EXAMPLE>>[UNK]",
+   "ids": [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50369,50284,50283,50365,50370,50280,50282],
+   "special_tokens_mask": [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1]
+  },
+  {
+   "name": "mask_lstrip",
+   "labels": [
+    "age: the stated age of a person in years",
+    "assignment: who owns or is assigned to an item, task or role"
+   ],
+   "text": "word [MASK] word  [MASK]x   [MASK]",
+   "ids": [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50369,3418,50284,3159,50284,89,50284,50282],
+   "special_tokens_mask": [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1]
+  },
+  {
+   "name": "rewritten_angles",
+   "labels": [
+    "age: the stated age of a person in years",
+    "assignment: who owns or is assigned to an item, task or role"
+   ],
+   "text": "< < < << a< <b x < <EOF 1< <2",
+   "ids": [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50369,29,654,654,5291,247,29,654,67,1269,654,654,34812,337,29,654,19,50282],
+   "special_tokens_mask": [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1]
+  },
+  {
+   "name": "combining_after_added_token",
+   "labels": [
+    "age: the stated age of a person in years",
+    "assignment: who owns or is assigned to an item, task or role"
+   ],
+   "text": "x [MASK]́ y <<EXAMPLE>≯ z [unused80]́",
+   "ids": [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50369,89,50284,136,212,340,209,50370,136,118,1182,209,50365,136,212,50282],
+   "special_tokens_mask": [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1]
+  },
+  {
+   "name": "long_span",
+   "labels": [
+    "age: the stated age of a person in years",
+    "assignment: who owns or is assigned to an item, task or role",
+    "assistant info: the assistant tells the user something specific about the user or their own situation",
+    "attribute: an attribute value of a thing, system or record",
+    "birthday: the date of a person's birthday",
+    "characteristic: a person's trait, skill, identity, value or lasting condition",
+    "commitment: a person's future plan, intention or goal",
+    "configuration: a setting value or version of a system",
+    "confirmation: a booking, order or payment confirmation with its reference, item or amount",
+    "contact: a phone, email, address or handle of a person or organisation",
+    "correction: a correction of something stated earlier",
+    "decision: a settled or explicitly open decision, approval or rejection",
+    "education: a person's school, degree or field of study",
+    "event: a completed personal event or experience",
+    "health: a person's health condition",
+    "identifier: an identifier, code or location of a thing or record",
+    "issue: a problem, bug or incident with a thing or system",
+    "item state: the state or state change of a work item, order or record, or a check result",
+    "marital status: whether a person is married, single, engaged, divorced or widowed",
+    "metric: a measured value or count of something",
+    "name link: two names that refer to the same thing",
+    "occupation: a person's job, role or employer",
+    "origin: where a person comes from or grew up",
+    "physical: a physical attribute of a person with its value",
+    "possession: something a person owns or has, including pets",
+    "preference: an explicit like, dislike or favourite, including tools, process and output style",
+    "procedure: the steps or standing process for doing a task",
+    "project status: where a project, workstream or plan step stands, or its planned next step",
+    "purchase: something bought, with buyer, price or seller",
+    "rationale: the reason given for a decision, rule or design choice",
+    "relationship: the tie between a person and another specific person",
+    "residence: where a person lives",
+    "routine: a habitual or recurring activity of a person",
+    "rule policy: a binding rule, policy or limit",
+    "schedule: an appointment or deadline with a stated time",
+    "terms: a quote, contract, renewal or amount owed",
+    "tool behavior: how a named tool, system, command or model behaves, returns or fails when used",
+    "work event: an action a person or agent took on the work, such as a fix, run, change or mistake",
+    "work location: where a person works"
+   ],
+   "text": "Sentence 0: Alice moved to Berlin in 1990 and bought 0 books. Sentence 1: Alice moved to Berlin in 1991 and bought 1 books. Sentence 2: Alice moved to Berlin in 1992 and bought 2 books. Sentence 3: Alice moved to Berlin in 1993 and bought 3 books. Sentence 4: Alice moved to Berlin in 1994 and bought 4 books. Sentence 5: Alice moved to Berlin in 1995 and bought 5 books. Sentence 6: Alice moved to Berlin in 1996 and bought 6 books. Sentence 7: Alice moved to Berlin in 1997 and bought 7 books. Sentence 8: Alice moved to Berlin in 1998 and bought 8 books. Sentence 9: Alice moved to Berlin in 1999 and bought 9 books. Sentence 10: Alice moved to Berlin in 2000 and bought 10 books. Sentence 11: Alice moved to Berlin in 2001 and bought 11 books. Sentence 12: Alice moved to Berlin in 2002 and bought 12 books. Sentence 13: Alice moved to Berlin in 2003 and bought 13 books. Sentence 14: Alice moved to Berlin in 2004 and bought 14 books. Sentence 15: Alice moved to Berlin in 2005 and bought 15 books. Sentence 16: Alice moved to Berlin in 2006 and bought 16 books. Sentence 17: Alice moved to Berlin in 2007 and bought 17 books. Sentence 18: Alice moved to Berlin in 2008 and bought 18 books. Sentence 19: Alice moved to Berlin in 2009 and bought 19 books. Sentence 20: Alice moved to Berlin in 2010 and bought 20 books. Sentence 21: Alice moved to Berlin in 2011 and bought 21 books. Sentence 22: Alice moved to Berlin in 2012 and bought 22 books. Sentence 23: Alice moved to Berlin in 2013 and bought 23 books. Sentence 24: Alice moved to Berlin in 2014 and bought 24 books. Sentence 25: Alice moved to Berlin in 2015 and bought 25 books. Sentence 26: Alice moved to Berlin in 2016 and bought 26 books. Sentence 27: Alice moved to Berlin in 2017 and bought 27 books. Sentence 28: Alice moved to Berlin in 2018 and bought 28 books. Sentence 29: Alice moved to Berlin in 2019 and bought 29 books. Sentence 30: Alice moved to Berlin in 1990 and bought 30 books. Sentence 31: Alice moved to Berlin in 1991 and bought 31 books. Sentence 32: Alice moved to Berlin in 1992 and bought 32 books. Sentence 33: Alice moved to Berlin in 1993 and bought 33 books. Sentence 34: Alice moved to Berlin in 1994 and bought 34 books. Sentence 35: Alice moved to Berlin in 1995 and bought 35 books. Sentence 36: Alice moved to Berlin in 1996 and bought 36 books. Sentence 37: Alice moved to Berlin in 1997 and bought 37 books. Sentence 38: Alice moved to Berlin in 1998 and bought 38 books. Sentence 39: Alice moved to Berlin in 1999 and bought 39 books. Sentence 40: Alice moved to Berlin in 2000 and bought 40 books. Sentence 41: Alice moved to Berlin in 2001 and bought 41 books. Sentence 42: Alice moved to Berlin in 2002 and bought 42 books. Sentence 43: Alice moved to Berlin in 2003 and bought 43 books. Sentence 44: Alice moved to Berlin in 2004 and bought 44 books. Sentence 45: Alice moved to Berlin in 2005 and bought 45 books. Sentence 46: Alice moved to Berlin in 2006 and bought 46 books. Sentence 47: Alice moved to Berlin in 2007 and bought 47 books. Sentence 48: Alice moved to Berlin in 2008 and bought 48 books. Sentence 49: Alice moved to Berlin in 2009 and bought 49 books. Sentence 50: Alice moved to Berlin in 2010 and bought 50 books. Sentence 51: Alice moved to Berlin in 2011 and bought 51 books. Sentence 52: Alice moved to Berlin in 2012 and bought 52 books. Sentence 53: Alice moved to Berlin in 2013 and bought 53 books. Sentence 54: Alice moved to Berlin in 2014 and bought 54 books. Sentence 55: Alice moved to Berlin in 2015 and bought 55 books. Sentence 56: Alice moved to Berlin in 2016 and bought 56 books. Sentence 57: Alice moved to Berlin in 2017 and bought 57 books. Sentence 58: Alice moved to Berlin in 2018 and bought 58 books. Sentence 59: Alice moved to Berlin in 2019 and bought 59 books. Sentence 60: Alice moved to Berlin in 1990 and bought 60 books. Sentence 61: Alice moved to Berlin in 1991 and bought 61 books. Sentence 62: Alice moved to Berlin in 1992 and bought 62 books. Sentence 63: Alice moved to Berlin in 1993 and bought 63 books. Sentence 64: Alice moved to Berlin in 1994 and bought 64 books. Sentence 65: Alice moved to Berlin in 1995 and bought 65 books. Sentence 66: Alice moved to Berlin in 1996 and bought 66 books. Sentence 67: Alice moved to Berlin in 1997 and bought 67 books. Sentence 68: Alice moved to Berlin in 1998 and bought 68 books. Sentence 69: Alice moved to Berlin in 1999 and bought 69 books. Sentence 70: Alice moved to Berlin in 2000 and bought 70 books. Sentence 71: Alice moved to Berlin in 2001 and bought 71 books. Sentence 72: Alice moved to Berlin in 2002 and bought 72 books. Sentence 73: Alice moved to Berlin in 2003 and bought 73 books. Sentence 74: Alice moved to Berlin in 2004 and bought 74 books. Sentence 75: Alice moved to Berlin in 2005 and bought 75 books. Sentence 76: Alice moved to Berlin in 2006 and bought 76 books. Sentence 77: Alice moved to Berlin in 2007 and bought 77 books. Sentence 78: Alice moved to Berlin in 2008 and bought 78 books. Sentence 79: Alice moved to Berlin in 2009 and bought 79 books. Sentence 80: Alice moved to Berlin in 2010 and bought 80 books. Sentence 81: Alice moved to Berlin in 2011 and bought 81 books. Sentence 82: Alice moved to Berlin in 2012 and bought 82 books. Sentence 83: Alice moved to Berlin in 2013 and bought 83 books. Sentence 84: Alice moved to Berlin in 2014 and bought 84 books. Sentence 85: Alice moved to Berlin in 2015 and bought 85 books. Sentence 86: Alice moved to Berlin in 2016 and bought 86 books. Sentence 87: Alice moved to Berlin in 2017 and bought 87 books. Sentence 88: Alice moved to Berlin in 2018 and bought 88 books. Sentence 89: Alice moved to Berlin in 2019 and bought 89 books. Sentence 90: Alice moved to Berlin in 1990 and bought 90 books. Sentence 91: Alice moved to Berlin in 1991 and bought 91 books. Sentence 92: Alice moved to Berlin in 1992 and bought 92 books. Sentence 93: Alice moved to Berlin in 1993 and bought 93 books. Sentence 94: Alice moved to Berlin in 1994 and bought 94 books. Sentence 95: Alice moved to Berlin in 1995 and bought 95 books. Sentence 96: Alice moved to Berlin in 1996 and bought 96 books. Sentence 97: Alice moved to Berlin in 1997 and bought 97 books. Sentence 98: Alice moved to Berlin in 1998 and bought 98 books. Sentence 99: Alice moved to Berlin in 1999 and bought 99 books. Sentence 100: Alice moved to Berlin in 2000 and bought 100 books. Sentence 101: Alice moved to Berlin in 2001 and bought 101 books. Sentence 102: Alice moved to Berlin in 2002 and bought 102 books. Sentence 103: Alice moved to Berlin in 2003 and bought 103 books. Sentence 104: Alice moved to Berlin in 2004 and bought 104 books. Sentence 105: Alice moved to Berlin in 2005 and bought 105 books. Sentence 106: Alice moved to Berlin in 2006 and bought 106 books. Sentence 107: Alice moved to Berlin in 2007 and bought 107 books. Sentence 108: Alice moved to Berlin in 2008 and bought 108 books. Sentence 109: Alice moved to Berlin in 2009 and bought 109 books. Sentence 110: Alice moved to Berlin in 2010 and bought 110 books. Sentence 111: Alice moved to Berlin in 2011 and bought 111 books. Sentence 112: Alice moved to Berlin in 2012 and bought 112 books. Sentence 113: Alice moved to Berlin in 2013 and bought 113 books. Sentence 114: Alice moved to Berlin in 2014 and bought 114 books. Sentence 115: Alice moved to Berlin in 2015 and bought 115 books. Sentence 116: Alice moved to Berlin in 2016 and bought 116 books. Sentence 117: Alice moved to Berlin in 2017 and bought 117 books. Sentence 118: Alice moved to Berlin in 2018 and bought 118 books. Sentence 119: Alice moved to Berlin in 2019 and bought 119 books.",
+   "ids": [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50368,515,5567,8692,27,253,13372,8599,253,2608,1633,2173,670,253,2608,390,616,1211,4112,50368,15810,27,271,11104,1318,273,247,2181,13,985,390,1924,50368,25857,1201,27,253,3522,273,247,1436,434,14348,50368,17932,2531,27,247,1436,434,18177,13,10861,13,6489,13,1318,390,21692,1617,50368,25756,420,27,247,1436,434,2852,2098,13,8208,390,4736,50368,24693,27,247,4758,1318,390,2715,273,247,985,50368,38286,318,27,247,30170,13,1340,390,7830,16883,342,697,3806,13,5382,390,2408,50368,22045,27,247,4481,13,4579,13,2953,390,6016,273,247,1436,390,19156,50368,5528,15831,27,247,10618,273,1633,4767,4321,50368,33642,27,247,11371,390,11120,1527,3061,13,9612,390,18235,50368,43052,27,247,1436,434,2143,13,4248,390,1673,273,1263,50368,8045,27,247,6312,3367,2362,390,2793,50368,15356,27,247,1436,434,1786,1617,50368,31668,27,271,21674,13,2127,390,4328,273,247,2181,390,1924,50368,15697,27,247,1895,13,7505,390,7119,342,247,2181,390,985,50368,4835,1375,27,253,1375,390,1375,1818,273,247,789,5382,13,1340,390,1924,13,390,247,2451,906,50368,4175,1562,3708,27,1880,247,1436,310,7028,13,2014,13,9583,13,32806,390,5261,12997,50368,10994,27,247,4080,1318,390,1385,273,1633,50368,1590,3048,27,767,4454,326,3730,281,253,1072,2181,50368,20774,318,27,247,1436,434,2628,13,2554,390,11169,50368,27422,27,835,247,1436,3249,432,390,8899,598,50368,29079,27,247,3520,11104,273,247,1436,342,697,1318,50368,993,12426,27,1633,247,1436,21186,390,556,13,1690,29286,50368,3456,1793,27,271,6843,751,13,34941,390,18069,13,1690,5657,13,1232,285,3453,3740,50368,45760,27,253,5018,390,6306,1232,323,2509,247,4836,50368,10408,3708,27,835,247,2199,13,789,4963,390,2098,3213,9572,13,390,697,9355,1735,3213,50368,81,25125,27,1633,8686,13,342,22894,13,4376,390,24451,50368,40328,70,27,253,1921,1677,323,247,3061,13,4086,390,2216,4327,50368,46397,27,253,13898,875,247,1436,285,1529,2173,1436,50368,373,1435,27,835,247,1436,4852,50368,27861,460,27,247,41633,390,36108,2425,273,247,1436,50368,15093,3646,27,247,4865,4086,13,3646,390,2701,50368,44128,27,271,14286,390,20639,342,247,4767,673,50368,27169,27,247,14430,13,3310,13,29956,390,2408,22584,50368,19210,3879,27,849,247,4907,4968,13,985,13,3923,390,1566,37824,13,6548,390,10224,672,908,50368,1601,2362,27,271,2250,247,1436,390,5570,2335,327,253,789,13,824,347,247,4993,13,1408,13,1818,390,10551,50368,1601,4328,27,835,247,1436,2987,50369,29710,566,470,27,16922,4395,281,12911,275,7901,285,8686,470,5098,15,20580,566,337,27,16922,4395,281,12911,275,10226,285,8686,337,5098,15,20580,566,374,27,16922,4395,281,12911,275,9748,285,8686,374,5098,15,20580,566,495,27,16922,4395,281,12911,275,9725,285,8686,495,5098,15,20580,566,577,27,16922,4395,281,12911,275,9354,285,8686,577,5098,15,20580,566,608,27,16922,4395,281,12911,275,8878,285,8686,608,5098,15,20580,566,721,27,16922,4395,281,12911,275,8441,285,8686,721,5098,15,20580,566,818,27,16922,4395,281,12911,275,8210,285,8686,818,5098,15,20580,566,854,27,16922,4395,281,12911,275,8065,285,8686,854,5098,15,20580,566,898,27,16922,4395,281,12911,275,7544,285,8686,898,5098,15,20580,566,884,27,16922,4395,281,12911,275,5307,285,8686,884,5098,15,20580,566,1903,27,16922,4395,281,12911,275,6585,285,8686,1903,5098,15,20580,566,1249,27,16922,4395,281,12911,275,6752,285,8686,1249,5098,15,20580,566,2145,27,16922,4395,281,12911,275,6469,285,8686,2145,5098,15,20580,566,1638,27,16922,4395,281,12911,275,6157,285,8686,1638,5098,15,20580,566,1458,27,16922,4395,281,12911,275,5826,285,8686,1458,5098,15,20580,566,1668,27,16922,4395,281,12911,275,5403,285,8686,1668,5098,15,20580,566,1722,27,16922,4395,281,12911,275,5215,285,8686,1722,5098,15,20580,566,1283,27,16922,4395,281,12911,275,4695,285,8686,1283,5098,15,20580,566,655,27,16922,4395,281,12911,275,4748,285,8686,655,5098,15,20580,566,1384,27,16922,4395,281,12911,275,4267,285,8686,1384,5098,15,20580,566,3127,27,16922,4395,281,12911,275,4332,285,8686,3127,5098,15,20580,566,3307,27,16922,4395,281,12911,275,4050,285,8686,3307,5098,15,20580,566,3495,27,16922,4395,281,12911,275,4072,285,8686,3495,5098,15,20580,566,2164,27,16922,4395,281,12911,275,4059,285,8686,2164,5098,15,20580,566,2030,27,16922,4395,281,12911,275,4104,285,8686,2030,5098,15,20580,566,3436,27,16922,4395,281,12911,275,4022,285,8686,3436,5098,15,20580,566,3435,27,16922,4395,281,12911,275,4240,285,8686,3435,5098,15,20580,566,3349,27,16922,4395,281,12911,275,4765,285,8686,3349,5098,15,20580,566,3285,27,16922,4395,281,12911,275,6247,285,8686,3285,5098,15,20580,566,1884,27,16922,4395,281,12911,275,7901,285,8686,1884,5098,15,20580,566,4562,27,16922,4395,281,12911,275,10226,285,8686,4562,5098,15,20580,566,4567,27,16922,4395,281,12911,275,9748,285,8686,4567,5098,15,20580,566,5922,27,16922,4395,281,12911,275,9725,285,8686,5922,5098,15,20580,566,5910,27,16922,4395,281,12911,275,9354,285,8686,5910,5098,15,20580,566,4791,27,16922,4395,281,12911,275,8878,285,8686,4791,5098,15,20580,566,5540,27,16922,4395,281,12911,275,8441,285,8686,5540,5098,15,20580,566,5345,27,16922,4395,281,12911,275,8210,285,8686,5345,5098,15,20580,566,6480,27,16922,4395,281,12911,275,8065,285,8686,6480,5098,15,20580,566,6931,27,16922,4395,281,12911,275,7544,285,8686,6931,5098,15,20580,566,3387,27,16922,4395,281,12911,275,5307,285,8686,3387,5098,15,20580,566,7609,27,16922,4395,281,12911,275,6585,285,8686,7609,5098,15,20580,566,5976,27,16922,4395,281,12911,275,6752,285,8686,5976,5098,15,20580,566,7652,27,16922,4395,281,12911,275,6469,285,8686,7652,5098,15,20580,566,7127,27,16922,4395,281,12911,275,6157,285,8686,7127,5098,15,20580,566,5329,27,16922,4395,281,12911,275,5826,285,8686,5329,5098,15,20580,566,7904,27,16922,4395,281,12911,275,5403,285,8686,7904,5098,15,20580,566,7543,27,16922,4395,281,12911,275,5215,285,8686,7543,5098,15,20580,566,5693,27,16922,4395,281,12911,275,4695,285,8686,5693,5098,15,20580,566,7584,27,16922,4395,281,12911,275,4748,285,8686,7584,5098,15,20580,566,2456,27,16922,4395,281,12911,275,4267,285,8686,2456,5098,15,20580,566,8319,27,16922,4395,281,12911,275,4332,285,8686,8319,5098,15,20580,566,8073,27,16922,4395,281,12911,275,4050,285,8686,8073,5098,15,20580,566,8676,27,16922,4395,281,12911,275,4072,285,8686,8676,5098,15,20580,566,8255,27,16922,4395,281,12911,275,4059,285,8686,8255,5098,15,20580,566,7288,27,16922,4395,281,12911,275,4104,285,8686,7288,5098,15,20580,566,8026,27,16922,4395,281,12911,275,4022,285,8686,8026,5098,15,20580,566,8988,27,16922,4395,281,12911,275,4240,285,8686,8988,5098,15,20580,566,9135,27,16922,4395,281,12911,275,4765,285,8686,9135,5098,15,20580,566,8978,27,16922,4395,281,12911,275,6247,285,8686,8978,5098,15,20580,566,3925,27,16922,4395,281,12911,275,7901,285,8686,3925,5098,15,20580,566,9901,27,16922,4395,281,12911,275,10226,285,8686,9901,5098,15,20580,566,9743,27,16922,4395,281,12911,275,9748,285,8686,9743,5098,15,20580,566,9654,27,16922,4395,281,12911,275,9725,285,8686,9654,5098,15,20580,566,6705,27,16922,4395,281,12911,275,9354,285,8686,6705,5098,15,20580,566,7251,27,16922,4395,281,12911,275,8878,285,8686,7251,5098,15,20580,566,9523,27,16922,4395,281,12911,275,8441,285,8686,9523,5098,15,20580,566,9963,27,16922,4395,281,12911,275,8210,285,8686,9963,5098,15,20580,566,9934,27,16922,4395,281,12911,275,8065,285,8686,9934,5098,15,20580,566,10447,27,16922,4395,281,12911,275,7544,285,8686,10447,5098,15,20580,566,5571,27,16922,4395,281,12911,275,5307,285,8686,5571,5098,15,20580,566,11102,27,16922,4395,281,12911,275,6585,285,8686,11102,5098,15,20580,566,8187,27,16922,4395,281,12911,275,6752,285,8686,8187,5098,15,20580,566,11087,27,16922,4395,281,12911,275,6469,285,8686,11087,5098,15,20580,566,10677,27,16922,4395,281,12911,275,6157,285,8686,10677,5098,15,20580,566,6879,27,16922,4395,281,12911,275,5826,285,8686,6879,5098,15,20580,566,10909,27,16922,4395,281,12911,275,5403,285,8686,10909,5098,15,20580,566,10484,27,16922,4395,281,12911,275,5215,285,8686,10484,5098,15,20580,566,10523,27,16922,4395,281,12911,275,4695,285,8686,10523,5098,15,20580,566,11275,27,16922,4395,281,12911,275,4748,285,8686,11275,5098,15,20580,566,5096,27,16922,4395,281,12911,275,4267,285,8686,5096,5098,15,20580,566,11681,27,16922,4395,281,12911,275,4332,285,8686,11681,5098,15,20580,566,11487,27,16922,4395,281,12911,275,4050,285,8686,11487,5098,15,20580,566,11439,27,16922,4395,281,12911,275,4072,285,8686,11439,5098,15,20580,566,11130,27,16922,4395,281,12911,275,4059,285,8686,11130,5098,15,20580,566,9330,27,16922,4395,281,12911,275,4104,285,8686,9330,5098,15,20580,566,11614,27,16922,4395,281,12911,275,4022,285,8686,11614,5098,15,20580,566,11422,27,16922,4395,281,12911,275,4240,285,8686,11422,5098,15,20580,566,11003,27,16922,4395,281,12911,275,4765,285,8686,11003,5098,15,20580,566,11289,27,16922,4395,281,12911,275,6247,285,8686,11289,5098,15,20580,566,5091,27,16922,4395,281,12911,275,7901,285,8686,5091,5098,15,20580,566,11583,27,16922,4395,281,12911,275,10226,285,8686,11583,5098,15,20580,566,11266,27,16922,4395,281,12911,275,9748,285,8686,11266,5098,15,20580,566,11456,27,16922,4395,281,12911,275,9725,285,8686,11456,5098,15,20580,566,11107,27,16922,4395,281,12911,275,9354,285,8686,11107,5098,15,20580,566,5325,27,16922,4395,281,12911,275,8878,285,8686,5325,5098,15,20580,566,9161,27,16922,4395,281,12911,275,8441,285,8686,9161,5098,15,20580,566,10694,27,16922,4395,281,12911,275,8210,285,8686,10694,5098,15,20580,566,10508,27,16922,4395,281,12911,275,8065,285,8686,10508,5098,15,20580,566,8688,27,16922,4395,281,12911,275,7544,285,8686,8688,5098,15,20580,566,2233,27,16922,4395,281,12911,275,5307,285,8686,2233,5098,15,20580,566,8437,27,16922,4395,281,12911,275,6585,285,8686,8437,5098,15,20580,566,12197,27,16922,4395,281,12911,275,6752,285,8686,12197,5098,15,20580,566,13062,27,16922,4395,281,12911,275,6469,285,8686,13062,5098,15,20580,566,12131,27,16922,4395,281,12911,275,6157,285,8686,12131,5098,15,20580,566,12446,27,16922,4395,281,12911,275,5826,285,8686,12446,5098,15,20580,566,12708,27,16922,4395,281,12911,275,5403,285,8686,12708,5098,15,20580,566,14034,27,16922,4395,281,12911,275,5215,285,8686,14034,5098,15,20580,566,13278,27,16922,4395,281,12911,275,4695,285,8686,13278,5098,15,20580,566,12652,27,16922,4395,281,12911,275,4748,285,8686,12652,5098,15,20580,566,9199,27,16922,4395,281,12911,275,4267,285,8686,9199,5098,15,20580,566,11334,27,16922,4395,281,12911,275,4332,285,8686,11334,5098,15,20580,566,11633,27,16922,4395,281,12911,275,4050,285,8686,11633,5098,15,20580,566,11805,27,16922,4395,281,12911,275,4072,285,8686,11805,5098,15,20580,566,11601,27,16922,4395,281,12911,275,4059,285,8686,11601,5098,15,20580,566,11343,27,16922,4395,281,12911,275,4104,285,8686,11343,5098,15,20580,566,12472,27,16922,4395,281,12911,275,4022,285,8686,12472,5098,15,20580,566,12387,27,16922,4395,281,12911,275,4240,285,8686,12387,5098,15,20580,566,12643,27,16922,4395,281,12911,275,4765,285,8686,12643,5098,15,20580,566,12035,27,16922,4395,281,12911,275,6247,285,8686,12035,5098,15,50282],
+   "special_tokens_mask": [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1]
+  }
+ ],
+ "windows": {
+  "rule": "Rust classification_windows_for: labels and specials kept in every window, overlap min(32, capacity/4), at most 32 windows, else resourceDenied; label pool span = [<<LABEL>> index, next <<LABEL>> index or window length)",
+  "max_windows": 32,
+  "cases": [
+   {
+    "case": "plain_2",
+    "limit": 1024,
+    "windows": [
+     [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50369,2993,310,5910,1107,1711,15,50282]
+    ],
+    "label_spans": [
+     [
+      [1,12],
+      [12,36]
+     ]
+    ]
+   },
+   {
+    "case": "plain_39",
+    "limit": 1344,
+    "windows": [
+     [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50368,515,5567,8692,27,253,13372,8599,253,2608,1633,2173,670,253,2608,390,616,1211,4112,50368,15810,27,271,11104,1318,273,247,2181,13,985,390,1924,50368,25857,1201,27,253,3522,273,247,1436,434,14348,50368,17932,2531,27,247,1436,434,18177,13,10861,13,6489,13,1318,390,21692,1617,50368,25756,420,27,247,1436,434,2852,2098,13,8208,390,4736,50368,24693,27,247,4758,1318,390,2715,273,247,985,50368,38286,318,27,247,30170,13,1340,390,7830,16883,342,697,3806,13,5382,390,2408,50368,22045,27,247,4481,13,4579,13,2953,390,6016,273,247,1436,390,19156,50368,5528,15831,27,247,10618,273,1633,4767,4321,50368,33642,27,247,11371,390,11120,1527,3061,13,9612,390,18235,50368,43052,27,247,1436,434,2143,13,4248,390,1673,273,1263,50368,8045,27,247,6312,3367,2362,390,2793,50368,15356,27,247,1436,434,1786,1617,50368,31668,27,271,21674,13,2127,390,4328,273,247,2181,390,1924,50368,15697,27,247,1895,13,7505,390,7119,342,247,2181,390,985,50368,4835,1375,27,253,1375,390,1375,1818,273,247,789,5382,13,1340,390,1924,13,390,247,2451,906,50368,4175,1562,3708,27,1880,247,1436,310,7028,13,2014,13,9583,13,32806,390,5261,12997,50368,10994,27,247,4080,1318,390,1385,273,1633,50368,1590,3048,27,767,4454,326,3730,281,253,1072,2181,50368,20774,318,27,247,1436,434,2628,13,2554,390,11169,50368,27422,27,835,247,1436,3249,432,390,8899,598,50368,29079,27,247,3520,11104,273,247,1436,342,697,1318,50368,993,12426,27,1633,247,1436,21186,390,556,13,1690,29286,50368,3456,1793,27,271,6843,751,13,34941,390,18069,13,1690,5657,13,1232,285,3453,3740,50368,45760,27,253,5018,390,6306,1232,323,2509,247,4836,50368,10408,3708,27,835,247,2199,13,789,4963,390,2098,3213,9572,13,390,697,9355,1735,3213,50368,81,25125,27,1633,8686,13,342,22894,13,4376,390,24451,50368,40328,70,27,253,1921,1677,323,247,3061,13,4086,390,2216,4327,50368,46397,27,253,13898,875,247,1436,285,1529,2173,1436,50368,373,1435,27,835,247,1436,4852,50368,27861,460,27,247,41633,390,36108,2425,273,247,1436,50368,15093,3646,27,247,4865,4086,13,3646,390,2701,50368,44128,27,271,14286,390,20639,342,247,4767,673,50368,27169,27,247,14430,13,3310,13,29956,390,2408,22584,50368,19210,3879,27,849,247,4907,4968,13,985,13,3923,390,1566,37824,13,6548,390,10224,672,908,50368,1601,2362,27,271,2250,247,1436,390,5570,2335,327,253,789,13,824,347,247,4993,13,1408,13,1818,390,10551,50368,1601,4328,27,835,247,1436,2987,50369,42,4395,281,20734,1390,7203,285,309,789,347,247,15339,15,50282]
+    ],
+    "label_spans": [
+     [
+      [1,12],
+      [12,28],
+      [28,47],
+      [47,60],
+      [60,71],
+      [71,88],
+      [88,101],
+      [101,112],
+      [112,130],
+      [130,146],
+      [146,156],
+      [156,169],
+      [169,182],
+      [182,191],
+      [191,199],
+      [199,213],
+      [213,227],
+      [227,249],
+      [249,268],
+      [268,278],
+      [278,290],
+      [290,302],
+      [302,313],
+      [313,325],
+      [325,338],
+      [338,357],
+      [357,369],
+      [369,389],
+      [389,402],
+      [402,417],
+      [417,429],
+      [429,437],
+      [437,449],
+      [449,460],
+      [460,471],
+      [471,483],
+      [483,504],
+      [504,529],
+      [529,552]
+     ]
+    ]
+   },
+   {
+    "case": "long_span",
+    "limit": 1344,
+    "windows": [
+     [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50368,515,5567,8692,27,253,13372,8599,253,2608,1633,2173,670,253,2608,390,616,1211,4112,50368,15810,27,271,11104,1318,273,247,2181,13,985,390,1924,50368,25857,1201,27,253,3522,273,247,1436,434,14348,50368,17932,2531,27,247,1436,434,18177,13,10861,13,6489,13,1318,390,21692,1617,50368,25756,420,27,247,1436,434,2852,2098,13,8208,390,4736,50368,24693,27,247,4758,1318,390,2715,273,247,985,50368,38286,318,27,247,30170,13,1340,390,7830,16883,342,697,3806,13,5382,390,2408,50368,22045,27,247,4481,13,4579,13,2953,390,6016,273,247,1436,390,19156,50368,5528,15831,27,247,10618,273,1633,4767,4321,50368,33642,27,247,11371,390,11120,1527,3061,13,9612,390,18235,50368,43052,27,247,1436,434,2143,13,4248,390,1673,273,1263,50368,8045,27,247,6312,3367,2362,390,2793,50368,15356,27,247,1436,434,1786,1617,50368,31668,27,271,21674,13,2127,390,4328,273,247,2181,390,1924,50368,15697,27,247,1895,13,7505,390,7119,342,247,2181,390,985,50368,4835,1375,27,253,1375,390,1375,1818,273,247,789,5382,13,1340,390,1924,13,390,247,2451,906,50368,4175,1562,3708,27,1880,247,1436,310,7028,13,2014,13,9583,13,32806,390,5261,12997,50368,10994,27,247,4080,1318,390,1385,273,1633,50368,1590,3048,27,767,4454,326,3730,281,253,1072,2181,50368,20774,318,27,247,1436,434,2628,13,2554,390,11169,50368,27422,27,835,247,1436,3249,432,390,8899,598,50368,29079,27,247,3520,11104,273,247,1436,342,697,1318,50368,993,12426,27,1633,247,1436,21186,390,556,13,1690,29286,50368,3456,1793,27,271,6843,751,13,34941,390,18069,13,1690,5657,13,1232,285,3453,3740,50368,45760,27,253,5018,390,6306,1232,323,2509,247,4836,50368,10408,3708,27,835,247,2199,13,789,4963,390,2098,3213,9572,13,390,697,9355,1735,3213,50368,81,25125,27,1633,8686,13,342,22894,13,4376,390,24451,50368,40328,70,27,253,1921,1677,323,247,3061,13,4086,390,2216,4327,50368,46397,27,253,13898,875,247,1436,285,1529,2173,1436,50368,373,1435,27,835,247,1436,4852,50368,27861,460,27,247,41633,390,36108,2425,273,247,1436,50368,15093,3646,27,247,4865,4086,13,3646,390,2701,50368,44128,27,271,14286,390,20639,342,247,4767,673,50368,27169,27,247,14430,13,3310,13,29956,390,2408,22584,50368,19210,3879,27,849,247,4907,4968,13,985,13,3923,390,1566,37824,13,6548,390,10224,672,908,50368,1601,2362,27,271,2250,247,1436,390,5570,2335,327,253,789,13,824,347,247,4993,13,1408,13,1818,390,10551,50368,1601,4328,27,835,247,1436,2987,50369,29710,566,470,27,16922,4395,281,12911,275,7901,285,8686,470,5098,15,20580,566,337,27,16922,4395,281,12911,275,10226,285,8686,337,5098,15,20580,566,374,27,16922,4395,281,12911,275,9748,285,8686,374,5098,15,20580,566,495,27,16922,4395,281,12911,275,9725,285,8686,495,5098,15,20580,566,577,27,16922,4395,281,12911,275,9354,285,8686,577,5098,15,20580,566,608,27,16922,4395,281,12911,275,8878,285,8686,608,5098,15,20580,566,721,27,16922,4395,281,12911,275,8441,285,8686,721,5098,15,20580,566,818,27,16922,4395,281,12911,275,8210,285,8686,818,5098,15,20580,566,854,27,16922,4395,281,12911,275,8065,285,8686,854,5098,15,20580,566,898,27,16922,4395,281,12911,275,7544,285,8686,898,5098,15,20580,566,884,27,16922,4395,281,12911,275,5307,285,8686,884,5098,15,20580,566,1903,27,16922,4395,281,12911,275,6585,285,8686,1903,5098,15,20580,566,1249,27,16922,4395,281,12911,275,6752,285,8686,1249,5098,15,20580,566,2145,27,16922,4395,281,12911,275,6469,285,8686,2145,5098,15,20580,566,1638,27,16922,4395,281,12911,275,6157,285,8686,1638,5098,15,20580,566,1458,27,16922,4395,281,12911,275,5826,285,8686,1458,5098,15,20580,566,1668,27,16922,4395,281,12911,275,5403,285,8686,1668,5098,15,20580,566,1722,27,16922,4395,281,12911,275,5215,285,8686,1722,5098,15,20580,566,1283,27,16922,4395,281,12911,275,4695,285,8686,1283,5098,15,20580,566,655,27,16922,4395,281,12911,275,4748,285,8686,655,5098,15,20580,566,1384,27,16922,4395,281,12911,275,4267,285,8686,1384,5098,15,20580,566,3127,27,16922,4395,281,12911,275,4332,285,8686,3127,5098,15,20580,566,3307,27,16922,4395,281,12911,275,4050,285,8686,3307,5098,15,20580,566,3495,27,16922,4395,281,12911,275,4072,285,8686,3495,5098,15,20580,566,2164,27,16922,4395,281,12911,275,4059,285,8686,2164,5098,15,20580,566,2030,27,16922,4395,281,12911,275,4104,285,8686,2030,5098,15,20580,566,3436,27,16922,4395,281,12911,275,4022,285,8686,3436,5098,15,20580,566,3435,27,16922,4395,281,12911,275,4240,285,8686,3435,5098,15,20580,566,3349,27,16922,4395,281,12911,275,4765,285,8686,3349,5098,15,20580,566,3285,27,16922,4395,281,12911,275,6247,285,8686,3285,5098,15,20580,566,1884,27,16922,4395,281,12911,275,7901,285,8686,1884,5098,15,20580,566,4562,27,16922,4395,281,12911,275,10226,285,8686,4562,5098,15,20580,566,4567,27,16922,4395,281,12911,275,9748,285,8686,4567,5098,15,20580,566,5922,27,16922,4395,281,12911,275,9725,285,8686,5922,5098,15,20580,566,5910,27,16922,4395,281,12911,275,9354,285,8686,5910,5098,15,20580,566,4791,27,16922,4395,281,12911,275,8878,285,8686,4791,5098,15,20580,566,5540,27,16922,4395,281,12911,275,8441,285,8686,5540,5098,15,20580,566,5345,27,16922,4395,281,12911,275,8210,285,8686,5345,5098,15,20580,566,6480,27,16922,4395,281,12911,275,8065,285,8686,6480,5098,15,20580,566,6931,27,16922,4395,281,12911,275,7544,285,8686,6931,5098,15,20580,566,3387,27,16922,4395,281,12911,275,5307,285,8686,3387,5098,15,20580,566,7609,27,16922,4395,281,12911,275,6585,285,8686,7609,5098,15,20580,566,5976,27,16922,4395,281,12911,275,6752,285,8686,5976,5098,15,20580,566,7652,27,16922,4395,281,12911,275,6469,285,8686,7652,5098,15,20580,566,7127,27,16922,4395,281,12911,275,6157,285,8686,7127,5098,15,20580,566,5329,27,16922,4395,281,12911,275,5826,285,8686,5329,5098,15,20580,566,7904,27,16922,4395,281,12911,275,5403,285,8686,7904,5098,15,20580,566,7543,27,16922,4395,281,12911,275,5215,285,8686,7543,5098,15,20580,566,5693,27,16922,4395,281,12911,275,4695,285,8686,5693,5098,15,20580,566,7584,27,16922,4395,281,12911,275,4748,285,8686,7584,5098,15,20580,566,2456,27,16922,4395,281,12911,275,4267,285,8686,2456,5098,15,20580,566,8319,27,16922,4395,281,12911,275,4332,285,8686,8319,5098,15,20580,566,8073,27,16922,4395,281,12911,275,4050,285,8686,8073,5098,15,20580,566,8676,27,16922,4395,281,12911,275,4072,50282],
+     [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50368,515,5567,8692,27,253,13372,8599,253,2608,1633,2173,670,253,2608,390,616,1211,4112,50368,15810,27,271,11104,1318,273,247,2181,13,985,390,1924,50368,25857,1201,27,253,3522,273,247,1436,434,14348,50368,17932,2531,27,247,1436,434,18177,13,10861,13,6489,13,1318,390,21692,1617,50368,25756,420,27,247,1436,434,2852,2098,13,8208,390,4736,50368,24693,27,247,4758,1318,390,2715,273,247,985,50368,38286,318,27,247,30170,13,1340,390,7830,16883,342,697,3806,13,5382,390,2408,50368,22045,27,247,4481,13,4579,13,2953,390,6016,273,247,1436,390,19156,50368,5528,15831,27,247,10618,273,1633,4767,4321,50368,33642,27,247,11371,390,11120,1527,3061,13,9612,390,18235,50368,43052,27,247,1436,434,2143,13,4248,390,1673,273,1263,50368,8045,27,247,6312,3367,2362,390,2793,50368,15356,27,247,1436,434,1786,1617,50368,31668,27,271,21674,13,2127,390,4328,273,247,2181,390,1924,50368,15697,27,247,1895,13,7505,390,7119,342,247,2181,390,985,50368,4835,1375,27,253,1375,390,1375,1818,273,247,789,5382,13,1340,390,1924,13,390,247,2451,906,50368,4175,1562,3708,27,1880,247,1436,310,7028,13,2014,13,9583,13,32806,390,5261,12997,50368,10994,27,247,4080,1318,390,1385,273,1633,50368,1590,3048,27,767,4454,326,3730,281,253,1072,2181,50368,20774,318,27,247,1436,434,2628,13,2554,390,11169,50368,27422,27,835,247,1436,3249,432,390,8899,598,50368,29079,27,247,3520,11104,273,247,1436,342,697,1318,50368,993,12426,27,1633,247,1436,21186,390,556,13,1690,29286,50368,3456,1793,27,271,6843,751,13,34941,390,18069,13,1690,5657,13,1232,285,3453,3740,50368,45760,27,253,5018,390,6306,1232,323,2509,247,4836,50368,10408,3708,27,835,247,2199,13,789,4963,390,2098,3213,9572,13,390,697,9355,1735,3213,50368,81,25125,27,1633,8686,13,342,22894,13,4376,390,24451,50368,40328,70,27,253,1921,1677,323,247,3061,13,4086,390,2216,4327,50368,46397,27,253,13898,875,247,1436,285,1529,2173,1436,50368,373,1435,27,835,247,1436,4852,50368,27861,460,27,247,41633,390,36108,2425,273,247,1436,50368,15093,3646,27,247,4865,4086,13,3646,390,2701,50368,44128,27,271,14286,390,20639,342,247,4767,673,50368,27169,27,247,14430,13,3310,13,29956,390,2408,22584,50368,19210,3879,27,849,247,4907,4968,13,985,13,3923,390,1566,37824,13,6548,390,10224,672,908,50368,1601,2362,27,271,2250,247,1436,390,5570,2335,327,253,789,13,824,347,247,4993,13,1408,13,1818,390,10551,50368,1601,4328,27,835,247,1436,2987,50369,275,4332,285,8686,8319,5098,15,20580,566,8073,27,16922,4395,281,12911,275,4050,285,8686,8073,5098,15,20580,566,8676,27,16922,4395,281,12911,275,4072,285,8686,8676,5098,15,20580,566,8255,27,16922,4395,281,12911,275,4059,285,8686,8255,5098,15,20580,566,7288,27,16922,4395,281,12911,275,4104,285,8686,7288,5098,15,20580,566,8026,27,16922,4395,281,12911,275,4022,285,8686,8026,5098,15,20580,566,8988,27,16922,4395,281,12911,275,4240,285,8686,8988,5098,15,20580,566,9135,27,16922,4395,281,12911,275,4765,285,8686,9135,5098,15,20580,566,8978,27,16922,4395,281,12911,275,6247,285,8686,8978,5098,15,20580,566,3925,27,16922,4395,281,12911,275,7901,285,8686,3925,5098,15,20580,566,9901,27,16922,4395,281,12911,275,10226,285,8686,9901,5098,15,20580,566,9743,27,16922,4395,281,12911,275,9748,285,8686,9743,5098,15,20580,566,9654,27,16922,4395,281,12911,275,9725,285,8686,9654,5098,15,20580,566,6705,27,16922,4395,281,12911,275,9354,285,8686,6705,5098,15,20580,566,7251,27,16922,4395,281,12911,275,8878,285,8686,7251,5098,15,20580,566,9523,27,16922,4395,281,12911,275,8441,285,8686,9523,5098,15,20580,566,9963,27,16922,4395,281,12911,275,8210,285,8686,9963,5098,15,20580,566,9934,27,16922,4395,281,12911,275,8065,285,8686,9934,5098,15,20580,566,10447,27,16922,4395,281,12911,275,7544,285,8686,10447,5098,15,20580,566,5571,27,16922,4395,281,12911,275,5307,285,8686,5571,5098,15,20580,566,11102,27,16922,4395,281,12911,275,6585,285,8686,11102,5098,15,20580,566,8187,27,16922,4395,281,12911,275,6752,285,8686,8187,5098,15,20580,566,11087,27,16922,4395,281,12911,275,6469,285,8686,11087,5098,15,20580,566,10677,27,16922,4395,281,12911,275,6157,285,8686,10677,5098,15,20580,566,6879,27,16922,4395,281,12911,275,5826,285,8686,6879,5098,15,20580,566,10909,27,16922,4395,281,12911,275,5403,285,8686,10909,5098,15,20580,566,10484,27,16922,4395,281,12911,275,5215,285,8686,10484,5098,15,20580,566,10523,27,16922,4395,281,12911,275,4695,285,8686,10523,5098,15,20580,566,11275,27,16922,4395,281,12911,275,4748,285,8686,11275,5098,15,20580,566,5096,27,16922,4395,281,12911,275,4267,285,8686,5096,5098,15,20580,566,11681,27,16922,4395,281,12911,275,4332,285,8686,11681,5098,15,20580,566,11487,27,16922,4395,281,12911,275,4050,285,8686,11487,5098,15,20580,566,11439,27,16922,4395,281,12911,275,4072,285,8686,11439,5098,15,20580,566,11130,27,16922,4395,281,12911,275,4059,285,8686,11130,5098,15,20580,566,9330,27,16922,4395,281,12911,275,4104,285,8686,9330,5098,15,20580,566,11614,27,16922,4395,281,12911,275,4022,285,8686,11614,5098,15,20580,566,11422,27,16922,4395,281,12911,275,4240,285,8686,11422,5098,15,20580,566,11003,27,16922,4395,281,12911,275,4765,285,8686,11003,5098,15,20580,566,11289,27,16922,4395,281,12911,275,6247,285,8686,11289,5098,15,20580,566,5091,27,16922,4395,281,12911,275,7901,285,8686,5091,5098,15,20580,566,11583,27,16922,4395,281,12911,275,10226,285,8686,11583,5098,15,20580,566,11266,27,16922,4395,281,12911,275,9748,285,8686,11266,5098,15,20580,566,11456,27,16922,4395,281,12911,275,9725,285,8686,11456,5098,15,20580,566,11107,27,16922,4395,281,12911,275,9354,285,8686,11107,5098,15,20580,566,5325,27,16922,4395,281,12911,275,8878,285,8686,5325,5098,15,20580,566,9161,27,16922,4395,281,12911,275,8441,285,8686,9161,5098,15,20580,566,10694,27,16922,4395,281,12911,275,8210,285,8686,10694,5098,15,20580,566,10508,27,16922,4395,281,12911,275,8065,285,8686,10508,5098,15,20580,566,8688,27,16922,4395,281,12911,275,7544,285,8686,8688,5098,15,20580,566,2233,27,16922,4395,281,12911,275,5307,285,8686,2233,5098,15,20580,566,8437,27,16922,4395,281,12911,275,6585,285,8686,8437,5098,15,20580,566,12197,27,16922,4395,281,12911,275,6752,285,8686,12197,5098,15,20580,566,13062,27,16922,4395,281,12911,275,6469,285,8686,13062,5098,15,20580,566,12131,27,16922,4395,281,12911,275,6157,285,8686,12131,5098,15,20580,566,12446,50282],
+     [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50368,515,5567,8692,27,253,13372,8599,253,2608,1633,2173,670,253,2608,390,616,1211,4112,50368,15810,27,271,11104,1318,273,247,2181,13,985,390,1924,50368,25857,1201,27,253,3522,273,247,1436,434,14348,50368,17932,2531,27,247,1436,434,18177,13,10861,13,6489,13,1318,390,21692,1617,50368,25756,420,27,247,1436,434,2852,2098,13,8208,390,4736,50368,24693,27,247,4758,1318,390,2715,273,247,985,50368,38286,318,27,247,30170,13,1340,390,7830,16883,342,697,3806,13,5382,390,2408,50368,22045,27,247,4481,13,4579,13,2953,390,6016,273,247,1436,390,19156,50368,5528,15831,27,247,10618,273,1633,4767,4321,50368,33642,27,247,11371,390,11120,1527,3061,13,9612,390,18235,50368,43052,27,247,1436,434,2143,13,4248,390,1673,273,1263,50368,8045,27,247,6312,3367,2362,390,2793,50368,15356,27,247,1436,434,1786,1617,50368,31668,27,271,21674,13,2127,390,4328,273,247,2181,390,1924,50368,15697,27,247,1895,13,7505,390,7119,342,247,2181,390,985,50368,4835,1375,27,253,1375,390,1375,1818,273,247,789,5382,13,1340,390,1924,13,390,247,2451,906,50368,4175,1562,3708,27,1880,247,1436,310,7028,13,2014,13,9583,13,32806,390,5261,12997,50368,10994,27,247,4080,1318,390,1385,273,1633,50368,1590,3048,27,767,4454,326,3730,281,253,1072,2181,50368,20774,318,27,247,1436,434,2628,13,2554,390,11169,50368,27422,27,835,247,1436,3249,432,390,8899,598,50368,29079,27,247,3520,11104,273,247,1436,342,697,1318,50368,993,12426,27,1633,247,1436,21186,390,556,13,1690,29286,50368,3456,1793,27,271,6843,751,13,34941,390,18069,13,1690,5657,13,1232,285,3453,3740,50368,45760,27,253,5018,390,6306,1232,323,2509,247,4836,50368,10408,3708,27,835,247,2199,13,789,4963,390,2098,3213,9572,13,390,697,9355,1735,3213,50368,81,25125,27,1633,8686,13,342,22894,13,4376,390,24451,50368,40328,70,27,253,1921,1677,323,247,3061,13,4086,390,2216,4327,50368,46397,27,253,13898,875,247,1436,285,1529,2173,1436,50368,373,1435,27,835,247,1436,4852,50368,27861,460,27,247,41633,390,36108,2425,273,247,1436,50368,15093,3646,27,247,4865,4086,13,3646,390,2701,50368,44128,27,271,14286,390,20639,342,247,4767,673,50368,27169,27,247,14430,13,3310,13,29956,390,2408,22584,50368,19210,3879,27,849,247,4907,4968,13,985,13,3923,390,1566,37824,13,6548,390,10224,672,908,50368,1601,2362,27,271,2250,247,1436,390,5570,2335,327,253,789,13,824,347,247,4993,13,1408,13,1818,390,10551,50368,1601,4328,27,835,247,1436,2987,50369,566,13062,27,16922,4395,281,12911,275,6469,285,8686,13062,5098,15,20580,566,12131,27,16922,4395,281,12911,275,6157,285,8686,12131,5098,15,20580,566,12446,27,16922,4395,281,12911,275,5826,285,8686,12446,5098,15,20580,566,12708,27,16922,4395,281,12911,275,5403,285,8686,12708,5098,15,20580,566,14034,27,16922,4395,281,12911,275,5215,285,8686,14034,5098,15,20580,566,13278,27,16922,4395,281,12911,275,4695,285,8686,13278,5098,15,20580,566,12652,27,16922,4395,281,12911,275,4748,285,8686,12652,5098,15,20580,566,9199,27,16922,4395,281,12911,275,4267,285,8686,9199,5098,15,20580,566,11334,27,16922,4395,281,12911,275,4332,285,8686,11334,5098,15,20580,566,11633,27,16922,4395,281,12911,275,4050,285,8686,11633,5098,15,20580,566,11805,27,16922,4395,281,12911,275,4072,285,8686,11805,5098,15,20580,566,11601,27,16922,4395,281,12911,275,4059,285,8686,11601,5098,15,20580,566,11343,27,16922,4395,281,12911,275,4104,285,8686,11343,5098,15,20580,566,12472,27,16922,4395,281,12911,275,4022,285,8686,12472,5098,15,20580,566,12387,27,16922,4395,281,12911,275,4240,285,8686,12387,5098,15,20580,566,12643,27,16922,4395,281,12911,275,4765,285,8686,12643,5098,15,20580,566,12035,27,16922,4395,281,12911,275,6247,285,8686,12035,5098,15,50282]
+    ],
+    "label_spans": [
+     [
+      [1,12],
+      [12,28],
+      [28,47],
+      [47,60],
+      [60,71],
+      [71,88],
+      [88,101],
+      [101,112],
+      [112,130],
+      [130,146],
+      [146,156],
+      [156,169],
+      [169,182],
+      [182,191],
+      [191,199],
+      [199,213],
+      [213,227],
+      [227,249],
+      [249,268],
+      [268,278],
+      [278,290],
+      [290,302],
+      [302,313],
+      [313,325],
+      [325,338],
+      [338,357],
+      [357,369],
+      [369,389],
+      [389,402],
+      [402,417],
+      [417,429],
+      [429,437],
+      [437,449],
+      [449,460],
+      [460,471],
+      [471,483],
+      [483,504],
+      [504,529],
+      [529,1344]
+     ],
+     [
+      [1,12],
+      [12,28],
+      [28,47],
+      [47,60],
+      [60,71],
+      [71,88],
+      [88,101],
+      [101,112],
+      [112,130],
+      [130,146],
+      [146,156],
+      [156,169],
+      [169,182],
+      [182,191],
+      [191,199],
+      [199,213],
+      [213,227],
+      [227,249],
+      [249,268],
+      [268,278],
+      [278,290],
+      [290,302],
+      [302,313],
+      [313,325],
+      [325,338],
+      [338,357],
+      [357,369],
+      [369,389],
+      [389,402],
+      [402,417],
+      [417,429],
+      [429,437],
+      [437,449],
+      [449,460],
+      [460,471],
+      [471,483],
+      [483,504],
+      [504,529],
+      [529,1344]
+     ],
+     [
+      [1,12],
+      [12,28],
+      [28,47],
+      [47,60],
+      [60,71],
+      [71,88],
+      [88,101],
+      [101,112],
+      [112,130],
+      [130,146],
+      [146,156],
+      [156,169],
+      [169,182],
+      [182,191],
+      [191,199],
+      [199,213],
+      [213,227],
+      [227,249],
+      [249,268],
+      [268,278],
+      [278,290],
+      [290,302],
+      [302,313],
+      [313,325],
+      [325,338],
+      [338,357],
+      [357,369],
+      [369,389],
+      [389,402],
+      [402,417],
+      [417,429],
+      [429,437],
+      [437,449],
+      [449,460],
+      [460,471],
+      [471,483],
+      [483,504],
+      [504,529],
+      [529,793]
+     ]
+    ]
+   },
+   {
+    "case": "long_span",
+    "limit": 1024,
+    "windows": [
+     [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50368,515,5567,8692,27,253,13372,8599,253,2608,1633,2173,670,253,2608,390,616,1211,4112,50368,15810,27,271,11104,1318,273,247,2181,13,985,390,1924,50368,25857,1201,27,253,3522,273,247,1436,434,14348,50368,17932,2531,27,247,1436,434,18177,13,10861,13,6489,13,1318,390,21692,1617,50368,25756,420,27,247,1436,434,2852,2098,13,8208,390,4736,50368,24693,27,247,4758,1318,390,2715,273,247,985,50368,38286,318,27,247,30170,13,1340,390,7830,16883,342,697,3806,13,5382,390,2408,50368,22045,27,247,4481,13,4579,13,2953,390,6016,273,247,1436,390,19156,50368,5528,15831,27,247,10618,273,1633,4767,4321,50368,33642,27,247,11371,390,11120,1527,3061,13,9612,390,18235,50368,43052,27,247,1436,434,2143,13,4248,390,1673,273,1263,50368,8045,27,247,6312,3367,2362,390,2793,50368,15356,27,247,1436,434,1786,1617,50368,31668,27,271,21674,13,2127,390,4328,273,247,2181,390,1924,50368,15697,27,247,1895,13,7505,390,7119,342,247,2181,390,985,50368,4835,1375,27,253,1375,390,1375,1818,273,247,789,5382,13,1340,390,1924,13,390,247,2451,906,50368,4175,1562,3708,27,1880,247,1436,310,7028,13,2014,13,9583,13,32806,390,5261,12997,50368,10994,27,247,4080,1318,390,1385,273,1633,50368,1590,3048,27,767,4454,326,3730,281,253,1072,2181,50368,20774,318,27,247,1436,434,2628,13,2554,390,11169,50368,27422,27,835,247,1436,3249,432,390,8899,598,50368,29079,27,247,3520,11104,273,247,1436,342,697,1318,50368,993,12426,27,1633,247,1436,21186,390,556,13,1690,29286,50368,3456,1793,27,271,6843,751,13,34941,390,18069,13,1690,5657,13,1232,285,3453,3740,50368,45760,27,253,5018,390,6306,1232,323,2509,247,4836,50368,10408,3708,27,835,247,2199,13,789,4963,390,2098,3213,9572,13,390,697,9355,1735,3213,50368,81,25125,27,1633,8686,13,342,22894,13,4376,390,24451,50368,40328,70,27,253,1921,1677,323,247,3061,13,4086,390,2216,4327,50368,46397,27,253,13898,875,247,1436,285,1529,2173,1436,50368,373,1435,27,835,247,1436,4852,50368,27861,460,27,247,41633,390,36108,2425,273,247,1436,50368,15093,3646,27,247,4865,4086,13,3646,390,2701,50368,44128,27,271,14286,390,20639,342,247,4767,673,50368,27169,27,247,14430,13,3310,13,29956,390,2408,22584,50368,19210,3879,27,849,247,4907,4968,13,985,13,3923,390,1566,37824,13,6548,390,10224,672,908,50368,1601,2362,27,271,2250,247,1436,390,5570,2335,327,253,789,13,824,347,247,4993,13,1408,13,1818,390,10551,50368,1601,4328,27,835,247,1436,2987,50369,29710,566,470,27,16922,4395,281,12911,275,7901,285,8686,470,5098,15,20580,566,337,27,16922,4395,281,12911,275,10226,285,8686,337,5098,15,20580,566,374,27,16922,4395,281,12911,275,9748,285,8686,374,5098,15,20580,566,495,27,16922,4395,281,12911,275,9725,285,8686,495,5098,15,20580,566,577,27,16922,4395,281,12911,275,9354,285,8686,577,5098,15,20580,566,608,27,16922,4395,281,12911,275,8878,285,8686,608,5098,15,20580,566,721,27,16922,4395,281,12911,275,8441,285,8686,721,5098,15,20580,566,818,27,16922,4395,281,12911,275,8210,285,8686,818,5098,15,20580,566,854,27,16922,4395,281,12911,275,8065,285,8686,854,5098,15,20580,566,898,27,16922,4395,281,12911,275,7544,285,8686,898,5098,15,20580,566,884,27,16922,4395,281,12911,275,5307,285,8686,884,5098,15,20580,566,1903,27,16922,4395,281,12911,275,6585,285,8686,1903,5098,15,20580,566,1249,27,16922,4395,281,12911,275,6752,285,8686,1249,5098,15,20580,566,2145,27,16922,4395,281,12911,275,6469,285,8686,2145,5098,15,20580,566,1638,27,16922,4395,281,12911,275,6157,285,8686,1638,5098,15,20580,566,1458,27,16922,4395,281,12911,275,5826,285,8686,1458,5098,15,20580,566,1668,27,16922,4395,281,12911,275,5403,285,8686,1668,5098,15,20580,566,1722,27,16922,4395,281,12911,275,5215,285,8686,1722,5098,15,20580,566,1283,27,16922,4395,281,12911,275,4695,285,8686,1283,5098,15,20580,566,655,27,16922,4395,281,12911,275,4748,285,8686,655,5098,15,20580,566,1384,27,16922,4395,281,12911,275,4267,285,8686,1384,5098,15,20580,566,3127,27,16922,4395,281,12911,275,4332,285,8686,3127,5098,15,20580,566,3307,27,16922,4395,281,12911,275,4050,285,8686,3307,5098,15,20580,566,3495,27,16922,4395,281,12911,275,4072,285,8686,3495,5098,15,20580,566,2164,27,16922,4395,281,12911,275,4059,285,8686,2164,5098,15,20580,566,2030,27,16922,4395,281,12911,275,4104,285,8686,2030,5098,15,20580,566,3436,27,16922,4395,281,12911,275,4022,285,8686,3436,5098,15,20580,566,3435,27,16922,4395,281,12911,275,4240,285,8686,3435,5098,15,20580,566,3349,27,16922,4395,281,12911,275,4765,285,8686,3349,5098,15,20580,566,3285,27,16922,4395,281,12911,275,6247,285,8686,3285,5098,15,20580,566,1884,27,16922,4395,281,12911,275,7901,285,8686,1884,5098,15,20580,566,4562,27,16922,4395,281,12911,275,10226,285,8686,4562,5098,15,20580,566,4567,27,16922,50282],
+     [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50368,515,5567,8692,27,253,13372,8599,253,2608,1633,2173,670,253,2608,390,616,1211,4112,50368,15810,27,271,11104,1318,273,247,2181,13,985,390,1924,50368,25857,1201,27,253,3522,273,247,1436,434,14348,50368,17932,2531,27,247,1436,434,18177,13,10861,13,6489,13,1318,390,21692,1617,50368,25756,420,27,247,1436,434,2852,2098,13,8208,390,4736,50368,24693,27,247,4758,1318,390,2715,273,247,985,50368,38286,318,27,247,30170,13,1340,390,7830,16883,342,697,3806,13,5382,390,2408,50368,22045,27,247,4481,13,4579,13,2953,390,6016,273,247,1436,390,19156,50368,5528,15831,27,247,10618,273,1633,4767,4321,50368,33642,27,247,11371,390,11120,1527,3061,13,9612,390,18235,50368,43052,27,247,1436,434,2143,13,4248,390,1673,273,1263,50368,8045,27,247,6312,3367,2362,390,2793,50368,15356,27,247,1436,434,1786,1617,50368,31668,27,271,21674,13,2127,390,4328,273,247,2181,390,1924,50368,15697,27,247,1895,13,7505,390,7119,342,247,2181,390,985,50368,4835,1375,27,253,1375,390,1375,1818,273,247,789,5382,13,1340,390,1924,13,390,247,2451,906,50368,4175,1562,3708,27,1880,247,1436,310,7028,13,2014,13,9583,13,32806,390,5261,12997,50368,10994,27,247,4080,1318,390,1385,273,1633,50368,1590,3048,27,767,4454,326,3730,281,253,1072,2181,50368,20774,318,27,247,1436,434,2628,13,2554,390,11169,50368,27422,27,835,247,1436,3249,432,390,8899,598,50368,29079,27,247,3520,11104,273,247,1436,342,697,1318,50368,993,12426,27,1633,247,1436,21186,390,556,13,1690,29286,50368,3456,1793,27,271,6843,751,13,34941,390,18069,13,1690,5657,13,1232,285,3453,3740,50368,45760,27,253,5018,390,6306,1232,323,2509,247,4836,50368,10408,3708,27,835,247,2199,13,789,4963,390,2098,3213,9572,13,390,697,9355,1735,3213,50368,81,25125,27,1633,8686,13,342,22894,13,4376,390,24451,50368,40328,70,27,253,1921,1677,323,247,3061,13,4086,390,2216,4327,50368,46397,27,253,13898,875,247,1436,285,1529,2173,1436,50368,373,1435,27,835,247,1436,4852,50368,27861,460,27,247,41633,390,36108,2425,273,247,1436,50368,15093,3646,27,247,4865,4086,13,3646,390,2701,50368,44128,27,271,14286,390,20639,342,247,4767,673,50368,27169,27,247,14430,13,3310,13,29956,390,2408,22584,50368,19210,3879,27,849,247,4907,4968,13,985,13,3923,390,1566,37824,13,6548,390,10224,672,908,50368,1601,2362,27,271,2250,247,1436,390,5570,2335,327,253,789,13,824,347,247,4993,13,1408,13,1818,390,10551,50368,1601,4328,27,835,247,1436,2987,50369,27,16922,4395,281,12911,275,7901,285,8686,1884,5098,15,20580,566,4562,27,16922,4395,281,12911,275,10226,285,8686,4562,5098,15,20580,566,4567,27,16922,4395,281,12911,275,9748,285,8686,4567,5098,15,20580,566,5922,27,16922,4395,281,12911,275,9725,285,8686,5922,5098,15,20580,566,5910,27,16922,4395,281,12911,275,9354,285,8686,5910,5098,15,20580,566,4791,27,16922,4395,281,12911,275,8878,285,8686,4791,5098,15,20580,566,5540,27,16922,4395,281,12911,275,8441,285,8686,5540,5098,15,20580,566,5345,27,16922,4395,281,12911,275,8210,285,8686,5345,5098,15,20580,566,6480,27,16922,4395,281,12911,275,8065,285,8686,6480,5098,15,20580,566,6931,27,16922,4395,281,12911,275,7544,285,8686,6931,5098,15,20580,566,3387,27,16922,4395,281,12911,275,5307,285,8686,3387,5098,15,20580,566,7609,27,16922,4395,281,12911,275,6585,285,8686,7609,5098,15,20580,566,5976,27,16922,4395,281,12911,275,6752,285,8686,5976,5098,15,20580,566,7652,27,16922,4395,281,12911,275,6469,285,8686,7652,5098,15,20580,566,7127,27,16922,4395,281,12911,275,6157,285,8686,7127,5098,15,20580,566,5329,27,16922,4395,281,12911,275,5826,285,8686,5329,5098,15,20580,566,7904,27,16922,4395,281,12911,275,5403,285,8686,7904,5098,15,20580,566,7543,27,16922,4395,281,12911,275,5215,285,8686,7543,5098,15,20580,566,5693,27,16922,4395,281,12911,275,4695,285,8686,5693,5098,15,20580,566,7584,27,16922,4395,281,12911,275,4748,285,8686,7584,5098,15,20580,566,2456,27,16922,4395,281,12911,275,4267,285,8686,2456,5098,15,20580,566,8319,27,16922,4395,281,12911,275,4332,285,8686,8319,5098,15,20580,566,8073,27,16922,4395,281,12911,275,4050,285,8686,8073,5098,15,20580,566,8676,27,16922,4395,281,12911,275,4072,285,8686,8676,5098,15,20580,566,8255,27,16922,4395,281,12911,275,4059,285,8686,8255,5098,15,20580,566,7288,27,16922,4395,281,12911,275,4104,285,8686,7288,5098,15,20580,566,8026,27,16922,4395,281,12911,275,4022,285,8686,8026,5098,15,20580,566,8988,27,16922,4395,281,12911,275,4240,285,8686,8988,5098,15,20580,566,9135,27,16922,4395,281,12911,275,4765,285,8686,9135,5098,15,20580,566,8978,27,16922,4395,281,12911,275,6247,285,8686,8978,5098,15,20580,566,3925,27,16922,4395,281,12911,275,7901,285,8686,3925,5098,15,20580,566,9901,27,16922,4395,281,12911,275,10226,285,8686,9901,5098,15,20580,566,9743,27,16922,4395,281,12911,50282],
+     [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50368,515,5567,8692,27,253,13372,8599,253,2608,1633,2173,670,253,2608,390,616,1211,4112,50368,15810,27,271,11104,1318,273,247,2181,13,985,390,1924,50368,25857,1201,27,253,3522,273,247,1436,434,14348,50368,17932,2531,27,247,1436,434,18177,13,10861,13,6489,13,1318,390,21692,1617,50368,25756,420,27,247,1436,434,2852,2098,13,8208,390,4736,50368,24693,27,247,4758,1318,390,2715,273,247,985,50368,38286,318,27,247,30170,13,1340,390,7830,16883,342,697,3806,13,5382,390,2408,50368,22045,27,247,4481,13,4579,13,2953,390,6016,273,247,1436,390,19156,50368,5528,15831,27,247,10618,273,1633,4767,4321,50368,33642,27,247,11371,390,11120,1527,3061,13,9612,390,18235,50368,43052,27,247,1436,434,2143,13,4248,390,1673,273,1263,50368,8045,27,247,6312,3367,2362,390,2793,50368,15356,27,247,1436,434,1786,1617,50368,31668,27,271,21674,13,2127,390,4328,273,247,2181,390,1924,50368,15697,27,247,1895,13,7505,390,7119,342,247,2181,390,985,50368,4835,1375,27,253,1375,390,1375,1818,273,247,789,5382,13,1340,390,1924,13,390,247,2451,906,50368,4175,1562,3708,27,1880,247,1436,310,7028,13,2014,13,9583,13,32806,390,5261,12997,50368,10994,27,247,4080,1318,390,1385,273,1633,50368,1590,3048,27,767,4454,326,3730,281,253,1072,2181,50368,20774,318,27,247,1436,434,2628,13,2554,390,11169,50368,27422,27,835,247,1436,3249,432,390,8899,598,50368,29079,27,247,3520,11104,273,247,1436,342,697,1318,50368,993,12426,27,1633,247,1436,21186,390,556,13,1690,29286,50368,3456,1793,27,271,6843,751,13,34941,390,18069,13,1690,5657,13,1232,285,3453,3740,50368,45760,27,253,5018,390,6306,1232,323,2509,247,4836,50368,10408,3708,27,835,247,2199,13,789,4963,390,2098,3213,9572,13,390,697,9355,1735,3213,50368,81,25125,27,1633,8686,13,342,22894,13,4376,390,24451,50368,40328,70,27,253,1921,1677,323,247,3061,13,4086,390,2216,4327,50368,46397,27,253,13898,875,247,1436,285,1529,2173,1436,50368,373,1435,27,835,247,1436,4852,50368,27861,460,27,247,41633,390,36108,2425,273,247,1436,50368,15093,3646,27,247,4865,4086,13,3646,390,2701,50368,44128,27,271,14286,390,20639,342,247,4767,673,50368,27169,27,247,14430,13,3310,13,29956,390,2408,22584,50368,19210,3879,27,849,247,4907,4968,13,985,13,3923,390,1566,37824,13,6548,390,10224,672,908,50368,1601,2362,27,271,2250,247,1436,390,5570,2335,327,253,789,13,824,347,247,4993,13,1408,13,1818,390,10551,50368,1601,4328,27,835,247,1436,2987,50369,281,12911,275,7901,285,8686,3925,5098,15,20580,566,9901,27,16922,4395,281,12911,275,10226,285,8686,9901,5098,15,20580,566,9743,27,16922,4395,281,12911,275,9748,285,8686,9743,5098,15,20580,566,9654,27,16922,4395,281,12911,275,9725,285,8686,9654,5098,15,20580,566,6705,27,16922,4395,281,12911,275,9354,285,8686,6705,5098,15,20580,566,7251,27,16922,4395,281,12911,275,8878,285,8686,7251,5098,15,20580,566,9523,27,16922,4395,281,12911,275,8441,285,8686,9523,5098,15,20580,566,9963,27,16922,4395,281,12911,275,8210,285,8686,9963,5098,15,20580,566,9934,27,16922,4395,281,12911,275,8065,285,8686,9934,5098,15,20580,566,10447,27,16922,4395,281,12911,275,7544,285,8686,10447,5098,15,20580,566,5571,27,16922,4395,281,12911,275,5307,285,8686,5571,5098,15,20580,566,11102,27,16922,4395,281,12911,275,6585,285,8686,11102,5098,15,20580,566,8187,27,16922,4395,281,12911,275,6752,285,8686,8187,5098,15,20580,566,11087,27,16922,4395,281,12911,275,6469,285,8686,11087,5098,15,20580,566,10677,27,16922,4395,281,12911,275,6157,285,8686,10677,5098,15,20580,566,6879,27,16922,4395,281,12911,275,5826,285,8686,6879,5098,15,20580,566,10909,27,16922,4395,281,12911,275,5403,285,8686,10909,5098,15,20580,566,10484,27,16922,4395,281,12911,275,5215,285,8686,10484,5098,15,20580,566,10523,27,16922,4395,281,12911,275,4695,285,8686,10523,5098,15,20580,566,11275,27,16922,4395,281,12911,275,4748,285,8686,11275,5098,15,20580,566,5096,27,16922,4395,281,12911,275,4267,285,8686,5096,5098,15,20580,566,11681,27,16922,4395,281,12911,275,4332,285,8686,11681,5098,15,20580,566,11487,27,16922,4395,281,12911,275,4050,285,8686,11487,5098,15,20580,566,11439,27,16922,4395,281,12911,275,4072,285,8686,11439,5098,15,20580,566,11130,27,16922,4395,281,12911,275,4059,285,8686,11130,5098,15,20580,566,9330,27,16922,4395,281,12911,275,4104,285,8686,9330,5098,15,20580,566,11614,27,16922,4395,281,12911,275,4022,285,8686,11614,5098,15,20580,566,11422,27,16922,4395,281,12911,275,4240,285,8686,11422,5098,15,20580,566,11003,27,16922,4395,281,12911,275,4765,285,8686,11003,5098,15,20580,566,11289,27,16922,4395,281,12911,275,6247,285,8686,11289,5098,15,20580,566,5091,27,16922,4395,281,12911,275,7901,285,8686,5091,5098,15,20580,566,11583,27,16922,4395,281,12911,275,10226,285,8686,11583,5098,15,20580,566,11266,27,16922,4395,281,12911,275,9748,285,50282],
+     [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50368,515,5567,8692,27,253,13372,8599,253,2608,1633,2173,670,253,2608,390,616,1211,4112,50368,15810,27,271,11104,1318,273,247,2181,13,985,390,1924,50368,25857,1201,27,253,3522,273,247,1436,434,14348,50368,17932,2531,27,247,1436,434,18177,13,10861,13,6489,13,1318,390,21692,1617,50368,25756,420,27,247,1436,434,2852,2098,13,8208,390,4736,50368,24693,27,247,4758,1318,390,2715,273,247,985,50368,38286,318,27,247,30170,13,1340,390,7830,16883,342,697,3806,13,5382,390,2408,50368,22045,27,247,4481,13,4579,13,2953,390,6016,273,247,1436,390,19156,50368,5528,15831,27,247,10618,273,1633,4767,4321,50368,33642,27,247,11371,390,11120,1527,3061,13,9612,390,18235,50368,43052,27,247,1436,434,2143,13,4248,390,1673,273,1263,50368,8045,27,247,6312,3367,2362,390,2793,50368,15356,27,247,1436,434,1786,1617,50368,31668,27,271,21674,13,2127,390,4328,273,247,2181,390,1924,50368,15697,27,247,1895,13,7505,390,7119,342,247,2181,390,985,50368,4835,1375,27,253,1375,390,1375,1818,273,247,789,5382,13,1340,390,1924,13,390,247,2451,906,50368,4175,1562,3708,27,1880,247,1436,310,7028,13,2014,13,9583,13,32806,390,5261,12997,50368,10994,27,247,4080,1318,390,1385,273,1633,50368,1590,3048,27,767,4454,326,3730,281,253,1072,2181,50368,20774,318,27,247,1436,434,2628,13,2554,390,11169,50368,27422,27,835,247,1436,3249,432,390,8899,598,50368,29079,27,247,3520,11104,273,247,1436,342,697,1318,50368,993,12426,27,1633,247,1436,21186,390,556,13,1690,29286,50368,3456,1793,27,271,6843,751,13,34941,390,18069,13,1690,5657,13,1232,285,3453,3740,50368,45760,27,253,5018,390,6306,1232,323,2509,247,4836,50368,10408,3708,27,835,247,2199,13,789,4963,390,2098,3213,9572,13,390,697,9355,1735,3213,50368,81,25125,27,1633,8686,13,342,22894,13,4376,390,24451,50368,40328,70,27,253,1921,1677,323,247,3061,13,4086,390,2216,4327,50368,46397,27,253,13898,875,247,1436,285,1529,2173,1436,50368,373,1435,27,835,247,1436,4852,50368,27861,460,27,247,41633,390,36108,2425,273,247,1436,50368,15093,3646,27,247,4865,4086,13,3646,390,2701,50368,44128,27,271,14286,390,20639,342,247,4767,673,50368,27169,27,247,14430,13,3310,13,29956,390,2408,22584,50368,19210,3879,27,849,247,4907,4968,13,985,13,3923,390,1566,37824,13,6548,390,10224,672,908,50368,1601,2362,27,271,2250,247,1436,390,5570,2335,327,253,789,13,824,347,247,4993,13,1408,13,1818,390,10551,50368,1601,4328,27,835,247,1436,2987,50369,7901,285,8686,5091,5098,15,20580,566,11583,27,16922,4395,281,12911,275,10226,285,8686,11583,5098,15,20580,566,11266,27,16922,4395,281,12911,275,9748,285,8686,11266,5098,15,20580,566,11456,27,16922,4395,281,12911,275,9725,285,8686,11456,5098,15,20580,566,11107,27,16922,4395,281,12911,275,9354,285,8686,11107,5098,15,20580,566,5325,27,16922,4395,281,12911,275,8878,285,8686,5325,5098,15,20580,566,9161,27,16922,4395,281,12911,275,8441,285,8686,9161,5098,15,20580,566,10694,27,16922,4395,281,12911,275,8210,285,8686,10694,5098,15,20580,566,10508,27,16922,4395,281,12911,275,8065,285,8686,10508,5098,15,20580,566,8688,27,16922,4395,281,12911,275,7544,285,8686,8688,5098,15,20580,566,2233,27,16922,4395,281,12911,275,5307,285,8686,2233,5098,15,20580,566,8437,27,16922,4395,281,12911,275,6585,285,8686,8437,5098,15,20580,566,12197,27,16922,4395,281,12911,275,6752,285,8686,12197,5098,15,20580,566,13062,27,16922,4395,281,12911,275,6469,285,8686,13062,5098,15,20580,566,12131,27,16922,4395,281,12911,275,6157,285,8686,12131,5098,15,20580,566,12446,27,16922,4395,281,12911,275,5826,285,8686,12446,5098,15,20580,566,12708,27,16922,4395,281,12911,275,5403,285,8686,12708,5098,15,20580,566,14034,27,16922,4395,281,12911,275,5215,285,8686,14034,5098,15,20580,566,13278,27,16922,4395,281,12911,275,4695,285,8686,13278,5098,15,20580,566,12652,27,16922,4395,281,12911,275,4748,285,8686,12652,5098,15,20580,566,9199,27,16922,4395,281,12911,275,4267,285,8686,9199,5098,15,20580,566,11334,27,16922,4395,281,12911,275,4332,285,8686,11334,5098,15,20580,566,11633,27,16922,4395,281,12911,275,4050,285,8686,11633,5098,15,20580,566,11805,27,16922,4395,281,12911,275,4072,285,8686,11805,5098,15,20580,566,11601,27,16922,4395,281,12911,275,4059,285,8686,11601,5098,15,20580,566,11343,27,16922,4395,281,12911,275,4104,285,8686,11343,5098,15,20580,566,12472,27,16922,4395,281,12911,275,4022,285,8686,12472,5098,15,20580,566,12387,27,16922,4395,281,12911,275,4240,285,8686,12387,5098,15,20580,566,12643,27,16922,4395,281,12911,275,4765,285,8686,12643,5098,15,20580,566,12035,27,16922,4395,281,12911,275,6247,285,8686,12035,5098,15,50282]
+    ],
+    "label_spans": [
+     [
+      [1,12],
+      [12,28],
+      [28,47],
+      [47,60],
+      [60,71],
+      [71,88],
+      [88,101],
+      [101,112],
+      [112,130],
+      [130,146],
+      [146,156],
+      [156,169],
+      [169,182],
+      [182,191],
+      [191,199],
+      [199,213],
+      [213,227],
+      [227,249],
+      [249,268],
+      [268,278],
+      [278,290],
+      [290,302],
+      [302,313],
+      [313,325],
+      [325,338],
+      [338,357],
+      [357,369],
+      [369,389],
+      [389,402],
+      [402,417],
+      [417,429],
+      [429,437],
+      [437,449],
+      [449,460],
+      [460,471],
+      [471,483],
+      [483,504],
+      [504,529],
+      [529,1024]
+     ],
+     [
+      [1,12],
+      [12,28],
+      [28,47],
+      [47,60],
+      [60,71],
+      [71,88],
+      [88,101],
+      [101,112],
+      [112,130],
+      [130,146],
+      [146,156],
+      [156,169],
+      [169,182],
+      [182,191],
+      [191,199],
+      [199,213],
+      [213,227],
+      [227,249],
+      [249,268],
+      [268,278],
+      [278,290],
+      [290,302],
+      [302,313],
+      [313,325],
+      [325,338],
+      [338,357],
+      [357,369],
+      [369,389],
+      [389,402],
+      [402,417],
+      [417,429],
+      [429,437],
+      [437,449],
+      [449,460],
+      [460,471],
+      [471,483],
+      [483,504],
+      [504,529],
+      [529,1024]
+     ],
+     [
+      [1,12],
+      [12,28],
+      [28,47],
+      [47,60],
+      [60,71],
+      [71,88],
+      [88,101],
+      [101,112],
+      [112,130],
+      [130,146],
+      [146,156],
+      [156,169],
+      [169,182],
+      [182,191],
+      [191,199],
+      [199,213],
+      [213,227],
+      [227,249],
+      [249,268],
+      [268,278],
+      [278,290],
+      [290,302],
+      [302,313],
+      [313,325],
+      [325,338],
+      [338,357],
+      [357,369],
+      [369,389],
+      [389,402],
+      [402,417],
+      [417,429],
+      [429,437],
+      [437,449],
+      [449,460],
+      [460,471],
+      [471,483],
+      [483,504],
+      [504,529],
+      [529,1024]
+     ],
+     [
+      [1,12],
+      [12,28],
+      [28,47],
+      [47,60],
+      [60,71],
+      [71,88],
+      [88,101],
+      [101,112],
+      [112,130],
+      [130,146],
+      [146,156],
+      [156,169],
+      [169,182],
+      [182,191],
+      [191,199],
+      [199,213],
+      [213,227],
+      [227,249],
+      [249,268],
+      [268,278],
+      [278,290],
+      [290,302],
+      [302,313],
+      [313,325],
+      [325,338],
+      [338,357],
+      [357,369],
+      [369,389],
+      [389,402],
+      [402,417],
+      [417,429],
+      [429,437],
+      [437,449],
+      [449,460],
+      [460,471],
+      [471,483],
+      [483,504],
+      [504,529],
+      [529,980]
+     ]
+    ]
+   },
+   {
+    "case": "long_span",
+    "limit": 600,
+    "error": "resourceDenied"
+   },
+   {
+    "case": "long_span",
+    "limit": 540,
+    "error": "resourceDenied"
+   },
+   {
+    "case": "code_heredoc_raw",
+    "limit": 40,
+    "windows": [
+     [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50369,8076,5291,34812,2239,562,15,10134,187,25521,187,50282],
+     [50281,50368,486,27,253,4767,2363,273,247,1436,275,1107,50368,515,5930,27,665,21186,390,310,7922,281,271,5382,13,4836,390,2554,50369,25521,187,34812,187,89,426,337,5291,495,50282]
+    ],
+    "label_spans": [
+     [
+      [1,12],
+      [12,40]
+     ],
+     [
+      [1,12],
+      [12,39]
+     ]
+    ]
+   }
+  ]
+ }
+}

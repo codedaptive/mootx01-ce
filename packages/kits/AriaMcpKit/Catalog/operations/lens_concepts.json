@@ -1,0 +1,163 @@
+{
+  "identity": "lens_concepts",
+  "name": "moot_lens_concepts",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Mine formal concepts from recalled memories or a dataset.",
+  "intents": [
+    "Mine formal concepts from recalled memories or a dataset."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "recall_limit": {
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "concepts": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "extentDrawerIDs": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "intent": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "stability": {
+                  "type": "number"
+                },
+                "support": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "intent",
+                "extentDrawerIDs",
+                "support"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "coverDeltas": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "addedAttributes": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "lowerIntent": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "lowerIntent",
+                "addedAttributes"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "drawerCount": {
+            "type": "integer"
+          },
+          "implications": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "conclusion": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "premise": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "premise",
+                "conclusion"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "implicationsTruncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "concepts",
+          "drawerCount",
+          "coverDeltas",
+          "implications",
+          "implicationsTruncated"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_lens_concepts"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 35
+}

@@ -23,5 +23,3 @@ final class IntellectusGlobalGate: @unchecked Sendable {
         return try await body()
     }
 }
-
-let intellectusGlobalGate = IntellectusGlobalGate.shared

@@ -1,3 +1,4 @@
+// codechi:test zit
 //! theta_alpha_baseline_ordering_tests.rs — THETA/ALPHA baseline-advance ordering.
 //!
 //! These tests pin the `DreamingDaemon` invariant that keeps the governor from
@@ -19,7 +20,7 @@
 //!    silenced).
 //! 4. On the very first cycle (sentinel baseline), `check_corpus_growth`
 //!    initialises the baseline without triggering a retrain (ALPHA first-cycle
-//!    path is unaffected by the THETA changes).
+//!    path does not depend on THETA).
 //!
 //! ## Why the ordering invariant matters
 //!
@@ -33,10 +34,8 @@
 //! ## Seam note
 //!
 //! These tests drive `DreamingDaemon` directly and do not observe coordinator
-//! lock state. `CorpusContentEngine` is a concrete type with no mock seam, and
-//! NeuronKit does not depend on CorpusKit, so no governor-level test can
-//! construct a real corpus or observe the coordinator mutex from inside a
-//! reindex call.
+//! lock state. Governor-level error coverage uses a GLK-provisioned corpus and
+//! PersistenceKit's storage fault seam in `governor_health_duty_wiring_tests.rs`.
 
 use neuron_kit::dreaming_cycle::{
     DreamingDaemon, DreamingPolicy, InMemoryCorpusGrowthProbe,
@@ -52,6 +51,7 @@ fn test_policy() -> DreamingPolicy {
         min_attempts: 1,
         tick_interval_ms: 30_000,
         event_observation_threshold: 3,
+        ..DreamingPolicy::default()
     }
 }
 
@@ -65,10 +65,11 @@ const T0: f64 = 1_700_000_000.0;
 ///
 /// Guards the double-reindex defect class: two full-corpus reindexes per tick
 /// caused by ALPHA and THETA both observing the same non-zero vocab delta.
-/// The fix is that THETA execution and `advance_reindex_vocab` run before
-/// `check_corpus_growth`, leaving ALPHA with a zero delta.
+/// THETA execution and `advance_reindex_vocab` run before
+/// `check_corpus_growth`, which leaves ALPHA with a zero delta.
 #[test]
 fn theta_advance_prevents_alpha_double_reindex() {
+    let _guard = crate::serial::shared();
     let mut daemon = DreamingDaemon::new(test_policy());
 
     // Fresh daemon: last_reindex_vocab = -1 (sentinel). THETA retrain is
@@ -138,17 +139,17 @@ fn theta_warranted_true_after_advance_when_growth_crosses_threshold() {
 
 /// `check_corpus_growth` on a fresh daemon (sentinel baseline) records the
 /// live vocab as the new baseline but does NOT trigger a retrain (first-cycle
-/// initialisation path). Confirms the ALPHA sentinel path is unaffected by the
-/// THETA changes.
+/// initialisation path). Confirms the ALPHA sentinel path does not depend on
+/// THETA.
 #[test]
 fn alpha_growth_check_initialises_baseline_without_reindex_on_first_cycle() {
+    let _guard = crate::serial::shared();
     let mut daemon = DreamingDaemon::new(test_policy());
 
     // Fresh daemon: last_reindex_vocab = -1 sentinel.
     let mut probe = InMemoryCorpusGrowthProbe::new(500);
     daemon.check_corpus_growth(T0, &mut probe);
 
-    // First cycle establishes baseline; no retrain should fire.
     assert!(
         probe.reindex_calls.is_empty(),
         "ALPHA first cycle must initialise baseline without retrain; \

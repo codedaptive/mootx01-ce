@@ -1,0 +1,56 @@
+use std::time::Duration;
+
+use harness::SplitMix64;
+use substrate_kernel::kernel::SubstrateKernel;
+use substrate_types::fingerprint256::Fingerprint256;
+
+use super::fingerprint_from_rng::fingerprint_from_rng;
+use super::measurement::Measurement;
+use super::mode::Mode;
+use super::time_loop::time_loop;
+
+pub(crate) fn measure_hamming(
+    kernel: &dyn SubstrateKernel,
+    rng: &mut SplitMix64,
+    batch_size: usize,
+    warmup: Duration,
+    measure: Duration,
+) -> (Measurement, Measurement) {
+    let probe = fingerprint_from_rng(rng);
+    let candidates: Vec<Fingerprint256> =
+        (0..batch_size).map(|_| fingerprint_from_rng(rng)).collect();
+    let mut out = vec![0u32; batch_size];
+
+    let (it_b, mn_b, mu_b, sd_b) = time_loop(warmup, measure, || {
+        kernel.hamming_distance_batch(&probe, &candidates, &mut out);
+        out.first().copied().unwrap_or(0) as u64
+    });
+    let (it_s, mn_s, mu_s, sd_s) = time_loop(warmup, measure, || {
+        for i in 0..batch_size {
+            out[i] = kernel.hamming_distance_256(&probe, &candidates[i]);
+        }
+        out.first().copied().unwrap_or(0) as u64
+    });
+
+    let kind = kernel.kind();
+    (
+        Measurement {
+            kernel: kind,
+            batch_size,
+            mode: Mode::Batched,
+            iterations: it_b,
+            ns_min: mn_b,
+            ns_mean: mu_b,
+            ns_stddev: sd_b,
+        },
+        Measurement {
+            kernel: kind,
+            batch_size,
+            mode: Mode::Sequential,
+            iterations: it_s,
+            ns_min: mn_s,
+            ns_mean: mu_s,
+            ns_stddev: sd_s,
+        },
+    )
+}

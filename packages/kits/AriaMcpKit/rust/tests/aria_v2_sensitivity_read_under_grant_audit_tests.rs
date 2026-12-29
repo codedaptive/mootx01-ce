@@ -1,17 +1,10 @@
-//! V2_RESTORE_A Unit 1 — proves the sensitivity-read-under-grant audit fires
+// codechi:test rit
+//! Proves the sensitivity-read-under-grant audit fires
 //! on the REAL v2 core-memory operations (`execute_memory_search` /
 //! `execute_memory_get`, the exact functions `surface.rs`'s
 //! `SelectedSurface::execute` calls in production, backed by the exact same
 //! `EstateV2MemoryService` adapter production wiring uses) against a genuine
 //! in-memory estate and a genuine `SensitivityGrantLedger`.
-//!
-//! `dispatch_tests.rs::restricted_read_under_grant_emits_audit_entry_via_search_and_get`
-//! proves the same audit-emission property through `interface_tools::dispatch`
-//! — the dark v1 path the running server never calls (`dispatch.rs`'s own
-//! module header: "The running server does not call it"). That test, and its
-//! `normal_drawer_read_during_live_grant_does_not_emit_audit_entry` neighbor,
-//! stay green and unmodified. This file drives the identical scenario through
-//! the shipped v2 surface instead.
 
 use aria_mcp::{
     estate_posture::EstatePosture,
@@ -30,12 +23,14 @@ use aria_mcp::{
         render::V2ResultMeta,
     },
 };
+use context_distill_lib::complete_content::ReferenceExpansionLimits;
 use genius_locus_kit::audit::{EntryUUID, UnifiedAuditVerb};
+use moot_product_identity::settings::ProductSettings;
 use serde_json::json;
 use std::sync::atomic::{AtomicI64, Ordering};
 
-fn arguments(value: serde_json::Value) -> aria_mcp::jsonrpc::JsonValue {
-    value.into()
+fn arguments(value: serde_json::Value) -> serving_lib::JsonValue {
+    value.try_into().unwrap()
 }
 
 /// Ticks forward by one millisecond on every read. The audit log is a G-Set
@@ -43,10 +38,9 @@ fn arguments(value: serde_json::Value) -> aria_mcp::jsonrpc::JsonValue {
 /// millisecond for two `record_sensitivity_read_under_grant` calls on the
 /// same row produces byte-identical `UnifiedAuditEntry` content hashes, and
 /// the second collapses into the first instead of recording a second read.
-/// Three independent `moot_memory_get` depth calls on one row must each
+/// Four independent `moot_memory_get` depth calls on one row must each
 /// produce a genuinely distinct entry, so the clock must actually advance
-/// between them — exactly as it does between real, separately-dispatched
-/// MCP requests in production.
+/// between them; separately dispatched requests can also share a millisecond.
 struct IncrementingClock(AtomicI64);
 impl V2MemoryClock for IncrementingClock {
     fn now_millis(&self) -> i64 { self.0.fetch_add(1, Ordering::SeqCst) }
@@ -63,10 +57,10 @@ const NOW_MS: i64 = 1_700_000_000_000;
 
 /// Files two restricted-tier drawers through the real `run_file_memory`
 /// typed call, then — with a live restricted grant — reads one through
-/// `execute_memory_search` and the other through `run_memory_get` at all three
-/// depths (subject, distilled, full; the v2 get path fetches and audits the
+/// `execute_memory_search` and the other through `run_memory_get` at all four
+/// depths (subject, distilled, skim, full; the v2 get path fetches and audits the
 /// row once per request regardless of which depth the response is projected
-/// to, so three depth calls on one row independently produce three entries).
+/// to, so four depth calls on one row independently produce four entries).
 /// Asserts the resulting `sensitivity_read_under_grant` audit entries land
 /// against the right rows, with the right count, and the right field_path.
 #[test]
@@ -81,6 +75,7 @@ fn v2_search_and_get_emit_read_under_grant_audit_entries_on_the_real_estate_back
         service: &service,
         authorization: &auth,
         clock: &clock,
+        reference_expansion_limits: ReferenceExpansionLimits::from_settings(&ProductSettings::default()),
         sensitivity_ledger: &sensitivity_ledger,
         surfaced_recall_ledger: &surfaced,
         caller_identity: "test-host",
@@ -96,6 +91,12 @@ fn v2_search_and_get_emit_read_under_grant_audit_entries_on_the_real_estate_back
     // get-drawer's audit count with a spurious search-side hit. Scoping the
     // search call to the search-drawer's own wing keeps the two operations'
     // audit counts attributable to the right row.
+    //
+    // Both drawers are filed `impatient`: a regular filing returns once the
+    // row lands and leaves the corpus encode to the drain worker thread, so
+    // the following search can race the worker and miss the row. An impatient
+    // filing is ingested before it returns, so the search below does not
+    // depend on drain timing.
     let filed_search = run_file_memory(
         &arguments(json!({
             "content": "v2-audit-search-marker restricted content",
@@ -103,6 +104,7 @@ fn v2_search_and_get_emit_read_under_grant_audit_entries_on_the_real_estate_back
             "location": "vault/plans",
             "wing": "audit-search-wing",
             "sensitivity": "restricted",
+            "impatient": true,
         })),
         &deps,
     ).expect("file_memory must succeed");
@@ -115,6 +117,7 @@ fn v2_search_and_get_emit_read_under_grant_audit_entries_on_the_real_estate_back
             "location": "vault/plans",
             "wing": "audit-get-wing",
             "sensitivity": "restricted",
+            "impatient": true,
         })),
         &deps,
     ).expect("file_memory must succeed");

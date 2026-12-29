@@ -1,0 +1,45 @@
+{
+  "format": "drawer-fingerprint-v1",
+  "description": "Exact content_fingerprint bytes (Fingerprint256 wire bytes, hex) of a drawer under an estate's fingerprint families. Both ports parse estateUUID and lineageID into a typed UUID, hash the estate's typed UUID in the form the stores pass it (Swift UUID.uuidString, Rust drawer_fingerprint::uuid_text: uppercase, hyphenated; seedText pins it) and the lineage the same way, and must produce fingerprintHex. Every case but the digits-only control carries hex letters, so a port that hashed the lowercase form would fail. eventTimeMs is epoch milliseconds; the Swift Date is eventTimeMs / 1000 seconds. Expected bytes come from the Swift port, the primary.",
+  "cases": [
+    {
+      "name": "letters in both uuids, lowercase input",
+      "estateUUID": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+      "seedText": "3F2504E0-4F89-41D3-9A0C-0305E82C3301",
+      "lineageID": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      "adjectiveBitmap": 1,
+      "operationalBitmap": 0,
+      "provenance": 0,
+      "udcCode": "613.71",
+      "wikidataQID": "Q42",
+      "eventTimeMs": 1700000000000,
+      "fingerprintHex": "e00b7558161ef7374623d05716b54eda400468892a25f74c2c2dc2234a431039"
+    },
+    {
+      "name": "letters in both uuids, uppercase input",
+      "estateUUID": "9B2E7C1A-0D4F-4E8B-B6A3-5C7D9E1F2A4B",
+      "seedText": "9B2E7C1A-0D4F-4E8B-B6A3-5C7D9E1F2A4B",
+      "lineageID": "FEDCBA98-7654-4321-ABCD-EF0123456789",
+      "adjectiveBitmap": 1025,
+      "operationalBitmap": 0,
+      "provenance": 0,
+      "udcCode": "004.8",
+      "wikidataQID": null,
+      "eventTimeMs": 1600000000000,
+      "fingerprintHex": "10aba28200040021d8a929864f649f44626a54102e9a6811529886200d585167"
+    },
+    {
+      "name": "digits-only control",
+      "estateUUID": "11111111-1111-1111-1111-111111111111",
+      "seedText": "11111111-1111-1111-1111-111111111111",
+      "lineageID": "22222222-2222-2222-2222-222222222222",
+      "adjectiveBitmap": 1,
+      "operationalBitmap": 0,
+      "provenance": 0,
+      "udcCode": "",
+      "wikidataQID": null,
+      "eventTimeMs": 1700000000000,
+      "fingerprintHex": "4dc3694829fa8d6d38ba2c70a07c9b8136aea2519cad28332a69dfd3d5a12ba7"
+    }
+  ]
+}

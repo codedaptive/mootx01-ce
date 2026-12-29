@@ -1,7 +1,6 @@
 // ErasureLedgerTests.swift
 //
 // Tests for the erasure ledger.
-// Part 3 of mission NT-P3.
 
 import Testing
 import Foundation
@@ -26,6 +25,71 @@ struct ErasureLedgerTests {
                 ErasureLedgerSchema.ledgerTable,
             ]
         )
+    }
+
+    struct SpellingCase: Sendable {
+        let records: [(String, HLC)]
+        let lookup: String
+        let expectedId: String?
+        let expectedHlc: HLC?
+    }
+
+    @Test(arguments: [
+        SpellingCase(
+            records: [("3F2504E0-4F89-11D3-9A0C-0305E82C3301", HLC(physicalTime: 1000, logicalCount: 1, nodeID: 0))],
+            lookup: "3f2504e0-4f89-11d3-9a0c-0305e82c3301",
+            expectedId: "3F2504E0-4F89-11D3-9A0C-0305E82C3301",
+            expectedHlc: HLC(physicalTime: 1000, logicalCount: 1, nodeID: 0)
+        ),
+        SpellingCase(
+            records: [("3f2504e0-4f89-11d3-9a0c-0305e82c3301", HLC(physicalTime: 2000, logicalCount: 1, nodeID: 0))],
+            lookup: "3F2504E0-4F89-11D3-9A0C-0305E82C3301",
+            expectedId: "3f2504e0-4f89-11d3-9a0c-0305e82c3301",
+            expectedHlc: HLC(physicalTime: 2000, logicalCount: 1, nodeID: 0)
+        ),
+        SpellingCase(
+            records: [("drawer-x", HLC(physicalTime: 3000, logicalCount: 1, nodeID: 0))],
+            lookup: "DRAWER-X", expectedId: nil, expectedHlc: nil
+        ),
+        SpellingCase(
+            records: [
+                ("3F2504E0-4F89-11D3-9A0C-0305E82C3301", HLC(physicalTime: 4000, logicalCount: 1, nodeID: 0)),
+                ("3f2504e0-4f89-11d3-9a0c-0305e82c3301", HLC(physicalTime: 5000, logicalCount: 1, nodeID: 0)),
+            ],
+            lookup: "3f2504e0-4f89-11d3-9a0c-0305e82c3301",
+            expectedId: "3f2504e0-4f89-11d3-9a0c-0305e82c3301",
+            expectedHlc: HLC(physicalTime: 5000, logicalCount: 1, nodeID: 0)
+        ),
+        SpellingCase(
+            records: [
+                ("3f2504e0-4f89-11d3-9a0c-0305e82c3301", HLC(physicalTime: 5000, logicalCount: 1, nodeID: 0)),
+                ("3F2504E0-4F89-11D3-9A0C-0305E82C3301", HLC(physicalTime: 4000, logicalCount: 1, nodeID: 0)),
+            ],
+            lookup: "3F2504E0-4F89-11D3-9A0C-0305E82C3301",
+            expectedId: "3F2504E0-4F89-11D3-9A0C-0305E82C3301",
+            expectedHlc: HLC(physicalTime: 4000, logicalCount: 1, nodeID: 0)
+        ),
+        SpellingCase(
+            records: [
+                ("3f2504e0-4f89-11d3-9a0c-0305e82c3301", HLC(physicalTime: 5000, logicalCount: 1, nodeID: 0)),
+                ("3F2504E0-4F89-11D3-9A0C-0305E82C3301", HLC(physicalTime: 4000, logicalCount: 1, nodeID: 0)),
+            ],
+            lookup: "3f2504e0-4F89-11d3-9A0C-0305e82c3301",
+            expectedId: "3F2504E0-4F89-11D3-9A0C-0305E82C3301",
+            expectedHlc: HLC(physicalTime: 4000, logicalCount: 1, nodeID: 0)
+        ),
+    ])
+    func uuidSpellingLookup(_ testCase: SpellingCase) async throws {
+        let storage = makeStorage()
+        try await storage.open(schema: ledgerSchema())
+        for (id, hlc) in testCase.records {
+            try await ErasureLedgerOps.recordErasure(rowStore: storage.rowStore, drawerId: id, erasedHlc: hlc)
+        }
+        let erased = try await ErasureLedgerOps.isErased(rowStore: storage.rowStore, drawerId: testCase.lookup)
+        let entry = try await ErasureLedgerOps.lookupErasure(rowStore: storage.rowStore, drawerId: testCase.lookup)
+        #expect(erased == (testCase.expectedId != nil))
+        #expect(entry?.drawerId == testCase.expectedId)
+        #expect(entry?.erasedHlc == testCase.expectedHlc)
     }
 
     @Test func recordAndLookupErasure() async throws {

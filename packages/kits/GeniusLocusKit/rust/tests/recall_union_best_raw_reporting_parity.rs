@@ -1,3 +1,4 @@
+// codechi:test rit
 // recall_union_best_raw_reporting_parity.rs
 //
 // Rust pins for the score columns a unionBest hit reports under `Raw` and
@@ -24,7 +25,7 @@
 
 use std::sync::Arc;
 
-use corpus_kit::{CorpusContentEngine, EmbeddingModelConfig};
+use corpus_kit::EmbeddingModelConfig;
 use engram_lib::Engram;
 use genius_locus_kit::coordinator::EstateCoordinator;
 use genius_locus_kit::recall::{
@@ -42,6 +43,8 @@ use persistence_kit::inmemory::InMemoryStorage;
 use persistence_kit::{BackendConfiguration, EstateConfiguration, Storage};
 use synapsekit::vector_store::VectorStore;
 
+use crate::attached_corpus::{attached_corpus, register_attached};
+
 const NOW: i64 = 1_700_000_100;
 const TEXT_DRAWER_COUNT: usize = 6;
 
@@ -53,7 +56,7 @@ fn open_one(suffix: &str) -> (EstateCoordinator, genius_locus_kit::handle::Estat
     let mut coord = EstateCoordinator::new();
     let store: Arc<dyn DrawerStore> = Arc::new(InMemoryDrawerStore::new(NOW, None).unwrap());
     let handle = coord
-        .open(store, OwnerCredentials::new(&format!("owner-raw-reporting-{suffix}")), 0, 100)
+        .open(store, OwnerCredentials::new(format!("owner-raw-reporting-{suffix}")), 0, 100)
         .expect("open estate");
     (coord, handle)
 }
@@ -113,7 +116,7 @@ impl EmbeddingProvider for MonotonicProvider {
 /// One-hot-ish direction keyed on word count, so the dense lane orders the
 /// drawers without ties. Replaces the removed `.miniLM(inference:)` case.
 fn minilm_monotonic_config() -> EmbeddingModelConfig {
-    EmbeddingModelConfig::CandleNL { provider: Box::new(MonotonicProvider) }
+    EmbeddingModelConfig::Pretrained { provider: Box::new(MonotonicProvider) }
 }
 
 fn make_vector_store() -> Arc<VectorStore> {
@@ -125,14 +128,9 @@ fn make_vector_store() -> Arc<VectorStore> {
 /// Six drawers with a corpus and a vector store. Drawer i carries the shared
 /// query word and i + 1 filler words, so BM25, Hamming and dense all rank the
 /// drawers and the lanes disagree on the order.
-fn text_estate() -> (EstateCoordinator, genius_locus_kit::handle::EstateHandle, String) {
+pub(crate) fn text_estate() -> (EstateCoordinator, genius_locus_kit::handle::EstateHandle, String) {
     let (mut coord, h) = open_one("text");
-    let config = EstateConfiguration::new(uuid::Uuid::new_v4(), BackendConfiguration::InMemory);
-    let storage: Arc<dyn Storage> = Arc::new(InMemoryStorage::new(config));
-    let corpus = Arc::new(
-        CorpusContentEngine::standalone_on(storage, vec![minilm_monotonic_config()])
-            .expect("engine open"),
-    );
+    let corpus = attached_corpus(&coord, &h, vec![minilm_monotonic_config()]);
     let vector_store = make_vector_store();
     for i in 0..TEXT_DRAWER_COUNT {
         let filler = vec!["word"; i + 1].join(" ");
@@ -140,13 +138,13 @@ fn text_estate() -> (EstateCoordinator, genius_locus_kit::handle::EstateHandle, 
         let drawer = coord
             .capture(&h, capture_frame(&content, "raw-reporting-room"), NOW + i as i64)
             .expect("capture");
-        corpus.ingest(&content, &drawer.id, NOW).expect("ingest");
+        assert!(corpus.index_content(&drawer.id, NOW).expect("index"), "captured drawer must index");
         let engram = corpus.embed(&content).expect("embed");
         vector_store
             .add_vector(&drawer.id, &engram, &corpus.model_id(), "1", NOW)
             .expect("add_vector");
     }
-    coord.register_corpus(&h, corpus);
+    register_attached(&mut coord, &h, corpus);
     coord.register_vector_store(&h, vector_store);
     (coord, h, "queryword".to_string())
 }

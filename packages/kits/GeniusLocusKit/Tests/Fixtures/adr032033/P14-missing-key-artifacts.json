@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "claim": "A received fact with a missing required key. Swift's typed KGFact decode requires id, subject, predicate, object, sourceDrawerID and filedAt and reads every other key as optional; Rust reads facts from a serde_json Value and refuses a missing required key rather than taking it as \"\" or 0. Each refused case is a base artifact (facts-v1: the P14-duplicate-key-artifacts.json baseArtifact; canonical-facts-v1: the same fact with empty canonicalValues) with one required key removed from its fact. Both ports refuse every refused case: Swift's typed decode, Rust's fact read (received_kg_facts) and, for facts-v1, Rust's artifact check. Both bases are read by both ports.",
+  "bases": {
+    "facts-v1": "[{\"addedBy\":\"fact-extractor\",\"adjectiveBitmap\":0,\"evidenceEnd\":18,\"evidenceEndUTF8Byte\":18,\"evidenceQuote\":\"Ada lives in Paris\",\"evidenceStart\":0,\"evidenceStartUTF8Byte\":0,\"extractionSchemaVersion\":\"kgfact-extraction-v1\",\"extractorModelID\":\"model\",\"extractorModelVersion\":\"1\",\"extractorProviderID\":\"2s21c-provider\",\"filedAt\":821692800.1229999,\"foreignRecordID\":\"\",\"foreignSourceKey\":\"\",\"id\":\"2s21c-fact\",\"object\":\"Paris\",\"operationalBitmap\":0,\"predicate\":\"lives_in\",\"provenanceBitmap\":0,\"searchProjection\":\"Ada lives_in Paris\",\"searchProjectionVersion\":\"1\",\"sourceDigest\":\"8ad94ee3554f4381936324ec312f3297d54394e797c69fb91d50678fae60c40e\",\"sourceDrawerID\":\"2s21c-source\",\"subject\":\"Ada\"}]",
+    "canonical-facts-v1": "{\"canonicalValues\":{},\"facts\":[{\"addedBy\":\"fact-extractor\",\"adjectiveBitmap\":0,\"evidenceEnd\":18,\"evidenceEndUTF8Byte\":18,\"evidenceQuote\":\"Ada lives in Paris\",\"evidenceStart\":0,\"evidenceStartUTF8Byte\":0,\"extractionSchemaVersion\":\"kgfact-extraction-v1\",\"extractorModelID\":\"model\",\"extractorModelVersion\":\"1\",\"extractorProviderID\":\"2s21c-provider\",\"filedAt\":821692800.1229999,\"foreignRecordID\":\"\",\"foreignSourceKey\":\"\",\"id\":\"2s21c-fact\",\"object\":\"Paris\",\"operationalBitmap\":0,\"predicate\":\"lives_in\",\"provenanceBitmap\":0,\"searchProjection\":\"Ada lives_in Paris\",\"searchProjectionVersion\":\"1\",\"sourceDigest\":\"8ad94ee3554f4381936324ec312f3297d54394e797c69fb91d50678fae60c40e\",\"sourceDrawerID\":\"2s21c-source\",\"subject\":\"Ada\"}]}"
+  },
+  "refused": [
+    {
+      "name": "factsMissing_id",
+      "artifactID": "facts-v1",
+      "missingKey": "id",
+      "text": "[{\"addedBy\":\"fact-extractor\",\"adjectiveBitmap\":0,\"evidenceEnd\":18,\"evidenceEndUTF8Byte\":18,\"evidenceQuote\":\"Ada lives in Paris\",\"evidenceStart\":0,\"evidenceStartUTF8Byte\":0,\"extractionSchemaVersion\":\"kgfact-extraction-v1\",\"extractorModelID\":\"model\",\"extractorModelVersion\":\"1\",\"extractorProviderID\":\"2s21c-provider\",\"filedAt\":821692800.1229999,\"foreignRecordID\":\"\",\"foreignSourceKey\":\"\",\"object\":\"Paris\",\"operationalBitmap\":0,\"predicate\":\"lives_in\",\"provenanceBitmap\":0,\"searchProjection\":\"Ada lives_in Paris\",\"searchProjectionVersion\":\"1\",\"sourceDigest\":\"8ad94ee3554f4381936324ec312f3297d54394e797c69fb91d50678fae60c40e\",\"sourceDrawerID\":\"2s21c-source\",\"subject\":\"Ada\"}]"
+    },
+    {
+      "name": "canonicalFactsMissing_id",
+      "artifactID": "canonical-facts-v1",
+      "missingKey": "id",
+      "text": "{\"canonicalValues\":{},\"facts\":[{\"addedBy\":\"fact-extractor\",\"adjectiveBitmap\":0,\"evidenceEnd\":18,\"evidenceEndUTF8Byte\":18,\"evidenceQuote\":\"Ada lives in Paris\",\"evidenceStart\":0,\"evidenceStartUTF8Byte\":0,\"extractionSchemaVersion\":\"kgfact-extraction-v1\",\"extractorModelID\":\"model\",\"extractorModelVersion\":\"1\",\"extractorProviderID\":\"2s21c-provider\",\"filedAt\":821692800.1229999,\"foreignRecordID\":\"\",\"foreignSourceKey\":\"\",\"object\":\"Paris\",\"operationalBitmap\":0,\"predicate\":\"lives_in\",\"provenanceBitmap\":0,\"searchProjection\":\"Ada lives_in Paris\",\"searchProjectionVersion\":\"1\",\"sourceDigest\":\"8ad94ee3554f4381936324ec312f3297d54394e797c69fb91d50678fae60c40e\",\"sourceDrawerID\":\"2s21c-source\",\"subject\":\"Ada\"}]}"
+    },
+    {
+      "name": "factsMissing_subject",
+      "artifactID": "facts-v1",
+      "missingKey": "subject",
+      "text": "[{\"addedBy\":\"fact-extractor\",\"adjectiveBitmap\":0,\"evidenceEnd\":18,\"evidenceEndUTF8Byte\":18,\"evidenceQuote\":\"Ada lives in Paris\",\"evidenceStart\":0,\"evidenceStartUTF8Byte\":0,\"extractionSchemaVersion\":\"kgfact-extraction-v1\",\"extractorModelID\":\"model\",\"extractorModelVersion\":\"1\",\"extractorProviderID\":\"2s21c-provider\",\"filedAt\":821692800.1229999,\"foreignRecordID\":\"\",\"foreignSourceKey\":\"\",\"id\":\"2s21c-fact\",\"object\":\"Paris\",\"operationalBitmap\":0,\"predicate\":\"lives_in\",\"provenanceBitmap\":0,\"searchProjection\":\"Ada lives_in Paris\",\"searchProjectionVersion\":\"1\",\"sourceDigest\":\"8ad94ee3554f4381936324ec312f3297d54394e797c69fb91d50678fae60c40e\",\"sourceDrawerID\":\"2s21c-source\"}]"
+    },
+    {
+      "name": "canonicalFactsMissing_subject",
+      "artifactID": "canonical-facts-v1",
+      "missingKey": "subject",
+      "text": "{\"canonicalValues\":{},\"facts\":[{\"addedBy\":\"fact-extractor\",\"adjectiveBitmap\":0,\"evidenceEnd\":18,\"evidenceEndUTF8Byte\":18,\"evidenceQuote\":\"Ada lives in Paris\",\"evidenceStart\":0,\"evidenceStartUTF8Byte\":0,\"extractionSchemaVersion\":\"kgfact-extraction-v1\",\"extractorModelID\":\"model\",\"extractorModelVersion\":\"1\",\"extractorProviderID\":\"2s21c-provider\",\"filedAt\":821692800.1229999,\"foreignRecordID\":\"\",\"foreignSourceKey\":\"\",\"id\":\"2s21c-fact\",\"object\":\"Paris\",\"operationalBitmap\":0,\"predicate\":\"lives_in\",\"provenanceBitmap\":0,\"searchProjection\":\"Ada lives_in Paris\",\"searchProjectionVersion\":\"1\",\"sourceDigest\":\"8ad94ee3554f4381936324ec312f3297d54394e797c69fb91d50678fae60c40e\",\"sourceDrawerID\":\"2s21c-source\"}]}"
+    },
+    {
+      "name": "factsMissing_predicate",
+      "artifactID": "facts-v1",
+      "missingKey": "predicate",
+      "text": "[{\"addedBy\":\"fact-extractor\",\"adjectiveBitmap\":0,\"evidenceEnd\":18,\"evidenceEndUTF8Byte\":18,\"evidenceQuote\":\"Ada lives in Paris\",\"evidenceStart\":0,\"evidenceStartUTF8Byte\":0,\"extractionSchemaVersion\":\"kgfact-extraction-v1\",\"extractorModelID\":\"model\",\"extractorModelVersion\":\"1\",\"extractorProviderID\":\"2s21c-provider\",\"filedAt\":821692800.1229999,\"foreignRecordID\":\"\",\"foreignSourceKey\":\"\",\"id\":\"2s21c-fact\",\"object\":\"Paris\",\"operationalBitmap\":0,\"provenanceBitmap\":0,\"searchProjection\":\"Ada lives_in Paris\",\"searchProjectionVersion\":\"1\",\"sourceDigest\":\"8ad94ee3554f4381936324ec312f3297d54394e797c69fb91d50678fae60c40e\",\"sourceDrawerID\":\"2s21c-source\",\"subject\":\"Ada\"}]"
+    },
+    {
+      "name": "canonicalFactsMissing_predicate",
+      "artifactID": "canonical-facts-v1",
+      "missingKey": "predicate",
+      "text": "{\"canonicalValues\":{},\"facts\":[{\"addedBy\":\"fact-extractor\",\"adjectiveBitmap\":0,\"evidenceEnd\":18,\"evidenceEndUTF8Byte\":18,\"evidenceQuote\":\"Ada lives in Paris\",\"evidenceStart\":0,\"evidenceStartUTF8Byte\":0,\"extractionSchemaVersion\":\"kgfact-extraction-v1\",\"extractorModelID\":\"model\",\"extractorModelVersion\":\"1\",\"extractorProviderID\":\"2s21c-provider\",\"filedAt\":821692800.1229999,\"foreignRecordID\":\"\",\"foreignSourceKey\":\"\",\"id\":\"2s21c-fact\",\"object\":\"Paris\",\"operationalBitmap\":0,\"provenanceBitmap\":0,\"searchProjection\":\"Ada lives_in Paris\",\"searchProjectionVersion\":\"1\",\"sourceDigest\":\"8ad94ee3554f4381936324ec312f3297d54394e797c69fb91d50678fae60c40e\",\"sourceDrawerID\":\"2s21c-source\",\"subject\":\"Ada\"}]}"
+    },
+    {
+      "name": "factsMissing_object",
+      "artifactID": "facts-v1",
+      "missingKey": "object",
+      "text": "[{\"addedBy\":\"fact-extractor\",\"adjectiveBitmap\":0,\"evidenceEnd\":18,\"evidenceEndUTF8Byte\":18,\"evidenceQuote\":\"Ada lives in Paris\",\"evidenceStart\":0,\"evidenceStartUTF8Byte\":0,\"extractionSchemaVersion\":\"kgfact-extraction-v1\",\"extractorModelID\":\"model\",\"extractorModelVersion\":\"1\",\"extractorProviderID\":\"2s21c-provider\",\"filedAt\":821692800.1229999,\"foreignRecordID\":\"\",\"foreignSourceKey\":\"\",\"id\":\"2s21c-fact\",\"operationalBitmap\":0,\"predicate\":\"lives_in\",\"provenanceBitmap\":0,\"searchProjection\":\"Ada lives_in Paris\",\"searchProjectionVersion\":\"1\",\"sourceDigest\":\"8ad94ee3554f4381936324ec312f3297d54394e797c69fb91d50678fae60c40e\",\"sourceDrawerID\":\"2s21c-source\",\"subject\":\"Ada\"}]"
+    },
+    {
+      "name": "canonicalFactsMissing_object",
+      "artifactID": "canonical-facts-v1",
+      "missingKey": "object",
+      "text": "{\"canonicalValues\":{},\"facts\":[{\"addedBy\":\"fact-extractor\",\"adjectiveBitmap\":0,\"evidenceEnd\":18,\"evidenceEndUTF8Byte\":18,\"evidenceQuote\":\"Ada lives in Paris\",\"evidenceStart\":0,\"evidenceStartUTF8Byte\":0,\"extractionSchemaVersion\":\"kgfact-extraction-v1\",\"extractorModelID\":\"model\",\"extractorModelVersion\":\"1\",\"extractorProviderID\":\"2s21c-provider\",\"filedAt\":821692800.1229999,\"foreignRecordID\":\"\",\"foreignSourceKey\":\"\",\"id\":\"2s21c-fact\",\"operationalBitmap\":0,\"predicate\":\"lives_in\",\"provenanceBitmap\":0,\"searchProjection\":\"Ada lives_in Paris\",\"searchProjectionVersion\":\"1\",\"sourceDigest\":\"8ad94ee3554f4381936324ec312f3297d54394e797c69fb91d50678fae60c40e\",\"sourceDrawerID\":\"2s21c-source\",\"subject\":\"Ada\"}]}"
+    },
+    {
+      "name": "factsMissing_sourceDrawerID",
+      "artifactID": "facts-v1",
+      "missingKey": "sourceDrawerID",
+      "text": "[{\"addedBy\":\"fact-extractor\",\"adjectiveBitmap\":0,\"evidenceEnd\":18,\"evidenceEndUTF8Byte\":18,\"evidenceQuote\":\"Ada lives in Paris\",\"evidenceStart\":0,\"evidenceStartUTF8Byte\":0,\"extractionSchemaVersion\":\"kgfact-extraction-v1\",\"extractorModelID\":\"model\",\"extractorModelVersion\":\"1\",\"extractorProviderID\":\"2s21c-provider\",\"filedAt\":821692800.1229999,\"foreignRecordID\":\"\",\"foreignSourceKey\":\"\",\"id\":\"2s21c-fact\",\"object\":\"Paris\",\"operationalBitmap\":0,\"predicate\":\"lives_in\",\"provenanceBitmap\":0,\"searchProjection\":\"Ada lives_in Paris\",\"searchProjectionVersion\":\"1\",\"sourceDigest\":\"8ad94ee3554f4381936324ec312f3297d54394e797c69fb91d50678fae60c40e\",\"subject\":\"Ada\"}]"
+    },
+    {
+      "name": "canonicalFactsMissing_sourceDrawerID",
+      "artifactID": "canonical-facts-v1",
+      "missingKey": "sourceDrawerID",
+      "text": "{\"canonicalValues\":{},\"facts\":[{\"addedBy\":\"fact-extractor\",\"adjectiveBitmap\":0,\"evidenceEnd\":18,\"evidenceEndUTF8Byte\":18,\"evidenceQuote\":\"Ada lives in Paris\",\"evidenceStart\":0,\"evidenceStartUTF8Byte\":0,\"extractionSchemaVersion\":\"kgfact-extraction-v1\",\"extractorModelID\":\"model\",\"extractorModelVersion\":\"1\",\"extractorProviderID\":\"2s21c-provider\",\"filedAt\":821692800.1229999,\"foreignRecordID\":\"\",\"foreignSourceKey\":\"\",\"id\":\"2s21c-fact\",\"object\":\"Paris\",\"operationalBitmap\":0,\"predicate\":\"lives_in\",\"provenanceBitmap\":0,\"searchProjection\":\"Ada lives_in Paris\",\"searchProjectionVersion\":\"1\",\"sourceDigest\":\"8ad94ee3554f4381936324ec312f3297d54394e797c69fb91d50678fae60c40e\",\"subject\":\"Ada\"}]}"
+    },
+    {
+      "name": "factsMissing_filedAt",
+      "artifactID": "facts-v1",
+      "missingKey": "filedAt",
+      "text": "[{\"addedBy\":\"fact-extractor\",\"adjectiveBitmap\":0,\"evidenceEnd\":18,\"evidenceEndUTF8Byte\":18,\"evidenceQuote\":\"Ada lives in Paris\",\"evidenceStart\":0,\"evidenceStartUTF8Byte\":0,\"extractionSchemaVersion\":\"kgfact-extraction-v1\",\"extractorModelID\":\"model\",\"extractorModelVersion\":\"1\",\"extractorProviderID\":\"2s21c-provider\",\"foreignRecordID\":\"\",\"foreignSourceKey\":\"\",\"id\":\"2s21c-fact\",\"object\":\"Paris\",\"operationalBitmap\":0,\"predicate\":\"lives_in\",\"provenanceBitmap\":0,\"searchProjection\":\"Ada lives_in Paris\",\"searchProjectionVersion\":\"1\",\"sourceDigest\":\"8ad94ee3554f4381936324ec312f3297d54394e797c69fb91d50678fae60c40e\",\"sourceDrawerID\":\"2s21c-source\",\"subject\":\"Ada\"}]"
+    },
+    {
+      "name": "canonicalFactsMissing_filedAt",
+      "artifactID": "canonical-facts-v1",
+      "missingKey": "filedAt",
+      "text": "{\"canonicalValues\":{},\"facts\":[{\"addedBy\":\"fact-extractor\",\"adjectiveBitmap\":0,\"evidenceEnd\":18,\"evidenceEndUTF8Byte\":18,\"evidenceQuote\":\"Ada lives in Paris\",\"evidenceStart\":0,\"evidenceStartUTF8Byte\":0,\"extractionSchemaVersion\":\"kgfact-extraction-v1\",\"extractorModelID\":\"model\",\"extractorModelVersion\":\"1\",\"extractorProviderID\":\"2s21c-provider\",\"foreignRecordID\":\"\",\"foreignSourceKey\":\"\",\"id\":\"2s21c-fact\",\"object\":\"Paris\",\"operationalBitmap\":0,\"predicate\":\"lives_in\",\"provenanceBitmap\":0,\"searchProjection\":\"Ada lives_in Paris\",\"searchProjectionVersion\":\"1\",\"sourceDigest\":\"8ad94ee3554f4381936324ec312f3297d54394e797c69fb91d50678fae60c40e\",\"sourceDrawerID\":\"2s21c-source\",\"subject\":\"Ada\"}]}"
+    }
+  ]
+}

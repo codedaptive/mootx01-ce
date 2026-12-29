@@ -50,7 +50,7 @@ package_directory="$(cd "${U7_PACKAGE_DIR}" 2>/dev/null && /bin/pwd -P)" \
 [[ "${U7_PACKAGE_DIR}" == "${package_directory}" \
   && -f "${package_directory}/Package.swift" \
   && -d "${package_directory}/U7LiveProofHost" \
-  && -d "${package_directory}/Tests/ConvergenceKitSecretSyncConformanceTests" ]] \
+  && -d "${package_directory}/Tests/Integration/ConvergenceKitSecretSyncConformanceTests" ]] \
   || fail U7_RUNNER_PACKAGE_INVALID 65
 /usr/bin/grep -q 'name:[[:space:]]*"ConvergenceKit"' \
   "${package_directory}/Package.swift" || fail U7_RUNNER_PACKAGE_INVALID 65
@@ -211,6 +211,7 @@ import secrets
 import stat
 import subprocess
 import sys
+import traceback
 
 TARGET = "ConvergenceKitSecretSyncConformanceTests"
 HOST = "U7EntitledTestHost"
@@ -902,17 +903,7 @@ def validate(path, root, expected_platform, authority_digest, validation_mode,
     digest = hashlib.sha256(data).hexdigest()
     return document, digest, stable_identity(path_info), data
 
-action = sys.argv[1]
-if action == "create-authority":
-    authority = sys.stdin.buffer.read().decode("utf-8")
-    create_authority(sys.argv[2], authority)
-elif action == "validate-authority":
-    validate_authority(*sys.argv[2:7])
-elif action == "mutate-authority":
-    authority = sys.stdin.buffer.read().decode("utf-8")
-    mutate_authority(sys.argv[2], sys.argv[3], authority)
-elif action == "discover":
-    root, platform, authority_digest, validation_mode = sys.argv[2:6]
+def discover_product(root, platform, authority_digest, validation_mode):
     products = os.path.join(root, "Build", "Products")
     candidates = []
     for directory, names, files in os.walk(products, followlinks=False):
@@ -923,11 +914,35 @@ elif action == "discover":
     _, digest, identity, _ = validate(
         candidates[0], root, platform, authority_digest, validation_mode
     )
-    print(digest + "\t" + identity + "\t" + os.path.realpath(candidates[0]))
-elif action == "inject":
-    (source, copy, root, platform, authority_digest, environment_path,
-     environment_digest, environment_identity, source_digest, source_identity,
-     injection_attack, validation_mode) = sys.argv[2:14]
+    return digest + "\t" + identity + "\t" + os.path.realpath(candidates[0])
+
+def write_discovery(output, root, platform, authority_digest, validation_mode,
+                    expected):
+    # Opened as a shell `>` redirection opens it, and encoded as stdout would be,
+    # so the file matches the one a separate `discover` call writes.
+    descriptor = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    line = discover_product(root, platform, authority_digest, validation_mode)
+    with open(descriptor, "w", encoding=sys.stdout.encoding,
+              errors=sys.stdout.errors) as handle:
+        print(line, file=handle)
+    # The shell's compare of the written line stays the check; this stops the
+    # remaining discoveries once a product no longer matches. Only the first
+    # line counts, as the shell reads only that one.
+    if line.partition("\n")[0] != expected:
+        die()
+
+def exit_on_failure(code, stage, *arguments):
+    try:
+        stage(*arguments)
+    except SystemExit:
+        raise SystemExit(code) from None
+    except BaseException:
+        traceback.print_exc()
+        raise SystemExit(code) from None
+
+def inject_copy(source, copy, root, platform, authority_digest, environment_path,
+                environment_digest, environment_identity, source_digest,
+                source_identity, injection_attack, validation_mode):
     document, current_source_digest, current_source_identity, data = validate(
         source, root, platform, authority_digest, validation_mode
     )
@@ -988,11 +1003,11 @@ elif action == "inject":
     )
     if digest != intended_digest or identity != intended_identity:
         die()
-    print(digest + "\t" + identity)
-elif action == "verify":
-    (source, copy, root, platform, authority_digest, environment_path,
-     environment_digest, environment_identity, source_digest, source_identity,
-     copy_digest, copy_identity, validation_mode) = sys.argv[2:15]
+    return digest, identity
+
+def verify_copy(source, copy, root, platform, authority_digest, environment_path,
+                environment_digest, environment_identity, source_digest,
+                source_identity, copy_digest, copy_identity, validation_mode):
     _, current_source_digest, current_source_identity, _ = validate(
         source, root, platform, authority_digest, validation_mode
     )
@@ -1008,6 +1023,43 @@ elif action == "verify":
         die()
     if os.path.dirname(source) != os.path.dirname(copy):
         die()
+
+action = sys.argv[1]
+if action == "create-authority":
+    authority = sys.stdin.buffer.read().decode("utf-8")
+    create_authority(sys.argv[2], authority)
+elif action == "validate-authority":
+    validate_authority(*sys.argv[2:7])
+elif action == "revalidate-authority-products":
+    # Exit 3: the authority plist failed validation; exit 4: a product failed
+    # discovery or its line differs from the expected one. The products are
+    # (root, platform, output, expected) groups, each output created just before
+    # its discovery runs.
+    (authority_path, authority_root, authority_plist_digest, authority_plist_identity,
+     authority_digest, validation_mode, *products) = sys.argv[2:]
+    exit_on_failure(3, validate_authority, authority_path, authority_root,
+                    authority_plist_digest, authority_plist_identity, authority_digest)
+    for index in range(0, len(products), 4):
+        root, platform, output, expected = products[index:index + 4]
+        exit_on_failure(4, write_discovery, output, root, platform,
+                        authority_digest, validation_mode, expected)
+elif action == "mutate-authority":
+    authority = sys.stdin.buffer.read().decode("utf-8")
+    mutate_authority(sys.argv[2], sys.argv[3], authority)
+elif action == "discover":
+    print(discover_product(*sys.argv[2:6]))
+elif action == "inject":
+    print("\t".join(inject_copy(*sys.argv[2:14])))
+elif action == "verify":
+    verify_copy(*sys.argv[2:15])
+elif action == "inject-verify":
+    # The inject arguments; verify then checks the copy against the digest and
+    # identity inject printed. The line is flushed first so the shell can see
+    # that the copy was installed even when verification fails.
+    arguments = sys.argv[2:14]
+    copy_digest, copy_identity = inject_copy(*arguments)
+    print(copy_digest + "\t" + copy_identity, flush=True)
+    verify_copy(*arguments[:10], copy_digest, copy_identity, arguments[11])
 elif action == "admit-evidence":
     print("\t".join(admit_evidence(*sys.argv[2:7])))
 else:
@@ -1027,13 +1079,14 @@ discover_product() {
       "${authority_digest}" "${product_validation_mode}"
 }
 
-revalidate_product() {
-  local root="$1" platform="$2" expected_digest="$3"
-  local expected_identity="$4" expected_path="$5" label="$6"
-  local output="${transient}/${label}-product-revalidation.txt"
-  discover_product "${root}" "${platform}" "${output}"
+# Reads the line revalidate_authority_and_products wrote for this label and
+# requires the same product, digest and identity the post-build discovery found.
+check_revalidated_product() {
+  local label="$1" expected_digest="$2" expected_identity="$3"
+  local expected_path="$4"
   local digest identity path
-  IFS=$'\t' read -r digest identity path <"${output}"
+  IFS=$'\t' read -r digest identity path \
+    <"${transient}/${label}-product-revalidation.txt"
   [[ "${digest}" == "${expected_digest}" \
     && "${identity}" == "${expected_identity}" \
     && "${path}" == "${expected_path}" ]] \
@@ -1083,7 +1136,16 @@ finally:
     || fail U7_RUNNER_ENVIRONMENT_INVALID
 }
 
+# Writes the environment spec and installs the private xctestrun copy (helper
+# action inject). With a leading
+# --verify the same helper process then verifies the copy (inject-verify);
+# without it the caller verifies with verify_invocation_copy.
 prepare_invocation_copy() {
+  local helper_action=inject
+  if [[ "$1" == --verify ]]; then
+    helper_action=inject-verify
+    shift
+  fi
   local source="$1"
   local source_digest="$2"
   local source_identity="$3"
@@ -1134,12 +1196,18 @@ prepare_invocation_copy() {
         ;;
     esac
   fi
-  capture_checked U7_RUNNER_XCTESTRUN_INVALID "${digest_file}" \
-    /usr/bin/python3 "${plist_helper}" inject "${source}" "${copy}" \
+  local log="${transient}/command-$RANDOM.log"
+  if ! /usr/bin/python3 "${plist_helper}" "${helper_action}" "${source}" "${copy}" \
       "${root}" "${platform}" "${authority_digest}" \
       "${environment_spec}" "${environment_digest}" "${environment_identity}" \
       "${source_digest}" "${source_identity}" "${injection_attack}" \
-      "${product_validation_mode}"
+      "${product_validation_mode}" >"${digest_file}" 2>"${log}"; then
+    # inject-verify prints the digest line only once the copy is installed; a
+    # failure after that leaves a copy the exit trap must remove.
+    [[ "${helper_action}" == inject || ! -s "${digest_file}" ]] \
+      || invocation_copies+=("${copy}")
+    fail U7_RUNNER_XCTESTRUN_INVALID
+  fi
   invocation_copies+=("${copy}")
   local copy_digest copy_identity
   IFS=$'\t' read -r copy_digest copy_identity <"${digest_file}"
@@ -1154,6 +1222,8 @@ prepare_invocation_copy() {
   prepared_copy_identity="${copy_identity}"
 }
 
+# A separate verification process, for the probe copy: the self-test copy
+# attacks run between its preparation and this check.
 verify_invocation_copy() {
   local source="$1"
   local copy="$2"
@@ -1271,6 +1341,26 @@ validate_authority_plist() {
     >"${log}" 2>&1; then
     fail U7_RUNNER_INFOPLIST_INVALID
   fi
+}
+
+# One helper process validates the authority plist, then discovers the mac and
+# the iOS product again into ${transient}/<label>-product-revalidation.txt,
+# stopping at the first product whose line differs from the post-build one.
+# The helper exits 4 for a product; any other failure is the authority's.
+revalidate_authority_and_products() {
+  local log="${transient}/authority-plist-validate-$RANDOM.log"
+  local result=0
+  /usr/bin/python3 "${plist_helper}" revalidate-authority-products \
+    "${authority_plist}" "${transient}" "${authority_plist_digest}" \
+    "${authority_plist_identity}" "${authority_digest}" \
+    "${product_validation_mode}" \
+    "${mac_derived}" MacOSX "${transient}/mac-product-revalidation.txt" \
+    "${mac_source_digest}"$'\t'"${mac_source_identity}"$'\t'"${mac_source}" \
+    "${ios_derived}" iPhoneOS "${transient}/ios-product-revalidation.txt" \
+    "${ios_source_digest}"$'\t'"${ios_source_identity}"$'\t'"${ios_source}" \
+    >"${log}" 2>&1 || result=$?
+  [[ "${result}" != 4 ]] || fail U7_RUNNER_PRODUCT_INVALID
+  [[ "${result}" == 0 ]] || fail U7_RUNNER_INFOPLIST_INVALID
 }
 
 mutate_authority_plist() {
@@ -1482,11 +1572,11 @@ IFS=$'\t' read -r ios_source_digest ios_source_identity ios_source \
   && "${ios_source_identity}" =~ ^[0-9]+:[0-9]+:[0-7]+$ \
   && -n "${ios_source}" ]] \
   || fail U7_RUNNER_PRODUCT_INVALID
-validate_authority_plist
-revalidate_product "${mac_derived}" MacOSX "${mac_source_digest}" \
-  "${mac_source_identity}" "${mac_source}" mac
-revalidate_product "${ios_derived}" iPhoneOS "${ios_source_digest}" \
-  "${ios_source_identity}" "${ios_source}" ios
+revalidate_authority_and_products
+check_revalidated_product mac "${mac_source_digest}" \
+  "${mac_source_identity}" "${mac_source}"
+check_revalidated_product ios "${ios_source_digest}" \
+  "${ios_source_identity}" "${ios_source}"
 
 phases=(
   'credential:A:mac' 'credential:B:iPhone' 'credential:C:iPad'
@@ -1683,16 +1773,10 @@ while [[ "${index}" -lt "${#phases[@]}" ]]; do
     )
   fi
   if [[ ! -d "${phase_result}" ]]; then
-    prepare_invocation_copy \
+    prepare_invocation_copy --verify \
       "${source_xctestrun}" "${source_digest}" "${source_identity}" "${source_root}" \
       "${product_platform}" "${number}-phase-${phase}-${role}" \
       "${phase_environment[@]}"
-    verify_invocation_copy \
-      "${source_xctestrun}" "${prepared_copy}" "${source_root}" \
-      "${product_platform}" "${prepared_environment_spec}" \
-      "${prepared_environment_digest}" "${prepared_environment_identity}" \
-      "${source_digest}" "${source_identity}" "${prepared_copy_digest}" \
-      "${prepared_copy_identity}"
     phase_log="${transient}/phase-${number}.log"
     if ! (cd "${package_directory}" \
       && "${sanitized_environment[@]}" \

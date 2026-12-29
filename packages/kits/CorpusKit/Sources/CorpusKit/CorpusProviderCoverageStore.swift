@@ -1,7 +1,7 @@
 // CorpusProviderCoverageStore.swift
 //
-// Per-provider coverage checkpoints (GLK shared-content 1.1 corrective
-// pass). The content checkpoint (`corpus_index_state`) records that a
+// Per-provider coverage checkpoints.
+// The content checkpoint (`corpus_index_state`) records that a
 // Drawer's structural derivations (BM25 + passages) reflect a
 // (revision, digest, indexVersion); it says NOTHING about which embedding
 // providers cover the Drawer under which basis generation. This table is
@@ -18,9 +18,10 @@
 //     rows stopped, and a basis-digest mismatch re-covers precisely the
 //     stale (content, provider) pairs;
 //   - rows carry NO text and are rebuildable derived state (present in
-//     both schema profiles alongside the other sidecar stores).
+//     both schema profiles alongside the other derived-state stores).
 //
-// Rust twin: `rust/src/provider_coverage_store.rs`.
+// Reads are in CorpusProviderCoverageStore+Reads.swift, clears in
+// CorpusProviderCoverageStore+Clear.swift.
 
 import Foundation
 import PersistenceKit
@@ -45,7 +46,7 @@ public actor CorpusProviderCoverageStore {
         ]
     )
 
-    private let storage: any Storage
+    internal let storage: any Storage
 
     public init(storage: any Storage) {
         self.storage = storage
@@ -57,8 +58,19 @@ public actor CorpusProviderCoverageStore {
         _ entries: [(contentID: CorpusContentID, modelID: String, basisDigest: String)],
         now: Date
     ) async throws {
+        try await markCovered(entries, now: now, into: storage.rowStore)
+    }
+
+    /// Transaction-scoped coverage write: the rows join the caller's open
+    /// transaction (`txn.rowStore`), so a chunk's vector rows, coverage rows,
+    /// and checkpoints commit together.
+    public func markCovered(
+        _ entries: [(contentID: CorpusContentID, modelID: String, basisDigest: String)],
+        now: Date,
+        into rowStore: any RowStore
+    ) async throws {
         for entry in entries {
-            _ = try await storage.rowStore.upsert(
+            _ = try await rowStore.upsert(
                 table: "corpus_provider_coverage",
                 values: [
                     "content_id": .text(entry.contentID),
@@ -68,63 +80,5 @@ public actor CorpusProviderCoverageStore {
                 ],
                 conflictColumns: ["content_id", "model_id"])
         }
-    }
-
-    /// Content IDs covered by `modelID` under EXACTLY `basisDigest`.
-    /// Rows under a different digest are stale coverage and excluded, so
-    /// the caller's missing-set arithmetic re-covers them.
-    public func coveredContentIDs(
-        modelID: String, basisDigest: String
-    ) async throws -> Set<CorpusContentID> {
-        let rows = try await storage.rowStore.query(
-            table: "corpus_provider_coverage",
-            where: .eq(Column(table: "corpus_provider_coverage", name: "model_id"),
-                       .text(modelID)),
-            orderBy: [], limit: nil, offset: nil)
-        var out: Set<CorpusContentID> = []
-        out.reserveCapacity(rows.count)
-        for row in rows {
-            guard case let .text(id)? = row["content_id"],
-                  case let .text(digest)? = row["basis_digest"],
-                  digest == basisDigest else { continue }
-            out.insert(id)
-        }
-        return out
-    }
-
-    /// Count of content IDs covered by `modelID` under `basisDigest` —
-    /// the verification-gate figure.
-    public func coveredCount(modelID: String, basisDigest: String) async throws -> Int {
-        try await coveredContentIDs(modelID: modelID, basisDigest: basisDigest).count
-    }
-
-    /// This content's coverage rows (modelID → basisDigest).
-    public func coverage(for contentID: CorpusContentID) async throws -> [String: String] {
-        let rows = try await storage.rowStore.query(
-            table: "corpus_provider_coverage",
-            where: .eq(Column(table: "corpus_provider_coverage", name: "content_id"),
-                       .text(contentID)),
-            orderBy: [], limit: nil, offset: nil)
-        var out: [String: String] = [:]
-        for row in rows {
-            guard case let .text(model)? = row["model_id"],
-                  case let .text(digest)? = row["basis_digest"] else { continue }
-            out[model] = digest
-        }
-        return out
-    }
-
-    /// Remove one content's coverage rows (the removal/expunge path).
-    public func clear(contentID: CorpusContentID) async throws {
-        _ = try await storage.rowStore.delete(
-            table: "corpus_provider_coverage",
-            where: .eq(Column(table: "corpus_provider_coverage", name: "content_id"),
-                       .text(contentID)))
-    }
-
-    /// Remove every coverage row (recall-index destruction).
-    public func clearAll() async throws {
-        _ = try await storage.rowStore.delete(
-            table: "corpus_provider_coverage", where: .isTrue)
     }
 }

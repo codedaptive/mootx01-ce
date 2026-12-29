@@ -1,0 +1,63 @@
+{
+  "schema_version": 2,
+  "template": "correction",
+  "parent": "Revisions",
+  "shape": "fact",
+  "fields": [
+    "actor",
+    "action",
+    "object",
+    "when",
+    "where",
+    "outcome"
+  ],
+  "field_types": {
+    "actor": "string",
+    "action": "string",
+    "object": "string",
+    "when": "string",
+    "where": "string",
+    "outcome": "string"
+  },
+  "required_fields": [
+    "action"
+  ],
+  "variants": {},
+  "model_field_aliases": {
+    "actor": "Actor",
+    "action": "Action",
+    "object": "Object",
+    "when": "When",
+    "where": "Where",
+    "outcome": "Outcome"
+  },
+  "bit": 33,
+  "definition": "The source explicitly withdraws, supersedes, amends or retracts an earlier statement, document, finding or decision and points at it, with a verbatim cue (\"Correction\", \"supersedes\", \"superseded by\", \"retracted\", \"was wrong\", \"rested on a misread\", \"amends\"). Not an ordinary state change, not a system behaviour being replaced by new code (decision/configuration), not a decision that changes course without pointing at the earlier statement.",
+  "slot_map": {
+    "actor": [
+      "subject"
+    ],
+    "action": [
+      "new_value",
+      "cue"
+    ],
+    "object": [
+      "old_value"
+    ]
+  },
+  "fixed": {},
+  "extras": [],
+  "projection": {
+    "subject": [
+      "actor",
+      "object",
+      "action"
+    ],
+    "predicates": [
+      {
+        "predicate": "other_fact",
+        "object": "action"
+      }
+    ]
+  }
+}

@@ -1,17 +1,18 @@
 // CommunityEstateHostTests.swift
+// One behaviour's tests (CommunityEstateHost) kept whole under the 300-line test rule.
 //
-// Wave A1a: CommunityEstateHost acceptance tests.
+// CommunityEstateHost acceptance tests.
 //
 // Tests the production EstateLifecycleAuthority conformer against a real
 // on-disk estate. Uses the TwentyRowEstateFixture pattern (per-test temp
 // directory, cleaned up in defer) — never the production estate.
 //
 // Test coverage:
-//   A1a-H1  fresh directory creates exactly one estate with a stable UUID
-//   A1a-H2  reopen of the same path returns the IDENTICAL identity (no double-create)
-//   A1a-H3  concurrent calls to openEstate() on the same actor return identical proof
-//   A1a-H4  corrupt estate → fail-closed error (never silent success)
-//   A1a-H5  closeEstate() clears state; re-open succeeds with same identity
+//   fresh directory creates exactly one estate with a stable UUID
+//   reopen of the same path returns the IDENTICAL identity (no double-create)
+//   concurrent calls to openEstate on the same actor return identical proof
+//   corrupt estate → fail-closed error (never silent success)
+//   closeEstate clears state; re-open succeeds with same identity
 
 import Testing
 import Foundation
@@ -50,8 +51,9 @@ private struct HostScratch {
 }
 
 
-// MARK: - A1a-H1: Fresh directory creates one estate
+// MARK: - Fresh directory creates one estate
 
+// slow: end-to-end product validation (live estate, FDC build)
 @Test("A1a-H1: fresh directory creates exactly one estate with a stable UUID")
 func freshDirectoryCreatesEstate() async throws {
     let scratch = try HostScratch()
@@ -70,14 +72,15 @@ func freshDirectoryCreatesEstate() async throws {
     #expect(proof.estateIdentifier != UUID(uuidString: "00000000-0000-0000-0000-000000000000")!)
     #expect(proof.schemaVersion > 0, "LocusKit must have applied at least one migration")
 
-    // Calling openEstate() a second time on the same actor returns the same proof
+    // Calling openEstate a second time on the same actor returns the same proof
     // (idempotent fast-path via cached proof).
     let proof2 = try await host.openEstate()
     #expect(proof == proof2, "Second call on the same actor must return the cached proof")
 }
 
-// MARK: - A1a-H2: Reopen returns SAME identity
+// MARK: - Reopen returns SAME identity
 
+// slow: end-to-end product validation (live estate, FDC build)
 @Test("A1a-H2: reopen with a NEW CommunityEstateHost returns the identical estate UUID")
 func reopenReturnsSameIdentity() async throws {
     let scratch = try HostScratch()
@@ -92,7 +95,7 @@ func reopenReturnsSameIdentity() async throws {
     let host2 = CommunityEstateHost(record: scratch.record, kit: GeniusLocusKit(), ownerIdentifier: "com.mootx01.daemon.test")
     let proof2 = try await host2.openEstate()
 
-    // CORE-01: the identity must be the SAME as on the first open.
+    // The identity must be the same as on the first open.
     // If the host created a new estate instead of reopening, the UUID would differ.
     #expect(
         proof1.estateIdentifier == proof2.estateIdentifier,
@@ -104,8 +107,9 @@ func reopenReturnsSameIdentity() async throws {
     )
 }
 
-// MARK: - A1a-H3: Concurrent calls return identical proof
+// MARK: - Concurrent calls return identical proof
 
+// slow: end-to-end product validation (live estate, FDC build)
 @Test("A1a-H3: concurrent openEstate() calls on the same actor return the identical proof")
 func concurrentOpenReturnsSameProof() async throws {
     let scratch = try HostScratch()
@@ -122,7 +126,7 @@ func concurrentOpenReturnsSameProof() async throws {
     #expect(p1 == p2, "Concurrent callers must receive identical proof from the actor")
 }
 
-// MARK: - A1a-H4: Corrupt estate → fail-closed error
+// MARK: - Corrupt estate → fail-closed error
 
 @Test("A1a-H4: a corrupt estate file causes openEstate() to throw, never silently succeed")
 func corruptEstateFailsClosed() async throws {
@@ -136,9 +140,8 @@ func corruptEstateFailsClosed() async throws {
 
     let host = CommunityEstateHost(record: scratch.record, kit: GeniusLocusKit(), ownerIdentifier: "com.mootx01.daemon.test")
 
-    // openEstate() MUST throw on a non-parseable file.
-    // The exact error type varies (LocusKit may throw EstateError or StorageError),
-    // but it MUST NOT return a proof with a nil or all-zero UUID.
+    // openEstate MUST throw on a non-parseable file.
+    // The exact error type varies; any returned proof is a failure.
     do {
         let proof = try await host.openEstate()
         // If we reach here, the host succeeded on garbage input — this is a failure.
@@ -152,8 +155,9 @@ func corruptEstateFailsClosed() async throws {
     }
 }
 
-// MARK: - A1a-H5: closeEstate clears state; re-open succeeds
+// MARK: - closeEstate clears state; re-open succeeds
 
+// slow: end-to-end product validation (live estate, FDC build)
 @Test("A1a-H5: closeEstate() clears the cached proof; re-open on the same actor succeeds")
 func closeAndReopenSucceeds() async throws {
     let scratch = try HostScratch()

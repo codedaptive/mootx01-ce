@@ -1,17 +1,14 @@
 ---
 title: ConvergenceKit Playground Rules
-version: v0.2
+version: 0.5.1
 status: active
-date: 2026-07-16
+date: 2026-12-09
 description: "Consumer contract for kit authors composing PersistenceKit and ConvergenceKit for sync: ten rules, examples, policy decision table, and capability matrix."
 spec_type: consumer-contract
 authors: MOOTx01 maintainers
 relates_to:
   - docs/reference/CONVERGENCEKIT_SPEC.md
   - docs/reference/CONVERGENCEKIT_INTERFACE.md
-  - docs/decisions/DECISION_CONVERGENCEKIT_CONCURRENT_MULTIDEVICE_2026-07-16.md
-  - docs/engineering/SYSTEM_ENGINEERING_REFERENCE.md#43-convergencekit-contract
-  - CVK_ICLOUD_KONG_REVIEW
 ---
 
 # ConvergenceKit Playground Rules
@@ -24,14 +21,14 @@ PersistenceKit and ConvergenceKit for sync. Read it before declaring a
 
 Each rule states:
 
-- **RULE** — the constraint in one sentence.
-- **WHY** — the specific failure mode the rule prevents.
-- **INSTEAD** — the correct pattern.
-- **EXAMPLE** — a concrete `SyncManifest` or `SyncedTable` declaration.
+- **RULE**: the constraint in one sentence.
+- **WHY**: the specific failure mode the rule prevents.
+- **INSTEAD**: the correct pattern.
+- **EXAMPLE**: a concrete `SyncManifest` or `SyncedTable` declaration.
 
 Examples are labeled **[SHIPPED]** when they use only the public API that
-is in the released `SyncTypes.swift` (four `ConflictPolicy` cases, base
-`SyncedTable` and `SyncManifest` fields). All examples use the public API shipped in ConvergenceKit v1.2.
+is in the released `SyncManifest.swift`, `SyncedTable.swift` and `ConflictPolicy.swift` (five `ConflictPolicy` cases, including
+`fieldLevelLWW`, and the `SyncedTable` and `SyncManifest` fields). All examples use the public API shipped in ConvergenceKit v1.2.
 See the SPEC invariants cross-referenced as I-N and behavioral contracts
 as B-N throughout.
 
@@ -39,13 +36,13 @@ as B-N throughout.
 
 ## The Ten Rules
 
-### Rule 1 — Every synced table has a single-column UUID primary key
+### Rule 1: Every synced table has a single-column UUID primary key
 
 **WHY:** ConvergenceKit encodes the primary key as a CloudKit
 `recordName` (a UUID string). A composite key, a non-UUID string key, or
 any multi-column primary key cannot be decoded at the receive boundary.
 The pull loop throws `corruptRemoteIdentity`, quarantines the record,
-counts it as a conflict, and moves on. That record never applies — silently
+counts it as a conflict, and moves on. That record never applies: silently
 and permanently.
 
 **INSTEAD:** Ensure every table in the manifest has exactly one UUID
@@ -71,14 +68,14 @@ SyncedTable(
 ```
 
 Cross-reference: SPEC I-4 (kit and schema gate); SPEC B-6 (CloudKit
-record naming — `kitID_tableName`, UUID-based record IDs).
+record naming: `kitID_tableName`, UUID-based record IDs).
 
 ---
 
-### Rule 2 — Policy follows data shape; no transaction spans a sync boundary
+### Rule 2: Policy follows data shape; no transaction spans a sync boundary
 
 **WHY:** The wrong policy corrupts data silently. A mutable-entity table
-declared `appendOnly` rejects every remote update — the device sees only
+declared `appendOnly` rejects every remote update: the device sees only
 its own writes, forever. A counter column on a `lastWriterWinsByHLC` table
 loses concurrent increments from other devices (see Rule 5). Transactions
 that span two tables are not atomic across sync: ConvergenceKit applies
@@ -95,7 +92,8 @@ let manifest = SyncManifest(
     schemaVersion: 3,
     zoneIdentifier: "GeniusLocus-\(estateID)",
     tables: [
-        // Append-only: events accumulate; remote deletes are silently rejected.
+        // Append-only: events accumulate; remote deletes are silently rejected
+        // (unless the table sets allowsTombstones; see the Policy Decision Table).
         SyncedTable(name: "chunks",
                     primaryKeyColumn: "id",
                     conflictPolicy: .appendOnly),
@@ -111,10 +109,10 @@ Cross-reference: SPEC B-4 (conflict policy at the apply boundary).
 
 ---
 
-### Rule 3 — No cross-row or cross-table invariants are maintained by sync; supply a post-apply hook to restore them
+### Rule 3: No cross-row or cross-table invariants are maintained by sync; supply a post-apply hook to restore them
 
 **WHY:** ConvergenceKit applies each inbound row independently. A batch
-of N rows may arrive in any order and may be partially applied — transport
+of N rows may arrive in any order and may be partially applied: transport
 failure, version skew hold, or per-record conflict can leave a batch
 partially written. Any local state that assumes "all rows in a batch
 arrived together" reads inconsistent data during the apply window. For
@@ -125,23 +123,28 @@ After a partial pull, chapter rows may exist with no matching order entry.
 Restore cross-row or cross-table state in a hook that runs after each full
 pull batch completes.
 
-**EXAMPLE [SHIPPED] — `postApplyIntegrityHook` shipped in ConvergenceKit v1.2:**
+**EXAMPLE [SHIPPED]: `postApplyIntegrityHook`:**
 ```swift
-// postApplyIntegrityHook shipped in ConvergenceKit v1.2 (CVK-ICLOUD P5-M4).
-var manifest = SyncManifest(
+let manifest = SyncManifest(
     kitID: "CorpusKit",
     schemaVersion: 3,
     zoneIdentifier: "GeniusLocus-\(estateID)",
     tables: tables,
-    postApplyIntegrityHook: { storage in
+    postApplyIntegrityHook: { batch in
         // Recompute derived cross-table state after each pull batch.
-        await recomputeChapterOrdering(storage: storage)
+        // `batch` is an AppliedBatch: storage, appliedByTable, deletedByTable.
+        await recomputeChapterOrdering(storage: batch.storage)
     }
 )
 ```
 
-**Shipped workaround [SHIPPED]:** run the integrity pass manually after
-every `pull()` call:
+**When the hook runs [SHIPPED]:** both engines invoke the hook (CloudKit
+and Federation in Swift, Federation in Rust) once per pull batch, after
+every record in the batch is applied, and only when at least one row was
+applied. A hook that throws adds a conflict to the receipt; the applied
+rows stay applied. Hook writes are ordinary local writes and sync outbound
+like any other change. Code that drives `pull()` itself and installs no
+hook can run the same pass after the call:
 ```swift
 let receipt = try await engine.pull()
 if receipt.pulled > 0 {
@@ -150,29 +153,28 @@ if receipt.pulled > 0 {
 ```
 
 Cross-reference: SPEC I-3 (apply-through-storage); SPEC B-10 (schema-skew
-pending queue); decision doc N3 (convergence loop), R3 requirement.
+pending queue).
 
 ---
 
-### Rule 4 — Derived columns never sync
+### Rule 4: Derived columns never sync
 
 **WHY:** A derived column (a value recomputed from other data) should
 produce the same result on every device. Syncing it sends the sender's
 computed value, which then overwrites the receiver's locally-computed
-value via LWW. If the computation depends on local state — indexes, folded
-scores, position-relative rankings — the receiver silently receives a value
+value via LWW. If the computation depends on local state (indexes, folded
+scores, position-relative rankings) the receiver silently receives a value
 computed from different inputs. The receiver's computation is now wrong,
 and neither device knows it.
 
 **INSTEAD:** Exclude derived columns from sync records by listing them in
 `excludedColumns` on the `SyncedTable` declaration. They are never
-serialized into the outbound `SyncRecord`. As a shipped workaround,
-avoid storing derived values in PersistenceKit at all — compute them at
-read time or in a separate non-synced table.
+serialized into the outbound `SyncRecord`. Alternatively, avoid storing
+derived values in PersistenceKit at all: compute them at read time or in a
+separate non-synced table.
 
-**EXAMPLE [SHIPPED] — `excludedColumns` shipped in ConvergenceKit v1.2:**
+**EXAMPLE [SHIPPED]: `excludedColumns`:**
 ```swift
-// excludedColumns shipped in ConvergenceKit v1.2 (CVK-ICLOUD P5-M4).
 SyncedTable(
     name: "drawers",
     primaryKeyColumn: "id",
@@ -181,15 +183,15 @@ SyncedTable(
 )
 ```
 
-**Shipped workaround [SHIPPED]:** do not store derived values in
-PersistenceKit. Compute them at read time.
+**Alternative [SHIPPED]:** do not store derived values in PersistenceKit.
+Compute them at read time.
 
 Cross-reference: SPEC I-5 (direction honoured); SPEC B-8 (`fieldLevelLWW`
-`excludedColumns`); decision doc R2 requirement.
+`excludedColumns`).
 
 ---
 
-### Rule 5 — No increment semantics
+### Rule 5: No increment semantics
 
 **WHY:** Two devices both read a counter (value: 5) and increment it to 6.
 Both push. One wins LWW. The other's increment is silently discarded. The
@@ -223,16 +225,16 @@ SyncedTable(
 // one increment wins LWW, the rest are silently lost.
 ```
 
-Cross-reference: SPEC B-4 (`appendOnly` idempotent upsert on primary key).
+Cross-reference: SPEC B-4 (`appendOnly` idempotent insert-if-absent on primary key).
 
 ---
 
-### Rule 6 — Deletes are tombstoned LWW; `pushOnly` tables silently swallow remote tombstones
+### Rule 6: Deletes are tombstoned LWW; `pushOnly` tables silently swallow remote tombstones
 
 **WHY:** `lastWriterWinsByHLC` applies HLC ordering to both upserts and
 deletes (SPEC B-4, B-9). A device that edits a row at HLC T=5
 beats a concurrent delete at T=4: the row survives. This is correct LWW
-behavior — edit-beats-delete is the contract, not delete-always-wins.
+behavior: edit-beats-delete is the contract, not delete-always-wins.
 
 A `pushOnly` table (SPEC I-5) never accepts inbound changes of any kind,
 including tombstones. A hard delete on device A ships outbound but is
@@ -264,20 +266,34 @@ SyncedTable(
 
 // WRONG — hard-deleting from a pushOnly table; remote devices never see it.
 // The DELETE ships outbound but is silently swallowed inbound on all peers.
-// try await storage.rowStore.delete(from: "config_entries", rowKey: entryID)
+// try await storage.rowStore.delete(
+//     table: "config_entries",
+//     where: .eq(Column(table: "config_entries", name: "id"), .uuid(entryID)))
 ```
 
+**PRIVACY ERASURE:** a composition that erases rows for privacy (an expunge)
+does three things in the erasure's transaction. It writes the erasure as an
+ordinary replicating row. It drops the queued outbound entries of the erased
+keys (SPEC B-11). It fences those keys (SPEC B-19) in every backend whose side
+declaration the composition has initialised, enabled or not. A handoff whose
+fence read sees the committed fence excludes the erased keys; a read before
+that commit permits the send even if transport starts later. The fence recalls
+no batch already handed to the transport, and the erasure makes no promise about order
+relative to an earlier send (Rule 7). The receiving composition must therefore
+reach the erased state whichever of the erasure and an earlier send arrives
+first. Re-adding the content under a new key syncs, because the fence names only
+the erased key.
+
 Cross-reference: SPEC I-5 (direction honoured); SPEC B-4 (LWW delete
-gate); SPEC B-9 (tombstoned deletes); Kong review Q3 finding
-(pushOnly + tombstone asymmetric delete semantics, A8).
+gate); SPEC B-9 (tombstoned deletes); SPEC B-19 (outbound expunge fence).
 
 ---
 
-### Rule 7 — Ordering is by substrate HLC only; no other ordering guarantee crosses a sync boundary
+### Rule 7: Ordering is by substrate HLC only; no other ordering guarantee crosses a sync boundary
 
-**PREREQUISITE (N2 slot registry):** This ordering guarantee holds only
-when each device holds a unique HLC node ID. The slot registry (N2,
-shipped in the CloudKit backend: slots 1–15 claimed via CloudKit
+**PREREQUISITE (device slot registry, SPEC I-11):** This ordering guarantee
+holds only when each device holds a unique HLC node ID. The slot registry
+(shipped in the CloudKit backend: slots 1–15 claimed via CloudKit
 compare-and-swap, epoch-fenced eviction, loud re-enroll on supersession)
 enforces this by assigning a `(slot, epoch)` pair per device at
 `enable()` time. Without an active registry, two devices holding the
@@ -295,32 +311,45 @@ the HLC in a dedicated column (for example, `created_hlc INT64`) when the
 application needs cross-device ordering. Do not assume that `rowid`,
 auto-increment IDs, or wall-clock sequence is consistent across devices.
 
-No manifest example is needed for this rule — it is a constraint on data
+No manifest example is needed for this rule: it is a constraint on data
 access, not on manifest declaration. The HLC is available in the substrate
 via `HLCGenerator`; ConvergenceKit's `SyncRecord` carries a `PackedHLC`
 that unpacks to `HLC`.
 
-Cross-reference: SPEC I-6 (HLC determinism); SPEC B-6 (packed HLC layout; shipped
-layout is 40-bit physical / 16-bit logical / 8-bit node per `SubstrateTypes.HLC.packed` — the CloudKit wire layout `CKRecordMapping.packed()` uses physical 48b | logical 12b | node 4b; both defined in B-6); decision doc N2 (device slot identity); Kong
-review Q5 finding (Rule 7 N2 prerequisite note, A10).
+The HLC also has a lossless full-width form: the 16-byte `HLC.wireBytes`,
+identical in Swift and Rust. A CloudKit zone whose manifest declares
+`hlcWireRepresentation: .fullWidthV2` carries that form in its CKRecords
+instead of the packed `Int64`, and since side-schema v10 every
+ConvergenceKit side table persists full-width HLCs. Ordering compares the
+full HLC either way.
+
+Cross-reference: SPEC I-6 (HLC determinism); SPEC I-11 (device slot
+identity); SPEC B-6 (packed HLC layout; shipped layout is 40-bit physical /
+16-bit logical / 8-bit node per `SubstrateTypes.HLC.packed`: the CloudKit
+wire layout `CKRecordMapping.packed()` uses physical 48b | logical 12b |
+node 4b; both defined in B-6; the lossless form is
+`HLCWireRepresentation.fullWidthV2`, 16-byte `HLC.wireBytes`).
 
 ---
 
-### Rule 8 — Version skew pauses sync, never breaks it
+### Rule 8: Version skew pauses sync, never breaks it
 
 **WHY:** When one device has migrated to `schemaVersion` 4 and another is
 still on 3, the version-3 device cannot interpret a version-4 record
 without risking corrupt storage or silent data loss. ConvergenceKit's
-schema gate (SPEC I-4) prevents this: records whose `schemaVersion`
-does not match the receiver's manifest are rejected before any storage
-mutation.
+schema gate (SPEC I-4) prevents this: no record whose `schemaVersion`
+differs from the receiver's manifest is applied, and the gate runs before
+any storage mutation.
 
 **INSTEAD:** Increment `schemaVersion` whenever you add, remove, or rename
 a column. Keep the version number identical in the manifest and the
-PersistenceKit schema migration. Old devices discard newer records as
-conflicts, per I-4, until they update. With B-10 (shipped, v1.2):
-newer records are held in a durable pending queue and replayed after the
-local schema migrates to match.
+PersistenceKit schema migration. A device on the older schema holds every
+newer-schema record in a durable pending queue (SPEC B-10), reports it
+with `SyncEvent.recordsHeldForMigration`, and replays it after its local
+schema migrates to match; nothing is lost while it waits. A record from an
+older schema than the receiver's is refused with `schemaMismatch` and
+counted as a conflict; the sender resends at the current schema once it
+updates.
 
 **EXAMPLE [SHIPPED]:**
 ```swift
@@ -333,30 +362,32 @@ SyncManifest(
     tables: [...]
 )
 // A device still on schemaVersion 3 receives these records:
-//   Shipped (I-4):        schemaMismatch → counted as conflict, record dropped.
-//   v1.2 (B-10, shipped): future-schema records held in pending queue,
-//                          replayed after local schema migrates to 4.
+//   held in the pending-skew queue (B-10), SyncEvent.recordsHeldForMigration,
+//   replayed after the local schema migrates to 4.
+// A device already on schemaVersion 5 receives them as older-schema records:
+//   schemaMismatch, counted as a conflict, not applied.
 ```
 
 Cross-reference: SPEC I-4 (kit and schema gate); SPEC B-10 (schema-skew
-pending queue); decision doc R9 requirement.
+pending queue).
 
 ---
 
-### Rule 9 — The iCloud arm is Apple-platform and Swift-vertical only
+### Rule 9: The iCloud arm is Apple-platform and Swift-vertical only
 
 **WHY:** CloudKit has no Rust API. The no-FFI constraint between Swift and
-Rust legs is immutable (N4). The Rust vertical's multi-machine story is
-Federation. Wire-format additions — new `SyncRecord` fields, new
+Rust legs is immutable. The Rust vertical's multi-machine story is
+Federation. Wire-format additions (new `SyncRecord` fields, new
 `TypedValue` cases, the v1.2 `columnHLCs` field for
-`fieldLevelLWW` — still carry byte-identical Rust twins per C-8, because
+`fieldLevelLWW`) still carry byte-identical Rust twins per C-8, because
 the shared wire format is not CloudKit-specific.
 
 **INSTEAD:** Use `CloudKitSyncEngine` only in Swift-vertical code. Use
-`FederationSyncEngine` for the Rust multi-machine path. When
-`fieldLevelLWW` ships with per-column HLC wire fields, include the Rust
-`SyncRecord` twin in the implementation scope — the transport is Swift-only
-but the format is shared.
+`FederationSyncEngine` for the Rust multi-machine path. `fieldLevelLWW` has
+shipped in both ports with its per-column HLC wire field (`columnHLCs` /
+`column_hlcs`) on both `SyncRecord` twins. Any further wire field likewise
+needs its Rust `SyncRecord` twin in the same change: the transport is
+Swift-only but the format is shared.
 
 **EXAMPLE [SHIPPED]:**
 ```swift
@@ -369,21 +400,19 @@ try await engine.enable(manifest: manifest, storage: storage)
 ```
 
 Cross-reference: SPEC B-6 (CloudKit metadata); SPEC B-7 (Federation
-pairing); SPEC C-8 (wire round-trip parity); decision doc N4 (Swift-leg
-exclusivity).
+pairing); SPEC C-8 (wire round-trip parity).
 
 ---
 
-### Rule 10 — Under `fieldLevelLWW`, array and blob columns are atomic whole values; concurrent appends lose the lower-HLC write
+### Rule 10: Under `fieldLevelLWW`, array and blob columns are atomic whole values; concurrent appends lose the lower-HLC write
 
-*Added by the Kong architecture review (CVK-ICLOUD P0-M2, Q5 finding
-A9). `fieldLevelLWW` shipped in ConvergenceKit v1.2.*
+*Added by an architecture review. `fieldLevelLWW` has shipped in both ports.*
 
-**WHY:** `fieldLevelLWW` applies last-writer-wins at the column grain —
+**WHY:** `fieldLevelLWW` applies last-writer-wins at the column grain,
 not at the element grain within an array. Two devices both append to a
 `tags` column: device A appends "swift" at HLC T=5; device B appends
 "macOS" at T=4. At the column grain, device A's write wins. Device B's
-write — the entire column value including "macOS" — is discarded. The
+write (the entire column value including "macOS") is discarded. The
 result is only `["swift"]`, not `["existing", "swift", "macOS"]`. This
 is the most likely footgun when adopting `fieldLevelLWW` for entities
 with list-valued fields.
@@ -392,14 +421,13 @@ with list-valued fields.
 table, not as array columns on a `fieldLevelLWW` table. Each element is a
 row with a UUID primary key. Both appends survive as distinct rows.
 
-**EXAMPLE [SHIPPED] — `fieldLevelLWW` shipped in ConvergenceKit v1.2:**
+**EXAMPLE [SHIPPED]: `fieldLevelLWW`:**
 ```swift
 // WRONG — array column under fieldLevelLWW loses concurrent appends.
-// fieldLevelLWW is in the shipped ConflictPolicy as of v1.2.
 SyncedTable(
     name: "entities",
     primaryKeyColumn: "id",
-    conflictPolicy: .fieldLevelLWW   // shipped v1.2
+    conflictPolicy: .fieldLevelLWW
 )
 // Schema: entities(id UUID, name TEXT, tags ARRAY)
 // Device A appends "swift" to tags at HLC T=5.
@@ -420,8 +448,7 @@ SyncedTable(
 // Read: SELECT value FROM entity_tags WHERE entity_id = ?
 ```
 
-Cross-reference: SPEC B-8 (`fieldLevelLWW`); Kong review Q5
-finding (array/blob LWW semantics under fieldLevelLWW, A9).
+Cross-reference: SPEC B-8 (`fieldLevelLWW`).
 
 ---
 
@@ -432,13 +459,13 @@ of my data?"
 
 | Data shape | Policy | Direction | Notes |
 |---|---|---|---|
-| Append-only observations (events, audit log, messages, activity) | `appendOnly` | `bidirectional` | Remote deletes silently rejected. A row that exists on any device is never removed by sync. |
+| Append-only observations (events, audit log, messages, activity) | `appendOnly` | `bidirectional` | Remote deletes silently rejected: a row that exists on any device is never removed by sync. Exception: a table declared with `allowsTombstones` (for retracting immutable content) accepts remote deletes through the HLC last-writer-wins gate. A redelivered or re-sent record for a row the device already holds is never applied, whether its values are identical or differ: the held row stays as it is (SPEC B-4). |
 | Mutable entities (any field may be overwritten) | `lastWriterWinsByHLC` | `bidirectional` | The entire row is the LWW unit. Most-recent write wins at the row grain. |
-| Mutable entities with independent per-field edits | `fieldLevelLWW` | `bidirectional` | Each column is the LWW unit. Do not use for array or blob columns — see Rule 10. |
-| Counters | `appendOnly` on a separate event table | `bidirectional` | Fold locally via aggregate query. Never sync the counter column directly — see Rule 5. |
-| Soft-deletable rows | `lastWriterWinsByHLC` + soft-delete bitmap column | `bidirectional` | Set a bitmap bit on delete. Never hard-delete synced rows if delete propagation is needed — see Rule 6. |
-| Mutable entities with derived columns | `lastWriterWinsByHLC` + `excludedColumns` | `bidirectional` | Exclude recomputed columns from sync. Recompute locally on every device — see Rule 4. |
-| Configuration pushed from one authoritative device | `lastWriterWinsByHLC` | `pushOnly` | Inbound changes are silently skipped. Remote deletes are swallowed inbound — see Rule 6 pushOnly caveat. Use soft-delete if delete propagation is needed. |
+| Mutable entities with independent per-field edits | `fieldLevelLWW` | `bidirectional` | Each column is the LWW unit. Do not use for array or blob columns: see Rule 10. |
+| Counters | `appendOnly` on a separate event table | `bidirectional` | Fold locally via aggregate query. Never sync the counter column directly: see Rule 5. |
+| Soft-deletable rows | `lastWriterWinsByHLC` + soft-delete bitmap column | `bidirectional` | Set a bitmap bit on delete. Never hard-delete synced rows if delete propagation is needed: see Rule 6. |
+| Mutable entities with derived columns | `lastWriterWinsByHLC` + `excludedColumns` | `bidirectional` | Exclude recomputed columns from sync. Recompute locally on every device: see Rule 4. |
+| Configuration pushed from one authoritative device | `lastWriterWinsByHLC` | `pushOnly` | Inbound changes are silently skipped. Remote deletes are swallowed inbound: see Rule 6 pushOnly caveat. Use soft-delete if delete propagation is needed. |
 | Read-only reference data pulled from a server | `remoteWins` | `pullOnly` | Local writes are never shipped. Remote overwrites unconditionally. |
 
 ---
@@ -450,7 +477,7 @@ of my data?"
 A consumer composing PersistenceKit and ConvergenceKit may rely on:
 
 **Per-row eventual convergence.** Given identical `schemaVersion`, no
-version skew, and the slot registry active (N2), any two
+version skew, and the device slot registry active (SPEC I-11), any two
 devices sharing the same `SyncManifest` will eventually converge to the
 same row values for all `bidirectional` tables after enough push/pull
 cycles.
@@ -462,21 +489,32 @@ without knowing sync exists.
 
 **Substrate HLC ordering.** Within a single device, HLC is strictly
 monotonically increasing (SPEC I-6). Across devices, HLC ordering is
-sound when node IDs are unique (N2 slot registry). HLC
+sound when node IDs are unique (device slot registry, SPEC I-11). HLC
 provides the only total order that survives a sync round-trip.
 
 **Version-skew protection.** A `schemaVersion` mismatch does not corrupt
-local storage. Shipped behavior (SPEC I-4): mismatched records are
-rejected as conflicts. With B-10 (shipped, v1.2): mismatched records are
-held in a durable queue and replayed after local schema migration (B-10).
+local storage (SPEC I-4). Records from a newer schema are held in a durable
+queue and replayed after the local schema migrates (SPEC B-10). Records
+from an older schema are refused with `schemaMismatch` and counted as
+conflicts.
 
 **Schema gate before apply.** `kitID` and `schemaVersion` mismatches are
 rejected before any storage mutation (SPEC I-4). A record from a different
 kit never touches your tables.
 
 **Idempotent pull.** Pulling the same record twice (network retry, token
-reset) does not double-apply. `appendOnly` idempotency is via primary key.
+reset) does not double-apply. `appendOnly` idempotency is via primary key:
+the apply is insert-if-absent, so a record for a row already held is not
+applied, whether its values are identical or differ, and counts as pulled,
+not as a conflict.
 `lastWriterWinsByHLC` idempotency is via HLC gate.
+
+**Stale-insert resurrection prevention.** SPEC B-9: after a tombstone wins,
+the delete HLC persists in the sync side table even though the row is gone,
+so a stale insert or edit for the same `(table, rowKey)` with an older HLC
+is gated and cannot resurrect the row. This holds wherever a delete passes
+the HLC gate: `lastWriterWinsByHLC`, `fieldLevelLWW`, and `appendOnly` with
+`allowsTombstones`.
 
 ### MUST NOT assume
 
@@ -503,13 +541,14 @@ Use soft-delete bitmap columns if remote delete visibility is required.
 writes to an array or blob column from two devices are atomic at the column
 grain. The lower-HLC write is discarded in its entirety (Rule 10).
 
+**Erasure before an earlier send.** An erasure fact may reach receivers before
+or after a send already handed to the transport; a fence does not recall that
+send. It excludes a key only when the handoff's fence read sees the committed
+fence, not merely because transport starts later (SPEC B-19; Rule 7).
+
 **Cross-device insertion order.** Rows may arrive at the receiver in a
 different order than they were written. Do not assume SQL `rowid` or
 wall-clock sequence is preserved across devices (Rule 7).
-
-**Stale-insert resurrection prevention.** SPEC B-9 (shipped v1.2) persists
-the tombstone HLC in the side table after a hard-delete; a stale insert
-for the same `(table, rowKey)` is gated and cannot resurrect the row.
 
 ---
 
@@ -521,9 +560,9 @@ for the same `(table, rowKey)` is gated and cannot resurrect the row.
 | Rule 2 (policy follows shape) | B-4 (conflict policy at the apply boundary) |
 | Rule 3 (no cross-row invariants; post-apply hook) | I-3 (apply-through-storage); B-10 (schema-skew pending queue) |
 | Rule 4 (derived columns never sync) | I-5 (direction honoured); B-8 (`fieldLevelLWW` `excludedColumns`) |
-| Rule 5 (no increment semantics) | B-4 (`appendOnly` idempotent upsert on primary key) |
-| Rule 6 (deletes tombstoned LWW; pushOnly caveat) | I-5 (direction honoured); B-4 (LWW delete gate); B-9 (tombstoned deletes) |
-| Rule 7 (HLC ordering only; N2 prerequisite) | I-6 (HLC determinism); B-6 (HLC packing layouts — CKRecordMapping.packed() 48/12/4 and SubstrateTypes.HLC.packed 8/16/40); N2 (slot registry) |
+| Rule 5 (no increment semantics) | B-4 (`appendOnly` idempotent insert-if-absent on primary key) |
+| Rule 6 (deletes tombstoned LWW; pushOnly caveat; privacy erasure) | I-5 (direction honoured); B-4 (LWW delete gate); B-9 (tombstoned deletes); B-11 (drops by row key); B-16 (source-aware export and retraction); B-19 (outbound expunge fence) |
+| Rule 7 (HLC ordering only; slot-registry prerequisite) | I-6 (HLC determinism); I-11 (device slot identity); B-6 (HLC packing layouts: CKRecordMapping.packed() 48/12/4 and SubstrateTypes.HLC.packed 8/16/40; the lossless 16-byte `HLC.wireBytes` form, `HLCWireRepresentation.fullWidthV2`, persisted by every side table since side-schema v10) |
 | Rule 8 (version skew pauses sync) | I-4 (kit and schema gate); B-10 (schema-skew pending queue) |
 | Rule 9 (iCloud Swift-vertical only) | B-6 (CloudKit); B-7 (Federation); C-8 (wire round-trip parity) |
 | Rule 10 (array/blob atomic under fieldLevelLWW) | B-8 (`fieldLevelLWW`) |
@@ -538,20 +577,19 @@ for the same `(table, rowKey)` is gated and cannot resurrect the row.
 
 Some estates sync only rows below a configurable sensitivity ceiling (for
 example, a "normal" drawer syncs, but a "restricted" one does not). This
-gating lives in the **estate layer** — not inside ConvergenceKit —
+gating lives in the **estate layer** (not inside ConvergenceKit)
 because ConvergenceKit is estate-type-free and has no concept of
 adjective bitmaps or sensitivity tiers.
 
-The shipped implementation is `SensitivityFilteredStorage` (shipped in
-CVK-ICLOUD P5-M1; see `docs/status/CVK_ICLOUD/P5-M1.md`). It wraps the
+The shipped implementation is `SensitivityFilteredStorage`. It wraps the
 underlying `Storage` and filters two paths:
 
 - **Outbound:** The storage observer's `TableChange` events for
   above-ceiling rows are suppressed before they reach the outbox. The
   engine's outbound observer feeds entirely from these events, so
   above-ceiling rows never enter the outbox and never cross the wire.
-- **Inbound:** `rowStore.insertSync` / `upsertSync` — the paths
-  `applyInbound` uses — are intercepted. An inbound record whose
+- **Inbound:** `rowStore.insertSync` / `upsertSync` (the paths
+  `applyInbound` uses) are intercepted. An inbound record whose
   adjective_bitmap exceeds the ceiling throws `SensitivityCeilingError`;
   `PullCycle` catches it as a per-record conflict and continues. The row
   is not written locally.
@@ -561,43 +599,35 @@ underlying `Storage` and filters two paths:
 The wrapper **must** be the exact handle passed to
 `engine.enable(manifest:storage:)`. If the raw storage is passed instead,
 integrity-hook repair writes (`postApplyIntegrityHook` writes carry
-`origin == .local` and flow into the outbox — SPEC C-9 / I-3 / R3) on
+`origin == .local` and flow into the outbox: SPEC C-9 / I-3) on
 above-ceiling rows bypass the filtered observer and leak above-ceiling
 content through the hook path even though the initial change event was
 filtered. Passing the wrapper as the single handle is the enforcement
 mechanism, not a convenience.
 
-### Known Limitation (Tracked Follow-Up)
+### Retraction When a Row's Tier Rises
 
 When a row's tier rises above the ceiling after initial sync (a "normal"
-drawer promoted to "restricted"), the current implementation suppresses
-further outbound changes but does NOT emit a retraction tombstone to peers
-that already received the row. Peers retain the last-synced snapshot.
-Retraction requires an "emit delete CKRecord for this rowKey" path that
-does not yet exist in `CloudKitSyncEngine`. Tracked as a follow-up mission
-(see `docs/status/CVK_ICLOUD/TRACKED_FOLLOWUPS.md`).
+drawer promoted to "restricted"), peers that already received it must be
+told to drop it. The retraction path is the manifest's
+`outboundAuthorizer` (`OutboundSyncAuthorizing`). When the authorizer
+denies a local update, the engine's observer turns it into a delete for
+every peer (`SyncManifest.authorizeOutboundChange`; the Federation engines
+take the verdict from `outboundDecision(for:)`); a denied insert that was
+never exported is simply withheld. The engines also recheck the authorizer
+immediately before transport encoding, so a cached outbox payload that is
+now denied leaves as a body-free tombstone: in CloudKit, a typed delete
+CKRecord (`CKRecordMapping.tombstoneRecord`). An authorizer error is not a
+denial: the change is withheld, never retracted, and the error is
+reported. Federation reports it; the CloudKit observer currently withholds
+without reporting, which is a known defect.
+
+**Known limitation:** `SensitivityFilteredStorage` used WITHOUT an
+`OutboundSyncAuthorizing` on the manifest only suppresses further outbound
+changes for the promoted row. It emits no retraction, and peers keep the
+last-synced snapshot. Supply the authorizer (the storage owner can pass the
+same outer storage as both the engine input and the `outboundAuthorizer`,
+as the production derived manifest does; see INTERFACE § 2) when
+retraction matters.
 
 ---
-
-## Changelog
-
-### v0.2 -- 2026-07-17 (CVK-ICLOUD P5-M4)
-- Promoted all `[DRAFT: v1.2]` example labels to `[SHIPPED]`
-  (`fieldLevelLWW`, `excludedColumns`, `postApplyIntegrityHook` — all
-  shipped in ConvergenceKit v1.2).
-- Removed `(v1.2-draft)` markers from Policy Decision Table, Capability
-  Matrix, and SPEC cross-reference table.
-- Updated B-6 cross-ref in Rule 7 to name both HLC packing layouts
-  explicitly per SPEC §5 B-6 revision (CVK-ICLOUD P4-M6).
-- Updated stale-insert note in MUST NOT (B-9 is shipped).
-- Added Consumer Advisory: Sensitivity-Gated Sync (P5-M1 precedent;
-  critical wrapper-must-be-single-handle invariant; tier-rise retraction
-  tracked follow-up).
-
-### v0.1 -- 2026-07-16
-Initial document. Establishes ten playground rules for consumers composing
-PersistenceKit and ConvergenceKit for sync. Rules 1–9 are derived from the
-concurrent multi-device architecture decision (2026-07-16). Rule 10 and the
-Rule 6 pushOnly caveat and Rule 7 N2 prerequisite note incorporate Kong
-architecture review (CVK-ICLOUD P0-M2) adjudications Q3 A8, Q5 A9, and
-Q5 A10 respectively.

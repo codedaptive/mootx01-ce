@@ -3,8 +3,8 @@
 // Pairing nonce seed derivation (cookbook § 12.2). Mirror of
 // Swift's PairingHandshakePrimitive.swift.
 //
-// Calls real reference at glref-rust-pairing.rs via the
-// geniuslocus-reference crate.
+// Calls the production reference at substrate_ml::pairing (the
+// substrate-ml crate).
 
 use std::collections::BTreeMap;
 
@@ -28,7 +28,7 @@ impl PairingHandshakePrimitive {
         PrimitiveDescriptor {
             name: "pairing_handshake",
             cookbook_section: "§12.2",
-            reference_file: "glref-rust-pairing.rs",
+            reference_file: "SubstrateML/rust/src/pairing.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -101,7 +101,7 @@ impl PairingHandshakePrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-pairing.rs".to_string(),
+                reference_file: "SubstrateML/rust/src/pairing.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

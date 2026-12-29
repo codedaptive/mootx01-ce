@@ -1,5 +1,7 @@
 [package]
 name = "moot-product-identity"
+# autotests is off so no file becomes its own program outside the declared targets.
+autotests = false
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.75"
@@ -13,7 +15,25 @@ path = "src/lib.rs"
 
 [dependencies]
 # serde_json parses `<config dir>/config.json` in ProductSettings::load, the
-# production settings path shared by the daemon and moot-mgr, and the fixture
-# parity test reads it too. The port's Swift twin uses Foundation's
+# production settings path shared by the daemon and moot-mgr. The fixture parity
+# test (tests/fixture_parity.rs) also parses the shared identity fixture,
+# `Fixtures/product_identity.json`, with it. The port's Swift twin uses Foundation's
 # JSONSerialization; serde_json is the Rust port's JSON parser everywhere.
-serde_json = { version = "1" }
+# Declared here rather than inherited (`workspace = true`): a crate outside
+# this workspace also builds this one, reaching it through a symbolic link, and
+# from outside the workspace an inherited dependency cannot resolve. The
+# features match the root
+# [workspace.dependencies] entry; float_roundtrip makes the float parse
+# correctly rounded.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+# The unit group program includes its test files as modules.
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# The integration group program runs tests that need real files on disk with GROUP=integration.
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false

@@ -1,12 +1,8 @@
-// QueueError per spec §7.
+// QueueError per QUEUEKIT_SPEC § 6 (error model) and QUEUEKIT_INTERFACE § 4.
 //
-// Variants mirror Swift's QueueError case-for-case with Rust idiom
-// adjustments:
-//   - Associated values carry String (not typed wrappers) because
-//     QueueError is returned across the QueueBackend trait boundary
-//     where type-erased error context is most useful.
-//   - UnknownTool carries the raw tool name string (Swift carries ToolName).
-//   - StaleTmpFile carries (path, age_secs) matching Swift's (path, age).
+// Text associated values carry String (not typed wrappers) because QueueError is
+// returned across the QueueBackend trait boundary, where type-erased error
+// context is most useful.
 
 use std::fmt;
 
@@ -16,26 +12,38 @@ pub enum QueueError {
     WriteFailed(String),
     RenameFailed { from: String, to: String, msg: String },
     DecodingFailed(String),
-    /// A ToolName was not found in the allowlist (Swift: unknownTool(ToolName)).
+    /// A tool name was not found in the allowlist; carries the raw name.
     UnknownTool(String),
     JobNotFound(String),
     WatcherFailed(String),
     /// A tmp/ file is older than the stale-sweep threshold.
-    /// `age_secs` mirrors Swift's TimeInterval (f64 seconds).
+    /// `age_secs` is the file age in seconds.
     StaleTmpFile { path: String, age_secs: f64 },
     BackendUnavailable(String),
     InvalidTerminalStatus(String),
     /// `await_drain(...)` exceeded its timeout with work still on either
-    /// frontier. Carries the last-observed depths so a caller can log how far
-    /// the queue was from empty when it gave up (a non-zero `in_flight` points
-    /// at a stalled drain worker; a non-zero `pending` at a worker that never
-    /// claimed). Swift parity: `QueueError.drainTimeout(pending:inFlight:)`.
+    /// frontier. The timeout is decided on the outstanding count; the depths
+    /// carried here are two fresh reads taken when the timeout fires, pending
+    /// first, then in-flight. If either read fails, that backend error is
+    /// returned instead of this variant. A caller can log how far the queue
+    /// was from empty when it gave up (a non-zero `in_flight` points at a
+    /// stalled drain worker; a non-zero `pending` at a worker that never
+    /// claimed).
     DrainTimeout { pending: usize, in_flight: usize },
     /// A stream_id, job id, or other caller-supplied identifier contains a
     /// path separator (`/` or `\`), equals `.` or `..`, or contains an ASCII
     /// control character. Such identifiers can escape the queue root when used
-    /// as filename components. Swift parity: `QueueError.invalidIdentifier`.
+    /// as filename components. Also, at write, a stream id and job id together
+    /// longer than `MAX_CLAIM_IDENTIFIER_UTF8_BYTES` UTF-8 bytes, or, at
+    /// `acquire_drain_lease`, a stream id longer than
+    /// `MAX_STREAM_ID_UTF8_BYTES`: its names could exceed NAME_MAX.
     InvalidIdentifier(String),
+    /// The completion stamp has no representable successor: the generator's
+    /// last stamp is `(i64::MAX, i32::MAX)` (R-295). Returned by
+    /// `FilesystemBackend`'s `complete` and `complete_batch` before anything
+    /// is written for that job. Permanent for that generator. Swift parity:
+    /// `QueueError.counterExhausted`.
+    CounterExhausted,
 }
 
 impl fmt::Display for QueueError {

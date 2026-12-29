@@ -12,8 +12,6 @@
 //! SplitMix64 RNG lives) from application (SubstrateKernel, the dispatch layer)
 //! mirrors how the bitmap `simhash_block(..., family)` already takes its planes
 //! as data. See SUBSTRATEKERNEL_SPEC § 5.4.
-//!
-//! Swift port: packages/libs/SubstrateTypes/Sources/SubstrateTypes/FloatSimHashPlanes.swift
 
 /// A materialized ±1 hyperplane set for `SubstrateKernel::float_simhash_project`.
 ///
@@ -31,6 +29,8 @@ pub struct FloatSimHashPlanes {
 }
 
 impl FloatSimHashPlanes {
+    /// Wrap a packed sign-bit buffer. Does not check that `sign_bits` holds
+    /// `ceil(256 * dim / 64)` words.
     pub fn new(dim: usize, sign_bits: Vec<u64>) -> Self {
         FloatSimHashPlanes { dim, sign_bits }
     }

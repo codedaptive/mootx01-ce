@@ -1,0 +1,806 @@
+{
+  "description": "Extraction recipe id source bytes. Each case gives the identity inputs (null is a missing value; a null capabilities list is an extractor that is not shaped; templateCatalogId is read by Rust only) and the exact bytes each port writes: one JSON array of provider id, model id, model version, schema version, maximum input characters, maximum facts per source, execution identity, capabilities, qualifier, policy (languages sorted by UTF-8 bytes, thresholds as IEEE-754 bit patterns in lowercase hex), language hint and the port's behaviour tokens; sorted keys, no slash escaping. The digest is the SHA-256 of those bytes and the recipe id is <base>|fact-workflow-v2|<digest>. sameAs names a case whose bytes these inputs must equal. collisionGroups are inputs that must give different ids: a | inside a spec field (both ports); a missing versus an empty qualifier execution identity, one language holding a comma versus two languages, and an unshaped extractor versus one with no capabilities (Swift). hint-null and hint-empty also write different bytes, so they give different ids. Swift: FactWorkflowRecipeCrossPortTests; Rust: fact_extraction_workflow::recipe_tests.",
+  "cases": [
+    {
+      "spec": {
+        "providerId": "nuextract",
+        "modelId": "nuextract-tiny",
+        "modelVersion": "1.5",
+        "schemaVersion": "fact-v1",
+        "maximumInputCharacters": 4000,
+        "maximumFactsPerSource": 8
+      },
+      "executionIdentity": "nuextract-tiny@1.5:ane",
+      "capabilities": [
+        {
+          "shapeIds": [
+            "birthday",
+            "employer"
+          ],
+          "languages": [
+            "en"
+          ],
+          "textOnly": true,
+          "maximumInputTokens": 1024,
+          "supportedAssertionKinds": [
+            "asserted",
+            "inferred"
+          ],
+          "templateAdapterId": "tiny-template-v1"
+        }
+      ],
+      "qualifier": {
+        "packageId": "classifier@1",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": "exec-1",
+        "templateCatalogId": null
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "qualified-en-v1",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "en",
+          "de"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "en",
+      "name": "full",
+      "swiftSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"exec-1\"],[\"filter\",\"qualified-en-v1\",true,[\"de\",\"en\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"en\",[\"original-overlap-v2\",\"array-prompt-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"eligibility-v1\"]]",
+      "swiftDigest": "87c2acd4038b1b49e34905d5aad35dacf398dc5ce5bbcd40efae59bc6772e266",
+      "rustSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"exec-1\",null],[\"filter\",\"qualified-en-v1\",true,[\"de\",\"en\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"en\",[\"original-overlap-v2\",\"array-prompt-v2\",\"qualified-exclusions-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"evidence-scope-v4-current-employer\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"completed-chunk-aggregation-v2\",\"eligibility-v1\"]]",
+      "rustDigest": "11841678c511b9e4d1bcd98f39b51fdb0fd33bcda3691776c043b1b6b8486ab5"
+    },
+    {
+      "spec": {
+        "providerId": "nuextract",
+        "modelId": "nuextract-tiny",
+        "modelVersion": "1.5",
+        "schemaVersion": "fact-v1",
+        "maximumInputCharacters": 4000,
+        "maximumFactsPerSource": 8
+      },
+      "executionIdentity": null,
+      "capabilities": null,
+      "qualifier": null,
+      "policy": null,
+      "languageHint": null,
+      "name": "bare",
+      "swiftSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,null,null,null,null,null,[\"original-overlap-v2\",\"array-prompt-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"eligibility-v1\"]]",
+      "swiftDigest": "0632b0a21f3763ac83bde1d44e7bab52d020fb2124a69f970138685f5bd5aba4",
+      "rustSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,null,null,null,null,null,[\"original-overlap-v2\",\"array-prompt-v2\",\"qualified-exclusions-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"evidence-scope-v4-current-employer\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"completed-chunk-aggregation-v2\",\"eligibility-v1\"]]",
+      "rustDigest": "16828de9eb652b5949c996948814d99c5b6f905884ffcd9368e4f4f2aaca1049"
+    },
+    {
+      "spec": {
+        "providerId": "nuextract",
+        "modelId": "nuextract-tiny",
+        "modelVersion": "1.5",
+        "schemaVersion": "fact-v1",
+        "maximumInputCharacters": 4000,
+        "maximumFactsPerSource": 8
+      },
+      "executionIdentity": null,
+      "capabilities": [],
+      "qualifier": null,
+      "policy": null,
+      "languageHint": null,
+      "name": "shaped-without-capabilities",
+      "swiftSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,null,[],null,null,null,[\"original-overlap-v2\",\"array-prompt-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"eligibility-v1\"]]",
+      "swiftDigest": "57c317a90f7a83ee001f7471cb659352b5821391b9264ebe6569b033354ee82d",
+      "rustSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,null,[],null,null,null,[\"original-overlap-v2\",\"array-prompt-v2\",\"qualified-exclusions-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"evidence-scope-v4-current-employer\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"completed-chunk-aggregation-v2\",\"eligibility-v1\"]]",
+      "rustDigest": "ccb1124290495c114eb651c792cc41947cdc540d770bbb7611a1d61524fdf212"
+    },
+    {
+      "spec": {
+        "providerId": "nuextract",
+        "modelId": "nuextract-tiny",
+        "modelVersion": "1.5",
+        "schemaVersion": "fact-v1",
+        "maximumInputCharacters": 4000,
+        "maximumFactsPerSource": 8
+      },
+      "executionIdentity": "nuextract-tiny@1.5:ane",
+      "capabilities": [
+        {
+          "shapeIds": [
+            "birthday",
+            "employer"
+          ],
+          "languages": [
+            "en"
+          ],
+          "textOnly": true,
+          "maximumInputTokens": 1024,
+          "supportedAssertionKinds": [
+            "asserted",
+            "inferred"
+          ],
+          "templateAdapterId": "tiny-template-v1"
+        }
+      ],
+      "qualifier": {
+        "packageId": "classifier@1",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": null,
+        "templateCatalogId": null
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "qualified-en-v1",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "en",
+          "de"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "en",
+      "name": "qualifier-execution-null",
+      "swiftSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",null],[\"filter\",\"qualified-en-v1\",true,[\"de\",\"en\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"en\",[\"original-overlap-v2\",\"array-prompt-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"eligibility-v1\"]]",
+      "swiftDigest": "5b10166f3d71bd0c2fa89a9b27f0fc97f08c27e969cc17a53ce8390fd920a86e",
+      "rustSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",null,null],[\"filter\",\"qualified-en-v1\",true,[\"de\",\"en\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"en\",[\"original-overlap-v2\",\"array-prompt-v2\",\"qualified-exclusions-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"evidence-scope-v4-current-employer\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"completed-chunk-aggregation-v2\",\"eligibility-v1\"]]",
+      "rustDigest": "99bf1faccc1a1afea5b3423f46fabc1d4acbcf5b6167f9b15755281fc6fb90fa"
+    },
+    {
+      "spec": {
+        "providerId": "nuextract",
+        "modelId": "nuextract-tiny",
+        "modelVersion": "1.5",
+        "schemaVersion": "fact-v1",
+        "maximumInputCharacters": 4000,
+        "maximumFactsPerSource": 8
+      },
+      "executionIdentity": "nuextract-tiny@1.5:ane",
+      "capabilities": [
+        {
+          "shapeIds": [
+            "birthday",
+            "employer"
+          ],
+          "languages": [
+            "en"
+          ],
+          "textOnly": true,
+          "maximumInputTokens": 1024,
+          "supportedAssertionKinds": [
+            "asserted",
+            "inferred"
+          ],
+          "templateAdapterId": "tiny-template-v1"
+        }
+      ],
+      "qualifier": {
+        "packageId": "classifier@1",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": "",
+        "templateCatalogId": null
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "qualified-en-v1",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "en",
+          "de"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "en",
+      "name": "qualifier-execution-empty",
+      "swiftSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"\"],[\"filter\",\"qualified-en-v1\",true,[\"de\",\"en\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"en\",[\"original-overlap-v2\",\"array-prompt-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"eligibility-v1\"]]",
+      "swiftDigest": "503b13afbb6d0597ad664f2493658e80c8a050ce566344dcad1b1c304d6e442f",
+      "rustSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"\",null],[\"filter\",\"qualified-en-v1\",true,[\"de\",\"en\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"en\",[\"original-overlap-v2\",\"array-prompt-v2\",\"qualified-exclusions-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"evidence-scope-v4-current-employer\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"completed-chunk-aggregation-v2\",\"eligibility-v1\"]]",
+      "rustDigest": "f16f4de9c5c31ad15b146e1badbbd2b71b1130e966920a47b5312345bdae3af2"
+    },
+    {
+      "spec": {
+        "providerId": "nuextract",
+        "modelId": "nuextract-tiny",
+        "modelVersion": "1.5",
+        "schemaVersion": "fact-v1",
+        "maximumInputCharacters": 4000,
+        "maximumFactsPerSource": 8
+      },
+      "executionIdentity": "nuextract-tiny@1.5:ane",
+      "capabilities": [
+        {
+          "shapeIds": [
+            "birthday",
+            "employer"
+          ],
+          "languages": [
+            "en"
+          ],
+          "textOnly": true,
+          "maximumInputTokens": 1024,
+          "supportedAssertionKinds": [
+            "asserted",
+            "inferred"
+          ],
+          "templateAdapterId": "tiny-template-v1"
+        }
+      ],
+      "qualifier": {
+        "packageId": "classifier@1",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": "exec-1",
+        "templateCatalogId": null
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "qualified-en-v1",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "de,en"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "en",
+      "name": "languages-one-with-comma",
+      "swiftSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"exec-1\"],[\"filter\",\"qualified-en-v1\",true,[\"de,en\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"en\",[\"original-overlap-v2\",\"array-prompt-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"eligibility-v1\"]]",
+      "swiftDigest": "19f1308141963f8dc2040e139be0188f533ca6dbc3caea86efc8832c82871148",
+      "rustSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"exec-1\",null],[\"filter\",\"qualified-en-v1\",true,[\"de,en\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"en\",[\"original-overlap-v2\",\"array-prompt-v2\",\"qualified-exclusions-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"evidence-scope-v4-current-employer\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"completed-chunk-aggregation-v2\",\"eligibility-v1\"]]",
+      "rustDigest": "7f5ecfedea5386c3f392e3688941dd72bd2164dadd7b84b7fe05cab2430b73c0"
+    },
+    {
+      "spec": {
+        "providerId": "nuextract",
+        "modelId": "nuextract-tiny",
+        "modelVersion": "1.5",
+        "schemaVersion": "fact-v1",
+        "maximumInputCharacters": 4000,
+        "maximumFactsPerSource": 8
+      },
+      "executionIdentity": "nuextract-tiny@1.5:ane",
+      "capabilities": [
+        {
+          "shapeIds": [
+            "birthday",
+            "employer"
+          ],
+          "languages": [
+            "en"
+          ],
+          "textOnly": true,
+          "maximumInputTokens": 1024,
+          "supportedAssertionKinds": [
+            "asserted",
+            "inferred"
+          ],
+          "templateAdapterId": "tiny-template-v1"
+        }
+      ],
+      "qualifier": {
+        "packageId": "classifier@1",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": "exec-1",
+        "templateCatalogId": null
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "qualified-en-v1",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "de",
+          "en"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "en",
+      "name": "languages-reordered",
+      "sameAs": "full",
+      "swiftSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"exec-1\"],[\"filter\",\"qualified-en-v1\",true,[\"de\",\"en\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"en\",[\"original-overlap-v2\",\"array-prompt-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"eligibility-v1\"]]",
+      "swiftDigest": "87c2acd4038b1b49e34905d5aad35dacf398dc5ce5bbcd40efae59bc6772e266",
+      "rustSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"exec-1\",null],[\"filter\",\"qualified-en-v1\",true,[\"de\",\"en\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"en\",[\"original-overlap-v2\",\"array-prompt-v2\",\"qualified-exclusions-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"evidence-scope-v4-current-employer\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"completed-chunk-aggregation-v2\",\"eligibility-v1\"]]",
+      "rustDigest": "11841678c511b9e4d1bcd98f39b51fdb0fd33bcda3691776c043b1b6b8486ab5"
+    },
+    {
+      "spec": {
+        "providerId": "a|b",
+        "modelId": "c",
+        "modelVersion": "1.5",
+        "schemaVersion": "fact-v1",
+        "maximumInputCharacters": 4000,
+        "maximumFactsPerSource": 8
+      },
+      "executionIdentity": "nuextract-tiny@1.5:ane",
+      "capabilities": [
+        {
+          "shapeIds": [
+            "birthday",
+            "employer"
+          ],
+          "languages": [
+            "en"
+          ],
+          "textOnly": true,
+          "maximumInputTokens": 1024,
+          "supportedAssertionKinds": [
+            "asserted",
+            "inferred"
+          ],
+          "templateAdapterId": "tiny-template-v1"
+        }
+      ],
+      "qualifier": {
+        "packageId": "classifier@1",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": "exec-1",
+        "templateCatalogId": null
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "qualified-en-v1",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "en",
+          "de"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "en",
+      "name": "provider-pipe-left",
+      "swiftSource": "[\"a|b\",\"c\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"exec-1\"],[\"filter\",\"qualified-en-v1\",true,[\"de\",\"en\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"en\",[\"original-overlap-v2\",\"array-prompt-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"eligibility-v1\"]]",
+      "swiftDigest": "acf30a7cd7d1684121246f1f10c03accfffed65e3cf8c27df3d4b574aea9e0a9",
+      "rustSource": "[\"a|b\",\"c\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"exec-1\",null],[\"filter\",\"qualified-en-v1\",true,[\"de\",\"en\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"en\",[\"original-overlap-v2\",\"array-prompt-v2\",\"qualified-exclusions-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"evidence-scope-v4-current-employer\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"completed-chunk-aggregation-v2\",\"eligibility-v1\"]]",
+      "rustDigest": "aaabb864c5dab7873fc3ef8904625dc3a1ab01075c4044d87842c85ce27b33d2"
+    },
+    {
+      "spec": {
+        "providerId": "a",
+        "modelId": "b|c",
+        "modelVersion": "1.5",
+        "schemaVersion": "fact-v1",
+        "maximumInputCharacters": 4000,
+        "maximumFactsPerSource": 8
+      },
+      "executionIdentity": "nuextract-tiny@1.5:ane",
+      "capabilities": [
+        {
+          "shapeIds": [
+            "birthday",
+            "employer"
+          ],
+          "languages": [
+            "en"
+          ],
+          "textOnly": true,
+          "maximumInputTokens": 1024,
+          "supportedAssertionKinds": [
+            "asserted",
+            "inferred"
+          ],
+          "templateAdapterId": "tiny-template-v1"
+        }
+      ],
+      "qualifier": {
+        "packageId": "classifier@1",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": "exec-1",
+        "templateCatalogId": null
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "qualified-en-v1",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "en",
+          "de"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "en",
+      "name": "provider-pipe-right",
+      "swiftSource": "[\"a\",\"b|c\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"exec-1\"],[\"filter\",\"qualified-en-v1\",true,[\"de\",\"en\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"en\",[\"original-overlap-v2\",\"array-prompt-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"eligibility-v1\"]]",
+      "swiftDigest": "f861b383e0dffaf53fde3fbcb19575810d232718364b08bd532fb6c7ec1d337c",
+      "rustSource": "[\"a\",\"b|c\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"exec-1\",null],[\"filter\",\"qualified-en-v1\",true,[\"de\",\"en\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"en\",[\"original-overlap-v2\",\"array-prompt-v2\",\"qualified-exclusions-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"evidence-scope-v4-current-employer\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"completed-chunk-aggregation-v2\",\"eligibility-v1\"]]",
+      "rustDigest": "5b4c1fcf66aae3f5104c2500bdf6e3de0319db539891d3b67adb99609eddb3d6"
+    },
+    {
+      "spec": {
+        "providerId": "nuextract",
+        "modelId": "nuextract-tiny",
+        "modelVersion": "1.5",
+        "schemaVersion": "fact-v1",
+        "maximumInputCharacters": 4000,
+        "maximumFactsPerSource": 8
+      },
+      "executionIdentity": "x/\"y\"\\z",
+      "capabilities": [
+        {
+          "shapeIds": [
+            "birthday",
+            "employer"
+          ],
+          "languages": [
+            "en"
+          ],
+          "textOnly": true,
+          "maximumInputTokens": 1024,
+          "supportedAssertionKinds": [
+            "asserted",
+            "inferred"
+          ],
+          "templateAdapterId": "tiny-template-v1"
+        }
+      ],
+      "qualifier": {
+        "packageId": "classifier@1",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": "exec-1",
+        "templateCatalogId": null
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "qualified-en-v1",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "en",
+          "de"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "café",
+      "name": "json-specials",
+      "swiftSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"x/\\\"y\\\"\\\\z\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"exec-1\"],[\"filter\",\"qualified-en-v1\",true,[\"de\",\"en\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"café\",[\"original-overlap-v2\",\"array-prompt-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"eligibility-v1\"]]",
+      "swiftDigest": "bd194f26243d2fe5a95148a23d69c7fd14e09a1021c419cf33d26bbe9988a97e",
+      "rustSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"x/\\\"y\\\"\\\\z\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"exec-1\",null],[\"filter\",\"qualified-en-v1\",true,[\"de\",\"en\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"café\",[\"original-overlap-v2\",\"array-prompt-v2\",\"qualified-exclusions-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"evidence-scope-v4-current-employer\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"completed-chunk-aggregation-v2\",\"eligibility-v1\"]]",
+      "rustDigest": "7c753bcb0ae6a167234fc5d9b56123cf731157c8a0a60e20647b0e4acada3461"
+    },
+    {
+      "spec": {
+        "providerId": "nuextract",
+        "modelId": "nuextract-tiny",
+        "modelVersion": "1.5",
+        "schemaVersion": "fact-v1",
+        "maximumInputCharacters": 4000,
+        "maximumFactsPerSource": 8
+      },
+      "executionIdentity": "nuextract-tiny@1.5:ane",
+      "capabilities": [
+        {
+          "shapeIds": [
+            "birthday",
+            "employer"
+          ],
+          "languages": [
+            "en"
+          ],
+          "textOnly": true,
+          "maximumInputTokens": 1024,
+          "supportedAssertionKinds": [
+            "asserted",
+            "inferred"
+          ],
+          "templateAdapterId": "tiny-template-v1"
+        }
+      ],
+      "qualifier": {
+        "packageId": "classifier@1",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": "exec-1",
+        "templateCatalogId": null
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "qualified-en-v1",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "én",
+          "en",
+          "én"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "en",
+      "name": "non-ascii-languages",
+      "swiftSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"exec-1\"],[\"filter\",\"qualified-en-v1\",true,[\"en\",\"én\",\"én\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"en\",[\"original-overlap-v2\",\"array-prompt-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"eligibility-v1\"]]",
+      "swiftDigest": "7952a1c66976e2cd7a7d1551160bdd6eb52eb31ff88d3a0f56b37543a1f96e70",
+      "rustSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"exec-1\",null],[\"filter\",\"qualified-en-v1\",true,[\"en\",\"én\",\"én\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"en\",[\"original-overlap-v2\",\"array-prompt-v2\",\"qualified-exclusions-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"evidence-scope-v4-current-employer\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"completed-chunk-aggregation-v2\",\"eligibility-v1\"]]",
+      "rustDigest": "ad23f15d56b544edab1b435c63ed2151750784ee54deae834b8268594180a8d4"
+    },
+    {
+      "spec": {
+        "providerId": "nuextract",
+        "modelId": "nuextract-tiny",
+        "modelVersion": "1.5",
+        "schemaVersion": "fact-v1",
+        "maximumInputCharacters": 4000,
+        "maximumFactsPerSource": 8
+      },
+      "executionIdentity": "nuextract-tiny@1.5:ane",
+      "capabilities": [
+        {
+          "shapeIds": [
+            "birthday",
+            "employer"
+          ],
+          "languages": [
+            "en"
+          ],
+          "textOnly": true,
+          "maximumInputTokens": 1024,
+          "supportedAssertionKinds": [
+            "asserted",
+            "inferred"
+          ],
+          "templateAdapterId": "tiny-template-v1"
+        }
+      ],
+      "qualifier": {
+        "packageId": "classifier@1",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": "exec-1",
+        "templateCatalogId": null
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "qualified-en-v1",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "en",
+          "de"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": null,
+      "name": "hint-null",
+      "swiftSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"exec-1\"],[\"filter\",\"qualified-en-v1\",true,[\"de\",\"en\"],\"3fe999999999999a\",\"3fc999999999999a\"],null,[\"original-overlap-v2\",\"array-prompt-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"eligibility-v1\"]]",
+      "swiftDigest": "b01c9711891e48ddcb1d354d7056988bdc6e85acc1648ace638d801267c44800",
+      "rustSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"exec-1\",null],[\"filter\",\"qualified-en-v1\",true,[\"de\",\"en\"],\"3fe999999999999a\",\"3fc999999999999a\"],null,[\"original-overlap-v2\",\"array-prompt-v2\",\"qualified-exclusions-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"evidence-scope-v4-current-employer\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"completed-chunk-aggregation-v2\",\"eligibility-v1\"]]",
+      "rustDigest": "687e32b947922da1fca750866d1624e9cc4c94a50ba501ef7cdf711b02dbe08e"
+    },
+    {
+      "spec": {
+        "providerId": "nuextract",
+        "modelId": "nuextract-tiny",
+        "modelVersion": "1.5",
+        "schemaVersion": "fact-v1",
+        "maximumInputCharacters": 4000,
+        "maximumFactsPerSource": 8
+      },
+      "executionIdentity": "nuextract-tiny@1.5:ane",
+      "capabilities": [
+        {
+          "shapeIds": [
+            "birthday",
+            "employer"
+          ],
+          "languages": [
+            "en"
+          ],
+          "textOnly": true,
+          "maximumInputTokens": 1024,
+          "supportedAssertionKinds": [
+            "asserted",
+            "inferred"
+          ],
+          "templateAdapterId": "tiny-template-v1"
+        }
+      ],
+      "qualifier": {
+        "packageId": "classifier@1",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": "exec-1",
+        "templateCatalogId": null
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "qualified-en-v1",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "en",
+          "de"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "",
+      "name": "hint-empty",
+      "swiftSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"exec-1\"],[\"filter\",\"qualified-en-v1\",true,[\"de\",\"en\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"\",[\"original-overlap-v2\",\"array-prompt-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"eligibility-v1\"]]",
+      "swiftDigest": "c5011f28dab83796de0935e0db51c57f7136fb7394ea0b77ae7e210959fae21e",
+      "rustSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"exec-1\",null],[\"filter\",\"qualified-en-v1\",true,[\"de\",\"en\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"\",[\"original-overlap-v2\",\"array-prompt-v2\",\"qualified-exclusions-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"evidence-scope-v4-current-employer\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"completed-chunk-aggregation-v2\",\"eligibility-v1\"]]",
+      "rustDigest": "6f7d3b634c0f595bfaec5f7714931fbe2a1c805a273294553aa61124704b36f0"
+    },
+    {
+      "spec": {
+        "providerId": "nuextract",
+        "modelId": "nuextract-tiny",
+        "modelVersion": "1.5",
+        "schemaVersion": "fact-v1",
+        "maximumInputCharacters": 4000,
+        "maximumFactsPerSource": 8
+      },
+      "executionIdentity": "nuextract-tiny@1.5:ane",
+      "capabilities": [
+        {
+          "shapeIds": [
+            "birthday",
+            "employer"
+          ],
+          "languages": [
+            "en"
+          ],
+          "textOnly": true,
+          "maximumInputTokens": 1024,
+          "supportedAssertionKinds": [
+            "asserted",
+            "inferred"
+          ],
+          "templateAdapterId": "tiny-template-v1"
+        }
+      ],
+      "qualifier": {
+        "packageId": "classifier@1",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": "exec-1",
+        "templateCatalogId": null
+      },
+      "policy": {
+        "mode": "shadow",
+        "profileId": "qualified-en-v1",
+        "qualifiedForFiltering": false,
+        "languages": [
+          "en",
+          "de"
+        ],
+        "positiveThreshold": 0.75,
+        "negativeThreshold": 0.1
+      },
+      "languageHint": "en",
+      "name": "shadow-policy",
+      "swiftSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"exec-1\"],[\"shadow\",\"qualified-en-v1\",false,[\"de\",\"en\"],\"3fe8000000000000\",\"3fb999999999999a\"],\"en\",[\"original-overlap-v2\",\"array-prompt-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"eligibility-v1\"]]",
+      "swiftDigest": "32e3f236068073e140ac224368d46ff403e3f6ae9811b7f78f9c806e8d9912c0",
+      "rustSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"exec-1\",null],[\"shadow\",\"qualified-en-v1\",false,[\"de\",\"en\"],\"3fe8000000000000\",\"3fb999999999999a\"],\"en\",[\"original-overlap-v2\",\"array-prompt-v2\",\"qualified-exclusions-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"evidence-scope-v4-current-employer\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"completed-chunk-aggregation-v2\",\"eligibility-v1\"]]",
+      "rustDigest": "6828e6e0f7673bde03bb6a776741eebc9f0ab32c82f3dcf3bf401e002dbe9ff7"
+    },
+    {
+      "spec": {
+        "providerId": "nuextract",
+        "modelId": "nuextract-tiny",
+        "modelVersion": "1.5",
+        "schemaVersion": "fact-v1",
+        "maximumInputCharacters": 4000,
+        "maximumFactsPerSource": 8
+      },
+      "executionIdentity": "a\u0000b\u001f \tc",
+      "capabilities": [
+        {
+          "shapeIds": [
+            "birthday",
+            "employer"
+          ],
+          "languages": [
+            "en"
+          ],
+          "textOnly": true,
+          "maximumInputTokens": 1024,
+          "supportedAssertionKinds": [
+            "asserted",
+            "inferred"
+          ],
+          "templateAdapterId": "tiny-template-v1"
+        }
+      ],
+      "qualifier": {
+        "packageId": "classifier@1",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task",
+        "executionIdentity": "exec-1",
+        "templateCatalogId": null
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "qualified-en-v1",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "en",
+          "de"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "😀",
+      "name": "control-and-separator-characters",
+      "swiftSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"a\\u0000b\\u001f \\tc\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"exec-1\"],[\"filter\",\"qualified-en-v1\",true,[\"de\",\"en\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"😀\",[\"original-overlap-v2\",\"array-prompt-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"eligibility-v1\"]]",
+      "swiftDigest": "ffa746ec5085723d4b2e19123c268f99cbb7017c9041cb83af10ddae36874f11",
+      "rustSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"a\\u0000b\\u001f \\tc\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task\",\"exec-1\",null],[\"filter\",\"qualified-en-v1\",true,[\"de\",\"en\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"😀\",[\"original-overlap-v2\",\"array-prompt-v2\",\"qualified-exclusions-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"evidence-scope-v4-current-employer\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"completed-chunk-aggregation-v2\",\"eligibility-v1\"]]",
+      "rustDigest": "6dae10df8fd8b5e995eaf298104cd9fab6235b27fab0b773762972c54df0f49b"
+    },
+    {
+      "spec": {
+        "providerId": "nuextract",
+        "modelId": "nuextract-tiny",
+        "modelVersion": "1.5",
+        "schemaVersion": "fact-v1",
+        "maximumInputCharacters": 4000,
+        "maximumFactsPerSource": 8
+      },
+      "executionIdentity": "nuextract-tiny@1.5:ane",
+      "capabilities": [
+        {
+          "shapeIds": [
+            "birthday",
+            "employer"
+          ],
+          "languages": [
+            "en"
+          ],
+          "textOnly": true,
+          "maximumInputTokens": 1024,
+          "supportedAssertionKinds": [
+            "asserted",
+            "inferred"
+          ],
+          "templateAdapterId": "tiny-template-v1"
+        }
+      ],
+      "qualifier": {
+        "packageId": "classifier@1",
+        "providerRecipeId": "classifier-recipe",
+        "taskRecipeId": "classifier-task-2",
+        "executionIdentity": "exec-1",
+        "templateCatalogId": "tiny-templates-v1"
+      },
+      "policy": {
+        "mode": "filter",
+        "profileId": "qualified-en-v1",
+        "qualifiedForFiltering": true,
+        "languages": [
+          "en",
+          "de"
+        ],
+        "positiveThreshold": 0.8,
+        "negativeThreshold": 0.2
+      },
+      "languageHint": "en",
+      "name": "rust-template-catalog",
+      "swiftSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task-2\",\"exec-1\"],[\"filter\",\"qualified-en-v1\",true,[\"de\",\"en\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"en\",[\"original-overlap-v2\",\"array-prompt-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"eligibility-v1\"]]",
+      "swiftDigest": "1916f77c235274b078385f1f4cdd817c48bdd1784ba7535224366d19ec893574",
+      "rustSource": "[\"nuextract\",\"nuextract-tiny\",\"1.5\",\"fact-v1\",4000,8,\"nuextract-tiny@1.5:ane\",[{\"languages\":[\"en\"],\"maximumInputTokens\":1024,\"shapeIds\":[\"birthday\",\"employer\"],\"supportedAssertionKinds\":[\"asserted\",\"inferred\"],\"templateAdapterId\":\"tiny-template-v1\",\"textOnly\":true}],[\"classifier@1\",\"classifier-recipe\",\"classifier-task-2\",\"exec-1\",\"tiny-templates-v1\"],[\"filter\",\"qualified-en-v1\",true,[\"de\",\"en\"],\"3fe999999999999a\",\"3fc999999999999a\"],\"en\",[\"original-overlap-v2\",\"array-prompt-v2\",\"qualified-exclusions-v2\",\"partial-facts-v1\",\"source-word-boundary-v1\",\"source-attribution-v2\",\"evidence-scope-v4-current-employer\",\"canonical-association-v2\",\"source-value-recovery-v1\",\"grounding-v1\",\"completed-chunk-aggregation-v2\",\"eligibility-v1\"]]",
+      "rustDigest": "d740425a5dbe20821d173614579aa5cc196680dc44174931618a0bb0b0622221"
+    }
+  ],
+  "collisionGroups": [
+    [
+      "qualifier-execution-null",
+      "qualifier-execution-empty"
+    ],
+    [
+      "languages-one-with-comma",
+      "full"
+    ],
+    [
+      "provider-pipe-left",
+      "provider-pipe-right"
+    ],
+    [
+      "bare",
+      "shaped-without-capabilities"
+    ]
+  ]
+}

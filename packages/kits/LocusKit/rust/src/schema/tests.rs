@@ -1,0 +1,9 @@
+mod container_fingerprints_table;
+mod drawers_table;
+mod generated_columns;
+mod indices;
+mod keys_table;
+mod manifest_table;
+mod node_bundles_table;
+mod recall_trace_table;
+mod table_set;

@@ -1,0 +1,2492 @@
+{
+ "description": "Composed recall shared fixture, read by Swift ComposedRecallOperatorTests.swift / ComposedRecallVerbTests.swift and Rust composed_recall_operators.rs / composed_recall_verbs.rs. Two people (wings alice and bob), each a profile and three sessions a day apart (two exchanges each, 600 s apart), the exchanges of a session joined by respondsTo (the reply is the source), every exchange parent to its profile; one active supersedes pair (a-s3-1 supersedes a-s1-2, whose state is superseded); a superseded drawer (b-s1-2) whose lineage continues in b-s2-2 with no tunnel; a tombstoned parent edge from bob's b-s1-1 to alice's profile; a cross-wing references edge; a restricted drawer (a-s3-2). base_time is epoch seconds and every offset is seconds after it; each port converts them when it seeds (Swift Date(timeIntervalSince1970:); Rust Drawer.event_time, drawer filed_at and tunnel filed_at are epoch milliseconds, and Rust ComposedRow.event_time is epoch seconds). Drawers carry fixed ids so every tie by id is pinned. Span rows are one int8 row [k,0,0,0] at scale 1/128 against the query vector [1,0,0,0], so each cosine is k/128 exactly. BM25 scores are CorpusKit's quantised impact sums. Operator cases name drawers by key and give their own tunnels; enum parameters are written in the cross-port Codable shape and decoded by each port's Codable/serde. Every expected list is exact and ordered.",
+ "base_time": 1760000000,
+ "model_id": "composed-fixture-w4",
+ "model_version": "v1",
+ "dim": 4,
+ "drawers": [
+  {
+   "key": "a-prof",
+   "id": "0c000000-0000-4000-8000-000000000001",
+   "wing": "alice",
+   "room": "profile",
+   "offset": 0,
+   "content": "Alice profile: lives in Denver, works as a nurse.",
+   "state": "active",
+   "lineage_of": null,
+   "sensitivity": "normal",
+   "span_indexed": false,
+   "rows": []
+  },
+  {
+   "key": "a-s1-1",
+   "id": "0c000000-0000-4000-8000-000000000002",
+   "wing": "alice",
+   "room": "session-1",
+   "offset": 86400,
+   "content": "I just bought trail running shoes for the spring season.",
+   "state": "active",
+   "lineage_of": null,
+   "sensitivity": "normal",
+   "span_indexed": true,
+   "rows": [
+    {
+     "index": 0,
+     "int8": [
+      64,
+      0,
+      0,
+      0
+     ],
+     "scale": 0.0078125
+    }
+   ]
+  },
+  {
+   "key": "a-s1-2",
+   "id": "0c000000-0000-4000-8000-000000000003",
+   "wing": "alice",
+   "room": "session-1",
+   "offset": 87000,
+   "content": "My favourite drink is green tea every morning.",
+   "state": "superseded",
+   "lineage_of": null,
+   "sensitivity": "normal",
+   "span_indexed": false,
+   "rows": [
+    {
+     "index": 0,
+     "int8": [
+      16,
+      0,
+      0,
+      0
+     ],
+     "scale": 0.0078125
+    }
+   ]
+  },
+  {
+   "key": "a-s2-1",
+   "id": "0c000000-0000-4000-8000-000000000004",
+   "wing": "alice",
+   "room": "session-2",
+   "offset": 172800,
+   "content": "We went hiking in the mountains last weekend.",
+   "state": "active",
+   "lineage_of": null,
+   "sensitivity": "normal",
+   "span_indexed": false,
+   "rows": [
+    {
+     "index": 0,
+     "int8": [
+      32,
+      0,
+      0,
+      0
+     ],
+     "scale": 0.0078125
+    }
+   ]
+  },
+  {
+   "key": "a-s2-2",
+   "id": "0c000000-0000-4000-8000-000000000005",
+   "wing": "alice",
+   "room": "session-2",
+   "offset": 173400,
+   "content": "The trail running club meets on Saturdays.",
+   "state": "active",
+   "lineage_of": null,
+   "sensitivity": "normal",
+   "span_indexed": true,
+   "rows": [
+    {
+     "index": 0,
+     "int8": [
+      96,
+      0,
+      0,
+      0
+     ],
+     "scale": 0.0078125
+    }
+   ]
+  },
+  {
+   "key": "a-s3-1",
+   "id": "0c000000-0000-4000-8000-000000000006",
+   "wing": "alice",
+   "room": "session-3",
+   "offset": 259200,
+   "content": "These days my favourite drink is black coffee, not tea.",
+   "state": "active",
+   "lineage_of": null,
+   "sensitivity": "normal",
+   "span_indexed": false,
+   "rows": [
+    {
+     "index": 0,
+     "int8": [
+      8,
+      0,
+      0,
+      0
+     ],
+     "scale": 0.0078125
+    }
+   ]
+  },
+  {
+   "key": "a-s3-2",
+   "id": "0c000000-0000-4000-8000-000000000007",
+   "wing": "alice",
+   "room": "session-3",
+   "offset": 259800,
+   "content": "Planning a trail running race in the autumn.",
+   "state": "active",
+   "lineage_of": null,
+   "sensitivity": "restricted",
+   "span_indexed": true,
+   "rows": [
+    {
+     "index": 0,
+     "int8": [
+      112,
+      0,
+      0,
+      0
+     ],
+     "scale": 0.0078125
+    }
+   ]
+  },
+  {
+   "key": "b-prof",
+   "id": "0c000000-0000-4000-8000-000000000011",
+   "wing": "bob",
+   "room": "profile",
+   "offset": 0,
+   "content": "Bob profile: lives in Austin, teaches music.",
+   "state": "active",
+   "lineage_of": null,
+   "sensitivity": "normal",
+   "span_indexed": false,
+   "rows": []
+  },
+  {
+   "key": "b-s1-1",
+   "id": "0c000000-0000-4000-8000-000000000012",
+   "wing": "bob",
+   "room": "session-1",
+   "offset": 86400,
+   "content": "I practise guitar scales before breakfast.",
+   "state": "active",
+   "lineage_of": null,
+   "sensitivity": "normal",
+   "span_indexed": false,
+   "rows": [
+    {
+     "index": 0,
+     "int8": [
+      48,
+      0,
+      0,
+      0
+     ],
+     "scale": 0.0078125
+    }
+   ]
+  },
+  {
+   "key": "b-s1-2",
+   "id": "0c000000-0000-4000-8000-000000000013",
+   "wing": "bob",
+   "room": "session-1",
+   "offset": 87000,
+   "content": "My favourite band is a jazz trio.",
+   "state": "superseded",
+   "lineage_of": null,
+   "sensitivity": "normal",
+   "span_indexed": false,
+   "rows": [
+    {
+     "index": 0,
+     "int8": [
+      24,
+      0,
+      0,
+      0
+     ],
+     "scale": 0.0078125
+    }
+   ]
+  },
+  {
+   "key": "b-s2-1",
+   "id": "0c000000-0000-4000-8000-000000000014",
+   "wing": "bob",
+   "room": "session-2",
+   "offset": 172800,
+   "content": "Trail running in the heat is hard in Austin.",
+   "state": "active",
+   "lineage_of": null,
+   "sensitivity": "normal",
+   "span_indexed": true,
+   "rows": [
+    {
+     "index": 0,
+     "int8": [
+      80,
+      0,
+      0,
+      0
+     ],
+     "scale": 0.0078125
+    }
+   ]
+  },
+  {
+   "key": "b-s2-2",
+   "id": "0c000000-0000-4000-8000-000000000015",
+   "wing": "bob",
+   "room": "session-2",
+   "offset": 173400,
+   "content": "Now my favourite band is a blues quartet.",
+   "state": "active",
+   "lineage_of": "b-s1-2",
+   "sensitivity": "normal",
+   "span_indexed": false,
+   "rows": [
+    {
+     "index": 0,
+     "int8": [
+      40,
+      0,
+      0,
+      0
+     ],
+     "scale": 0.0078125
+    }
+   ]
+  },
+  {
+   "key": "b-s3-1",
+   "id": "0c000000-0000-4000-8000-000000000016",
+   "wing": "bob",
+   "room": "session-3",
+   "offset": 259200,
+   "content": "Teaching piano lessons on Tuesday evenings.",
+   "state": "active",
+   "lineage_of": null,
+   "sensitivity": "normal",
+   "span_indexed": false,
+   "rows": [
+    {
+     "index": 0,
+     "int8": [
+      56,
+      0,
+      0,
+      0
+     ],
+     "scale": 0.0078125
+    }
+   ]
+  },
+  {
+   "key": "b-s3-2",
+   "id": "0c000000-0000-4000-8000-000000000017",
+   "wing": "bob",
+   "room": "session-3",
+   "offset": 259800,
+   "content": "Bought a new metronome for the studio.",
+   "state": "active",
+   "lineage_of": null,
+   "sensitivity": "normal",
+   "span_indexed": false,
+   "rows": [
+    {
+     "index": 0,
+     "int8": [
+      72,
+      0,
+      0,
+      0
+     ],
+     "scale": 0.0078125
+    }
+   ]
+  }
+ ],
+ "tunnels": [
+  {
+   "id": "r-a1",
+   "kind": "respondsTo",
+   "source": "a-s1-2",
+   "target": "a-s1-1",
+   "offset": 100,
+   "tombstoned": false
+  },
+  {
+   "id": "r-a2",
+   "kind": "respondsTo",
+   "source": "a-s2-2",
+   "target": "a-s2-1",
+   "offset": 101,
+   "tombstoned": false
+  },
+  {
+   "id": "r-a3",
+   "kind": "respondsTo",
+   "source": "a-s3-2",
+   "target": "a-s3-1",
+   "offset": 102,
+   "tombstoned": false
+  },
+  {
+   "id": "r-b1",
+   "kind": "respondsTo",
+   "source": "b-s1-2",
+   "target": "b-s1-1",
+   "offset": 103,
+   "tombstoned": false
+  },
+  {
+   "id": "r-b2",
+   "kind": "respondsTo",
+   "source": "b-s2-2",
+   "target": "b-s2-1",
+   "offset": 104,
+   "tombstoned": false
+  },
+  {
+   "id": "r-b3",
+   "kind": "respondsTo",
+   "source": "b-s3-2",
+   "target": "b-s3-1",
+   "offset": 105,
+   "tombstoned": false
+  },
+  {
+   "id": "p-a11",
+   "kind": "parent",
+   "source": "a-s1-1",
+   "target": "a-prof",
+   "offset": 110,
+   "tombstoned": false
+  },
+  {
+   "id": "p-a12",
+   "kind": "parent",
+   "source": "a-s1-2",
+   "target": "a-prof",
+   "offset": 111,
+   "tombstoned": false
+  },
+  {
+   "id": "p-a21",
+   "kind": "parent",
+   "source": "a-s2-1",
+   "target": "a-prof",
+   "offset": 112,
+   "tombstoned": false
+  },
+  {
+   "id": "p-a22",
+   "kind": "parent",
+   "source": "a-s2-2",
+   "target": "a-prof",
+   "offset": 113,
+   "tombstoned": false
+  },
+  {
+   "id": "p-a31",
+   "kind": "parent",
+   "source": "a-s3-1",
+   "target": "a-prof",
+   "offset": 114,
+   "tombstoned": false
+  },
+  {
+   "id": "p-a32",
+   "kind": "parent",
+   "source": "a-s3-2",
+   "target": "a-prof",
+   "offset": 115,
+   "tombstoned": false
+  },
+  {
+   "id": "p-b11",
+   "kind": "parent",
+   "source": "b-s1-1",
+   "target": "b-prof",
+   "offset": 120,
+   "tombstoned": false
+  },
+  {
+   "id": "p-b12",
+   "kind": "parent",
+   "source": "b-s1-2",
+   "target": "b-prof",
+   "offset": 121,
+   "tombstoned": false
+  },
+  {
+   "id": "p-b21",
+   "kind": "parent",
+   "source": "b-s2-1",
+   "target": "b-prof",
+   "offset": 122,
+   "tombstoned": false
+  },
+  {
+   "id": "p-b22",
+   "kind": "parent",
+   "source": "b-s2-2",
+   "target": "b-prof",
+   "offset": 123,
+   "tombstoned": false
+  },
+  {
+   "id": "p-b31",
+   "kind": "parent",
+   "source": "b-s3-1",
+   "target": "b-prof",
+   "offset": 124,
+   "tombstoned": false
+  },
+  {
+   "id": "p-b32",
+   "kind": "parent",
+   "source": "b-s3-2",
+   "target": "b-prof",
+   "offset": 125,
+   "tombstoned": false
+  },
+  {
+   "id": "s-a",
+   "kind": "supersedes",
+   "source": "a-s3-1",
+   "target": "a-s1-2",
+   "offset": 130,
+   "tombstoned": false
+  },
+  {
+   "id": "x-tomb",
+   "kind": "parent",
+   "source": "b-s1-1",
+   "target": "a-prof",
+   "offset": 140,
+   "tombstoned": true
+  },
+  {
+   "id": "x-ref",
+   "kind": "references",
+   "source": "a-s2-2",
+   "target": "b-s2-1",
+   "offset": 141,
+   "tombstoned": false
+  }
+ ],
+ "facts": [
+  {
+   "id": "fact-run",
+   "subject": "alice",
+   "predicate": "enjoys",
+   "object": "trail running",
+   "search_projection": "alice enjoys trail running",
+   "rows": [
+    {
+     "index": 0,
+     "int8": [
+      64,
+      0,
+      0,
+      0
+     ],
+     "scale": 0.015625
+    },
+    {
+     "index": 1,
+     "int8": [
+      0,
+      64,
+      0,
+      0
+     ],
+     "scale": 0.015625
+    }
+   ]
+  },
+  {
+   "id": "fact-guitar",
+   "subject": "bob",
+   "predicate": "plays",
+   "object": "guitar",
+   "search_projection": "bob plays guitar",
+   "rows": [
+    {
+     "index": 0,
+     "int8": [
+      0,
+      0,
+      64,
+      0
+     ],
+     "scale": 0.015625
+    },
+    {
+     "index": 1,
+     "int8": [
+      0,
+      0,
+      0,
+      64
+     ],
+     "scale": 0.015625
+    }
+   ]
+  }
+ ],
+ "operators": {
+  "order": [
+   {
+    "name": "event time, oldest first, ties by id",
+    "rows": [
+     "b-s2-2",
+     "a-s3-1",
+     "a-prof",
+     "b-prof",
+     "a-s1-2",
+     "b-s1-1",
+     "a-s1-1"
+    ],
+    "key": {
+     "eventTime": {}
+    },
+    "tunnels": [],
+    "newest_first": false,
+    "expected": [
+     "a-prof",
+     "b-prof",
+     "a-s1-1",
+     "b-s1-1",
+     "a-s1-2",
+     "b-s2-2",
+     "a-s3-1"
+    ]
+   },
+   {
+    "name": "event time, newest first, ties still by id ascending",
+    "rows": [
+     "b-s2-2",
+     "a-s3-1",
+     "a-prof",
+     "b-prof",
+     "a-s1-2",
+     "b-s1-1",
+     "a-s1-1"
+    ],
+    "key": {
+     "eventTime": {}
+    },
+    "tunnels": [],
+    "newest_first": true,
+    "expected": [
+     "a-s3-1",
+     "b-s2-2",
+     "a-s1-2",
+     "a-s1-1",
+     "b-s1-1",
+     "a-prof",
+     "b-prof"
+    ]
+   },
+   {
+    "name": "event time, a repeated id is read once",
+    "rows": [
+     "a-s2-1",
+     "a-s1-1",
+     "a-s2-1"
+    ],
+    "key": {
+     "eventTime": {}
+    },
+    "tunnels": [],
+    "newest_first": false,
+    "expected": [
+     "a-s1-1",
+     "a-s2-1"
+    ]
+   },
+   {
+    "name": "chain position: a supersedes tunnel puts its target before its source",
+    "rows": [
+     "a-prof",
+     "a-s1-1",
+     "a-s1-2",
+     "a-s2-1",
+     "a-s2-2",
+     "a-s3-1",
+     "a-s3-2"
+    ],
+    "key": {
+     "chainPosition": {
+      "kind": 0
+     }
+    },
+    "tunnels": [
+     {
+      "kind": "supersedes",
+      "source": "a-s3-1",
+      "target": "a-s1-2"
+     }
+    ],
+    "newest_first": false,
+    "expected": [
+     "a-prof",
+     "a-s1-1",
+     "a-s1-2",
+     "a-s3-1",
+     "a-s2-1",
+     "a-s2-2",
+     "a-s3-2"
+    ]
+   },
+   {
+    "name": "chain position, newest first is the reverse",
+    "rows": [
+     "a-prof",
+     "a-s1-1",
+     "a-s1-2",
+     "a-s2-1",
+     "a-s2-2",
+     "a-s3-1",
+     "a-s3-2"
+    ],
+    "key": {
+     "chainPosition": {
+      "kind": 0
+     }
+    },
+    "tunnels": [
+     {
+      "kind": "supersedes",
+      "source": "a-s3-1",
+      "target": "a-s1-2"
+     }
+    ],
+    "newest_first": true,
+    "expected": [
+     "a-s3-2",
+     "a-s2-2",
+     "a-s2-1",
+     "a-s3-1",
+     "a-s1-2",
+     "a-s1-1",
+     "a-prof"
+    ]
+   },
+   {
+    "name": "chain position: branching chain is depth first, successors in event-time order; other kinds ignored",
+    "rows": [
+     "a-prof",
+     "a-s1-1",
+     "a-s1-2",
+     "a-s2-1",
+     "a-s2-2",
+     "a-s3-1",
+     "a-s3-2"
+    ],
+    "key": {
+     "chainPosition": {
+      "kind": 8
+     }
+    },
+    "tunnels": [
+     {
+      "kind": "respondsTo",
+      "source": "a-s1-2",
+      "target": "a-s1-1"
+     },
+     {
+      "kind": "respondsTo",
+      "source": "a-s2-1",
+      "target": "a-s1-1"
+     },
+     {
+      "kind": "respondsTo",
+      "source": "a-s3-1",
+      "target": "a-s1-2"
+     },
+     {
+      "kind": "references",
+      "source": "a-prof",
+      "target": "a-s3-2"
+     },
+     {
+      "kind": "respondsTo",
+      "source": "a-s2-2",
+      "target": "x-outside"
+     }
+    ],
+    "newest_first": false,
+    "expected": [
+     "a-prof",
+     "a-s1-1",
+     "a-s1-2",
+     "a-s3-1",
+     "a-s2-1",
+     "a-s2-2",
+     "a-s3-2"
+    ]
+   },
+   {
+    "name": "chain position: a cycle is walked from its earliest row",
+    "rows": [
+     "a-s3-1",
+     "a-s2-1",
+     "a-s1-1"
+    ],
+    "key": {
+     "chainPosition": {
+      "kind": 1
+     }
+    },
+    "tunnels": [
+     {
+      "kind": "references",
+      "source": "a-s2-1",
+      "target": "a-s1-1"
+     },
+     {
+      "kind": "references",
+      "source": "a-s3-1",
+      "target": "a-s2-1"
+     },
+     {
+      "kind": "references",
+      "source": "a-s1-1",
+      "target": "a-s3-1"
+     }
+    ],
+    "newest_first": false,
+    "expected": [
+     "a-s1-1",
+     "a-s2-1",
+     "a-s3-1"
+    ]
+   }
+  ],
+  "split": [
+   {
+    "name": "time gap 43200 splits the three sessions",
+    "rows": [
+     "a-s1-1",
+     "a-s1-2",
+     "a-s2-1",
+     "a-s2-2",
+     "a-s3-1",
+     "a-s3-2"
+    ],
+    "rule": {
+     "timeGap": {
+      "seconds": 43200
+     }
+    },
+    "tunnels": [],
+    "expected": [
+     [
+      "a-s1-1",
+      "a-s1-2"
+     ],
+     [
+      "a-s2-1",
+      "a-s2-2"
+     ],
+     [
+      "a-s3-1",
+      "a-s3-2"
+     ]
+    ]
+   },
+   {
+    "name": "time gap is strict: a gap equal to the bound keeps the unit",
+    "rows": [
+     "a-s1-1",
+     "a-s1-2",
+     "a-s2-1",
+     "a-s2-2",
+     "a-s3-1",
+     "a-s3-2"
+    ],
+    "rule": {
+     "timeGap": {
+      "seconds": 600
+     }
+    },
+    "tunnels": [],
+    "expected": [
+     [
+      "a-s1-1",
+      "a-s1-2"
+     ],
+     [
+      "a-s2-1",
+      "a-s2-2"
+     ],
+     [
+      "a-s3-1",
+      "a-s3-2"
+     ]
+    ]
+   },
+   {
+    "name": "time gap 599 splits every row",
+    "rows": [
+     "a-s1-1",
+     "a-s1-2",
+     "a-s2-1",
+     "a-s2-2",
+     "a-s3-1",
+     "a-s3-2"
+    ],
+    "rule": {
+     "timeGap": {
+      "seconds": 599
+     }
+    },
+    "tunnels": [],
+    "expected": [
+     [
+      "a-s1-1"
+     ],
+     [
+      "a-s1-2"
+     ],
+     [
+      "a-s2-1"
+     ],
+     [
+      "a-s2-2"
+     ],
+     [
+      "a-s3-1"
+     ],
+     [
+      "a-s3-2"
+     ]
+    ]
+   },
+   {
+    "name": "chain break on respondsTo, either direction joins",
+    "rows": [
+     "a-s1-1",
+     "a-s1-2",
+     "a-s2-1",
+     "a-s2-2",
+     "a-s3-1",
+     "a-s3-2"
+    ],
+    "rule": {
+     "chainBreak": {
+      "kind": 8
+     }
+    },
+    "tunnels": [
+     {
+      "kind": "respondsTo",
+      "source": "a-s1-2",
+      "target": "a-s1-1"
+     },
+     {
+      "kind": "respondsTo",
+      "source": "a-s2-1",
+      "target": "a-s2-2"
+     },
+     {
+      "kind": "references",
+      "source": "a-s3-2",
+      "target": "a-s3-1"
+     }
+    ],
+    "expected": [
+     [
+      "a-s1-1",
+      "a-s1-2"
+     ],
+     [
+      "a-s2-1",
+      "a-s2-2"
+     ],
+     [
+      "a-s3-1"
+     ],
+     [
+      "a-s3-2"
+     ]
+    ]
+   },
+   {
+    "name": "room change",
+    "rows": [
+     "a-prof",
+     "a-s1-1",
+     "a-s1-2",
+     "a-s2-1",
+     "a-s2-2",
+     "a-s3-1",
+     "a-s3-2"
+    ],
+    "rule": {
+     "roomChange": {}
+    },
+    "tunnels": [],
+    "expected": [
+     [
+      "a-prof"
+     ],
+     [
+      "a-s1-1",
+      "a-s1-2"
+     ],
+     [
+      "a-s2-1",
+      "a-s2-2"
+     ],
+     [
+      "a-s3-1",
+      "a-s3-2"
+     ]
+    ]
+   },
+   {
+    "name": "room change compares the wing too",
+    "rows": [
+     "a-prof",
+     "b-prof"
+    ],
+    "rule": {
+     "roomChange": {}
+    },
+    "tunnels": [],
+    "expected": [
+     [
+      "a-prof"
+     ],
+     [
+      "b-prof"
+     ]
+    ]
+   },
+   {
+    "name": "whole",
+    "rows": [
+     "a-s1-1",
+     "a-s1-2",
+     "a-s2-1",
+     "a-s2-2",
+     "a-s3-1",
+     "a-s3-2"
+    ],
+    "rule": {
+     "whole": {}
+    },
+    "tunnels": [],
+    "expected": [
+     [
+      "a-s1-1",
+      "a-s1-2",
+      "a-s2-1",
+      "a-s2-2",
+      "a-s3-1",
+      "a-s3-2"
+     ]
+    ]
+   },
+   {
+    "name": "no rows, no units",
+    "rows": [],
+    "rule": {
+     "whole": {}
+    },
+    "tunnels": [],
+    "expected": []
+   }
+  ],
+  "order_units": [
+   {
+    "name": "last time, newest first",
+    "units": [
+     [
+      "a-s1-1",
+      "a-s1-2"
+     ],
+     [
+      "a-s3-1",
+      "a-s3-2"
+     ],
+     [
+      "a-s2-1",
+      "a-s2-2"
+     ]
+    ],
+    "by": "lastTime",
+    "newest_first": true,
+    "expected": [
+     [
+      "a-s3-1",
+      "a-s3-2"
+     ],
+     [
+      "a-s2-1",
+      "a-s2-2"
+     ],
+     [
+      "a-s1-1",
+      "a-s1-2"
+     ]
+    ]
+   },
+   {
+    "name": "first time, oldest first",
+    "units": [
+     [
+      "a-s3-1",
+      "a-s3-2"
+     ],
+     [
+      "a-s2-1",
+      "a-s2-2"
+     ],
+     [
+      "a-s1-1",
+      "a-s1-2"
+     ]
+    ],
+    "by": "firstTime",
+    "newest_first": false,
+    "expected": [
+     [
+      "a-s1-1",
+      "a-s1-2"
+     ],
+     [
+      "a-s2-1",
+      "a-s2-2"
+     ],
+     [
+      "a-s3-1",
+      "a-s3-2"
+     ]
+    ]
+   },
+   {
+    "name": "equal times tie by first member id",
+    "units": [
+     [
+      "b-s1-1"
+     ],
+     [
+      "a-s1-1",
+      "a-s1-2"
+     ]
+    ],
+    "by": "firstTime",
+    "newest_first": true,
+    "expected": [
+     [
+      "a-s1-1",
+      "a-s1-2"
+     ],
+     [
+      "b-s1-1"
+     ]
+    ]
+   },
+   {
+    "name": "first and last time span a unit whose members are not in time order",
+    "units": [
+     [
+      "a-s3-1",
+      "a-s1-1"
+     ],
+     [
+      "a-s2-1"
+     ]
+    ],
+    "by": "lastTime",
+    "newest_first": false,
+    "expected": [
+     [
+      "a-s2-1"
+     ],
+     [
+      "a-s3-1",
+      "a-s1-1"
+     ]
+    ]
+   }
+  ],
+  "score_units": [
+   {
+    "name": "max",
+    "units": [
+     [
+      "a-s1-1",
+      "a-s1-2"
+     ],
+     [
+      "a-s2-1"
+     ],
+     []
+    ],
+    "signal": "bm25",
+    "member_scores": {
+     "a-s1-1": 2.0,
+     "a-s1-2": 1.0,
+     "b-s1-1": 9.0
+    },
+    "aggregate": "max",
+    "expected": [
+     2.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "sum",
+    "units": [
+     [
+      "a-s1-1",
+      "a-s1-2"
+     ],
+     [
+      "a-s2-1"
+     ],
+     []
+    ],
+    "signal": "bm25",
+    "member_scores": {
+     "a-s1-1": 2.0,
+     "a-s1-2": 1.0,
+     "b-s1-1": 9.0
+    },
+    "aggregate": "sum",
+    "expected": [
+     3.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "mean",
+    "units": [
+     [
+      "a-s1-1",
+      "a-s1-2"
+     ],
+     [
+      "a-s2-1"
+     ],
+     []
+    ],
+    "signal": "bm25",
+    "member_scores": {
+     "a-s1-1": 2.0,
+     "a-s1-2": 1.0,
+     "b-s1-1": 9.0
+    },
+    "aggregate": "mean",
+    "expected": [
+     1.5,
+     0.0,
+     0.0
+    ]
+   }
+  ],
+  "threshold_units": [
+   {
+    "members": [
+     "a-s3-1",
+     "a-s3-2"
+    ],
+    "scores": {
+     "bm25": 1.0,
+     "span": 0.875
+    }
+   },
+   {
+    "members": [
+     "a-s2-1",
+     "a-s2-2"
+    ],
+    "scores": {
+     "bm25": 2.0,
+     "span": 0.75
+    }
+   },
+   {
+    "members": [
+     "a-s1-1",
+     "a-s1-2"
+    ],
+    "scores": {
+     "bm25": 2.0,
+     "span": 0.5
+    }
+   },
+   {
+    "members": [
+     "a-prof"
+    ],
+    "scores": {
+     "bm25": 0.0,
+     "span": 0.0
+    }
+   }
+  ],
+  "threshold": [
+   {
+    "name": "floor",
+    "ops": [
+     {
+      "floor": {
+       "signal": "bm25",
+       "value": 1.5
+      }
+     }
+    ],
+    "as_of": null,
+    "expected": [
+     1,
+     2
+    ]
+   },
+   {
+    "name": "top n keeps order; ties by first member id",
+    "ops": [
+     {
+      "topN": {
+       "signal": "bm25",
+       "n": 1
+      }
+     }
+    ],
+    "as_of": null,
+    "expected": [
+     2
+    ]
+   },
+   {
+    "name": "top n 2",
+    "ops": [
+     {
+      "topN": {
+       "signal": "bm25",
+       "n": 2
+      }
+     }
+    ],
+    "as_of": null,
+    "expected": [
+     1,
+     2
+    ]
+   },
+   {
+    "name": "top n 0 keeps nothing",
+    "ops": [
+     {
+      "topN": {
+       "signal": "bm25",
+       "n": 0
+      }
+     }
+    ],
+    "as_of": null,
+    "expected": []
+   },
+   {
+    "name": "top band",
+    "ops": [
+     {
+      "topBand": {
+       "signal": "span",
+       "fraction": 0.8
+      }
+     }
+    ],
+    "as_of": null,
+    "expected": [
+     0,
+     1
+    ]
+   },
+   {
+    "name": "time window before as_of",
+    "ops": [
+     {
+      "timeWindow": {
+       "seconds": 100000
+      }
+     }
+    ],
+    "as_of": 260800,
+    "expected": [
+     0,
+     1
+    ]
+   },
+   {
+    "name": "time window excludes a unit after as_of",
+    "ops": [
+     {
+      "timeWindow": {
+       "seconds": 100000
+      }
+     }
+    ],
+    "as_of": 173400,
+    "expected": [
+     1,
+     2
+    ]
+   },
+   {
+    "name": "last units",
+    "ops": [
+     {
+      "lastUnits": {
+       "k": 2
+      }
+     }
+    ],
+    "as_of": null,
+    "expected": [
+     0,
+     1
+    ]
+   },
+   {
+    "name": "chained ops apply in order",
+    "ops": [
+     {
+      "topBand": {
+       "signal": "span",
+       "fraction": 0.5
+      }
+     },
+     {
+      "floor": {
+       "signal": "bm25",
+       "value": 1.5
+      }
+     }
+    ],
+    "as_of": null,
+    "expected": [
+     1,
+     2
+    ]
+   },
+   {
+    "name": "no ops keeps every unit",
+    "ops": [],
+    "as_of": null,
+    "expected": [
+     0,
+     1,
+     2,
+     3
+    ]
+   }
+  ],
+  "threshold_refusals": [
+   {
+    "name": "a column no unit carries",
+    "ops": [
+     {
+      "floor": {
+       "signal": "fact",
+       "value": 0.0
+      }
+     }
+    ],
+    "as_of": null,
+    "error": "absentColumn:fact"
+   },
+   {
+    "name": "a time window with no as_of",
+    "ops": [
+     {
+      "timeWindow": {
+       "seconds": 10
+      }
+     }
+    ],
+    "as_of": null,
+    "error": "timeWindowWithoutAsOf"
+   },
+   {
+    "name": "a refusal after a passing op",
+    "ops": [
+     {
+      "floor": {
+       "signal": "bm25",
+       "value": 0.0
+      }
+     },
+     {
+      "topN": {
+       "signal": "span",
+       "n": 1
+      }
+     },
+     {
+      "topBand": {
+       "signal": "fact",
+       "fraction": 0.1
+      }
+     }
+    ],
+    "as_of": null,
+    "error": "absentColumn:fact"
+   }
+  ],
+  "revisions": [
+   {
+    "name": "an active supersedes tunnel marks the replaced unit",
+    "units": [
+     [
+      "a-s3-1",
+      "a-s3-2"
+     ],
+     [
+      "a-s2-1",
+      "a-s2-2"
+     ],
+     [
+      "a-s1-1",
+      "a-s1-2"
+     ]
+    ],
+    "tunnels": [
+     {
+      "kind": "supersedes",
+      "source": "a-s3-1",
+      "target": "a-s1-2"
+     }
+    ],
+    "drawers": [
+     "a-s1-1",
+     "a-s1-2",
+     "a-s2-1",
+     "a-s2-2",
+     "a-s3-1",
+     "a-s3-2"
+    ],
+    "expected": [
+     null,
+     null,
+     0
+    ]
+   },
+   {
+    "name": "a superseded member and a living member of its lineage in another unit",
+    "units": [
+     [
+      "b-s3-1",
+      "b-s3-2"
+     ],
+     [
+      "b-s2-1",
+      "b-s2-2"
+     ],
+     [
+      "b-s1-1",
+      "b-s1-2"
+     ]
+    ],
+    "tunnels": [],
+    "drawers": [
+     "b-s1-1",
+     "b-s1-2",
+     "b-s2-1",
+     "b-s2-2",
+     "b-s3-1",
+     "b-s3-2"
+    ],
+    "expected": [
+     null,
+     null,
+     1
+    ]
+   },
+   {
+    "name": "a supersedes tunnel inside one unit, and one of another kind, mark nothing",
+    "units": [
+     [
+      "a-s3-1",
+      "a-s3-2"
+     ],
+     [
+      "a-s2-1",
+      "a-s2-2"
+     ],
+     [
+      "a-s1-1",
+      "a-s1-2"
+     ]
+    ],
+    "tunnels": [
+     {
+      "kind": "supersedes",
+      "source": "a-s3-2",
+      "target": "a-s3-1"
+     },
+     {
+      "kind": "references",
+      "source": "a-s3-1",
+      "target": "a-s1-2"
+     }
+    ],
+    "drawers": [],
+    "expected": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "name": "several revisers: the lowest index wins",
+    "units": [
+     [
+      "a-s3-1"
+     ],
+     [
+      "a-s2-2"
+     ],
+     [
+      "a-s1-2"
+     ]
+    ],
+    "tunnels": [
+     {
+      "kind": "supersedes",
+      "source": "a-s2-2",
+      "target": "a-s1-2"
+     },
+     {
+      "kind": "supersedes",
+      "source": "a-s3-1",
+      "target": "a-s1-2"
+     }
+    ],
+    "drawers": [],
+    "expected": [
+     null,
+     null,
+     0
+    ]
+   }
+  ],
+  "pick_units": [
+   [
+    "a-s3-1"
+   ],
+   [
+    "a-s2-1"
+   ],
+   [
+    "a-s1-1"
+   ]
+  ],
+  "pick": [
+   {
+    "name": "latest skips replaced units",
+    "replaced_by": [
+     null,
+     null,
+     0
+    ],
+    "mode": "latest",
+    "limit": 5,
+    "expected": [
+     0,
+     1
+    ]
+   },
+   {
+    "name": "latest limit 1",
+    "replaced_by": [
+     null,
+     null,
+     0
+    ],
+    "mode": "latest",
+    "limit": 1,
+    "expected": [
+     0
+    ]
+   },
+   {
+    "name": "latest when the newest is replaced",
+    "replaced_by": [
+     1,
+     null,
+     null
+    ],
+    "mode": "latest",
+    "limit": 1,
+    "expected": [
+     1
+    ]
+   },
+   {
+    "name": "trace reverses to oldest first",
+    "replaced_by": [
+     null,
+     null,
+     0
+    ],
+    "mode": "trace",
+    "limit": 5,
+    "expected": [
+     2,
+     1,
+     0
+    ]
+   },
+   {
+    "name": "trace limit takes the oldest",
+    "replaced_by": [
+     null,
+     null,
+     0
+    ],
+    "mode": "trace",
+    "limit": 2,
+    "expected": [
+     2,
+     1
+    ]
+   },
+   {
+    "name": "change: the latest and the unit it replaced",
+    "replaced_by": [
+     null,
+     null,
+     0
+    ],
+    "mode": "change",
+    "limit": 5,
+    "expected": [
+     0,
+     2
+    ]
+   },
+   {
+    "name": "change: no replaced unit, the next older",
+    "replaced_by": [
+     null,
+     null,
+     1
+    ],
+    "mode": "change",
+    "limit": 5,
+    "expected": [
+     0,
+     1
+    ]
+   },
+   {
+    "name": "change in arrival order when the replaced unit arrives first",
+    "replaced_by": [
+     1,
+     null,
+     null
+    ],
+    "mode": "change",
+    "limit": 5,
+    "expected": [
+     0,
+     1
+    ]
+   },
+   {
+    "name": "change limit 1",
+    "replaced_by": [
+     null,
+     null,
+     0
+    ],
+    "mode": "change",
+    "limit": 1,
+    "expected": [
+     0
+    ]
+   },
+   {
+    "name": "limit 0 picks nothing",
+    "replaced_by": [
+     null,
+     null,
+     null
+    ],
+    "mode": "latest",
+    "limit": 0,
+    "expected": []
+   },
+   {
+    "name": "change with every unit replaced picks nothing",
+    "replaced_by": [
+     1,
+     0,
+     0
+    ],
+    "mode": "change",
+    "limit": 5,
+    "expected": []
+   }
+  ],
+  "codec": [
+   {
+    "sequenceKey": {
+     "eventTime": {}
+    }
+   },
+   {
+    "sequenceKey": {
+     "chainPosition": {
+      "kind": 8
+     }
+    }
+   },
+   {
+    "splitRule": {
+     "whole": {}
+    }
+   },
+   {
+    "splitRule": {
+     "timeGap": {
+      "seconds": 43200
+     }
+    }
+   },
+   {
+    "splitRule": {
+     "chainBreak": {
+      "kind": 8
+     }
+    }
+   },
+   {
+    "splitRule": {
+     "roomChange": {}
+    }
+   },
+   {
+    "unitOrder": "firstTime"
+   },
+   {
+    "unitOrder": "lastTime"
+   },
+   {
+    "scoreSignal": "bm25"
+   },
+   {
+    "scoreSignal": "span"
+   },
+   {
+    "scoreSignal": "fact"
+   },
+   {
+    "scoreAggregate": "max"
+   },
+   {
+    "scoreAggregate": "sum"
+   },
+   {
+    "scoreAggregate": "mean"
+   },
+   {
+    "unitThreshold": {
+     "floor": {
+      "signal": "bm25",
+      "value": 1.5
+     }
+    }
+   },
+   {
+    "unitThreshold": {
+     "topN": {
+      "signal": "span",
+      "n": 3
+     }
+    }
+   },
+   {
+    "unitThreshold": {
+     "topBand": {
+      "signal": "fact",
+      "fraction": 0.5
+     }
+    }
+   },
+   {
+    "unitThreshold": {
+     "timeWindow": {
+      "seconds": 86400
+     }
+    }
+   },
+   {
+    "unitThreshold": {
+     "lastUnits": {
+      "k": 2
+     }
+    }
+   },
+   {
+    "pickMode": "latest"
+   },
+   {
+    "pickMode": "trace"
+   },
+   {
+    "pickMode": "change"
+   }
+  ],
+  "whole_seconds": {
+   "description": "Event times as epoch milliseconds. Both ports compare whole epoch seconds floored toward minus infinity (Rust: ms.div_euclid(1000) into ComposedRow.event_time; Swift: Date(ms/1000) floored where it compares). Rows take wing and room \"whole-seconds\".",
+   "split": [
+    {"name": "0 ms and 60500 ms under time gap 60 keep one unit (seconds 0 and 60)", "rows": [{"id": "ws-a", "event_time_ms": 0}, {"id": "ws-b", "event_time_ms": 60500}], "rule": {"timeGap": {"seconds": 60}}, "expected": [["ws-a", "ws-b"]]},
+    {"name": "a pre-epoch fractional instant floors toward minus infinity: -500 ms is second -1, so 60000 ms is 61 s later and splits", "rows": [{"id": "ws-a", "event_time_ms": -500}, {"id": "ws-b", "event_time_ms": 60000}], "rule": {"timeGap": {"seconds": 60}}, "expected": [["ws-a"], ["ws-b"]]}
+   ],
+   "order": [
+    {"name": "two instants in one whole second tie, broken by id", "rows": [{"id": "ws-b", "event_time_ms": 1200}, {"id": "ws-a", "event_time_ms": 1700}], "newest_first": false, "expected": ["ws-a", "ws-b"]}
+   ],
+   "order_units": [
+    {"name": "first times in one whole second tie, broken by first member id", "units": [[{"id": "ws-b", "event_time_ms": 1200}], [{"id": "ws-a", "event_time_ms": 1700}]], "by": "firstTime", "newest_first": false, "expected": [["ws-a"], ["ws-b"]]}
+   ],
+   "threshold": [
+    {"name": "a sub-second as_of at the time-window bound: as_of 10.2 s and a unit last at 10.7 s are both second 10, age 0 keeps it", "units": [[{"id": "ws-a", "event_time_ms": 10700}]], "ops": [{"timeWindow": {"seconds": 0}}], "as_of_ms": 10200, "expected": [0]},
+    {"name": "as_of 10.5 s against a unit last at 10 s is age 0 under bound 0 and kept", "units": [[{"id": "ws-a", "event_time_ms": 10000}]], "ops": [{"timeWindow": {"seconds": 0}}], "as_of_ms": 10500, "expected": [0]},
+    {"name": "last units compares whole seconds: 5.9 s and 5.1 s tie, broken by first member id", "units": [[{"id": "ws-b", "event_time_ms": 5900}], [{"id": "ws-a", "event_time_ms": 5100}]], "ops": [{"lastUnits": {"k": 1}}], "as_of_ms": null, "expected": [1]}
+   ]
+  }
+ },
+ "verbs": {
+  "chain_walk": [
+   {
+    "name": "parent edges into a profile, one step",
+    "anchors": [
+     "a-prof"
+    ],
+    "kinds": [
+     9
+    ],
+    "direction": "incoming",
+    "depth": 1,
+    "ceiling": 65536,
+    "expected": [
+     "a-s1-1",
+     "a-s1-2",
+     "a-s2-1",
+     "a-s2-2",
+     "a-s3-1",
+     "a-s3-2"
+    ]
+   },
+   {
+    "name": "two steps both ways over respondsTo and parent; the tombstoned edge is never followed",
+    "anchors": [
+     "a-s1-1"
+    ],
+    "kinds": [
+     8,
+     9
+    ],
+    "direction": "both",
+    "depth": 2,
+    "ceiling": 65536,
+    "expected": [
+     "a-prof",
+     "a-s1-2",
+     "a-s2-1",
+     "a-s2-2",
+     "a-s3-1",
+     "a-s3-2"
+    ]
+   },
+   {
+    "name": "the ceiling keeps the first ids in step order",
+    "anchors": [
+     "a-prof"
+    ],
+    "kinds": [
+     9
+    ],
+    "direction": "incoming",
+    "depth": 1,
+    "ceiling": 2,
+    "expected": [
+     "a-s1-1",
+     "a-s1-2"
+    ]
+   },
+   {
+    "name": "outgoing from a profile reaches nothing",
+    "anchors": [
+     "a-prof"
+    ],
+    "kinds": [
+     9
+    ],
+    "direction": "outgoing",
+    "depth": 3,
+    "ceiling": 65536,
+    "expected": []
+   },
+   {
+    "name": "depth 0 reads nothing",
+    "anchors": [
+     "a-prof"
+    ],
+    "kinds": [
+     9
+    ],
+    "direction": "incoming",
+    "depth": 0,
+    "ceiling": 65536,
+    "expected": []
+   },
+   {
+    "name": "another person's profile reaches only that person",
+    "anchors": [
+     "b-prof"
+    ],
+    "kinds": [
+     9
+    ],
+    "direction": "incoming",
+    "depth": 1,
+    "ceiling": 65536,
+    "expected": [
+     "b-s1-1",
+     "b-s1-2",
+     "b-s2-1",
+     "b-s2-2",
+     "b-s3-1",
+     "b-s3-2"
+    ]
+   },
+   {
+    "name": "outgoing references cross wings only along the named kind",
+    "anchors": [
+     "a-s2-2"
+    ],
+    "kinds": [
+     1
+    ],
+    "direction": "outgoing",
+    "depth": 2,
+    "ceiling": 65536,
+    "expected": [
+     "b-s2-1"
+    ]
+   }
+  ],
+  "bound_rows": [
+   {
+    "name": "event before the second sessions' replies",
+    "ids": [
+     "a-prof",
+     "a-s1-1",
+     "a-s1-2",
+     "a-s2-1",
+     "a-s2-2",
+     "a-s3-1",
+     "a-s3-2",
+     "b-prof",
+     "b-s1-1",
+     "b-s1-2",
+     "b-s2-1",
+     "b-s2-2",
+     "b-s3-1",
+     "b-s3-2"
+    ],
+    "filter": {
+     "event_before": 173400
+    },
+    "expected": [
+     {
+      "key": "a-prof",
+      "offset": 0,
+      "wing": "alice",
+      "room": "profile"
+     },
+     {
+      "key": "a-s1-1",
+      "offset": 86400,
+      "wing": "alice",
+      "room": "session-1"
+     },
+     {
+      "key": "a-s2-1",
+      "offset": 172800,
+      "wing": "alice",
+      "room": "session-2"
+     },
+     {
+      "key": "a-s2-2",
+      "offset": 173400,
+      "wing": "alice",
+      "room": "session-2"
+     },
+     {
+      "key": "b-prof",
+      "offset": 0,
+      "wing": "bob",
+      "room": "profile"
+     },
+     {
+      "key": "b-s1-1",
+      "offset": 86400,
+      "wing": "bob",
+      "room": "session-1"
+     },
+     {
+      "key": "b-s2-1",
+      "offset": 172800,
+      "wing": "bob",
+      "room": "session-2"
+     },
+     {
+      "key": "b-s2-2",
+      "offset": 173400,
+      "wing": "bob",
+      "room": "session-2"
+     }
+    ]
+   },
+   {
+    "name": "event after the second sessions began",
+    "ids": [
+     "a-prof",
+     "a-s1-1",
+     "a-s1-2",
+     "a-s2-1",
+     "a-s2-2",
+     "a-s3-1",
+     "a-s3-2",
+     "b-prof",
+     "b-s1-1",
+     "b-s1-2",
+     "b-s2-1",
+     "b-s2-2",
+     "b-s3-1",
+     "b-s3-2"
+    ],
+    "filter": {
+     "event_after": 172800
+    },
+    "expected": [
+     {
+      "key": "a-s2-1",
+      "offset": 172800,
+      "wing": "alice",
+      "room": "session-2"
+     },
+     {
+      "key": "a-s2-2",
+      "offset": 173400,
+      "wing": "alice",
+      "room": "session-2"
+     },
+     {
+      "key": "a-s3-1",
+      "offset": 259200,
+      "wing": "alice",
+      "room": "session-3"
+     },
+     {
+      "key": "b-s2-1",
+      "offset": 172800,
+      "wing": "bob",
+      "room": "session-2"
+     },
+     {
+      "key": "b-s2-2",
+      "offset": 173400,
+      "wing": "bob",
+      "room": "session-2"
+     },
+     {
+      "key": "b-s3-1",
+      "offset": 259200,
+      "wing": "bob",
+      "room": "session-3"
+     },
+     {
+      "key": "b-s3-2",
+      "offset": 259800,
+      "wing": "bob",
+      "room": "session-3"
+     }
+    ]
+   }
+  ],
+  "tunnels_among": [
+   {
+    "name": "one person's rows, three kinds",
+    "ids": [
+     "a-prof",
+     "a-s1-1",
+     "a-s1-2",
+     "a-s2-1",
+     "a-s2-2",
+     "a-s3-1",
+     "a-s3-2"
+    ],
+    "kinds": [
+     8,
+     0,
+     1
+    ],
+    "expected": [
+     "r-a1",
+     "r-a2",
+     "r-a3",
+     "s-a"
+    ]
+   },
+   {
+    "name": "both people's rows, parent",
+    "ids": [
+     "a-prof",
+     "a-s1-1",
+     "a-s1-2",
+     "a-s2-1",
+     "a-s2-2",
+     "a-s3-1",
+     "a-s3-2",
+     "b-prof",
+     "b-s1-1",
+     "b-s1-2",
+     "b-s2-1",
+     "b-s2-2",
+     "b-s3-1",
+     "b-s3-2"
+    ],
+    "kinds": [
+     9
+    ],
+    "expected": [
+     "p-a11",
+     "p-a12",
+     "p-a21",
+     "p-a22",
+     "p-a31",
+     "p-a32",
+     "p-b11",
+     "p-b12",
+     "p-b21",
+     "p-b22",
+     "p-b31",
+     "p-b32"
+    ]
+   },
+   {
+    "name": "the cross-wing reference when both ends are in the set",
+    "ids": [
+     "a-prof",
+     "a-s1-1",
+     "a-s1-2",
+     "a-s2-1",
+     "a-s2-2",
+     "a-s3-1",
+     "a-s3-2",
+     "b-prof",
+     "b-s1-1",
+     "b-s1-2",
+     "b-s2-1",
+     "b-s2-2",
+     "b-s3-1",
+     "b-s3-2"
+    ],
+    "kinds": [
+     1
+    ],
+    "expected": [
+     "x-ref"
+    ]
+   }
+  ],
+  "query": "trail running",
+  "span_query_vector": [
+   1.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "span_scores": {
+   "ids": [
+    "a-prof",
+    "a-s1-1",
+    "a-s1-2",
+    "a-s2-1",
+    "a-s2-2",
+    "a-s3-1",
+    "a-s3-2",
+    "b-prof",
+    "b-s1-1",
+    "b-s1-2",
+    "b-s2-1",
+    "b-s2-2",
+    "b-s3-1",
+    "b-s3-2"
+   ],
+   "expected": {
+    "a-s1-1": 0.5,
+    "a-s1-2": 0.125,
+    "a-s2-1": 0.25,
+    "a-s2-2": 0.75,
+    "a-s3-1": 0.0625,
+    "a-s3-2": 0.875,
+    "b-s1-1": 0.375,
+    "b-s1-2": 0.1875,
+    "b-s2-1": 0.625,
+    "b-s2-2": 0.3125,
+    "b-s3-1": 0.4375,
+    "b-s3-2": 0.5625
+   }
+  },
+  "score_units": [
+   {
+    "signal": "bm25",
+    "units": [
+     [
+      "a-s3-1",
+      "a-s3-2"
+     ],
+     [
+      "a-s2-1",
+      "a-s2-2"
+     ],
+     [
+      "a-s1-1",
+      "a-s1-2"
+     ]
+    ],
+    "aggregate": "max",
+    "expected": [
+     238.0,
+     254.0,
+     214.0
+    ]
+   },
+   {
+    "signal": "bm25",
+    "units": [
+     [
+      "b-s3-1",
+      "b-s3-2"
+     ],
+     [
+      "b-s2-1",
+      "b-s2-2"
+     ],
+     [
+      "b-s1-1",
+      "b-s1-2"
+     ]
+    ],
+    "aggregate": "sum",
+    "expected": [
+     0.0,
+     226.0,
+     0.0
+    ]
+   },
+   {
+    "signal": "span",
+    "units": [
+     [
+      "a-s3-1",
+      "a-s3-2"
+     ],
+     [
+      "a-s2-1",
+      "a-s2-2"
+     ],
+     [
+      "a-s1-1",
+      "a-s1-2"
+     ]
+    ],
+    "aggregate": "max",
+    "expected": [
+     0.875,
+     0.75,
+     0.5
+    ]
+   },
+   {
+    "signal": "span",
+    "units": [
+     [
+      "a-s3-1",
+      "a-s3-2"
+     ],
+     [
+      "a-s2-1",
+      "a-s2-2"
+     ],
+     [
+      "a-s1-1",
+      "a-s1-2"
+     ]
+    ],
+    "aggregate": "mean",
+    "expected": [
+     0.46875,
+     0.5,
+     0.3125
+    ]
+   },
+   {
+    "signal": "fact",
+    "units": [
+     [
+      "a-s3-1",
+      "a-s3-2"
+     ],
+     [
+      "a-s2-1",
+      "a-s2-2"
+     ],
+     [
+      "a-s1-1",
+      "a-s1-2"
+     ]
+    ],
+    "aggregate": "sum",
+    "expected": [
+     0.0,
+     1.0,
+     1.0
+    ]
+   },
+   {
+    "signal": "fact",
+    "units": [
+     [
+      "b-s3-1",
+      "b-s3-2"
+     ],
+     [
+      "b-s2-1",
+      "b-s2-2"
+     ],
+     [
+      "b-s1-1",
+      "b-s1-2"
+     ]
+    ],
+    "aggregate": "max",
+    "expected": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   }
+  ],
+  "apply_revisions": [
+   {
+    "units": [
+     [
+      "a-s3-1",
+      "a-s3-2"
+     ],
+     [
+      "a-s2-1",
+      "a-s2-2"
+     ],
+     [
+      "a-s1-1",
+      "a-s1-2"
+     ]
+    ],
+    "expected": [
+     null,
+     null,
+     0
+    ]
+   },
+   {
+    "units": [
+     [
+      "b-s3-1",
+      "b-s3-2"
+     ],
+     [
+      "b-s2-1",
+      "b-s2-2"
+     ],
+     [
+      "b-s1-1",
+      "b-s1-2"
+     ]
+    ],
+    "expected": [
+     null,
+     null,
+     1
+    ]
+   }
+  ],
+  "hydrate": {
+   "units": [
+    [
+     "a-s3-1",
+     "a-s3-2"
+    ],
+    [
+     "a-s2-1",
+     "a-s2-2"
+    ],
+    [
+     "a-s1-1",
+     "a-s1-2"
+    ]
+   ],
+   "budget_chars": 56,
+   "expected": [
+    {
+     "bodies": [
+      "a-s3-1"
+     ],
+     "cut": null
+    },
+    {
+     "bodies": [
+      "a-s2-1"
+     ],
+     "cut": "a-s2-2"
+    },
+    {
+     "bodies": [
+      "a-s1-1"
+     ],
+     "cut": null
+    }
+   ],
+   "withheld": 1
+  }
+ }
+}

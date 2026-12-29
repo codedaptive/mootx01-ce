@@ -6,107 +6,10 @@ import AriaMCPWire
 // Held by the selected v2 data-mobility provider so vault operations can
 // return a job_id immediately and later inspect the same lifecycle record.
 //
-// Jobs are retained for the process lifetime with no TTL eviction (v1).
+// Jobs are retained for the process lifetime with no TTL eviction.
 
 import Foundation
-
-// MARK: - Job vocabulary
-
-/// Whether this registry entry tracks a vault import or a vault export.
-enum JobKind: String, Sendable {
-    case `import`
-    case `export`
-}
-
-/// The lifecycle state of a vault job.
-enum JobStatus: Sendable {
-    case running
-    case complete
-    case failed
-}
-
-/// Outcome counts from a completed vault import.
-///
-/// Field names mirror `ImportReport` in VaultBridge so callers can map
-/// directly without a renaming step. The two skip-count fields were added
-/// by the vault idempotency + cluster-C fixes and are surfaced in
-/// `moot_vault_job` results so an idempotent re-import is observable.
-struct ImportResult: Sendable {
-    let drawersWritten: Int
-    let drawersUpdated: Int
-    let itemsSkipped: Int
-    let tunnelsCreated: Int
-    let fdcClassified: Int
-    let fdcUnclassified: Int
-    /// Drawers whose content was byte-identical to the existing stored copy
-    /// and were therefore skipped without a write (idempotent re-import).
-    let drawersSkippedUnchanged: Int
-    /// Drawers whose lineage was already tombstoned (erased) and were therefore
-    /// skipped to avoid resurrecting a permanently-deleted memory.
-    let drawersSkippedTombstoned: Int
-}
-
-/// Outcome of a completed vault export: note count and the ISO8601
-/// timestamp written to the drift manifest.
-struct ExportResult: Sendable {
-    let noteCount: Int
-    /// ISO8601 timestamp written to the export manifest at job completion.
-    let exportedAt: String
-}
-
-/// The payload carried by a completed job.
-enum JobResult: Sendable {
-    case imported(ImportResult)
-    case exported(ExportResult)
-}
-
-/// One vault job record stored in the registry.
-struct VaultJob: Sendable {
-    let jobID: String
-    let kind: JobKind
-    let vaultPath: String
-    /// Wall-clock time the job was registered. Used to compute elapsed_s
-    /// in moot_vault_job responses. Date() is correct here — start time
-    /// is a real-time measurement (not a deterministic computation), the
-    /// same precedent as VaultTools sampling Date() for manifests.
-    let startedAt: Date
-    var status: JobStatus
-    var result: JobResult?
-    var errorMessage: String?
-    /// Most recent (processed, total) snapshot from the VaultProgress closure.
-    /// Nil until the first progress callback fires. Surfaced by moot_vault_job
-    /// while the job is running so callers can observe incremental progress.
-    var latestProgress: (processed: Int, total: Int)?
-}
-
-/// Typed lower-layer view of a vault job.  Both v1 text rendering and the v2
-/// structured provider read this value; neither reconstructs lifecycle state
-/// from a rendered job response.
-struct VaultJobSnapshot: Sendable {
-    enum State: Sendable {
-        case running(progress: (processed: Int, total: Int)?)
-        case imported(ImportResult)
-        case exported(ExportResult)
-        case failed(String)
-    }
-
-    let jobID: UUID
-    let kind: JobKind
-    let vaultPath: String
-    let elapsedSeconds: TimeInterval
-    let state: State
-}
-
-/// Immediate receipt for an accepted asynchronous vault launch.  The UUID is
-/// minted by `VaultJobRegistry`, not supplied by a caller, and remains the
-/// only identity that can later be polled.
-struct VaultJobLaunch: Sendable {
-    let jobID: UUID
-    let kind: JobKind
-    let vaultPath: String
-    let noteCount: Int?
-    let scope: String?
-}
+import ServingLib
 
 // MARK: - Registry
 
@@ -123,11 +26,8 @@ actor VaultJobRegistry {
     /// Atomically check the concurrent-job cap and, if capacity allows, register
     /// a new job in the `running` state.
     ///
-    /// Performing the count check and the insert in a single actor turn eliminates
-    /// the TOCTOU window that existed when callers read `runningJobCount` in one
-    /// suspension point and called `register` in a second suspension point. Between
-    /// those two turns another concurrent `register` call could slip through the
-    /// guard, causing the cap to be exceeded.
+    /// The count check and the insert run in one actor turn, so no concurrent
+    /// call can pass the cap check between them and exceed the cap.
     ///
     /// - Parameters:
     ///   - kind: `.import` or `.export`.

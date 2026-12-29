@@ -1,5 +1,5 @@
 ---
-title: Decision — ContextDistillLib
+title: "Decision: ContextDistillLib"
 version: 1.0.0
 status: superseded
 date: 2026-09-06
@@ -10,7 +10,7 @@ superseded_by: ../decisions/DECISION_RETIRED_TECHNIQUES_LEDGER.md
 > Superseded on 2026-09-06. See [the retirement ledger](../decisions/DECISION_RETIRED_TECHNIQUES_LEDGER.md).
 > This document is preserved as history.
 
-# Decision — ContextDistillLib
+# Decision: ContextDistillLib
 
 ## Context
 
@@ -102,7 +102,7 @@ kit feature:
   That recompute is a one-time cost per converter ID and is scheduled
   as its own work item.
 
-## Addendum — 2026-09-03: intent-span v23.2 is the product converter
+## Addendum (2026-09-03: intent-span v23.2 is the product converter)
 
 Ruling (Bob, 2026-09-03): search over the dense lane built from the
 distilled text is stable (LoCoMo drift ≈ 0.01 Hit@10), so the product's
@@ -120,7 +120,7 @@ the enrichment trailer derived from that content is appended.
 
 Stored identity: the row carries the converter ID
 (`distilledPipelineVersion`) AND the source digest
-(`distilledSourceDigest`, SHA-256 hex of the complete content — the
+(`distilledSourceDigest`, SHA-256 hex of the complete content: the
 library's `sourceDigest` / `source_digest`), a schema change delivered as
 LocusKit v18 and GeniusLocusKit estate format 1.3. A representation is
 current iff both match the active converter and the row's content; stale

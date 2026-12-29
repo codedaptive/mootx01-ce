@@ -17,8 +17,8 @@ use substrate_kernel::kernel::KernelKind;
 /// order is stable across runs so JSON output is reproducible.
 pub fn available() -> Vec<KernelKind> {
     // SimdKernel is gated on the simd-nightly feature in
-    // geniuslocus-reference. The harness re-exports the
-    // feature via its own simd-nightly feature flag (see
+    // substrate-kernel. The harness passes the feature through
+    // via its own simd-nightly feature flag (see
     // test-harness/rust/Cargo.toml).
     #[cfg(feature = "simd-nightly")]
     {

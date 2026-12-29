@@ -1,0 +1,1891 @@
+{
+  "description": "Composed recall executor (MISSION_RECALL_COMPOSED_01 Part 3) shared cases, read by Swift ComposedRecallTests.swift and Rust tests/composed_recall.rs over the GeniusLocusKit Part 2 fixture (GeniusLocusKit/Tests/Conformance/composed_recall_vectors.json). `wire` is one configuration naming every operator kind; both ports decode it to the same value. `undecodable` configurations fail to decode in both ports (an unknown pick, a missing gather, an unknown gather source, an unknown direction). Each case builds its filter from `filter`: currently-believed rows, or currently-believed and superseded rows when admit_superseded, and eventBefore(base_time + event_before) when set; `as_of` is an offset from base_time; `span` registers the span source. Expected units and bodies are fixture drawer keys in order; replaced_by indexes the unit list the pick read; scores are the units' columns.",
+  "wire": {
+    "query": "trail running",
+    "gather": [
+      {
+        "chain": {
+          "anchorIDs": [
+            "0c000000-0000-4000-8000-000000000001"
+          ],
+          "kinds": [
+            9
+          ],
+          "direction": "incoming",
+          "depth": 1
+        }
+      },
+      {
+        "search": {
+          "door": "recall_shaped",
+          "query": "running",
+          "limit": 7
+        }
+      },
+      {
+        "search": {
+          "door": "memory_search",
+          "limit": 5
+        }
+      }
+    ],
+    "combine": "feed",
+    "sequence": {
+      "key": {
+        "chainPosition": {
+          "kind": 8
+        }
+      },
+      "split": {
+        "chainBreak": {
+          "kind": 8
+        }
+      },
+      "unitOrder": "firstTime",
+      "newestFirst": false
+    },
+    "select": {
+      "score": [
+        "bm25",
+        "span",
+        "fact"
+      ],
+      "aggregate": "mean",
+      "thresholds": [
+        {
+          "floor": {
+            "signal": "bm25",
+            "value": 1.5
+          }
+        },
+        {
+          "topN": {
+            "signal": "span",
+            "n": 3
+          }
+        },
+        {
+          "topBand": {
+            "signal": "fact",
+            "fraction": 0.5
+          }
+        },
+        {
+          "timeWindow": {
+            "seconds": 86400
+          }
+        },
+        {
+          "lastUnits": {
+            "k": 2
+          }
+        }
+      ],
+      "revisions": false,
+      "pick": "change"
+    },
+    "limit": 2,
+    "unitBudgetChars": 4000
+  },
+  "undecodable": [
+    {
+      "query": "trail running",
+      "gather": [
+        {
+          "chain": {
+            "anchorIDs": [
+              "0c000000-0000-4000-8000-000000000001"
+            ],
+            "kinds": [
+              9
+            ],
+            "direction": "incoming",
+            "depth": 1
+          }
+        }
+      ],
+      "combine": "union",
+      "sequence": {
+        "key": {
+          "eventTime": {}
+        },
+        "split": {
+          "timeGap": {
+            "seconds": 43200
+          }
+        },
+        "unitOrder": "lastTime",
+        "newestFirst": true
+      },
+      "select": {
+        "score": [
+          "bm25",
+          "span"
+        ],
+        "aggregate": "max",
+        "thresholds": [],
+        "revisions": true,
+        "pick": "earliest"
+      },
+      "limit": 3,
+      "unitBudgetChars": 10000
+    },
+    {
+      "query": "trail running",
+      "combine": "union",
+      "sequence": {
+        "key": {
+          "eventTime": {}
+        },
+        "split": {
+          "timeGap": {
+            "seconds": 43200
+          }
+        },
+        "unitOrder": "lastTime",
+        "newestFirst": true
+      },
+      "select": {
+        "score": [
+          "bm25",
+          "span"
+        ],
+        "aggregate": "max",
+        "thresholds": [],
+        "revisions": true,
+        "pick": "latest"
+      },
+      "limit": 3,
+      "unitBudgetChars": 10000
+    },
+    {
+      "query": "trail running",
+      "gather": [
+        {
+          "walk": {
+            "anchorIDs": [
+              "0c000000-0000-4000-8000-000000000001"
+            ],
+            "depth": 1
+          }
+        }
+      ],
+      "combine": "union",
+      "sequence": {
+        "key": {
+          "eventTime": {}
+        },
+        "split": {
+          "timeGap": {
+            "seconds": 43200
+          }
+        },
+        "unitOrder": "lastTime",
+        "newestFirst": true
+      },
+      "select": {
+        "score": [
+          "bm25",
+          "span"
+        ],
+        "aggregate": "max",
+        "thresholds": [],
+        "revisions": true,
+        "pick": "latest"
+      },
+      "limit": 3,
+      "unitBudgetChars": 10000
+    },
+    {
+      "query": "trail running",
+      "gather": [
+        {
+          "chain": {
+            "anchorIDs": [
+              "0c000000-0000-4000-8000-000000000001"
+            ],
+            "kinds": [
+              9
+            ],
+            "direction": "in",
+            "depth": 1
+          }
+        }
+      ],
+      "combine": "union",
+      "sequence": {
+        "key": {
+          "eventTime": {}
+        },
+        "split": {
+          "timeGap": {
+            "seconds": 43200
+          }
+        },
+        "unitOrder": "lastTime",
+        "newestFirst": true
+      },
+      "select": {
+        "score": [
+          "bm25",
+          "span"
+        ],
+        "aggregate": "max",
+        "thresholds": [],
+        "revisions": true,
+        "pick": "latest"
+      },
+      "limit": 3,
+      "unitBudgetChars": 10000
+    }
+  ],
+  "cases": [
+    {
+      "name": "latest: the newest units no explicit revision replaces",
+      "filter": {
+        "admit_superseded": true,
+        "event_before": null
+      },
+      "as_of": null,
+      "span": true,
+      "config": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchorIDs": [
+                "0c000000-0000-4000-8000-000000000001"
+              ],
+              "kinds": [
+                9
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "combine": "union",
+        "sequence": {
+          "key": {
+            "eventTime": {}
+          },
+          "split": {
+            "timeGap": {
+              "seconds": 43200
+            }
+          },
+          "unitOrder": "lastTime",
+          "newestFirst": true
+        },
+        "select": {
+          "score": [
+            "bm25",
+            "span"
+          ],
+          "aggregate": "max",
+          "thresholds": [],
+          "revisions": true,
+          "pick": "latest"
+        },
+        "limit": 3,
+        "unitBudgetChars": 10000
+      },
+      "expected": {
+        "units": [
+          [
+            "a-s3-1"
+          ],
+          [
+            "a-s2-1",
+            "a-s2-2"
+          ]
+        ],
+        "replaced_by": [
+          null,
+          null
+        ],
+        "bodies": [
+          [
+            "a-s3-1"
+          ],
+          [
+            "a-s2-1",
+            "a-s2-2"
+          ]
+        ],
+        "cut": [
+          null,
+          null
+        ],
+        "scores": [
+          {
+            "bm25": 0.0,
+            "span": 0.0625
+          },
+          {
+            "bm25": 254.0,
+            "span": 0.75
+          }
+        ],
+        "absent": [],
+        "withheld": 0,
+        "trace": {
+          "gathered": 6,
+          "bounded": 5,
+          "units": 3,
+          "afterThreshold": 3,
+          "picked": 2
+        }
+      }
+    },
+    {
+      "name": "trace: every unit, oldest first",
+      "filter": {
+        "admit_superseded": true,
+        "event_before": null
+      },
+      "as_of": null,
+      "span": true,
+      "config": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchorIDs": [
+                "0c000000-0000-4000-8000-000000000001"
+              ],
+              "kinds": [
+                9
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "combine": "union",
+        "sequence": {
+          "key": {
+            "eventTime": {}
+          },
+          "split": {
+            "timeGap": {
+              "seconds": 43200
+            }
+          },
+          "unitOrder": "lastTime",
+          "newestFirst": true
+        },
+        "select": {
+          "score": [
+            "bm25",
+            "span"
+          ],
+          "aggregate": "max",
+          "thresholds": [],
+          "revisions": true,
+          "pick": "trace"
+        },
+        "limit": 3,
+        "unitBudgetChars": 10000
+      },
+      "expected": {
+        "units": [
+          [
+            "a-s1-1",
+            "a-s1-2"
+          ],
+          [
+            "a-s2-1",
+            "a-s2-2"
+          ],
+          [
+            "a-s3-1"
+          ]
+        ],
+        "replaced_by": [
+          0,
+          null,
+          null
+        ],
+        "bodies": [
+          [
+            "a-s1-1",
+            "a-s1-2"
+          ],
+          [
+            "a-s2-1",
+            "a-s2-2"
+          ],
+          [
+            "a-s3-1"
+          ]
+        ],
+        "cut": [
+          null,
+          null,
+          null
+        ],
+        "scores": [
+          {
+            "bm25": 214.0,
+            "span": 0.5
+          },
+          {
+            "bm25": 254.0,
+            "span": 0.75
+          },
+          {
+            "bm25": 0.0,
+            "span": 0.0625
+          }
+        ],
+        "absent": [],
+        "withheld": 0,
+        "trace": {
+          "gathered": 6,
+          "bounded": 5,
+          "units": 3,
+          "afterThreshold": 3,
+          "picked": 3
+        }
+      }
+    },
+    {
+      "name": "change: the latest unit and the unit its supersedes link replaced",
+      "filter": {
+        "admit_superseded": true,
+        "event_before": null
+      },
+      "as_of": null,
+      "span": true,
+      "config": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchorIDs": [
+                "0c000000-0000-4000-8000-000000000001"
+              ],
+              "kinds": [
+                9
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "combine": "union",
+        "sequence": {
+          "key": {
+            "eventTime": {}
+          },
+          "split": {
+            "timeGap": {
+              "seconds": 43200
+            }
+          },
+          "unitOrder": "lastTime",
+          "newestFirst": true
+        },
+        "select": {
+          "score": [
+            "bm25",
+            "span"
+          ],
+          "aggregate": "max",
+          "thresholds": [],
+          "revisions": true,
+          "pick": "change"
+        },
+        "limit": 3,
+        "unitBudgetChars": 10000
+      },
+      "expected": {
+        "units": [
+          [
+            "a-s3-1"
+          ],
+          [
+            "a-s1-1",
+            "a-s1-2"
+          ]
+        ],
+        "replaced_by": [
+          null,
+          0
+        ],
+        "bodies": [
+          [
+            "a-s3-1"
+          ],
+          [
+            "a-s1-1",
+            "a-s1-2"
+          ]
+        ],
+        "cut": [
+          null,
+          null
+        ],
+        "scores": [
+          {
+            "bm25": 0.0,
+            "span": 0.0625
+          },
+          {
+            "bm25": 214.0,
+            "span": 0.5
+          }
+        ],
+        "absent": [],
+        "withheld": 0,
+        "trace": {
+          "gathered": 6,
+          "bounded": 5,
+          "units": 3,
+          "afterThreshold": 3,
+          "picked": 2
+        }
+      }
+    },
+    {
+      "name": "change without revisions: the latest unit and the next older one",
+      "filter": {
+        "admit_superseded": true,
+        "event_before": null
+      },
+      "as_of": null,
+      "span": true,
+      "config": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchorIDs": [
+                "0c000000-0000-4000-8000-000000000001"
+              ],
+              "kinds": [
+                9
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "combine": "union",
+        "sequence": {
+          "key": {
+            "eventTime": {}
+          },
+          "split": {
+            "timeGap": {
+              "seconds": 43200
+            }
+          },
+          "unitOrder": "lastTime",
+          "newestFirst": true
+        },
+        "select": {
+          "score": [
+            "bm25",
+            "span"
+          ],
+          "aggregate": "max",
+          "thresholds": [],
+          "revisions": false,
+          "pick": "change"
+        },
+        "limit": 3,
+        "unitBudgetChars": 10000
+      },
+      "expected": {
+        "units": [
+          [
+            "a-s3-1"
+          ],
+          [
+            "a-s2-1",
+            "a-s2-2"
+          ]
+        ],
+        "replaced_by": [
+          null,
+          null
+        ],
+        "bodies": [
+          [
+            "a-s3-1"
+          ],
+          [
+            "a-s2-1",
+            "a-s2-2"
+          ]
+        ],
+        "cut": [
+          null,
+          null
+        ],
+        "scores": [
+          {
+            "bm25": 0.0,
+            "span": 0.0625
+          },
+          {
+            "bm25": 254.0,
+            "span": 0.75
+          }
+        ],
+        "absent": [],
+        "withheld": 0,
+        "trace": {
+          "gathered": 6,
+          "bounded": 5,
+          "units": 3,
+          "afterThreshold": 3,
+          "picked": 2
+        }
+      }
+    },
+    {
+      "name": "as_of bound: a later session never enters",
+      "filter": {
+        "admit_superseded": true,
+        "event_before": 259199
+      },
+      "as_of": 259199,
+      "span": true,
+      "config": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchorIDs": [
+                "0c000000-0000-4000-8000-000000000001"
+              ],
+              "kinds": [
+                9
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "combine": "union",
+        "sequence": {
+          "key": {
+            "eventTime": {}
+          },
+          "split": {
+            "timeGap": {
+              "seconds": 43200
+            }
+          },
+          "unitOrder": "lastTime",
+          "newestFirst": true
+        },
+        "select": {
+          "score": [
+            "bm25",
+            "span"
+          ],
+          "aggregate": "max",
+          "thresholds": [],
+          "revisions": true,
+          "pick": "latest"
+        },
+        "limit": 1,
+        "unitBudgetChars": 10000
+      },
+      "expected": {
+        "units": [
+          [
+            "a-s2-1",
+            "a-s2-2"
+          ]
+        ],
+        "replaced_by": [
+          null
+        ],
+        "bodies": [
+          [
+            "a-s2-1",
+            "a-s2-2"
+          ]
+        ],
+        "cut": [
+          null
+        ],
+        "scores": [
+          {
+            "bm25": 254.0,
+            "span": 0.75
+          }
+        ],
+        "absent": [],
+        "withheld": 0,
+        "trace": {
+          "gathered": 6,
+          "bounded": 4,
+          "units": 2,
+          "afterThreshold": 2,
+          "picked": 1
+        }
+      }
+    },
+    {
+      "name": "PersonaMem shape: top 2 units by span, pick latest",
+      "filter": {
+        "admit_superseded": false,
+        "event_before": null
+      },
+      "as_of": null,
+      "span": true,
+      "config": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchorIDs": [
+                "0c000000-0000-4000-8000-000000000001"
+              ],
+              "kinds": [
+                9
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "combine": "union",
+        "sequence": {
+          "key": {
+            "eventTime": {}
+          },
+          "split": {
+            "timeGap": {
+              "seconds": 43200
+            }
+          },
+          "unitOrder": "lastTime",
+          "newestFirst": true
+        },
+        "select": {
+          "score": [
+            "bm25",
+            "span"
+          ],
+          "aggregate": "max",
+          "thresholds": [
+            {
+              "topN": {
+                "signal": "span",
+                "n": 2
+              }
+            }
+          ],
+          "revisions": true,
+          "pick": "latest"
+        },
+        "limit": 1,
+        "unitBudgetChars": 10000
+      },
+      "expected": {
+        "units": [
+          [
+            "a-s2-1",
+            "a-s2-2"
+          ]
+        ],
+        "replaced_by": [
+          null
+        ],
+        "bodies": [
+          [
+            "a-s2-1",
+            "a-s2-2"
+          ]
+        ],
+        "cut": [
+          null
+        ],
+        "scores": [
+          {
+            "bm25": 254.0,
+            "span": 0.75
+          }
+        ],
+        "absent": [],
+        "withheld": 0,
+        "trace": {
+          "gathered": 6,
+          "bounded": 4,
+          "units": 3,
+          "afterThreshold": 2,
+          "picked": 1
+        }
+      }
+    },
+    {
+      "name": "another person's sessions never enter a chain gather from this profile",
+      "filter": {
+        "admit_superseded": false,
+        "event_before": null
+      },
+      "as_of": null,
+      "span": true,
+      "config": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchorIDs": [
+                "0c000000-0000-4000-8000-000000000001"
+              ],
+              "kinds": [
+                9
+              ],
+              "direction": "both",
+              "depth": 3
+            }
+          }
+        ],
+        "combine": "union",
+        "sequence": {
+          "key": {
+            "eventTime": {}
+          },
+          "split": {
+            "timeGap": {
+              "seconds": 43200
+            }
+          },
+          "unitOrder": "lastTime",
+          "newestFirst": true
+        },
+        "select": {
+          "score": [
+            "bm25",
+            "span"
+          ],
+          "aggregate": "max",
+          "thresholds": [],
+          "revisions": true,
+          "pick": "trace"
+        },
+        "limit": 10,
+        "unitBudgetChars": 10000
+      },
+      "expected": {
+        "units": [
+          [
+            "a-s1-1"
+          ],
+          [
+            "a-s2-1",
+            "a-s2-2"
+          ],
+          [
+            "a-s3-1"
+          ]
+        ],
+        "replaced_by": [
+          null,
+          null,
+          null
+        ],
+        "bodies": [
+          [
+            "a-s1-1"
+          ],
+          [
+            "a-s2-1",
+            "a-s2-2"
+          ],
+          [
+            "a-s3-1"
+          ]
+        ],
+        "cut": [
+          null,
+          null,
+          null
+        ],
+        "scores": [
+          {
+            "bm25": 214.0,
+            "span": 0.5
+          },
+          {
+            "bm25": 254.0,
+            "span": 0.75
+          },
+          {
+            "bm25": 0.0,
+            "span": 0.0625
+          }
+        ],
+        "absent": [],
+        "withheld": 0,
+        "trace": {
+          "gathered": 6,
+          "bounded": 4,
+          "units": 3,
+          "afterThreshold": 3,
+          "picked": 3
+        }
+      }
+    },
+    {
+      "name": "intersect: a whole-estate search narrowed to the chain",
+      "filter": {
+        "admit_superseded": false,
+        "event_before": null
+      },
+      "as_of": null,
+      "span": true,
+      "config": {
+        "query": "trail running",
+        "gather": [
+          {
+            "search": {
+              "door": "memory_search",
+              "limit": 50
+            }
+          },
+          {
+            "chain": {
+              "anchorIDs": [
+                "0c000000-0000-4000-8000-000000000001"
+              ],
+              "kinds": [
+                9
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "combine": "intersect",
+        "sequence": {
+          "key": {
+            "eventTime": {}
+          },
+          "split": {
+            "timeGap": {
+              "seconds": 43200
+            }
+          },
+          "unitOrder": "lastTime",
+          "newestFirst": true
+        },
+        "select": {
+          "score": [
+            "bm25",
+            "span"
+          ],
+          "aggregate": "max",
+          "thresholds": [],
+          "revisions": true,
+          "pick": "trace"
+        },
+        "limit": 10,
+        "unitBudgetChars": 10000
+      },
+      "expected": {
+        "units": [
+          [
+            "a-s1-1"
+          ],
+          [
+            "a-s2-1",
+            "a-s2-2"
+          ],
+          [
+            "a-s3-1"
+          ]
+        ],
+        "replaced_by": [
+          null,
+          null,
+          null
+        ],
+        "bodies": [
+          [
+            "a-s1-1"
+          ],
+          [
+            "a-s2-1",
+            "a-s2-2"
+          ],
+          [
+            "a-s3-1"
+          ]
+        ],
+        "cut": [
+          null,
+          null,
+          null
+        ],
+        "scores": [
+          {
+            "bm25": 214.0,
+            "span": 0.5
+          },
+          {
+            "bm25": 254.0,
+            "span": 0.75
+          },
+          {
+            "bm25": 0.0,
+            "span": 0.0625
+          }
+        ],
+        "absent": [],
+        "withheld": 0,
+        "trace": {
+          "gathered": 4,
+          "bounded": 4,
+          "units": 3,
+          "afterThreshold": 3,
+          "picked": 3
+        }
+      }
+    },
+    {
+      "name": "feed: the search runs inside the chain's set",
+      "filter": {
+        "admit_superseded": false,
+        "event_before": null
+      },
+      "as_of": null,
+      "span": true,
+      "config": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchorIDs": [
+                "0c000000-0000-4000-8000-000000000001"
+              ],
+              "kinds": [
+                9
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          },
+          {
+            "search": {
+              "door": "memory_search",
+              "query": "trail",
+              "limit": 50
+            }
+          }
+        ],
+        "combine": "feed",
+        "sequence": {
+          "key": {
+            "eventTime": {}
+          },
+          "split": {
+            "timeGap": {
+              "seconds": 43200
+            }
+          },
+          "unitOrder": "lastTime",
+          "newestFirst": true
+        },
+        "select": {
+          "score": [
+            "bm25",
+            "span"
+          ],
+          "aggregate": "max",
+          "thresholds": [],
+          "revisions": true,
+          "pick": "trace"
+        },
+        "limit": 10,
+        "unitBudgetChars": 10000
+      },
+      "expected": {
+        "units": [
+          [
+            "a-s1-1"
+          ],
+          [
+            "a-s2-1",
+            "a-s2-2"
+          ],
+          [
+            "a-s3-1"
+          ]
+        ],
+        "replaced_by": [
+          null,
+          null,
+          null
+        ],
+        "bodies": [
+          [
+            "a-s1-1"
+          ],
+          [
+            "a-s2-1",
+            "a-s2-2"
+          ],
+          [
+            "a-s3-1"
+          ]
+        ],
+        "cut": [
+          null,
+          null,
+          null
+        ],
+        "scores": [
+          {
+            "bm25": 214.0,
+            "span": 0.5
+          },
+          {
+            "bm25": 254.0,
+            "span": 0.75
+          },
+          {
+            "bm25": 0.0,
+            "span": 0.0625
+          }
+        ],
+        "absent": [],
+        "withheld": 0,
+        "trace": {
+          "gathered": 4,
+          "bounded": 4,
+          "units": 3,
+          "afterThreshold": 3,
+          "picked": 3
+        }
+      }
+    },
+    {
+      "name": "union: two profiles' chains, split by room change",
+      "filter": {
+        "admit_superseded": false,
+        "event_before": null
+      },
+      "as_of": null,
+      "span": true,
+      "config": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchorIDs": [
+                "0c000000-0000-4000-8000-000000000001"
+              ],
+              "kinds": [
+                9
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          },
+          {
+            "chain": {
+              "anchorIDs": [
+                "0c000000-0000-4000-8000-000000000011"
+              ],
+              "kinds": [
+                9
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "combine": "union",
+        "sequence": {
+          "key": {
+            "eventTime": {}
+          },
+          "split": {
+            "roomChange": {}
+          },
+          "unitOrder": "lastTime",
+          "newestFirst": true
+        },
+        "select": {
+          "score": [
+            "bm25"
+          ],
+          "aggregate": "max",
+          "thresholds": [],
+          "revisions": true,
+          "pick": "trace"
+        },
+        "limit": 10,
+        "unitBudgetChars": 10000
+      },
+      "expected": {
+        "units": [
+          [
+            "b-s1-1"
+          ],
+          [
+            "a-s1-1"
+          ],
+          [
+            "b-s2-1"
+          ],
+          [
+            "a-s2-1"
+          ],
+          [
+            "b-s2-2"
+          ],
+          [
+            "a-s2-2"
+          ],
+          [
+            "a-s3-1"
+          ],
+          [
+            "b-s3-1",
+            "b-s3-2"
+          ]
+        ],
+        "replaced_by": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "bodies": [
+          [
+            "b-s1-1"
+          ],
+          [
+            "a-s1-1"
+          ],
+          [
+            "b-s2-1"
+          ],
+          [
+            "a-s2-1"
+          ],
+          [
+            "b-s2-2"
+          ],
+          [
+            "a-s2-2"
+          ],
+          [
+            "a-s3-1"
+          ],
+          [
+            "b-s3-1",
+            "b-s3-2"
+          ]
+        ],
+        "cut": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "scores": [
+          {
+            "bm25": 0.0
+          },
+          {
+            "bm25": 214.0
+          },
+          {
+            "bm25": 226.0
+          },
+          {
+            "bm25": 0.0
+          },
+          {
+            "bm25": 0.0
+          },
+          {
+            "bm25": 254.0
+          },
+          {
+            "bm25": 0.0
+          },
+          {
+            "bm25": 0.0
+          }
+        ],
+        "absent": [],
+        "withheld": 0,
+        "trace": {
+          "gathered": 12,
+          "bounded": 9,
+          "units": 8,
+          "afterThreshold": 8,
+          "picked": 8
+        }
+      }
+    },
+    {
+      "name": "budget: a member that does not fit is cut",
+      "filter": {
+        "admit_superseded": true,
+        "event_before": null
+      },
+      "as_of": null,
+      "span": true,
+      "config": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchorIDs": [
+                "0c000000-0000-4000-8000-000000000001"
+              ],
+              "kinds": [
+                9
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "combine": "union",
+        "sequence": {
+          "key": {
+            "eventTime": {}
+          },
+          "split": {
+            "timeGap": {
+              "seconds": 43200
+            }
+          },
+          "unitOrder": "lastTime",
+          "newestFirst": true
+        },
+        "select": {
+          "score": [
+            "bm25",
+            "span"
+          ],
+          "aggregate": "max",
+          "thresholds": [],
+          "revisions": true,
+          "pick": "trace"
+        },
+        "limit": 3,
+        "unitBudgetChars": 50
+      },
+      "expected": {
+        "units": [
+          [
+            "a-s1-1",
+            "a-s1-2"
+          ],
+          [
+            "a-s2-1",
+            "a-s2-2"
+          ],
+          [
+            "a-s3-1"
+          ]
+        ],
+        "replaced_by": [
+          0,
+          null,
+          null
+        ],
+        "bodies": [
+          [],
+          [
+            "a-s2-1"
+          ],
+          []
+        ],
+        "cut": [
+          "a-s1-1",
+          "a-s2-2",
+          "a-s3-1"
+        ],
+        "scores": [
+          {
+            "bm25": 214.0,
+            "span": 0.5
+          },
+          {
+            "bm25": 254.0,
+            "span": 0.75
+          },
+          {
+            "bm25": 0.0,
+            "span": 0.0625
+          }
+        ],
+        "absent": [],
+        "withheld": 0,
+        "trace": {
+          "gathered": 6,
+          "bounded": 5,
+          "units": 3,
+          "afterThreshold": 3,
+          "picked": 3
+        }
+      }
+    },
+    {
+      "name": "no span encoder: the span column is absent and reported",
+      "filter": {
+        "admit_superseded": true,
+        "event_before": null
+      },
+      "as_of": null,
+      "span": false,
+      "config": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchorIDs": [
+                "0c000000-0000-4000-8000-000000000001"
+              ],
+              "kinds": [
+                9
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "combine": "union",
+        "sequence": {
+          "key": {
+            "eventTime": {}
+          },
+          "split": {
+            "timeGap": {
+              "seconds": 43200
+            }
+          },
+          "unitOrder": "lastTime",
+          "newestFirst": true
+        },
+        "select": {
+          "score": [
+            "bm25",
+            "span"
+          ],
+          "aggregate": "max",
+          "thresholds": [],
+          "revisions": true,
+          "pick": "latest"
+        },
+        "limit": 3,
+        "unitBudgetChars": 10000
+      },
+      "expected": {
+        "units": [
+          [
+            "a-s3-1"
+          ],
+          [
+            "a-s2-1",
+            "a-s2-2"
+          ]
+        ],
+        "replaced_by": [
+          null,
+          null
+        ],
+        "bodies": [
+          [
+            "a-s3-1"
+          ],
+          [
+            "a-s2-1",
+            "a-s2-2"
+          ]
+        ],
+        "cut": [
+          null,
+          null
+        ],
+        "scores": [
+          {
+            "bm25": 0.0
+          },
+          {
+            "bm25": 254.0
+          }
+        ],
+        "absent": [
+          "span"
+        ],
+        "withheld": 0,
+        "trace": {
+          "gathered": 6,
+          "bounded": 5,
+          "units": 3,
+          "afterThreshold": 3,
+          "picked": 2
+        }
+      }
+    }
+  ],
+  "refusals": [
+    {
+      "name": "an empty gather",
+      "config": {
+        "query": "trail running",
+        "gather": [],
+        "combine": "union",
+        "sequence": {
+          "key": {
+            "eventTime": {}
+          },
+          "split": {
+            "timeGap": {
+              "seconds": 43200
+            }
+          },
+          "unitOrder": "lastTime",
+          "newestFirst": true
+        },
+        "select": {
+          "score": [
+            "bm25",
+            "span"
+          ],
+          "aggregate": "max",
+          "thresholds": [],
+          "revisions": true,
+          "pick": "latest"
+        },
+        "limit": 3,
+        "unitBudgetChars": 10000
+      },
+      "as_of": null,
+      "parameter": "gather",
+      "reason": "names no source; at least one is required"
+    },
+    {
+      "name": "a threshold on a column select.score does not request",
+      "config": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchorIDs": [
+                "0c000000-0000-4000-8000-000000000001"
+              ],
+              "kinds": [
+                9
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "combine": "union",
+        "sequence": {
+          "key": {
+            "eventTime": {}
+          },
+          "split": {
+            "timeGap": {
+              "seconds": 43200
+            }
+          },
+          "unitOrder": "lastTime",
+          "newestFirst": true
+        },
+        "select": {
+          "score": [
+            "bm25"
+          ],
+          "aggregate": "max",
+          "thresholds": [
+            {
+              "topN": {
+                "signal": "span",
+                "n": 3
+              }
+            }
+          ],
+          "revisions": true,
+          "pick": "latest"
+        },
+        "limit": 3,
+        "unitBudgetChars": 10000
+      },
+      "as_of": null,
+      "parameter": "select.thresholds",
+      "reason": "reads the `span` column, which select.score does not request"
+    },
+    {
+      "name": "a time window without an as_of",
+      "config": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchorIDs": [
+                "0c000000-0000-4000-8000-000000000001"
+              ],
+              "kinds": [
+                9
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "combine": "union",
+        "sequence": {
+          "key": {
+            "eventTime": {}
+          },
+          "split": {
+            "timeGap": {
+              "seconds": 43200
+            }
+          },
+          "unitOrder": "lastTime",
+          "newestFirst": true
+        },
+        "select": {
+          "score": [
+            "bm25",
+            "span"
+          ],
+          "aggregate": "max",
+          "thresholds": [
+            {
+              "timeWindow": {
+                "seconds": 86400
+              }
+            }
+          ],
+          "revisions": true,
+          "pick": "latest"
+        },
+        "limit": 3,
+        "unitBudgetChars": 10000
+      },
+      "as_of": null,
+      "parameter": "select.thresholds",
+      "reason": "a time-window threshold needs an as_of"
+    },
+    {
+      "name": "a chain with no depth",
+      "config": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchorIDs": [
+                "0c000000-0000-4000-8000-000000000001"
+              ],
+              "kinds": [
+                9
+              ],
+              "direction": "incoming",
+              "depth": 0
+            }
+          }
+        ],
+        "combine": "union",
+        "sequence": {
+          "key": {
+            "eventTime": {}
+          },
+          "split": {
+            "timeGap": {
+              "seconds": 43200
+            }
+          },
+          "unitOrder": "lastTime",
+          "newestFirst": true
+        },
+        "select": {
+          "score": [
+            "bm25",
+            "span"
+          ],
+          "aggregate": "max",
+          "thresholds": [],
+          "revisions": true,
+          "pick": "latest"
+        },
+        "limit": 3,
+        "unitBudgetChars": 10000
+      },
+      "as_of": null,
+      "parameter": "gather[0].chain.depth",
+      "reason": "must be at least 1, got 0"
+    },
+    {
+      "name": "a signal scored twice",
+      "config": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchorIDs": [
+                "0c000000-0000-4000-8000-000000000001"
+              ],
+              "kinds": [
+                9
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "combine": "union",
+        "sequence": {
+          "key": {
+            "eventTime": {}
+          },
+          "split": {
+            "timeGap": {
+              "seconds": 43200
+            }
+          },
+          "unitOrder": "lastTime",
+          "newestFirst": true
+        },
+        "select": {
+          "score": [
+            "span",
+            "span"
+          ],
+          "aggregate": "max",
+          "thresholds": [],
+          "revisions": true,
+          "pick": "latest"
+        },
+        "limit": 3,
+        "unitBudgetChars": 10000
+      },
+      "as_of": null,
+      "parameter": "select.score",
+      "reason": "names `span` more than once"
+    },
+    {
+      "name": "no units returned",
+      "config": {
+        "query": "trail running",
+        "gather": [
+          {
+            "chain": {
+              "anchorIDs": [
+                "0c000000-0000-4000-8000-000000000001"
+              ],
+              "kinds": [
+                9
+              ],
+              "direction": "incoming",
+              "depth": 1
+            }
+          }
+        ],
+        "combine": "union",
+        "sequence": {
+          "key": {
+            "eventTime": {}
+          },
+          "split": {
+            "timeGap": {
+              "seconds": 43200
+            }
+          },
+          "unitOrder": "lastTime",
+          "newestFirst": true
+        },
+        "select": {
+          "score": [
+            "bm25",
+            "span"
+          ],
+          "aggregate": "max",
+          "thresholds": [],
+          "revisions": true,
+          "pick": "latest"
+        },
+        "limit": 0,
+        "unitBudgetChars": 10000
+      },
+      "as_of": null,
+      "parameter": "limit",
+      "reason": "must be at least 1, got 0"
+    }
+  ],
+  "absent_refusal": {
+    "name": "a threshold on a column whose source is not registered",
+    "config": {
+      "query": "trail running",
+      "gather": [
+        {
+          "chain": {
+            "anchorIDs": [
+              "0c000000-0000-4000-8000-000000000001"
+            ],
+            "kinds": [
+              9
+            ],
+            "direction": "incoming",
+            "depth": 1
+          }
+        }
+      ],
+      "combine": "union",
+      "sequence": {
+        "key": {
+          "eventTime": {}
+        },
+        "split": {
+          "timeGap": {
+            "seconds": 43200
+          }
+        },
+        "unitOrder": "lastTime",
+        "newestFirst": true
+      },
+      "select": {
+        "score": [
+          "bm25",
+          "span"
+        ],
+        "aggregate": "max",
+        "thresholds": [
+          {
+            "floor": {
+              "signal": "span",
+              "value": 0.1
+            }
+          }
+        ],
+        "revisions": true,
+        "pick": "latest"
+      },
+      "limit": 3,
+      "unitBudgetChars": 10000
+    },
+    "as_of": null,
+    "parameter": "select.thresholds",
+    "reason": "reads the `span` column, which a unit does not carry (its source is not registered)"
+  }
+}

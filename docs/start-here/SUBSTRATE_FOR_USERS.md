@@ -2,20 +2,18 @@
 title: "What MOOTx01 Is Built On"
 subtitle: "A plain-language tour of the machine behind your memory"
 author: "MOOTx01 maintainers"
-date: "2026-05-21"
+date: "2026-09-24"
 ---
 
-> If you have read ABOUT.md, you know what MOOTx01 is for. This is the companion piece. It explains, in plain language, what is going on under the floor. You do not need to read it to use MOOTx01. You may want to read it if you would like to know what you are trusting.
+> [`ABOUT.md`](../../ABOUT.md) explains what MOOTx01 is for. This page explains what is under the floor, in plain English. You do not need it to use MOOTx01. Read it if you want to know what you are trusting with your memory.
 
-# Why this exists
+# Why we wrote this
 
-You have heard the promise before. Memory that survives your sessions. Memory that learns. Memory that stays yours.
+Any product can say its memory learns, lasts, and stays yours. Saying it is easy. The hard part is the machinery underneath, and that is where we spent most of our time.
 
-The promise has been made by a lot of products. Most of them did not have the machinery behind it. We built the machinery. This document explains, in regular English, how the machinery works.
+This page walks through that machinery in thirteen short pieces. Some have familiar names, like the log and the graph. A few have mathematical ones, like SimHash and CRDT. We name a handful of techniques so you can look them up. The developer and maintainer guides go further.
 
-There are thirteen pieces. Each piece has a name. Some of those names are familiar (the hash, the log, the graph). A few are mathematical (SimHash, CRDT). We will name a couple of the techniques so you know they are not made up. We will leave the rest to the technical documentation, which exists and is available to engineers who maintain the system.
-
-You do not need to follow every detail. You need to come away with the right gut feeling: that the work was done, that the choices were deliberate, and that the substrate underneath your memory is not a hand-wave.
+You do not need to follow every detail. We hope you finish with a clear sense of three things: the work was done, each choice was made on purpose, and the ground under your memory is solid.
 
 # It is one thing, used many ways
 
@@ -77,7 +75,7 @@ MOOTx01 learns over time. What patterns appear, what things tend to come togethe
 
 This is the difference between a model that learns and a substrate that learns. A model that learns is a black box. A substrate that learns has the learning sitting out in the open, where you can see it, export it, audit it, and (if you choose) take it with you.
 
-The substrate also has a small daemon that runs while you sleep. It reviews the day's events, surfaces themes, and updates the tables. By morning, the recall for tomorrow's questions is already prepared.
+The substrate also has a small maintenance cycle that runs between sessions, often overnight. It reviews recent activity, surfaces themes, and updates the tables, so recall is already ranked the next time you ask.
 
 # Memories that connect
 
@@ -119,15 +117,13 @@ Every piece of memory in the substrate exists in one of a small number of states
 
 These rules are not suggestions. The substrate enforces them mechanically. The reason this matters: every other promise in this document depends on those rules holding. Your secret memory stays secret because the substrate makes "secret and public" unreachable, not unlikely.
 
-# What you can trust
+# What you can check for yourself
 
-The substrate was built deliberately. The choices were measured, not asserted. The math has a written record that exists, that the team maintains, and that supports every claim made here.
+We measured our choices before we made them, and we wrote the measurements down. Every claim on this page has a record behind it that we keep up to date.
 
-If you would like the next layer of detail, the developers' guide goes deeper, with the techniques named and the kits pointed at. If you would like the layer beyond that, the maintainers' guide adds failure modes and performance numbers.
+If you want the next layer, the [developers' guide](SUBSTRATE_FOR_DEVELOPERS.md) names each technique and the kit that uses it. Below that, the [maintainers' guide](SUBSTRATE_FOR_MAINTAINERS.md) adds failure modes and performance numbers. You do not need either one to use MOOTx01.
 
-You do not need to read either of them.
-
-You came here to understand whether the thing you are trusting was built well. The honest answer is yes, and the work is open to inspection. The memory is yours. The substrate is yours to look at. The promise has machinery behind it.
+You came here to find out whether the thing holding your memory was built well. We think it was, and you do not have to take our word for it. The code, the tests, and the benchmarks are open for you to inspect.
 
 That is what MOOTx01 is built on.
 

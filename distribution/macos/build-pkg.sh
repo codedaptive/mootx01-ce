@@ -1,17 +1,23 @@
 #!/bin/bash
+# Stays one file over 150 lines: release.yml runs it to build the macOS .pkg, so a split adds risk to the
+# release path.
 # build-pkg.sh — assemble the macOS .pkg installer from pre-built binaries.
 #
 # Usage:
-#   ./build-pkg.sh <version> <arch> <mootx01-binary> <moot-mgr-binary> <setup-binary> [daemon-binary]
+#   ./build-pkg.sh <version> <arch> <mootx01-binary> <moot-mgr-binary> <setup-binary> <mootai-binary> [daemon-binary]
 #
-# [daemon-binary] (MACD-2c2): the mootx01-daemon thin-shell executable. When
+# <mootai-binary>: mootai, the model worker program. Required. Staged as
+# bin/mootai beside mootx01 (so it installs to ~/.mootx01/bin/mootai).
+#
+# [daemon-binary]: the mootx01-daemon thin-shell executable. When
 # supplied it is wrapped app-like as bin/Mootx01DaemonProvider.app (the signed
 # daemon provider bundle) inside the payload; the postinstall's existing bin/
 # relocation places it at ~/.mootx01/bin/Mootx01DaemonProvider.app, where
 # `mootx01 install` registers it DISABLED (InstallerCore DaemonBundle is the
 # constant surface these spellings are parity-checked against).
 #
-# Produces: mootx01-<version>-macos-<arch>.pkg (signed + ready for notarization).
+# Produces: mootx01-<version>-macos-<arch>.pkg. Signed with INSTALLER_IDENTITY when set;
+# without it the .pkg is an unsigned layout build.
 #
 # Strategy: the .pkg installs the payload into a root-owned staging area under
 # /Library/Application Support/com.codedaptive.mootx01/staging. The postinstall
@@ -21,29 +27,44 @@
 # staging attack surface: /Library is owned by root:wheel and not world-writable,
 # so a local attacker cannot pre-create or race-modify the staging directory.
 #
-# Requires:
-#   - pkgbuild, productbuild, productsign, codesign (Xcode command line tools)
-#   - INSTALLER_IDENTITY env var (e.g. "Developer ID Installer: Codedaptive, LLC (G94X5T5GK7)")
-#   - APP_IDENTITY env var (e.g. "Developer ID Application: Codedaptive, LLC (G94X5T5GK7)")
-#     used to seal the bundled Mootx01Setup.app so the .pkg passes notarization.
+# Requires (Xcode command line tools): pkgbuild, productbuild, productsign, codesign.
+# Signing identities are optional for a local layout build and required when
+# REQUIRE_SIGNING=1 (release.yml sets it):
+#   - INSTALLER_IDENTITY: "Developer ID Installer: Codedaptive, LLC (G94X5T5GK7)"; signs the .pkg.
+#   - APP_IDENTITY: "Developer ID Application: Codedaptive, LLC (G94X5T5GK7)"; seals the bundled
+#     Mootx01Setup.app so the .pkg passes notarization.
 
 set -euo pipefail
 
-VERSION="${1:?Usage: build-pkg.sh <version> <arch> <mootx01> <moot-mgr> <setup> [daemon]}"
+VERSION="${1:?Usage: build-pkg.sh <version> <arch> <mootx01> <moot-mgr> <setup> <mootai> [daemon]}"
 ARCH="${2:?}"
 MOOTX01_BIN="${3:?}"
 MGR_BIN="${4:?}"
 SETUP_BIN="${5:?}"
-DAEMON_BIN="${6:-}"
+MOOTAI_BIN="${6:-}"
+DAEMON_BIN="${7:-}"
 
-# NEW-4 (Perkins): the entire daemon-bundle block below — including its signing,
+# mootai is not optional in any build, signed or not: the payload places it
+# beside mootx01, so a missing or non-executable path fails here, before
+# anything is staged.
+if [ -z "$MOOTAI_BIN" ]; then
+    echo "ERROR: no mootai binary was passed (argument 6 is empty)." >&2
+    echo "Usage: build-pkg.sh <version> <arch> <mootx01> <moot-mgr> <setup> <mootai> [daemon]" >&2
+    exit 1
+fi
+if [ ! -f "$MOOTAI_BIN" ] || [ ! -x "$MOOTAI_BIN" ]; then
+    echo "ERROR: the mootai binary is missing or not executable: $MOOTAI_BIN" >&2
+    exit 1
+fi
+
+# The entire daemon-bundle block below — including its signing,
 # entitlement and profile guards — is skipped when DAEMON_BIN is empty. A
 # find-miss in CI would therefore publish a signed, notarized pkg with NO
 # provider bundle and no guard ever firing. Under REQUIRE_SIGNING the bundle is
 # mandatory, so its absence fails the build here, before anything is staged.
 if [ -n "${REQUIRE_SIGNING:-}" ] && [ -z "$DAEMON_BIN" ]; then
     echo "ERROR: REQUIRE_SIGNING is set but no daemon provider binary was passed" >&2
-    echo "       (argument 6 is empty). A release pkg must carry the signed daemon" >&2
+    echo "       (argument 7 is empty). A release pkg must carry the signed daemon" >&2
     echo "       provider bundle; publishing without it would ship an installer whose" >&2
     echo "       provider is simply missing, with none of the signing guards reached." >&2
     exit 1
@@ -56,6 +77,20 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 DIST_DIR="$SCRIPT_DIR"
+
+MODEL_NOTICES="$SCRIPT_DIR/../THIRD_PARTY_MODEL_NOTICES.txt"
+if [ ! -f "$MODEL_NOTICES" ]; then
+    echo "ERROR: the model notices file is missing: $MODEL_NOTICES" >&2
+    echo "       The pkg must carry it: mootx01 install places it beside the required models." >&2
+    exit 1
+fi
+MODELS_MANIFEST="$SCRIPT_DIR/../models.json"
+if [ ! -f "$MODELS_MANIFEST" ]; then
+    echo "ERROR: the models manifest is missing: $MODELS_MANIFEST" >&2
+    echo "       The pkg must carry it: mootx01 models install reads it from the installed share." >&2
+    exit 1
+fi
+
 # Explicit temp root: `mktemp -d` with no template does not reliably honor
 # TMPDIR on macOS (it can fall back to the per-user confstr directory), and
 # build-product placement is a policy matter for CI and dev-volume builds
@@ -68,28 +103,29 @@ ASSET="mootx01-${VERSION}-macos-${ARCH}.pkg"
 
 echo "Building macOS .pkg: $ASSET"
 
-# 1. Stage the payload. The .pkg places these into a root-owned staging directory
-#    under /Library/Application Support; the postinstall script validates and
-#    moves them to ~/.mootx01/. /Library/Application Support is owned by
-#    root:wheel (mode 755, not world-writable), so no local attacker can
-#    pre-create or race-replace this staging path without root.
 STAGING_ROOT="/Library/Application Support/com.codedaptive.mootx01/staging"
 PAYLOAD="$WORK/payload${STAGING_ROOT}"
 mkdir -p "$PAYLOAD/bin"
-cp "$MOOTX01_BIN" "$PAYLOAD/bin/mootx01"
-cp "$MGR_BIN"     "$PAYLOAD/bin/moot-mgr"
-chmod 755 "$PAYLOAD/bin/mootx01" "$PAYLOAD/bin/moot-mgr"
+cp -X "$MOOTX01_BIN" "$PAYLOAD/bin/mootx01"
+cp -X "$MGR_BIN"     "$PAYLOAD/bin/moot-mgr"
+cp "$MOOTAI_BIN" "$PAYLOAD/bin/mootai"
+chmod 755 "$PAYLOAD/bin/mootx01" "$PAYLOAD/bin/moot-mgr" "$PAYLOAD/bin/mootai"
+mkdir -p "$PAYLOAD/bin/share/mootx01/models"
+cp -X "$MODEL_NOTICES" "$PAYLOAD/bin/share/mootx01/models/THIRD_PARTY_MODEL_NOTICES.txt"
+chmod 644 "$PAYLOAD/bin/share/mootx01/models/THIRD_PARTY_MODEL_NOTICES.txt"
+cp -X "$MODELS_MANIFEST" "$PAYLOAD/bin/share/mootx01/models.json"
+chmod 644 "$PAYLOAD/bin/share/mootx01/models.json"
 
-# 1b. MACD-2c2: wrap the daemon provider shell app-like as
+# 1b. Wrap the daemon provider shell app-like as
 #     bin/Mootx01DaemonProvider.app. The bundle rides the bin/ relocation
-#     contract (postinstall places bin/ wholesale), so no second placement
-#     rule exists. LaunchAgent ProgramArguments point INSIDE this bundle's
-#     Contents/MacOS — never at a raw binary (mission hard rule); the
+#     contract (postinstall places bin/ wholesale), so it needs no placement
+#     rule of its own. LaunchAgent ProgramArguments point INSIDE this bundle's
+#     Contents/MacOS — never at a raw binary; the
 #     spellings here are parity-checked against InstallerCore DaemonBundle.
 if [ -n "$DAEMON_BIN" ]; then
     DAEMON_APP="$PAYLOAD/bin/Mootx01DaemonProvider.app"
     mkdir -p "$DAEMON_APP/Contents/MacOS"
-    cp "$DAEMON_BIN" "$DAEMON_APP/Contents/MacOS/Mootx01DaemonProvider"
+    cp -X "$DAEMON_BIN" "$DAEMON_APP/Contents/MacOS/Mootx01DaemonProvider"
     chmod 755 "$DAEMON_APP/Contents/MacOS/Mootx01DaemonProvider"
     # A minimal, generated Info.plist: the bundle is a background executable
     # (LSUIElement), identified as the DIRECT-install daemon provider —
@@ -119,7 +155,7 @@ PLIST
         # App Group and the team Keychain group: ProviderEligibilityJudge
         # refuses a signed process whose entitlements lack them, and K_install
         # lives in the team Keychain group. Signing without entitlements ships
-        # a structurally ineligible daemon (Adams MAJOR-4), so the entitlements
+        # a structurally ineligible daemon, so the entitlements
         # are generated here — with the TEAM PREFIX EXPANDED, because codesign
         # does not expand $(AppIdentifierPrefix) (that is an Xcode substitution)
         # and an unexpanded group would match nothing while looking correct.
@@ -152,7 +188,7 @@ ENTITLEMENTS
         # An App Group entitlement on a Developer ID artifact is only HONORED
         # when a provisioning profile granting it is embedded in the bundle;
         # without one the kernel refuses the launch outright (observed: SIGKILL
-        # at exec, verified in the MACD-2c2 pkg proof). So the two must travel
+        # at exec). So the two must travel
         # together: entitlements without a profile is an artifact that cannot
         # run, which is worse than one that is merely ineligible.
         #
@@ -203,7 +239,7 @@ keychain = entitlements.get("keychain-access-groups", [])
 if f"{team}.com.codedaptive.mootx01.shared" not in keychain and f"{team}.*" not in keychain:
     raise SystemExit("profile does not authorize the daemon Keychain access group")
 PY
-            cp "$DAEMON_PROVISIONING_PROFILE" "$DAEMON_APP/Contents/embedded.provisionprofile"
+            cp -X "$DAEMON_PROVISIONING_PROFILE" "$DAEMON_APP/Contents/embedded.provisionprofile"
             echo "Embedded provisioning profile (content validated: identifier + App Group + Keychain)"
         elif [ -n "${REQUIRE_SIGNING:-}" ]; then
             echo "ERROR: the daemon provider bundle is signed with App Group and Keychain" >&2
@@ -215,13 +251,14 @@ PY
             echo "WARNING: no DAEMON_PROVISIONING_PROFILE — the entitled daemon bundle will"
             echo "         be REFUSED AT LAUNCH on this machine (local layout build only)."
         fi
+        # Clear user xattrs before sealing (why: see the payload sweep before pkgbuild).
+        xattr -cr "$DAEMON_APP"
         "$SCRIPT_DIR/sign-retry.sh" codesign --force --options runtime --timestamp \
             --entitlements "$DAEMON_ENTITLEMENTS" \
             --sign "$APP_IDENTITY" "$DAEMON_APP"
         codesign --verify --strict --verbose=2 "$DAEMON_APP"
         # Readback: assert the signature actually carries both groups rather
-        # than trusting that the --entitlements flag was honored (Perkins
-        # P-c2-10 mandates readback validation, not intent).
+        # than trusting that the --entitlements flag was honored.
         DAEMON_ENTITLEMENT_READBACK="$(codesign -d --entitlements :- "$DAEMON_APP" 2>/dev/null || true)"
         printf '%s' "$DAEMON_ENTITLEMENT_READBACK" \
             | /usr/bin/grep -q "${DAEMON_TEAM_ID}.group.com.codedaptive.mootx01" \
@@ -233,8 +270,8 @@ PY
     elif [ -n "${REQUIRE_SIGNING:-}" ]; then
         # An unsigned daemon provider is not a degraded artifact, it is an
         # INELIGIBLE one: an unsigned shell is refused before the provider lock
-        # by design. Shipping one would be the mission's "unsigned fallback"
-        # hard stop (Adams MAJOR-7), so a release build fails closed here
+        # by design. Shipping one would be an "unsigned fallback"
+        # hard stop, so a release build fails closed here
         # exactly as it does for a missing installer identity.
         echo "ERROR: APP_IDENTITY is empty but REQUIRE_SIGNING is set — refusing to" >&2
         echo "       publish a pkg containing an unsigned (structurally ineligible)" >&2
@@ -251,8 +288,8 @@ fi
 # 2. Build the setup assistant .app bundle from the bare executable.
 APP="$PAYLOAD/Mootx01Setup.app"
 mkdir -p "$APP/Contents/MacOS"
-cp "$SETUP_BIN"              "$APP/Contents/MacOS/Mootx01Setup"
-cp "$DIST_DIR/Info.plist"    "$APP/Contents/Info.plist"
+cp -X "$SETUP_BIN"              "$APP/Contents/MacOS/Mootx01Setup"
+cp -X "$DIST_DIR/Info.plist"    "$APP/Contents/Info.plist"
 # Stamp the release version into the setup assistant's bundle. The tracked
 # Info.plist carries a placeholder; without this every shipped Setup app
 # reported itself as 1.0.0 build 1 regardless of the release it came from.
@@ -271,8 +308,9 @@ for bundle in "$SETUP_DIR"/*.bundle; do
     [ -d "$bundle" ] && ditto "$bundle" "$APP/Contents/Resources/$(basename "$bundle")"
 done
 
-# Seal the assembled .app bundle. The bare setup executable was already
-# runtime-signed before it was copied in, but notarization requires the WHOLE
+# Seal the assembled .app bundle. The bare setup executable must already carry a
+# runtime signature from the caller: release.yml signs it before this script runs,
+# and this script does not check that. Notarization requires the WHOLE
 # .app bundle (its Info.plist, nested resource bundles, and main executable) to
 # carry a Developer ID Application signature with the hardened runtime. Sign
 # inside-out: any nested resource bundles that embed a Mach-O first, then the
@@ -281,9 +319,12 @@ if [ -n "${APP_IDENTITY:-}" ]; then
     # sign-retry.sh: --timestamp contacts Apple's TSA, which blips; retry
     # transient outages instead of failing the build (see sign-retry.sh).
     # Sign only nested bundles that actually embed Mach-O code. Resource-only
-    # bundles (e.g. PersistenceKit_SQLCipher.bundle) are not code and are
+    # bundles (e.g. SQLCipher_SQLCipher.bundle) are not code and are
     # covered by the outer .app seal; codesigning them directly fails with
     # "bundle format unrecognized, invalid, or unsuitable".
+    # Clear user xattrs from the .app and its nested bundles before any of
+    # them is sealed (why: see the payload sweep before pkgbuild).
+    xattr -cr "$APP"
     find "$APP/Contents" -name '*.bundle' -type d -print0 \
         | while IFS= read -r -d '' nested; do
             if find "$nested" -type f -print0 | xargs -0 file 2>/dev/null | grep -q 'Mach-O'; then
@@ -314,6 +355,17 @@ MGR_DIR="$(dirname "$MGR_BIN")"
 for bundle in "$MGR_DIR"/*.bundle; do
     [ -d "$bundle" ] && ditto "$bundle" "$PAYLOAD/bin/$(basename "$bundle")"
 done
+
+# User xattrs on a staged file ride into the payload as AppleDouble `._`
+# entries and onto the installed files. ditto --norsrc/--noextattr and
+# COPYFILE_DISABLE=1 do not drop them on this macOS, so single-file copies use
+# `cp -X`, in a signed build the daemon and setup .app bundles are swept with
+# `xattr -cr` before they are sealed, and the whole payload is swept here (in an
+# unsigned build, and for the unsigned CLI resource bundles, this sweep alone).
+# com.apple.provenance cannot be removed and stays. The mootai copy alone is plain `cp`: the release check
+# (scripts/check-release-payload-selftest.sh, case build-pkg-stage) matches
+# that literal line, and this sweep clears it.
+xattr -cr "$WORK/payload"
 
 echo "Payload contents:"
 find "$WORK/payload" -type f | sed "s|$WORK/payload||"
@@ -367,12 +419,12 @@ echo "Unsigned package: $(du -h "$UNSIGNED" | cut -f1)"
 # 5. Sign the package.
 #
 # The .pkg is a root-authorized installer, so a RELEASE build must fail
-# closed rather than ship unsigned (SECURITY 927f38c4). The release workflow's
-# pkg job sets REQUIRE_SIGNING=1 (.github/workflows/release.yml, "Build .pkg"
-# step) together with APP_IDENTITY and DAEMON_PROVISIONING_PROFILE; without an
-# installer identity there, the build aborts. LOCAL builds (`make pkg`, the CE installer harness) leave
-# REQUIRE_SIGNING unset and are allowed to produce an unsigned, clearly
-# labeled package for layout testing — those artifacts are never published.
+# closed rather than ship unsigned. The release workflow's
+# pkg job sets REQUIRE_SIGNING=1 (.github/workflows/release.yml, "Build .pkg" step)
+# together with APP_IDENTITY and DAEMON_PROVISIONING_PROFILE; without an installer
+# identity there, the build aborts. LOCAL builds (`make pkg`, the CE installer
+# harness) leave REQUIRE_SIGNING unset and are allowed to produce an unsigned,
+# clearly labeled package for layout testing; the release job does not take this path.
 if [ -n "${INSTALLER_IDENTITY:-}" ]; then
     # productsign timestamps unconditionally — same TSA dependency, same retry.
     "$SCRIPT_DIR/sign-retry.sh" productsign \

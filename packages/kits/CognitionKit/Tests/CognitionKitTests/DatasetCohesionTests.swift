@@ -1,3 +1,5 @@
+// Over 150 lines: one suite's tests; the small-files rule starts a new test file past 300 lines.
+
 import Testing
 import Foundation
 @testable import CognitionKit
@@ -95,7 +97,7 @@ struct DatasetCohesionTests {
     // 100 rows; maxRows=5 → rowsScored=5, topAnomalies only from first 5 rows.
     @Test("scan cap limits scored rows")
     func scanCapLimitsScoredRows() {
-        let rows: [[DatasetColumnValue]] = (0..<100).map { _ in [.numeric(Double.random(in: 0...1))] }
+        let rows: [[DatasetColumnValue]] = (0..<100).map { [.numeric(Double($0))] }
         let output = DatasetCohesion.run(rows: rows, topN: 3, maxRows: 5)
         #expect(output.rowsScored == 5)
         for anomaly in output.topAnomalies {

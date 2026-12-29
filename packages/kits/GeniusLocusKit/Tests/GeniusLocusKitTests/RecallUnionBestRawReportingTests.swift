@@ -24,10 +24,11 @@ import Testing
 import Foundation
 import LocusKit
 import CorpusKit
-import SynapseKit
+@testable import SynapseKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import GeniusLocusKit
+import GeniusLocusKitTestSupport
 
 @Suite("Recall unionBest raw and rrf score reporting: normalised buffer columns")
 struct RecallUnionBestRawReportingTests {
@@ -42,12 +43,12 @@ struct RecallUnionBestRawReportingTests {
         let owner = OwnerCredentials(ownerIdentifier: ownerID)
         let config = EstateConfiguration(estateID: UUID(), backend: .inMemory)
         let storage = InMemoryStorage(configuration: config)
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: Self.t0)
+        let handle = try await kit.open(storage: storage, owner: owner, now: Self.t0)
         return (kit, handle)
     }
 
-    private func captureDrawer(content: String, kit: GeniusLocusKit, handle: EstateHandle) async throws -> Drawer {
+    private func captureDrawer(content: String, kit: GeniusLocusKit, handle: EstateHandle, now: Date = Self.t0) async throws -> Drawer {
         let frame = CaptureFrame(
             content: content,
             channel: .typed,
@@ -56,7 +57,7 @@ struct RecallUnionBestRawReportingTests {
             addedBy: "raw-reporting-tests",
             embeddingModelID: "test-model-v1"
         )
-        return try await kit.capture(handle, frame)
+        return try await kit.capture(handle, frame, now: now)
     }
 
     /// Recall frame matching every currently-believed row.
@@ -64,11 +65,11 @@ struct RecallUnionBestRawReportingTests {
         RecallFrame(
             filterChain: [.unconfirmed],
             hydrationLevel: .structured,
-            ordering: .byCaptureTimeDesc
+            ordering: .byEventTimeDesc
         )
     }
 
-    private func unionBestRequest(scoring: GLKRecallScoring, query: String? = nil) -> GLKRecallRequest {
+    private func rawReportingUnionBestRequest(scoring: GLKRecallScoring, query: String? = nil) -> GLKRecallRequest {
         GLKRecallRequest(
             frame: activeFrame(),
             mode: .unionBest,
@@ -87,12 +88,8 @@ struct RecallUnionBestRawReportingTests {
     /// orders the drawers without ties.
     private func openTextEstate() async throws -> (kit: GeniusLocusKit, handle: EstateHandle, query: String) {
         let (kit, handle) = try await openEstate(owner: "owner-raw-reporting-text")
-        let corpusStorage = InMemoryStorage(
-            configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        let corpus = try await CorpusContentEngine(
-            standaloneOn: corpusStorage,
-            models: [.lsa(provider: HashFloatProvider(modelID: "test-miniLM-v1"))]
-        )
+        let corpus = try await attachedCorpus(
+            kit, handle, models: [.lsa(provider: HashFloatProvider(modelID: "test-miniLM-v1"))])
         let vsStorage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
         try await vsStorage.migrate(to: VectorStore.schemaDeclaration)
@@ -101,14 +98,14 @@ struct RecallUnionBestRawReportingTests {
         for i in 0..<Self.textDrawerCount {
             let filler = Array(repeating: "word", count: i + 1).joined(separator: " ")
             let content = "doc\(i) queryword \(filler)"
-            let drawer = try await captureDrawer(content: content, kit: kit, handle: handle)
-            try await corpus.ingest(content, contentID: drawer.id, now: Self.t0)
+            let drawer = try await captureDrawer(content: content, kit: kit, handle: handle, now: Self.t0.addingTimeInterval(TimeInterval(i)))
+            try await corpus.indexContent(id: drawer.id, now: Self.t0)
             let engram = try await corpus.embed(content)
             try await vectorStore.addVector(
                 itemID: drawer.id, engram: engram, modelID: hammingModelID,
                 modelVersion: "1.0", filedAt: Self.t0)
         }
-        await kit.registerCorpus(corpus, for: handle)
+        try await kit.registerCorpus(corpus, for: handle)
         await kit.registerVectorStore(vectorStore, for: handle)
         return (kit, handle, "queryword")
     }
@@ -133,11 +130,11 @@ struct RecallUnionBestRawReportingTests {
         // Content strings sort the same way as capture time (content DESC is the
         // final tiebreak of the stable locus sort), so the slice order is fixed.
         let oldest = try await captureDrawer(content: "report-1-oldest", kit: kit, handle: handle)
-        let middle = try await captureDrawer(content: "report-2-middle", kit: kit, handle: handle)
-        let newest = try await captureDrawer(content: "report-3-newest", kit: kit, handle: handle)
+        let middle = try await captureDrawer(content: "report-2-middle", kit: kit, handle: handle, now: Self.t0.addingTimeInterval(1))
+        let newest = try await captureDrawer(content: "report-3-newest", kit: kit, handle: handle, now: Self.t0.addingTimeInterval(2))
 
-        let raw = try await kit.recall(handle, unionBestRequest(scoring: .raw))
-        let rrf = try await kit.recall(handle, unionBestRequest(scoring: .rrf))
+        let raw = try await kit.recall(handle, rawReportingUnionBestRequest(scoring: .raw), now: Self.t0.addingTimeInterval(3_600))
+        let rrf = try await kit.recall(handle, rawReportingUnionBestRequest(scoring: .rrf), now: Self.t0.addingTimeInterval(3_600))
 
         for (label, result) in [("raw", raw), ("rrf", rrf)] {
             #expect(result.hits.count == 3, "\(label): all three drawers must surface (got \(result.hits.count))")
@@ -161,8 +158,8 @@ struct RecallUnionBestRawReportingTests {
     func rawAndRrfReportTheSameNormalisedColumnsOnTextQuery() async throws {
         let (kit, handle, query) = try await openTextEstate()
 
-        let raw = try await kit.recall(handle, unionBestRequest(scoring: .raw, query: query))
-        let rrf = try await kit.recall(handle, unionBestRequest(scoring: .rrf, query: query))
+        let raw = try await kit.recall(handle, rawReportingUnionBestRequest(scoring: .raw, query: query), now: Self.t0.addingTimeInterval(3_600))
+        let rrf = try await kit.recall(handle, rawReportingUnionBestRequest(scoring: .rrf, query: query), now: Self.t0.addingTimeInterval(3_600))
 
         #expect(raw.hits.count == Self.textDrawerCount, "every drawer matches the query (got \(raw.hits.count))")
         #expect(raw.hits.contains { $0.score.bm25 > 0 },

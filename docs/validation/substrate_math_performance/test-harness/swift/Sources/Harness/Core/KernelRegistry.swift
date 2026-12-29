@@ -1,9 +1,9 @@
 // KernelRegistry.swift
 //
 // Enumeration of every kernel actually available on this build.
-// The `--all` mode of stress-test iterates this list. New
-// candidate kernels register themselves here so they pick up
-// the full benchmark sweep automatically.
+// moot-math-speedtest's default sweep (`--all`) takes only the
+// scalar and simd entries of this list (BenchKernels); the other
+// kernels run only when named with `--kernel`.
 //
 // On Apple platforms, every kernel listed here is always
 // available (the Swift package always compiles the SIMD path,

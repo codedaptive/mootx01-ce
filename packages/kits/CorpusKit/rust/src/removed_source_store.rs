@@ -10,14 +10,12 @@
 //! Re-ingesting a source clears its row (reactivation).
 //!
 //! Schema (one row per removed source): `removed_sources(source_id TEXT PK,
-//! removed_at TIMESTAMP)`. Presence marks removal; NO Bool column
-//! (schema-invariants rule). Swift twin:
-//! packages/kits/CorpusKit/Sources/CorpusKit/RemovedSourceStore.swift
+//! removed_at TIMESTAMP)`. Presence marks removal; there is no Bool column.
 
 use crate::error::{CorpusKitError, CorpusKitResult};
 use persistence_kit::{
-    Column, ColumnDeclaration, SchemaDeclaration, Storage, StoragePredicate, TableDeclaration,
-    TypedValue,
+    Column, ColumnDeclaration, RowStore, SchemaDeclaration, Storage, StoragePredicate,
+    TableDeclaration, TypedValue,
 };
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
@@ -32,9 +30,8 @@ pub struct RemovedSourceStore {
 }
 
 impl RemovedSourceStore {
-    /// Additive schema declaration for the removed-sources table. Mirrors the
-    /// Swift `RemovedSourceStore.schemaDeclaration` (its own kitID so it is
-    /// created via `migrate` regardless of other schemas' version gates). Not
+    /// Additive schema declaration for the removed-sources table, under its own kit
+    /// id so `migrate` creates it regardless of other schemas' version gates. Not
     /// append-only: a reactivation deletes the row.
     pub fn schema_declaration() -> SchemaDeclaration {
         SchemaDeclaration::new(
@@ -74,12 +71,18 @@ impl RemovedSourceStore {
     /// Reactivate a source: delete its removed-row so subsequent rebuilds include
     /// it again. No-op when the source was not removed.
     pub fn clear_removed(&self, source_id: &str) -> CorpusKitResult<()> {
+        self.clear_removed_into(source_id, self.storage.row_store().as_ref())
+    }
+
+    /// `clear_removed` through `rows`: pass a transaction block's
+    /// `txn.row_store()` when the call is part of a caller's block, so the
+    /// delete is in that transaction on every backend (PERSISTENCEKIT_SPEC B-2a).
+    pub fn clear_removed_into(&self, source_id: &str, rows: &dyn RowStore) -> CorpusKitResult<()> {
         let predicate = StoragePredicate::Eq(
             Column::new("removed_sources", "source_id"),
             TypedValue::Text(source_id.to_string()),
         );
-        self.storage
-            .row_store()
+        rows
             .delete("removed_sources", &predicate)
             .map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))?;
         Ok(())

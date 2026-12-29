@@ -2,14 +2,14 @@ import Testing
 @testable import LocusKit
 
 /// Tests for the five operator primitives defined in
-/// GENIUSLOCUS_ARCHITECTURE_SPEC_v0.35.md § 7.7.
+/// docs/reference/GENIUSLOCUS_ARCHITECTURE_SPEC.md § 7.7.
 ///
 /// `0x3845` is a sample bitmap used to exercise the primitive
 /// operations (andMask, thresholdCompare, shiftExtract, etc.) with
 /// concrete bit patterns. The current adjective schema uses 6-bit
 /// packed fields: state bits 0–5, sensitivity bits 6–11,
 /// exportability bits 12–17, trust bits 18–23.
-@Suite("BitmapOpsTests")
+@Suite("BitmapOpsTests", .scratchDirectory)
 struct BitmapOpsTests {
 
     // MARK: - AND-with-mask
@@ -56,7 +56,7 @@ struct BitmapOpsTests {
         #expect(thresholdCompare(0x3, mask: 0xF, shift: 0, op: .greaterThanOrEqual, value: 3) == true)
     }
 
-    @Test("thresholdCompare: state=7 is not in knew-past cluster (< 7)")
+    @Test("thresholdCompare: state=7 is not less than 7")
     func thresholdStateNotInKnewPast() {
         #expect(thresholdCompare(0x7, mask: 0xF, shift: 0, op: .lessThan, value: 7) == false)
     }
@@ -105,14 +105,12 @@ struct BitmapOpsTests {
 
     // MARK: - Cross-primitive integration
     //
-    // Simulates the `.currentlyBelieve` filter from spec § 7.9.2:
-    // the recall evaluator compiles `currentlyBelieve` into a
-    // `thresholdCompare` over the state field (mask 0xF, shift 0)
-    // with `< 3` semantics, then folds rows through a vanilla
-    // `Collection.filter`. (SIMD-ballot lived in BitmapOps before the
-    // v0.8 provenance clean and was removed as a redundant restatement
-    // of the spec primitive set; per-row predicates compose naturally
-    // with `Collection.filter`.)
+    // Simulates the `.currentlyBelieve` filter from spec § 7.9.2 with a
+    // `thresholdCompare` over the state field (mask 0xF, shift 0, `< 3`), folded
+    // through a plain `Collection.filter`. The live evaluator reads the state
+    // cluster with `shiftExtract` instead (BitmapEvaluator.evaluateOne), so this
+    // test does not exercise that path. No batch primitive is needed beyond the
+    // five in spec § 7.7.
 
     @Test("integration: currentlyBelieve filter selects know-now rows")
     func integrationCurrentlyBelieveFilter() {

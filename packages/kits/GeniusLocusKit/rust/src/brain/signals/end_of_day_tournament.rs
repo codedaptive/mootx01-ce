@@ -1,5 +1,4 @@
-// brain/signals/end_of_day_tournament.rs — Rust mirror of
-// `EndOfDayTournamentSignal.swift`.
+// brain/signals/end_of_day_tournament.rs
 //
 // Architecture spec §6.5 / §6.7 / cookbook §8.12. Runs the host's
 // end-of-day tournament cycle (`EstateCoordinator::end_of_day_tournament`)
@@ -32,8 +31,6 @@ impl EndOfDayTournamentSignal {
     /// only a summary diagnostic (single-write invariant). Errors are caught
     /// and surfaced as an "end-of-day-tournament.error" diagnostic so the
     /// scheduler's drain loop continues unaffected.
-    ///
-    /// Mirrors Swift `EndOfDayTournamentSignal.spec(tournamentCycle:)`.
     pub fn spec<F>(tournament_cycle: Arc<F>) -> SignalSpec
     where
         F: Fn() -> Result<TournamentReport, String> + Send + Sync + 'static,

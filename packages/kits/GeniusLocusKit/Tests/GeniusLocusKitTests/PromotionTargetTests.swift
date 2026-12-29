@@ -5,7 +5,7 @@ import PersistenceKit
 import PersistenceKitInMemory
 @testable import GeniusLocusKit
 
-/// Branch promotion target guard — Mission FUP-D (E-2).
+/// Branch promotion target guard — FUP-D (E-2).
 ///
 /// AUDIT-01 Zone E flagged that `glkPromoteBranch`/`glkMergeDrawers` did not
 /// check that the destination estate is the branch's parent. Cross-estate
@@ -16,14 +16,16 @@ import PersistenceKitInMemory
 @Suite("Branch promotion target guard")
 struct PromotionTargetTests {
 
+    private static let writeInstant = Date(timeIntervalSince1970: 1_800_000_000)
+
     // MARK: - Helpers
 
     /// Open a fresh estate through GeniusLocusKit backed by in-memory storage.
     private func openEstate(in kit: GeniusLocusKit, owner: String) async throws -> EstateHandle {
         let storage = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
         let credentials = OwnerCredentials(ownerIdentifier: owner)
-        _ = try await LocusKit.Estate.create(storage: storage, owner: credentials)
-        return try await kit.open(storage: storage, owner: credentials)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: credentials, now: Self.writeInstant)
+        return try await kit.open(storage: storage, owner: credentials, now: Self.writeInstant)
     }
 
     private func captureOne(kit: GeniusLocusKit, handle: EstateHandle, content: String) async throws -> Drawer {
@@ -35,7 +37,7 @@ struct PromotionTargetTests {
             addedBy: "promotion-target-tests",
             embeddingModelID: "test-model-v1"
         )
-        return try await kit.capture(handle, frame)
+        return try await kit.capture(handle, frame, now: Self.writeInstant)
     }
 
     private func captureInBranch(_ branch: any BranchHandle, content: String) async throws -> Drawer {
@@ -47,7 +49,7 @@ struct PromotionTargetTests {
             addedBy: "promotion-target-tests",
             embeddingModelID: "test-model-v1"
         )
-        return try await branch.capture(frame)
+        return try await branch.capture(frame, now: Self.writeInstant.addingTimeInterval(1))
     }
 
     private func recallAll(kit: GeniusLocusKit, handle: EstateHandle) async throws -> [Drawer] {
@@ -58,9 +60,9 @@ struct PromotionTargetTests {
         let frame = RecallFrame(
             filterChain: [.unconfirmed],
             hydrationLevel: .full,
-            ordering: .byCaptureTimeDesc
+            ordering: .byEventTimeDesc
         )
-        return try await kit.recall(handle, frame)
+        return try await kit.recall(handle, frame, now: Self.writeInstant.addingTimeInterval(1))
     }
 
     // MARK: - E-2: promotion into a non-parent estate is rejected
@@ -73,11 +75,11 @@ struct PromotionTargetTests {
         let handleA = try await openEstate(in: kit, owner: "estate-A")
         let handleB = try await openEstate(in: kit, owner: "estate-B")
 
-        let branch = try await kit.glkDeriveBranch(name: "cross-estate-branch", from: handleA)
+        let branch = try await kit.glkDeriveBranch(name: "cross-estate-branch", from: handleA, now: Self.writeInstant)
         _ = try await captureInBranch(branch, content: "branch-row-A")
 
         do {
-            try await kit.glkPromoteBranch(branch, replacing: handleB)
+            try await kit.glkPromoteBranch(branch, replacing: handleB, now: Self.writeInstant)
             Issue.record("expected glkPromoteBranch into a non-parent estate to throw invalidPromotionTarget")
         } catch let error as GeniusLocusKitError {
             guard case .invalidPromotionTarget = error else {
@@ -99,11 +101,11 @@ struct PromotionTargetTests {
         let handleA = try await openEstate(in: kit, owner: "estate-A")
         let handleB = try await openEstate(in: kit, owner: "estate-B")
 
-        let branch = try await kit.glkDeriveBranch(name: "cross-estate-merge", from: handleA)
+        let branch = try await kit.glkDeriveBranch(name: "cross-estate-merge", from: handleA, now: Self.writeInstant)
         let row = try await captureInBranch(branch, content: "branch-row-to-merge")
 
         do {
-            _ = try await kit.glkMergeDrawers([row.id], from: branch, into: handleB)
+            _ = try await kit.glkMergeDrawers([row.id], from: branch, into: handleB, now: Self.writeInstant)
             Issue.record("expected glkMergeDrawers into a non-parent estate to throw invalidPromotionTarget")
         } catch let error as GeniusLocusKitError {
             guard case .invalidPromotionTarget = error else {
@@ -127,10 +129,10 @@ struct PromotionTargetTests {
         let handleA = try await openEstate(in: kit, owner: "estate-A")
         _ = try await captureOne(kit: kit, handle: handleA, content: "original-parent-row")
 
-        let branch = try await kit.glkDeriveBranch(name: "legit-branch", from: handleA)
+        let branch = try await kit.glkDeriveBranch(name: "legit-branch", from: handleA, now: Self.writeInstant)
         _ = try await captureInBranch(branch, content: "branch-row-that-promotes")
 
-        try await kit.glkPromoteBranch(branch, replacing: handleA)
+        try await kit.glkPromoteBranch(branch, replacing: handleA, now: Self.writeInstant)
 
         let aRows = try await recallAll(kit: kit, handle: handleA)
         #expect(aRows.contains(where: { $0.content == "branch-row-that-promotes" }),
@@ -144,10 +146,10 @@ struct PromotionTargetTests {
         let kit = GeniusLocusKit()
         let handleA = try await openEstate(in: kit, owner: "estate-A")
 
-        let branch = try await kit.glkDeriveBranch(name: "legit-merge", from: handleA)
+        let branch = try await kit.glkDeriveBranch(name: "legit-merge", from: handleA, now: Self.writeInstant)
         let picked = try await captureInBranch(branch, content: "picked-row")
 
-        let report = try await kit.glkMergeDrawers([picked.id], from: branch, into: handleA)
+        let report = try await kit.glkMergeDrawers([picked.id], from: branch, into: handleA, now: Self.writeInstant)
 
         #expect(report.merged.contains(picked.id))
         let aRows = try await recallAll(kit: kit, handle: handleA)

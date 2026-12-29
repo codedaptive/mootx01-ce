@@ -1,0 +1,24 @@
+[package]
+name = "convergence-kit-schema-migrations"
+autotests = false
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+name = "convergence_kit_schema_migrations"
+path = "src/lib.rs"
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+convergence-kit = { path = ".." }
+persistence-kit = { path = "../../../PersistenceKit/rust" }
+persistence-kit-schema-migrations = { path = "../../../PersistenceKit/rust/schema-migrations" }
+
+[dev-dependencies]
+uuid = { version = "1", features = ["v4"] }

@@ -1,11 +1,12 @@
 // MatrixT.swift
+// Kept whole past 150 lines: init, init(entries:), increment, reset and readWire write private(set) entries.
 //
 // Temporal causality matrix T per cookbook § 6.4.
 //
 // T is a sparse 3D array indexed by
 //   (source_field_value, target_field_value, lag_bucket)
 // where source_field_value and target_field_value are compound
-// (field, value) pairs, and lag_bucket is an index in 0..8
+// (field, value) pairs, and lag_bucket is an index in 0..7
 // corresponding to the log-spaced minute thresholds
 // {1, 2, 4, 8, 16, 32, 64, 128} per cookbook § 6.4.
 //
@@ -32,83 +33,19 @@
 // (faster than O because causal patterns drift faster than
 // co-occurrence patterns).
 //
-// Storage estimate: ~10K-50K populated cells × (8 bytes key + 8
-// bytes value) per cookbook § 6.4 = 160-800 KB at v0.36.
+// Storage estimate: cookbook § 6.4 gives ~200-500 KB per estate.
 
 import Foundation
 
-/// Canonical key for a T-matrix cell, packed into a UInt64. Field indices and
-/// values fit in 6 bits each (the field-width floor I-15); lag
-/// bucket fits in 3 bits (8 buckets, 0..7).
-public struct CausalityKey: Hashable, Comparable, Sendable {
-    public let sourceField: UInt8
-    public let sourceValue: UInt8
-    public let targetField: UInt8
-    public let targetValue: UInt8
-    public let lagBucket: UInt8     // 0..7
-
-    public init(sourceField: UInt8, sourceValue: UInt8,
-                targetField: UInt8, targetValue: UInt8,
-                lagBucket: UInt8) {
-        precondition(sourceField < 64 && targetField < 64,
-                     "field index must fit in 6 bits")
-        precondition(sourceValue < 64 && targetValue < 64,
-                     "field value must fit in 6 bits (I-15)")
-        precondition(lagBucket < 8,
-                     "lag bucket must be 0..7")
-        self.sourceField = sourceField
-        self.sourceValue = sourceValue
-        self.targetField = targetField
-        self.targetValue = targetValue
-        self.lagBucket = lagBucket
-    }
-
-    /// Pack into a UInt64 for compact storage and ordering.
-    /// Layout (high → low):
-    ///   sourceField:8 | sourceValue:8 | targetField:8 |
-    ///   targetValue:8 | lagBucket:8 | unused:24
-    @inlinable
-    public var packed: UInt64 {
-        return (UInt64(sourceField) << 56)
-             | (UInt64(sourceValue) << 48)
-             | (UInt64(targetField) << 40)
-             | (UInt64(targetValue) << 32)
-             | (UInt64(lagBucket)   << 24)
-    }
-
-    public static func < (a: CausalityKey, b: CausalityKey) -> Bool {
-        return a.packed < b.packed
-    }
-}
-
+/// Sparse temporal causality matrix T (cookbook § 6.4). Entries are kept
+/// sorted by packed key. Updates and `init(entries:)` drop zero cells;
+/// wire decoding preserves them.
 public struct MatrixT: Sendable, Equatable {
 
-    /// The eight lag-bucket boundaries in minutes (lower bound
-    /// for each bucket). Bucket k covers [edge[k], edge[k+1]) for
-    /// k in 0..6, and bucket 7 covers [128, 256).
-    public static let bucketEdgesMinutes: [Int] = [1, 2, 4, 8, 16, 32, 64, 128]
-
-    /// Maximum time difference (exclusive) for any T update.
-    /// Cookbook § 6.4: "row_b.capture_time - row_a.capture_time
-    /// < 256 min."
-    public static let maxLagMinutes: Int = 256
-
-    /// Convert a time difference in minutes to a bucket index in
-    /// 0..7. Returns nil for differences outside the supported
-    /// range (≤ 0 or ≥ 256).
-    public static func lagBucket(forMinutes minutes: Int) -> UInt8? {
-        guard minutes >= 1 && minutes < maxLagMinutes else { return nil }
-        // Find largest bucket where edge <= minutes.
-        var b = 0
-        for k in 0..<bucketEdgesMinutes.count {
-            if bucketEdgesMinutes[k] <= minutes { b = k } else { break }
-        }
-        return UInt8(b)
-    }
-
-    /// Sorted (by key.packed ascending) list of non-zero cells.
+    /// Sorted (by key.packed ascending) list of stored cells.
     public private(set) var entries: [(key: CausalityKey, count: Int64)]
 
+    /// Creates an empty matrix.
     public init() {
         self.entries = []
     }
@@ -124,6 +61,8 @@ public struct MatrixT: Sendable, Equatable {
         return true
     }
 
+    /// Builds a matrix from unsorted entries. Duplicate keys are summed
+    /// and zero cells are dropped.
     public init(entries: [(key: CausalityKey, count: Int64)]) {
         let sorted = entries.sorted { $0.key < $1.key }
         var deduped: [(key: CausalityKey, count: Int64)] = []
@@ -135,35 +74,12 @@ public struct MatrixT: Sendable, Equatable {
             }
         }
         self.entries = deduped.filter { $0.count != 0 }
-        _ = sorted
-    }
-
-    // MARK: - Access
-
-    public func count(_ key: CausalityKey) -> Int64 {
-        var lo = 0
-        var hi = entries.count
-        while lo < hi {
-            let mid = (lo + hi) / 2
-            let mk = entries[mid].key
-            if mk == key { return entries[mid].count }
-            if mk < key { lo = mid + 1 } else { hi = mid }
-        }
-        return 0
-    }
-
-    public var entryCount: Int {
-        return entries.count
-    }
-
-    public var totalCount: Int64 {
-        var sum: Int64 = 0
-        for e in entries { sum &+= e.count }
-        return sum
     }
 
     // MARK: - Update rules
 
+    /// Adds `delta` to one cell. Inserts the cell when absent and removes
+    /// it when the sum reaches zero. A zero delta is a no-op.
     public mutating func increment(_ key: CausalityKey, by delta: Int64) {
         guard delta != 0 else { return }
         var lo = 0
@@ -185,28 +101,7 @@ public struct MatrixT: Sendable, Equatable {
         entries.insert((key, delta), at: lo)
     }
 
-    /// Apply an ordered pair of rows to the matrix. `rowA` precedes
-    /// `rowB` by `lagMinutes`. If the lag is out of range, no
-    /// update is performed.
-    public mutating func applyPair(
-        delta: Int64,
-        rowAFieldValues: [(field: UInt8, value: UInt8)],
-        rowBFieldValues: [(field: UInt8, value: UInt8)],
-        lagMinutes: Int
-    ) {
-        guard delta != 0 else { return }
-        guard let bucket = Self.lagBucket(forMinutes: lagMinutes) else { return }
-        for a in rowAFieldValues {
-            for b in rowBFieldValues {
-                let k = CausalityKey(
-                    sourceField: a.field, sourceValue: a.value,
-                    targetField: b.field, targetValue: b.value,
-                    lagBucket: bucket)
-                self.increment(k, by: delta)
-            }
-        }
-    }
-
+    /// Removes every cell.
     public mutating func reset() {
         entries.removeAll(keepingCapacity: true)
     }
@@ -216,6 +111,7 @@ public struct MatrixT: Sendable, Equatable {
     // u32 LE count of entries, then for each entry:
     //   key.packed as u64 LE, count as i64 LE.
 
+    /// Appends the canonical wire form (see the MARK block above) to `bytes`.
     public func writeWire(into bytes: inout [UInt8]) {
         let n = UInt32(entries.count)
         for i in 0..<4 { bytes.append(UInt8((n >> (i * 8)) & 0xFF)) }
@@ -227,28 +123,47 @@ public struct MatrixT: Sendable, Equatable {
         }
     }
 
-    public static func readWire(_ bytes: [UInt8]) -> MatrixT? {
-        guard bytes.count >= 4 else { return nil }
+    /// Parses the canonical wire form, validating its length and key ranges.
+    /// Decoded keys must be strictly ascending; duplicates and descending keys
+    /// throw distinct `MatrixWireError` cases. Zero counts and reserved bits
+    /// 0–23 are accepted; reserved bits do not participate in key comparisons.
+    public static func readWire(_ bytes: [UInt8]) throws(MatrixWireError) -> MatrixT {
+        guard bytes.count >= 4 else { throw .lengthMismatch }
         var n: UInt32 = 0
         for i in 0..<4 { n |= UInt32(bytes[i]) << (i * 8) }
-        let expected = 4 + Int(n) * (8 + 8)
-        guard bytes.count == expected else { return nil }
+        guard let entryCount = Int(exactly: n) else { throw .lengthMismatch }
+        // Validate the declared size before reserving storage or indexing entries.
+        let (payloadBytes, productOverflow) = entryCount.multipliedReportingOverflow(by: 16)
+        let (expected, sumOverflow) = payloadBytes.addingReportingOverflow(4)
+        guard !productOverflow, !sumOverflow, bytes.count == expected else {
+            throw .lengthMismatch
+        }
         var entries: [(key: CausalityKey, count: Int64)] = []
-        entries.reserveCapacity(Int(n))
+        entries.reserveCapacity(entryCount)
         var off = 4
-        for _ in 0..<Int(n) {
+        for _ in 0..<entryCount {
             var ku: UInt64 = 0
             for i in 0..<8 { ku |= UInt64(bytes[off + i]) << (i * 8) }
             off += 8
             var cu: UInt64 = 0
             for i in 0..<8 { cu |= UInt64(bytes[off + i]) << (i * 8) }
             off += 8
-            let key = CausalityKey(
-                sourceField: UInt8((ku >> 56) & 0xFF),
-                sourceValue: UInt8((ku >> 48) & 0xFF),
-                targetField: UInt8((ku >> 40) & 0xFF),
-                targetValue: UInt8((ku >> 32) & 0xFF),
-                lagBucket:   UInt8((ku >> 24) & 0xFF))
+            let sourceField = UInt8((ku >> 56) & 0xFF)
+            let sourceValue = UInt8((ku >> 48) & 0xFF)
+            let targetField = UInt8((ku >> 40) & 0xFF)
+            let targetValue = UInt8((ku >> 32) & 0xFF)
+            let lagBucket = UInt8((ku >> 24) & 0xFF)
+            // The key initializer traps on invalid lanes; wire input must throw.
+            guard sourceField < 64, sourceValue < 64, targetField < 64,
+                  targetValue < 64, lagBucket < 8 else { throw .fieldOutOfRange }
+            let key = CausalityKey(sourceField: sourceField, sourceValue: sourceValue,
+                                   targetField: targetField, targetValue: targetValue,
+                                   lagBucket: lagBucket)
+            // Compare decoded keys, not wire words: decoding drops reserved bits.
+            if let previous = entries.last?.key {
+                if key == previous { throw .duplicateKey }
+                if key < previous { throw .unsortedKeys }
+            }
             entries.append((key, Int64(bitPattern: cu)))
         }
         var out = MatrixT()
@@ -272,4 +187,4 @@ public struct MatrixT: Sendable, Equatable {
 //   § 6.4   Temporal causality matrix T definition and update rule
 //   § 6.8   Matrix decay table (T half-life = 90 days)
 //   § 7.1   Estate graph edges weighted by T counts and lag
-//   § 8.13  Anomaly z-score consumes T for the temporal expectation
+//   § 15.1  Dreaming daemon rule 9: weekly T-matrix incremental update

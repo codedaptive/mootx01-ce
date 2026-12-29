@@ -1,16 +1,15 @@
 // OutboxStoreTests.swift
 //
-// Durable outbox tests: durability, coalescing, confirmation, drain-on-enable,
-// and push-failure-keeps-outbox.
+// Durable outbox tests: durability, confirmation, drain-on-enable,
+// and push-failure-keeps-outbox. The coalescing tests are in
+// OutboxStoreTests+Coalescing.swift.
 //
 // Tests operate on InMemoryStorage with the ConvergenceKit side schema applied
-// so they exercise OutboxStore behaviour without CloudKit or SQLite.
+// so they exercise OutboxStore behaviour without CloudKit; the SQLite UUID
+// decode test opens SQLiteStorage.
 //
-// Push-failure-keeps-outbox is tested at the OutboxStore level (not at the
-// CKDatabase transport level). A full transport-fault injection test lands
-// with P1-M6 / P4-M1 when per-record push results are wired to the real
-// CloudKit seam. The OutboxStore-level test is sufficient to verify the
-// read-without-consume contract today.
+// Push-failure-keeps-outbox is tested at the OutboxStore level, not at the CKDatabase
+// transport level. The test checks the read-without-consume contract.
 
 import Testing
 import Foundation
@@ -51,10 +50,8 @@ private func makeEntry(
     valuesData: Data? = nil,
     packedHLC: Int64 = 1_000
 ) -> OutboxEntry {
-    // Gap 6: `packedHLC` is a plain logical ordinal (test convenience, param
-    // name kept so every call site below is unchanged) — wrapped into a
-    // full-width HLC.wireBytes. `ordinal(of:)` below inverts this for
-    // assertions that used to read `entry.packedHLC` directly.
+    // packedHLC is a plain logical ordinal for test convenience. It is wrapped into a
+    // full-width HLC.wireBytes, and ordinal(of:) below inverts that for assertions.
     let hlc = HLC(physicalTime: packedHLC, logicalCount: 0, nodeID: 1)
     return OutboxEntry(
         id: UUID(),
@@ -67,9 +64,8 @@ private func makeEntry(
     )
 }
 
-/// Inverse of `makeEntry`'s `packedHLC` convenience — decode an entry's
-/// wire-format HLC back to the physicalTime ordinal used to construct it,
-/// for assertions that used to read `entry.packedHLC` directly (gap 6).
+/// Inverse of `makeEntry`'s `packedHLC` convenience: decodes an entry's wire-format HLC
+/// back to the physicalTime ordinal used to construct it.
 private func ordinal(of entry: OutboxEntry) -> Int64 {
     (try? HLC(wireBytes: [UInt8](entry.hlcWireBytes)))?.physicalTime ?? -1
 }
@@ -138,76 +134,6 @@ struct OutboxStoreTests {
         #expect(Set(batch.map(\.id)) == Set(entries.map(\.id)))
 
         await storage.close()
-    }
-
-    // MARK: - Coalescing: newest-wins by HLC
-
-    @Test("coalescing: newer entry replaces older entry for same (table, rowKey)")
-    func coalescingNewerWins() async throws {
-        let storage = try await makeStorage()
-        let rowKey = UUID().uuidString
-
-        let older = makeEntry(rowKey: rowKey, event: .insert, packedHLC: 100)
-        let newer = makeEntry(rowKey: rowKey, event: .update, packedHLC: 200)
-
-        try await OutboxStore.append(entry: older, to: storage)
-        try await OutboxStore.append(entry: newer, to: storage)
-
-        // Only one entry should survive; it should be the newer one.
-        let batch = try await OutboxStore.readBatch(from: storage)
-        #expect(batch.count == 1)
-        #expect(batch.first?.id == newer.id)
-        #expect(batch.first?.event == .update)
-        #expect(ordinal(of: batch.first!) == 200)
-    }
-
-    @Test("coalescing: older entry does NOT replace newer entry (stale write rejected)")
-    func coalescingStaleWriteRejected() async throws {
-        let storage = try await makeStorage()
-        let rowKey = UUID().uuidString
-
-        let newer = makeEntry(rowKey: rowKey, event: .update, packedHLC: 300)
-        let stale = makeEntry(rowKey: rowKey, event: .insert, packedHLC: 100)
-
-        try await OutboxStore.append(entry: newer, to: storage)
-        try await OutboxStore.append(entry: stale, to: storage)   // older HLC — should be ignored
-
-        let batch = try await OutboxStore.readBatch(from: storage)
-        #expect(batch.count == 1)
-        #expect(batch.first?.id == newer.id)
-        #expect(batch.first?.event == .update)
-        #expect(ordinal(of: batch.first!) == 300)
-    }
-
-    @Test("coalescing: entries for different rowKeys coexist")
-    func coalescingDistinctRowKeys() async throws {
-        let storage = try await makeStorage()
-        let keyA = UUID().uuidString
-        let keyB = UUID().uuidString
-
-        try await OutboxStore.append(entry: makeEntry(rowKey: keyA, packedHLC: 10), to: storage)
-        try await OutboxStore.append(entry: makeEntry(rowKey: keyB, packedHLC: 20), to: storage)
-
-        let batch = try await OutboxStore.readBatch(from: storage)
-        #expect(batch.count == 2)
-        let keys = Set(batch.map { $0.rowKey })
-        #expect(keys == Set([keyA, keyB]))
-    }
-
-    @Test("coalescing: delete supersedes earlier insert for same rowKey")
-    func coalescingDeleteSupersedesInsert() async throws {
-        let storage = try await makeStorage()
-        let rowKey = UUID().uuidString
-
-        let insert = makeEntry(rowKey: rowKey, event: .insert, packedHLC: 50)
-        let delete = makeEntry(rowKey: rowKey, event: .delete, valuesData: nil, packedHLC: 75)
-
-        try await OutboxStore.append(entry: insert, to: storage)
-        try await OutboxStore.append(entry: delete, to: storage)
-
-        let batch = try await OutboxStore.readBatch(from: storage)
-        #expect(batch.count == 1)
-        #expect(batch.first?.event == .delete)
     }
 
     // MARK: - Confirm removes only confirmed entries

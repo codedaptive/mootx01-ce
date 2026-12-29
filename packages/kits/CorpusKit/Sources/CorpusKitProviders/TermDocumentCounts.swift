@@ -18,7 +18,7 @@
 //   - Per-term document-frequency counts: dfCounts[termIdx] = number of
 //     documents that contain the term at least once. Every distributional
 //     provider derives its IDF weights from these through the ONE smoothed
-//     IDF function below.
+//     IDF function (smoothedInverseDocumentFrequency.swift).
 //
 // ## What this type does NOT own
 //
@@ -26,34 +26,13 @@
 //   - Factorization (SVD for LSA).
 //   - Pooling (see DistributionalPooling.swift).
 //
-// ## Rust port
+// ## Cross-port parity
 //
-//   Rust port: packages/kits/CorpusKit/rust-providers/src/term_document_counts.rs
-//   The two implementations must agree on vocab encounter order and raw counts.
+//   The two ports must agree on vocab encounter order and raw counts.
 //   Downstream conformance vectors pin the bit-identical contract.
 
 import Foundation
 import CorpusKit
-
-// MARK: - Smoothed inverse document frequency
-
-/// The one IDF weighting shared by every distributional provider:
-///
-///     idf(t) = max(0, ln((N + 1) / (df(t) + 1)))
-///
-/// Add-1 smoothing on both sides keeps the ratio finite for df = 0 (an
-/// unseen term is informative, not undefined) and drives a term that
-/// appears in every document to exactly 0 (it carries no information about
-/// which document it came from). Natural log; `Float` throughout, so the
-/// Swift `log` (logf) and Rust `f32::ln` produce identical bits — the LSA
-/// canonical vectors pin this.
-///
-/// - Parameters:
-///   - df: documents that contain the term at least once.
-///   - N: documents in the training corpus.
-public func smoothedInverseDocumentFrequency(documentFrequency df: Int, documentCount N: Int) -> Float {
-    max(0, log(Float(N + 1) / Float(df + 1)))
-}
 
 // MARK: - TermDocumentCounts
 
@@ -85,14 +64,14 @@ public struct TermDocumentCounts {
     // MARK: - Storage
 
     /// Term → vocabulary index (encounter order, deterministic for fixed sequence).
-    public private(set) var vocab: [String: Int]
+    public internal(set) var vocab: [String: Int]
 
     /// tf counts: tfCounts[docIdx][termIdx] = raw count in that document.
-    public private(set) var tfCounts: [[Int: Int]]
+    public internal(set) var tfCounts: [[Int: Int]]
 
     /// Document frequency: dfCounts[termIdx] = number of documents containing term.
     /// LSA uses this for IDF weighting.
-    public private(set) var dfCounts: [Int: Int]
+    public internal(set) var dfCounts: [Int: Int]
 
     // MARK: - Initialiser
 
@@ -150,135 +129,4 @@ public struct TermDocumentCounts {
         self.dfCounts = dfCounts
         self.tfCounts = Array(repeating: [:], count: max(0, documentCount))
     }
-
-    // MARK: - Mutation
-
-    /// Tokenize `text` and accumulate TF counts for one document.
-    ///
-    /// Terms new to the corpus are assigned the next available vocabulary
-    /// index in encounter order (vocab[term] = vocab.count before insertion).
-    /// Returns without recording the document if `text` tokenizes to nothing.
-    ///
-    /// - Parameter text: Raw document text. Tokenized by `defaultKeywordTokens`.
-    ///
-    /// - Note: Does NOT call Date() — determinism invariant.
-    public mutating func addDocument(_ text: String) {
-        let terms = defaultKeywordTokens(text)
-        guard !terms.isEmpty else { return }
-
-        // Assign vocab indices in encounter order (deterministic for a fixed
-        // training sequence). New terms receive the next index atomically so
-        // vocab[term] == vocab.count holds at the moment of first insertion.
-        var docTF: [Int: Int] = [:]
-        for term in terms {
-            let idx: Int
-            if let existing = vocab[term] {
-                idx = existing
-            } else {
-                idx = vocab.count
-                vocab[term] = idx
-            }
-            docTF[idx, default: 0] += 1
-        }
-
-        // Accumulate per-term document-frequency counts.
-        // A term contributes exactly 1 to dfCounts regardless of how many
-        // times it appears in this document.
-        for termIdx in docTF.keys {
-            dfCounts[termIdx, default: 0] += 1
-        }
-
-        tfCounts.append(docTF)
-    }
-
-    /// Fold one document into the maintained COUNTS ANCHOR only: grow the
-    /// vocabulary (encounter order) and increment the document count, WITHOUT
-    /// retaining the per-document TF row or accumulating document frequency.
-    ///
-    /// Used by the incremental-counts maintenance path (P3). The heavy TF/DF
-    /// inputs the factorization needs are re-derived by re-tokenizing the corpus
-    /// at refactor (Bob's re-tokenize-at-refactor decision), so the maintained
-    /// table keeps only the lightweight growth anchor — vocabulary size and
-    /// document count — current, bounding maintained state to O(vocab) rather
-    /// than the O(corpus) a full `addDocument` per chunk would accumulate.
-    ///
-    /// Vocabulary indices are assigned in the SAME encounter order as
-    /// `addDocument`, so the anchor's vocab map is deterministic and matches the
-    /// Rust port byte-for-byte. An empty TF row is appended so `documentCount`
-    /// reports correctly (the raw counts are intentionally not retained).
-    ///
-    /// - Note: Does NOT call Date() — determinism invariant.
-    public mutating func addDocumentForCountsAnchor(_ text: String) {
-        let terms = defaultKeywordTokens(text)
-        guard !terms.isEmpty else { return }
-        for term in terms where vocab[term] == nil {
-            vocab[term] = vocab.count
-        }
-        tfCounts.append([:])
-    }
-
-    /// Fold one ALREADY-TOKENIZED document into the vocabulary and the
-    /// document-frequency table, without retaining a TF row.
-    ///
-    /// This is the entry point for the term-consuming provider (RI),
-    /// whose `train(terms:window:)` receives one document's term sequence per
-    /// call. Each distinct term counts once toward `dfCounts` no matter how
-    /// often it repeats in the document; a document with no terms is not
-    /// recorded (same rule as `addDocument`). Vocabulary indices follow the
-    /// same encounter order as `addDocument`, so the table is deterministic
-    /// for a fixed document sequence on both ports.
-    ///
-    /// - Parameter terms: one document's lowercased keyword tokens.
-    ///
-    /// - Note: Does NOT call Date() — determinism invariant.
-    public mutating func addDocumentTerms(_ terms: [String]) {
-        guard !terms.isEmpty else { return }
-        var seen: Set<Int> = []
-        for term in terms {
-            let idx: Int
-            if let existing = vocab[term] {
-                idx = existing
-            } else {
-                idx = vocab.count
-                vocab[term] = idx
-            }
-            if seen.insert(idx).inserted {
-                dfCounts[idx, default: 0] += 1
-            }
-        }
-        tfCounts.append([:])
-    }
-
-    // MARK: - Accessors
-
-    /// Number of documents added so far.
-    public var documentCount: Int { tfCounts.count }
-
-    /// Number of documents that contain `term` at least once; 0 for a term
-    /// the corpus never produced.
-    public func documentFrequency(of term: String) -> Int {
-        guard let idx = vocab[term] else { return 0 }
-        return dfCounts[idx] ?? 0
-    }
-
-    /// The smoothed IDF weight of `term` over this corpus — see
-    /// `smoothedInverseDocumentFrequency(documentFrequency:documentCount:)`.
-    public func inverseDocumentFrequency(of term: String) -> Float {
-        smoothedInverseDocumentFrequency(
-            documentFrequency: documentFrequency(of: term), documentCount: documentCount)
-    }
-
-    /// term → document frequency for every term in the vocabulary — the
-    /// shape the counts codec persists (`writeStringU32Map`).
-    public var documentFrequencies: [String: Int] {
-        var out: [String: Int] = [:]
-        out.reserveCapacity(vocab.count)
-        for (term, idx) in vocab {
-            out[term] = dfCounts[idx] ?? 0
-        }
-        return out
-    }
-
-    /// Vocabulary cardinality.
-    public var vocabularySize: Int { vocab.count }
 }

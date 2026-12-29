@@ -1,10 +1,10 @@
 // ExternalCorpus.swift
 //
 // The external reference corpus the migration benchmark scores a branch
-// against (NEURONKIT_SPEC § 4.7). A corpus is any enumerable reference
+// against (NEURONKIT_SPEC § 5 B-7). A corpus is any enumerable reference
 // set flattened to a list of id/content/tags entries.
 //
-// Corpus construction paths (VK-ADAPT-01, data-movement privacy tiers):
+// Corpus construction paths (data-movement privacy tiers):
 //   - VaultKit's CorpusProjection converts [NoteIR] → ExternalCorpus for
 //     the adapter → bridge import pipeline.
 //   - ARIA_MCP can construct a corpus inline from wire args.
@@ -15,48 +15,17 @@
 // in VaultKit's ExchangeAdapter per data-movement privacy tiers; it is not
 // reproduced here.
 //
-// Ownership rationale: "external" means external to a GeniusLocus
-// estate — the reference frame belongs to the consumer, not the
-// substrate. This type lives in GeniusLocusKit because the migration
-// API (GLK-MIG-02) is where the corpus is *used as an estate input*.
-// NeuronKit's benchmark algorithm (`BenchmarkAlgorithm.swift`) imports
-// GeniusLocusKit and therefore receives this type for free through the
-// existing GLK → NK dependency, without a circular dependency.
-//
-// Previously owned by NeuronKit. Relocated here in GLK-MIG-02 to
-// resolve a circular dependency: NeuronKit already imports GLK, so
-// defining ExternalCorpus here lets GLK's migration API accept it
-// without creating a GLK → NK import cycle.
+// Ownership: "external" means external to a GeniusLocus estate. The
+// reference frame belongs to the consumer, not the substrate. The type
+// lives in GeniusLocusKit because the migration API consumes it as an
+// estate input. NeuronKit's benchmark (`BenchmarkAlgorithm.swift`) imports
+// GeniusLocusKit and reaches the type through the GLK → NK
+// dependency. Defining it in NeuronKit would create a GLK → NK import
+// cycle, since the migration API would then have to import NeuronKit.
 
 import Foundation
 import LocusKit
 import CorpusKit
-
-/// A single entry in an external reference corpus used for migration
-/// benchmarking. `id` is the stable identifier from the source system
-/// (an external tool node ID, a reference key); it is compared against
-/// `Drawer.id` values recalled from a branch. In a lossless migration
-/// each entry's `id` equals the `id` of the drawer the migration
-/// produced from it, so the benchmark's expected-vs-found set
-/// comparison is an identity comparison.
-public struct ExternalEntry: Sendable, Codable, Equatable {
-    /// Stable identifier from the source system. The benchmark treats
-    /// this as the expected rank-1 recall target for the entry's query.
-    public let id: String
-    /// Verbatim text — the basis for the derived `RecallFrame` query.
-    public let content: String
-    /// Classification tags carried from the source system. Advisory;
-    /// the benchmark does not weight on them in v1. Tags are populated
-    /// by VaultKit's CorpusProjection from NoteIR.tags when the corpus
-    /// originates from the adapter → bridge import pipeline.
-    public let tags: [String]
-
-    public init(id: String, content: String, tags: [String]) {
-        self.id = id
-        self.content = content
-        self.tags = tags
-    }
-}
 
 /// An external corpus for benchmark comparison — an exchange-format export or
 /// any enumerable reference set. Owned by GeniusLocusKit; consumed by
@@ -102,7 +71,7 @@ public struct ExternalCorpus: Sendable, Codable, Equatable {
     ///   enumeration in `glkPromoteBranch` / `glkMergeDrawers`.
     /// - `hydrationLevel: .structured` because the benchmark only reads
     ///   `Drawer.id`; full blob hydration would be wasted work.
-    /// - `ordering: .byCaptureTimeDesc` is the deterministic default that
+    /// - `ordering: .byEventTimeDesc` is the deterministic default that
     ///   matches the GLK branch recall used elsewhere; the benchmark's
     ///   MRR uses the position of the expected ID within this ordering.
     public func asRecallFrames() -> [LocusKit.RecallFrame] {
@@ -110,7 +79,7 @@ public struct ExternalCorpus: Sendable, Codable, Equatable {
             LocusKit.RecallFrame(
                 filterChain: [.unconfirmed, .contentMatches(entry.content)],
                 hydrationLevel: .structured,
-                ordering: .byCaptureTimeDesc
+                ordering: .byEventTimeDesc
             )
         }
     }
@@ -120,7 +89,6 @@ public struct ExternalCorpus: Sendable, Codable, Equatable {
     /// entry, in entry order. Entries with empty content return an empty
     /// list without querying the store.
     ///
-    /// This is the shared-content 1.1 recall path.
     /// Recall fuses vector kNN and BM25 keyword scores via Reciprocal Rank
     /// Fusion, surfacing both `vectorScore` and `keywordScore` on each
     /// result. For the LocusKit-only content-match path used in
@@ -130,7 +98,7 @@ public struct ExternalCorpus: Sendable, Codable, Equatable {
     ///   - corpus: The estate's canonical-content engine.
     ///   - limit: Maximum canonical content hits per entry. Default 10.
     ///   - now: Deterministic clock — forwarded to `CorpusContentEngine.recall` per the
-    ///     fleet determinism rule (CLAUDE.md).
+    ///     determinism rule (GENIUSLOCUSKIT_SPEC I-8).
     ///
     /// - Returns: One `[CorpusContentHit]` list per entry, index-aligned with
     ///   `entries`. Entries with empty content produce an empty list.

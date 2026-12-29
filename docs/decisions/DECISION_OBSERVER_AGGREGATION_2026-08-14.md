@@ -1,6 +1,6 @@
 ---
-version: v0.1
-date: 2026-08-14
+version: v0.1.1
+date: 2026-10-26
 status: accepted
 description: Expanding the Observer scope to include a daily performance-health sample trend while preserving the no-aggregation, no-alerting, no-query-surface boundary.
 ---
@@ -11,7 +11,7 @@ description: Expanding the Observer scope to include a daily performance-health 
 
 The Observer scope is defined in `Observer.swift` as verbatim:
 
-> "a minimal live observer loop, NOT a telemetry platform. No aggregation, no alerting, no query surface — the window is a bounded recent buffer and nothing more."
+> "a minimal live observer loop, NOT a telemetry platform. No aggregation, no alerting, no query surface: the window is a bounded recent buffer and nothing more."
 
 That boundary was correct at the time: the Observer was introduced to prove
 liveness and provide a bounded recent window for the status surface. It was
@@ -22,13 +22,13 @@ getting worse?"
 
 A daily performance-health duty (A7) derives INGEST and CYCLE timing samples
 from the estate audit log (via `NeuronKit.deriveTimings`) and persists them
-through the existing `PersistenceStatsSink` write path — the same path the
+through the existing `PersistenceStatsSink` write path: the same path the
 resident observer uses for live samples.
 
 This is aggregation in the literal sense: per-day derived p50/p95 values
 from a window of audit events. The DEBT-3 ruling's literal text ("no
 aggregation") would prohibit it. Bob approved the expansion because the
-alternative — no retained trend — defeats the duty's purpose. CYCLE creep
+alternative (no retained trend) defeats the duty's purpose. CYCLE creep
 across days is the early warning for P6 (tier-3 novel-term latency growth)
 and P7 (dream-cycle latency growth). Without a trend, a daily snapshot is
 a single point with no reference.
@@ -37,23 +37,23 @@ a single point with no reference.
 
 The expanded scope is:
 
-1. **Daily derived samples** — one derivation per day per estate, paged from
+1. **Daily derived samples**: one derivation per day per estate, paged from
    the audit log watermark. Produces INGEST p50/p95, CYCLE tier-2 through
    tier-4 p50/p95, unbounded-row counts, and sample counts.
 
-2. **Retained trend** — samples are stored in the existing stats store
+2. **Retained trend**: samples are stored in the existing stats store
    (bounded by the sink's existing schema; no new store, no new table beyond
    what `insertMetric` already creates).
 
-3. **Still no alerting** — the duty detects nothing and fires no alerts.
+3. **Still no alerting**: the duty detects nothing and fires no alerts.
    It writes metrics. Consumers (future dashboards, the autonomic governor)
    read metrics.
 
-4. **Still no general query surface** — the stats store is not a query
-   database. The moot-mgr panel (A8, a later mission) may add a read path;
+4. **Still no general query surface**: the stats store is not a query
+   database. The moot-mgr panel (A8, a later change) may add a read path;
    this decision does not add one.
 
-5. **Still bounded memory** — the `PersistenceStatsSink` write path's
+5. **Still bounded memory**: the `PersistenceStatsSink` write path's
    in-flight cap and the store's retention policy bound unbounded growth
    exactly as before.
 
@@ -76,3 +76,9 @@ pointer to this decision record for the updated boundary.
 - A7 implementation: NeuronKit `PerformanceHealthDuty` protocol and
   `EstatePerformanceHealthDuty` adapter
 - Phase-4 brief §6: approval of daily health indicator with trend line
+
+## Changelog
+
+### v0.1.1 -- 2026-10-26
+
+Team-process words reworded for publication (K-722).

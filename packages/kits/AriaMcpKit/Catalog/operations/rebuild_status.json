@@ -1,0 +1,169 @@
+{
+  "identity": "rebuild_status",
+  "name": "moot_rebuild_status",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Inspect background rebuild progress.",
+  "intents": [
+    "rebuild status",
+    "background rebuild"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "last_maintenance": {
+            "additionalProperties": false,
+            "properties": {
+              "$fragment": "maintenance_properties"
+            },
+            "required": [
+              "completed",
+              "lanes",
+              "lexicon_wing_count",
+              "lexicon_wings",
+              "owed_topic_room_count",
+              "owed_topic_rooms",
+              "rebuilt_wing_count",
+              "rebuilt_wings",
+              "scope",
+              "topic_room_count",
+              "topic_rooms",
+              "topics",
+              "touched_wing_count",
+              "touched_wings"
+            ],
+            "type": "object"
+          },
+          "matrix": {
+            "additionalProperties": false,
+            "properties": {
+              "generation": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "migration_phase": {
+                "type": "string"
+              },
+              "phase": {
+                "enum": [
+                  "idle",
+                  "queued",
+                  "running",
+                  "deferred",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reclaimed_bytes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "watermark": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "generation",
+              "migration_phase",
+              "phase",
+              "reason",
+              "reclaimed_bytes",
+              "watermark"
+            ],
+            "type": "object"
+          },
+          "progress": {
+            "additionalProperties": false,
+            "properties": {
+              "done": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "model_id": {
+                "type": "string"
+              },
+              "phase": {
+                "enum": [
+                  "training",
+                  "re-embedding",
+                  "publishing"
+                ],
+                "type": "string"
+              },
+              "total": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "done",
+              "model_id",
+              "phase",
+              "total"
+            ],
+            "type": "object"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "idle"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_rebuild_status"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

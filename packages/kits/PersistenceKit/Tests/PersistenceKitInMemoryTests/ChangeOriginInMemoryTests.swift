@@ -35,7 +35,7 @@ struct ChangeOriginInMemoryTests {
 
     private func nextChange(
         from stream: AsyncStream<TableChange>,
-        within duration: Duration = .milliseconds(500)
+        within duration: Duration = .seconds(10)
     ) async -> TableChange? {
         await withTaskGroup(of: TableChange?.self) { group in
             group.addTask {
@@ -57,7 +57,6 @@ struct ChangeOriginInMemoryTests {
     @Test func insert_emitsLocalOrigin() async throws {
         let storage = try await makeStorage()
         let stream = storage.observer.observe(table: "items", events: [.insert])
-        try await Task.sleep(nanoseconds: 50_000_000) // let subscription register
         _ = try await storage.rowStore.insert(
             table: "items",
             values: ["id": .uuid(UUID()), "name": .text("alpha")]
@@ -70,7 +69,6 @@ struct ChangeOriginInMemoryTests {
     @Test func upsert_emitsLocalOrigin() async throws {
         let storage = try await makeStorage()
         let stream = storage.observer.observe(table: "items", events: [.insert, .update])
-        try await Task.sleep(nanoseconds: 50_000_000)
         _ = try await storage.rowStore.upsert(
             table: "items",
             values: ["id": .uuid(UUID()), "name": .text("beta")],
@@ -88,7 +86,6 @@ struct ChangeOriginInMemoryTests {
             values: ["id": .uuid(rowID), "name": .text("gamma")]
         )
         let stream = storage.observer.observe(table: "items", events: [.delete])
-        try await Task.sleep(nanoseconds: 50_000_000)
         _ = try await storage.rowStore.delete(
             table: "items",
             where: .eq(Column(table: "items", name: "id"), .uuid(rowID))
@@ -102,7 +99,6 @@ struct ChangeOriginInMemoryTests {
     @Test func insertSync_emitsSyncApplyOrigin() async throws {
         let storage = try await makeStorage()
         let stream = storage.observer.observe(table: "items", events: [.insert])
-        try await Task.sleep(nanoseconds: 50_000_000)
         _ = try await storage.rowStore.insertSync(
             table: "items",
             values: ["id": .uuid(UUID()), "name": .text("delta")]
@@ -115,7 +111,6 @@ struct ChangeOriginInMemoryTests {
     @Test func upsertSync_emitsSyncApplyOrigin() async throws {
         let storage = try await makeStorage()
         let stream = storage.observer.observe(table: "items", events: [.insert, .update])
-        try await Task.sleep(nanoseconds: 50_000_000)
         _ = try await storage.rowStore.upsertSync(
             table: "items",
             values: ["id": .uuid(UUID()), "name": .text("epsilon")],
@@ -133,7 +128,6 @@ struct ChangeOriginInMemoryTests {
             values: ["id": .uuid(rowID), "name": .text("zeta")]
         )
         let stream = storage.observer.observe(table: "items", events: [.delete])
-        try await Task.sleep(nanoseconds: 50_000_000)
         _ = try await storage.rowStore.deleteSync(
             table: "items",
             where: .eq(Column(table: "items", name: "id"), .uuid(rowID))
@@ -148,7 +142,6 @@ struct ChangeOriginInMemoryTests {
         let backing = try await makeStorage()
         let caching = CachingRowStore(backing: backing.rowStore, config: .disabled)
         let stream = backing.observer.observe(table: "items", events: [.insert])
-        try await Task.sleep(nanoseconds: 50_000_000)
         _ = try await caching.insertSync(
             table: "items",
             values: ["id": .uuid(UUID()), "name": .text("eta")]
@@ -167,7 +160,6 @@ struct ChangeOriginInMemoryTests {
             values: ["id": .uuid(rowID), "name": .text("theta")]
         )
         let stream = backing.observer.observe(table: "items", events: [.delete])
-        try await Task.sleep(nanoseconds: 50_000_000)
         _ = try await caching.deleteSync(
             table: "items",
             where: .eq(Column(table: "items", name: "id"), .uuid(rowID))

@@ -1,13 +1,14 @@
+// codechi:test rit
 //! Selected-v2 unknown-operation regression coverage.
 
-mod test_support;
+use crate::test_support;
 
 use std::collections::BTreeMap;
 
 use aria_mcp::{
     estate_registry::EstateRegistry,
-    jsonrpc::{JsonValue, JSONRPCErrorCode},
 };
+use serving_lib::{JsonValue, JSONRPCErrorCode};
 use test_support::SelectedV2Session;
 
 #[test]

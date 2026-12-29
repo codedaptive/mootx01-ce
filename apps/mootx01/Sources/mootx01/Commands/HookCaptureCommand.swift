@@ -9,7 +9,7 @@
 //   #!/bin/sh
 //   exec "$HOME/.mootx01/bin/mootx01" hook-capture
 //
-// Stdin shape (Claude Code PreToolUse event per recon 2026-08-07):
+// Stdin shape (Claude Code PreToolUse event):
 // ```json
 // {
 //   "session_id": "<str>",
@@ -47,8 +47,6 @@ import MootProductIdentity
 import GeniusLocusKit
 import MootInstallerCore
 import os
-
-private let log = Logger(subsystem: MootProductIdentity.Logging.subsystem, category: "mootx01.HookCapture")
 
 struct HookCaptureCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
@@ -88,7 +86,7 @@ struct HookCaptureCommand: AsyncParsableCommand {
             timeoutIntervalForResource: 2
         )
 
-        // (observability: harness.capture.count — MXE-HM-2)
+        // Observability counter: harness.capture.count (listed in MootInstallerCore/HarnessMemoryPaths.swift).
         switch toolName {
         case "Write":
             let content = toolInput["content"] as? String ?? ""
@@ -106,92 +104,5 @@ struct HookCaptureCommand: AsyncParsableCommand {
             // Unknown tool — allow.
             break
         }
-    }
-
-    // MARK: - Write handler
-
-    /// - Parameter now: capture timestamp; injected so tests can pass a fixed clock.
-    ///   Callers pass `Date()` — `Date()` is called once at the outermost call
-    ///   site (`run()`) so the timestamp is deterministic for the full call tree.
-    internal func handleWrite(
-        slug: String,
-        fileName: String,
-        content: String,
-        daemon: some DaemonClient,
-        now: Date
-    ) async {
-        // Skip the ping() round-trip — go straight to fileMemory(). The catch
-        // block already handles daemon-down (throws → printAllow). Dropping ping
-        // saves one HTTP round-trip on the hook path; with 1s/2s timeouts a
-        // ping+file failure would block Claude Code for up to 2s instead of 1s.
-        let location = "harness/\(slug)/\(fileName)"
-        let kind: String? = fileName.lowercased() == "memory.md" ? "list" : nil
-        let subject = HarnessMemoryIngest.extractSubject(from: content, fileName: fileName)
-        do {
-            let confirmed = try await daemon.fileMemory(
-                location: location,
-                content: content,
-                subject: subject,
-                eventTime: now,
-                kind: kind
-            )
-            if confirmed {
-                printDeny(reason: HarnessMemoryMatcher.teachingMessage)
-            } else {
-                // Estate accepted but didn't confirm — allow as fallback.
-                printAllow()
-            }
-        } catch {
-            // Any error calling the daemon (including unreachable) → allow (write through).
-            log.warning("hook-capture daemon call failed, allowing write-through: \(error)")
-            printAllow()
-        }
-    }
-
-    // MARK: - Output helpers
-
-    /// Emit a JSON deny decision to stdout. Claude Code reads this and
-    /// blocks the disk write, showing `reason` to the user.
-    private func printDeny(reason: String) {
-        let output: [String: Any] = [
-            "hookSpecificOutput": [
-                "hookEventName": "PreToolUse",
-                "permissionDecision": "deny",
-                "permissionDecisionReason": reason,
-            ] as [String: Any]
-        ]
-        if let data = try? JSONSerialization.data(withJSONObject: output),
-           let str = String(data: data, encoding: .utf8) {
-            print(str)
-        }
-    }
-
-    /// Emit a JSON allow decision to stdout. Used when daemon is unreachable
-    /// so the session is not blocked.
-    private func printAllow() {
-        let output: [String: Any] = [
-            "hookSpecificOutput": [
-                "hookEventName": "PreToolUse",
-                "permissionDecision": "allow",
-            ] as [String: Any]
-        ]
-        if let data = try? JSONSerialization.data(withJSONObject: output),
-           let str = String(data: data, encoding: .utf8) {
-            print(str)
-        }
-    }
-
-    // MARK: - Stdin
-
-    private func readStdin() throws -> Data {
-        var data = Data()
-        let bufferSize = 4096
-        var buffer = [UInt8](repeating: 0, count: bufferSize)
-        while true {
-            let count = read(STDIN_FILENO, &buffer, bufferSize)
-            if count <= 0 { break }
-            data.append(contentsOf: buffer[..<count])
-        }
-        return data
     }
 }

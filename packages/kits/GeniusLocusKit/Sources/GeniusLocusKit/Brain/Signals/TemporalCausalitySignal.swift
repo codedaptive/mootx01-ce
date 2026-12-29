@@ -1,17 +1,13 @@
 import Foundation
 
-/// T-matrix hourly population signal — architecture spec §11.2, row 7.
+/// T-matrix population signal — architecture spec §11.2, row 7.
 ///
 /// Runs the TemporalCausalityFold pass on each fire and surfaces the
 /// result as a diagnostic. The T-population fold processes audit entries
 /// since the last watermark (MatrixTier.temporalWatermarkHLC) so each
-/// hourly run is incremental rather than a full rebuild.
+/// run is incremental rather than a full rebuild.
 ///
-/// Cadence: hourly (3 600 seconds), per design-council 2026-06-04
-/// decision superseding the cookbook §6.4 weekly cadence.
-/// See hourly temporal-matrix scheduling.
-///
-/// Usage pattern (mirrors DreamingSignal):
+/// Usage pattern:
 ///
 ///     let spec = TemporalCausalitySignal.spec { now in
 ///         // Caller owns the MatrixTier and audit log; it runs the
@@ -31,9 +27,8 @@ import Foundation
 /// only while the estate's `.adaptiveRecall` preference is not `.off`.
 public enum TemporalCausalitySignal {
 
-    /// Hourly cadence in seconds — design-council 2026-06-04 decision.
-    /// Supersedes the weekly cadence in cookbook §6.4.
-    public static let defaultCadenceSeconds: TimeInterval = 3_600
+    /// Default cadence in seconds.
+    public static let defaultCadenceSeconds: TimeInterval = 21_600
 
     /// Stable name surfaced in `SignalReport.name` and in
     /// `GeniusLocusKit.defaultStandingSignalNames`.

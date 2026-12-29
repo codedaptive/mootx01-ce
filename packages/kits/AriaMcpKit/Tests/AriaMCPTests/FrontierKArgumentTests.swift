@@ -1,7 +1,7 @@
 // FrontierKArgumentTests.swift
 //
 // Pins the frontier_k additive argument on moot_memory_search and
-// moot_recall_shaped (WIRE 1, P4 study gaps):
+// moot_recall_shaped:
 //
 //   A. Schema exposes frontier_k on both tools.
 //   B. frontier_k absent → byte-identical dispatch (no crash, no error).
@@ -21,6 +21,8 @@ import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import AriaMCP
+import AriaMCPTestSupport
+import ServingLib
 
 @Suite("frontier_k argument — moot_memory_search and moot_recall_shaped", .serialized)
 struct FrontierKArgumentTests {
@@ -32,10 +34,10 @@ struct FrontierKArgumentTests {
         let owner = OwnerCredentials(ownerIdentifier: "frontier-k-tests")
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
         let handle = try await kit.open(
             storage: storage, owner: owner,
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: pinnedCaptureInstant)
         return ToolDispatcher(kit: kit, handle: handle)
     }
 

@@ -29,6 +29,7 @@ import PersistenceKitInMemory
 
 @Suite("Recall graph-lane expansion — bitLocusGraph attribution")
 struct RecallGraphLaneTests {
+    private static let captureNow = Date(timeIntervalSince1970: 1_709_618_828)
 
     // MARK: - Estate factory
 
@@ -39,8 +40,8 @@ struct RecallGraphLaneTests {
         let owner = OwnerCredentials(ownerIdentifier: "owner-graph-lane-tests-\(UUID().uuidString)")
         let config = EstateConfiguration(estateID: UUID(), backend: .inMemory)
         let storage = InMemoryStorage(configuration: config)
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: Self.captureNow)
+        let handle = try await kit.open(storage: storage, owner: owner, now: Self.captureNow)
         let estate = try await kit.estate(for: handle)
         return (kit, handle, estate)
     }
@@ -50,7 +51,8 @@ struct RecallGraphLaneTests {
         content: String,
         room: String = "graph-lane-room",
         kit: GeniusLocusKit,
-        handle: EstateHandle
+        handle: EstateHandle,
+        now: Date = Self.captureNow
     ) async throws -> Drawer {
         let frame = CaptureFrame(
             content: content,
@@ -60,7 +62,7 @@ struct RecallGraphLaneTests {
             addedBy: "graph-lane-tests",
             embeddingModelID: "test-model-v1"
         )
-        return try await kit.capture(handle, frame)
+        return try await kit.capture(handle, frame, now: now)
     }
 
     /// Recall frame matching every currently-believed row.
@@ -68,7 +70,7 @@ struct RecallGraphLaneTests {
         RecallFrame(
             filterChain: [.unconfirmed],
             hydrationLevel: .structured,
-            ordering: .byCaptureTimeDesc
+            ordering: .byEventTimeDesc
         )
     }
 
@@ -95,7 +97,7 @@ struct RecallGraphLaneTests {
         // a wing-scoped recall would not include it; the default frame scans all
         // currently-believed rows, so drawerB IS reachable — but step 4.35 must
         // also fire to merge it with bitLocusGraph).
-        let drawerB = try await captureDrawer(content: "tunnel-neighbor-B", room: "wing-B", kit: kit, handle: handle)
+        let drawerB = try await captureDrawer(content: "tunnel-neighbor-B", room: "wing-B", kit: kit, handle: handle, now: Self.captureNow.addingTimeInterval(1))
 
         // Create an active tunnel from drawerA → drawerB.
         let tunnelFrame = TunnelCaptureFrame(
@@ -107,7 +109,7 @@ struct RecallGraphLaneTests {
             targetDrawerId: drawerB.id,
             kind: .references
         )
-        _ = try await estate.capture(tunnelFrame)
+        _ = try await estate.capture(tunnelFrame, now: Self.captureNow.addingTimeInterval(3))
 
         // Recall in unionBest mode over the default active frame.
         let request = GLKRecallRequest(
@@ -118,7 +120,7 @@ struct RecallGraphLaneTests {
             fallback: .allowDegraded,
             origin: .internal
         )
-        let result = try await kit.recall(handle, request)
+        let result = try await kit.recall(handle, request, now: Self.captureNow.addingTimeInterval(3_600))
 
         // drawerB must appear in results.
         let hitB = result.hits.first { $0.id == drawerB.id }
@@ -148,7 +150,7 @@ struct RecallGraphLaneTests {
             fallback: .allowDegraded,
             origin: .internal
         )
-        let result = try await kit.recall(handle, request)
+        let result = try await kit.recall(handle, request, now: Self.captureNow.addingTimeInterval(3_600))
 
         let hit = result.hits.first { $0.id == drawer.id }
         let sources = hit?.sources ?? []
@@ -170,7 +172,7 @@ struct RecallGraphLaneTests {
         let (kit, handle, estate) = try await openEstate()
 
         let drawerA = try await captureDrawer(content: "source-drawer-A", room: "room-A", kit: kit, handle: handle)
-        let drawerB = try await captureDrawer(content: "target-drawer-B", room: "room-B", kit: kit, handle: handle)
+        let drawerB = try await captureDrawer(content: "target-drawer-B", room: "room-B", kit: kit, handle: handle, now: Self.captureNow.addingTimeInterval(1))
 
         // Tunnel from A → B. B is ALSO a direct locus hit because it is
         // currently-believed; the locus bitmap lane merges it with bitLocusBitmap
@@ -184,7 +186,7 @@ struct RecallGraphLaneTests {
             targetDrawerId: drawerB.id,
             kind: .references
         )
-        _ = try await estate.capture(tunnelFrame)
+        _ = try await estate.capture(tunnelFrame, now: Self.captureNow.addingTimeInterval(3))
 
         let request = GLKRecallRequest(
             frame: activeFrame(),
@@ -194,7 +196,7 @@ struct RecallGraphLaneTests {
             fallback: .allowDegraded,
             origin: .internal
         )
-        let result = try await kit.recall(handle, request)
+        let result = try await kit.recall(handle, request, now: Self.captureNow.addingTimeInterval(3_600))
 
         let hitB = result.hits.first { $0.id == drawerB.id }
         let sources = hitB?.sources ?? []
@@ -224,10 +226,10 @@ struct RecallGraphLaneTests {
 
         // Content strings sort the same way as capture time (content DESC is the
         // final tiebreak of the stable locus sort), so the slice order is fixed
-        // even if two captures share a filedAt.
+        // even if two captures share an eventTime.
         let oldest = try await captureDrawer(content: "ramp-1-oldest", room: "ramp-room", kit: kit, handle: handle)
-        let middle = try await captureDrawer(content: "ramp-2-middle", room: "ramp-room", kit: kit, handle: handle)
-        let newest = try await captureDrawer(content: "ramp-3-newest", room: "ramp-room", kit: kit, handle: handle)
+        let middle = try await captureDrawer(content: "ramp-2-middle", room: "ramp-room", kit: kit, handle: handle, now: Self.captureNow.addingTimeInterval(1))
+        let newest = try await captureDrawer(content: "ramp-3-newest", room: "ramp-room", kit: kit, handle: handle, now: Self.captureNow.addingTimeInterval(2))
 
         let tunnelFrame = TunnelCaptureFrame(
             sourceWing: "ramp-room", sourceRoom: "ramp-room",
@@ -238,7 +240,7 @@ struct RecallGraphLaneTests {
             targetDrawerId: oldest.id,
             kind: .references
         )
-        _ = try await estate.capture(tunnelFrame)
+        _ = try await estate.capture(tunnelFrame, now: Self.captureNow.addingTimeInterval(3))
 
         let request = GLKRecallRequest(
             frame: activeFrame(),
@@ -248,7 +250,7 @@ struct RecallGraphLaneTests {
             fallback: .allowDegraded,
             origin: .internal
         )
-        let result = try await kit.recall(handle, request)
+        let result = try await kit.recall(handle, request, now: Self.captureNow.addingTimeInterval(3_600))
         #expect(result.hits.count == 3, "all three drawers must surface (got \(result.hits.count))")
 
         func locus(_ id: String) -> Float {

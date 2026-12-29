@@ -1,7 +1,8 @@
 // BradleyTerry.swift
+// Over 150 lines: `bradleyTerry` is one function of about 170 lines, with the private constants and graph helpers only it uses.
 //
 // Deterministic Bradley-Terry batch maximum-likelihood ranker
-// (mission NK-BT-01, NEURONKIT_SPEC § 4.4 Tournament scoring).
+// (NEURONKIT_SPEC B-5, C-Det).
 //
 // Given a complete set of pairwise win/loss outcomes between named
 // competitors, estimate each competitor's latent strength and rank
@@ -15,11 +16,11 @@
 // computes, and returns. It calls no estate verb, touches no
 // substrate, executes no SQL (behavioural contract B-1/B-3).
 //
-// DETERMINISM (hard requirement, CLAUDE.md). Same inputs always
+// DETERMINISM (hard requirement). Same inputs always
 // produce the same `[BradleyTerryScore]`, bit-for-bit, including CI
 // bounds. The BT math has no wall-clock read, no randomness, no
-// unseeded iteration. The telemetry section reads `Date()` for metric
-// timestamps only — those reads do not affect the returned scores.
+// unseeded iteration. The telemetry section stamps its metrics with the
+// caller's `now`, which does not affect the returned scores.
 // The competitor set is materialised as a LEXICOGRAPHICALLY SORTED
 // array (`ids`); every subsequent loop iterates that array by integer
 // index, never a `Set` or `Dictionary` in hash order. Tally
@@ -28,43 +29,6 @@
 
 import Foundation
 import IntellectusLib
-
-/// Structured errors raised by the Bradley-Terry fitter. Per the
-/// project convention, each module owns a typed `MOOTx01Error` enum
-/// rather than returning optionals plus logging. These two cases are
-/// NeuronKit's.
-public enum MOOTx01Error: Error, Sendable, Equatable {
-
-    /// A `PairwiseOutcome` had `winner == loser`. A competitor cannot
-    /// beat itself; this is a programmer error in tally construction,
-    /// surfaced rather than silently dropped. Carries the offending ID.
-    case selfPairing(competitor: String)
-
-    /// The directed win graph is not strongly connected, so the
-    /// maximum-likelihood estimate is not finite.
-    ///
-    /// Why strong connectivity and not merely "everyone played
-    /// someone": the BT MLE is finite and unique if and only if, in the
-    /// directed graph with an edge `i → j` whenever `i` beat `j` at
-    /// least once, every competitor is reachable from every other
-    /// (Ford 1957; Hunter 2004 § 3). A competitor that never wins has
-    /// MLE strength −∞; one that never loses has +∞. Since the mission
-    /// requires every returned score to carry a FINITE 95% confidence
-    /// interval, non-finite estimates cannot be represented and are
-    /// rejected here. This condition strictly subsumes the simpler
-    /// "a competitor or group never compared against the rest" case
-    /// (an undirected-disconnected graph is never strongly connected),
-    /// so that case throws too.
-    case disconnectedComparisonGraph
-
-    /// More competitors than the fitter admits. Bradley-Terry allocates
-    /// dense O(n²) matrices and runs up to `bradleyTerryMaxIterations`
-    /// O(n²) sweeps, so an unbounded competitor count (e.g. one preference
-    /// room per attacker-created room) is a CPU/memory-exhaustion vector.
-    /// Carries the offending count. Mirrors Rust
-    /// `TournamentError::TooManyCompetitors`.
-    case tooManyCompetitors(count: Int)
-}
 
 /// Convergence tolerance for the MM fixed-point iteration: the fit
 /// stops when the maximum RELATIVE change of any linear strength across
@@ -79,18 +43,18 @@ private let bradleyTerryEpsilon = 1e-9
 /// graph, so well-posed inputs converge in far fewer than this; the cap
 /// only bounds pathologically ill-conditioned (but still connected)
 /// graphs. Reaching the cap is not an error — the last iterate is
-/// returned — but in practice the determinism/convergence tests show
-/// convergence long before it.
+/// returned; in practice convergence occurs long before the cap.
 private let bradleyTerryMaxIterations = 10_000
 
 /// The standard-normal 0.975 quantile, scaling a standard error
 /// to a two-sided 95% confidence interval (`strength ± z · SE`). The
-/// mission pins this at 1.96, the conventional rounded value.
+/// value is the conventional rounded 1.96.
 private let bradleyTerryZ95 = 1.96
 
 /// Fits the Bradley-Terry model to a set of pairwise outcomes and
 /// returns one score per competitor, ranked strongest first.
 ///
+/// - Parameter now: Caller-supplied timestamp for both telemetry metrics.
 /// - Parameter outcomes: win/loss records between named competitors.
 ///   `count` aggregates repeated identical outcomes;
 ///   `PairwiseOutcome(winner: a, loser: b, count: 5)` is exactly five
@@ -103,7 +67,7 @@ private let bradleyTerryZ95 = 1.96
 /// - Throws: `MOOTx01Error.selfPairing` if any record has
 ///   `winner == loser`; `MOOTx01Error.disconnectedComparisonGraph` if
 ///   the win graph is not strongly connected (MLE not finite).
-public func bradleyTerry(outcomes: [PairwiseOutcome]) throws -> [BradleyTerryScore] {
+public func bradleyTerry(outcomes: [PairwiseOutcome], now: Date) throws -> [BradleyTerryScore] {
     // This body is long by design: it is the eight-step BT MLE
     // algorithm kept in one place so the data flow (tally → connectivity
     // gate → MM iteration → strength + CI → rank) reads top to bottom
@@ -211,14 +175,12 @@ public func bradleyTerry(outcomes: [PairwiseOutcome]) throws -> [BradleyTerrySco
     //   j and π_ij·π_ji is the Bernoulli variance of one comparison.
     //   We take the DIAGONAL standard error SE_i = 1/√I_ii — the
     //   independence approximation, which needs no matrix inversion and
-    //   so is deterministic and dependency-free, exactly as the mission
-    //   prescribes. It treats each strength as if estimated
+    //   so is deterministic and dependency-free. It treats each strength as if estimated
     //   independently; because it ignores the (positive) off-diagonal
     //   coupling it is a mild UNDER-estimate of the true marginal SE
     //   (for a Laplacian, [I⁻¹]_ii ≥ 1/I_ii). Strong connectivity makes
     //   every π strictly inside (0,1) and I_ii > 0, so SE is finite.
-    //   No bootstrap is used (it would introduce a seeding/determinism
-    //   surface the mission forbids).
+    //   No bootstrap is used (it would introduce a seeding/determinism surface).
     var scores = [BradleyTerryScore]()
     scores.reserveCapacity(n)
     for i in 0..<n {
@@ -251,11 +213,8 @@ public func bradleyTerry(outcomes: [PairwiseOutcome]) throws -> [BradleyTerrySco
         return lhs.competitorID < rhs.competitorID
     }
 
-    // Emit Bradley-Terry update activity. Date() is read internally at
-    // each report call — not caller-supplied and not once at the boundary
-    // (two metric reports, two Date() reads). Factory-level side-effect
-    // permitted per the determinism contract: the BT math itself uses no
-    // clock. When monitoring is off, zero cost.
+    // Both metrics describe the same fit at the caller's `now`. The fitter
+    // reads no clock; monitoring autoclosures skip construction when off.
     //
     // `neuronkit.tournament.bt_update`: one counter per completed fit.
     // `neuronkit.tournament.competitor_count`: n competitors ranked.
@@ -265,13 +224,13 @@ public func bradleyTerry(outcomes: [PairwiseOutcome]) throws -> [BradleyTerrySco
         name: "neuronkit.tournament.bt_update",
         value: 1.0,
         tags: ["competitor_count": "\(scores.count)"],
-        ts: Date().timeIntervalSince1970
+        ts: now.timeIntervalSince1970
     ))
     Intellectus.report(.metric(
         name: "neuronkit.tournament.competitor_count",
         value: Double(scores.count),
         tags: [:],
-        ts: Date().timeIntervalSince1970
+        ts: now.timeIntervalSince1970
     ))
 
     return scores

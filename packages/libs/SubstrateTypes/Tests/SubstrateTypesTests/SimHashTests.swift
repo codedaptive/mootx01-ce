@@ -1,8 +1,8 @@
 // SimHashTests.swift
 //
 // Per-type suite for SimHash (block construction) and SimHashInput
-// (canonical per-block input assembly). Mirrors the Rust `simhash.rs`
-// inline #[test] set: determinism, block3_layout_roundtrip.
+// (canonical per-block input assembly). Mirrors the Rust `simhash/tests.rs`
+// set, among them: determinism, block3_layout_roundtrip (the latter is in SimHashInputTests).
 
 import Testing
 @testable import SubstrateTypes
@@ -17,19 +17,6 @@ struct SimHashTests {
                                             inputBitLength: 192, density: 1.0)
         let v: [UInt64] = [0x12345, 0x67890, 0xABCDEF]
         #expect(SimHash.block(over: v, family: h0) == SimHash.block(over: v, family: h0))
-    }
-
-    @Test("channelSource lays fields out at the documented bit offsets")
-    func block3LayoutRoundtrip() {
-        // channel=5 (bits 0–5), sourceType=2 (bits 6–11),
-        // sensitivity=32 (bits 18–23).
-        let v = SimHashInput.channelSource(channel: 5, sourceType: 2,
-                                           captureChannel: 1, sensitivity: 32,
-                                           estateUUIDHash: 0xAB,
-                                           streamSourceBitset: 0x1234_5678)
-        #expect(v[0] & 0x3F == 5)
-        #expect((v[0] >> 6) & 0x3F == 2)
-        #expect((v[0] >> 18) & 0x3F == 32)
     }
 
     @Test("fingerprint assembles four blocks from four families")
@@ -52,7 +39,7 @@ struct SimHashTests {
     @Test("identical inputs across replicas produce identical fingerprints")
     func crossReplicaDeterminism() {
         // Same seed → same families → bit-identical fingerprint (the
-        // CRDT-convergence property, cookbook §3.6 conformance note 1).
+        // CRDT-convergence property, SimHash.swift conformance note 1).
         let seed = [UInt8](repeating: 0x3C, count: 32)
         let f1 = HyperplaneFamily.blockFamilies(baseSeed: seed)
         let f2 = HyperplaneFamily.blockFamilies(baseSeed: seed)

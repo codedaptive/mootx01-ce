@@ -1,0 +1,62 @@
+{
+  "schema_version": 2,
+  "template": "pattern",
+  "parent": "Habits and Tendencies",
+  "shape": "fact",
+  "fields": [
+    "actor",
+    "action",
+    "object",
+    "when",
+    "where",
+    "outcome"
+  ],
+  "field_types": {
+    "actor": "string",
+    "action": "string",
+    "object": "string",
+    "when": "string",
+    "where": "string",
+    "outcome": "string"
+  },
+  "required_fields": [
+    "action"
+  ],
+  "variants": {},
+  "model_field_aliases": {
+    "actor": "Subject",
+    "action": "Activity",
+    "object": "Object",
+    "when": "Frequency",
+    "where": "Where",
+    "outcome": "Outcome"
+  },
+  "bit": 39,
+  "definition": "a person's habit, tendency or repeated practice with no obligation to do it each time",
+  "slot_map": {
+    "actor": [
+      "subject"
+    ],
+    "action": [
+      "activity"
+    ],
+    "when": [
+      "frequency"
+    ]
+  },
+  "fixed": {},
+  "extras": [],
+  "projection": {
+    "subject": [
+      "actor",
+      "object",
+      "action"
+    ],
+    "predicates": [
+      {
+        "predicate": "regularly_does",
+        "object": "action"
+      }
+    ]
+  }
+}

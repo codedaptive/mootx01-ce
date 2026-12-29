@@ -1,10 +1,10 @@
 // SharedContentCharacterizationTests.swift
 //
-// Characterization of the CURRENT (pre-cutover) Corpus engine
-// (GLK shared-content 1.1, P0).
+// Characterization of the 1.0 `Corpus` engine (the standalone
+// compatibility surface).
 //
-// These tests document — as executable fact — exactly where today's engine
-// creates the second content projection the 1.1 mission removes:
+// These tests pin, as executable fact, where `Corpus` keeps a second
+// content projection that `CorpusContentEngine` does not:
 //
 //   1. ingest copies verbatim source text into `chunks` rows;
 //   2. the `Chunker` splits documents on the default path;
@@ -12,14 +12,13 @@
 //      the source (Drawer) ID, and recall must translate back through
 //      `sourceIDs(forChunkIDs:)`;
 //   4. the ingest queue payload carries verbatim content;
-//   5. `destroyRecallIndex` deletes ALL vector rows including rows of
-//      model IDs this corpus never wrote (the broad-deletion hazard the
-//      representation manifest closes in P5).
+//   5. `destroyRecallIndex` is ownership-scoped: it deletes only this
+//      corpus's own chunk-keyed vector rows and keeps other lanes' rows.
 //
-// When later phases land, the tests marked CURRENT-BEHAVIOR are expected
-// to be updated or retired WITH the phase that changes the behavior —
-// each documents a defect the mission corrects, not a contract to keep.
+// The tests marked CURRENT-BEHAVIOR pin `Corpus` behaviour that the
+// content engine does not share; they are characterization, not contract.
 
+import CorpusKitTestSupport
 import Foundation
 import PersistenceKit
 import PersistenceKitSQLite
@@ -35,7 +34,7 @@ private let vectorLanesPerItem: Int = {
     2
 }()
 
-@Suite("SharedContentCharacterization", .serialized)
+@Suite("SharedContentCharacterization", .serialized, .scratchDirectory)
 struct SharedContentCharacterizationTests {
 
     private let fixedNow = Date(timeIntervalSince1970: 1_700_000_000)
@@ -49,7 +48,7 @@ struct SharedContentCharacterizationTests {
     // MARK: - 1. Verbatim text copy
 
     @Test func ingestCopiesVerbatimTextIntoChunkRows() async throws {
-        try await GlobalTestLock.shared.withLock {
+        try await GlobalTestLock.shared.withSharedLock {
             let (corpus, storage) = try await makeCorpusWithStorage()
             let text = "The drawer is the canonical content row in a GLK estate."
             try await corpus.ingest(text, sourceID: "drawer-1", now: fixedNow)
@@ -76,7 +75,7 @@ struct SharedContentCharacterizationTests {
     // MARK: - 2. Chunker on the default path
 
     @Test func chunkerSplitsLongDocumentsIntoChunkRows() async throws {
-        try await GlobalTestLock.shared.withLock {
+        try await GlobalTestLock.shared.withSharedLock {
             let (corpus, storage) = try await makeCorpusWithStorage()
             // ~4000 chars — far past the 800-char chunk target, so the
             // default path MUST invoke the Chunker and produce several rows.
@@ -102,7 +101,7 @@ struct SharedContentCharacterizationTests {
     // MARK: - 3. Chunk-UUID identity lane + translation join
 
     @Test func recallIndexKeysAreChunkUUIDsRequiringTranslation() async throws {
-        try await GlobalTestLock.shared.withLock {
+        try await GlobalTestLock.shared.withSharedLock {
             let (corpus, storage) = try await makeCorpusWithStorage()
             let sourceID = "drawer-identity"
             try await corpus.ingest(
@@ -151,10 +150,22 @@ struct SharedContentCharacterizationTests {
         #expect(payload.contains("Verbatim content should not ride the queue."))
     }
 
+    /// SPEC § 11 (the legacy `IngestJob` payload); twin: corpus_ingest_queue/tests/ingest_job.rs ingest_job_json_shape_matches_swift.
+    @Test func ingestJobJSONShapeMatchesSwift() throws {
+        let job = IngestJob(sourceID: "drawer-1", text: "hello", capturedAt: fixedNow)
+        let data = try JSONEncoder().encode(job)
+        let object = try #require(JSONSerialization.jsonObject(with: data) as? [String: String])
+        #expect(object == [
+            "sourceID": "drawer-1",
+            "text": "hello",
+            "capturedAtISO8601": "2023-11-14T22:13:20.000Z",
+        ])
+    }
+
     // MARK: - 5. Broad deletion in the lifecycle path
 
     @Test func destroyRecallIndexSparesUnrelatedModelRows() async throws {
-        try await GlobalTestLock.shared.withLock {
+        try await GlobalTestLock.shared.withSharedLock {
             let (corpus, storage) = try await makeCorpusWithStorage()
             try await corpus.ingest(
                 "Corpus content whose derived rows may be destroyed.",
@@ -173,7 +184,7 @@ struct SharedContentCharacterizationTests {
 
             try await corpus.destroyRecallIndex()
 
-            // FIXED (shared-content 1.1 P5): the teardown is ownership-
+            // The teardown is ownership-
             // scoped — exactly the corpus's own chunk-keyed rows go; the
             // unrelated lane's row survives the corpus teardown.
             let survivors = try await storage.rowStore.count(table: "vectors", where: nil)
@@ -184,25 +195,25 @@ struct SharedContentCharacterizationTests {
     // MARK: - Inventory baseline over a deterministic build
 
     @Test func inventoryBaselineIdentifiesEveryDerivedTable() async throws {
-        try await GlobalTestLock.shared.withLock {
+        try await GlobalTestLock.shared.withSharedLock {
             let (corpus, storage) = try await makeCorpusWithStorage()
             try await corpus.ingest("Alpha content for drawer one.",
                                     sourceID: "drawer-1", now: fixedNow)
             try await corpus.ingest("Beta content for drawer two.",
                                     sourceID: "drawer-2", now: fixedNow)
 
-            // The pre-cutover estate surface the migration must account for:
+            // The `Corpus` estate surface the migration must account for:
             // canonical copy (chunks + corpus_metadata), BM25 lane
             // (iix_termfreqs + iix_doclens), vector lane (vectors), and the
-            // sidecar stores. Row counts pin which tables hold state after a
+            // removed-source store. Row counts pin which tables hold state after a
             // plain double-ingest.
             let inventory = try await DatabaseInventory.capture(
                 storage: storage,
                 tables: ["chunks", "corpus_metadata", "iix_termfreqs",
                          "iix_doclens", "vectors", "removed_sources"],
-                // hlc + created_at are wall-clock-stamped; exclude so this
-                // baseline is comparable across capture instants.
-                excludingColumns: ["chunks": ["hlc", "created_at"]])
+                // hlc, the full-width stamp columns and created_at are clock-stamped;
+                // exclude them so this baseline is comparable across capture instants.
+                excludingColumns: ["chunks": ["hlc", "created_at", "physical_time", "logical_count", "node_id"]])
             let byTable = Dictionary(uniqueKeysWithValues: inventory.map { ($0.table, $0) })
             #expect(byTable["chunks"]?.rowCount == 2)
             #expect(byTable["corpus_metadata"]?.rowCount == 2)
@@ -224,7 +235,7 @@ struct SharedContentCharacterizationTests {
             let inventory2 = try await DatabaseInventory.capture(
                 storage: storage2,
                 tables: ["chunks", "iix_termfreqs", "iix_doclens"],
-                excludingColumns: ["chunks": ["hlc", "created_at"]])
+                excludingColumns: ["chunks": ["hlc", "created_at", "physical_time", "logical_count", "node_id"]])
             let byTable2 = Dictionary(uniqueKeysWithValues: inventory2.map { ($0.table, $0) })
             #expect(byTable2["chunks"]?.contentFold == byTable["chunks"]?.contentFold)
             #expect(byTable2["iix_termfreqs"]?.contentFold == byTable["iix_termfreqs"]?.contentFold)

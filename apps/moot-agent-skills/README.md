@@ -41,13 +41,16 @@ Do not install the adapter before the runtime works.
 
 ## Contents
 
-- `shared/` - source language used across adapters.
+- `shared/aria-v2/` - teaching body the plugin is built from. Top-level
+  `shared/*.md` files are the older v1 teaching set, kept for reference; they
+  still mention the v1 `teachme` argument.
 - `claude/` - Claude Code files, including lifecycle hooks (context meter,
   compaction recovery, writeback check).
 - `codex/` - Codex files, including lifecycle hooks.
 - `gemini/` - Gemini CLI context files.
 - `cursor/` - Cursor rules.
 - `cline/` - Cline rules.
+- `github-copilot/` - GitHub Copilot instructions and one skill.
 - `roo/` - Roo Code rules.
 - `windsurf/` - Devin Desktop / Windsurf rules.
 - `continue/` - Continue rules.
@@ -60,16 +63,19 @@ Copy into a project root for one project, or into the client's user-level config
 
 | Client | Destination files |
 |---|---|
-| `claude/` | `CLAUDE.md`, `.claude/rules/*.md`, `.claude/skills/mootx01-memory/SKILL.md`, `.claude/commands/mootx01-start.md`, `.claude/hooks/moot_hooks.py`, `.claude/hooks/moot_update_check.py`, `.claude/settings.json` (merge the `hooks` block if a settings file exists) |
-| `codex/` | `AGENTS.md`, `.agents/skills/mootx01-memory/{SKILL.md, agents/openai.yaml}`, `.codex/hooks.json` |
+| `claude/` | `CLAUDE.md`, `.claude/rules/*.md`, `.claude/skills/{mootx01-memory,mootx01-plans}/SKILL.md`, `.claude/commands/{mootx01-start,prepare-for-compact,recover-from-compact,start-clean}.md`, `.claude/hooks/moot_hooks.py`, `.claude/hooks/moot_update_check.py`, `.claude/settings.json` (merge the `hooks` block if a settings file exists) |
+| `codex/` | `AGENTS.md`, `.agents/skills/{mootx01-memory,mootx01-plans,mootx01-start,prepare-for-compact,recover-from-compact,start-clean}/SKILL.md`, `.agents/skills/mootx01-memory/agents/openai.yaml`, `.codex/hooks.json` |
 | `gemini/` | `GEMINI.md` (project root or `~/.gemini/GEMINI.md`) |
 | `cursor/` | `.cursor/rules/*.mdc` or legacy `.cursorrules` |
 | `cline/` | `.clinerules/*.md` |
+| `github-copilot/` | `.github/copilot-instructions.md`, `.github/skills/mootx01-memory/SKILL.md` |
 | `roo/` | `.roo/rules/*.md` or legacy `.roorules` |
 | `windsurf/` | `.windsurf/rules/*.md`, `.devin/rules/*.md`, or legacy `.windsurfrules` |
 | `continue/` | `.continue/rules/*.md` |
 | `openai-agents/` | paste prompt files into app prompt slots |
 | `generic/` | paste `custom-instructions.md` into custom instructions |
+
+The hook source lives in `hooks-src/`; the packager composes it into the two `claude/.claude/hooks/` files.
 
 ## Safety Rules
 

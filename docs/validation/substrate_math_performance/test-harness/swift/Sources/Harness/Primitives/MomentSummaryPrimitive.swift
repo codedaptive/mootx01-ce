@@ -44,7 +44,7 @@ public enum MomentSummaryPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "moment_summary",
         cookbookSection: "§8.7",
-        referenceFile: "glref-swift-MomentSummary.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-MomentSummary.swift",
         generate: generate,
         validate: validate
     )
@@ -95,7 +95,7 @@ public enum MomentSummaryPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-MomentSummary.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-MomentSummary.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

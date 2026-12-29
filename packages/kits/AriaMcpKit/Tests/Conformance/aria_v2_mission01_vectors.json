@@ -106,7 +106,7 @@
         "message": "tools/call arguments must be an object for the active ARIA v2 surface",
         "data": {
           "code": "invalid_argument",
-          "path": "arguments",
+          "path": "$",
           "message": "tools/call arguments must be an object for the active ARIA v2 surface",
           "correction": "Call moot_monitoring_status with an empty arguments object."
         }
@@ -125,7 +125,7 @@
         "message": "moot_monitoring_status is inspection-only in ARIA v2 and accepts no arguments",
         "data": {
           "code": "invalid_argument",
-          "path": "enabled",
+          "path": "$.enabled",
           "message": "moot_monitoring_status is inspection-only in ARIA v2 and accepts no arguments",
           "correction": "Call moot_monitoring_status with an empty arguments object."
         }

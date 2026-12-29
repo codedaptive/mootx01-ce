@@ -60,7 +60,7 @@ while candidates stream through.
 
 ---
 
-## Axis 1: The "1" path — `SIMD4<UInt64>` XOR + NEON CNT
+## Axis 1: The "1" path, `SIMD4<UInt64>` XOR + NEON CNT
 
 ### Finding
 
@@ -92,12 +92,12 @@ AArch64 vector instructions" reference:
 
 ### Three operations, three regimes
 
-**`hamming_distance_256` (per-pair)** — XOR + `cnt.16b` + `addv`.
+**`hamming_distance_256` (per-pair)**: XOR + `cnt.16b` + `addv`.
 About 6-8 cycles of issue latency on M-series. There's no
 amortization opportunity at this granularity; the per-pair cost
 is what it is.
 
-**`hamming_distance_batch` (one probe vs. N candidates)** — this
+**`hamming_distance_batch` (one probe vs. N candidates)**: this
 is the regime where the Mula wide-accumulator pattern earns its
 keep. Load probe into a NEON register once (it never changes
 across the batch). Inner loop:
@@ -113,13 +113,13 @@ for each candidate:
 Final reduction is one `addv` per candidate-output (since we
 need the per-candidate distance, not a global sum). This means
 the wide-accumulator pattern doesn't directly help when callers
-want per-candidate distances — instead, the win comes from the
+want per-candidate distances: instead, the win comes from the
 fact that XOR + popcount on `SIMD4<UInt64>` keeps the probe
 register-resident and the candidate streams through the cache,
 which is exactly the bandwidth-bound regime cookbook §17.5
 prescribes.
 
-**`hamming_top_k` (one probe vs. N candidates, retain best k)** —
+**`hamming_top_k` (one probe vs. N candidates, retain best k)**:
 adds heap maintenance on top of `hamming_distance_batch`. The
 heap operations dominate the per-iteration cost for small k
 (typical k=10 per cookbook §11.2). The SIMD distance computation
@@ -263,7 +263,7 @@ fn hamming_distance_batch(&self,
 
 ---
 
-## Axis 2: The "1a" path — float-encoded BNNS matrix multiply
+## Axis 2: The "1a" path, float-encoded BNNS matrix multiply
 
 ### Finding
 
@@ -363,7 +363,7 @@ groups of 8/16/32/64 bits, where each group is either all ones
 or all zeros: UMAXP or SMINP give bitwise-or, UMINP or SMAXP
 give bitwise-and"). The same paper also describes more general
 "branchless-min/max ladder" patterns for top-K maintenance on
-SIMD lanes — useful for `hamming_top_k` to avoid the per-row
+SIMD lanes: useful for `hamming_top_k` to avoid the per-row
 heap-update branch when k is small. Filed as Phase 2.α-4 (post
 bit-slice runtime) follow-up.
 
@@ -447,9 +447,9 @@ contribution). No additional queueing applies.
 After Phase 2.β, the backends available for the three Hamming
 ops are:
 
-- `ScalarKernel` — pair-at-a-time XOR + scalar `count_ones()` /
+- `ScalarKernel`: pair-at-a-time XOR + scalar `count_ones()` /
   `nonzeroBitCount`. Reference oracle and fallback.
-- `SimdKernel` — `SIMD4<UInt64>` XOR + lane-wise `count_ones()` /
+- `SimdKernel`: `SIMD4<UInt64>` XOR + lane-wise `count_ones()` /
   `nonzeroBitCount` (compiles to NEON `cnt.16b` on aarch64
   through LLVM/Clang autovectorization, verified per profile).
 
@@ -609,7 +609,7 @@ Phase X (deferred, separate scope):
 
 ---
 
-## Phase 2.β-2(a) addendum — NeonKernel measured rejection
+## Phase 2.β-2(a) addendum: NeonKernel measured rejection
 
 The "open question #2" resolution above noted that Phase 2.β-2
 would measure whether direct NEON intrinsics via `arm_neon.h`
@@ -737,7 +737,7 @@ compute via the existing Hamming-NN Metal shader
 
 ---
 
-## Phase 2.β-2(b) addendum — BnnsKernel Hamming measured rejection
+## Phase 2.β-2(b) addendum: BnnsKernel Hamming measured rejection
 
 The "Axis 2" analysis above predicted (on paper) that BNNS-via-
 float matmul would lose for typical hot-path batch sizes due to
@@ -881,7 +881,7 @@ Hamming-NN Metal shader (Phase 2.β-2(c)).
 
 ---
 
-## Phase 2.β-2(c) addendum — MetalKernel measured (crossover ≈ 87.5K candidates)
+## Phase 2.β-2(c) addendum: MetalKernel measured (crossover ≈ 87.5K candidates)
 
 Phase 2.β-2(c) wires the existing
 Hamming-NN Metal compute shader through a Swift
@@ -1012,7 +1012,7 @@ all had paper estimates that turned out to be wrong in
 important ways. MetalKernel is the candidate where the paper
 estimate is essentially right. That's also useful empirically:
 it shows the methodology gate isn't biased toward
-falsification — it just measures, and sometimes the answer is
+falsification, it just measures, and sometimes the answer is
 "the paper was already correct."
 
 ### Disposition
@@ -1058,7 +1058,7 @@ Accepted. Implementation begins under Phase 2.β-1.
 
 ---
 
-## BNNSGraph disposal addendum — 2026-06-06
+## BNNSGraph disposal addendum (2026-06-06)
 
 **Hardware:** apple-m5-max. **OS:** macOS 26.5 (build 25F71).
 **Build:** release. **Methodology:** min-of-5 runs after 2 warmups.

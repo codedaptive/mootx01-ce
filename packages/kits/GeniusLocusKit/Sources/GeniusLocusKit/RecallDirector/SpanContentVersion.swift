@@ -2,7 +2,7 @@ import Foundation
 import CorpusKit
 import SynapseKit
 
-/// The persisted span-content version. Existing span rows use FNV-1a 64-bit
+/// The persisted span-content version. Span rows are stamped with FNV-1a 64-bit
 /// over UTF-8; strict recall compares this value before reconstructing spans.
 public enum SpanContentVersion {
     public static func fnv1a64(_ content: String) -> String {

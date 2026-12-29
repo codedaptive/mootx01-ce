@@ -4,8 +4,8 @@
 // `matrix_decay` reference into the conformance harness per the
 // "Pending future work" entry in primitive-catalog.md.
 //
-// Mirror of Swift's MatrixDecayPrimitive.swift. Calls the real
-// reference at glref-rust-decay.rs via the substrate-kit crate.
+// Mirror of Swift's MatrixDecayPrimitive.swift. Calls the production
+// decay in substrate_ml::decay.
 //
 // Input schema:
 //   rows                      : u32  (decimal integer)
@@ -53,7 +53,7 @@ impl MatrixDecayPrimitive {
         PrimitiveDescriptor {
             name: "matrix_decay",
             cookbook_section: "§6.8",
-            reference_file: "glref-rust-decay.rs",
+            reference_file: "SubstrateML/rust/src/decay.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -125,7 +125,7 @@ impl MatrixDecayPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-decay.rs".to_string(),
+                reference_file: "SubstrateML/rust/src/decay.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

@@ -7,11 +7,8 @@
 // The entry carries the drawer id, the KeyedCommitmentValue (HMAC
 // bytes + key version), the tombstone HLC, and the reason string.
 //
-// Append-only (G-Set invariant preserved): the log is a grow-only
+// Append-only (G-Set invariant): the log is a grow-only
 // set keyed by a deterministic content hash of the entry fields.
-//
-// Mirror: rust/src/keyed_commitment.rs (KeyedCommitmentAuditEntry
-// and CommitmentAuditLog defined alongside the commitment API).
 
 import Foundation
 import SubstrateTypes

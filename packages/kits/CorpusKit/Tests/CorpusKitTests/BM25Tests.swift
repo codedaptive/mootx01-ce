@@ -1,5 +1,3 @@
-// BM25Tests.swift
-
 import Testing
 import Foundation
 import SubstrateTypes
@@ -8,15 +6,11 @@ import CorpusKitProviders
 // ─────────────────────────────────────────────────────────────────
 // DO NOT REIMPLEMENT SUBSTRATE MATH.
 //
-// The substrate publishes conformance-gated, byte-identical
-// Swift+Rust implementations of every primitive listed in
-// docs/engineering/HARNESS_REFERENCE.md. If you
-// need SimHash, Hamming, OR-reduce, Fingerprint256 ops, HammingNN
-// top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
-// NMF, FFT, eigenvalue centrality, or any other substrate primitive,
-// it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
-// Kernel,ML}/AGENTS.md.
+// SimHash, Hamming, OR-reduce, HammingNN top-K, HLC, AuditGate, NMF, FFT
+// and every other substrate primitive live in SubstrateTypes,
+// SubstrateKernel and SubstrateML. Swift and Rust implementations are
+// byte-identical, gated by conformance vectors
+// (docs/engineering/HARNESS_REFERENCE.md).
 // ─────────────────────────────────────────────────────────────────
 
 @Suite("BM25Index")
@@ -65,6 +59,14 @@ struct BM25Tests {
         await idx.index([c1, c2])
         let hits = await idx.topK(5, for: tokens("cat"))
         #expect(hits.first?.id == c1.id, "higher TF should rank first")
+    }
+
+    /// SPEC B-2; twin: bm25_tests.rs search_with_limit.
+    @Test func searchWithLimit() async {
+        let idx = makeIndex()
+        await idx.index((0..<5).map { makeChunk("keyword document \($0)") })
+        let hits = await idx.topK(2, for: tokens("keyword"))
+        #expect(hits.count == 2)
     }
 
     @Test func removeCleansPostings() async {

@@ -1,6 +1,6 @@
+// codechi:test rit
 // GC pin tests.
-// Rust port of Swift GCPinTests — minimum retainable HLC queries,
-// pin boundary semantics, delete-moves-pin.
+// Covers minimum retainable HLC queries, pin boundary semantics, and delete-moves-pin.
 
 use persistence_kit::{
     gc_pin::{is_pinned, minimum_retainable_hlc},

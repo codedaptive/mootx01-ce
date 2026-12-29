@@ -7,8 +7,6 @@
 // span windowing parameters. The registry row is the persisted form; this
 // struct is the in-process form. Field names map one-to-one onto the row's
 // columns (see `CodingKeys`), so a spec serialises like a row.
-//
-// Mirror: rust/src/encoder/spec.rs.
 
 import Foundation
 

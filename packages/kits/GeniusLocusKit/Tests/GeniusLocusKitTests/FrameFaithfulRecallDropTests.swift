@@ -28,6 +28,7 @@
 import Testing
 import Foundation
 import GeniusLocusKit
+import GeniusLocusKitTestSupport
 import LocusKit
 import CorpusKit
 import SynapseKit
@@ -36,6 +37,8 @@ import PersistenceKitInMemory
 
 @Suite("Frame-faithful recall drop — withdrawn honors the frame (both ports)", .serialized)
 struct FrameFaithfulRecallDropTests {
+
+    private static let writeInstant = Date(timeIntervalSince1970: 1_800_000_000)
 
     /// Provision a GLK estate with Corpus + VectorStore wired (deterministic
     /// model, so the BM25 + dense lanes are live from the first impatient capture).
@@ -53,8 +56,9 @@ struct FrameFaithfulRecallDropTests {
             syncMode: .none
         )
         let handle = try await kit.provision(
+            newDatabase: try await newEstateDatabase(storage),
             storage: storage, owner: owner, params: params,
-            embeddingModels: [.deterministic])
+            embeddingModels: [.deterministic], now: fixedReferenceTime)
         return (kit, handle)
     }
 
@@ -79,7 +83,7 @@ struct FrameFaithfulRecallDropTests {
             frame: RecallFrame(
                 filterChain: chain,
                 hydrationLevel: .structured,
-                ordering: .byCaptureTimeDesc),
+                ordering: .byEventTimeDesc),
             mode: .corpusOnly,
             scoring: .raw,
             limit: 50,
@@ -99,22 +103,18 @@ struct FrameFaithfulRecallDropTests {
         // (no drain wait), so it is a live BM25/vector candidate immediately. This
         // is the condition that surfaced the latent leak — the corpus is populated.
         let content = "marmalade quasar threnody withdrawn drop probe"
-        let drawer = try await kit.capture(handle, captureFrame(content), mode: .impatient)
+        let drawer = try await kit.capture(handle, captureFrame(content), mode: .impatient, now: Self.writeInstant)
 
-        // Precondition: before withdrawal, the default recall surfaces it.
-        let pre = try await kit.recall(handle, request(query: "marmalade quasar threnody"))
+        let pre = try await kit.recall(handle, request(query: "marmalade quasar threnody"), now: Self.writeInstant)
         #expect(pre.hits.contains { $0.drawer?.id == drawer.id && $0.sources.contains(.corpusBM25) },
             "active drawer must be BM25-recallable before withdrawal")
 
         // Withdraw — transitions state to .withdrawn (Cluster B, adjective bit 18).
         // The corpus chunk PERSISTS (withdraw does not expunge the corpus), so the
         // BM25 lane still returns drawer.id as a candidate.
-        try await kit.withdraw(handle, WithdrawFrame(rowID: drawer.id, reason: "obsolete"))
+        try await kit.withdraw(handle, WithdrawFrame(rowID: drawer.id, reason: "obsolete"), now: Self.writeInstant)
 
-        // Default frame implies `.currentlyBelieve`, which excludes Cluster B.
-        // The candidate loaded (so the drop is gated-on-success) but failed the
-        // frame filter → it is DROPPED ENTIRELY, not surfaced as a nil-drawer phantom.
-        let post = try await kit.recall(handle, request(query: "marmalade quasar threnody"))
+        let post = try await kit.recall(handle, request(query: "marmalade quasar threnody"), now: Self.writeInstant)
         #expect(!post.hits.contains { $0.id == drawer.id },
             "withdrawn drawer must be DROPPED from default recall (absent, not nil-phantom); got hits: \(post.hits.map(\.id))")
     }
@@ -126,20 +126,15 @@ struct FrameFaithfulRecallDropTests {
         defer { Task { try? await kit.close(handle) } }
 
         let content = "marmalade quasar threnody frame override probe"
-        let drawer = try await kit.capture(handle, captureFrame(content), mode: .impatient)
-        try await kit.withdraw(handle, WithdrawFrame(rowID: drawer.id, reason: "obsolete"))
+        let drawer = try await kit.capture(handle, captureFrame(content), mode: .impatient, now: Self.writeInstant)
+        try await kit.withdraw(handle, WithdrawFrame(rowID: drawer.id, reason: "obsolete"), now: Self.writeInstant)
 
-        // Sanity: the default frame drops it (same as test A).
-        let def = try await kit.recall(handle, request(query: "marmalade quasar threnody"))
+        let def = try await kit.recall(handle, request(query: "marmalade quasar threnody"), now: Self.writeInstant)
         #expect(!def.hits.contains { $0.id == drawer.id },
             "default frame must drop the withdrawn drawer")
 
-        // Override the state axis to `.usedToBelieve` (Cluster B). The frame-aware
-        // load now ADMITS the withdrawn drawer, so it surfaces with a real drawer.
-        // This proves the drop honors the FRAME, not a hardcoded constant: a
-        // `.isClusterA`-style hardcode would drop it here too.
         let override = try await kit.recall(
-            handle, request(query: "marmalade quasar threnody", stateFilter: .usedToBelieve))
+            handle, request(query: "marmalade quasar threnody", stateFilter: .usedToBelieve), now: Self.writeInstant)
         #expect(override.hits.contains { $0.id == drawer.id },
             "a .usedToBelieve frame MUST surface the withdrawn drawer (frame honored, not hardcoded); got hits: \(override.hits.map(\.id))")
         // And the surfaced hit must carry a real (non-nil) drawer in .withdrawn state.
@@ -157,6 +152,7 @@ struct FrameFaithfulRecallDropTests {
     /// here is the join dropping a valid active drawer — exactly the bug fixed.
     /// (The regular+drain path's residual ingest tail is a separate Discovery,
     /// guarded at ≥80% in EncodeDrainNearRealtimeTests.)
+    // slow: the 120-item regression burst captures and queries every distinct token, requiring 100% recall rather than a sampled loss bound.
     @Test func impatientBurstOf120AllRecallable() async throws {
         let (kit, handle) = try await provision()
         defer { Task { try? await kit.close(handle) } }
@@ -176,7 +172,7 @@ struct FrameFaithfulRecallDropTests {
         for i in 0..<n {
             // Impatient: the chunk is ingested INLINE into the Corpus before the
             // call returns — no drain wait, no poll-timing.
-            let d = try await kit.capture(handle, captureFrame(uniqueToken(i)), mode: .impatient)
+            let d = try await kit.capture(handle, captureFrame(uniqueToken(i)), mode: .impatient, now: Self.writeInstant)
             idByIndex[i] = d.id
         }
 
@@ -184,7 +180,7 @@ struct FrameFaithfulRecallDropTests {
         var missing: [Int] = []
         for i in 0..<n {
             let targetID = idByIndex[i]
-            let result = try await kit.recall(handle, request(query: uniqueToken(i)))
+            let result = try await kit.recall(handle, request(query: uniqueToken(i)), now: Self.writeInstant)
             if result.hits.contains(where: {
                 $0.drawer?.id == targetID && $0.sources.contains(.corpusBM25)
             }) {

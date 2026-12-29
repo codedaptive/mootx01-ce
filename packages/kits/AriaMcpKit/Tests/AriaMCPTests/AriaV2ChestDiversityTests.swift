@@ -3,7 +3,7 @@
 // ADR-027 D3: `chest_diversity` is a per-call global modifier. The door
 // strips it before the operation decodes, so a memory_search carrying it
 // decodes cleanly, and the call-scoped value parses on/off and ignores any
-// other spelling. Twin of the Rust `chest_diversity_tests`.
+// other spelling.
 
 import Foundation
 import GeniusLocusKit
@@ -11,6 +11,7 @@ import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 import Testing
+import AriaMCPTestSupport
 @testable import AriaMCP
 
 @Suite("ARIA v2 chest_diversity modifier")
@@ -21,10 +22,10 @@ struct AriaV2ChestDiversityTests {
         let owner = OwnerCredentials(ownerIdentifier: "chest-diversity-tests")
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
         let handle = try await kit.open(
             storage: storage, owner: owner,
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: pinnedCaptureInstant)
         return ToolDispatcher(kit: kit, handle: handle)
     }
 

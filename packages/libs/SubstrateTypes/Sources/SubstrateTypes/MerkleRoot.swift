@@ -33,11 +33,11 @@ public struct MerkleRoot: Hashable, Sendable, Codable, CustomStringConvertible {
     /// Root hash of an empty subtree (a node with no live children).
     ///
     /// SHA-256 of the bare INTERIOR domain tag byte (0x01).
-    /// Per the I-25 layering constraint, this is a byte literal —
+    /// Per the I-30 layering constraint, this is a byte literal —
     /// SubstrateTypes (layer 1) cannot import SubstrateKernel
-    /// (layer 2) to compute it at runtime. A SubstrateKernel
-    /// bridge test verifies the literal equals
-    /// SHA256.hash([MerkleDomain.interior]).
+    /// (layer 2) to compute it at runtime. The Swift value is pinned by
+    /// MerkleRootTests.emptyConstant; the Rust port pins the same bytes in
+    /// an in-crate test.
     public static let empty = MerkleRoot(bytes: [
         0x4b, 0xf5, 0x12, 0x2f, 0x34, 0x45, 0x54, 0xc5,
         0x3b, 0xde, 0x2e, 0xbb, 0x8c, 0xd2, 0xb7, 0xe3,
@@ -52,30 +52,36 @@ public struct MerkleRoot: Hashable, Sendable, Codable, CustomStringConvertible {
         storage.map { String(format: "%02x", $0) }.joined()
     }
 
+    /// Same text as `hexString`.
     public var description: String { hexString }
 
     // MARK: - Codable
 
+    /// Decodes exactly 64 UTF-8 bytes, each an ASCII hex digit in either case.
+    /// Checks byte length first (`invalidHexLength`), then digits
+    /// (`invalidHexCharacter`); signs, whitespace and non-ASCII are rejected.
     public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
-        let hex = try container.decode(String.self)
+        let hex = Array(try container.decode(String.self).utf8)
         guard hex.count == 64 else {
             throw MerkleRootError.invalidHexLength(hex.count)
         }
-        var bytes = [UInt8]()
-        bytes.reserveCapacity(32)
-        var index = hex.startIndex
-        for _ in 0..<32 {
-            let nextIndex = hex.index(index, offsetBy: 2)
-            guard let byte = UInt8(hex[index..<nextIndex], radix: 16) else {
-                throw MerkleRootError.invalidHexCharacter
+        // ASCII digit ranges are translated to nibble values 0...15.
+        let digits = try hex.map { digit throws -> UInt8 in
+            switch digit {
+            case 48...57: return digit - 48
+            case 65...70: return digit - 55
+            case 97...102: return digit - 87
+            default: throw MerkleRootError.invalidHexCharacter
             }
-            bytes.append(byte)
-            index = nextIndex
         }
-        self.storage = bytes
+        // Only ASCII 0-9, A-F and a-f reach the byte-pair assembly.
+        self.storage = stride(from: 0, to: 64, by: 2).map {
+            (digits[$0] << 4) | digits[$0 + 1]
+        }
     }
 
+    /// Encodes as the lowercase hex string from `hexString`.
     public func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         try container.encode(hexString)
@@ -84,6 +90,8 @@ public struct MerkleRoot: Hashable, Sendable, Codable, CustomStringConvertible {
 
 /// Errors for MerkleRoot construction from external input.
 public enum MerkleRootError: Error, Sendable {
+    /// The input was not 64 UTF-8 bytes. Carries the byte length received.
     case invalidHexLength(Int)
+    /// The input contained a byte outside ASCII 0-9, A-F and a-f.
     case invalidHexCharacter
 }

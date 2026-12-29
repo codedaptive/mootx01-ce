@@ -1,0 +1,160 @@
+{
+  "schema": "chunk_clock_vectors_v2",
+  "description": "Stamp sequences of the estate chunk clock state machine (CORPUSKIT_SPEC I-26; S-187, S-188). Both ports run every case and must produce the same (physical, logical, node) triples. A case is: an optional seed (the full-width (physical_time, logical_count) the seed selection picks from the stored chunk rows), then the caller instants of successive stamps. The seed is used exactly as stored: there is no epoch, no lift and no window. A stamp is the HLC send of the seeded generator at max(0, instant); when the logical count would leave [0, 65535] the stamp carries to (physical + 1, 0). A case with expected_refusal names the refusal the FIRST send raises (counter_exhausted: the carry needs physical time past Int64.max); its expected list is empty and the clock commits nothing. SEED SELECTION (the seed_selection array; each entry has rows of stored [physical_time, logical_count] pairs and the expected [physical, logical] seed, or null for an empty estate): drop rows with physical < 0, clamp a negative logical to 0, and take the greatest row by (physical, logical). Cases h1_1998_send_after_2025_row and h1_reopen_2026 replace the old pinned h1 collision: a 1998 first send after a stored 2025 row continues after that row (no equal stamp, no physical time beyond the larger of the stored row and the caller instant), and a reopen at 2026 seeds from the largest stored stamp and continues strictly after it.",
+  "node_id": 1,
+  "max_logical": 65535,
+  "cases": [
+    {
+      "name": "fresh_same_instant",
+      "seed": null,
+      "sends": [1000, 1000, 1000],
+      "expected": [[1000, 0, 1], [1000, 1, 1], [1000, 2, 1]]
+    },
+    {
+      "name": "fresh_advancing_instant",
+      "seed": null,
+      "sends": [1000, 1000, 2000, 2000],
+      "expected": [[1000, 0, 1], [1000, 1, 1], [2000, 0, 1], [2000, 1, 1]]
+    },
+    {
+      "name": "fresh_regressing_instant_never_goes_backwards",
+      "seed": null,
+      "sends": [2000, 1500, 2500],
+      "expected": [[2000, 0, 1], [2000, 1, 1], [2500, 0, 1]]
+    },
+    {
+      "name": "logical_carry_after_65536_stamps_at_one_instant",
+      "seed": null,
+      "send_repeat": {"now": 1000, "count": 65538},
+      "expected_tail": [[1000, 65535, 1], [1001, 0, 1], [1001, 1, 1]],
+      "all_packed_distinct": true
+    },
+    {
+      "name": "seed_ahead_of_caller_instant",
+      "seed": {"physical": 5000, "logical": 3},
+      "sends": [1000, 1000, 9000],
+      "expected": [[5000, 4, 1], [5000, 5, 1], [9000, 0, 1]]
+    },
+    {
+      "name": "seed_behind_caller_instant",
+      "seed": {"physical": 500, "logical": 2},
+      "sends": [1000],
+      "expected": [[1000, 0, 1]]
+    },
+    {
+      "name": "seed_equal_to_caller_instant",
+      "seed": {"physical": 1000, "logical": 0},
+      "sends": [1000],
+      "expected": [[1000, 1, 1]]
+    },
+    {
+      "name": "seed_at_logical_limit_carries",
+      "seed": {"physical": 1000, "logical": 65535},
+      "sends": [1000, 1000],
+      "expected": [[1001, 0, 1], [1001, 1, 1]]
+    },
+    {
+      "name": "seed_far_behind_caller_instant_used_as_is",
+      "seed": {"physical": 5000, "logical": 0},
+      "sends": [1099511628776],
+      "expected": [[1099511628776, 0, 1]]
+    },
+    {
+      "name": "seed_beyond_40_bits_used_as_is",
+      "seed": {"physical": 1099511700000, "logical": 4},
+      "sends": [1099511628776],
+      "expected": [[1099511700000, 5, 1]]
+    },
+    {
+      "name": "seed_crossing_40_bit_boundary",
+      "seed": {"physical": 1099511627775, "logical": 2},
+      "sends": [1099511627775, 1099511627776],
+      "expected": [[1099511627775, 3, 1], [1099511627776, 0, 1]]
+    },
+    {
+      "name": "seed_before_2039_boundary_caller_after",
+      "seed": {"physical": 2199023255542, "logical": 3},
+      "sends": [2199023255566],
+      "expected": [[2199023255566, 0, 1]]
+    },
+    {
+      "name": "seed_after_2039_boundary_caller_before",
+      "seed": {"physical": 2199023256052, "logical": 2},
+      "sends": [2199023255476],
+      "expected": [[2199023256052, 3, 1]]
+    },
+    {
+      "name": "empty_first_call_keeps_seed_pending",
+      "seed": {"physical": 5000, "logical": 0},
+      "empty_calls": [1000],
+      "sends": [1000],
+      "expected": [[5000, 1, 1]]
+    },
+    {
+      "name": "negative_instant_clamps_to_zero_fresh",
+      "seed": null,
+      "sends": [-5, -5],
+      "expected": [[0, 1, 1], [0, 2, 1]]
+    },
+    {
+      "name": "negative_instant_clamps_to_zero_seeded",
+      "seed": {"physical": 5, "logical": 2},
+      "sends": [-5, -1],
+      "expected": [[5, 3, 1], [5, 4, 1]]
+    },
+    {
+      "name": "straddle_2039_end_to_end",
+      "seed": {"physical": 2199023255542, "logical": 0},
+      "sends": [2199023255557],
+      "expected": [[2199023255557, 0, 1]]
+    },
+    {
+      "name": "h1_1998_send_after_2025_row",
+      "seed": {"physical": 1760000000000, "logical": 0},
+      "sends": [883612800000, 1760000000000],
+      "expected": [[1760000000000, 1, 1], [1760000000000, 2, 1]]
+    },
+    {
+      "name": "h1_reopen_2026",
+      "seed": {"physical": 1760000000000, "logical": 2},
+      "sends": [1767225600000],
+      "expected": [[1767225600000, 0, 1]]
+    },
+    {
+      "name": "negative_instant_seeded_high_physical_needs_clamp",
+      "seed": {"physical": 600000000000, "logical": 0},
+      "sends": [-5],
+      "expected": [[600000000000, 1, 1]]
+    },
+    {
+      "name": "seed_at_true_top_refuses",
+      "seed": {"physical": 9223372036854775807, "logical": 2147483647},
+      "sends": [1000],
+      "expected": [],
+      "expected_refusal": "counter_exhausted"
+    },
+    {
+      "name": "seed_at_top_physical_logical_limit_refuses",
+      "seed": {"physical": 9223372036854775807, "logical": 65535},
+      "sends": [9223372036854775807],
+      "expected": [],
+      "expected_refusal": "counter_exhausted"
+    }
+  ],
+  "seed_selection": [
+    {"name": "empty", "rows": [], "expected": null},
+    {"name": "one_row", "rows": [[1000, 3]], "expected": [1000, 3]},
+    {"name": "greatest_physical", "rows": [[1000, 2], [3000, 1], [2000, 9]], "expected": [3000, 1]},
+    {"name": "straddle_pair_takes_full_width_maximum", "rows": [[1099511627766, 0], [1099511627781, 0]], "expected": [1099511627781, 0]},
+    {"name": "pair_either_side_of_2039_09_07", "rows": [[2199023255557, 0], [2199023255542, 0]], "expected": [2199023255557, 0]},
+    {"name": "three_row_straddle", "rows": [[1099511627756, 0], [1099511627766, 0], [1099511627783, 0]], "expected": [1099511627783, 0]},
+    {"name": "zero_and_mask40", "rows": [[0, 0], [1099511627775, 0]], "expected": [1099511627775, 0]},
+    {"name": "same_physical_logical_tie_break", "rows": [[2000, 3], [2000, 7], [1000, 9]], "expected": [2000, 7]},
+    {"name": "rows_more_than_2_pow_39_apart", "rows": [[883612800000, 0], [1760000000000, 0]], "expected": [1760000000000, 0]},
+    {"name": "negative_physical_only_is_empty", "rows": [[-5, 0]], "expected": null},
+    {"name": "negative_physical_row_skipped", "rows": [[-5, 0], [1099511627770, 0]], "expected": [1099511627770, 0]},
+    {"name": "logical_above_16_bits_kept", "rows": [[1000, 70000]], "expected": [1000, 70000]},
+    {"name": "negative_logical_clamped", "rows": [[1000, -3]], "expected": [1000, 0]},
+    {"name": "true_top_row", "rows": [[9223372036854775807, 2147483647], [1000, 0]], "expected": [9223372036854775807, 2147483647]}
+  ]
+}

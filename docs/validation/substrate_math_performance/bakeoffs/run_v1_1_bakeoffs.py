@@ -33,7 +33,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULT_ROOT = ROOT / "benchmarks" / "results"
-FINDINGS_PATH = ROOT / "V1_1_BAKEOFF_FINDINGS_2026-06-17.md"
+# The findings report is a working record, not a published file, so the caller
+# names the folder it goes to (--report-dir) and the runner has no default.
+# The report is named for the run date, so each run writes its own record.
+FINDINGS_PREFIX = "V1_1_BAKEOFF_FINDINGS_"
 SEED = 0x5EED_1101
 
 
@@ -1050,7 +1053,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run v1.1 implementation bakeoffs")
     parser.add_argument("--scale", choices=sorted(SCALES), default="quick")
     parser.add_argument("--only", help="Comma-separated bakeoff ids, e.g. B1,B2")
+    parser.add_argument("--report-dir", required=True, type=Path,
+                        help="Existing folder the findings report is written to")
     args = parser.parse_args()
+    if not args.report_dir.is_dir():
+        parser.error(f"--report-dir is not an existing folder: {args.report_dir}")
+    findings_path = args.report_dir / f"{FINDINGS_PREFIX}{datetime.now(UTC).date().isoformat()}.md"
     scale = SCALES[args.scale]
     selected = None
     if args.only:
@@ -1075,15 +1083,15 @@ def main() -> int:
         "scale": scale.name,
         "dataset_hash": dataset_hash,
         "seed": SEED,
-        "command": f"python3 bakeoffs/run_v1_1_bakeoffs.py --scale {scale.name}",
+        "command": f"python3 bakeoffs/run_v1_1_bakeoffs.py --scale {scale.name} --report-dir <dir>",
         "bakeoffs": bakeoffs,
     }
     result["json_path"] = str(json_path.relative_to(ROOT))
     json_path.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
-    FINDINGS_PATH.write_text(render_report(result))
+    findings_path.write_text(render_report(result))
     print(json.dumps({
         "json": str(json_path),
-        "report": str(FINDINGS_PATH),
+        "report": str(findings_path),
         "bakeoffs": [b["id"] for b in bakeoffs],
         "dataset_hash": dataset_hash,
     }, indent=2))

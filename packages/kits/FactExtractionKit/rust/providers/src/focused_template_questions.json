@@ -1,0 +1,1637 @@
+{
+  "id": "focused-fact-routing-v3",
+  "version": 3,
+  "groups": [
+    {
+      "id": "personal_dates",
+      "question": "Which personal dates does this text mention?",
+      "none_label": "none of these personal dates facts",
+      "choices": [
+        {
+          "id": "birthday",
+          "label": "birthdays",
+          "template_id": "birthday",
+          "shape_id": "birthday",
+          "extraction_instruction": "A named person birthday/birth date; retain date precision, no invented year. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "birthday_on"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "wedding_anniversary",
+          "label": "wedding anniversaries",
+          "template_id": "wedding_anniversary",
+          "shape_id": "anniversary",
+          "extraction_instruction": "A marriage anniversary, not birthday; preserve whose and recurring date. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "anniversary_on"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "other_anniversary",
+          "label": "other anniversaries",
+          "template_id": "other_anniversary",
+          "shape_id": "anniversary",
+          "extraction_instruction": "An explicitly named anniversary and its kind/date, not arbitrary annual event. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "anniversary_on"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "events",
+      "question": "Which events does this text mention, whether completed, scheduled, cancelled or merely proposed?",
+      "none_label": "none of these events",
+      "choices": [
+        {
+          "id": "meeting",
+          "label": "meeting",
+          "template_id": "meeting",
+          "shape_id": "event",
+          "extraction_instruction": "Choose only a supported event relation: actual participation/visit or explicit event date. Preserve scheduled/occurred status; never infer attendance from mention. If none fits, retain a complete event proposition via other_fact. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "attended_event",
+            "visited_place",
+            "event_on"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "appointment",
+          "label": "appointment",
+          "template_id": "appointment",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve appointment and actual/scheduled/cancelled status; generic appointment label does not establish attendance.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "holiday",
+          "label": "holiday",
+          "template_id": "holiday",
+          "shape_id": "event",
+          "extraction_instruction": "Choose only a supported event relation: actual participation/visit or explicit event date. Preserve scheduled/occurred status; never infer attendance from mention. If none fits, retain a complete event proposition via other_fact. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "attended_event",
+            "visited_place",
+            "event_on"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "lunch",
+          "label": "lunch",
+          "template_id": "lunch",
+          "shape_id": "event",
+          "extraction_instruction": "Choose only a supported event relation: actual participation/visit or explicit event date. Preserve scheduled/occurred status; never infer attendance from mention. If none fits, retain a complete event proposition via other_fact. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "attended_event",
+            "visited_place",
+            "event_on"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "dinner",
+          "label": "dinner",
+          "template_id": "dinner",
+          "shape_id": "event",
+          "extraction_instruction": "Choose only a supported event relation: actual participation/visit or explicit event date. Preserve scheduled/occurred status; never infer attendance from mention. If none fits, retain a complete event proposition via other_fact. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "attended_event",
+            "visited_place",
+            "event_on"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "party",
+          "label": "party",
+          "template_id": "party",
+          "shape_id": "event",
+          "extraction_instruction": "Choose only a supported event relation: actual participation/visit or explicit event date. Preserve scheduled/occurred status; never infer attendance from mention. If none fits, retain a complete event proposition via other_fact. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "attended_event",
+            "visited_place",
+            "event_on"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "wedding",
+          "label": "wedding",
+          "template_id": "wedding",
+          "shape_id": "anniversary",
+          "extraction_instruction": "Extract married_on only when the source explicitly states an actual marriage and its date for the named person. A planned wedding, ceremony invitation, engagement or anniversary date does not establish marriage on that date. Preserve planned, cancelled, undated or otherwise nuanced wedding information as a complete source-supported other_fact. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "married_on"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "conference",
+          "label": "conference",
+          "template_id": "conference",
+          "shape_id": "event",
+          "extraction_instruction": "Choose only a supported event relation: actual participation/visit or explicit event date. Preserve scheduled/occurred status; never infer attendance from mention. If none fits, retain a complete event proposition via other_fact. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "attended_event",
+            "visited_place",
+            "event_on"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "concert",
+          "label": "concert",
+          "template_id": "concert",
+          "shape_id": "event",
+          "extraction_instruction": "Choose only a supported event relation: actual participation/visit or explicit event date. Preserve scheduled/occurred status; never infer attendance from mention. If none fits, retain a complete event proposition via other_fact. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "attended_event",
+            "visited_place",
+            "event_on"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "competition",
+          "label": "competition",
+          "template_id": "competition",
+          "shape_id": "event",
+          "extraction_instruction": "Choose only a supported event relation: actual participation/visit or explicit event date. Preserve scheduled/occurred status; never infer attendance from mention. If none fits, retain a complete event proposition via other_fact. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "attended_event",
+            "visited_place",
+            "event_on"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "event_status",
+      "question": "Which event changes does this text mention?",
+      "none_label": "none of these event status facts",
+      "choices": [
+        {
+          "id": "event_scheduled",
+          "label": "event scheduled",
+          "template_id": "event_scheduled",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve event, scheduling state and date/time; scheduled is not occurred or attended.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "event_rescheduled",
+          "label": "event rescheduled",
+          "template_id": "event_rescheduled",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve event, superseded and replacement schedule; do not publish both as current dates.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "event_cancelled",
+          "label": "event cancelled",
+          "template_id": "event_cancelled",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve event cancellation and its date/status; do not assert attendance or live commitment.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "event_completed",
+          "label": "event completed",
+          "template_id": "event_completed",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve completed event and participants/date as stated; completion alone does not establish every named person attended.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        }
+      ]
+    },
+    {
+      "id": "employment",
+      "question": "Which employment or work facts does this text mention, including current, former, starting or ending work?",
+      "none_label": "none of these employment or work facts",
+      "choices": [
+        {
+          "id": "current_employer",
+          "label": "current employer",
+          "template_id": "current_employer",
+          "shape_id": "work",
+          "extraction_instruction": "Explicit present employment by the organization; not venue, client or job application. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "works_at"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "former_employer",
+          "label": "former employer",
+          "template_id": "former_employer",
+          "shape_id": "other",
+          "extraction_instruction": "Retain former employer and any stated period as a complete historical proposition, not unqualified works_at.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "job_role",
+          "label": "job role",
+          "template_id": "job_role",
+          "shape_id": "work",
+          "extraction_instruction": "Explicit occupational/organizational duty, never degree or family role. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "has_role"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "job_start",
+          "label": "job start",
+          "template_id": "job_start",
+          "shape_id": "other",
+          "extraction_instruction": "Retain who began which employment and the explicitly stated date; employment alone loses start semantics.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "job_end",
+          "label": "job end",
+          "template_id": "job_end",
+          "shape_id": "other",
+          "extraction_instruction": "Retain who left which employment and the explicitly stated date; do not assert current employment.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "work_responsibility",
+          "label": "work responsibility",
+          "template_id": "work_responsibility",
+          "shape_id": "work",
+          "extraction_instruction": "Explicit assigned work duty as complete value, preserve person/duty scope. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "has_role"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "explicit_skill",
+          "label": "explicit professional or practical skill",
+          "template_id": "explicit_skill",
+          "shape_id": "work",
+          "extraction_instruction": "Extract has_skill only when the person explicitly possesses the stated professional or practical skill or capability. Do not infer ability from an occupation, degree, study, recommendation or desire to learn. Preserve nuanced proficiency, uncertainty, negation or historical status as one complete source-supported other_fact when the specific relation cannot represent it faithfully. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "has_skill"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "education",
+      "question": "Which education, study, qualification or educational goal facts does this text mention, including ongoing, completed or planned ones?",
+      "none_label": "none of these education or study facts",
+      "choices": [
+        {
+          "id": "school",
+          "label": "school",
+          "template_id": "school",
+          "shape_id": "education",
+          "extraction_instruction": "Explicit attendance/study institution; preserve active versus historical context and do not infer attendance from application. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "studies_at"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "degree",
+          "label": "degree",
+          "template_id": "degree",
+          "shape_id": "education",
+          "extraction_instruction": "Extract has_qualification only when the person explicitly holds or has completed the qualification. Studying for, pursuing, planning or applying for a qualification is not holding it; an expired qualification is not unqualified current possession. Preserve ongoing, planned, expired or historical status as one complete source-supported other_fact when has_qualification cannot represent it faithfully. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "has_qualification"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "course",
+          "label": "course",
+          "template_id": "course",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve course title, attendance/enrollment/completion state and institution when stated; course mention alone is not active study.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "graduation",
+          "label": "graduation",
+          "template_id": "graduation",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve graduation event, institution/qualification and stated date together; qualification alone loses event/time.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "certification",
+          "label": "certification",
+          "template_id": "certification",
+          "shape_id": "education",
+          "extraction_instruction": "Extract has_qualification only when the person explicitly holds or has completed the qualification. Studying for, pursuing, planning or applying for a qualification is not holding it; an expired qualification is not unqualified current possession. Preserve ongoing, planned, expired or historical status as one complete source-supported other_fact when has_qualification cannot represent it faithfully. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "has_qualification"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "study_subject",
+          "label": "study subject",
+          "template_id": "study_subject",
+          "shape_id": "education",
+          "extraction_instruction": "Actual subject/program being studied; preserve ongoing status. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "studies_subject"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "education_goal",
+          "label": "education goal",
+          "template_id": "education_goal",
+          "shape_id": "project",
+          "extraction_instruction": "Extract intended educational outcome as a goal, never an awarded qualification. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "has_goal"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "relationships",
+      "question": "Which family, social or professional relationships or relationship changes does this text mention?",
+      "none_label": "none of these relationship facts",
+      "choices": [
+        {
+          "id": "family_relationship",
+          "label": "family relationship",
+          "template_id": "family_relationship",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve both people or narrator reference AND kinship type; relative_name field alone cannot encode all three.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "romantic_relationship",
+          "label": "romantic relationship",
+          "template_id": "romantic_relationship",
+          "shape_id": "relationship",
+          "extraction_instruction": "Explicit partnership with identified person; preserve current/former and uncertainty. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "partner_of"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "friendship",
+          "label": "friendship",
+          "template_id": "friendship",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve who is friends with whom; named endpoint alone loses friendship type.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "colleague",
+          "label": "colleague",
+          "template_id": "colleague",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve professional relation and both endpoints, including narrator; not employer or occupation.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "relationship_change",
+          "label": "relationship change",
+          "template_id": "relationship_change",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve former/new relation and change time/status, not unqualified current relation.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        }
+      ]
+    },
+    {
+      "id": "places",
+      "question": "Which residence, origin, workplace, venue or place-visit facts does this text mention?",
+      "none_label": "none of these place facts",
+      "choices": [
+        {
+          "id": "current_residence",
+          "label": "current residence",
+          "template_id": "current_residence",
+          "shape_id": "location",
+          "extraction_instruction": "Explicit current residence, not origin, workplace or visit. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "lives_in"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "former_residence",
+          "label": "former residence",
+          "template_id": "former_residence",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve former residence and stated period; do not assert current residence.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "relocation",
+          "label": "relocation",
+          "template_id": "relocation",
+          "shape_id": "location",
+          "extraction_instruction": "Actual relocation destination; future intent must remain future in full evidence/value, not claimed completed. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "moved_to"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "workplace_location",
+          "label": "workplace location",
+          "template_id": "workplace_location",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve where work occurs; workplace is neither residence nor employer organization.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "frequent_place",
+          "label": "frequent place",
+          "template_id": "frequent_place",
+          "shape_id": "preference",
+          "extraction_instruction": "Preserve recurring visits as a habit with place and frequency in value; never infer residence. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "regularly_does"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "hometown",
+          "label": "hometown",
+          "template_id": "hometown",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve stated origin/hometown; do not convert being from a place into current residence.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "visited_place",
+          "label": "visited place",
+          "template_id": "visited_place",
+          "shape_id": "event",
+          "extraction_instruction": "Extract an actual visit; distinguish origin, residence and planned visits. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "visited_place"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "venue_details",
+          "label": "venue details",
+          "template_id": "venue_details",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve venue address, facilities or other details as a complete proposition; do not assign residence.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        }
+      ]
+    },
+    {
+      "id": "travel",
+      "question": "Which travel facts does this text mention?",
+      "none_label": "none of these travel facts",
+      "choices": [
+        {
+          "id": "planned_trip",
+          "label": "planned trip",
+          "template_id": "planned_trip",
+          "shape_id": "commitment",
+          "extraction_instruction": "Preserve intended trip, destination and dates if stated; never mark visited or attended. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "plans_to"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "completed_trip",
+          "label": "completed trip",
+          "template_id": "completed_trip",
+          "shape_id": "event",
+          "extraction_instruction": "Choose only a supported event relation: actual participation/visit or explicit event date. Preserve scheduled/occurred status; never infer attendance from mention. If none fits, retain a complete event proposition via other_fact. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "attended_event",
+            "visited_place",
+            "event_on"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "travel_destination",
+          "label": "travel destination",
+          "template_id": "travel_destination",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve destination with actual/planned/considered status; a destination alone is not a completed visit.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "travel_dates",
+          "label": "travel dates",
+          "template_id": "travel_dates",
+          "shape_id": "event",
+          "extraction_instruction": "Choose only a supported event relation: actual participation/visit or explicit event date. Preserve scheduled/occurred status; never infer attendance from mention. If none fits, retain a complete event proposition via other_fact. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "attended_event",
+            "visited_place",
+            "event_on"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "travel_booking",
+          "label": "travel booking",
+          "template_id": "travel_booking",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve booking, reservation status and dates; reservation is not proof of completed travel.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        }
+      ]
+    },
+    {
+      "id": "preferences",
+      "question": "Which preferences does this text mention?",
+      "none_label": "none of these preferences facts",
+      "choices": [
+        {
+          "id": "food_preference",
+          "label": "food preference",
+          "template_id": "food_preference",
+          "shape_id": "preference",
+          "extraction_instruction": "Explicit personal preference in this domain; not usage, purchase, intention or advice; preserve comparison, holder and negation. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "prefers"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "entertainment_preference",
+          "label": "entertainment preference",
+          "template_id": "entertainment_preference",
+          "shape_id": "preference",
+          "extraction_instruction": "Explicit personal preference in this domain; not usage, purchase, intention or advice; preserve comparison, holder and negation. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "prefers"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "shopping_preference",
+          "label": "shopping preference",
+          "template_id": "shopping_preference",
+          "shape_id": "preference",
+          "extraction_instruction": "Explicit personal preference in this domain; not usage, purchase, intention or advice; preserve comparison, holder and negation. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "prefers"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "communication_preference",
+          "label": "communication preference",
+          "template_id": "communication_preference",
+          "shape_id": "preference",
+          "extraction_instruction": "Explicit personal preference in this domain; not usage, purchase, intention or advice; preserve comparison, holder and negation. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "prefers"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "routine_preference",
+          "label": "routine preference",
+          "template_id": "routine_preference",
+          "shape_id": "preference",
+          "extraction_instruction": "Explicit personal preference in this domain; not usage, purchase, intention or advice; preserve comparison, holder and negation. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "prefers"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "preference_change",
+          "label": "preference change",
+          "template_id": "preference_change",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve previous and current preferences and change chronology; do not save both as unqualified current preferences.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "general_preference",
+          "label": "other stated preferences",
+          "template_id": "general_preference",
+          "shape_id": "preference",
+          "extraction_instruction": "Explicit personal preference in this domain; not usage, purchase, intention or advice; preserve comparison, holder and negation. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "prefers"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "prefers_over",
+          "label": "preference comparison",
+          "template_id": "prefers_over",
+          "shape_id": "preference",
+          "extraction_instruction": "Preserve both alternatives and direction, with person; value must express comparison, not one option alone. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "prefers"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "dislikes",
+          "label": "dislikes",
+          "template_id": "dislikes",
+          "shape_id": "preference",
+          "extraction_instruction": "Explicit aversion; not non-use, non-purchase or allergy alone. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "dislikes"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "constraints",
+      "question": "Which personal health conditions, restrictions or requirements does this text mention, including past or explicitly denied ones?",
+      "none_label": "none of these health conditions, restrictions or requirements",
+      "choices": [
+        {
+          "id": "allergy",
+          "label": "allergy",
+          "template_id": "allergy",
+          "shape_id": "constraint",
+          "extraction_instruction": "Explicit allergy with person/substance and positive/negative status; never infer allergy from dislike. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "has_constraint"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "dietary_restriction",
+          "label": "dietary restriction",
+          "template_id": "dietary_restriction",
+          "shape_id": "constraint",
+          "extraction_instruction": "Explicit restriction, not ordinary food preference; retain reason/negation when stated. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "has_constraint"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "accessibility_need",
+          "label": "accessibility need",
+          "template_id": "accessibility_need",
+          "shape_id": "constraint",
+          "extraction_instruction": "Explicit access/accommodation need, person and context; not another person’s recommendation alone. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "has_constraint"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "health_condition",
+          "label": "health condition",
+          "template_id": "health_condition",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve personal illness/condition history, reported diagnosis, uncertainty and corrected initial belief; do not imply a current restriction.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "budget_limit",
+          "label": "budget limit",
+          "template_id": "budget_limit",
+          "shape_id": "constraint",
+          "extraction_instruction": "Explicit financial limit, amount/unit and scope; not any price or expense. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "has_constraint"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "availability_limit",
+          "label": "availability limit",
+          "template_id": "availability_limit",
+          "shape_id": "constraint",
+          "extraction_instruction": "Explicit availability limit and time/scope; keep negation and exceptions. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "has_constraint"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "health",
+      "question": "Which health, care, treatment, exercise or recovery facts does this text mention, including past or planned ones?",
+      "none_label": "none of these health or care facts",
+      "choices": [
+        {
+          "id": "medical_visit",
+          "label": "medical visit",
+          "template_id": "medical_visit",
+          "shape_id": "event",
+          "extraction_instruction": "Actual consultation/visit, preserve person/provider/time; planned visits must remain plans rather than attendance. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "attended_event"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "treatment",
+          "label": "treatment",
+          "template_id": "treatment",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve treatment received/planned/recommended, person and any dates; do not force attendance or infer actual use from advice.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "exercise_activity",
+          "label": "exercise activity",
+          "template_id": "exercise_activity",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve exercise as performed, recurring, planned or recommended. Single broad label must not force one of these meanings.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "recovery_milestone",
+          "label": "recovery milestone",
+          "template_id": "recovery_milestone",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve recovery state, change, degree and time; not necessarily an attended event or a dated event.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "fitness_measure",
+          "label": "fitness measurement",
+          "template_id": "fitness_measure",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve measured attribute, value/unit/person/time and reported versus target status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        }
+      ]
+    },
+    {
+      "id": "commitments",
+      "question": "Which commitments does this text mention?",
+      "none_label": "none of these commitments facts",
+      "choices": [
+        {
+          "id": "promise",
+          "label": "promise",
+          "template_id": "promise",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve promising party, promised action, recipient and conditions. A promise is stronger than a bare plan.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "task_deadline",
+          "label": "task deadline",
+          "template_id": "task_deadline",
+          "shape_id": "commitment",
+          "extraction_instruction": "Actual task deadline with date/time/zone; not birthday or any unrelated event date. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "due_on"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "appointment_commitment",
+          "label": "appointment commitment",
+          "template_id": "appointment_commitment",
+          "shape_id": "commitment",
+          "extraction_instruction": "A scheduled appointment the person/group holds; preserve tentative/cancelled status. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "has_appointment"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "purchase_plan",
+          "label": "purchase plan",
+          "template_id": "purchase_plan",
+          "shape_id": "commitment",
+          "extraction_instruction": "Intent to buy stated item, not completed purchase or ownership. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "plans_to"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "follow_up",
+          "label": "follow up",
+          "template_id": "follow_up",
+          "shape_id": "commitment",
+          "extraction_instruction": "Explicit intended follow-up action, responsible person and condition; do not turn advice into commitment. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "plans_to"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "projects",
+      "question": "Which project facts does this text mention?",
+      "none_label": "none of these projects facts",
+      "choices": [
+        {
+          "id": "project_goal",
+          "label": "project goal",
+          "template_id": "project_goal",
+          "shape_id": "project",
+          "extraction_instruction": "Explicit desired outcome; no inferred completion. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "has_goal"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "project_progress",
+          "label": "project progress",
+          "template_id": "project_progress",
+          "shape_id": "project",
+          "extraction_instruction": "Actual ongoing project work/progress, retaining stage and qualifiers; no inferred achievement. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "working_on"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "project_deadline",
+          "label": "project deadline",
+          "template_id": "project_deadline",
+          "shape_id": "commitment",
+          "extraction_instruction": "Extract project/deliverable deadline, preserving named task and date/time. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "due_on"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "project_decision",
+          "label": "project decision",
+          "template_id": "project_decision",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve decision, decision maker and status; decision is neither mere goal nor achievement.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "project_obstacle",
+          "label": "project obstacle",
+          "template_id": "project_obstacle",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve obstacle, affected project and causal/conditional relation; avoid treating obstacle as goal.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "project_completed",
+          "label": "project completed",
+          "template_id": "project_completed",
+          "shape_id": "project",
+          "extraction_instruction": "Explicit completed project/result; distinguish abandoned and still in progress. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "achieved"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "project_abandoned",
+          "label": "project abandoned",
+          "template_id": "project_abandoned",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve stopped/abandoned project and stated reason/time; not ongoing work or successful achievement.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "project_dependency",
+          "label": "project dependency",
+          "template_id": "project_dependency",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve dependent item and prerequisite/direction; co-occurring items are insufficient.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        }
+      ]
+    },
+    {
+      "id": "possessions",
+      "question": "Which ownership, acquisition, disposal, pet or item-detail facts does this text mention, including past or denied ones?",
+      "none_label": "none of these possession, pet or item-detail facts",
+      "choices": [
+        {
+          "id": "owned_item",
+          "label": "owned item",
+          "template_id": "owned_item",
+          "shape_id": "possession",
+          "extraction_instruction": "Explicit ownership; preserve denied/former status, not usage or recommendation. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "owns"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "purchase",
+          "label": "purchase",
+          "template_id": "purchase",
+          "shape_id": "possession",
+          "extraction_instruction": "Explicit completed purchase; distinguish intention/negation. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "purchased"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "sale",
+          "label": "sale",
+          "template_id": "sale",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve seller/item/sale and date/price if stated; sale does not imply ongoing ownership.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "gift",
+          "label": "gift",
+          "template_id": "gift",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve giver/recipient/item and given versus intended status. Mention of gift does not establish who currently owns it.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "lost_item",
+          "label": "lost item",
+          "template_id": "lost_item",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve loss of item and holder/time; do not assert current possession.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "pet",
+          "label": "pet",
+          "template_id": "pet",
+          "shape_id": "relationship",
+          "extraction_instruction": "Preserve person/pet relation; pet identity or species is required, not ordinary item ownership. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "has_pet"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "subscription",
+          "label": "subscription",
+          "template_id": "subscription",
+          "shape_id": "possession",
+          "extraction_instruction": "Explicit subscription, preserving active/former/cancelled status. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "subscribes_to"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "item_location",
+          "label": "item storage location",
+          "template_id": "item_location",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve item and its location; person/item ownership alone loses location.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "item_problem",
+          "label": "item problem",
+          "template_id": "item_problem",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve item problem, negation and status; not simply ownership.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "item_specification",
+          "label": "item specification",
+          "template_id": "item_specification",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve item attributes, quantities and units; attribute specification to actual item.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        }
+      ]
+    },
+    {
+      "id": "identity",
+      "question": "Which identity or biographical facts does this text mention?",
+      "none_label": "none of these identity facts",
+      "choices": [
+        {
+          "id": "person_name",
+          "label": "person name",
+          "template_id": "person_name",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "age",
+          "label": "age",
+          "template_id": "age",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "language",
+          "label": "language",
+          "template_id": "language",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "nationality",
+          "label": "nationality",
+          "template_id": "nationality",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "occupation_identity",
+          "label": "occupation identity",
+          "template_id": "occupation_identity",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "contact",
+          "label": "contact details",
+          "template_id": "contact",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "identifier",
+          "label": "personal identifiers",
+          "template_id": "identifier",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        }
+      ]
+    },
+    {
+      "id": "habits",
+      "question": "Which recurring activities does this text mention?",
+      "none_label": "none of these habits facts",
+      "choices": [
+        {
+          "id": "daily_routine",
+          "label": "daily routine",
+          "template_id": "daily_routine",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "recurring_schedule",
+          "label": "recurring schedule",
+          "template_id": "recurring_schedule",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "hobby",
+          "label": "hobby",
+          "template_id": "hobby",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "membership",
+          "label": "membership",
+          "template_id": "membership",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        }
+      ]
+    },
+    {
+      "id": "recommendations",
+      "question": "Which recommendations, procedures, explanations, resource links or suggested wording does this text contain?",
+      "none_label": "none of these guidance or information facts",
+      "choices": [
+        {
+          "id": "recommendation",
+          "label": "recommendation",
+          "template_id": "recommendation",
+          "shape_id": "assistant_info",
+          "extraction_instruction": "Concrete suggested item attributed to speaker, not recipient adoption; separate lists. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "recommended"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "procedure",
+          "label": "procedure",
+          "template_id": "procedure",
+          "shape_id": "assistant_info",
+          "extraction_instruction": "Reusable steps with order/conditions/quantities, not greetings or transient repair. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "instructed"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "explanation",
+          "label": "explanation",
+          "template_id": "explanation",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve explanation/answer as an attributed proposition; it need not be a recommendation or instruction.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "resource_link",
+          "label": "resource link",
+          "template_id": "resource_link",
+          "shape_id": "assistant_info",
+          "extraction_instruction": "Recommended resource with actual link/title and recommending speaker; unrelated URL is not recommendation. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "recommended"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        },
+        {
+          "id": "suggested_wording",
+          "label": "suggested wording",
+          "template_id": "suggested_wording",
+          "shape_id": "assistant_info",
+          "extraction_instruction": "Exact suggested term/phrase attributed to speaker; not diagnosis or phrase explanation. If the specific relation cannot faithfully represent the stated history, status, participants or conditions, preserve one complete source-supported proposition using other_fact instead. Do not duplicate a fact already represented faithfully by the specific relation.",
+          "predicate_ids": [
+            "recommended"
+          ],
+          "fallback_predicate_ids": [
+            "other_fact"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "motivations",
+      "question": "Which reasons or personal experiences does this text mention?",
+      "none_label": "none of these motivations facts",
+      "choices": [
+        {
+          "id": "decision_reason",
+          "label": "decision reason",
+          "template_id": "decision_reason",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "emotional_response",
+          "label": "emotional response",
+          "template_id": "emotional_response",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "achievement",
+          "label": "achievement",
+          "template_id": "achievement",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "personal_experience",
+          "label": "personal experience",
+          "template_id": "personal_experience",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        }
+      ]
+    },
+    {
+      "id": "quantities",
+      "question": "Which measured values or comparisons does this text state?",
+      "none_label": "none of these quantities facts",
+      "choices": [
+        {
+          "id": "amount",
+          "label": "amount",
+          "template_id": "amount",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "budget",
+          "label": "budget",
+          "template_id": "budget",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "duration",
+          "label": "duration",
+          "template_id": "duration",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "frequency",
+          "label": "frequency",
+          "template_id": "frequency",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "count",
+          "label": "count",
+          "template_id": "count",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "relative_comparison",
+          "label": "relative comparison",
+          "template_id": "relative_comparison",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        }
+      ]
+    },
+    {
+      "id": "state_changes",
+      "question": "Which qualified states or changes does this text state?",
+      "none_label": "none of these state_changes facts",
+      "choices": [
+        {
+          "id": "current_state",
+          "label": "current state",
+          "template_id": "current_state",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "former_state",
+          "label": "former state",
+          "template_id": "former_state",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "replacement",
+          "label": "replacement",
+          "template_id": "replacement",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "negated_claim",
+          "label": "negated claim",
+          "template_id": "negated_claim",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        },
+        {
+          "id": "uncertain_claim",
+          "label": "uncertain claim",
+          "template_id": "uncertain_claim",
+          "shape_id": "other",
+          "extraction_instruction": "Preserve the complete specific proposition with entities, attribution, relation, time/status, negation, quantities/units and comparisons. Do not save isolated keyword, duplicate specific fact, or infer current/completed status.",
+          "predicate_ids": [
+            "other_fact"
+          ],
+          "fallback_predicate_ids": []
+        }
+      ]
+    }
+  ]
+}

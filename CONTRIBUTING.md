@@ -6,7 +6,7 @@ contribute.
 The short version: **contributions are open.** Open an issue to report a
 problem or propose an idea, or open a pull request to contribute code.
 Pull requests need a `Signed-off-by` line on each commit, certifying the
-Developer Certificate of Origin — see below.
+Developer Certificate of Origin: see below.
 
 ---
 
@@ -15,24 +15,24 @@ Developer Certificate of Origin — see below.
 If you have spotted an error in the mathematics, found a bug, seen a
 correctness problem, have a suggestion, or know something about a technique
 or a reference that bears on the work, **open an issue and tell us.** You do
-not need to have a fix in hand — surfacing the right question is a real
+not need to have a fix in hand: surfacing the right question is a real
 contribution.
 
 Good issues tend to include: what you observed or are proposing, why it
-matters, and — where it applies — a pointer to the relevant part of the
+matters, and (where it applies) a pointer to the relevant part of the
 substrate, a reference, or a worked example.
 
 How the code moves is worth understanding when you file: development
 happens in our enterprise codebase and lands in this community edition as
-each change is validated. The community edition is downstream of that work
-— it moves when a change has tested out.
+each change is validated. The community edition is downstream of that work:
+it moves when a change has tested out.
 
 ---
 
 ## Pull requests
 
 Pull requests are open and welcome. Before you invest significant effort in
-a large change, it is worth opening an issue first to check the direction —
+a large change, it is worth opening an issue first to check the direction:
 because the community edition tracks validated work from upstream, a large
 patch can collide with a change already in flight.
 
@@ -67,9 +67,9 @@ in federated configurations, mediates what one estate shares with another.
 A security problem disclosed in a public issue is a problem disclosed to
 everyone, including anyone who might exploit it, before it can be fixed.
 
-If you believe you have found a security vulnerability — anything touching
+If you believe you have found a security vulnerability (anything touching
 data integrity, the federation trust boundary, the access perimeter, or
-the chain-of-custody guarantees — report it privately rather than opening
+the chain-of-custody guarantees) report it privately rather than opening
 a public issue.
 
 > **Security contact:** report privately via GitHub's

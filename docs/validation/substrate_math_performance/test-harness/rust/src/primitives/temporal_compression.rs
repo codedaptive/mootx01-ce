@@ -1,8 +1,8 @@
 // src/primitives/temporal_compression.rs
 //
-// Mirror of Swift's TemporalCompressionPrimitive. Calls real
-// reference at glref-rust-temporal_compression.rs via the
-// geniuslocus-reference crate.
+// Mirror of Swift's TemporalCompressionPrimitive. Calls the
+// production reference at substrate_ml::temporal_compression (the
+// substrate-ml crate).
 //
 // Exercises the `rollup` entry point.
 //
@@ -43,7 +43,7 @@ impl TemporalCompressionPrimitive {
         PrimitiveDescriptor {
             name: "temporal_compression",
             cookbook_section: "§8.14",
-            reference_file: "glref-rust-temporal_compression.rs",
+            reference_file: "SubstrateML/rust/src/temporal_compression.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -123,7 +123,7 @@ impl TemporalCompressionPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-temporal_compression.rs".to_string(),
+                reference_file: "SubstrateML/rust/src/temporal_compression.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

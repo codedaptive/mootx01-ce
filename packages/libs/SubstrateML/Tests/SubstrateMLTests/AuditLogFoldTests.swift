@@ -3,11 +3,9 @@
 // Audit-log fold per cookbook § 5.3 / § 8.15. swift-testing peer
 // suite for Sources/SubstrateML/AuditLogFold.swift.
 //
-// rust/src/audit_log_fold.rs carries NO #[test], so this suite
-// asserts the behavior set the file documents in its Properties
-// section directly: determinism (events sorted internally, arrival
-// order irrelevant), commutativity, as-of truncation, last-writer
-// projection, and tombstone-stickiness (I-22).
+// The suite checks ordering, last-writer projection, low-six-bit state
+// masking, as-of truncation for individual rows and projectAll, and sticky
+// tombstones (I-22), including a tombstone in the first event.
 
 import Foundation
 import Testing
@@ -120,6 +118,50 @@ struct AuditLogFoldTests {
         let proj = AuditLogFold.projectCurrentState(rowId: r, nounType: .drawer, events: events)
         #expect(proj?.tombstoned == true)
         #expect(proj?.stateRaw == 7) // current state reflects last event…
+    }
+
+    @Test func stateRawMasksLowSixBits() {
+        let r = UUID()
+        let first = event(row: r, t: 10, adjective: 0x45)
+        let single = AuditLogFold.projectCurrentState(rowId: r, nounType: .drawer, events: [first])
+        #expect(single?.stateRaw == 5)
+        #expect(single?.adjectiveBitmap == 0x45)
+        #expect(single?.tombstoned == false)
+
+        let later = AuditLogFold.projectCurrentState(
+            rowId: r, nounType: .drawer,
+            events: [first, event(row: r, t: 20, adjective: 0x40 | 33)])
+        #expect(later?.stateRaw == 33)
+        #expect(later?.tombstoned == true)
+    }
+
+    @Test func tombstoneOnFirstEvent() {
+        let r = UUID()
+        let first = event(row: r, t: 10, adjective: 33)
+        let single = AuditLogFold.projectCurrentState(rowId: r, nounType: .drawer, events: [first])
+        #expect(single?.tombstoned == true)
+        #expect(single?.stateRaw == 33)
+        let later = AuditLogFold.projectCurrentState(
+            rowId: r, nounType: .drawer, events: [first, event(row: r, t: 20, adjective: 7)])
+        #expect(later?.tombstoned == true)
+        #expect(later?.stateRaw == 7)
+    }
+
+    @Test func projectAllAsOfTruncates() {
+        let r1 = UUID()
+        let r2 = UUID()
+        let events = [
+            event(row: r1, t: 10, adjective: 1),
+            event(row: r1, t: 30, adjective: 3),
+            event(row: r2, t: 40, adjective: 2),
+        ]
+        let at20 = AuditLogFold.projectAll(events: events, asOf: hlc(20), nounTypeFor: { _ in .drawer })
+        #expect(at20.count == 1)
+        #expect(at20[r1]?.adjectiveBitmap == 1)
+        #expect(at20[r1]?.lastEventHLC == hlc(10))
+        #expect(at20[r2] == nil)
+        let at30 = AuditLogFold.projectAll(events: events, asOf: hlc(30), nounTypeFor: { _ in .drawer })
+        #expect(at30[r1]?.adjectiveBitmap == 3)
     }
 
     @Test("projectAll groups events by row")

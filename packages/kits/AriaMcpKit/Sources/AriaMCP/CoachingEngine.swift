@@ -1,4 +1,5 @@
 import AriaMCPWire
+import ServingLib
 
 /// Inspects a completed tool call and returns a coaching hint when a
 /// suboptimal call pattern is detected.
@@ -11,8 +12,7 @@ import AriaMCPWire
 /// Hint injection applies only to successful (isError == false) results;
 /// error results are never annotated by the caller in `dispatch`.
 ///
-/// Eleven trigger conditions mirror Rust `coaching_engine.rs` exactly.
-/// The first matching trigger wins; the rest are skipped.
+/// Eleven trigger conditions; the first matching trigger wins and the rest are skipped.
 enum CoachingEngine {
 
     /// Return a coaching hint for the completed call, or nil if none applies.
@@ -33,9 +33,8 @@ enum CoachingEngine {
             }
         }
 
-        // Trigger 2: no results — moot_memory_search returned 0 hits.
-        // Matches the S1 empty-result header "found 0 candidate memories, one per line"
-        // (COMPOSER-02B format; §11.1 rule 7 in ARIA_MCP_INTERFACE.md).
+        // Trigger 2: no results — moot_memory_search returned 0 hits
+        // (empty-result header "found 0 candidate memories"; ARIA_MCP_INTERFACE.md §11.1 rule 7).
         if name == "moot_memory_search", resultText.contains("found 0 candidate memories") {
             return "no memories matched — try moot_estate_status to check estate contents, or broaden the query"
         }
@@ -55,16 +54,14 @@ enum CoachingEngine {
             return "no journal entries found — use moot_write_journal to record session notes"
         }
 
-        // Trigger 6: no outgoing connections — moot_connection_search returned 0.
-        // Matches the S5 header "found 0 outgoing connections, one per line"
-        // (COMPOSER-02B format; §11.8 in ARIA_MCP_INTERFACE.md).
+        // Trigger 6: no outgoing connections — moot_connection_search returned 0
+        // (header "found 0 outgoing connections"; ARIA_MCP_INTERFACE.md §11.8).
         if name == "moot_connection_search", resultText.hasPrefix("found 0 outgoing") {
             return "no outgoing connections found — use moot_link_memories to create typed relationships between memories"
         }
 
-        // Trigger 7: empty fact store — moot_fact_search with no query returned 0.
-        // Matches the S4 header "found 0 facts, one per line"
-        // (COMPOSER-02B format; §11.7 in ARIA_MCP_INTERFACE.md).
+        // Trigger 7: empty fact store — moot_fact_search with no query returned 0
+        // (header "found 0 facts"; ARIA_MCP_INTERFACE.md §11.7).
         if name == "moot_fact_search",
            resultText.hasPrefix("found 0 facts"),
            args["query"] == nil {
@@ -78,9 +75,8 @@ enum CoachingEngine {
             return "large fact timeline — consider using moot_retire_fact to remove outdated facts and keep the knowledge graph current"
         }
 
-        // Trigger 9: connection map empty — moot_connection_map returned 0.
-        // Matches the S5 header "found 0 incoming connections, one per line"
-        // (COMPOSER-02B format; §11.8 in ARIA_MCP_INTERFACE.md).
+        // Trigger 9: connection map empty — moot_connection_map returned 0
+        // (header "found 0 incoming connections"; ARIA_MCP_INTERFACE.md §11.8).
         if name == "moot_connection_map", resultText.hasPrefix("found 0 incoming") {
             return "no incoming connections found — use moot_link_memories to build the association graph"
         }

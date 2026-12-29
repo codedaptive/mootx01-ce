@@ -1,9 +1,7 @@
 // ConformancePlaceholder.swift
 //
-// The shared conformance fixture runner. Full implementation
-// arrives once ConvergenceKit-CloudKit and ConvergenceKit-Federation have real
-// transport plumbing. For now the library compiles so the
-// package layout works.
+// SyncConformanceRunner is an empty type. The shared conformance fixture runner
+// is not implemented; the target compiles without it.
 
 import Foundation
 import SubstrateTypes

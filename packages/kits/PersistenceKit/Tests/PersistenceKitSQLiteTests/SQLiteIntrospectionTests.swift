@@ -11,8 +11,9 @@ import Testing
 import Foundation
 import PersistenceKit
 import PersistenceKitSQLite
+import PersistenceKitTestSupport
 
-@Suite("SQLiteIntrospectionTests")
+@Suite("SQLiteIntrospectionTests", .persistenceScratchDirectory)
 struct SQLiteIntrospectionTests {
 
     // Minimal schema used across tests.
@@ -33,9 +34,7 @@ struct SQLiteIntrospectionTests {
 
     // Open a fresh in-temp-dir SQLiteStorage for each test.
     private func makeStorage() throws -> SQLiteStorage {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("pk-introspect-\(UUID().uuidString)")
-        let url = dir.appendingPathComponent("test.db")
+        let url = PersistenceScratchDirectory.url("test.db")
         let cfg = EstateConfiguration(estateID: UUID(), backend: .sqlite(url: url))
         return try SQLiteStorage(configuration: cfg)
     }

@@ -1,0 +1,47 @@
+# plain
+hit 0 tag0zz final=3fbae147 cross=nan bm25=3f800000 lanes=bm25=1,dense=76
+hit 1 tag15zz final=3f9efd4d cross=nan bm25=3f59435e lanes=bm25=2,dense=39
+hit 2 tag30zz final=3f8a5fee cross=nan bm25=3f3ca1af lanes=bm25=3,dense=7
+hit 3 tag45zz final=3f71da46 cross=nan bm25=3f262cea lanes=bm25=4
+hit 4 tag60zz final=3f5c28f4 cross=nan bm25=3f155555 lanes=bm25=5,dense=20
+hit 5 tag5zz final=3f55b14f cross=nan bm25=3f10d794 lanes=bm25=6,dense=12
+hit 6 tag10zz final=3f4b2ee2 cross=nan bm25=3f098b3a lanes=bm25=7,dense=6
+hit 7 tag75zz final=3f47f310 cross=nan bm25=3f074c5a lanes=bm25=8,dense=69
+hit 8 tag20zz final=3f37c7f2 cross=nan bm25=3ef823ee lanes=bm25=9,dense=8
+hit 9 tag90zz final=3f339aad cross=nan bm25=3ef5e50d lanes=bm25=10
+hit 10 tag25zz final=3f2d2307 cross=nan bm25=3eece98b lanes=bm25=11
+hit 11 tag35zz final=3f20563b cross=nan bm25=3ed79436 lanes=bm25=13,dense=11
+hit 12 tag40zz final=3f19de95 cross=nan bm25=3ece98b4 lanes=bm25=14,dense=67
+hit 13 tag3zz final=3f1840ac cross=nan bm25=3ecc59d3 lanes=bm25=15,dense=45
+hit 14 tag6zz final=3f1297fb cross=nan bm25=3ec47dc1 lanes=bm25=16,dense=50
+hit 15 tag9zz final=3f0e8d34 cross=nan bm25=3ebee090 lanes=bm25=18,dense=21
+hit 16 tag12zz final=3f09b377 cross=nan bm25=3eb823ee lanes=bm25=19,dense=5
+hit 17 tag55zz final=3f07241b cross=nan bm25=3eb823ee lanes=bm25=20
+hit 18 tag18zz final=3f026cde cross=nan bm25=3eae08fc lanes=bm25=21,dense=3
+hit 19 tag21zz final=3efcc42d cross=nan bm25=3ea86bca lanes=bm25=23,dense=30
+degraded 
+report nil
+# apply
+scored 30 tag0zz tag105zz tag10zz tag110zz tag112zz tag116zz tag12zz tag15zz tag18zz tag20zz tag23zz tag25zz tag30zz tag31zz tag35zz tag36zz tag3zz tag40zz tag45zz tag50zz tag5zz tag60zz tag6zz tag75zz tag7zz tag82zz tag86zz tag90zz tag91zz tag9zz
+hit 0 tag105zz final=44833c39 cross=4247872c bm25=3ee2ce99 lanes=bm25=12,dense=9
+hit 1 tag112zz final=4482f989 cross=423f3126 bm25=0 lanes=dense=2
+hit 2 tag23zz final=44829ed1 cross=4233da1c bm25=3b0fb824 lanes=bm25=65,dense=17
+hit 3 tag3zz final=4482359a cross=4226b334 bm25=3ecc59d3 lanes=bm25=15,dense=45
+hit 4 tag82zz final=44822c08 cross=42258106 bm25=0 lanes=dense=4
+hit 5 tag110zz final=4481ac83 cross=42159062 bm25=3e847dc1 lanes=bm25=36,dense=16
+hit 6 tag15zz final=44814a98 cross=420952f2 bm25=3f59435e lanes=bm25=2,dense=39
+hit 7 tag0zz final=44813656 cross=4206cac0 bm25=3f800000 lanes=bm25=1,dense=76
+hit 8 tag5zz final=447fe6b8 cross=41bcd70c bm25=3f10d794 lanes=bm25=6,dense=12
+hit 9 tag86zz final=447f8927 cross=41b124dc bm25=0 lanes=dense=15
+hit 10 tag9zz final=447f1c8b cross=41a39168 bm25=3ebee090 lanes=bm25=18,dense=21
+hit 11 tag18zz final=447eaf4c cross=4195e978 bm25=3eae08fc lanes=bm25=21,dense=3
+hit 12 tag60zz final=447e38d5 cross=41871aa0 bm25=3f155555 lanes=bm25=5,dense=20
+hit 13 tag31zz final=447d72d1 cross=415cb438 bm25=3b0fb824 lanes=bm25=70,dense=10
+hit 14 tag35zz final=447b1c19 cross=408e0c48 bm25=3ed79436 lanes=bm25=13,dense=11
+hit 15 tag116zz final=447a5821 cross=3fb04180 bm25=0 lanes=dense=14
+hit 16 tag12zz final=44799bc7 cross=bfc872c0 bm25=3eb823ee lanes=bm25=19,dense=5
+hit 17 tag30zz final=44791f3b cross=c060c4a0 bm25=3f3ca1af lanes=bm25=3,dense=7
+hit 18 tag7zz final=447814cd cross=c0f59998 bm25=3b0fb824 lanes=bm25=74,dense=1
+hit 19 tag40zz final=4475e375 cross=c1839168 bm25=3ece98b4 lanes=bm25=14,dense=67
+degraded 
+report status=applied requested=true reason=fixture profile=ms-marco-minilm-l6-cross-v1 backend=fixture pool=50 head=30 spans=3 scored=30 cold=false

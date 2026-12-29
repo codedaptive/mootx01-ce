@@ -1,3 +1,4 @@
+// codechi:test rit
 // sensitivity_inheritance_diary_guard_tests.rs
 //
 // Guard test for the dreaming-diary counts-only invariant (§D.4 option a).

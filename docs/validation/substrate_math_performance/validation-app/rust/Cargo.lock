@@ -305,7 +305,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "substrate-kernel"
-version = "1.0.0-skeleton"
+version = "1.0.0"
 dependencies = [
  "intellectus-lib",
  "substrate-types",

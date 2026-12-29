@@ -1,9 +1,8 @@
 // DreamingTriggerMode.swift
 //
-// The dreaming daemon's trigger-mode seam (NEURONKIT_SPEC § 3.1 +
-// § 3.4). The spec routes the dreaming trigger mode through SolverBandit
-// (§ 3.4 decision 2: "Dreaming trigger mode — timer vs event vs
-// hybrid"). SolverBandit is built — see SolverBandit.swift.
+// The dreaming daemon's trigger-mode seam (NEURONKIT_SPEC § 12.7: timer
+// vs event vs hybrid). The trigger mode is routed through SolverBandit.
+// See SolverBandit.swift.
 //
 // The bandit selects the mode per estate from observed dreaming-cycle
 // reward; the daemon exposes the bandit-selected mode via
@@ -19,9 +18,9 @@
 // resident scheduler is currently in; those are internal substrate decisions.
 //
 // ── Mode wiring ─────────────────────────────────────────────────────────
-// `.timer`  — `pump(now:)` fires on the configured `tickIntervalMs`
+// `.timer`  — `pump(now:sessionID:)` fires on the configured `tickIntervalMs`
 //             cadence. `pumpOnEvent` returns nil.
-// `.event`  — `pumpOnEvent(observationCount:now:)` fires when the
+// `.event`  — `pumpOnEvent(observationCount:now:sessionID:)` fires when the
 //             dreaming queue depth (drained co-recall windows) meets
 //             `DreamingPolicy.eventObservationThreshold`. `pump`
 //             returns nil so the timer path cannot accidentally fire.
@@ -41,7 +40,7 @@ import Foundation
 /// Three distinct behaviours — no mode is an alias for another:
 ///
 /// - `.timer`: fires on the configured `tickIntervalMs` cadence via
-///   `pump(now:)`. The event path (`pumpOnEvent`) is inactive.
+///   `pump(now:sessionID:)`. The event path (`pumpOnEvent`) is inactive.
 /// - `.event`: fires when the dreaming queue depth (drained co-recall windows)
 ///   meets `DreamingPolicy.eventObservationThreshold` via `pumpOnEvent`. The
 ///   timer path (`pump`) is inactive.
@@ -53,17 +52,17 @@ import Foundation
 /// based on observed dreaming-cycle reward.
 public enum DreamingTriggerMode: String, Sendable, Codable, CaseIterable, Equatable {
 
-    /// Tick purely on the configured interval. The v1 default.
+    /// Tick purely on the configured interval. The default.
     case timer
 
     /// Tick in response to estate activity: a dreaming queue depth
     /// at or above `DreamingPolicy.eventObservationThreshold` fires
-    /// a cycle via `pumpOnEvent(observationCount:now:)`. The timer path
+    /// a cycle via `pumpOnEvent(observationCount:now:sessionID:)`. The timer path
     /// is inactive in this mode.
     case event
 
-    /// Combine timer cadence with event triggers. Both `pump(now:)` and
-    /// `pumpOnEvent(observationCount:now:)` are active; the host loop
+    /// Combine timer cadence with event triggers. Both `pump(now:sessionID:)` and
+    /// `pumpOnEvent(observationCount:now:sessionID:)` are active; the host loop
     /// calls both so neither signal is missed.
     case hybrid
 

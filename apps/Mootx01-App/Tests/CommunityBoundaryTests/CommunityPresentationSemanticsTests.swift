@@ -3,14 +3,13 @@ import MootCommunityUI
 import MootCommunityGateway
 import Testing
 
-// MARK: - Community presentation semantics (MA-MOOT-UI-CENSUS)
+// MARK: - Community presentation semantics
 //
 // Additive unit tests for the presentation/formatting behavior the Community
 // surfaces already ship: the human-language acceptance law applied to the
 // strings a user (or VoiceOver) actually receives. These tests assert the
 // GREEN half of the census (apps/Mootx01-App/docs/UI_ACCEPTANCE_CENSUS.md);
-// the RED half is held by the enumerated guard baselines, not painted green
-// here.
+// the RED half stays open in the census, not painted green here.
 
 @Suite("Community presentation semantics")
 struct CommunityPresentationSemanticsTests {
@@ -58,8 +57,8 @@ struct CommunityPresentationSemanticsTests {
     // MARK: Connection status vocabulary
 
     /// Every unready connection state the model can display, including
-    /// blocked with the one reason code the app itself synthesizes (R-C1
-    /// closed: the reason passes through CommunityDaemonReason, so the
+    /// blocked with the one reason code the app itself synthesizes (R-C1:
+    /// the reason passes through CommunityDaemonReason, so the
     /// status must survive the slug check like every other state).
     static let unreadyStates: [CommunityDaemonConnectionState] = {
         let version = SemanticVersion(major: 1, minor: 1, patch: 0)

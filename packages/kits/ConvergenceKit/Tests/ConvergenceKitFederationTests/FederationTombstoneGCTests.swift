@@ -1,6 +1,6 @@
 // FederationTombstoneGCTests.swift
 //
-// Tests for the Federation-backend tombstone GC scheduling seam (CVK-WB7).
+// Tests for the Federation-backend tombstone GC scheduling seam.
 //
 // These tests exercise FederationStateActor.gcIfDue(storage:nowMs:) directly
 // with a fake clock so the "due / not due" decision is fully deterministic.
@@ -13,8 +13,8 @@
 //   3. tombstonesInsideRetentionWindowSurvive: GC runs but entries whose
 //      physical time is within SyncTombstone.gcRetentionSeconds are kept.
 //
-// INVARIANT verified in test 3: the retention window (30 d) must exceed the
-// slot-eviction long window (P1-M3 constant, not yet shipped). An entry
+// INVARIANT verified in test 3: the retention window (90 d) must exceed the
+// slot-eviction long window, which has no constant in the code yet. An entry
 // within the cutoff survives the GC sweep regardless of when the sweep fires.
 //
 // Setup: InMemoryStorage + FederationStateActor.ensureFedSyncMetaTable.
@@ -56,9 +56,8 @@ private func makeStorage() async throws -> any Storage {
 
 /// Insert a tombstone entry (is_deleted=1) into _fed_sync_meta.
 ///
-/// Gap 6 (D38.1): writes the full-width `sync_hlc_wire` BLOB (HLC.wireBytes)
-/// — the column `TombstoneGC.compact` now reads. No bit-packing, no 40-bit
-/// masking; see that function's gap-6 doc comment.
+/// The HLC goes into the full-width `sync_hlc_wire` BLOB (HLC.wireBytes), the
+/// column `TombstoneGC.compact` reads. Nothing is bit-packed or masked.
 private func insertFedTombstone(
     storage: any Storage,
     table: String,
@@ -99,7 +98,7 @@ private func tombstoneCount(storage: any Storage) async throws -> Int {
 @Suite("TombstoneGC scheduler — Federation (CVK-WB7)")
 struct FederationTombstoneGCTests {
 
-    // MARK: - Test 1: GC runs when due
+    // MARK: - GC runs when due
 
     @Test("gcIfDue compacts eligible fed tombstones when no prior GC has run")
     func gcRunsWhenDue() async throws {
@@ -108,10 +107,9 @@ struct FederationTombstoneGCTests {
 
         let nowMs       = TombstoneGCSchedule.gcIntervalMs
         let retentionMs = SyncTombstone.gcRetentionSeconds * 1_000
-        // Gap 6 (D38.1): TombstoneGC.compact's cutoff (nowMs - retentionMs) is
-        // no longer 40-bit-masked, so with this test's deliberately-tiny
-        // synthetic `nowMs` the cutoff is genuinely negative — do NOT clamp
-        // to 0 (see CloudKit TombstoneGCSchedulerTests.swift's identical fix).
+        // The compact cutoff is nowMs - retentionMs, with no 40-bit masking. This
+        // test's nowMs is only the GC interval, far below the retention, so the cutoff
+        // is negative. Do not clamp it to 0.
         let oldMs       = nowMs - retentionMs - 1_000
 
         try await insertFedTombstone(storage: storage, table: "items",
@@ -126,7 +124,7 @@ struct FederationTombstoneGCTests {
         #expect(afterCount == 0, "old tombstone must be deleted after GC runs")
     }
 
-    // MARK: - Test 2: GC skipped when interval not yet elapsed
+    // MARK: - GC skipped when interval not yet elapsed
 
     @Test("gcIfDue is a no-op for Federation when the 24h interval has not elapsed")
     func gcSkippedWhenNotDue() async throws {
@@ -155,7 +153,7 @@ struct FederationTombstoneGCTests {
                 "tombstone must survive: 24h GC interval has not elapsed since last run")
     }
 
-    // MARK: - Test 3: Tombstones inside retention window survive
+    // MARK: - Tombstones inside retention window survive
 
     @Test("gcIfDue keeps Federation entries within the retention window")
     func tombstonesInsideRetentionWindowSurvive() async throws {
@@ -165,8 +163,7 @@ struct FederationTombstoneGCTests {
         let retentionMs = SyncTombstone.gcRetentionSeconds * 1_000
         let nowMs       = TombstoneGCSchedule.gcIntervalMs + retentionMs + 10_000
 
-        // Gap 6 (D38.1): cutoff = nowMs - retentionMs, NO masking
-        // (TombstoneGC.compact no longer bit-masks — sync_hlc_wire is full-width).
+        // cutoff = nowMs - retentionMs, with no masking. sync_hlc_wire is full-width.
         let cutoffMs    = nowMs - retentionMs
         let oldMs       = max(0, cutoffMs - 1_000)
         let oldKey      = UUID().uuidString

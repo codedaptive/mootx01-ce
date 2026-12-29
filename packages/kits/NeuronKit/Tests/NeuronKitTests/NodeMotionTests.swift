@@ -1,8 +1,8 @@
 // NodeMotionTests.swift
 //
 // The diffusion node lens (NodeMotionLens) — pure fold + classifier.
-// Mirrored in Rust (NeuronKit/rust diffusion/{node_motion,node_anomaly}.rs).
-// The estate-reading run/anomaly wrappers are exercised by integration coverage.
+// The estate-reading run/anomaly wrappers and their row-id and `now` contract
+// are in NodeMotionEstateTests.swift.
 
 import Testing
 import Foundation
@@ -62,12 +62,9 @@ struct NodeMotionFoldTests {
         #expect(m.reanchored == false)
     }
 
-    // Regression for secfix/ce-node-motion-hlc-dedup: two mutations in the SAME
-    // physical millisecond are distinct HLCs (logicalCount differs) and must each
-    // count as a mutation moment. The physical-only dedup key collapsed them into
-    // one event. Field entries sharing ONE full HLC (one write, many fields) must
-    // still collapse to a single event. Mirrors Rust
-    // `same_millisecond_distinct_hlcs_are_distinct_events`.
+    // Two mutations in the SAME physical millisecond are distinct HLCs
+    // (logicalCount differs) and must each count as a mutation moment. Field
+    // entries sharing one full HLC (one write, many fields) collapse to one event.
     @Test("same-millisecond distinct HLCs are distinct mutation moments")
     func sameMillisecondDistinctHLCs() {
         let day: Int64 = 86_400_000

@@ -1,10 +1,9 @@
 // EncryptedReplicationTests.swift
 //
-// Mission MXE-PW — a non-empty keyID is not proof of encryption.
+// A non-empty keyID is not proof of encryption.
 //
-// The end-to-end half of the mission's Part 3, and the reason the defect
-// mattered: replicating an encrypting estate into an encrypting destination
-// used to store memory content in cleartext at rest.
+// The end-to-end half: replicating an encrypting estate into an encrypting
+// destination must not store memory content in cleartext at rest.
 //
 // The mechanism, with no attacker involved:
 //   1. The source is a RowEncryption estate, so `content` is sealed on disk.
@@ -35,6 +34,7 @@ import SubstrateTypes
 import PersistenceKit
 import PersistenceKitSQLite
 @testable import PersistenceKitReplication
+import PersistenceKitTestSupport
 
 // MARK: - Schema
 
@@ -62,8 +62,7 @@ private let encryptedReplicationSchema = SchemaDeclaration(
 /// A SQLite storage at a KNOWN url, so the test can read the file's raw bytes
 /// after closing it.
 private func makeEncryptingSQLite(tag: String) async throws -> (SQLiteStorage, URL, EstateEncryptionConfig) {
-    let url = FileManager.default.temporaryDirectory
-        .appendingPathComponent("mxe-pw-\(tag)-\(UUID().uuidString).sqlite")
+    let url = PersistenceScratchDirectory.url("encrypted-replication-\(tag).sqlite")
     let encryption = EstateEncryptionConfig(.rowEncryption)
     let storage = try SQLiteStorage(configuration: EstateConfiguration(
         estateID: UUID(),
@@ -84,16 +83,16 @@ private func rawFileContains(_ marker: String, at url: URL) throws -> Bool {
 
 // MARK: - Tests
 
-@Suite("Encrypted snapshot replication (MXE-PW)")
+@Suite("Encrypted snapshot replication", .persistenceScratchDirectory)
 struct EncryptedReplicationTests {
 
     /// Encrypting source → encrypting destination. The row must arrive, must
     /// still read back as plaintext through the seam, and must be CIPHERTEXT
     /// in the destination file.
     ///
-    /// Fails against pre-fix code: the destination file contained the marker.
+    /// The destination file must not contain the marker.
     @Test func replicationIntoEncryptingDestinationStoresCiphertext() async throws {
-        let marker = "MXE-PW-SWIFT-REPLICATED-SECRET-MARKER"
+        let marker = "REPLICATED-SECRET-PLAINTEXT-MARKER"
         let (source, sourceURL, _) = try await makeEncryptingSQLite(tag: "src")
         let (destination, destURL, destEncryption) = try await makeEncryptingSQLite(tag: "dst")
 

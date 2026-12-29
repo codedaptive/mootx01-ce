@@ -1,5 +1,4 @@
-//! Deterministic table inventory + content folds (GLK shared-content 1.1,
-//! P0). Rust twin of Swift `DatabaseInventory.swift`.
+//! Deterministic table inventory + content folds.
 //!
 //! The shared-content migration must be able to prove, before and after any
 //! destructive step, exactly which rows exist and that PROTECTED state
@@ -13,128 +12,25 @@
 //! It is an integrity DIAGNOSTIC (detects accidental mutation in migration
 //! and characterization tests), not a cryptographic attestation.
 //!
-//! The canonical value encoding is byte-identical to the Swift port — see
-//! the table in `DatabaseInventory.swift`; floats encode as IEEE-754 bit
-//! patterns (never text), timestamps as epoch milliseconds.
+//! The canonical value encoding is byte-identical across ports: floats encode as
+//! IEEE-754 bit patterns (never text), timestamps as epoch milliseconds.
 
-use crate::error::StorageResult;
-use crate::layout_signature::{fnv1a64_fold, FNV1A64_OFFSET_BASIS};
-use crate::storage::Storage;
-use crate::types::{StorageRow, TypedValue};
-use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Write as _;
-use std::sync::Arc;
+mod canonical_row_encoding;
+mod canonical_value_encoding;
+mod capture_inventory;
+mod table_inventory;
 
-/// Inventory of one table: its live row count and deterministic content fold.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TableInventory {
-    pub table: String,
-    pub row_count: usize,
-    /// Order-independent FNV-1a 64 fold over canonical row encodings,
-    /// lowercase hex. Two captures are equal iff the table holds the
-    /// same multiset of rows (up to FNV collision odds).
-    pub content_fold: String,
-}
-
-/// Capture the inventory of every table named in `tables`, in name order.
-///
-/// Missing tables surface the backend's table-not-found error — callers
-/// enumerating a declared schema should only pass declared tables.
-/// `excluding_columns` names per-table columns to EXCLUDE from the fold
-/// (e.g. a nondeterministic `created_at` audit stamp); excluded columns
-/// still count toward row presence via the row count.
-pub fn capture_inventory(
-    storage: &Arc<dyn Storage>,
-    tables: &[&str],
-    excluding_columns: &BTreeMap<String, BTreeSet<String>>,
-) -> StorageResult<Vec<TableInventory>> {
-    let mut names: Vec<&str> = tables.to_vec();
-    names.sort_unstable();
-    let row_store = storage.row_store();
-    let mut out = Vec::with_capacity(names.len());
-    for table in names {
-        let rows = row_store.query(table, None, &[], None, None)?;
-        let empty = BTreeSet::new();
-        let excluded = excluding_columns.get(table).unwrap_or(&empty);
-        let mut combined: u64 = 0;
-        for row in &rows {
-            let encoded = canonical_row_encoding(row, excluded);
-            let row_hash = fnv1a64_fold(encoded.as_bytes(), FNV1A64_OFFSET_BASIS);
-            combined = combined.wrapping_add(row_hash);
-        }
-        out.push(TableInventory {
-            table: table.to_string(),
-            row_count: rows.len(),
-            content_fold: format!("{combined:016x}"),
-        });
-    }
-    Ok(out)
-}
-
-/// Canonical, cross-port-stable encoding of one row.
-/// Columns sorted by name (BTreeMap order); excluded columns omitted.
-pub fn canonical_row_encoding(row: &StorageRow, excluded: &BTreeSet<String>) -> String {
-    row.values
-        .iter()
-        .filter(|(name, _)| !excluded.contains(*name))
-        .map(|(name, value)| format!("{name}={}", canonical_value_encoding(value)))
-        .collect::<Vec<_>>()
-        .join("\u{1F}")
-}
-
-/// Canonical, cross-port-stable encoding of one TypedValue.
-/// See `DatabaseInventory.swift` for the format table.
-pub fn canonical_value_encoding(value: &TypedValue) -> String {
-    match value {
-        TypedValue::Null => "n".to_string(),
-        TypedValue::Bool(b) => format!("b:{}", u8::from(*b)),
-        TypedValue::Int(i) => format!("i:{i}"),
-        TypedValue::Bitmap(i) => format!("m:{i}"),
-        // IEEE-754 bit pattern — float TEXT rendering is not stable across
-        // ports; the bit pattern is (f64 wire discipline).
-        TypedValue::Float(d) => format!("f:{:016x}", d.to_bits()),
-        TypedValue::Text(t) => format!("t:{}:{t}", t.len()),
-        TypedValue::Blob(bytes) => {
-            let mut s = format!("x:{}:", bytes.len());
-            for b in bytes {
-                let _ = write!(s, "{b:02x}");
-            }
-            s
-        }
-        TypedValue::Uuid(u) => format!("u:{u}"),
-        // Epoch milliseconds — the native Rust representation; the Swift
-        // port converts its Date to rounded epoch milliseconds to match.
-        TypedValue::Timestamp(millis) => format!("s:{millis}"),
-        TypedValue::Json(bytes) => match std::str::from_utf8(bytes) {
-            Ok(text) => format!("j:{}:{text}", bytes.len()),
-            Err(_) => {
-                let mut s = format!("j:{}:", bytes.len());
-                for b in bytes {
-                    let _ = write!(s, "{b:02x}");
-                }
-                s
-            }
-        },
-        TypedValue::Hlc(hlc) => format!("h:{}", hlc.packed()),
-        // Four big-endian 64-bit blocks as 16-hex-digit groups — the block
-        // layout both ports share (`Fingerprint256` blocks 0..3).
-        TypedValue::Fingerprint(fp) => format!(
-            "p:{:016x}{:016x}{:016x}{:016x}",
-            fp.block(0),
-            fp.block(1),
-            fp.block(2),
-            fp.block(3)
-        ),
-        TypedValue::Array(elements) => {
-            let inner: Vec<String> = elements.iter().map(canonical_value_encoding).collect();
-            format!("a:[{}]", inner.join(","))
-        }
-    }
-}
+pub use canonical_row_encoding::canonical_row_encoding;
+pub use canonical_value_encoding::canonical_value_encoding;
+pub use capture_inventory::capture_inventory;
+pub use table_inventory::TableInventory;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::types::TypedValue;
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::sync::Arc;
     use crate::inmemory::InMemoryStorage;
     use crate::schema::{ColumnDeclaration, SchemaDeclaration, TableDeclaration};
     use crate::storage::{BackendConfiguration, EstateConfiguration, Storage};

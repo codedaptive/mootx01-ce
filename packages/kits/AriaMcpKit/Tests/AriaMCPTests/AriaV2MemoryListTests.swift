@@ -1,30 +1,42 @@
+// AriaV2MemoryListTests.swift: the memory-list cursor session: its fixtures, foreign-estate refusal, the cross-port revision vector and UUID-byte sorting.
 import CryptoKit
 import Foundation
+import GeniusLocusKit
+import LocusKit
+import PersistenceKitInMemory
 import PersistenceKit
 import Testing
+import ServingLib
 @testable import AriaMCP
 
 @Suite("ARIA v2 memory-list cursor session")
 struct AriaV2MemoryListTests {
-    private let estateID = UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!
-    private let firstID = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
-    private let secondID = UUID(uuidString: "00000000-0000-4000-8000-000000000002")!
-    private let thirdID = UUID(uuidString: "00000000-0000-4000-8000-000000000003")!
-    private let now = Date(timeIntervalSince1970: 1_700_000_000)
+    let estateID = UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!
 
-    private func authorization(_ context: String = "context") -> AriaV2MemoryListAuthorization {
+    let firstID = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
+
+    let secondID = UUID(uuidString: "00000000-0000-4000-8000-000000000002")!
+
+    let thirdID = UUID(uuidString: "00000000-0000-4000-8000-000000000003")!
+
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+
+    func authorization(_ context: String = "context") -> AriaV2MemoryListAuthorization {
         .init(callerID: "caller", contextID: context, policyVersion: "memory-list-v1")
     }
 
-    private func row(_ id: UUID, subject: String) -> AriaV2MemoryListRow {
+    /// Rows without an explicit event time share the suite's fixed `now`, so
+    /// the existing tests see equal event times and the UUID tie-break alone.
+    func row(_ id: UUID, subject: String, eventTime: Date? = nil) -> AriaV2MemoryListRow {
         .init(
             memoryID: id,
+            eventTime: eventTime ?? now,
             ancestryIDs: [], ancestryNames: ["Agentic Memory", "Planning"],
             eligibilityState: "current", visibilityState: "authorized",
             projection: ["subject": .string(subject)])
     }
 
-    private func service(
+    func service(
         provider: FakeSnapshotProvider,
         session: AriaV2MemoryListCursorSession = .init(),
         now: Date? = nil,
@@ -44,6 +56,34 @@ struct AriaV2MemoryListTests {
         return try JSONValue.parse(Data(contentsOf: url))
     }
 
+    @Test func memoryListForeignEstateIsInvalidArgument() async throws {
+        let kit = GeniusLocusKit()
+        let owner = OwnerCredentials(ownerIdentifier: "foreign-memory-list-estate")
+        let storage = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: now)
+        let handle = try await kit.open(storage: storage, owner: owner,
+                                        identityKeyStore: InMemoryEstateIdentityKeyStore(), now: now)
+        defer { Task { try? await kit.close(handle) } }
+        let dispatcher = ToolDispatcher(kit: kit, handle: handle)
+        let arguments: JSONValue = .object([
+            "wing": .string("Agentic Memory"),
+            "estate_id": .string("abcdefab-cdef-abcd-efab-cdefabcdefab"),
+        ])
+        let result = try await dispatcher.dispatch(name: "moot_memory_list", arguments: arguments)
+        let error = try #require(result.objectValue?["structuredContent"]?.objectValue?["error"]?.objectValue)
+        #expect(result.objectValue?["isError"] == .bool(true))
+        #expect(error["code"] == .string("invalid_argument"))
+        #expect(error["message"] == .string("The requested estate is not available to this caller."))
+        #expect(error["retryable"] == .bool(false))
+        #expect(error["recovery"] == nil)
+
+        let provider = FakeSnapshotProvider(snapshot: .init(
+            estateID: estateID, authorizationGeneration: "g1", rows: []))
+        _ = try await service(provider: provider).list(arguments: arguments)
+        let calls = await provider.calls
+        #expect(calls == 0, "Foreign estate admission must precede the snapshot provider")
+    }
+
     @Test func revisionMatchesTheFrozenCrossPortVector() async throws {
         let fixture = try fixture(named: "aria_v2_memory_list_revision_vectors.json")
         let expected = try #require(fixture.objectValue?["expected_sha256"]?.stringValue)
@@ -57,12 +97,14 @@ struct AriaV2MemoryListTests {
         let wingID = UUID(uuidString: "22222222-2222-4222-8222-222222222222")!
         let first = AriaV2MemoryListRow(
             memoryID: UUID(uuidString: "10000000-0000-4000-8000-000000000000")!,
+            eventTime: now,
             ancestryIDs: [parentID, wingID], ancestryNames: ["Agentic Memory", "inbox"],
             eligibilityState: "current", visibilityState: "bulk_exportable",
             projection: ["context": .null, "provenance": .string("agent"),
                          "subject": .null, "weight": .integer(7)])
         let last = AriaV2MemoryListRow(
             memoryID: UUID(uuidString: "f0000000-0000-4000-8000-000000000000")!,
+            eventTime: now,
             ancestryIDs: [parentID, wingID], ancestryNames: ["Agentic Memory", "inbox"],
             eligibilityState: "current", visibilityState: "bulk_exportable",
             projection: ["context": .string("planning"), "provenance": .null,
@@ -112,137 +154,8 @@ struct AriaV2MemoryListTests {
         #expect(finalData["next_cursor"] == nil)
     }
 
-    @Test func changedFullStateAndScopeMismatchesRefuseWithoutAPartialPage() async throws {
-        let provider = FakeSnapshotProvider(snapshot: .init(
-            estateID: estateID, authorizationGeneration: "g1",
-            rows: [row(firstID, subject: "first"), row(secondID, subject: "second")]))
-        let session = AriaV2MemoryListCursorSession()
-        let first = try await service(provider: provider, session: session).list(arguments: .object([
-            "wing": .string("Agentic Memory"), "limit": .integer(1),
-        ]))
-        let cursor = try #require(first.objectValue?["structuredContent"]?.objectValue?["data"]?.objectValue?["next_cursor"]?.stringValue)
-
-        await provider.replace(.init(
-            estateID: estateID, authorizationGeneration: "g2",
-            rows: [row(firstID, subject: "first changed"), row(secondID, subject: "second")]))
-        let stale = try await service(provider: provider, session: session).list(arguments: .object([
-            "wing": .string("Agentic Memory"), "limit": .integer(1), "cursor": .string(cursor),
-        ]))
-        let staleStructured = stale.objectValue?["structuredContent"]?.objectValue
-        #expect(staleStructured?["error"]?.objectValue?["code"] == .string("cursor_stale"))
-        #expect(staleStructured?["data"] == nil)
-
-        await provider.replace(.init(
-            estateID: estateID, authorizationGeneration: "g1",
-            rows: [row(firstID, subject: "first"), row(secondID, subject: "second")]))
-        let mismatch = try await service(provider: provider, session: session).list(arguments: .object([
-            "wing": .string("Other wing"), "limit": .integer(1), "cursor": .string(cursor),
-        ]))
-        #expect(mismatch.objectValue?["structuredContent"]?.objectValue?["error"]?.objectValue?["code"] == .string("cursor_mismatch"))
-
-        let authorizationMismatch = try await service(
-            provider: provider, session: session, authorization: authorization("other-context")
-        ).list(arguments: .object([
-            "wing": .string("Agentic Memory"), "limit": .integer(1), "cursor": .string(cursor),
-        ]))
-        #expect(authorizationMismatch.objectValue?["structuredContent"]?.objectValue?["error"]?.objectValue?["code"] == .string("cursor_mismatch"))
-    }
-
-    @Test func cursorExpiryAndRetentionCapsUseAbsoluteTTLThenLRU() async throws {
-        let session = AriaV2MemoryListCursorSession()
-        let scope = AriaV2MemoryListCursorSession.Scope(
-            estateID: estateID, wing: "Agentic Memory", room: nil, filter: nil)
-        let auth = authorization()
-        for index in 0..<33 {
-            _ = try await session.retain(
-                scope: scope, authorization: auth, revision: "r\(index)",
-                lastMemoryID: firstID, now: now.addingTimeInterval(TimeInterval(index)))
-        }
-        #expect(await session.retainedReferenceCount() == 32)
-
-        for index in 0..<257 {
-            _ = try await session.retain(
-                scope: scope, authorization: authorization("context-\(index)"), revision: "s\(index)",
-                lastMemoryID: secondID, now: now.addingTimeInterval(TimeInterval(100 + index)))
-        }
-        #expect(await session.retainedReferenceCount() == 256)
-
-        let oversizedScope = AriaV2MemoryListCursorSession.Scope(
-            estateID: estateID, wing: "Agentic Memory", room: nil,
-            filter: String(repeating: "x", count: AriaV2MemoryListCursorSession.maximumRetainedBytes))
-        await #expect(throws: AriaV2MemoryListCursorError.retainedStateLimit) {
-            _ = try await session.retain(
-                scope: oversizedScope, authorization: auth, revision: "too-large",
-                lastMemoryID: thirdID, now: now)
-        }
-
-        let provider = FakeSnapshotProvider(snapshot: .init(
-            estateID: estateID, authorizationGeneration: "g1",
-            rows: [row(firstID, subject: "first"), row(secondID, subject: "second")]))
-        let expirySession = AriaV2MemoryListCursorSession()
-        let initial = try await service(provider: provider, session: expirySession).list(arguments: .object([
-            "wing": .string("Agentic Memory"), "limit": .integer(1),
-        ]))
-        let cursor = try #require(initial.objectValue?["structuredContent"]?.objectValue?["data"]?.objectValue?["next_cursor"]?.stringValue)
-        let expired = try await service(
-            provider: provider, session: expirySession,
-            now: now.addingTimeInterval(AriaV2MemoryListCursorSession.absoluteTTL)).list(arguments: .object([
-                "wing": .string("Agentic Memory"), "limit": .integer(1), "cursor": .string(cursor),
-            ]))
-        #expect(expired.objectValue?["structuredContent"]?.objectValue?["error"]?.objectValue?["code"] == .string("cursor_expired"))
-    }
-
-    @Test func requestIsStrictAndSnapshotLimitFailureHasNoPage() async throws {
-        let emptyRoom = try AriaV2MemoryListRequest(arguments: .object([
-            "wing": .string("Agentic Memory"), "room": .string(""), "filter": .string("missing_subject"),
-        ]))
-        #expect(emptyRoom.room == nil)
-        #expect(emptyRoom.filter == "missing_subject")
-        #expect(throws: JSONRPCError.self) {
-            _ = try AriaV2MemoryListRequest(arguments: .object([
-                "wing": .string("Agentic Memory"), "unexpected": .bool(true),
-            ]))
-        }
-        #expect(throws: JSONRPCError.self) {
-            _ = try AriaV2MemoryListRequest(arguments: .object([
-                "wing": .string("Agentic Memory"), "filter": .string("all"),
-            ]))
-        }
-        let provider = FakeSnapshotProvider(error: .rowLimitExceeded(table: "drawers", limit: 250_000))
-        let result = try await service(provider: provider).list(arguments: .object([
-            "wing": .string("Agentic Memory"),
-        ]))
-        let structured = result.objectValue?["structuredContent"]?.objectValue
-        #expect(structured?["error"]?.objectValue?["code"] == .string("inventory_too_large"))
-        #expect(structured?["data"] == nil)
-    }
-}
-
-private actor FakeSnapshotProvider: AriaV2MemoryListSnapshotProvider {
-    private var snapshot: AriaV2MemoryListSnapshot?
-    private let error: InventorySnapshotError?
-
-    init(snapshot: AriaV2MemoryListSnapshot) {
-        self.snapshot = snapshot
-        error = nil
-    }
-
-    init(error: InventorySnapshotError) {
-        snapshot = nil
-        self.error = error
-    }
-
-    func replace(_ snapshot: AriaV2MemoryListSnapshot) { self.snapshot = snapshot }
-
-    func immutableAuthorizedSnapshot(
-        estateID: UUID,
-        wing: String,
-        room: String?,
-        filter: String?,
-        authorization: AriaV2MemoryListAuthorization
-    ) async throws -> AriaV2MemoryListSnapshot {
-        _ = (estateID, wing, room, filter, authorization)
-        if let error { throw error }
-        return snapshot!
+    /// A whole-millisecond instant. `Double(ms) / 1000` is exact for these values.
+    func instant(ms: Int64) -> Date {
+        Date(timeIntervalSince1970: Double(ms) / 1000)
     }
 }

@@ -1,8 +1,8 @@
 #!/bin/bash
-# json_import_determinism.sh — MXE-JI-1 Part 6 verification script.
+# json_import_determinism.sh — JSON import determinism verification script.
 #
-# Benchmark-agnostic; runnable by Adams in post-flight and by Skippy
-# post-merge against the built products of both ports. Proves, by
+# Benchmark-agnostic; runnable from any checkout of this package against
+# the built products of both ports. Proves, by
 # execution rather than prose:
 #   (a) a malformed seed file performs zero writes and the lane errors,
 #   (b) a lineage collision is a hard error,

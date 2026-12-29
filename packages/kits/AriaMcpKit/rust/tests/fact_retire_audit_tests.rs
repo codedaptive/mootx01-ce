@@ -1,3 +1,4 @@
+// codechi:test rit
 //! fact_retire_audit_tests.rs — Gate tests that prove `moot_retire_fact`
 //! wires `changedBy` and `reason` into the `_storagekit_audit` row.
 //!
@@ -8,18 +9,17 @@
 //!   CoordinatorKnowledgeJournalLower::retire_fact →
 //!   coordinator.withdraw_kg_fact → _storagekit_audit row.
 //!
-//! `admit()` at rust/src/surface.rs:2337-2354 (NOT rust/src/v2/surface.rs)
-//! populates `caller_binding` from
-//! `registry.server_identity`; `retire_fact` at v2/knowledge_journal.rs:180
-//! passes `&a.caller_binding` and `r.reason.as_deref()` to `withdraw_kg_fact`.
-//! Both are what the tests assert.
+//! `admit()` in rust/src/surface/selected_knowledge_journal_authority_v2_knowledge_journal_authority.rs:12 populates
+//! `caller_binding` from the authority's `caller_binding`, which the public
+//! lane sets to `registry.server_identity`; `retire_fact` in
+//! v2/knowledge_journal/coordinator_knowledge_journal_lower_v2_knowledge_journal_lower.rs passes `&a.caller_binding` and
+//! `r.reason.as_deref()` to `withdraw_kg_fact`. Both are what the tests assert.
 //!
 //! The fact_id is extracted from the v2 structured result:
 //!   result["result"]["structuredContent"]["data"]["fact_id"]
-//!
-//! Mirrors Swift `FactRetireAuditTests.swift` in AriaMCPTests.
 
-use aria_mcp::{dispatcher::Dispatcher, estate_registry::EstateRegistry, jsonrpc::JSONRPCRequest};
+use aria_mcp::{dispatcher::Dispatcher, estate_registry::EstateRegistry};
+use serving_lib::JSONRPCRequest;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -28,11 +28,11 @@ use aria_mcp::{dispatcher::Dispatcher, estate_registry::EstateRegistry, jsonrpc:
 /// Drive tools/call through the full Dispatcher::handle path — the shipped
 /// server route — and return the outer JSONRPC response.
 fn call(dispatcher: &Dispatcher, tool: &str, arguments: serde_json::Value) -> serde_json::Value {
-    let request = JSONRPCRequest::decode(&serde_json::json!({
+    let request = JSONRPCRequest::decode(&serving_lib::JsonValue::try_from(serde_json::json!({
         "jsonrpc": "2.0", "id": 1, "method": "tools/call",
         "params": { "name": tool, "arguments": arguments }
-    })).expect("test JSONRPC request must decode");
-    serde_json::to_value(dispatcher.handle(&request)).expect("response must serialize")
+    })).unwrap()).expect("test JSONRPC request must decode");
+    serde_json::from_slice::<serde_json::Value>(&dispatcher.handle(&request).encoded()).expect("response must serialize")
 }
 
 /// Extract the v2 structuredContent.data block from a tools/call result.
@@ -49,7 +49,7 @@ fn is_success(result: &serde_json::Value) -> bool {
 // ---------------------------------------------------------------------------
 
 /// Retire a fact with reason="audit-reason-a". The audit row must carry
-/// that exact reason. Before the fix, reason was always None.
+/// that exact reason.
 #[test]
 fn retire_fact_audit_row_carries_reason() {
     const SERVER_ID: &str = "aria-mcp-server";
@@ -81,11 +81,9 @@ fn retire_fact_audit_row_carries_reason() {
         is_success(&retire_result),
         "moot_retire_fact must return isError:false; got: {retire_result}"
     );
-    assert_eq!(
-        data(&retire_result)["fact_id"].as_str().unwrap_or(""),
-        fact_id_str.as_str(),
-        "moot_retire_fact must echo the fact_id in structuredContent.data; got: {retire_result}"
-    );
+    // The reply names no fact: the id is the caller's (R-370).
+    assert_eq!(data(&retire_result), &serde_json::json!({}), "{retire_result}");
+    assert_eq!(retire_result["result"]["content"][0]["text"], "Retired fact.", "{retire_result}");
 
     // Inspect the audit row.
     let events = store
@@ -103,11 +101,11 @@ fn retire_fact_audit_row_carries_reason() {
 }
 
 // ---------------------------------------------------------------------------
-// Test 2: actor is server identity, not the old constant
+// Test 2: actor is the server identity
 // ---------------------------------------------------------------------------
 
 /// The audit actor must equal the server_identity injected at registry
-/// construction, not the old hard-coded constant "aria-v2-retire-fact".
+/// construction.
 #[test]
 fn retire_fact_audit_actor_equals_server_identity() {
     const SERVER_ID: &str = "test-mootx01-host";

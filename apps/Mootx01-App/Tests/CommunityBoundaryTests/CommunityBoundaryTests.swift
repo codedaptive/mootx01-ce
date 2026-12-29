@@ -54,6 +54,23 @@ struct CommunityBoundaryTests {
         }
     }
 
+    // The SwiftPM test host has no Localizable table for these keys, so
+    // String(localized:) returns the English source text.
+    @MainActor
+    @Test("blocked status shows the mapped daemon reason", arguments: [
+        ("authority-insufficient", "This operation requires an authority the resident daemon does not currently hold."),
+        ("fixture-unknown-reason", "The resident daemon reported a reason this app does not recognize."),
+    ])
+    func blockedStatusShowsMappedReason(code: String, expected: String) async {
+        let model = CommunityAppModel(
+            connector: CommunityConnectionFixture(state: .blocked(reason: code))
+        )
+
+        await model.start()
+
+        #expect(model.status == expected)
+    }
+
     @MainActor
     @Test("a bounded daemon refusal reason remains visible")
     func blockedReasonIsVisible() async {

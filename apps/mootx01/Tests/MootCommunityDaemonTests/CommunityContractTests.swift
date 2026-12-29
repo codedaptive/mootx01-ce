@@ -1,18 +1,15 @@
 // CommunityContractTests.swift
+// One behaviour's tests (contract identity) kept whole under the 300-line test rule.
 //
-// Wave A1b: Contract identity endpoint tests.
+// Contract identity endpoint tests.
 //
 // Test coverage:
-//   A1b-CT1  SHA-256 fixture-bundle digest matches embedded constant AND
+//   SHA-256 fixture-bundle digest matches embedded constant AND
 //            the frozen value in apps/mootx01/Contracts/community-1.1/fixture-bundle.sha256.
-//   A1b-C1   Identity endpoint returns exact contract identity with live estateID.
-//   A1b-C2   Unknown moot_community_* method → methodNotFound.
-//   A1b-C3   Non-empty arguments → invalidParams (fail-closed).
-//   A1b-C4   FirstPartyAuthServer challenge/establish handshake with live descriptor.
-//   A1b-C5   self-report mode never constructs an auth server (darkness check).
-//
-// Method: RED → GREEN. Tests were written before the production code, verified
-// red on stub sources, then made green by the Wave A1b implementation.
+//   Identity endpoint returns exact contract identity with live estateID.
+//   Unknown moot_community_* method → methodNotFound.
+//   Non-empty arguments → invalidParams (fail-closed).
+//   self-report mode never constructs an auth server (darkness check).
 
 import Testing
 import Foundation
@@ -24,6 +21,7 @@ import MootDaemonProvider
 import LocusKit
 import PersistenceKit
 import PersistenceKitSQLite
+import ServingLib
 
 // MARK: - Helpers
 
@@ -89,7 +87,7 @@ private func authenticatedCommunityDispatcher(
         )
 }
 
-// MARK: - A1b-CT1: Digest honesty
+// MARK: - Digest honesty
 
 @Test("A1b-CT1: fixture-bundle digest matches embedded constant and frozen sha256 file")
 func fixtureDigestHonesty() throws {
@@ -115,7 +113,7 @@ func fixtureDigestHonesty() throws {
         let data = try Data(contentsOf: fileURL)
 
         // Relative path from contractRoot (NOT from repoRoot), matching Python's
-        // path.relative_to(ROOT).as_posix() where ROOT = apps/mootx01/Contracts/community-1.1/.
+        // path.relative_to(ROOT).as_posix where ROOT = apps/mootx01/Contracts/community-1.1/.
         // Produces "contract.json" and "fixtures/<name>.json", which is exactly
         // what verify_contract.py feeds to SHA-256.
         let relativePath = fileURL.path.hasPrefix(contractRoot.path + "/")
@@ -160,8 +158,9 @@ private enum TestError: Error {
     case encodingFailed(String)
 }
 
-// MARK: - A1b-C1: Identity endpoint returns live estateID
+// MARK: - Identity endpoint returns live estateID
 
+// slow: end-to-end product validation (live estate, FDC build)
 @Test("A1b-C1: identity endpoint returns exact contract identity with live estate UUID")
 func identityEndpointReturnsLiveEstateID() async throws {
     let scratch = try Scratch()
@@ -218,7 +217,7 @@ func identityEndpointReturnsLiveEstateID() async throws {
     #expect(sc["estateID"] == JSONValue.string(expectedEstateID))
 }
 
-// MARK: - A1b-C2: Unknown method → methodNotFound
+// MARK: - Unknown method → methodNotFound
 
 @Test("A1b-C2: unknown moot_community_* method returns methodNotFound")
 func unknownCommunityMethodFails() async throws {
@@ -247,7 +246,7 @@ func unknownCommunityMethodFails() async throws {
     #expect(error.code == JSONRPCErrorCode.methodNotFound)
 }
 
-// MARK: - A1b-C3: Extra args → invalidParams (fail-closed)
+// MARK: - Extra args → invalidParams (fail-closed)
 
 @Test("A1b-C3: non-empty arguments to identity tool returns invalidParams")
 func extraArgsFailClosed() async throws {
@@ -276,95 +275,7 @@ func extraArgsFailClosed() async throws {
     #expect(error.code == JSONRPCErrorCode.invalidParams)
 }
 
-// MARK: - A1b-C4: FirstPartyAuthServer real auth lane
-
-@Test("A1b-C4: FirstPartyAuthServer challenge/establish succeeds with live descriptor")
-func firstPartyAuthLaneWorks() async throws {
-    // The fixed test root: (0..<32).map { UInt8($0) } — test-only; never production.
-    let testRoot: [UInt8] = (0..<32).map { UInt8($0) }
-
-    // Build a descriptor that is MAC-valid under the test root.
-    // Uses the same vector pattern as FirstPartyAuthServerTests.signedDescriptor().
-    var descriptor = FirstPartyDescriptor(
-        schemaVersion: 2,
-        providerIdentifier: FirstPartyAuthProtocol.providerIdentifier,
-        serviceIdentifier: FirstPartyAuthProtocol.serviceIdentifier,
-        endpoint: FirstPartyAuthProtocol.endpoint,
-        authProtocol: FirstPartyAuthProtocol.authProtocolIdentifier,
-        authKeyIdentifier: FirstPartyAuthProtocol.authKeyIdentifier,
-        publishedAt: 1_766_000_000,
-        instanceIdentifier: testInstanceID,
-        estateIdentifier: UUID(uuidString: "A1B00000-0000-0000-0000-000000000002")!,
-        binaryVersion: "1.1.0",
-        contractRevision: FirstPartyAuthProtocol.contractRevision,
-        mcpProtocolVersion: FirstPartyAuthProtocol.mcpProtocolVersion,
-        capabilities: [FirstPartyAuthProtocol.serviceIdentifier],
-        credentialGeneration: 1,
-        descriptorGeneration: 1,
-        descriptorMAC: []
-    )
-    // Compute the genuine MAC under the test root.
-    descriptor.descriptorMAC = FirstPartyAuthProtocol.hmacSHA256(
-        key: FirstPartyAuthProtocol.descriptorKey(installationRoot: testRoot),
-        message: descriptor.macInput()
-    )
-
-    // Build auth server with the fixed root provider (in-process, no Keychain).
-    // `let` (not `var`) so Swift 6 allows capture in the @Sendable `now` closure.
-    let clockSeconds: UInt64 = 1_766_000_100
-    let authServer = FirstPartyAuthServer(
-        rootProvider: FixedFirstPartyRootProvider(root: testRoot),
-        descriptor: descriptor,
-        serverName: "mootx01",
-        now: { clockSeconds },
-        randomBytes: { count in (0..<count).map { UInt8($0 & 0xFF) } }
-    )
-
-    // Step 1: challenge — the client presents the descriptor digest.
-    let clientNonce: [UInt8] = [UInt8](repeating: 0xC1, count: 32)
-    let challenged = try await authServer.challenge(
-        clientNonce: clientNonce,
-        descriptorDigest: descriptor.digest()
-    )
-
-    // Step 2: establish — client derives its proof and sends it.
-    let transcript = FirstPartyAuthProtocol.sessionTranscript(
-        descriptorDigest: descriptor.digest(),
-        providerIdentifier: descriptor.providerIdentifier,
-        serviceIdentifier: descriptor.serviceIdentifier,
-        endpoint: descriptor.endpoint,
-        instanceIdentifier: descriptor.instanceIdentifier,
-        estateIdentifier: descriptor.estateIdentifier,
-        binaryVersion: descriptor.binaryVersion,
-        descriptorSchemaVersion: descriptor.schemaVersion,
-        contractRevision: descriptor.contractRevision,
-        mcpProtocolVersion: descriptor.mcpProtocolVersion,
-        credentialGeneration: descriptor.credentialGeneration,
-        descriptorGeneration: descriptor.descriptorGeneration,
-        clientNonce: clientNonce,
-        serverNonce: challenged.serverNonce,
-        sessionIdentifier: challenged.sessionIdentifier,
-        issuedAt: challenged.issuedAt,
-        idleExpiry: challenged.idleExpiry,
-        absoluteExpiry: challenged.absoluteExpiry
-    )
-    let authKey = FirstPartyAuthProtocol.authKey(
-        installationRoot: testRoot,
-        descriptorDigest: descriptor.digest()
-    )
-    let clientProof = FirstPartyAuthProtocol.clientProof(authKey: authKey, transcript: transcript)
-
-    // Establish: must not throw — a correct proof on the real auth lane succeeds.
-    let _ = try await authServer.establish(
-        sessionIdentifier: challenged.sessionIdentifier,
-        clientProof: clientProof
-    )
-
-    // Auth lane established — the real FirstPartyAuthServer did NOT bypass auth.
-    // Any error above would propagate as a test failure.
-}
-
-// MARK: - A1b-C5: self-report mode is dark (no HTTP server)
+// MARK: - self-report mode is dark (no HTTP server)
 
 @Test("A1b-C5: self-report mode exits 0 without constructing an HTTP server")
 func selfReportModeDark() async {

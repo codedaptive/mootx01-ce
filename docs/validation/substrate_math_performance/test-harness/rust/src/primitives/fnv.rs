@@ -1,8 +1,7 @@
 // src/primitives/fnv.rs
 //
-// Mirror of Swift FNVPrimitive.swift. Calls the real reference at
-// glref-rust-fnv.rs via substrate-lib (aliased as substrate_kit
-// in this crate).
+// Mirror of Swift FNVPrimitive.swift. Calls the production FNV-1a
+// implementation in substrate_types::fnv.
 //
 // The primitive exercises all three FNV-1a entry points the
 // substrate exports: hash64, hash32, and the 16-bit fold of
@@ -37,7 +36,7 @@ impl FNVPrimitive {
         PrimitiveDescriptor {
             name: "fnv",
             cookbook_section: "§3.3",
-            reference_file: "glref-rust-fnv.rs",
+            reference_file: "SubstrateTypes/rust/src/fnv.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -91,7 +90,7 @@ impl FNVPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-fnv.rs".to_string(),
+                reference_file: "SubstrateTypes/rust/src/fnv.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

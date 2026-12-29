@@ -1,7 +1,7 @@
-# MootNotepad — Technical Spec
+# MootNotepad: Technical Spec
 
 A minimal notes app whose **entire backing store is a MOOT estate**. No Core
-Data, no SwiftData, no files — every note is a MOOT *drawer*, and the note list
+Data, no SwiftData, no files: every note is a MOOT *drawer*, and the note list
 is rebuilt by recalling those drawers from the substrate.
 
 ## What it demonstrates
@@ -10,7 +10,7 @@ is rebuilt by recalling those drawers from the substrate.
   authoritative state of its own; `NotepadModel.notes` is a cache of what the
   MOOT holds. Every write re-reads from the substrate to stay in step with it.
 - **The five-tool CRUD surface** over the ARIA tool API.
-- **The structured-result contract** — reading `structuredContent.results`
+- **The structured-result contract**: reading `structuredContent.results`
   rows instead of the human-readable text, and hydrating bodies by id.
 - **Sample-data seeding** on first launch.
 
@@ -24,7 +24,7 @@ All calls go through one `MootBridge`, acquired from `GatewayRuntime.shared`.
 | Load note bodies | `moot_memory_get` | `ids` (from the search), `depth: "full"` | Build `Note` rows from `id`, `room`, `content`; filter to room `notes` |
 | New note | `moot_file_memory` | `content`, `location: "notes"` | Ignore returned text; `refresh()` to re-read |
 | Delete note | `moot_withdraw_memory` | `id` (drawer id from the result row) | `refresh()` to re-read |
-| Toolbar summary | `moot_estate_status` | — | Show first line |
+| Toolbar summary | `moot_estate_status` | n/a | Show first line |
 
 Arguments are `JSONValue` (`import AriaMCP`): `.string(…)`, `.double(…)`.
 

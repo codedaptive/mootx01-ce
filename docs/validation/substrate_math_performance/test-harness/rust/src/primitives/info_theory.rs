@@ -31,7 +31,7 @@ impl InfoTheoryPrimitive {
         PrimitiveDescriptor {
             name: "info_theory",
             cookbook_section: "§8.11",
-            reference_file: "glref-rust-info_theory.rs",
+            reference_file: "SubstrateML/rust/src/info_theory.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -74,7 +74,7 @@ impl InfoTheoryPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-info_theory.rs".to_string(),
+                reference_file: "SubstrateML/rust/src/info_theory.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

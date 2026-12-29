@@ -1,8 +1,10 @@
+// RecallTierFilterTests.swift
+// One suite, one behaviour (recall-tier default injection and its suppression), 204 lines: stays whole under the small-files rule (tests under 300).
 import Foundation
 import Testing
 @testable import LocusKit
 
-/// AC-6 (SPEC_CONSOLIDATION_VAGUE_RECALL §7): `insertDefaults` injects the tier
+/// Per SPEC_CONSOLIDATION_VAGUE_RECALL §7, `insertDefaults` injects the tier
 /// default only when no caller filter constrains the tier axis. Classifier
 /// suppression is verified with explicit tier filters, `.all`/`.any`/`.not`
 /// nesting included (mirrors the existing sensitivity-default parity contract).
@@ -11,32 +13,26 @@ import Testing
 /// `BitmapEvaluator.evaluate` directly with crafted drawers whose operational
 /// bitmaps exercise the four RecallTier cases.
 ///
-/// Two classes of drawers:
+/// Three classes of drawers:
 ///   - `ordinary`: both bits 20/21 clear → passes all tier filters
 ///   - `absorbed`: bit 21 set (representedByVague) → excluded by default
 ///   - `vague`: bit 20 set (isVague) → included in currentAndVague, excluded
 ///              from currentOnly
-@Suite("RecallTierFilterTests — AC-6 default injection parity")
+@Suite("RecallTierFilterTests — AC-6 default injection parity", .scratchDirectory)
 struct RecallTierFilterTests {
 
     // MARK: - Store fixture
 
     private func makeStore() async throws -> (DrawerStore, URL) {
         let name = "locuskit-tier-test-\(UUID().uuidString).sqlite"
-        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(name)
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let url = TestScratch.directory.appendingPathComponent(name)
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         return (store, url)
-    }
-
-    private func cleanup(_ url: URL) {
-        try? FileManager.default.removeItem(at: url)
-        try? FileManager.default.removeItem(at: url.appendingPathExtension("sqlite-wal"))
-        try? FileManager.default.removeItem(at: url.appendingPathExtension("sqlite-shm"))
     }
 
     // MARK: - Drawer factories
 
-    /// Ordinary pre-Wave-2 drawer: both bits 20/21 clear.
+    /// Ordinary drawer: both bits 20/21 clear.
     private func ordinaryDrawer(id: String = "ord-1") -> Drawer {
         Drawer(
             id: TestStorage.tid(id),
@@ -83,7 +79,6 @@ struct RecallTierFilterTests {
     @Test("AC-6: no tier filter in chain → .currentAndVague injected → absorbed drawer excluded")
     func noTierFilter_absorbedExcluded() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         let drawers = [ordinaryDrawer(id: "ord-1"), absorbedDrawer(id: "abs-1")]
         // Use explicit state/trust/sensitivity filters to suppress those defaults,
         // leaving the recallTier slot empty so `.currentAndVague` is injected.
@@ -103,7 +98,6 @@ struct RecallTierFilterTests {
     @Test("AC-6: explicit .recallTier(.all) suppresses default injection → absorbed included")
     func explicitRecallTierAll_absorbedIncluded() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         let drawers = [ordinaryDrawer(id: "ord-2"), absorbedDrawer(id: "abs-2")]
         // Explicit .recallTier(.all) → no default injected → absorbed passes.
         let frame = RecallFrame(filterChain: [.recallTier(.all)])
@@ -116,7 +110,6 @@ struct RecallTierFilterTests {
     @Test("AC-6: .recallTier(.vagueOnly) restricts to vague items only")
     func vagueOnly_onlyVagueItemsPass() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         let drawers = [
             ordinaryDrawer(id: "ord-3"),
             absorbedDrawer(id: "abs-3"),
@@ -133,7 +126,6 @@ struct RecallTierFilterTests {
     @Test("AC-6: .recallTier(.currentOnly) excludes vague items and absorbed constituents")
     func currentOnly_excludesVagueAndAbsorbed() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         let drawers = [
             ordinaryDrawer(id: "ord-4"),
             absorbedDrawer(id: "abs-4"),
@@ -150,7 +142,6 @@ struct RecallTierFilterTests {
     @Test("AC-6: .recallTier(.currentAndVague) includes ordinary and vague, excludes absorbed")
     func currentAndVague_includesVagueExcludesAbsorbed() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         let drawers = [
             ordinaryDrawer(id: "ord-5"),
             absorbedDrawer(id: "abs-5"),
@@ -172,7 +163,6 @@ struct RecallTierFilterTests {
     @Test("AC-6: .all([.recallTier(...)]) suppresses default injection")
     func nestedInAll_suppressesDefault() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         let drawers = [ordinaryDrawer(id: "ord-6"), absorbedDrawer(id: "abs-6")]
         // .all wrapping a recallTier → suppresses default injection.
         let frame = RecallFrame(filterChain: [.all([.recallTier(.all)])])
@@ -185,7 +175,6 @@ struct RecallTierFilterTests {
     @Test("AC-6: .any([.recallTier(...)]) suppresses default injection")
     func nestedInAny_suppressesDefault() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         let drawers = [ordinaryDrawer(id: "ord-7"), absorbedDrawer(id: "abs-7")]
         // .any wrapping a recallTier → suppresses default injection.
         let frame = RecallFrame(filterChain: [.any([.recallTier(.all)])])
@@ -198,12 +187,10 @@ struct RecallTierFilterTests {
     @Test("AC-6: .not(.recallTier(...)) suppresses default injection")
     func nestedInNot_suppressesDefault() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         let drawers = [ordinaryDrawer(id: "ord-8"), absorbedDrawer(id: "abs-8")]
         // .not wrapping a recallTier → suppresses default injection.
-        // .not(.recallTier(.currentOnly)) = accept everything that isn't currentOnly,
-        // which for the absorbed drawer means: passes the NOT gate (absorbed fails
-        // .currentOnly, so NOT(.currentOnly) = true for absorbed).
+        // .not(.recallTier(.currentOnly)) passes what currentOnly rejects, so the
+        // default is not injected.
         let frame = RecallFrame(filterChain: [.not(.recallTier(.currentOnly))])
         let result = try await BitmapEvaluator.evaluate(
             frame: frame, drawers: drawers, store: store)

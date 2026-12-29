@@ -47,7 +47,7 @@ impl FormalConceptAnalysisPrimitive {
         PrimitiveDescriptor {
             name: "formal_concept_analysis",
             cookbook_section: "§8 (pure engine)",
-            reference_file: "SubstrateML/Sources/SubstrateML/FormalConceptAnalysis.swift",
+            reference_file: "SubstrateML/rust/src/formal_concept_analysis.rs",
             generate: Self::generate,
             validate: Self::validate,
         }

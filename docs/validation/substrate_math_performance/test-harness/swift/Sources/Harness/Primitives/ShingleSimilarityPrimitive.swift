@@ -31,7 +31,7 @@ public enum ShingleSimilarityPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "shingle_similarity",
         cookbookSection: "§8.20",
-        referenceFile: "ShingleSimilarity.swift",
+        referenceFile: "SubstrateML/Sources/SubstrateML/ShingleSimilarity.swift",
         generate: generate,
         validate: validate
     )
@@ -80,7 +80,7 @@ public enum ShingleSimilarityPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "ShingleSimilarity.swift"),
+                referenceFile: "SubstrateML/Sources/SubstrateML/ShingleSimilarity.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

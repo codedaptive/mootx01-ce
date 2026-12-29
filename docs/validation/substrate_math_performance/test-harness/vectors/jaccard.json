@@ -412,11 +412,11 @@
   ],
   "cookbook_section": "§8.21",
   "format_version": "1",
-  "generated_at": "2026-08-20T15:44:29Z",
+  "generated_at": "2026-10-18T11:20:55Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "Jaccard.swift"
+    "reference_file": "SubstrateTypes/Sources/SubstrateTypes/Jaccard.swift"
   },
   "output_crc32": "0x2fe8941e",
   "primitive": "jaccard",

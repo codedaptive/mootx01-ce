@@ -10,8 +10,7 @@ extension Data {
     /// 5.1's `Set-Content -Encoding UTF8` — prepend a BOM, which
     /// `JSONSerialization` rejects (and TOML/YAML parsers treat as a stray
     /// leading character). Stripping it before parsing keeps config reads
-    /// non-destructive. Mirrors the Rust `core::merge::strip_bom` on the
-    /// parallel port so both verticals tolerate the same files.
+    /// non-destructive.
     var strippingLeadingUTF8BOM: Data {
         starts(with: [0xEF, 0xBB, 0xBF]) ? Data(dropFirst(3)) : self
     }

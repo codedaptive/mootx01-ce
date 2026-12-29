@@ -18,12 +18,18 @@
 // the same projection across runs and across processes; this is
 // required for storage and retrieval to round-trip.
 //
+// `projectBatch(vectors:seed:)` is the batched form of `project`. It
+// groups the vectors by dimension and runs each group through one
+// SubstrateKernel batch call. Its output is bit-identical to calling
+// `project` once per vector.
+//
 // Cosine similarity is preserved approximately: the Hamming
 // distance between two FloatSimHash outputs is proportional to
 // the angular distance between the input vectors. See cookbook
 // section 3.6 for the proof.
 
 import Foundation
+import Synchronization
 import SubstrateTypes
 import SubstrateKernel
 
@@ -48,47 +54,95 @@ public enum FloatSimHash {
         // `planes(seed:dim:)` materializes the ±1 hyperplane set; the kernel
         // applies it (pure signed-sum-and-sign). The platform kernel is selected
         // once and cached — re-selecting per call would re-run backend detection
-        // and telemetry on the hot encode path. A SIMD float backend (1.1) drops
-        // in at the kernel with no change to this call site.
+        // and telemetry on the hot encode path. Backend choice is made inside
+        // the kernel, so this call site does not change with it.
         return Self.dispatchKernel.floatSimHashProject(
             vector: vector,
-            planes: planes(seed: seed, dim: vector.count))
+            planes: cachedPlanes(seed: seed, dim: vector.count))
     }
 
-    /// The platform kernel, selected once and reused. On aarch64 this is
-    /// `SimdKernel`, which inherits the scalar `floatSimHashProject` reference
-    /// until the 1.1 SIMD float backend lands and overrides it.
-    private static let dispatchKernel: any SubstrateKernel =
-        PortableKernel.kernelForCurrentPlatform()
+    /// Project a batch of float vectors. Element `i` of the result is
+    /// `project(vector: vectors[i], seed: seed)`, bit for bit, for every `i`.
+    ///
+    /// The vectors may differ in dimension. An empty vector projects to the
+    /// zero fingerprint, as in `project`. The result has one fingerprint per
+    /// input, in input order.
+    ///
+    /// Routing: a batch of zero or one vector maps the single-vector op
+    /// directly, because SUBSTRATEKERNEL_SPEC § 5.4 keeps batch size one on
+    /// the single-vector path. From two vectors up, the non-empty vectors are
+    /// grouped by dimension, and each group makes one `floatSimHashProjectBatch`
+    /// call on the planes for its (seed, dim). Results are written back by
+    /// index, so the order in which the groups run cannot change the output.
+    ///
+    /// - Parameters:
+    ///   - vectors: dense input vectors, each of any dimension.
+    ///   - seed: deterministic seed for hyperplane generation, as in `project`.
+    public static func projectBatch(vectors: [[Float]], seed: UInt64) -> [Fingerprint256] {
+        guard vectors.count >= 2 else {
+            return vectors.map { Self.project(vector: $0, seed: seed) }
+        }
+        let zero = Fingerprint256(block0: 0, block1: 0, block2: 0, block3: 0)
+        var out = [Fingerprint256](repeating: zero, count: vectors.count)
 
-    /// Materialize the ±1 hyperplane set this projection uses for `dim`, as a
-    /// `FloatSimHashPlanes` for the SubstrateKernel dispatch op
-    /// `floatSimHashProject(vector:planes:)` (SUBSTRATEKERNEL_SPEC § 5.4).
-    ///
-    /// The planes are generated in the SAME SplitMix64 draw order `project`
-    /// consumes them — 256 hyperplanes outer, `dim` coordinates inner — so the
-    /// kernel op fed these planes reproduces `project(vector:seed:)` bit for
-    /// bit. A sign bit is set when the draw's low bit is 1, i.e. plane = +1,
-    /// matching `project`'s `(u & 1) == 0 ? -1 : 1`.
-    ///
-    /// Deterministic and seed-immutable: callers cache the result per
-    /// (seed, dim) and reuse it across every projection under that seed.
-    public static func planes(seed: UInt64, dim: Int) -> FloatSimHashPlanes {
-        precondition(dim >= 0, "dim must be non-negative")
-        let total = 256 * dim
-        var words = [UInt64](repeating: 0, count: (total + 63) / 64)
-        var rng = SplitMix64(seed: seed)
-        var bitIndex = 0
-        for _ in 0..<256 {
-            for _ in 0..<dim {
-                let u = rng.next()
-                if (u & 1) == 1 {
-                    words[bitIndex >> 6] |= (UInt64(1) << UInt64(bitIndex & 63))
-                }
-                bitIndex += 1
+        // Indices of the non-empty vectors, keyed by dimension. Empty vectors
+        // are not grouped, so their slots keep the zero fingerprint.
+        var indicesByDim: [Int: [Int]] = [:]
+        for (i, vector) in vectors.enumerated() where !vector.isEmpty {
+            indicesByDim[vector.count, default: []].append(i)
+        }
+
+        // Dimensions are visited in ascending order so the kernel calls and
+        // the plane-cache traffic repeat in the same order on every run.
+        // Dictionary iteration order is randomized per process. The output
+        // would not differ either way, but the call sequence should not
+        // depend on it.
+        for (dim, indices) in indicesByDim.sorted(by: { $0.key < $1.key }) {
+            let group = indices.map { vectors[$0] }
+            // One planes lookup per group per call. The cache is cleared
+            // wholesale past `cacheLimit`, so a batch with more distinct
+            // dimensions than that regenerates planes on repeated calls.
+            // Results are unaffected; only the cost changes.
+            let planes = cachedPlanes(seed: seed, dim: dim)
+            let projected = Self.dispatchKernel.floatSimHashProjectBatch(
+                vectors: group, planes: planes)
+            for (slot, i) in indices.enumerated() {
+                out[i] = projected[slot]
             }
         }
-        return FloatSimHashPlanes(dim: dim, signBits: words)
+        return out
     }
-}
 
+    /// The plane set for (`seed`, `dim`), generated once and reused.
+    ///
+    /// Generating it draws 256 x `dim` SplitMix64 values (about half a million
+    /// for a 2048-dimension Random Indexing vector) and costs more than the
+    /// projection it feeds, so a per-call rebuild dominated whole-estate
+    /// re-embeds. The planes are a pure function of (seed, dim), so a cached
+    /// copy is bit-identical to a fresh one. Real callers use one or two
+    /// (seed, dim) pairs; the cache is dropped wholesale past `cacheLimit`
+    /// so a caller sweeping many dimensions cannot grow it without bound.
+    private static func cachedPlanes(seed: UInt64, dim: Int) -> FloatSimHashPlanes {
+        let key = PlaneKey(seed: seed, dim: dim)
+        if let hit = planeCache.withLock({ $0[key] }) { return hit }
+        let fresh = planes(seed: seed, dim: dim)
+        planeCache.withLock { cache in
+            if cache.count >= cacheLimit { cache.removeAll() }
+            cache[key] = fresh
+        }
+        return fresh
+    }
+
+    private struct PlaneKey: Hashable { let seed: UInt64; let dim: Int }
+    private static let cacheLimit = 8
+    private static let planeCache = Mutex<[PlaneKey: FloatSimHashPlanes]>([:])
+
+    /// The platform kernel, selected once and reused. On arm64 the selection
+    /// is `SimdKernel`. It overrides `floatSimHashProjectBatch`, the op
+    /// `projectBatch` uses, and does not override `floatSimHashProject`, so
+    /// `project` runs the scalar reference. Below the SIMD batch crossover of
+    /// four vectors, the batch op maps the single op, so a small group also
+    /// runs the scalar reference.
+    private static let dispatchKernel: any SubstrateKernel =
+        PortableKernel.kernelForCurrentPlatform()
+}

@@ -64,3 +64,4 @@ An empty estate produces "sha256:{sha256_of_empty_string}:0".
 | endofday-single-drawer.json | End-of-day session with one drawer |
 | weekly-single-drawer.json | Weekly session with one drawer |
 | empty-estate.json | Any kind session with an empty estate (no drawers) |
+| non-ascii-grapheme-cluster-cut.json | Morning content preview cuts at 60 extended grapheme clusters |

@@ -1,9 +1,8 @@
 // Verb.swift
 //
-// A verb is an action on the data. There are nine, fixed at nine by
-// spec invariant I-7; new domain operations compose these rather than
-// extending the vocabulary. The verbs partition into three flows by
-// who initiates them.
+// A verb is an action on the data. There are nine, fixed by spec
+// invariant I-7. New domain operations compose these verbs rather than
+// extending the vocabulary.
 
 /// One of the nine actions the substrate supports.
 public enum Verb: String, CaseIterable, Sendable, Codable {
@@ -17,7 +16,7 @@ public enum Verb: String, CaseIterable, Sendable, Codable {
     case associate
     case learn
 
-    /// Who initiates the verb.
+    /// The flow that starts this verb: caller, substrate, or grounding.
     public var flow: Flow {
         switch self {
         case .capture, .reanchor, .mutate, .withdraw, .expunge, .recall:

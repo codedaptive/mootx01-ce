@@ -5,16 +5,15 @@ import Testing
 /// Tests for `DrawerStore.markRecallTracesUsed(target:since:now:)` and
 /// `DrawerStore.countRecallTraces()`.
 ///
-/// Covers the acceptance criteria from TASK F2 / B-10a:
+/// Covers:
 ///   1. Bulk-mark flips the `used` bit on matching rows only.
 ///   2. Rows outside the time window are left untouched.
 ///   3. Already-marked rows are skipped (idempotent).
 ///   4. Unknown target returns 0 (no error).
-///   5. The dreaming reward sweep sees reward 1.0 for marked targets
-///      and 0.0 for unmarked ones (proved via `RecallTraceRewardSource`
-///      in the conformance test below).
+///   5. Reward per target is 1.0 for a marked target and 0.0 for an
+///      unmarked one (the sweep test builds the daemon's max-per-target map).
 ///   6. `countRecallTraces` reports total row count.
-@Suite("markRecallTracesUsed — bulk reward-wiring path")
+@Suite("markRecallTracesUsed — bulk reward-wiring path", .scratchDirectory)
 struct MarkRecallTracesUsedTests {
 
     // MARK: - Epoch helpers
@@ -28,7 +27,6 @@ struct MarkRecallTracesUsedTests {
     @Test("markRecallTracesUsed marks all rows for the target in the window")
     func bulkMarkFlipsBit() async throws {
         let (store, url) = try await TestStorage.makeStore()
-        defer { TestStorage.cleanup(url) }
 
         // Insert five trace rows: two for target "drawer-A" in-window,
         // one for "drawer-A" outside the window, two for "drawer-B".
@@ -74,7 +72,6 @@ struct MarkRecallTracesUsedTests {
     @Test("markRecallTracesUsed leaves rows before since untouched")
     func outOfWindowBeforeSince() async throws {
         let (store, url) = try await TestStorage.makeStore()
-        defer { TestStorage.cleanup(url) }
 
         let since = t(2_000)
         let now   = t(3_000)
@@ -98,7 +95,6 @@ struct MarkRecallTracesUsedTests {
     @Test("markRecallTracesUsed is idempotent — second call returns 0 touched")
     func idempotentSecondCall() async throws {
         let (store, url) = try await TestStorage.makeStore()
-        defer { TestStorage.cleanup(url) }
 
         let since = t(1_000)
         let now   = t(3_000)
@@ -129,7 +125,6 @@ struct MarkRecallTracesUsedTests {
     @Test("markRecallTracesUsed returns 0 for an unknown target")
     func unknownTargetReturnsZero() async throws {
         let (store, url) = try await TestStorage.makeStore()
-        defer { TestStorage.cleanup(url) }
 
         let touched = try await store.markRecallTracesUsed(
             target: "nonexistent", since: t(0), now: t(9_999)
@@ -141,11 +136,10 @@ struct MarkRecallTracesUsedTests {
 
     @Test("reward sweep sees 1.0 for marked target and 0.0 for unreferenced")
     func rewardSweepSeesCorrectValues() async throws {
-        // This test proves the dreaming-daemon reward path: surface two
-        // drawers, mark only one as used, verify that `RecallTraceItem.used`
-        // evaluates to the expected reward values for each target.
+        // Surfaces two drawers, marks one used, and checks the reward each target
+        // gets from `RecallTraceItem.used`. The map below mirrors the daemon's
+        // rewardByTarget rather than calling it.
         let (store, url) = try await TestStorage.makeStore()
-        defer { TestStorage.cleanup(url) }
 
         let since = t(0)
         let now   = t(10_000)
@@ -184,7 +178,6 @@ struct MarkRecallTracesUsedTests {
     @Test("countRecallTraces returns 0 when the table is empty")
     func countEmpty() async throws {
         let (store, url) = try await TestStorage.makeStore()
-        defer { TestStorage.cleanup(url) }
 
         let count = try await store.countRecallTraces()
         #expect(count == 0)
@@ -193,7 +186,6 @@ struct MarkRecallTracesUsedTests {
     @Test("countRecallTraces returns total row count including used and unused rows")
     func countIncludesAllRows() async throws {
         let (store, url) = try await TestStorage.makeStore()
-        defer { TestStorage.cleanup(url) }
 
         // Insert three rows.
         for i in 1...3 {

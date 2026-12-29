@@ -1,9 +1,9 @@
-# MootTodo — Technical Spec
+# MootTodo: Technical Spec
 
 ## What it demonstrates
 
 The **sidecar pattern**: an app keeps its own primary store and runs a
-**parallel MOOT** beside it that accumulates a searchable memory — with about
+**parallel MOOT** beside it that accumulates a searchable memory, with about
 five lines of glue. The app gains full-text search "for free" by mirroring
 each write into the MOOT.
 
@@ -16,7 +16,7 @@ Universal (iOS + macOS), Swift 6 strict concurrency.
 | Primary | Codable JSON file in Application Support (`todos.json`) | `TodoModel` (Layer 1) | The app's source of truth: `[Todo]`, each `{ title, done }`. No MOOTx01 dependency. |
 | Sidecar (MOOT) | Durable SQLite estate (`moot.sqlite`) | `TodoModel` (Layer 2) | Parallel searchable memory. Mirrors every todo write. |
 
-Deliberately **no SwiftData** — the primary store is hand-rolled Codable so the
+Deliberately **no SwiftData**: the primary store is hand-rolled Codable so the
 contrast with the MOOT sidecar stays crystal clear.
 
 ## The MOOT calls used
@@ -24,14 +24,14 @@ contrast with the MOOT sidecar stays crystal clear.
 All through `MootBridge.callTool(...)`, the public ARIA tool surface (the app
 never reaches around it into the substrate):
 
-- `moot_file_memory { content, location }` — the **mirror**. Called on every
+- `moot_file_memory { content, location }`: the **mirror**. Called on every
   add and every toggle. `content` is `"TODO: <title> [open|done]"`; `location`
   is the room `"todos"`. This is the ~5-line sidecar (`TodoModel.mirrorToMoot`).
-- `moot_memory_search { query, limit }` — the **search** the app gained for
+- `moot_memory_search { query, limit }`: the **search** the app gained for
   free (`TodoModel.search`), and the **emptiness probe** used to decide whether
   to seed sample data (`TodoModel.seedSampleDataIfEmpty`).
 
-- `moot_memory_get { ids, depth: "full" }` — the **hydration** step. Search
+- `moot_memory_get { ids, depth: "full" }`: the **hydration** step. Search
   rows are travel rows (id, subject, room) with no body; one batched call
   returns the verbatim content of every hit.
 

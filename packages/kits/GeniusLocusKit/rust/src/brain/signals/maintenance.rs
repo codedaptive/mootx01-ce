@@ -1,14 +1,13 @@
-// brain/signals/maintenance.rs — Rust mirror of `MaintenanceSignal.swift`.
+// brain/signals/maintenance.rs
 //
 // Architecture spec §11.2 row 2. Fires the NeuronKit maintenance
 // engine's `tombstone` category on each tick
 // (`MaintenanceDaemon::run_cycle_scoped`), which proposes its candidates
 // through the engine's own sink; the signal surfaces the `tombstone_candidates`
-// count as a diagnostic. Mirrors AnomalySweepSignal in structure: interval
-// cadence, Single concurrency, diagnostic-only emission, injected closure
-// for the live cycle. Preference-gated on `maintenance`: the host passes a
-// live closure only when the preference is not Off, and the governor tick
-// never pumps the engine on this category.
+// count as a diagnostic. Single concurrency, diagnostic-only emission,
+// injected closure for the live cycle. Preference-gated on `maintenance`: the
+// host passes a live closure only when the preference is not Off, and the
+// governor tick never pumps the engine on this category.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,8 +17,8 @@ use crate::brain::scheduler::api::*;
 pub struct MaintenanceSignal;
 
 impl MaintenanceSignal {
-    /// Default cadence in seconds (3 600 = 1 hour).
-    pub const DEFAULT_CADENCE_SECONDS: u64 = 3_600;
+    /// Default cadence in seconds.
+    pub const DEFAULT_CADENCE_SECONDS: u64 = 21_600;
 
     /// Stable name surfaced in `SignalReport.name`.
     pub const SIGNAL_NAME: &'static str = "maintenance-daemon";
@@ -53,8 +52,7 @@ impl MaintenanceSignal {
                 }
                 Err(msg) => {
                     // Surface cycle errors as diagnostics so the scheduler's
-                    // drain loop is not interrupted. Matches the Swift spec
-                    // factory's catch block behaviour.
+                    // drain loop is not interrupted.
                     let diagnostic = DiagnosticReport {
                         title: "maintenance-daemon.error".into(),
                         detail: format!("{}; signal={}", msg, context.signal_id.0),

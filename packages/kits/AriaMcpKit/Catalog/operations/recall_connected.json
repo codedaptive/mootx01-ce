@@ -1,0 +1,76 @@
+{
+  "identity": "recall_connected",
+  "name": "moot_recall_connected",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Recall through the connection graph: an ordinary search for the query finds anchor memories, a random walk with restart follows tunnels and associations out from the top three anchors, and the memories the walk keeps reaching are fused with the anchors by rank. Walked memories rank by how often the walk reached them, not by their text; each row says whether it came from the anchor search, the walk, or both. `wing` scopes the walk only; `depth` is the walk length per anchor in steps, 4000 when omitted, at most 50000.",
+  "intents": [
+    "Recall memories connected by tunnels to the memories a search finds."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "depth": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "filter": {
+        "type": "string"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "query": {
+        "type": "string"
+      },
+      "wing": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "$fragment": "recall_data_schema"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_recall_connected"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 6
+}

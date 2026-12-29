@@ -32,14 +32,14 @@ private struct EncoderModelManifestScalars: Decodable {
 @Suite("EncoderModelSeed manifest parity")
 struct EncoderModelSeedManifestTests {
     @Test("every seed scalar matches both checked-in pipeline manifests")
-    func seedMatchesAppleAndLinuxManifests() throws {
+    func seedMatchesAppleAndOnnxManifests() throws {
         var repositoryRoot = URL(fileURLWithPath: #filePath)
         for _ in 0..<6 { repositoryRoot.deleteLastPathComponent() }
         let manifestDirectory = repositoryRoot
             .appendingPathComponent("tools", isDirectory: true)
             .appendingPathComponent("encoder-models", isDirectory: true)
 
-        for name in ["encoder-models-apple.json", "encoder-models-linux.json"] {
+        for name in ["encoder-models-arctic-v2-apple.json", "encoder-models-onnx.json"] {
             let manifest = try JSONDecoder().decode(
                 EncoderModelManifestScalars.self,
                 from: Data(contentsOf: manifestDirectory.appendingPathComponent(name)))

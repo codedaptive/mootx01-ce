@@ -1,92 +1,120 @@
 // GeniusLocusKitErrorTests.swift
 //
-// Per-type coverage for `GeniusLocusKitError` (Part 2 gap suite).
-//
-// The error enum is exercised case-by-case across the verb-surface,
-// coordinator, federation, and scheduler suites — each throws and
-// matches a single case. None of those suites assert the type's OWN
-// surface: its `Equatable` conformance (two cases compare equal iff
-// case + payload match) and its `CustomStringConvertible.description`
-// (the human-readable text each case renders). This suite pins both.
-//
-// TEST-ONLY. No production source modified.
+// The surface of `GeniusLocusKitError`. Its description text is pinned for
+// every case by the shared vector
+// `Tests/Conformance/genius_locus_kit_error_text_vectors.json`, which Rust's
+// `Display` reads too. Its `Equatable` conformance (two values compare equal
+// iff case and payload match) and its use as a thrown, caught error are
+// pinned here.
 
 import Testing
 import Foundation
+import CorpusKit
 @testable import GeniusLocusKit
 
 @Suite("GeniusLocusKitError surface")
 struct GeniusLocusKitErrorTests {
 
-    // Fixed UUIDs so description assertions are deterministic.
     private let u1 = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
     private let u2 = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
     private let branch = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
 
     // MARK: - description
 
-    @Test
-    func invalidManifestDescription() {
-        let e = GeniusLocusKitError.invalidManifest(key: "estate_uuid", detail: "missing")
-        #expect(e.description == "invalid manifest field 'estate_uuid': missing")
+    private struct Fixture: Decodable {
+        let schema: Int
+        let rows: [Row]
+    }
+    private struct Row: Decodable {
+        let `case`: String
+        let ports: [String]
+        let args: Args
+        let text: String
+    }
+    private struct Args: Decodable {
+        let key: String?, detail: String?, estateUUID: String?, reason: String?
+        let low: Int?, high: Int?, source: String?, requester: String?
+        let innerCase: String?, mode: String?, indexUnit: String?
+        let drawerID: String?, signalID: String?, branchID: String?
+        let expectedEstateUUID: String?, actualEstateUUID: String?, status: String?
+        let active: Int?, maximum: Int?, lane: String?, factID: String?
     }
 
-    @Test
-    func estateNotOpenDescription() {
-        let e = GeniusLocusKitError.estateNotOpen(estateUUID: u1)
-        #expect(e.description == "estate \(u1) is not open in this kit")
+    private func makeError(_ row: Row) throws -> GeniusLocusKitError {
+        let a = row.args
+        func uuid(_ value: String?) throws -> UUID {
+            let raw = try #require(value)
+            return try #require(UUID(uuidString: raw))
+        }
+        switch row.case {
+        case "invalidManifest": return .invalidManifest(key: try #require(a.key), detail: try #require(a.detail))
+        case "estateNotOpen": return .estateNotOpen(estateUUID: try uuid(a.estateUUID))
+        case "duplicateEstate": return .duplicateEstate(estateUUID: try uuid(a.estateUUID))
+        case "invalidLatticeRegion": return .invalidLatticeRegion(low: try #require(a.low), high: try #require(a.high))
+        case "estateQuiesced": return .estateQuiesced(estateUUID: try uuid(a.estateUUID))
+        case "underlyingEstateFailure": return .underlyingEstateFailure(reason: try #require(a.reason))
+        case "crossEstateReadRefused":
+            let reason: FederatedReadRefusalReason
+            switch a.reason {
+            case "noActiveGrant": reason = .noActiveGrant
+            case "grantExpired": reason = .grantExpired
+            case "grantRevoked": reason = .grantRevoked
+            case "budgetExhausted": reason = .budgetExhausted
+            case "custodyRefused": reason = .custodyRefused
+            case "invalidGrantSignature": reason = .invalidGrantSignature
+            default: throw UnknownRow(name: "\(row.case) reason \(a.reason ?? "nil")")
+            }
+            return .crossEstateReadRefused(source: try uuid(a.source), requester: try uuid(a.requester), reason: reason)
+        case "templateLibraryRefused":
+            try #require(a.innerCase == "invalidLibrary")
+            return .templateLibraryRefused(.invalidLibrary(try #require(a.detail)))
+        case "corpusModeViolation":
+            let mode: CorpusOperatingMode
+            switch a.mode {
+            case "standalone": mode = .standalone
+            case "attached": mode = .attached
+            default: throw UnknownRow(name: "\(row.case) mode \(a.mode ?? "nil")")
+            }
+            try #require(a.indexUnit == "wholeContent")
+            return .corpusModeViolation(mode: mode, indexUnit: .wholeContent)
+        case "counterExhausted": return .counterExhausted
+        case "malformedDrawerID": return .malformedDrawerID(drawerID: try #require(a.drawerID))
+        case "retrainBasisReasonRequired": return .retrainBasisReasonRequired
+        case "sourceDrawerNotFound": return .sourceDrawerNotFound(drawerID: try #require(a.drawerID))
+        case "schedulerSignalNotRegistered": return .schedulerSignalNotRegistered(SignalID(rawValue: try #require(a.signalID)))
+        case "schedulerNotStarted": return .schedulerNotStarted(estateUUID: try uuid(a.estateUUID))
+        case "branchNotTracked": return .branchNotTracked(branchID: try uuid(a.branchID))
+        case "invalidPromotionTarget": return .invalidPromotionTarget(branchID: try uuid(a.branchID), expectedEstateUUID: try uuid(a.expectedEstateUUID), actualEstateUUID: try uuid(a.actualEstateUUID))
+        case "branchNotActive":
+            let raw = try #require(a.status)
+            return .branchNotActive(branchID: try uuid(a.branchID), status: try #require(BranchStatus(rawValue: raw)))
+        case "branchDisqualified": return .branchDisqualified(branchID: try uuid(a.branchID), reason: try #require(a.reason))
+        case "emptyDisqualificationReason": return .emptyDisqualificationReason(branchID: try uuid(a.branchID))
+        case "activeBranchQuotaExceeded": return .activeBranchQuotaExceeded(active: try #require(a.active), maximum: try #require(a.maximum))
+        case "recallLaneUnavailable":
+            let raw = try #require(a.lane)
+            return .recallLaneUnavailable(try #require(RecallLane(rawValue: raw)))
+        case "factNotProvisional": return .factNotProvisional(factID: try #require(a.factID))
+        default: throw UnknownRow(name: row.case)
+        }
     }
+    private struct UnknownRow: Error { let name: String }
 
-    @Test
-    func duplicateEstateDescription() {
-        let e = GeniusLocusKitError.duplicateEstate(estateUUID: u1)
-        #expect(e.description == "estate \(u1) is already open")
-    }
-
-    @Test
-    func underlyingEstateFailureDescription() {
-        let e = GeniusLocusKitError.underlyingEstateFailure(reason: "disk full")
-        #expect(e.description == "underlying LocusKit.Estate failure: disk full")
-    }
-
-    @Test
-    func invalidLatticeRegionDescription() {
-        let e = GeniusLocusKitError.invalidLatticeRegion(low: 10, high: 4)
-        #expect(e.description == "invalid lattice region: low 10 > high 4")
-    }
-
-    @Test
-    func schedulerSignalNotRegisteredDescription() {
-        let e = GeniusLocusKitError.schedulerSignalNotRegistered(SignalID(rawValue: "sig-1"))
-        #expect(e.description == "signal sig-1 is not registered with the addressed estate's scheduler")
-    }
-
-    @Test
-    func schedulerNotStartedDescription() {
-        let e = GeniusLocusKitError.schedulerNotStarted(estateUUID: u1)
-        #expect(e.description == "estate \(u1) has no standing-signal scheduler — register a signal first")
-    }
-
-    @Test
-    func branchNotTrackedDescription() {
-        let e = GeniusLocusKitError.branchNotTracked(branchID: branch)
-        #expect(e.description == "branch \(branch) is not tracked in this kit instance")
-    }
-
-    @Test
-    func invalidPromotionTargetDescription() {
-        let e = GeniusLocusKitError.invalidPromotionTarget(
-            branchID: branch, expectedEstateUUID: u1, actualEstateUUID: u2)
-        #expect(e.description == "branch \(branch) cannot be promoted into estate \(u2): its parent estate is \(u1)")
-    }
-
-    @Test
-    func crossEstateReadRefusedDescription() {
-        let e = GeniusLocusKitError.crossEstateReadRefused(
-            source: u1, requester: u2, reason: .noActiveGrant)
-        // `reason` interpolates with the enum's default representation;
-        // assert the stable prefix/structure rather than the reason token.
-        #expect(e.description.hasPrefix("cross-estate read of \(u1) by \(u2) refused:"))
+    @Test("every Swift error description matches its vector")
+    func descriptions() throws {
+        let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Conformance")
+            .appendingPathComponent("genius_locus_kit_error_text_vectors.json")
+        let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: path))
+        #expect(fixture.schema == 1)
+        let rows = fixture.rows.filter { $0.ports.contains("swift") }
+        let names = rows.map(\.case)
+        let expected: Set<String> = ["invalidManifest", "estateNotOpen", "duplicateEstate", "invalidLatticeRegion", "estateQuiesced", "underlyingEstateFailure", "crossEstateReadRefused", "templateLibraryRefused", "corpusModeViolation", "counterExhausted", "malformedDrawerID", "sourceDrawerNotFound", "schedulerSignalNotRegistered", "schedulerNotStarted", "branchNotTracked", "invalidPromotionTarget", "branchNotActive", "branchDisqualified", "emptyDisqualificationReason", "activeBranchQuotaExceeded", "recallLaneUnavailable", "factNotProvisional", "retrainBasisReasonRequired"]
+        #expect(Set(names) == expected)
+        for row in rows {
+            let error = try makeError(row)
+            #expect(error.description == row.text, "row \(row.case) \(row.args.mode ?? row.args.reason ?? "")")
+        }
     }
 
     // MARK: - Equatable

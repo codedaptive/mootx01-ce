@@ -1,17 +1,8 @@
 // BitFieldTests.swift
 //
-// Swift library-test peer suite for `BitField` (BitField.swift).
-// Mirrors the behavior set asserted by the Rust `bit_field.rs`
-// `#[test]` module (14 tests) so the two legs prove the same
-// semantics: parametric field extract/write, single-bit flags,
-// popcount / Hamming-distance / XOR-fold atomics, and the cookbook
-// §2.3 packed-row round-trip.
-//
-// One Swift-only addition (maskedEquals): the Swift `BitField` exposes
-// `maskedEquals`, a public primitive the Rust port also ships but does
-// not unit-test. Proving the shipped Swift API is in scope, so the
-// Swift leg asserts it; this expands coverage beyond the Rust set
-// without narrowing it.
+// Tests for `BitField` (BitField.swift): parametric field extract/write,
+// single-bit flags, maskedEquals, popcount / Hamming-distance / XOR-fold
+// atomics, and the cookbook §2.3 packed-row round-trip.
 //
 // Bitmaps are Int64 to match the production signatures.
 
@@ -98,11 +89,11 @@ struct BitFieldTests {
         #expect(next == 0xF7) // bit 3 cleared
     }
 
-    // MARK: - Masked equality (Swift-only coverage — public API the Rust port ships untested)
+    // MARK: - Masked equality
 
     @Test("masked_equals: (bitmap & mask) == expected")
     func maskedEquals() {
-        // Cookbook §2.8: state field at bits 0–3 (4-bit field), test state == 3.
+        // A 4-bit field at bits 0–3, tested for equality with 3.
         #expect(BitField.maskedEquals(3, mask: 0xF, expected: 3))
         #expect(BitField.maskedEquals(0x13, mask: 0xF, expected: 3)) // high bits outside mask ignored
         #expect(BitField.maskedEquals(2, mask: 0xF, expected: 3) == false)

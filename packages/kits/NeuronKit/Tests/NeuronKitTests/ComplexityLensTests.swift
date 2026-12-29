@@ -41,14 +41,12 @@ struct ComplexityLensTests {
         #expect(result.entropyA == 0.0)
     }
 
-    // countsB = nil → entropyB = nil.
     @Test("complexity: omitting countsB yields nil entropyB")
     func omittedCountsBYieldsNil() {
         let result = NeuronKit.complexity(countsA: [1, 2, 3])
         #expect(result.entropyB == nil)
     }
 
-    // Supplying countsB → entropyB is non-nil.
     @Test("complexity: supplying countsB populates entropyB")
     func suppliedCountsBPopulatesEntropyB() {
         let result = NeuronKit.complexity(countsA: [1, 1], countsB: [1, 1])
@@ -57,7 +55,6 @@ struct ComplexityLensTests {
         #expect(abs(result.entropyB! - 1.0) < 0.001)
     }
 
-    // joint = nil → mutualInformation = nil.
     @Test("complexity: omitting joint yields nil mutualInformation")
     func omittedJointYieldsNil() {
         let result = NeuronKit.complexity(countsA: [1, 2])

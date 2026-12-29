@@ -63,17 +63,17 @@ public enum RowVerb: String, Sendable, Codable, CaseIterable {
 /// Source: cookbook § 9.2.
 public enum RowStateAutomaton {
 
-    // MARK: - § 10 verb-vocabulary adapter
+    // MARK: - § 10 verb-edge predicate
     //
     // The verbs reference (`glref-swift-Verbs.swift`) encodes the
     // § 10 verb vocabulary (withdraw, expunge, confirm, supersede,
     // ...) rather than the § 9 lifecycle vocabulary (observe,
     // promote, retract, tombstone, ...). Both vocabularies share
     // the same state set but apply different transition tables.
-    // This adapter exposes the § 10 transitions; new consumers
-    // should use the canonical `transition(from:on:)` below.
+    // Both tables stay (SUBSTRATELIB_SPEC § 5.2): eight § 10 edges
+    // have no § 9 RowVerb key, so neither table replaces the other.
 
-    /// Bridge for Block 2a/2b verb dispatch. Returns true iff
+    /// Verb-edge predicate for Block 2a/2b verb dispatch. Returns true iff
     /// `(from, viaVerb) → to` is a legal § 10 transition.
     public static func canTransition(from: RowStateValue,
                                       to: RowStateValue,
@@ -105,10 +105,14 @@ public enum RowStateAutomaton {
         VerbKey(.contested, "reject"):          .rejected,
         VerbKey(.contested, "supersede"):       .superseded,
         VerbKey(.contested, "withdraw"):        .withdrawn,
+        // A row that left accepted by contest is expunged from contested
+        // (cookbook § 9.3, δ(contested, expunge) = tombstoned; S-179). S-3
+        // bars only the direct accepted edge below.
+        VerbKey(.contested, "expunge"):         .tombstoned,
         VerbKey(.accepted, "contest"):          .contested,
         VerbKey(.accepted, "supersede"):        .superseded,
         VerbKey(.accepted, "withdraw"):         .withdrawn,
-        VerbKey(.accepted, "expunge"):          .tombstoned,
+        // No (accepted, "expunge"): S-3; Substrate.expunge refuses accepted.
         VerbKey(.accepted, "decay"):            .decayed,
         VerbKey(.superseded, "withdraw"):       .withdrawn,
         VerbKey(.superseded, "expunge"):        .tombstoned,
@@ -120,7 +124,7 @@ public enum RowStateAutomaton {
         VerbKey(.withdrawn, "expunge"):         .tombstoned,
         VerbKey(.expired, "withdraw"):          .withdrawn,
         VerbKey(.expired, "expunge"):           .tombstoned,
-        VerbKey(.rejected, "confirm"):          .accepted,
+        // No (rejected, "confirm"): rejected reaches only tombstoned (S-16).
         VerbKey(.rejected, "expunge"):          .tombstoned,
     ]
 

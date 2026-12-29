@@ -8,29 +8,25 @@ import PersistenceKitSQLite
 /// Public-handle behavior for metadata and enrichment writes plus the matching
 /// read surface. These tests exercise routing and lifecycle gates without
 /// reaching through a handle to the backing `Estate`.
-@Suite("GLK handle access surface", .serialized)
+@Suite("GLK handle access surface", .serialized, .scratchDirectory)
 struct HandleAccessTests {
+    private static let captureNow = Date(timeIntervalSince1970: 1_709_618_828)
 
     private func openEstate(
         _ kit: GeniusLocusKit, ownerIdentifier: String
     ) async throws -> (handle: EstateHandle, url: URL) {
         let owner = OwnerCredentials(ownerIdentifier: ownerIdentifier)
-        let url = FileManager.default.temporaryDirectory
+        let url = TestScratch.directory
             .appendingPathComponent("glk-handle-access-\(UUID().uuidString).sqlite")
         let storage = try SQLiteStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .sqlite(url: url)))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixedReferenceTime)
         let handle = try await kit.open(
             storage: storage,
             owner: owner,
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: fixedReferenceTime)
         return (handle, url)
-    }
-
-    private func cleanupSQLite(at url: URL) {
-        try? FileManager.default.removeItem(at: url)
-        try? FileManager.default.removeItem(at: URL(fileURLWithPath: url.path + "-wal"))
-        try? FileManager.default.removeItem(at: URL(fileURLWithPath: url.path + "-shm"))
     }
 
     private func capture(
@@ -47,7 +43,7 @@ struct HandleAccessTests {
             latticeAnchor: .udc("000"),
             addedBy: "handle-access-tests",
             embeddingModelID: "test-model-v1",
-            wing: wing))
+            wing: wing), now: Self.captureNow)
     }
 
     private func drawer(
@@ -88,9 +84,9 @@ struct HandleAccessTests {
     func writesAndReadsAreIsolatedByHandle() async throws {
         let kit = GeniusLocusKit()
         let alphaEstate = try await openEstate(kit, ownerIdentifier: "handle-access-alpha")
-        defer { cleanupSQLite(at: alphaEstate.url) }
+        defer { removeSQLiteFiles(at:alphaEstate.url) }
         let betaEstate = try await openEstate(kit, ownerIdentifier: "handle-access-beta")
-        defer { cleanupSQLite(at: betaEstate.url) }
+        defer { removeSQLiteFiles(at:betaEstate.url) }
         let alpha = alphaEstate.handle
         let beta = betaEstate.handle
 
@@ -110,7 +106,7 @@ struct HandleAccessTests {
         let generatedAt = Date(timeIntervalSince1970: 1_700_000_123)
 
         try await kit.setMeta(in: alpha, key: "tests.handle.meta", value: "alpha-value")
-        #expect(try await kit.setSSCFacts(in: alpha, "entity: alpha", for: alphaDrawer.id) == 1)
+        #expect(try await kit.setSSCFacts(in: alpha, "entity: alpha", for: alphaDrawer.id, now: generatedAt) == 1)
         #expect(try await kit.setSubjectRepresentation(
             in: alpha,
             drawerId: alphaDrawer.id,
@@ -148,7 +144,7 @@ struct HandleAccessTests {
     func staleHandleRefusesReadsAndWrites() async throws {
         let kit = GeniusLocusKit()
         let estate = try await openEstate(kit, ownerIdentifier: "handle-access-stale")
-        defer { cleanupSQLite(at: estate.url) }
+        defer { removeSQLiteFiles(at:estate.url) }
         let handle = estate.handle
         try await kit.close(handle)
 
@@ -164,7 +160,7 @@ struct HandleAccessTests {
     func quiescedHandleKeepsReadsAndRefusesWrites() async throws {
         let kit = GeniusLocusKit()
         let estate = try await openEstate(kit, ownerIdentifier: "handle-access-quiesced")
-        defer { cleanupSQLite(at: estate.url) }
+        defer { removeSQLiteFiles(at:estate.url) }
         let handle = estate.handle
         let captured = try await capture(
             kit, handle, content: "quiesced content", wing: "quiesced-wing", room: "quiesced-room")
@@ -175,7 +171,7 @@ struct HandleAccessTests {
         let generatedAt = Date(timeIntervalSince1970: 1_700_000_456)
 
         try await kit.setMeta(in: handle, key: "tests.handle.meta", value: "before")
-        #expect(try await kit.setSSCFacts(in: handle, "entity: before", for: captured.id) == 1)
+        #expect(try await kit.setSSCFacts(in: handle, "entity: before", for: captured.id, now: generatedAt) == 1)
         #expect(try await kit.setSubjectRepresentation(
             in: handle,
             drawerId: captured.id,
@@ -190,7 +186,7 @@ struct HandleAccessTests {
             try await kit.setMeta(in: handle, key: "tests.handle.meta", value: "after")
         }
         await expectQuiesced(from: handle) {
-            _ = try await kit.setSSCFacts(in: handle, "entity: after", for: captured.id)
+            _ = try await kit.setSSCFacts(in: handle, "entity: after", for: captured.id, now: generatedAt)
         }
         await expectQuiesced(from: handle) {
             _ = try await kit.setSubjectRepresentation(

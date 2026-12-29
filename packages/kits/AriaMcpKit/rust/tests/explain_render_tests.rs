@@ -1,29 +1,29 @@
-//! `moot_memory_search` explain rendering (PAR-1).
+// codechi:test rit
+//! `moot_memory_search` explain rendering.
 //!
-//! The tool schema advertises `explain`; these tests pin that the Rust reply
-//! honours it the way the Swift reply does:
+//! The tool schema advertises `explain`; these tests pin the reply it produces:
 //!   1. explain:true — every candidate row is followed by the GLK explanation
 //!      block, two-space indented: `sources:`, `score:`, `mode: … | scoring: …`,
 //!      `why:`; the header stays first and the structured twin is unchanged.
 //!   2. explain absent — the text carries no explanation line at all, so the
-//!      default reply is byte-identical to the pre-explain shape.
-//!   3. The structured row carries the S1 fields the Swift reply carries:
+//!      default reply carries none and equals an explicit explain:false reply.
+//!   3. The structured row carries the S1 fields:
 //!      `score`, `eventTime`, `firstSentence`, `subject`, `room`.
 
 use std::collections::BTreeMap;
 
-mod test_support;
+use crate::test_support;
 use test_support::SelectedV2Session;
 
 use aria_mcp::{
     estate_registry::EstateRegistry,
-    jsonrpc::JsonValue,
 };
+use serving_lib::JsonValue;
 
 macro_rules! args {
     ( $( $k:expr => $v:expr ),+ $(,)? ) => {{
         let mut m = BTreeMap::new();
-        $( m.insert($k.to_string(), JsonValue::from(serde_json::json!($v))); )+
+        $( m.insert($k.to_string(), JsonValue::try_from(serde_json::json!($v)).unwrap()); )+
         m
     }};
 }

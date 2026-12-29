@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Pool submissions must never be written to a process-relative directory.
 //!
 //! `default_pool_dir()` returns a `PathBuf::from(".")` sentinel when no trusted
@@ -10,6 +11,17 @@
 use lattice_lib::local_dir_submitter;
 use lattice_lib::novel_token_cache::PoolSubmission;
 use std::path::PathBuf;
+
+/// Removes the wrapped directory when dropped. Bind it to a named local
+/// (`_guard`, not `_`) so it lives to the end of the test and the directory is
+/// removed whether the test passes or panics.
+struct TempDirGuard(PathBuf);
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
 
 fn probe_submission() -> PoolSubmission {
     PoolSubmission {
@@ -29,12 +41,12 @@ fn submitter_refuses_a_relative_pool_directory() {
         .expect("cwd must resolve")
         .join(&relative);
     let _ = std::fs::remove_dir_all(&absolute);
+    let _guard = TempDirGuard(absolute.clone());
 
-    let submitter = local_dir_submitter(relative);
+    let submitter = local_dir_submitter(relative, || std::time::SystemTime::UNIX_EPOCH);
     submitter(probe_submission());
 
     let created = absolute.exists();
-    let _ = std::fs::remove_dir_all(&absolute);
 
     assert!(
         !created,
@@ -44,16 +56,20 @@ fn submitter_refuses_a_relative_pool_directory() {
 
 #[test]
 fn submitter_still_writes_to_an_absolute_pool_directory() {
-    let dir = std::env::temp_dir().join("pool_guard_probe_ok_b73c");
+    // Separate concurrent worktrees that share the system temp directory.
+    let dir = std::env::temp_dir().join(format!(
+        "pool_guard_probe_ok_b73c_{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
+    let _guard = TempDirGuard(dir.clone());
 
-    let submitter = local_dir_submitter(dir.clone());
+    let submitter = local_dir_submitter(dir.clone(), || std::time::SystemTime::UNIX_EPOCH);
     submitter(probe_submission());
 
     let wrote = std::fs::read_dir(&dir)
         .map(|entries| entries.filter(|e| e.is_ok()).count())
         .unwrap_or(0);
-    let _ = std::fs::remove_dir_all(&dir);
 
     assert!(
         wrote > 0,

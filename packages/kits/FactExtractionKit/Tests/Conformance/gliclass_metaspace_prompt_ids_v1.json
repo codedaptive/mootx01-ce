@@ -1,0 +1,339 @@
+{
+ "tokenizer": "gliclass_metaspace_tokenizer_v1.json",
+ "cases": [
+  {
+   "name": "space_after_sep",
+   "labels": [
+    "person"
+   ],
+   "text": " the cat sat",
+   "ids": [
+    2,
+    310,
+    296,
+    311,
+    282,
+    285,
+    287,
+    1
+   ]
+  },
+  {
+   "name": "no_space_after_sep",
+   "labels": [
+    "person"
+   ],
+   "text": "the cat sat",
+   "ids": [
+    2,
+    310,
+    296,
+    311,
+    282,
+    285,
+    287,
+    1
+   ]
+  },
+  {
+   "name": "leading_spaces",
+   "labels": [
+    "person"
+   ],
+   "text": "  the hat",
+   "ids": [
+    2,
+    310,
+    296,
+    311,
+    259,
+    282,
+    289,
+    1
+   ]
+  },
+  {
+   "name": "trailing_spaces",
+   "labels": [
+    "person"
+   ],
+   "text": "the hat  ",
+   "ids": [
+    2,
+    310,
+    296,
+    311,
+    282,
+    289,
+    259,
+    259,
+    1
+   ]
+  },
+  {
+   "name": "double_spaces",
+   "labels": [
+    "person"
+   ],
+   "text": "the  cat   sat",
+   "ids": [
+    2,
+    310,
+    296,
+    311,
+    282,
+    259,
+    285,
+    259,
+    259,
+    287,
+    1
+   ]
+  },
+  {
+   "name": "label_with_spaces",
+   "labels": [
+    "place of birth",
+    "person"
+   ],
+   "text": "the cat",
+   "ids": [
+    2,
+    310,
+    300,
+    303,
+    308,
+    310,
+    296,
+    311,
+    282,
+    285,
+    1
+   ]
+  },
+  {
+   "name": "label_with_edge_spaces",
+   "labels": [
+    " place of birth ",
+    "person"
+   ],
+   "text": "on the hat",
+   "ids": [
+    2,
+    310,
+    300,
+    303,
+    308,
+    259,
+    310,
+    296,
+    311,
+    291,
+    282,
+    289,
+    1
+   ]
+  },
+  {
+   "name": "multi_step_merges",
+   "labels": [
+    "person",
+    "place"
+   ],
+   "text": "the person sat on the hat.",
+   "ids": [
+    2,
+    310,
+    296,
+    310,
+    300,
+    311,
+    282,
+    296,
+    287,
+    291,
+    282,
+    289,
+    278,
+    1
+   ]
+  },
+  {
+   "name": "leftmost_tie",
+   "labels": [
+    "aa"
+   ],
+   "text": "aaa aaaa",
+   "ids": [
+    2,
+    310,
+    309,
+    311,
+    309,
+    260,
+    309,
+    283,
+    1
+   ]
+  },
+  {
+   "name": "byte_fallback_ascii",
+   "labels": [
+    "person"
+   ],
+   "text": "the quiz",
+   "ids": [
+    2,
+    310,
+    296,
+    311,
+    282,
+    259,
+    117,
+    275,
+    267,
+    126,
+    1
+   ]
+  },
+  {
+   "name": "byte_fallback_two_bytes",
+   "labels": [
+    "café"
+   ],
+   "text": "the café",
+   "ids": [
+    2,
+    310,
+    284,
+    260,
+    265,
+    199,
+    173,
+    311,
+    282,
+    284,
+    260,
+    265,
+    199,
+    173,
+    1
+   ]
+  },
+  {
+   "name": "byte_fallback_three_bytes",
+   "labels": [
+    "person"
+   ],
+   "text": "日本 the hat",
+   "ids": [
+    2,
+    310,
+    296,
+    311,
+    259,
+    234,
+    155,
+    169,
+    234,
+    160,
+    176,
+    282,
+    289,
+    1
+   ]
+  },
+  {
+   "name": "unk_fused",
+   "labels": [
+    "person"
+   ],
+   "text": "the 😀😀 hat",
+   "ids": [
+    2,
+    310,
+    296,
+    311,
+    282,
+    259,
+    3,
+    289,
+    1
+   ]
+  },
+  {
+   "name": "unk_then_byte_fallback",
+   "labels": [
+    "person"
+   ],
+   "text": "😀é",
+   "ids": [
+    2,
+    310,
+    296,
+    311,
+    259,
+    199,
+    173,
+    3,
+    1
+   ]
+  },
+  {
+   "name": "newline_and_tab",
+   "labels": [
+    "person"
+   ],
+   "text": "the\ncat\tsat",
+   "ids": [
+    2,
+    310,
+    296,
+    311,
+    282,
+    14,
+    262,
+    281,
+    13,
+    273,
+    281,
+    1
+   ]
+  },
+  {
+   "name": "empty_text",
+   "labels": [
+    "person",
+    "place"
+   ],
+   "text": "",
+   "ids": [
+    2,
+    310,
+    296,
+    310,
+    300,
+    311,
+    1
+   ]
+  },
+  {
+   "name": "added_token_text",
+   "labels": [
+    "person"
+   ],
+   "text": "<bos>the cat<eos>",
+   "ids": [
+    2,
+    310,
+    296,
+    311,
+    2,
+    282,
+    285,
+    1,
+    1
+   ]
+  }
+ ]
+}

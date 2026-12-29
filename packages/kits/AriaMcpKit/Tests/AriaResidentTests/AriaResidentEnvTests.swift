@@ -1,9 +1,8 @@
 import Testing
 import AriaResident
 
-/// The resident env parsers were untestable when inline in the aria-mcp
-/// executable; moving them into the AriaResident library puts them
-/// under test. Each takes an injected env dict — defaults, override, invalid
+/// The resident env parsers live in the AriaResident library, where they are testable.
+/// Each takes an injected env dict — defaults, override, invalid
 /// fallback, and the 1 h clamp on the tick/poll knobs.
 @Suite("AriaResident env parsers")
 struct AriaResidentEnvTests {

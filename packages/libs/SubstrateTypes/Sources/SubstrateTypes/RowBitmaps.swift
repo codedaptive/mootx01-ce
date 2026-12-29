@@ -3,52 +3,58 @@
 
 //
 // The substrate's row-level adjective/operational/provenance
-// bitmap layout, made explicit as a value type. Centralizes the
-// 36/6/3 layout literals that previously appeared inline in
-// Verbs.swift (`12`, `24`, `6`, `0x3F`) and Substrate.rowHasBit.
+// bitmap layout, made explicit as a value type. The 36/6/3 layout
+// constants live here and nowhere else.
 //
-// Layout (cookbook §2.3 / §2.4 / §2.5):
-//   Three flat Int64 columns, each holding named bit-fields at
-//   specific bit positions. The abstract 36-field / 6-bit-per-field
-//   grid used for matrix-F indexing maps as:
+// Storage is three Int64 columns: 192 bits per row (cookbook §2.1).
+// Each holds named bit-fields at specific positions (§2.3 / §2.4 / §2.5).
+// BitVector216 is the abstract 36-field × 6-bit presence grid used for
+// matrix-F indexing. RowBitmaps carries only part of that grid (SPEC I-3):
 //
 //     adjective    fields  0..<12  → adjective_bitmap  (bits 0–27 used,
 //                                    bits 28–63 reserved per §2.3)
-//     operational  fields 12..<24  → operational_bitmap (bits 0–30 used,
-//                                    bits 31–63 reserved per §2.4)
+//     operational  fields 12..<24  → operational_bitmap (bits 0–27 used
+//                                    by the drawer layout, bits 28–63
+//                                    reserved per §2.4)
 //     provenance   fields 24..<36  → provenance_bitmap  (bits 0–41 used,
 //                                    bits 42–63 reserved per §2.5)
 //
-// The real named fields do NOT form a uniform 12 × 6-bit grid; they
-// are named ranges at specific bit positions. RowBitmaps.field(idx)
-// reads them as if the grid were uniform — valid for real row data
-// because real fields only use bits 0–27/0–30/0–41 (far below the
-// Int64 boundary). For arbitrary 216-bit presence grids (e.g. harness
-// conformance cases) use BitVector216(presenceBytes:) directly.
-//
-// Lens citations:
-//   Clojure convergent B   — implicit 36×6 bitmap layout
-//                            now explicit
-//   APL convergent B       — closure-driven matrix update over
-//                            216 cells now a typed view
+// The named fields occupy specific ranges, not a uniform 12 × 6-bit grid.
+// RowBitmaps.field(idx) reads six-bit slices of each Int64: only four bits
+// of fields 10, 22 and 34 fit, and fields 11, 23 and 35 are absent (SPEC I-3).
+// The named row fields use only bits 0–27/0–27/0–41. For the full abstract
+// 216-bit grid, use BitVector216(presenceBytes:) directly.
 
 import Foundation
 
+/// One row's adjective, operational and provenance bitmaps as three
+/// Int64 columns (192 bits, cookbook §2.1). These carry part of the abstract
+/// BitVector216 grid (SPEC I-3). Field reads go through `field(_:)`.
 public struct RowBitmaps: Sendable, Hashable, Codable {
 
     // MARK: Layout constants — single source of truth.
 
+    /// Abstract fields across the three columns.
     public static let fieldCount       = 36
+    /// Bits per field value.
     public static let bitsPerField     = 6
+    /// Number of Int64 columns.
     public static let bitmapsCount     = 3
+    /// Fields held by each column.
     public static let fieldsPerBitmap  = 12          // 36 / 3
+    /// Abstract BitVector216 grid: 36 × 6 = 216 cells, not the 192 storage bits.
     public static let totalBits        = 216         // 36 * 6
+    /// Mask for one 6-bit field value.
     public static let fieldValueMask: Int64 = 0x3F   // (1 << 6) - 1
 
+    /// Adjective column: fields 0..<12.
     public let adjective:   Int64
+    /// Operational column: fields 12..<24.
     public let operational: Int64
+    /// Provenance column: fields 24..<36.
     public let provenance:  Int64
 
+    /// Creates a bitmap from the three Int64 columns.
     @inlinable
     public init(adjective: Int64, operational: Int64, provenance: Int64) {
         self.adjective = adjective
@@ -56,6 +62,7 @@ public struct RowBitmaps: Sendable, Hashable, Codable {
         self.provenance = provenance
     }
 
+    /// All three columns zero: every field reads as 0.
     public static let zero = RowBitmaps(adjective: 0, operational: 0, provenance: 0)
 
     // MARK: 6-bit field value access.
@@ -75,23 +82,23 @@ public struct RowBitmaps: Sendable, Hashable, Codable {
             bitmap = provenance;  localField = idx - 2 * Self.fieldsPerBitmap
         }
         let shift = localField * Self.bitsPerField
-        // Guard against out-of-range shift: fields 10 and 11 in each column
-        // hit shift=60 and shift=66 respectively. Bits 60-63 are reserved in
+        // Guard against out-of-range shift: field 11 in each column has
+        // shift=66, which lies past the 64-bit width. Field 10 has shift=60,
+        // so its bits 64-65 fall outside the Int64. Bits 60-63 are reserved in
         // adjective (§2.3) / operational (§2.4); bits 42-63 are reserved in
-        // provenance (§2.5). Shift=66 falls entirely outside the 64-bit range,
-        // so the correct result is 0.
+        // provenance (§2.5). The correct result for shift=66 is 0.
         //
-        // Swift masks the shift amount by (bitWidth-1) = 63, so `UInt64 >> 66`
-        // computes as `UInt64 >> 2` — producing wrong results without this guard.
-        // The guard produces the correct zero explicitly. Mirrors Rust's identical
-        // `if shift >= 64 { return 0 }` guard.
+        // Swift's `>>` is a smart shift: a shift of 64 or more yields 0, so
+        // this guard is not what prevents a wrong result. It keeps the zero
+        // explicit. The masking operator `&>>` must not be used here, because
+        // it reduces the shift amount modulo 64 (`UInt64 &>> 66` is
+        // `UInt64 &>> 2`).
         if shift >= 64 { return 0 }
         // Cast bitmap to UInt64 before right-shifting: Int64.>> is arithmetic
         // (sign-extending), which bleeds the sign bit into field bits when bit 63
         // is set. E.g. Int64.min >> 60 gives 0xFFFFFFFFFFFFFFF8 (arithmetic) and
         // 0xFFFFFFFFFFFFFFF8 & 0x3F = 0x38 = 56 instead of the correct 0x8 = 8.
-        // Casting to UInt64 makes the shift logical (zero-filling). Mirrors the
-        // identical fix in the Rust port.
+        // Casting to UInt64 makes the shift logical (zero-filling).
         let ubm = UInt64(bitPattern: bitmap)
         return UInt8((ubm >> shift) & UInt64(Self.fieldValueMask))
     }
@@ -121,92 +128,5 @@ public struct RowBitmaps: Sendable, Hashable, Codable {
     @inlinable
     public func bitVector() -> BitVector216 {
         return BitVector216(rowBitmaps: self)
-    }
-}
-
-// MARK: - BitVector216
-
-/// Dense 216-bit view for field-presence consumers (e.g. MatrixF).
-///
-/// Two initializers serve two distinct use-cases:
-///
-/// `init(rowBitmaps:)` — builds a BitVector216 from a live substrate
-/// row. Each of the 36 fields' 6-bit values is read via
-/// `RowBitmaps.field(_:)`, which correctly extracts the named-field
-/// positions defined in cookbook §2.3/§2.4/§2.5. Because the real
-/// bitmap fields only occupy bits 0–27/0–30/0–41 of their Int64
-/// columns respectively, the 72-bit logical grid is never reached in
-/// practice and no real data is lost. Use this path when updating
-/// MatrixF from row-capture/expunge events.
-///
-/// `init(presenceBytes:)` — builds a BitVector216 from a raw 27-byte
-/// (216-bit) presence pattern where bit at absolute index
-/// `field * 6 + bit` is packed at `bytes[pos/8]`, bit `pos%8`
-/// (LSB-first). This is the layout used by the harness vector format
-/// (cookbook §6.1 / HARNESS_REFERENCE §2.3) for `field_presence_matrix_f`
-/// conformance cases. Use this path when consuming raw presence data
-/// from the harness, network wire, or any source that supplies the
-/// full abstract 36×6 grid — including bits at field positions 10,
-/// 11, 22, 23, 34, 35 (absolute bits 60–71), which `init(rowBitmaps:)`
-/// cannot round-trip through the RowBitmaps Int64 columns.
-public struct BitVector216: Sendable, Hashable {
-
-    public static let bitCount = RowBitmaps.totalBits
-    public static let byteCount = (bitCount + 7) / 8  // 27 bytes
-
-    @usableFromInline internal let storage: [UInt8]
-
-    /// Initialise from a live substrate row. Reads the 6-bit value of
-    /// each of the 36 fields via `RowBitmaps.field(_:)` and maps each
-    /// set bit to its absolute position `field * 6 + bit`. Correct for
-    /// row-data consumers (capture / expunge / mutate delta against
-    /// MatrixF). The upper positions 60–71 of the 216-bit grid reflect
-    /// only reserved bits from the Int64 columns and will always be
-    /// zero for any conforming row (cookbook §2.3 bits 28–63 reserved,
-    /// §2.4 bits 26–63 reserved, §2.5 bits 42–63 reserved).
-    @inlinable
-    public init(rowBitmaps: RowBitmaps) {
-        var s = [UInt8](repeating: 0, count: Self.byteCount)
-        for field in 0..<RowBitmaps.fieldCount {
-            let v = rowBitmaps.field(field)
-            for b in 0..<RowBitmaps.bitsPerField where ((v >> b) & 1) == 1 {
-                let abs = field * RowBitmaps.bitsPerField + b
-                s[abs / 8] |= UInt8(1 << (abs % 8))
-            }
-        }
-        self.storage = s
-    }
-
-    /// Initialise from a raw 27-byte presence pattern (216 bits packed
-    /// LSB-first). Bit at absolute index `pos = field * 6 + bit` is
-    /// stored at `bytes[pos / 8]`, bit `pos % 8`. This is the canonical
-    /// layout for the `bit_presence` field in harness vector cases for
-    /// `field_presence_matrix_f` (cookbook §6.1). Use this path when
-    /// building a BitVector216 from raw presence data — in particular
-    /// when the presence pattern may have bits set at positions 60–71
-    /// (fields 10/11/22/23/34/35) that cannot be encoded in a
-    /// RowBitmaps value.
-    ///
-    /// Precondition: `presenceBytes.count == BitVector216.byteCount` (27).
-    @inlinable
-    public init(presenceBytes: [UInt8]) {
-        precondition(presenceBytes.count == Self.byteCount,
-                     "BitVector216.init(presenceBytes:): must be exactly \(Self.byteCount) bytes")
-        self.storage = presenceBytes
-    }
-
-    /// Bit at absolute index 0..<216.
-    @inlinable
-    public func bit(at index: Int) -> Bool {
-        precondition(index >= 0 && index < Self.bitCount,
-                     "BitVector216.bit: index out of range")
-        return (storage[index / 8] >> UInt8(index % 8)) & 1 == 1
-    }
-
-    /// Bit at (field, bit) — convenience for the consumer that
-    /// thinks in row-bitmap coordinates rather than absolute index.
-    @inlinable
-    public func bit(field: Int, bit: Int) -> Bool {
-        return self.bit(at: field * RowBitmaps.bitsPerField + bit)
     }
 }

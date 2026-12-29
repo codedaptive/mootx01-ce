@@ -1,7 +1,7 @@
 # moot-math-speedtest output schema
 
-Every moot-math-speedtest port — Rust, Swift, Go, Python, anything else
-— emits results in one of the schema families below. Tooling that ingests
+Every moot-math-speedtest port (Rust, Swift, Go, Python, anything else)
+emits results in one of the schema families below. Tooling that ingests
 results (decision-doc citations,
 default-kernel-selection scripts) treats these as a hard contract:
 *every field is required*, *no unknown fields*, *types must match
@@ -10,14 +10,16 @@ the result file will be rejected.
 
 ---
 
-## Schema `topk-1` — `topk-bench` output
+## Schema `topk-1`: `topk-bench` output
 
 Produced by the `topk-bench` binary. Sweeps `hamming_top_k` across
 K ∈ {1, 4, 10, 32, 100} × N ∈ {256, 1024, 4096, 16384, 65536, 262144,
-1048576} for every available kernel. With `--metric jaccard` the same
+1048576} for the default kernels (`scalar` and `simd` in Swift and in a Rust
+`simd-nightly` build, `scalar` alone without it), or the one kernel named by
+`--kernel`. With `--metric jaccard` the same
 sweep runs the brute-force Jaccard scan (`op` `"jaccard_top_k"`,
-cookbook §8.21); Jaccard has no kernel op — the product serves it from
-the brute-force engine only — so every jaccard measurement reports
+cookbook §8.21); Jaccard has no kernel op (the product serves it from
+the brute-force engine only) so every jaccard measurement reports
 kernel `"scalar"`.
 
 ```json
@@ -62,7 +64,7 @@ kernel `"scalar"`.
 | `timing.measure_ms` | int | yes | measurement window (ms) |
 | `timing.quick_mode` | bool | yes | true if `--quick` flag was passed |
 | `measurements` | array | yes | one object per (kernel, n, k) cell |
-| `.kernel` | string | yes | e.g. `"scalar"`, `"simd"`, `"neon"`, `"bnns"`, `"metal"` — see [Kernel naming](#kernel-naming) |
+| `.kernel` | string | yes | e.g. `"scalar"`, `"simd"`, `"neon"`, `"bnns"`, `"metal"`: see [Kernel naming](#kernel-naming) |
 | `.n` | int | yes | dataset size |
 | `.k` | int | yes | top-K |
 | `.iterations` | int | yes | how many calls were averaged |
@@ -79,15 +81,17 @@ kernel `"scalar"`.
 
 `--quick` mode shortens the timing window only (10ms warmup / 40ms
 measure); the N/K grid above is swept in both quick and full mode. Do not
-shrink the grid for `--quick` — doing so changes the cell set and breaks
+shrink the grid for `--quick`: doing so changes the cell set and breaks
 the cross-language join.
 
 ---
 
-## Schema `2` — `stress-test` output
+## Schema `2`: `stress-test` output
 
 Produced by the `stress-test` binary. Sweeps a single op
-across batch sizes and modes for every available kernel.
+across batch sizes and modes for the default kernels (`scalar` and `simd` in
+Swift and in a Rust `simd-nightly` build, `scalar` alone without it), or the
+one kernel named by `--kernel`.
 
 ```json
 {
@@ -149,13 +153,13 @@ Same as `topk-1` for the common fields. Differences:
 
 ---
 
-## Schema `ml-1` — `ml-bench` output
+## Schema `ml-1`: `ml-bench` output
 
-Produced by the `ml-bench` binary. Sweeps all 15 **SubstrateML**
-cold-path / dreaming-daemon algorithms across realistic input
-sizes. This is the methodology-data-manipulator-gate evidence
-for cold-path algorithms — measured, not calculated — that
-informs the dreaming-daemon schedule and default-backend
+Produced by the `ml-bench` binary. Sweeps the 17 cold-path algorithm
+groups across realistic input sizes: the 15 **SubstrateML**
+cold-path / dreaming-daemon algorithms, plus `qid_adjacency_distance`
+and the GeniusLocusKit `matrix_decayed_projection` maintenance pass.
+The measurements inform the dreaming-daemon schedule and default-backend
 selection (see the performance methodology gate).
 
 ```json
@@ -180,7 +184,7 @@ selection (see the performance methodology gate).
       "ns_per_call_mean": 1450000,
       "ns_per_call_stddev": 35000
     }
-    /* ... one entry per (algorithm, params) cell, 86 total */
+    /* ... one entry per (algorithm, params) cell, 95 total */
   ]
 }
 ```
@@ -191,22 +195,22 @@ selection (see the performance methodology gate).
 |---|---|---|---|
 | `schema_version` | string | yes | exactly `"ml-1"` |
 | `language` | string | yes | `"rust"`, `"swift"`, `"go"`, `"python"`, or `"<your-port>"` |
-| `op` | string | yes | exactly `"substrate_ml"` (literal — distinguishes from topk-1/stress-2) |
+| `op` | string | yes | exactly `"substrate_ml"` (literal: distinguishes from topk-1/stress-2) |
 | `date` | string | yes | ISO date `YYYY-MM-DD` UTC of the run |
 | `hardware_tag` | string | yes | see Kernel naming → Hardware tag below |
 | `seed` | string | yes | hex `0x...` 16 chars, matches `--seed` argument |
-| `timing.warmup_ms` | int | yes | `50` for normal, `10` for `--quick` |
-| `timing.measure_ms` | int | yes | `200` for normal, `40` for `--quick` |
+| `timing.warmup_ms` | int | yes | `50` for normal, `5` for `--quick` |
+| `timing.measure_ms` | int | yes | `200` for normal, `20` for `--quick` |
 | `timing.quick_mode` | bool | yes | `true` ↔ `--quick` was passed |
 | `measurements` | array | yes | exactly one entry per `(algorithm, params)` cell |
-| `measurements[].algorithm` | string | yes | one of the 17+ canonical names (see grid below) |
+| `measurements[].algorithm` | string | yes | one of the algorithm names in the grid below (17 groups, 27 names) |
 | `measurements[].params` | string | yes | free-form size/params tag, e.g. `"n=1024"`, `"m=64,n=64,rank=8"` |
 | `measurements[].iterations` | int | yes | how many calls fit in the measurement window |
 | `measurements[].ns_per_call_min` | int | yes | minimum wall-ns/call seen |
 | `measurements[].ns_per_call_mean` | int | yes | mean wall-ns/call |
 | `measurements[].ns_per_call_stddev` | int | yes | stddev of wall-ns/call |
 
-### Canonical sweep grid (17 algorithms, 95 cells)
+### Canonical sweep grid (17 algorithm groups, 95 cells)
 
 | Algorithm name(s) | Sweep axis | Cells |
 |---|---|---|
@@ -237,25 +241,13 @@ MUST emit identical strings for the same cells; if a port adds a
 new sweep point, it gets a new params value (it doesn't reformat
 the existing ones).
 
-### Why this matters
-
-Methodology gate: every algorithm in this sweep produced numbers
-that look "obviously slow" or "obviously fine" before they were
-measured. Several were surprising — modified-z-score is ~20× the
-plain z-score because of the sort; NMF scales as expected with
-m·n·rank·iterations; FFT shows the textbook N log N; FloatSimHash
-is linear in dim; MI is ~2× entropy because of the joint matrix.
-None of these numbers come from a calculation. All come from this
-file. Decision docs cite specific `(date, hardware_tag, commit)`
-triples from this schema.
-
 ---
 
-## Schema `catalog-1` — canonical primitive validation
+## Schema `catalog-1`: canonical primitive validation
 
 Produced by `catalog-bench`. The runner loads every checked-in canonical
 vector file, requires validation to pass, and then times repeated calls through
-the production validator. One row is emitted for each of the 29 conformant
+the production validator. One row is emitted for each of the 31 conformant
 primitives. This is deliberately a broad **math + comparison + CRC**
 measurement, not an isolated kernel timing.
 
@@ -272,7 +264,7 @@ Required top-level fields are `schema_version`, `language`, `op`, `date`,
 | `ns_per_batch_min/mean/stddev` | number | Distribution for a full vector validation |
 | `ns_per_case_min` | float | Best batch time divided by case count |
 
-## Schema `fdc-1` — deterministic classifier v4
+## Schema `fdc-1`: deterministic classifier v4
 
 Produced by `fdc-bench`. Required provenance includes classifier, data, and
 semantic-model versions and the semantic-model SHA-256. `cold_start_ns`
@@ -283,7 +275,7 @@ medium, long/mixed, unresolved, and code input; the operation set covers full
 encode, anchor encode without novelty recording, eight semantic candidates,
 and semantic decision.
 
-## Schema `product-1` — shipped product boundary
+## Schema `product-1`: shipped product boundary
 
 Produced by `product-bench.py`, not by a language port. It records the binary
 identifier, version, SHA-256, git SHA, platform, daemon startup, dataset size,
@@ -292,16 +284,18 @@ the raw wall-clock samples plus `min_ns`, `mean_ns`, `p50_ns`, `p95_ns`,
 `p99_ns`, and `max_ns`. Raw samples make the published percentiles auditable
 without rerunning the product.
 
-Product results are workload-specific. In particular, row count and query pool
-are evidence fields, not implicit claims about a one-million-row estate.
+Product results are workload-specific. The estate size is recorded only as
+`dataset.measured_writes` and `dataset.warmup_writes`; a run does not
+establish one-million-row behaviour.
 
-## External schema `gauntlet-v1` — adversarial product retrieval
+## External schema `gauntlet-v1`: adversarial product retrieval
 
-The historical retrieval gauntlet is owned by `benchmarks/`,
-not by the local language-port schema. Its source-native JSON records the seed,
-columns, every per-query score and latency, retained failures, guard result,
-and superiority verdict. It intentionally remains in that native shape so the
-evidence can be audited with the tool that produced it.
+The historical retrieval gauntlet is owned by the separate MOOT benchmark
+program, maintained outside this repository, not by the local language-port
+schema. Its source-native JSON records the seed, columns, every per-query
+score and latency, retained failures, guard result, and superiority verdict.
+It intentionally remains in that native shape so the evidence can be audited
+with the tool that produced it.
 
 The CE evidence bundle adds a `gauntlet-provenance-1` companion that pins the
 tested product version and binary hash, harness SHA, historical report path,
@@ -318,16 +312,16 @@ The `kernel` string identifies which backend was used. Stable values:
 
 | Name | Meaning | Required? |
 |---|---|---|
-| `scalar` | The scalar reference. The substrate's oracle — bit-identical output is gated against this. | **Required.** Every port MUST implement and emit this. |
+| `scalar` | The scalar reference. The substrate's oracle: bit-identical output is gated against this. | **Required.** Every port MUST implement and emit this. |
 | `simd` | Generic portable SIMD (e.g. Rust `std::simd::u64x4`, Swift `import simd`, Go SIMD package). | Optional. Emit only if you implemented it. |
-| `neon` | ARM NEON intrinsics — aarch64 only. | Optional. |
-| `avx2`, `avx512` | x86_64 vector kernels. | Optional. |
+| `neon` | NEON kernel. The Swift port reaches it through `import simd`, on any Apple build; it needs no ARM-specific intrinsics. | Optional. |
+| `avx2`, `avx512` | x86_64 vector kernels. An `avx512` cell is written only for the Hamming-family ops it accelerates (`hamming_distance_batch`, `hamming_top_k`); SPEC § 5 B-3. | Optional. |
 | `bnns` | Apple BNNS framework (Apple-only). | Optional. |
 | `metal` | Apple Metal GPU compute (Apple-only). | Optional. |
 
 If you implement a kernel under a new name (e.g. `riscv-vector`), add it
 to this table in your PR. The aggregation tooling tolerates unknown
-kernel names — they are just not comparable across ports until
+kernel names: they are just not comparable across ports until
 named here.
 
 ---
@@ -343,15 +337,25 @@ Each entry in `measurements` is the result of:
 4. Report `iterations` (call count), `ns_per_call_min`,
    `ns_per_call_mean`, `ns_per_call_stddev`.
 
-Wall-clock time is `std::time::Instant` (Rust), `ContinuousClock`
-(Swift), `time.Now()` (Go), `time.perf_counter_ns()` (Python).
+Wall-clock time is `std::time::Instant` (Rust),
+`clock_gettime(CLOCK_MONOTONIC_RAW)` (Swift `stress-test` and `topk-bench`),
+`DispatchTime` (Swift `ml-bench`, `catalog-bench` and `fdc-bench`),
+`time.Now()` (Go), `time.perf_counter_ns()` (Python).
 *Not* CPU time. We're measuring what the kernel actually delivers
 to the user.
 
 ## Naming the output file
 
-Format: `<op>-<language>.json` placed in
-`apps/moot-math-speedtest/results/<date>-<hardware-tag>/`.
+Format: `<prefix>-<language>.json` placed in
+`apps/moot-math-speedtest/results/<date>-<hardware-tag>/`. The binary sets
+the prefix:
+
+- `stress-test`: `hamming-`, `simhash-` or `or_reduce-`, one file per op
+- `topk-bench`: `hamming_topk-` or `jaccard_topk-`
+- `ml-bench`: `substrate_ml-`
+- `catalog-bench`: `catalog-`
+- `fdc-bench`: `fdc-`
+- `product-bench.py`: `product.json`, with no language suffix
 
 Examples:
 

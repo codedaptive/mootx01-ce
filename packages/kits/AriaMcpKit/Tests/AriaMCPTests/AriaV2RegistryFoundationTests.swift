@@ -1,4 +1,5 @@
 import Foundation
+import ServingLib
 import Testing
 @testable import AriaMCP
 
@@ -30,7 +31,8 @@ struct AriaV2RegistryFoundationTests {
                 outputSchema: outputSchema,
                 compactTextDescription: "A compact search summary."
             ),
-            help: .init(description: "Search memories.", intents: intents)
+            help: .init(description: "Search memories.", intents: intents),
+            annotations: .init(readOnly: effect == .read, destructive: false, openWorld: false)
         )
     }
 

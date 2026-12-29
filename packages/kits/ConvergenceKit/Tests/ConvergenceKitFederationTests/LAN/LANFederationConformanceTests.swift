@@ -1,67 +1,61 @@
 // LANFederationConformanceTests.swift — ConvergenceKitFederationTests
 //
-// FED-OD-7: F1 On-Demand Federation Conformance Suite — aggregator.
-//
-// The LAN federation contract names
+// On-demand federation conformance suite, aggregator. The LAN federation contract names
 // six negative conformance rows. This file:
 //
-//   1. Documents all six rows with the EXACT test function that satisfies each.
-//   2. Contains a lightweight aggregator test that compiles the conformance surface
-//      and spot-checks the key types are present (catches API drift at CI time).
-//   3. Row 3 (ceiling holds on LANRelay) requires SensitivityFilteredStorage from
-//      the MootGateway layer — its proof lives in:
-//        MootGatewayTests/Federation/FederationSessionManagerTests.swift
-//        FSM-7: "CEIL-1 restricted row suppressed: above-ceiling row never reaches
-//               LANRelay transport inbox" and FSM-8 positive control.
+//   1. Documents all six rows with the test function that satisfies each.
+//   2. Contains an aggregator test that compiles the conformance surface and spot-checks
+//      the key types, so API drift is caught at CI time.
+//   3. Row 3 is proved at the LANRelay inbox by the kit test named under Row 3 below: it checks
+//      the outbound authoriser's verdict, not filtering by the application's
+//      storage wrapper.
 //
 // ───────────────────────────────────────────────────────────────────────────────
-// F1 Conformance Row → Test Mapping
+// Conformance Row → Test Mapping
 // ───────────────────────────────────────────────────────────────────────────────
 //
 // Row 1 — TXT no-content-bytes
 //   Decision doc: "Discovery TXT record contains no content-derived bytes
 //                  (negative test: fingerprint only)."
-//   Tests (CITED — existing, green):
+//   Tests:
 //     LANDiscoveryTXTNegativeTests.txtRecordHasExactlyFourKeys
-//       file: LAN/LANDiscoveryTests.swift
+//       file: LAN/LANDiscoveryTXTNegativeTests.swift
 //       asserts: encode() returns exactly {"fp","n","v","p"} — no other keys
 //     LANDiscoveryTXTNegativeTests.fingerprintDerivedFromKeyNotContent
-//       file: LAN/LANDiscoveryTests.swift
+//       file: LAN/LANDiscoveryTXTNegativeTests.swift
 //       asserts: fp equals lanFingerprintFromPublicKey(publicKey), not content bytes
 //     LANDiscoveryLifecycleTests.startDiscoveryAdvertisesCorrectTXTRecord
-//       file: LAN/LANDiscoveryTests.swift
+//       file: LAN/LANDiscoveryLifecycleTests.swift
 //       asserts: advertised TXT has exactly four keys
-//   Status: COVERED by existing FED-OD-1 tests.
 //
 // Row 2 — Session-end determinism
 //   Decision doc: "Session end is deterministic: no outbound entry created after
 //                  End Session lands in any relay (extends I-2/I-10 style tests)."
-//   Test (CITED — existing, green):
-//     FederationSessionManagerTests.sessionEndDeterminism (FSM-1)
-//       file: MootGatewayTests/Federation/FederationSessionManagerTests.swift
-//       asserts: transport.isClosed after endSession() AND
-//                transport inbox depth unchanged (no envelopes delivered post-close)
-//   Note: FSM-1 checks BOTH transport.isClosed AND inbox depth delta == 0.
-//   This satisfies the relay-inbox-level assertion required by the row.
-//   Status: COVERED by existing FED-OD-4 FSM-1 test.
+//   Test:
+//     LANRelayCloseChannelTests.queuedEntryAfterChannelClose(close:)
+//       file: LAN/LANRelayCloseChannelTests.swift
+//       asserts: after closeChannel(), push reports 0, the peer inbox is empty,
+//                and the queued entry remains; the open-channel control reports 1,
+//                delivers one envelope and empties the outbox.
+//   Note: The test checks the outbox before closing, so the empty inbox assertion
+//   is not vacuous. It does not enqueue an entry after the channel closes.
 //
 // Row 3 — Ceiling holds on LANRelay
 //   Decision doc: "Ceiling holds across sessions: above-ceiling rows never reach
-//                  a LANRelay inbox (extends the P5-M1 gate tests to the new transport)."
-//   Tests (NEW — added by FED-OD-7, in MootGatewayTests):
-//     FederationSessionManagerTests.restrictedRowNeverReachesLANRelayInbox (FSM-7)
-//       file: MootGatewayTests/Federation/FederationSessionManagerTests.swift
-//       asserts: restricted row (adjective_bitmap=2048, raw sensitivity 32 > ceiling 16)
-//                not suppressed from observer → outbox empty → receipt.pushed==0 →
-//                transport.inboxCount(for: bKey)==0
-//     FederationSessionManagerTests.normalRowReachesLANRelayInbox (FSM-8)
-//       file: MootGatewayTests/Federation/FederationSessionManagerTests.swift
-//       asserts: positive control — normal row (bitmap=0) reaches the relay inbox
-//   Status: NEW tests added by FED-OD-7.
+//                  a LANRelay inbox."
+//   Test:
+//     LANRelayOutboundCeilingTests.authorizerWithholdsAboveCeilingFromLANInbox()
+//       file: LAN/LANRelayOutboundCeilingTests.swift
+//       asserts: a test authoriser denies an above-ceiling sensitivity; after
+//                observer drain only the at-ceiling row is in the outbox. Push
+//                reports 1 and delivers one envelope to the peer inbox. After
+//                pull, the peer holds the at-ceiling row, not the above-ceiling row.
+//   Note: This proves the authoriser verdict at the relay inbox, not
+//   SensitivityFilteredStorage.
 //
 // Row 4 — SAS mismatch refusal
 //   Decision doc: "Pairing over LANRelay refuses on SAS mismatch..."
-//   Test (CITED — existing, green):
+//   Test:
 //     QRPairingCoordinatorTests.sasMismatchNoPersistedPeer (QR-2)
 //       file: MootGatewayTests/Federation/QRPairingCoordinatorTests.swift
 //       asserts: when ephemeral key is tampered by MITM, sasA ≠ sasB AND
@@ -69,36 +63,32 @@
 //   Note: The row requires that a mismatched SAS does not write _fed_peers.
 //   QR-2 proves this: confirmSAS() is never called when SAS mismatches, and
 //   the test explicitly checks fedPeersCount == 0 on both sides post-ceremony.
-//   Status: COVERED by existing FED-OD-3 QR-2 test.
 //
 // Row 5 — Tampered proposal refusal
-//   Decision doc: "...and on tampered proposal (extends the WC6 negative tests
-//                  to the new channel)."
-//   Tests (CITED — existing, green):
+//   Decision doc: "...and on tampered proposal."
+//   Tests:
 //     QRPairingCoordinatorTests.tamperedProposalSignatureRejected (QR-3)
 //       file: MootGatewayTests/Federation/QRPairingCoordinatorTests.swift
 //       asserts: tampered proposalSignature throws PairingError.authenticationFailed AND
 //                _fed_peers empty on both sides (no peer persisted)
 //     FederationPairingTests.tamperedProposalRejected
-//       file: ConvergenceKitFederationTests/FederationPairingTests.swift
+//       file: ConvergenceKitFederationTests/FederationPairingTests+HandshakeValidation.swift
 //       asserts: acceptPairingProposal with wrong-key signature throws
 //                SyncError.authenticationFailed (engine-level gate)
-//   Status: COVERED by existing FED-OD-3 QR-3 + WC6 test.
 //
 // Row 6 — TLS refused on unknown key
 //   Decision doc: "LANRelay passes RelayConformanceTests unmodified."
 //                 (Row 6 is the LANRelay-specific TLS identity-pinning negative test.)
-//   Test (CITED — existing, green):
+//   Test:
 //     LANRelayConformanceTests.tlsRefusedOnUnknownKey
-//       file: Relay/RelayConformanceTests.swift (Suite 3)
+//       file: Relay/LANRelayConformanceTests.swift
 //       asserts: FakeLANRelayTransport(knownPeers:[knownKey]) throws
 //                SyncError.peerUnreachable when send() targets an unknown peer key
 //   Note: FakeLANRelayTransport's knownPeers gate simulates the production
 //   NWParameters custom TLS verifier that rejects certs whose Ed25519 fingerprint
-//   is not in _fed_peers (charter V2). The negative test asserts that a send to
-//   an unrecognized peer key throws peerUnreachable, proving that LANRelay does
-//   not deliver to unknown keys.
-//   Status: COVERED by existing FED-OD-2 Suite 3 test.
+//   is not in _fed_peers. The negative test asserts that a send to an unrecognized
+//   peer key throws peerUnreachable, proving that LANRelay does not deliver to
+//   unknown keys.
 //
 // ───────────────────────────────────────────────────────────────────────────────
 
@@ -106,11 +96,11 @@ import Testing
 import Foundation
 @testable import ConvergenceKitFederation
 
-// MARK: - F1 Conformance Suite Aggregator
+// MARK: - Conformance Suite Aggregator
 
-/// Aggregator suite for the F1 Federation conformance manifest (FED-OD-7).
+/// Aggregator suite for the Federation conformance manifest.
 ///
-/// This suite does not duplicate the substantive tests — they live in the files
+/// This suite does not duplicate the substantive tests. They live in the files
 /// named above. It exists to:
 ///   (a) Document the six-row conformance map in a single canonical location.
 ///   (b) Compile a smoke-check against the current ConvergenceKitFederation API,
@@ -126,8 +116,8 @@ struct LANFederationConformanceSuite {
     /// substantive assertions in the referenced tests.
     ///
     /// If this test fails to compile, an API the conformance suite depends on
-    /// has drifted — update the tests in the referenced files and amend the
-    /// §6 decision doc entries to name the updated test functions.
+    /// has drifted. Update the tests in the referenced files and amend the
+    /// decision doc entries to name the updated test functions.
     @Test("conformance surface compiles: six-row API smoke-check (FED-OD-7)")
     func conformanceSurfaceCompiles() throws {
         // ── Row 1: TXT no-content-bytes ──────────────────────────────────────
@@ -157,20 +147,17 @@ struct LANFederationConformanceSuite {
         let knownKey = Data(repeating: 0x01, count: 32)
         let restrictedTransport = FakeLANRelayTransport(knownPeers: [knownKey])
         let relay = LANRelay(transport: restrictedTransport)
-        // Verify the relay is constructed (transport wired). Functional assertion is in Suite 3.
+        // Verify the relay is constructed (transport wired). Functional assertion is in LANRelayConformanceTests.
         let _ = relay
 
         // ── Row 4 + 5: SAS mismatch and tampered proposal ────────────────────
-        // QRPairingCoordinator is the subject type. Functional tests are in
-        // QRPairingCoordinatorTests (QR-2 and QR-3) in MootGatewayTests.
-        // Here we just verify the type is importable via ConvergenceKitFederation.
-        // (QRPairingCoordinator lives in MootGateway; its types are ConvergenceKit-level.)
-        // No import needed at this level — the type check happens in MootGatewayTests.
+        // QRPairingCoordinator lives in MootGateway, so no check of it runs here.
+        // Its functional tests are QRPairingCoordinatorTests (QR-2 and QR-3) in MootGatewayTests.
 
         // ── Rows 2 + 3: session-end determinism and ceiling ──────────────────
-        // FederationSessionManager is in MootGateway. Functional tests are in
-        // MootGatewayTests (FSM-1 for Row 2, FSM-7/FSM-8 for Row 3).
-        // No types to check here — both are app-layer types outside this target.
+        // Functional tests: queuedEntryAfterChannelClose(close:) in LAN/LANRelayCloseChannelTests.swift
+        // and authorizerWithholdsAboveCeilingFromLANInbox() in LAN/LANRelayOutboundCeilingTests.swift.
+        // No smoke-check for these rows is added here.
 
         // If this function compiles and the assertions above pass, the conformance
         // surface for Rows 1 and 6 is confirmed at the kit layer.

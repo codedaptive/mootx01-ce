@@ -6,7 +6,7 @@ review_window: 2026-06-25 through 2026-07-22
 finding_records_remediated: 537
 ---
 
-# Security Finding Remediation Ledger — June 25 to July 22, 2026
+# Security Finding Remediation Ledger: June 25 to July 22, 2026
 
 The continuous review closed **537 security finding records** across the
 pre-reset Enterprise Edition campaign and the retained post-reset archive.
@@ -26,7 +26,7 @@ merge [`39c274fe`](https://github.com/codedaptive/mootx01-ce/commit/39c274febec7
 the commit is the public CE release or merge revision that closed the
 archived record.
 
-## Pre-reset EE campaign — 281 findings
+## Pre-reset EE campaign: 281 findings
 
 | # | Severity | Issue | EE fix/closing commit | CE delivery |
 |---:|---|---|---|---|
@@ -312,7 +312,7 @@ archived record.
 | 280 | Medium | KG facts can spoof vault tags and kind on export | `3a1dfdd57`, `ab3d64d04`, `1943e8962` (WS9: input validation) | [`39c274fe`](https://github.com/codedaptive/mootx01-ce/commit/39c274febec7ff28739b16ef5446f3db6d069a74) |
 | 281 | Medium | Rust db delete accepts path-traversing estate names | `3a1dfdd57`, `ab3d64d04`, `1943e8962` (WS9: input validation) | [`39c274fe`](https://github.com/codedaptive/mootx01-ce/commit/39c274febec7ff28739b16ef5446f3db6d069a74) |
 
-## Post-reset fixed archive — 256 findings
+## Post-reset fixed archive: 256 findings
 
 | # | Severity | Repository | Issue | Fix/closing commit |
 |---:|---|---|---|---|

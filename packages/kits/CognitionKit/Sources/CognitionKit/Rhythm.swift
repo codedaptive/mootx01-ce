@@ -2,20 +2,6 @@ import Foundation
 import GeniusLocusKit
 import NeuronKit
 
-/// Rhythm recipe output: the dominant periodic components extracted from the
-/// bit activity series, plus the count of time buckets read.
-public struct RhythmOutput: Sendable, Equatable {
-    /// Dominant periods sorted by relative magnitude descending.
-    public let periods: [DominantPeriod]
-    /// Count of time buckets in the series read from the estate.
-    public let bucketCount: Int
-
-    public init(periods: [DominantPeriod], bucketCount: Int) {
-        self.periods = periods
-        self.bucketCount = bucketCount
-    }
-}
-
 /// Rhythm — fingerprint bit-activity periodicity recipe (Lens 2,
 /// Prediction+Time).
 ///
@@ -24,13 +10,9 @@ public struct RhythmOutput: Sendable, Equatable {
 /// periodic patterns in that bit's activity. "Does activity in this bit cycle
 /// on a daily, weekly, or monthly cadence?"
 ///
-/// Layer discipline (SPEC § 5, B-1/B-2): pure sequencing — GLK dormant read
-/// (`glkFingerprintBitSeries`) + NeuronKit `rhythm`. Read-only (B-6, I-6).
-/// No write verb, now passed in, deterministic.
-///
-/// Rust peer: `run_rhythm` in `rhythm_recipe.rs`. The Rust version accepts
-/// a pre-fetched `&[bool]` because the Rust `EstateCoordinator` does not yet
-/// expose the dormant fingerprint-bit-series surface.
+/// Layer discipline (SPEC § 7 B-1/B-2): pure sequencing, a GLK dormant read
+/// (`glkFingerprintBitSeries`) plus NeuronKit `rhythm`. Read-only (B-6, I-6).
+/// It takes the clock as `now` and reads none.
 public enum Rhythm {
 
     /// Read the bit activity series for one fingerprint bit and surface the
@@ -49,7 +31,6 @@ public enum Rhythm {
     ///     back the series extends from `endingAt`.
     ///   - endingAt: Closed right edge of the last bucket.
     ///   - topK: Maximum dominant periods to return.
-    ///   - now: Current clock tick for determinism (I-6).
     public static func run(
         kit: GeniusLocusKit,
         handle: EstateHandle,
@@ -60,12 +41,26 @@ public enum Rhythm {
         topK: Int,
         now: Date
     ) async throws -> RhythmOutput {
-        let buckets = try await kit.glkFingerprintBitSeries(
+        try await run(reads: kit, handle: handle, bit: bit, bucketSeconds: bucketSeconds, bucketCount: bucketCount, endingAt: endingAt, topK: topK, now: now)
+    }
+
+    static func run(
+        reads: some RecipeEstateReads,
+        handle: EstateHandle,
+        bit: Int,
+        bucketSeconds: Int,
+        bucketCount: Int,
+        endingAt: Date,
+        topK: Int,
+        now: Date
+    ) async throws -> RhythmOutput {
+        let buckets = try await reads.glkFingerprintBitSeries(
             in: handle,
             bit: bit,
             bucketSeconds: bucketSeconds,
             bucketCount: bucketCount,
-            endingAt: endingAt)
+            endingAt: endingAt,
+            now: now)
 
         let periods = NeuronKit.rhythm(
             buckets: buckets,

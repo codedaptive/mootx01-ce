@@ -5,14 +5,10 @@ import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import AriaMCP
+import AriaMCPTestSupport
+import ServingLib
 
 /// Dispatch tests for Tier 3 (Knowledge Graph) and Tier 4 (Journal) tools.
-///
-/// These tests replace the SWIFT_LEXICON_GAPS_001 lexicon-based tests
-/// (MCP-INT-01 surface replacement). The old lexicon surface tools this
-/// file covered — `moot_capture_tunnel`, `moot_kgFact_recall`,
-/// `moot_diaryEntry_recall`, `moot_proposal_recall`, `moot_association_recall`,
-/// `moot_learnedReference_recall` — no longer exist on the AI-client surface.
 ///
 /// Tier 3 KG tools: `moot_file_fact`, `moot_fact_search`, `moot_retire_fact`,
 /// `moot_fact_timeline`.
@@ -31,8 +27,10 @@ struct LexiconGapsTests {
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)
         )
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
+        let handle = try await kit.open(
+            storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: pinnedCaptureInstant)
         let info = ARIA_MCPDispatcher.ServerInfo(name: "ARIA_MCP", version: "test")
         let tooling = ToolDispatcher(kit: kit, handle: handle)
         return ARIA_MCPDispatcher(info: info, tooling: tooling)

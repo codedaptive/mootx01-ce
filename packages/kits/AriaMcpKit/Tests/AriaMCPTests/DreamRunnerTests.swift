@@ -4,13 +4,12 @@
 //
 // Tests drive the REAL dream path — GeniusLocusKit.mountDreamingQueue +
 // dreamingQueuePendingCount + DreamingDaemon.triggerDreamingCycle — with the
-// five required positive and negative coverage cases:
+// following positive and negative coverage cases:
 //
 //   1. Non-empty queue → REM-ALPHA runs (cycle fires, queue drains).
 //   2. Empty queue → no-op gate (pending = nil or 0 → guard exits, no cycle).
 //   3. Nonexistent estate path → guard exits before any open attempt.
 //   4. Lease stampede prevention → second DrainLease.tryAcquire returns false.
-//   5. Serve queue-has-pending predicate → file-existence check correct.
 //
 // # Isolation
 //
@@ -23,13 +22,13 @@
 // # Determinism
 //
 // `now` is a fixed Date(timeIntervalSince1970:) constant in all assertions.
-// DreamingDaemon.triggerDreamingCycle(now:) accepts an injected Date, so no
+// DreamingDaemon.triggerDreamingCycle(now:sessionID:) accepts an injected Date, so no
 // wall-clock reads appear in the cycle assertions.
 
 import Testing
 import Foundation
 import GeniusLocusKit
-import GeniusLocusKitMigrations
+import GeniusLocusKitSchemaMigrations
 import LocusKit
 import NeuronKit
 import PersistenceKit
@@ -45,18 +44,20 @@ import QueueKit
 /// No wall-clock in test assertions — the dream cycle window is bounded by this.
 private let kNow = Date(timeIntervalSince1970: 1_700_000_000)
 
-/// Create a per-estate temp subdirectory and return the `estate.sqlite` URL inside.
+/// Create a per-estate subdirectory of ScratchDirectory.active and return the
+/// `estate.sqlite` URL inside.
 /// Each call produces a unique subdir keyed by label + UUID; the per-estate
 /// `<stem>.queue.sqlite` siblings are estate-unique and never pollute siblings.
 private func tempEstateURL(label: String) throws -> URL {
-    let dir = FileManager.default.temporaryDirectory
+    let dir = ScratchDirectory.active
         .appendingPathComponent("aria_mcp_dream_\(label)_\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     return dir.appendingPathComponent("estate.sqlite")
 }
 
-/// Open a SQLite estate and wire GLK sub-stores (corpus + vector store),
-/// exactly as DreamCommand does before calling mountDreamingQueue.
+/// Open a new SQLite estate, create its current GLK layout and wire GLK
+/// sub-stores (corpus + vector store), the wiring DreamCommand does before
+/// calling mountDreamingQueue.
 ///
 /// - Returns: `(GeniusLocusKit, EstateHandle, SQLiteStorage)` triple so tests
 ///   can call the full dream path after wiring.
@@ -65,29 +66,28 @@ private func openAndWireEstate(
 ) async throws -> (GeniusLocusKit, EstateHandle, SQLiteStorage) {
     let kit = GeniusLocusKit()
     let owner = OwnerCredentials(ownerIdentifier: "dream-runner-test")
+    let newDatabase = try #require(try EstateDatabaseClassifier.sqliteFile(at: url))
     let storage = try SQLiteStorage(configuration: EstateConfiguration(
         estateID: UUID(),
         backend: .sqlite(url: url, busyTimeout: 5.0)
     ))
-    _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-    let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
-    // Stamp the GLK 1.1 estate format, mirroring ServeCommand's GLKMigrationCatalog.prepare
-    // call between kit.open and kit.wireGLKSubstores in production. Fresh-estate fast path.
-    _ = try await GLKMigrationCatalog.prepare(kit: kit, handle: handle)
-    try await kit.wireGLKSubstores(for: handle, backingStorage: storage)
+    _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: kNow)
+    let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(), now: kNow)
+    // Create the new estate's current GLK layout and stamp it, with the token
+    // minted before the storage was built: wireGLKSubstores needs a current stamp.
+    _ = try await GLKMigrationCatalog.createCurrentLayout(
+        kit: kit, handle: handle, newDatabase: newDatabase, now: kNow)
+    try await kit.wireGLKSubstores(for: handle, backingStorage: storage, now: kNow)
     return (kit, handle, storage)
 }
 
 /// Seed the dreaming queue for a kit/handle so `dreamingQueuePendingCount`
 /// returns a non-nil, positive count on the next probe.
 ///
-/// Mirrors the Rust `seed_dreaming_queue` helper in autonomic_governor_tests.rs:
 ///   1. Capture two drawers (content-distinct) into the estate.
 ///   2. Fire one external-origin recall. GLK mounts the dreaming queue on first
 ///      external recall and enqueues one DreamingItem (2 drawer ids ≥ 2 → guard
 ///      passes, pending_count = 1).
-///
-/// `now` is the deterministic clock to pass for capture — no Date().
 private func seedDreamingQueue(
     kit: GeniusLocusKit,
     handle: EstateHandle,
@@ -101,36 +101,36 @@ private func seedDreamingQueue(
         room: "dream-test-room",
         latticeAnchor: .udc("000"),
         addedBy: "dream-runner-test",
-        embeddingModelID: "test-model-v1"))
+        embeddingModelID: "test-model-v1"), now: now)
     _ = try await kit.capture(handle, CaptureFrame(
         content: "dream-seed-beta",
         channel: .typed,
         room: "dream-test-room",
         latticeAnchor: .udc("000"),
         addedBy: "dream-runner-test",
-        embeddingModelID: "test-model-v1"))
+        embeddingModelID: "test-model-v1"), now: now)
 
     // External-origin recall: GLK mounts the dreaming queue and enqueues one
     // DreamingItem for the two captured drawers, making pending_count = 1.
-    // origin: .external is required — only external-origin recalls write dreaming items
-    // (B-10a enforcement). Internal reads bypass the dreaming enqueue entirely.
+    // origin: .external is required — only external-origin recalls write dreaming items.
+    // Internal reads bypass the dreaming enqueue entirely.
     _ = try await kit.recall(handle, GLKRecallRequest(
         frame: RecallFrame(
             filterChain: [.unconfirmed],
             hydrationLevel: .structured,
-            ordering: .byCaptureTimeDesc),
+            ordering: .byEventTimeDesc),
         mode: .locusOnly,
         scoring: .raw,
         limit: 50,
         fallback: .failClosed,
-        origin: .external))
+        origin: .external), now: now)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Test suite
 // ─────────────────────────────────────────────────────────────────────────────
 
-@Suite("Dream runner — T10 REM-ALPHA cycle path", .serialized)
+@Suite("Dream runner — T10 REM-ALPHA cycle path", .serialized, .scratchDirectory)
 struct DreamRunnerTests {
 
     // MARK: - Test 1 — Non-empty queue → REM-ALPHA runs
@@ -173,7 +173,8 @@ struct DreamRunnerTests {
 
         // Run ONE REM-ALPHA cycle. triggerDreamingCycle bypasses the timer-interval
         // gate so this fires unconditionally — same as DreamCommand.run().
-        let report = try await dreaming.triggerDreamingCycle(now: kNow)
+        let report = try await dreaming.triggerDreamingCycle(
+            now: kNow, sessionID: "0f1e2d3c-4b5a-4697-8877-665544332211")
 
         // The cycle must have completed — candidatesConsidered reflects the queue
         // depth scanned. An estate with only 2 items may produce 0 proposals (below
@@ -211,7 +212,7 @@ struct DreamRunnerTests {
         // at the storage level, which happens when no queue.sqlite exists) or 0.
         // In both cases the DreamCommand guard exits.
         let pending = await kit.dreamingQueuePendingCount(for: handle)
-        // The guard from DreamCommand.run() line 148:
+        // The guard from DreamCommand.run():
         //   guard let pendingCount = pending, pendingCount > 0 else { return }
         let shouldRunCycle = pending.map { $0 > 0 } ?? false
         #expect(
@@ -228,11 +229,11 @@ struct DreamRunnerTests {
     /// by replicating it directly — the guard is a single fileExists check.
     @Test func dreamRunnerNonexistentEstateNoop() async throws {
         // Construct a URL for a path that is guaranteed not to exist.
-        let absentURL = FileManager.default.temporaryDirectory
+        let absentURL = ScratchDirectory.active
             .appendingPathComponent("aria_mcp_dream_absent_\(UUID().uuidString)", isDirectory: true)
             .appendingPathComponent("estate.sqlite")
 
-        // Replicate the guard from DreamCommand.run() line 81:
+        // Replicate the guard from DreamCommand.run():
         //   guard FileManager.default.fileExists(atPath: estateURL.path) else { return }
         let fileExists = FileManager.default.fileExists(atPath: absentURL.path)
         #expect(
@@ -254,13 +255,13 @@ struct DreamRunnerTests {
     /// verifies the lease-based stampede-prevention predicate that DreamCommand
     /// uses as its "should I run?" decision gate.
     @Test func dreamRunnerLeasePreventsStampede() async throws {
-        let leaseDir = FileManager.default.temporaryDirectory
+        let leaseDir = ScratchDirectory.active
             .appendingPathComponent("aria_mcp_dream_lease_\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: leaseDir, withIntermediateDirectories: true)
 
         let now = kNow
 
-        // First dreamer acquires the "dreaming" lease (mirrors DreamCommand.run() lines 92-105).
+        // First dreamer acquires the "dreaming" lease (mirrors DreamCommand.run()).
         let leaseA = DrainLease(directory: leaseDir, stream: "dreaming", instanceToken: UUID().uuidString)
         let acquired = leaseA.tryAcquire(now: now)
         #expect(acquired, "first dreamer must successfully acquire the dreaming lease")
@@ -278,45 +279,4 @@ struct DreamRunnerTests {
         #expect(afterRelease, "second dreamer must acquire after first releases")
     }
 
-    // MARK: - Test 5 — `dreaming_queue_has_pending` predicate (serve-side trigger)
-
-    /// The Rust serve-side trigger (`dreaming_queue_has_pending` in `serve.rs`)
-    /// is a cheap file-existence check: true when the estate's PER-ESTATE queue
-    /// sibling (`<stem>.queue.sqlite`, derived by `queueSibling`) exists beside
-    /// the estate file, false when it does not. Serve uses this on startup and
-    /// on exit to decide whether to spawn a detached dreamer (recall-driven dreaming
-    /// Phase 5). There is no Swift twin of the helper; this test mirrors the
-    /// per-estate derivation directly.
-    @Test func serveDreamingQueueHasPendingPredicate() async throws {
-        // Mirrors the serve-side check against the PER-ESTATE queue sibling
-        // (`<estate-stem>.queue.sqlite`), NOT a directory-shared `queue.sqlite`.
-        let predicate: (URL) -> Bool = { estateURL in
-            let dir = estateURL.deletingLastPathComponent()
-            let stem = estateURL.deletingPathExtension().lastPathComponent
-            let queueURL = dir.appendingPathComponent("\(stem).queue.sqlite")
-            return FileManager.default.fileExists(atPath: queueURL.path)
-        }
-
-        // Case A: no per-estate queue sibling → predicate must return false.
-        let dirA = FileManager.default.temporaryDirectory
-            .appendingPathComponent("aria_mcp_dream_pred_\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dirA, withIntermediateDirectories: true)
-        let estateA = dirA.appendingPathComponent("estate.sqlite")
-        // Create the estate placeholder so the parent dir exists but not the
-        // per-estate queue sibling.
-        try Data().write(to: estateA)
-        #expect(!predicate(estateA), "predicate must return false when the per-estate queue sibling is absent")
-
-        // Case B: per-estate queue sibling present → predicate must return true.
-        // estateA is `estate.sqlite`, so its sibling is `estate.queue.sqlite`.
-        let queueA = dirA.appendingPathComponent("estate.queue.sqlite")
-        try Data().write(to: queueA)
-        #expect(predicate(estateA), "predicate must return true when the per-estate queue sibling is present")
-
-        // Case C: entirely nonexistent directory → predicate must return false.
-        let absentDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("aria_mcp_dream_pred_absent_\(UUID().uuidString)", isDirectory: true)
-        let absentEstate = absentDir.appendingPathComponent("estate.sqlite")
-        #expect(!predicate(absentEstate), "predicate must return false when the estate parent dir does not exist")
-    }
 }

@@ -1,19 +1,17 @@
+// codechi:test zit
 //! Cross-port pin for the span rerank stage (Encoder Rerank Program, contract
 //! sheet §8/§10/§11). Reads the shared fixture
 //! SynapseKit/Tests/Fixtures/encoder/span_rerank_parity.json (also asserted by
 //! GeniusLocusKit's SpanRerankParityTests.swift): 50 dim-8 span rows over 20
 //! items, 20 unit query vectors, one BM25 head of 30 items (10 without span
-//! rows) and the fused order per query. Failure mode: a port dequantises the
+//! rows) and the span order per query. Failure mode: a port dequantises the
 //! int8 rows differently, picks a different best span on a tie, or sorts the
 //! RRF ties differently.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use genius_locus_kit::span_rerank::{
-    fuse, span_rerank, SpanRerankEncoding, SpanRerankError, SpanRerankInput, SpanRerankVector,
-    SpanVectorReading,
-};
+use genius_locus_kit::span_rerank::{score, SpanRerankError, SpanRerankInput, SpanRerankVector, SpanVectorReading};
 
 /// The fixture's rows, keyed by item — a stand-in for SynapseKit's span rows.
 struct FixtureRows {
@@ -35,27 +33,12 @@ impl SpanVectorReading for FixtureRows {
     }
 }
 
-/// An encoder whose query vector is the fixture's (the model is out of the loop).
-struct FixtureEncoder {
-    model_id: String,
-    vector: Vec<f32>,
-}
-
-impl SpanRerankEncoding for FixtureEncoder {
-    fn model_id(&self) -> &str {
-        &self.model_id
-    }
-    fn encode_query(&self, _text: &str) -> Result<Vec<f32>, SpanRerankError> {
-        Ok(self.vector.clone())
-    }
-}
-
 fn f32_at(v: &serde_json::Value, key: &str) -> f32 {
     v[key].as_f64().unwrap_or_else(|| panic!("{key} must be a number")) as f32
 }
 
 #[test]
-fn every_query_reproduces_the_fixture_order_and_best_spans() {
+fn every_query_reproduces_the_fixture_span_order_and_best_spans() {
     // CARGO_MANIFEST_DIR is GeniusLocusKit/rust/; the fixture is shared with
     // the Swift twin under SynapseKit/Tests/Fixtures/encoder/.
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -65,7 +48,6 @@ fn every_query_reproduces_the_fixture_order_and_best_spans() {
     let fixture: serde_json::Value = serde_json::from_str(&text).expect("fixture is JSON");
 
     let model_id = fixture["model_id"].as_str().expect("model_id").to_string();
-    let span_weight = f32_at(&fixture, "span_weight");
     let mut rows: HashMap<String, Vec<SpanRerankVector>> = HashMap::new();
     for span in fixture["span_vectors"].as_array().expect("span_vectors") {
         let int8: Vec<i8> = span["int8"]
@@ -82,6 +64,7 @@ fn every_query_reproduces_the_fixture_order_and_best_spans() {
                 scale: f32_at(span, "scale"),
                 start_word: span["start_word"].as_u64().expect("start_word") as usize,
                 end_word: span["end_word"].as_u64().expect("end_word") as usize,
+                content_version: String::new(),
             });
     }
     let store = FixtureRows { rows: rows.clone() };
@@ -107,8 +90,11 @@ fn every_query_reproduces_the_fixture_order_and_best_spans() {
             .iter()
             .map(|v| v.as_f64().expect("f") as f32)
             .collect();
-        let encoder = FixtureEncoder { model_id: model_id.clone(), vector };
-        let hits = span_rerank(&head, &format!("fixture query {qi}"), &encoder, &store).expect("rerank");
+        // The fixture's query vector stands in for the encoder, as the
+        // union-best fetch hands the stage an encoded query and the rows.
+        let ids: Vec<String> = head.iter().map(|h| h.item_id.clone()).collect();
+        let read_rows = store.span_vectors(&ids, &model_id).expect("rows");
+        let hits = score(&head, &vector, &read_rows);
         let want_hits = want["hits"].as_array().expect("hits");
         let got_ids: Vec<&str> = hits.iter().map(|h| h.item_id.as_str()).collect();
         let want_ids: Vec<&str> = want_hits.iter().map(|h| h["item_id"].as_str().expect("id")).collect();
@@ -118,13 +104,10 @@ fn every_query_reproduces_the_fixture_order_and_best_spans() {
             let want_cos = f32_at(w, "cosine");
             assert!((hit.cosine - want_cos).abs() < 1e-4, "query {qi} {}: cosine {} vs {want_cos}", hit.item_id, hit.cosine);
         }
-        let fused = fuse(&head_ids, &hits, span_weight);
-        let got_order: Vec<&str> = fused.iter().map(|e| e.id.as_str()).collect();
-        let want_order: Vec<&str> = want["order"].as_array().expect("order").iter().map(|v| v.as_str().expect("id")).collect();
-        assert_eq!(got_order, want_order, "query {qi}: fused order");
-        // Items without span rows keep no hit; items with rows carry theirs.
-        for entry in &fused {
-            assert_eq!(entry.hit.is_some(), rows.contains_key(&entry.id), "query {qi} {}: hit presence", entry.id);
+        // Items without span rows produce no hit; items with rows carry theirs.
+        let scored: std::collections::HashSet<&str> = hits.iter().map(|h| h.item_id.as_str()).collect();
+        for id in &head_ids {
+            assert_eq!(scored.contains(id.as_str()), rows.contains_key(id), "query {qi} {id}: hit presence");
         }
     }
 }

@@ -1,3 +1,4 @@
+// codechi:test rit
 // ssc_facts_backfill.rs — the upgrade-time SSC facts backfill (contract
 // sheet §6): rows whose `ssc_facts` column is NULL get their facts written
 // once; rows that already carry facts, and rows whose content anchors
@@ -57,9 +58,9 @@ fn backfill_writes_only_the_rows_that_owe_facts() {
         .expect("the capture path writes facts at capture");
 
     // A migrated estate: the column is NULL on a row that owes facts.
-    estate.set_ssc_facts(&owed.id, None).expect("clear facts");
+    estate.set_ssc_facts_at(&owed.id, None, NOW + 2).expect("clear facts");
 
-    let written = coord.backfill_ssc_facts(&handle).expect("backfill");
+    let written = coord.backfill_ssc_facts(&handle, NOW + 3).expect("backfill");
     assert_eq!(written, 1, "exactly the NULL row is written");
     let owed_row = estate.drawer_by_id(&owed.id).expect("read owed").expect("owed row");
     assert_eq!(owed_row.ssc_facts.as_deref(), Some(expected.as_str()));
@@ -71,5 +72,5 @@ fn backfill_writes_only_the_rows_that_owe_facts() {
     );
 
     // Idempotent: a second pass finds nothing to write.
-    assert_eq!(coord.backfill_ssc_facts(&handle).expect("second pass"), 0);
+    assert_eq!(coord.backfill_ssc_facts(&handle, NOW + 4).expect("second pass"), 0);
 }

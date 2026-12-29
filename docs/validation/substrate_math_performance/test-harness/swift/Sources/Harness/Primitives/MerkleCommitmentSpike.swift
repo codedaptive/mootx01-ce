@@ -3,10 +3,10 @@
 // The NT-P0 bakeoff's Merkle/commitment byte contract, RECOVERED from git
 // history into the harness as harness-local support code.
 //
-// Provenance: this contract arrived with the bakeoff (d848a1950,
+// Provenance: this contract arrived with the bakeoff (commit
 // "feat(nt-p0): Merkle/commitment contract") as
 // SubstrateKernel/MerkleCommitment.swift and was correctly deleted from
-// SubstrateKernel (a7ee72763) because the PRODUCTION Merkle implementation
+// SubstrateKernel because the PRODUCTION Merkle implementation
 // is SubstrateLib/MerkleHash.swift (NT-F2) — but that removal never chased
 // the two harness consumers (MerkleCommitmentPrimitive, NTP0Bakeoff), which
 // left this package uncompilable. The Rust harness never had the problem:
@@ -14,7 +14,7 @@
 // This file mirrors that layout for Swift: the bakeoff contract belongs to
 // the bakeoff tooling, not to the substrate.
 //
-// Changes from the deleted spike (API drift since d848a1950):
+// Changes from the deleted spike (API drift since the bakeoff):
 //   • MerkleRoot(unchecked:) / ContentHash(unchecked:) → init(bytes:)
 //   • MerkleRoot(contentHash:) → MerkleRoot(bytes: hash.bytes)
 //   • the spike-era `KeyedCommitment` type (also deleted) is replaced by the

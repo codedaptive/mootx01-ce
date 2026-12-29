@@ -14,19 +14,19 @@ import PersistenceKitInMemory
 ///       when GeniusLocusKit opens estates through `kit.open`.
 ///   (b) Grant signing still works: `issueGrant` produces a grant whose
 ///       signature verifies against the manifest's Ed25519 public key.
-///   (c) Signing fails gracefully when the key store does not contain the
-///       private key — `issueGrant` throws rather than silently producing a
-///       bad signature.
+///   (c) Non-federating, absent-key and mismatched-key opens report the exact
+///       LocusKit diagnostic through `GeniusLocusKitError.invalidManifest`.
+///   (d) A grant issued with the shared fixture's planted seed verifies with
+///       its public key, also used by the Rust issuance twin.
 ///
 /// All tests use `makeStorage()`, which returns `InMemoryStorage`. The
 /// `defaultIdentityKeyStore(for:)` resolution in `LocusKit.Estate.open` maps
 /// the `.inMemory` backend to `InMemoryEstateIdentityKeyStore` regardless of
 /// which layer (LocusKit or GeniusLocusKit) opens the estate, so no real
 /// Keychain item is ever created or read in this suite. Tests that need
-/// explicit injection pass an `InMemoryEstateIdentityKeyStore` directly and
-/// open via `LocusKit.Estate.open` before calling `kit.open` on the same
-/// storage (which finds the public key already in the manifest and loads the
-/// private key from the injected store).
+/// explicit injection pass an `InMemoryEstateIdentityKeyStore` directly.
+/// Only a federating open mints or adopts an identity; a later federating
+/// reopen validates the stored key against the manifest's public key.
 @Suite("GrantSigningSecureStoreTests")
 struct GrantSigningSecureStoreTests {
 
@@ -65,14 +65,15 @@ struct GrantSigningSecureStoreTests {
         let kit = GeniusLocusKit()
         let storage = makeStorage()
 
-        _ = try await LocusKit.Estate.create(storage: storage, owner: testOwner)
-        let handle = try await kit.open(storage: storage, owner: testOwner, federate: true)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: testOwner, now: fixedReferenceTime)
+        let handle = try await kit.open(storage: storage, owner: testOwner, federate: true, now: fixedReferenceTime)
 
         // Re-read the estate manifest via a fresh LocusKit handle to inspect
         // what was actually written to estate_meta.
         let inspectEstate = try await LocusKit.Estate.open(
             storage: storage,
-            owner: testOwner
+            owner: testOwner,
+            now: fixedReferenceTime
         )
         defer { Task { try? await inspectEstate.close() } }
         let manifest = try await inspectEstate.manifest
@@ -88,48 +89,48 @@ struct GrantSigningSecureStoreTests {
     // MARK: - (b) Grant signing works end-to-end with injected key store
 
     /// Grant signing must still produce a valid signature after the Keychain
-    /// migration. This test seeds the estate identity with an injected
-    /// `InMemoryEstateIdentityKeyStore`, issues a grant through GLK, then
+    /// migration. This test establishes the estate manifest without federation,
+    /// then lets GLK mint its identity with an injected key store, issues a grant, and
     /// verifies the grant's signature against the manifest's public key.
     @Test("issueGrant produces a signature that verifies against the manifest public key (injected store)")
     func grantSignatureVerifiesWithInjectedKeyStore() async throws {
         let storage = makeStorage()
         let keyStore = InMemoryEstateIdentityKeyStore()
 
-        // Seed the estate identity via LocusKit with the injected key store.
-        _ = try await LocusKit.Estate.create(storage: storage, owner: testOwner)
+        // Establish the manifest through a non-federating LocusKit open.
+        _ = try await LocusKit.Estate.create(storage: storage, owner: testOwner, now: fixedReferenceTime)
         let seedEstate = try await LocusKit.Estate.open(
             storage: storage,
             owner: testOwner,
-            identityKeyStore: keyStore
+            identityKeyStore: keyStore,
+            now: fixedReferenceTime
         )
-        // The keypair is now in keyStore (and in manifest's public key row).
+        // Federation defaults to false, so this open does not mint a keypair.
         let seedEstateID = await seedEstate.estateUUID
         try await seedEstate.close()
 
-        // Open through GLK using a key store that forwards to the same backing.
-        // Because the public key is already in the manifest, GLK's call to
-        // Estate.open takes the "load from store" branch, not "generate new key".
-        // Using the same InMemoryEstateIdentityKeyStore instance ensures the
-        // key loaded by GLK is the same one seeded above.
+        // The first federating open mints the identity, stores its private key
+        // in keyStore, and publishes its public key in the manifest.
         let kit = GeniusLocusKit()
         let handle = try await kit.open(
             storage: storage,
             owner: testOwner,
             identityKeyStore: keyStore,
-            federate: true
+            federate: true,
+            now: fixedReferenceTime
         )
         defer { Task { try? await kit.close(handle) } }
 
         // Issue a mode-1 (mediated) grant — this internally calls signingIdentity(for:)
         // which reads from the in-memory cache loaded at open time.
-        let result = try await kit.issueGrant(handle, options(.mediated))
+        let result = try await kit.issueGrant(handle, options(.mediated), now: fixedReferenceTime)
 
         // Read the manifest public key and verify the signature.
         let inspectEstate = try await LocusKit.Estate.open(
             storage: storage,
             owner: testOwner,
-            identityKeyStore: keyStore
+            identityKeyStore: keyStore,
+            now: fixedReferenceTime
         )
         defer { Task { try? await inspectEstate.close() } }
         let manifest = try await inspectEstate.manifest
@@ -151,20 +152,21 @@ struct GrantSigningSecureStoreTests {
 
     /// If the private key is absent from the key store (simulating a Keychain
     /// wipe), `issueGrant` must throw rather than silently producing a
-    /// corrupt or empty signature. The error must be a GeniusLocusKitError
-    /// (not a crash or a nil-key panic).
+    /// corrupt or empty signature. The error must be `invalidManifest`, naming
+    /// the private-key field and preserving LocusKit's absent-key diagnostic.
     @Test("issueGrant throws when the private key is absent from the key store")
     func issueGrantThrowsWhenKeyStoreEmpty() async throws {
         let storage = makeStorage()
 
         // First open: seeds the estate with a fresh keypair (stored in firstStore).
         let firstStore = InMemoryEstateIdentityKeyStore()
-        _ = try await LocusKit.Estate.create(storage: storage, owner: testOwner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: testOwner, now: fixedReferenceTime)
         let seedEstate = try await LocusKit.Estate.open(
             storage: storage,
             owner: testOwner,
             identityKeyStore: firstStore,
-            federate: true
+            federate: true,
+            now: fixedReferenceTime
         )
         try await seedEstate.close()
 
@@ -177,12 +179,127 @@ struct GrantSigningSecureStoreTests {
             storage: storage,
             owner: testOwner,
             identityKeyStore: emptyStore,
-            federate: true
+            federate: true,
+            now: fixedReferenceTime
         )
         defer { Task { try? await kit.close(handle) } }
 
-        await #expect(throws: (any Error).self) {
-            _ = try await kit.issueGrant(handle, options(.mediated))
+        await #expect(throws: GeniusLocusKitError.invalidManifest(
+            key: ManifestKey.ed25519PrivateKeyWrapped.rawValue,
+            detail: "estate \(handle.estateUUID.uuidString.lowercased()) has no identity key in its key store"
+        )) {
+            _ = try await kit.issueGrant(
+                handle, options(.mediated), now: Date(timeIntervalSince1970: 1_792_627_200)
+            )
         }
+    }
+
+    @Test("issueGrant maps a non-federating signing failure to invalidManifest")
+    func issueGrantOnNonFederatingOpenPreservesSigningFailureDetail() async throws {
+        let storage = makeStorage()
+        _ = try await LocusKit.Estate.create(storage: storage, owner: testOwner, now: fixedReferenceTime)
+        let kit = GeniusLocusKit()
+        let handle = try await kit.open(
+            storage: storage,
+            owner: testOwner,
+            identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            federate: false,
+            now: fixedReferenceTime
+        )
+        defer { Task { try? await kit.close(handle) } }
+
+        await #expect(throws: GeniusLocusKitError.invalidManifest(
+            key: ManifestKey.ed25519PrivateKeyWrapped.rawValue,
+            detail: "estate \(handle.estateUUID.uuidString.lowercased()) was opened without federation; it has no signing identity"
+        )) {
+            _ = try await kit.issueGrant(
+                handle, options(.mediated), now: Date(timeIntervalSince1970: 1_792_627_200)
+            )
+        }
+    }
+
+    @Test("issueGrant maps a mismatched stored key to invalidManifest with both public keys")
+    func issueGrantWithMismatchedKeyPreservesSigningFailureDetail() async throws {
+        let storage = makeStorage()
+        _ = try await LocusKit.Estate.create(storage: storage, owner: testOwner, now: fixedReferenceTime)
+        let seedEstate = try await LocusKit.Estate.open(
+            storage: storage,
+            owner: testOwner,
+            identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            federate: true,
+            now: fixedReferenceTime
+        )
+        let estateID = await seedEstate.estateUUID
+        let manifestPublicKey = try #require(try await seedEstate.manifest.ed25519PublicKey)
+            .base64EncodedString()
+        try await seedEstate.close()
+
+        let otherKey = try Curve25519.Signing.PrivateKey(rawRepresentation: Data(repeating: 0x3C, count: 32))
+        let mismatchedStore = InMemoryEstateIdentityKeyStore()
+        try mismatchedStore.storePrivateKey(otherKey.rawRepresentation, forEstateID: estateID)
+        let storedPublicKey = otherKey.publicKey.rawRepresentation.base64EncodedString()
+        let kit = GeniusLocusKit()
+        let handle = try await kit.open(
+            storage: storage,
+            owner: testOwner,
+            identityKeyStore: mismatchedStore,
+            federate: true,
+            now: fixedReferenceTime
+        )
+        defer { Task { try? await kit.close(handle) } }
+
+        await #expect(throws: GeniusLocusKitError.invalidManifest(
+            key: ManifestKey.ed25519PrivateKeyWrapped.rawValue,
+            detail: "estate \(estateID.uuidString.lowercased()) identity key does not match the manifest ed25519_public_key (manifest \(manifestPublicKey), stored \(storedPublicKey))"
+        )) {
+            _ = try await kit.issueGrant(
+                handle, options(.mediated), now: Date(timeIntervalSince1970: 1_792_627_200)
+            )
+        }
+    }
+
+    @Test("issueGrant signs with the planted cross-port fixture key")
+    func issueGrantSignsWithPlantedFixtureKeyVerifiableByFixturePublicKey() async throws {
+        let fixture = try GrantSigningTokenVectorTests.load()
+        let seed = GrantSigningTokenVectorTests.unhex(fixture.seed_hex)
+        let publicKey = try Curve25519.Signing.PublicKey(
+            rawRepresentation: GrantSigningTokenVectorTests.unhex(fixture.public_key_hex)
+        )
+        let grantee = try #require(UUID(uuidString: fixture.grantee_estate_id))
+        let vector = try #require(fixture.cases.first)
+        let now = try GrantSigningTokenVectorTests.date(vector.issued_at)
+        let storage = makeStorage()
+        let created = try await LocusKit.Estate.create(storage: storage, owner: testOwner, now: now)
+        let estateID = await created.estateUUID
+        try await created.close()
+
+        // Plant before the first federating open: LocusKit must adopt this seed.
+        let keyStore = InMemoryEstateIdentityKeyStore()
+        try keyStore.storePrivateKey(seed, forEstateID: estateID)
+        let kit = GeniusLocusKit()
+        let handle = try await kit.open(
+            storage: storage,
+            owner: testOwner,
+            identityKeyStore: keyStore,
+            federate: true,
+            now: now
+        )
+        defer { Task { try? await kit.close(handle) } }
+        let grant = try await kit.issueGrant(handle, options(.mediated, grantee: grantee), now: now).grant
+        let payload = Grant.canonicalPayload(
+            id: grant.id,
+            granteeEstateID: grant.granteeEstateID,
+            scope: grant.scope,
+            contentLevel: grant.contentLevel,
+            lifetime: grant.lifetime,
+            custodyMode: grant.custodyMode,
+            reSharePermission: grant.reSharePermission,
+            inferenceRemainingBudget: grant.inferenceRemainingBudget,
+            issuedAt: grant.issuedAt
+        )
+
+        #expect(try keyStore.loadPrivateKey(forEstateID: estateID) == seed)
+        #expect(publicKey.isValidSignature(grant.signature, for: payload),
+                "an issued grant must verify with the shared fixture public key, not a newly minted identity")
     }
 }

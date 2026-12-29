@@ -1,4 +1,4 @@
-# MootTodo — A Friendly Guide
+# MootTodo: A Friendly Guide
 
 ## What it is
 
@@ -8,7 +8,7 @@ ordinary.
 The cool part is hidden underneath. While the app keeps your to-do list in its
 own little file, it also copies every change into a second place called a
 **MOOT**. A MOOT is a memory that you can search. So the app slowly builds up a
-searchable record of everything you ever did — without much extra code.
+searchable record of everything you ever did: without much extra code.
 
 We call this the **sidecar** pattern. Picture a motorcycle with a sidecar. The
 to-do list is the motorcycle. The MOOT is the sidecar riding along next to it,

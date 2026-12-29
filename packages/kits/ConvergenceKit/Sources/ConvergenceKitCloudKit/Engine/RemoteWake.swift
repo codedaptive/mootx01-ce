@@ -17,14 +17,13 @@
 // CKRecordZoneSubscription silent-push (shouldSendContentAvailable: true)
 // as documented in Apple's CloudKit push payload contract.
 //
-// Dict-based parsing (rather than CKNotification(fromRemoteNotificationDictionary:))
-// is intentional: CKNotification's initializer cannot be constructed from mock
-// dicts in unit tests, but the underlying dict format is stable and documented.
-// Both paths read the same information; the dict path is testable.
+// Dict-based parsing, not CKNotification(fromRemoteNotificationDictionary:), is
+// deliberate: CKNotification's initializer cannot be built from a mock dict in
+// unit tests. The dict format is stable and documented, so the dict path is testable.
 //
 // NO APP-ONLY IMPORTS:
-// This file imports only Foundation and CloudKit. UIKit, AppKit, and SwiftUI
-// are the host app's domain. The kit does not touch UIApplication/NSApplication.
+// This file imports Foundation, CloudKit and ConvergenceKit. It does not import
+// UIKit, AppKit or SwiftUI, which belong to the host app.
 //
 // SPEC: CONVERGENCEKIT_SPEC.md § 5 B-3 (event stream), B-11 (convergence loop).
 // INTERFACE: CONVERGENCEKIT_INTERFACE.md §2 CloudKit — handleRemoteNotification,
@@ -64,7 +63,7 @@ extension CloudKitSyncEngine {
     /// to fire an immediate pull and reset the poll tier to fast.
     public func handleRemoteNotification(userInfo: [AnyHashable: Any]) async -> Bool {
         // Extract the CloudKit zone name from the push payload.
-        // See module comment for the payload dict format.
+        // See the file header for the payload dict format.
         guard let zoneName = Self.cloudKitZoneName(from: userInfo) else { return false }
 
         // Verify the notification targets this engine's zone.

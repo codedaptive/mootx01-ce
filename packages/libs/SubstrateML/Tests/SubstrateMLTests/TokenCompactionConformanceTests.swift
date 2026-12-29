@@ -1,15 +1,14 @@
 // TokenCompactionConformanceTests.swift
 //
-// Cross-language conformance gate for the §7.6 token-compaction transform
-// and the §6 token-count estimator (SPEC_DISTILLATION_STORAGE §13.9).
-// These are the GOLDEN VECTORS: fixed inputs → fixed byte-exact outputs,
-// produced at build time from the canonical v1 ("p1") implementation and
-// pinned here AND in Rust token_compaction_conformance.rs. Any divergence
-// between the two suites is a parity failure.
+// Conformance gate for the token-compaction transform
+// and the token-count estimator (SUBSTRATEML_SPEC § 5.30).
+// These are the GOLDEN VECTORS: fixed inputs → fixed byte-exact outputs.
+// Pinned fixture values; this package does not generate them. Any
+// divergence from them is a conformance failure.
 //
 // Inputs and expected values MUST NOT be changed to make tests pass.
 // If a value doesn't match, fix the algorithm, not the vector. Changing
-// the transform tables legitimately (a pipeline-version bump beyond "p1")
+// the transform tables legitimately (a pipeline-version bump)
 // regenerates BOTH suites together.
 
 import Testing
@@ -46,8 +45,7 @@ struct TokenCompactionConformanceTests {
     func goldenV1() {
         #expect(TokenCompaction.compact(v1Source) == v1Distilled)
         #expect(TokenCompaction.estimateTokenCount(v1Distilled) == 66)
-        // The rendering is strictly denser than the source (§13.4 payload
-        // contract feeds off this property).
+        // The rendering is strictly denser than the source.
         #expect(TokenCompaction.estimateTokenCount(v1Distilled)
             < TokenCompaction.estimateTokenCount(v1Source))
     }

@@ -2,17 +2,11 @@
 //
 // StatsSink trait and the default NoOpSink implementation.
 //
-// Parity:
-//   Swift `protocol StatsSink: Sendable { func receive(_ sample: StatSample) }`
-//   Rust  `trait StatsSink: Send + Sync { fn receive(&self, sample: StatSample); }`
-//
 // The trait requires Send + Sync because the installed sink is held
 // behind an Arc<dyn StatsSink> in the global IntellectusHolder and
 // called from any thread.
 
 use crate::sample::StatSample;
-
-// MARK: - StatsSink
 
 /// Receiver trait for telemetry samples.
 ///
@@ -35,8 +29,6 @@ pub trait StatsSink: Send + Sync {
     fn receive(&self, sample: StatSample);
 }
 
-// MARK: - NoOpSink
-
 /// The default sink. Discards every sample and returns immediately.
 ///
 /// This is the installed sink before any host calls
@@ -52,6 +44,5 @@ impl StatsSink for NoOpSink {
     /// Discards the sample immediately. O(1), no allocation.
     #[inline(always)]
     fn receive(&self, _sample: StatSample) {
-        // Intentional discard. Nothing to do.
     }
 }

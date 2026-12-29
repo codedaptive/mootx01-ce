@@ -1,10 +1,10 @@
+// codechi:test zit
 // hybrid_recall_chest_diversity.rs
 //
 // ADR-027 D3: with a container beside each drawer, two drawers in one
 // container score 1.0 in the MMR similarity, so the rerank reaches for a
 // drawer from another container before a container-mate. Without
-// containers the shingle term alone decides and input order stands. Twin of
-// the Swift `HybridRecallChestDiversityTests`.
+// containers the shingle term alone decides and input order stands.
 
 use neuron_kit::hybrid_recall::{rerank, rerank_with_containers, DrawerRow, RecallFrameTuning};
 

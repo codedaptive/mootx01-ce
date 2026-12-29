@@ -1,0 +1,31 @@
+{
+  "schema": "corpus_erasure_identity_vectors_v1",
+  "description": "Golden UUIDs for the erasure-fact identity (corpus-erasure-fact-s211; S-249, S-250, S-255). Both ports run every case and must produce the same UUID. Each expected value was derived once outside the code, from the algorithm below, and is pinned here as a literal: no port recomputes it at test time to check itself. ERASURE KEY (S-250, S-255): RFC 4122 UUIDv5 over the erasure namespace with the name source_id US physical_time US logical_count US node_id (US is U+001F; numbers are base-10 ASCII). CHUNK ID (S-249): RFC 4122 UUIDv5 over the chunk namespace d6f3a1b2-7c84-4e5f-9a0b-1c2d3e4f5061 with the name source_id US start_offset US text, and, when the source holds an erasure frontier at ingest, a fourth field: US followed by 'erasure:' and the frontier's physical_time '.' logical_count '.' node_id. A source with no frontier keeps the three-field name. Name bytes are the UTF-8 encoding of the name; the algorithm is SHA-1, first 16 bytes, version 5 and RFC variant bits.",
+  "erasure_namespace": {
+    "label": "CorpusKit.erasureNamespace:",
+    "bytes_hex": "92becb59e7eba5559c7d7551183ce0b8",
+    "derivation": "first 16 bytes of SHA-256 over the UTF-8 label; no source appended"
+  },
+  "chunk_namespace": "d6f3a1b2-7c84-4e5f-9a0b-1c2d3e4f5061",
+  "erasure_vectors": [
+    {"name": "e1_source_s_100_0_1", "source_id": "source-S", "physical_time": 100, "logical_count": 0, "node_id": 1, "expected_uuid": "691659ef-2f6e-59c5-8109-aeecb39d7d2f"},
+    {"name": "e2_source_s_later_physical", "source_id": "source-S", "physical_time": 200, "logical_count": 0, "node_id": 1, "expected_uuid": "2184a9a2-86be-56b4-bc02-48593981a22d"},
+    {"name": "e3_source_s_later_logical", "source_id": "source-S", "physical_time": 100, "logical_count": 1, "node_id": 1, "expected_uuid": "8dfd70fa-e0d4-565c-be85-5d724a93931c"},
+    {"name": "e4_source_s_later_node", "source_id": "source-S", "physical_time": 100, "logical_count": 0, "node_id": 2, "expected_uuid": "b2bb9ba2-77c3-5448-a34b-22c5b025ab4d"},
+    {"name": "e5_source_t_same_stamp", "source_id": "source-T", "physical_time": 100, "logical_count": 0, "node_id": 1, "expected_uuid": "cd1e4eac-fa01-52d4-b1a4-8cd0c6815870"},
+    {"name": "e6_packed_maximum_stamp", "source_id": "source-S", "physical_time": 9223372036854775807, "logical_count": 65535, "node_id": 2147483647, "expected_uuid": "e57b94b2-c55d-5585-b0eb-3b35ca6a9ce0"},
+    {"name": "e7_packed_boundary_stamp", "source_id": "source-S", "physical_time": 9223372036854775807, "logical_count": 65534, "node_id": 2147483647, "expected_uuid": "6dc95a60-f5af-595d-b2f2-8dbc79c415d2"}
+  ],
+  "chunk_vectors": [
+    {"name": "c1_no_frontier_three_field", "source_id": "source-S", "start_offset": 0, "text": "Glaciers carve deep valleys.", "frontier": null, "expected_uuid": "64529922-267c-59fe-a704-672e92c3871a"},
+    {"name": "c2_frontier_100_0_1", "source_id": "source-S", "start_offset": 0, "text": "Glaciers carve deep valleys.", "frontier": {"physical_time": 100, "logical_count": 0, "node_id": 1}, "expected_uuid": "e1f29109-209c-57ea-8119-400afeccd562"},
+    {"name": "c3_same_text_later_frontier", "source_id": "source-S", "start_offset": 0, "text": "Glaciers carve deep valleys.", "frontier": {"physical_time": 200, "logical_count": 0, "node_id": 1}, "expected_uuid": "d9896bdd-934a-5bf5-b095-0a2426bc2e7e"},
+    {"name": "c4_nonzero_offset_frontier", "source_id": "source-S", "start_offset": 27, "text": "Meltwater feeds the alpine lakes.", "frontier": {"physical_time": 100, "logical_count": 0, "node_id": 1}, "expected_uuid": "2371e9fa-a9f1-5d89-a817-161b22fa8b1a"},
+    {"name": "c5_other_source_no_frontier", "source_id": "source-T", "start_offset": 0, "text": "Orchard growers prune apple trees.", "frontier": null, "expected_uuid": "238f6fe2-e4dc-55c5-8503-0977c5713fae"},
+    {"name": "c6_other_source_frontier", "source_id": "source-T", "start_offset": 0, "text": "Orchard growers prune apple trees.", "frontier": {"physical_time": 100, "logical_count": 0, "node_id": 1}, "expected_uuid": "42647daf-23cc-5989-93c5-44175f385e1c"},
+    {"name": "c7_non_ascii_text_frontier", "source_id": "source-S", "start_offset": 0, "text": "Ice été ☃", "frontier": {"physical_time": 100, "logical_count": 0, "node_id": 1}, "expected_uuid": "21ba1d08-f3cb-59fa-ae0f-f869212317bf"},
+    {"name": "c8_local_expunge_frontier", "source_id": "source-S", "start_offset": 0, "text": "Glaciers carve deep valleys.", "frontier": {"physical_time": 1800000100000, "logical_count": 0, "node_id": 1}, "expected_uuid": "ae46fd91-95fc-5f9e-9073-fe10210a6f1e"},
+    {"name": "c9_local_expunge_frontier_non_ascii", "source_id": "source-S", "start_offset": 0, "text": "Ice été ☃", "frontier": {"physical_time": 1800000100000, "logical_count": 0, "node_id": 1}, "expected_uuid": "b1866450-fc66-596f-8092-e4070ba6a65e"},
+    {"name": "c10_transport_text_frontier", "source_id": "source-S", "start_offset": 0, "text": "Glaciers carve deep valleys through ancient granite. Meltwater feeds the alpine lakes below the ridge.", "frontier": {"physical_time": 1800000100000, "logical_count": 0, "node_id": 1}, "expected_uuid": "c67fad5e-2d76-5672-a30e-3af2335e7d65"}
+  ]
+}

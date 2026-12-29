@@ -1,20 +1,17 @@
 // FedOutboxStoreFullWidthTests.swift
 //
-// Gap 6 Kong-verify follow-up (D38.1): the Swift Federation outbox
-// (`FedOutboxStore`/`FedOutboxEntry`) was the one sibling gap 6's initial
-// full-width-atomic pass missed — the Rust twin (federation.rs's
-// `FedOutboxEntry`/`fed_outbox_append`/`fed_outbox_read_batch`) was widened
-// correctly, but this Swift leg still minted `Int64(bitPattern: hlc.packed)`
-// and read/wrote/ordered by the legacy `packed_hlc` column. Caught in Kong's
-// adversarial verify.
+// The Swift Federation outbox (FedOutboxStore, FedOutboxEntry) stores the full-width
+// HLC in hlc_wire (the 16-byte HLC.wireBytes form). It orders and coalesces by that
+// column.
 //
-// This test proves, at REAL HLC magnitude (parity with the Rust twin's
-// vectors used throughout gap 6):
-//   (a) `hlc_wire` persists and reads back byte-exact through
-//       `FedOutboxStore.append`/`readBatch` — no truncation.
-//   (b) coalescing (newest-wins) is decided correctly at real magnitude —
-//       a newer entry for the same (table, rowKey) replaces an older one,
-//       and a stale (older) append is correctly rejected.
+// These tests prove, at real HLC magnitude (above truncationCeiling, 0xFF_FFFF_FFFF,
+// the largest value a 40-bit field holds):
+//   (a) hlc_wire persists and reads back byte-exact through
+//       FedOutboxStore.append/readBatch, with no truncation.
+//   (b) coalescing (newest-wins) is decided correctly at real magnitude: a newer
+//       entry for the same (table, rowKey) replaces an older one.
+//   (c) a stale (older) append does not replace an existing newer entry.
+//   (d) readBatch returns entries in ascending HLC order, whatever the insertion order.
 
 import Testing
 import Foundation
@@ -24,7 +21,7 @@ import SubstrateTypes
 import PersistenceKit
 import PersistenceKitInMemory
 
-@Suite("Gap 6 Kong-verify — Swift _fed_outbox full-width round-trip + coalescing (D38.1)")
+@Suite("Gap 6 — Swift _fed_outbox full-width round-trip + coalescing (D38.1)")
 struct FedOutboxStoreFullWidthTests {
 
     static let truncationCeiling: Int64 = 0xFF_FFFF_FFFF
@@ -102,16 +99,16 @@ struct FedOutboxStoreFullWidthTests {
         let batch = try await FedOutboxStore.readBatch(from: storage, table: FederationStateActor.fedOutboxTable)
         #expect(batch.count == 1, "stale append must not create a second entry")
         #expect(batch.first?.payload == Data("NEWER".utf8),
-                "gap 6 Kong-verify money test: a stale (older HLC) append must not overwrite a newer existing entry, at real magnitude")
+                "gap 6 money test: a stale (older HLC) append must not overwrite a newer existing entry, at real magnitude")
     }
 
     @Test("(d) readBatch orders entries by HLC ascending, not insertion order, real magnitude")
     func readBatchOrdersByHLCAscending() async throws {
         let storage = try await makeStorage()
 
-        // Insert out of HLC order to prove readBatch's Swift-side sort (not
-        // SQL ORDER BY on the LE-bytes hlc_wire BLOB, which would NOT
-        // preserve numeric order) — three distinct rows, distinct rowKeys.
+        // Insert out of HLC order to prove readBatch's Swift-side sort. A SQL ORDER BY
+        // on the little-endian hlc_wire BLOB would not preserve numeric order.
+        // Three distinct rows, distinct rowKeys.
         let a = makeEntry(rowKey: UUID().uuidString, hlcTime: Self.newerMs, note: "third")
         let b = makeEntry(rowKey: UUID().uuidString, hlcTime: Self.olderMs, note: "first")
         let c = makeEntry(rowKey: UUID().uuidString, hlcTime: (Self.olderMs + Self.newerMs) / 2, note: "second")

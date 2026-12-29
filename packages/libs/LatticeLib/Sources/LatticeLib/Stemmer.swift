@@ -1,12 +1,12 @@
 // Stemmer.swift
+// Over 150 lines: `stem` is public; its steps are private static helpers sharing file scope.
 //
 // Snowball English stemmer (Porter2 / English Snowball
 // algorithm). Hand-ported from the canonical Snowball-language
 // source published by the Snowball project. Conformance-gated
 // against the reference test corpus shipped at
-// Resources/SnowballEnglish.json: both this Swift port and the
-// Rust port (via the `rust-stemmers` crate) MUST produce
-// byte-identical stems for every input in that corpus.
+// Resources/SnowballEnglish.json: both ports MUST produce byte-identical
+// stems for every input in that corpus.
 //
 // ALGORITHM
 //
@@ -48,20 +48,6 @@ import Foundation
 
 public enum Stemmer {
 
-    /// Bundled reference corpus for the Snowball English
-    /// stemmer, exposed for the conformance test that
-    /// verifies the Swift implementation matches the Rust
-    /// port byte-for-byte.
-    public static func bundledReferenceCorpus() -> Data? {
-        guard let url = Bundle.module.url(
-            forResource: "SnowballEnglish",
-            withExtension: "json"
-        ) else {
-            return nil
-        }
-        return try? Data(contentsOf: url)
-    }
-
     /// Stem an English word using the Snowball Porter2
     /// algorithm. Returns the stem (lowercased). Determinism
     /// is structural: the algorithm has no random or
@@ -73,7 +59,6 @@ public enum Stemmer {
         // returned unchanged (case preserved).
         if token.count < 3 { return token }
 
-        // Lowercase and convert to a mutable character array.
         var w = Array(token.lowercased())
 
         // Exception 0: irregular forms that the algorithm
@@ -83,14 +68,11 @@ public enum Stemmer {
             return exception
         }
 
-        // Pre-processing: handle leading apostrophe and y.
         w = preprocess(w)
 
-        // Compute R1 and R2.
         let r1 = computeR1(w)
         let r2 = computeR2(w, r1: r1)
 
-        // Apply each step.
         w = step0(w)
         w = step1a(w)
 
@@ -321,13 +303,11 @@ public enum Stemmer {
     ]
 
     private static func step2(_ chars: [Character], r1: Int) -> [Character] {
-        // Special: "logi" rule requires preceding "l".
         if suffixInRegion(chars, "logi", region: r1) {
             if chars.count >= 5 && chars[chars.count - 5] == "l" {
                 return replaceSuffix(chars, "logi", with: "log")
             }
         }
-        // Special: "li" rule requires preceding valid li-ending.
         if suffixInRegion(chars, "li", region: r1) {
             if chars.count >= 3 {
                 let prev = chars[chars.count - 3]
@@ -450,8 +430,6 @@ public enum Stemmer {
     }
 
     private static func isShortWord(_ chars: [Character]) -> Bool {
-        // Short word: R1 is at or after the end AND ends in
-        // a short syllable.
         let r1 = computeR1(chars)
         if r1 < chars.count { return false }
         return endsWithShortSyllable(chars)

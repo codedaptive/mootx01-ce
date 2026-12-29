@@ -1,7 +1,7 @@
 // SensitivityGrantLedger.swift — sensitivity unlock: daemon-RAM-only
 // grant state for the restricted/secret sensitivity tiers.
 //
-// Two independent tiers, per out-of-band sensitivity grants (Bob-ruled, 2026-07-04):
+// Two independent tiers of out-of-band sensitivity grants:
 //   - restricted ("private"): an on/off grant that resets to OFF at the
 //     next LOCAL start-of-day after the moment of grant.
 //   - secret: a FIXED 30-minute grant from the moment of approval — not
@@ -11,9 +11,12 @@
 // "reset on restart" logic here — restart-resets-to-locked falls out of
 // construction: a fresh `SensitivityGrantLedger()` starts with both tiers
 // ungranted, and exactly one ledger instance is held for the lifetime of
-// one `mootx01 serve` process (owned by the single `ToolDispatcher`
-// constructed in ServeCommand.swift, mirroring `SurfacedRecallLedger`'s
-// established pattern — see that file's header comment).
+// one serving process: in `mootx01 serve` it is owned by the single
+// `ToolDispatcher` constructed in ServeCommand.swift (mirroring
+// `SurfacedRecallLedger`'s established pattern — see that file's header
+// comment); in the community daemon, which has no `ToolDispatcher`, it is
+// owned by the community-only `ARIA_MCPDispatcher`, whose default Community
+// recall authority reads it for every verified Community call.
 //
 // Determinism: every method that needs "now" takes it as an explicit
 // parameter. This type never calls Date()/SystemTime internally, per the
@@ -25,15 +28,13 @@
 // the WIDEST live grant (secret admits everything; restricted admits up to
 // and including restricted; neither admits up to elevated, matching
 // BitmapEvaluator's existing default).
+//
+// Each grant call mints a fresh id for its tier; `liveGrant` hands the live
+// tier's id to the read-under-grant audit so every audit row names the grant
+// it was read under.
 
 import Foundation
 import LocusKit
-
-/// One of the two lockable sensitivity tiers out-of-band sensitivity grants governs.
-public enum SensitivityTier: String, Sendable, Equatable, CaseIterable {
-    case restricted
-    case secret
-}
 
 /// Daemon-RAM-only grant ledger for out-of-band sensitivity grants. Thread-safe via Swift actor
 /// isolation, matching `SurfacedRecallLedger`'s structural pattern.
@@ -41,6 +42,8 @@ actor SensitivityGrantLedger: Sendable {
 
     private var restrictedGrantedUntil: Date?
     private var secretGrantedUntil: Date?
+    private var restrictedGrantID: UUID?
+    private var secretGrantID: UUID?
 
     /// Create a new, fully-locked ledger (both tiers ungranted).
     init() {}
@@ -52,12 +55,14 @@ actor SensitivityGrantLedger: Sendable {
     /// expiry boundary is deterministic regardless of the machine running
     /// the test.
     func grantRestricted(now: Date, calendar: Calendar = .current) {
+        restrictedGrantID = UUID()
         restrictedGrantedUntil = Self.nextLocalMidnight(after: now, calendar: calendar)
     }
 
     /// Grant the `secret` tier. Expires exactly 30 minutes after `now`,
     /// fixed — a subsequent read under the grant does NOT extend it.
     func grantSecret(now: Date) {
+        secretGrantID = UUID()
         secretGrantedUntil = now.addingTimeInterval(30 * 60)
     }
 
@@ -66,6 +71,8 @@ actor SensitivityGrantLedger: Sendable {
     func lock() {
         restrictedGrantedUntil = nil
         secretGrantedUntil = nil
+        restrictedGrantID = nil
+        secretGrantID = nil
     }
 
     /// `true` if a live (unexpired) restricted grant exists at `now`.
@@ -91,48 +98,13 @@ actor SensitivityGrantLedger: Sendable {
         return nil
     }
 
-    /// The effective sensitivity ceiling `Filter` to inject into a recall
-    /// frame's filter chain, or `nil` when neither tier is granted — in
-    /// which case the caller injects nothing and `BitmapEvaluator`'s own
-    /// default (`sensitivityAtMost(.elevated)`) applies unchanged, exactly
-    /// as it did before out-of-band sensitivity grants.
-    ///
-    /// Injecting a `Filter.sensitivityAtMost` case here is what makes
-    /// `BitmapEvaluator.insertDefaults` skip its own default insertion —
-    /// see that function's doc comment: "Conditional on absence so an
-    /// explicit sensitivity constraint from the caller suppresses this
-    /// default rather than AND-ing against it." This ledger IS that
-    /// caller-side constraint; `BitmapEvaluator` itself needs no out-of-band sensitivity grants
-    /// awareness at all — the substrate stays unchanged, per "the
-    /// substrate does not orchestrate AI; consumers reach it through
-    /// ARIA."
-    func ceilingFilter(now: Date) -> Filter? {
-        switch liveTier(now: now) {
-        case .secret:
-            return .sensitivityAtMost(.secret)
-        case .restricted:
-            return .sensitivityAtMost(.restricted)
-        case nil:
-            return nil
-        }
-    }
-
-    /// The adjective sensitivity a capture files at when its caller names no
-    /// tier: the live grant's tier, or `nil` when neither tier is granted (the
-    /// caller then keeps its own default). Reads and writes share this one
-    /// ledger so material recalled under a grant cannot be written back a
-    /// rung below it; `ToolDispatcher.runFileMemory` is the write-side reader
-    /// and `ceilingFilter` the read-side one, and the two map tiers the same
-    /// way (secret to `.secret`, restricted to `.restricted`).
-    func ceilingSensitivity(now: Date) -> AdjectiveSensitivity? {
-        switch liveTier(now: now) {
-        case .secret:
-            return .secret
-        case .restricted:
-            return .restricted
-        case nil:
-            return nil
-        }
+    /// The widest live grant's ceiling and the id minted when it was granted,
+    /// or `nil` when neither tier is granted. The ceiling is always
+    /// `ceilingSensitivity(now:)`; an expired tier's id is never returned.
+    func liveGrant(now: Date) -> (ceiling: AdjectiveSensitivity, grantID: UUID)? {
+        if isSecretGranted(now: now), let secretGrantID { return (.secret, secretGrantID) }
+        if isRestrictedGranted(now: now), let restrictedGrantID { return (.restricted, restrictedGrantID) }
+        return nil
     }
 
     /// The live tier and its expiry date, or `nil` if neither tier is granted.

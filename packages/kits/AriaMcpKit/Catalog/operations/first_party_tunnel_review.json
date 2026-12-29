@@ -1,0 +1,104 @@
+{
+  "identity": "first_party_tunnel_review",
+  "name": "moot_review_tunnel",
+  "lanes": [
+    "first_party"
+  ],
+  "effect": "write",
+  "description": "Review a proposed connection and record its settled lifecycle.",
+  "intents": [],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "oneOf": [
+      {
+        "not": {
+          "required": [
+            "decision"
+          ]
+        },
+        "required": [
+          "verdict"
+        ]
+      },
+      {
+        "not": {
+          "required": [
+            "verdict"
+          ]
+        },
+        "required": [
+          "decision"
+        ]
+      }
+    ],
+    "properties": {
+      "decision": {
+        "enum": [
+          "accept",
+          "endorse",
+          "reject"
+        ],
+        "type": "string"
+      },
+      "note": {
+        "type": "string"
+      },
+      "tunnel_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "verdict": {
+        "enum": [
+          "accept",
+          "endorse",
+          "reject"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "tunnel_id"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "meta": {
+        "additionalProperties": true,
+        "properties": {
+          "effect": {
+            "const": "write"
+          }
+        },
+        "required": [
+          "effect"
+        ],
+        "type": "object"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_review_tunnel"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

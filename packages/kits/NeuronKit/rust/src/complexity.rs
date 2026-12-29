@@ -10,18 +10,16 @@
 // the lens supplies them. Pure, stateless, no estate access (I-18, B-5).
 // Total over edge inputs (B-8, C-16).
 
+mod complexity_result;
+mod normalise;
+mod normalise_joint;
+
 use substrate_ml::info_theory::InformationTheory;
 
-/// Shannon entropy and mutual information over topic-count distributions.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ComplexityResult {
-    /// Shannon entropy of distribution A in bits.
-    pub entropy_a: f32,
-    /// Shannon entropy of distribution B in bits; None when counts_b is not provided.
-    pub entropy_b: Option<f32>,
-    /// Mutual information between A and B in bits; None when joint is not provided.
-    pub mutual_information: Option<f32>,
-}
+use normalise::normalise;
+use normalise_joint::normalise_joint;
+
+pub use complexity_result::ComplexityResult;
 
 /// Computes Shannon entropy and (optionally) mutual information over topic-count
 /// distributions.
@@ -40,7 +38,6 @@ pub fn complexity(
     // and undefined MI. An empty or zero-column matrix carries no joint
     // information. Returning None for invalid input follows the B-8 convention
     // and prevents a silent wrong-answer path.
-    // Mirrors Swift Complexity.swift ragged-matrix guard. (NK-10 planned hardening)
     let mutual_information = joint.and_then(|j| {
         let cols = j.first().map(|r| r.len()).unwrap_or(0);
         if j.is_empty() || cols == 0 || !j.iter().all(|r| r.len() == cols) {
@@ -50,26 +47,6 @@ pub fn complexity(
         Some(InformationTheory::mutual_information(&norm_j))
     });
     ComplexityResult { entropy_a, entropy_b, mutual_information }
-}
-
-// Normalises a raw count slice to a probability distribution.
-// Returns all-zeros when sum is zero: InformationTheory treats a
-// zero distribution as zero bits, which is correct.
-fn normalise(counts: &[f32]) -> Vec<f32> {
-    let total: f32 = counts.iter().sum();
-    if total == 0.0 || counts.is_empty() {
-        return counts.to_vec();
-    }
-    counts.iter().map(|&c| c / total).collect()
-}
-
-// Normalises a joint count matrix into a joint probability matrix.
-fn normalise_joint(joint: &[Vec<f32>]) -> Vec<Vec<f32>> {
-    let total: f32 = joint.iter().flat_map(|r| r.iter()).sum();
-    if total == 0.0 {
-        return joint.to_vec();
-    }
-    joint.iter().map(|row| row.iter().map(|&c| c / total).collect()).collect()
 }
 
 #[cfg(test)]

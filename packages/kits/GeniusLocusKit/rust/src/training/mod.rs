@@ -1,20 +1,11 @@
-// training/mod.rs — Rust mirror of the GeniusLocusKit training daemon.
-//
-// Mission GLK-07. Parity-gated against the Swift reference under
-// `GeniusLocusKit/Sources/GeniusLocusKit/Training/`. Same shape, same
-// semantics, same numeric outputs against shared test vectors.
+// training/mod.rs — module root for the GeniusLocusKit training daemon.
 //
 // References:
-//   the training transition threshold  manifest-set,
-//                                                  transition-count
-//                                                  gate, default 500.
-//   Engineering cookbook §11 / §15                 enrichment pipeline
-//                                                  and daemon schedule.
+//   the training transition threshold: manifest-set transition-count gate, default 500.
+//   Engineering cookbook §11 / §15: enrichment pipeline and daemon schedule.
 //
-// Conformance gate: parity tests live in `tests/training_parity.rs`
-// and assert that the threshold decision, the enrichment-pass shape,
-// and the daemon's tick output match the Swift reference for the
-// same inputs.
+// Conformance tests: `tests/training_parity.rs` covers the threshold decision,
+// the enrichment-pass shape, and the daemon's tick output.
 
 pub mod daemon;
 pub mod gate;

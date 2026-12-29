@@ -271,7 +271,7 @@ def semantic_checks(case: dict, digest: str, path: str):
     if method == "moot_community_contract_identity":
         exact = (
             result["contractID"] == "com.simple-machines.mootx01.community"
-            and result["contractVersion"] == "1.1.0"
+            and result["contractVersion"] == "1.4.0"
             and result["fixtureDigest"] == digest
         )
         expectation = case.get("expectation", "accept")

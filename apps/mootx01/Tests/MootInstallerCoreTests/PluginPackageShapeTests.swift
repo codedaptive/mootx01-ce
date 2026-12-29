@@ -3,15 +3,15 @@
 // The plugin entry's shape asserted at the GENERATION boundary — directly
 // against `InstallBundle.embedded`, before any install machinery runs.
 //
-// Why here and not at the install boundary: when the packager renamed the
-// plugin MCP server key (7f64973aa), three install-boundary tests went red
-// with "type is not http" — a symptom three layers downstream of the actual
-// change, describing the wrong defect (the entry was HTTP-shaped all along;
-// the key it was filed under had moved). Nothing asserted the contract where
-// the contract is produced. This suite is that assertion: it reads the
-// embedded packages and states what a generated plugin entry must look like,
-// so the next packager change that alters the shape fails here first, in the
-// vocabulary of the thing that actually changed.
+// Why here and not at the install boundary: a packager change to the plugin MCP
+// server key surfaces there as a generic "type is not http" failure, several
+// layers downstream of the actual change. Asserting the contract where it is
+// produced points the failure at the defect itself. This suite reads the embedded
+// packages and states what a generated plugin entry must look like, so the next
+// packager change that alters the shape fails here first, in the vocabulary of
+// the thing that actually changed.
+//
+// One behaviour's tests (the generated plugin package shape), kept together under the small-files test rule.
 
 import Testing
 import Foundation
@@ -50,8 +50,8 @@ struct PluginPackageShapeTests {
     /// plugin-capable host's generated MCP manifest files exactly one server,
     /// under `MCPClients.pluginServerName`, and that entry is HTTP-shaped —
     /// it points at the resident daemon over HTTP and carries neither a
-    /// `command` (that is the stdio proxy-bridge shape, which the transport
-    /// ruling moved away from so concurrent clients share one daemon) nor an
+    /// `command` (that is the stdio proxy-bridge shape; the HTTP shape lets
+    /// concurrent clients share one daemon) nor an
     /// `env` (client-side env on an HTTP entry is inert — nothing reads it).
     @Test("every plugin-capable host's generated MCP entry is HTTP-shaped under the plugin server key")
     func pluginPackageEntriesAreHTTPShaped() throws {
@@ -63,7 +63,7 @@ struct PluginPackageShapeTests {
         // drift away from the assertions it certifies, which is the precise
         // failure this suite exists to prevent.
         //
-        // Key split (2026-09-16): the Claude Code plugin registers its server
+        // Key split: the Claude Code plugin registers its server
         // under MCPClients.pluginServerName ("memory"), giving tools the
         // mcp__plugin_mootx01_memory__ prefix. Every other manifestBundle host
         // is a direct install and keeps MCPClients.serverName ("mootx01").
@@ -133,8 +133,8 @@ struct PluginPackageShapeTests {
     /// The constant the installer reads must be the key the packager writes for
     /// the Claude Code plugin package specifically. `MCPClients.pluginServerName`
     /// is a mirror of generated data; this is the test that keeps the mirror
-    /// faithful. It is the direct tripwire for a repeat of 7f64973aa, where the
-    /// generated key moved and the installer's copy did not.
+    /// faithful. It is the direct tripwire for a generated key that moves while the
+    /// installer's copy does not follow.
     ///
     /// Only the claude-code package is checked here because claude-code is the
     /// only host whose plugin package uses `pluginServerName` ("memory"). Direct-
@@ -165,7 +165,7 @@ struct PluginPackageShapeTests {
 
     /// Recursively collects every `type: "command"` hook's `command` string
     /// from a decoded hooks-wiring JSON object. Mirrors the packager-side
-    /// walk in tools/moot-packager GeneratorTests — keep the two in sync.
+    /// walk in the packager's generator tests — keep the two in sync.
     private static func hookCommandStrings(in value: Any) -> [String] {
         if let dict = value as? [String: Any] {
             var found: [String] = []
@@ -186,7 +186,7 @@ struct PluginPackageShapeTests {
     /// quote characters, and backticks, so `exec mootx01 …`,
     /// `env mootx01 …`, `sh -c 'mootx01 …'`, and both command-substitution
     /// forms are all caught, not just a bare head token. Mirrors
-    /// bareMootx01Tokens in tools/moot-packager GeneratorTests.
+    /// bareMootx01Tokens in the packager's generator tests.
     private static func bareMootx01Tokens(in command: String) -> [String] {
         command
             .components(separatedBy: CharacterSet(charactersIn: " \t;&|()'\"`"))
@@ -194,18 +194,17 @@ struct PluginPackageShapeTests {
     }
 
     /// No Codex lifecycle hook command shipped by the INSTALLER may resolve
-    /// `mootx01` via bare PATH order. The packager's GeneratorTests guard
+    /// `mootx01` via bare PATH order. The packager's `noCodexHookCommandResolvesViaBarePATH`
+    /// (tools/moot-packager/Tests/MootPackagerCoreTests/GeneratorCommandSafetyTests.swift:140) guards
     /// the generated trees and checked-in wiring files; each PORT guards the
     /// embedded carrier it compiles — this test covers the Swift embed
     /// (`InstallBundle.embedded`, the packages map `mootx01 install`
-    /// materializes), and the Rust twin in core/depth.rs
-    /// (`embedded_codex_hook_commands_never_resolve_via_bare_path`) covers
-    /// the include_str! bundle. Asserted against the decoded bundle (never a
+    /// materializes). Asserted against the decoded bundle (never a
     /// substring scan of the EmbeddedArtifactsV2 literal), at the same
     /// generation boundary as the rest of this suite. A stale or hand-edited
     /// embed that reintroduces a bare invocation fails here even when every
     /// checked-in wiring file is clean — this repo has shipped stale embeds
-    /// before (v1.0.31, per tools/moot-packager/regen.sh's header).
+    /// before (the packager's regeneration step rebuilds them).
     @Test("no embedded Codex hook command resolves mootx01 via bare PATH")
     func codexEmbeddedHookCommandsNeverResolveViaBarePATH() throws {
         let wiring = InstallBundle.embedded.packageFiles(forHostID: "codex")[".codex/hooks.json"]

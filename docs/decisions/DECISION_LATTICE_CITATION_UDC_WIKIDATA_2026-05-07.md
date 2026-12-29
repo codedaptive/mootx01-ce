@@ -22,8 +22,8 @@ as its universal lattice. Every drawer carries a UDC code; the
 optional Wikidata Q-ID resolves the concept's identity in any
 language.
 
-The lattice is replaceable — the architecture defines how to plug
-in alternatives — but UDC + Wikidata is the v1 published reference
+The lattice is replaceable (the architecture defines how to plug
+in alternatives) but UDC + Wikidata is the v1 published reference
 and the basis of the v1 reference implementation.
 
 ## Why this combination
@@ -52,7 +52,7 @@ UDC was chosen for the lattice's depth structure because:
   single AI memory tool will likely encounter.
 - **Faceted classification** (a single concept can cite multiple
   branches simultaneously, e.g., `336.71:347.7` = "banking law").
-  This matches how AI memory actually wants to work — drawers
+  This matches how AI memory actually wants to work: drawers
   often span multiple conceptual domains.
 - **Decimal depth** maps directly to the absolute-depth coordinate
   model. UDC `5` is "Mathematics, Natural Sciences" at depth 1;
@@ -72,21 +72,21 @@ across languages, and resolve ambiguity.
 
 Wikidata Q-IDs solve this:
 
-- **Stable global identifiers** — `Q11165` is "organic chemistry"
+- **Stable global identifiers**: `Q11165` is "organic chemistry"
   forever. Unlike Wikipedia URLs, Q-IDs do not change when articles
   are renamed.
-- **Multilingual labels** — every Q-ID has labels in hundreds of
+- **Multilingual labels**: every Q-ID has labels in hundreds of
   languages. An AI agent reading an estate in any language can
   resolve the concept.
-- **Typed relationships** — Wikidata has `instance of`, `subclass
+- **Typed relationships**: Wikidata has `instance of`, `subclass
   of`, `part of`, and many other property types. The graph
   structure is queryable.
-- **AI-native vocabulary** — the AI/ML community has spent the
+- **AI-native vocabulary**: the AI/ML community has spent the
   last decade encoding world knowledge into Wikidata. It is the
   substrate that backs Wikipedia, which is the substrate of
   half of all GPT-class training corpora.
-- **Free, open, permissively-licensed** — CC0 for the data.
-- **Active maintenance** — the global community keeps it current
+- **Free, open, permissively-licensed**: CC0 for the data.
+- **Active maintenance**: the global community keeps it current
   in a way no proprietary ontology can match.
 
 ### Why both, not one or the other
@@ -97,7 +97,7 @@ concept beyond "whatever UDC means by 547."
 
 **Wikidata alone** gives identity without depth. A drawer linked
 to `Q11165` (organic chemistry) is identified but the engine
-cannot reason about its position relative to other drawers — there
+cannot reason about its position relative to other drawers: there
 is no stable depth ordering across the Wikidata graph.
 
 **UDC + Wikidata together** give both. UDC anchors depth; Wikidata
@@ -112,24 +112,24 @@ substrate before. The combination is part of the contribution.
 
 Every drawer carries (proposed schema, subject to refinement):
 
-- `udc_code` — the UDC classification, primary depth coordinate.
+- `udc_code`: the UDC classification, primary depth coordinate.
   Required.
-- `wikidata_qid` — the Wikidata Q-ID for the drawer's primary
+- `wikidata_qid`: the Wikidata Q-ID for the drawer's primary
   concept. Optional but strongly recommended; populated by the
   enrichment daemon when initially absent.
-- `udc_facets` — additional UDC codes for cross-cutting concerns
+- `udc_facets`: additional UDC codes for cross-cutting concerns
   (e.g., a drawer about chemistry safety regulations might have
   primary `547` and facet `614.8`). Optional.
-- `wikidata_qids_secondary` — additional Q-IDs for secondary
+- `wikidata_qids_secondary`: additional Q-IDs for secondary
   concepts. Optional.
 
-The exact column shape is not yet finalized — it may be a
+The exact column shape is not yet finalized: it may be a
 single-column array, a separate `lattice_citations` table, or
 inline columns. Resolved during specification drafting.
 
 ## How estates cite the lattice
 
-The estate manifest declares a **zoom window** — the depth range
+The estate manifest declares a **zoom window**: the depth range
 within UDC the estate operates in. Examples:
 
 - General-life estate: UDC zoom window `0–9` (broad, top-level)
@@ -151,7 +151,7 @@ The zoom window controls:
 
 Two estates federate at whatever band of the universal lattice
 their zoom windows overlap. The federation primitive is **shared
-rooms** — rooms marked as visible across the federated group.
+rooms**: rooms marked as visible across the federated group.
 
 - One general-life estate (`0–9`) and another general-life
   estate (`0–9`) overlap fully on the lattice. Their family wing

@@ -1,21 +1,20 @@
-//! PR-04 verification — Rust twin of `UtilityTierTests.swift`: the
-//! estate-status subject-debt counter on a mixed fixture, and the
-//! terse/verbose catalogue tiers.
+// codechi:test rit
+//! Verification of the terse/verbose catalogue tiers.
 
 use std::collections::BTreeMap;
-mod test_support;
+use crate::test_support;
 use test_support::SelectedV2Session;
 
 use aria_mcp::{
     estate_registry::EstateRegistry,
-    jsonrpc::JsonValue,
 };
+use serving_lib::JsonValue;
 
 macro_rules! args {
     () => { BTreeMap::new() };
     ( $( $k:expr => $v:expr ),+ $(,)? ) => {{
         let mut m = BTreeMap::new();
-        $( m.insert($k.to_string(), JsonValue::from(serde_json::json!($v))); )+
+        $( m.insert($k.to_string(), JsonValue::try_from(serde_json::json!($v)).unwrap()); )+
         m
     }};
 }
@@ -24,17 +23,6 @@ fn content_text(result: &serde_json::Value) -> &str {
     result["content"][0]["text"].as_str().unwrap_or("")
 }
 
-/// MXE-XU — every drawer-derived aggregate on this surface reads the
-/// sensitivity-filtered set, not the raw cluster-A set.
-///
-/// The fixture holds one visible subject-bearing row plus two restricted rows
-/// — one carrying a subject, one not — filed into a wing of their own. Before
-/// the fix this reported `memories: 3 active (3 total)` and
-/// `subjects: 2/3 (1 missing)`: an ungranted caller learned that live rows
-/// were hidden from it, how many, and how many of those carried a subject.
-/// `wings:` was already filtered; it is the control that proves the fix closes
-/// the leak without over-reaching. Rust twin of
-/// `estateStatusAggregatesExcludeRestrictedRows`.
 #[test]
 fn list_lenses_terse_default_and_verbose() {
     let registry = SelectedV2Session::new(EstateRegistry::new_inmemory_bare());
@@ -70,8 +58,7 @@ fn list_lenses_terse_default_and_verbose() {
 
 /// V2 structural path: `CognitionCatalogService.lenses()` must omit
 /// `input_schema` and `output_schema` in terse mode and carry them in
-/// verbose mode. Rust twin of the redirected Swift structural assertion in
-/// `listLensesTerseDefaultAndVerbose` (UtilityTierTests.swift).
+/// verbose mode.
 #[test]
 fn cognition_catalog_service_v2_lenses_terse_omits_schemas() {
     use aria_mcp::v2::catalog::selected_registry;
@@ -127,7 +114,6 @@ fn cognition_catalog_service_v2_lenses_terse_omits_schemas() {
 
 /// V2 structural path: `CognitionCatalogService.recipes()` must omit
 /// `required_capabilities` in terse mode and carry it in verbose mode.
-/// Rust twin of the recipes half of the Swift structural assertions.
 #[test]
 fn cognition_catalog_service_v2_recipes_terse_omits_capabilities() {
     use aria_mcp::v2::cognition_catalog::{CognitionCatalogRequest, CognitionCatalogService};
@@ -161,16 +147,13 @@ fn cognition_catalog_service_v2_recipes_terse_omits_capabilities() {
 
 /// Pins the EXACT serialized key set of a verbose `moot_list_lenses` row, so
 /// the Rust and Swift ports are compared field for field rather than each port
-/// being checked only against itself. The Swift twin is
-/// `verboseLensRowKeySetIsExact` (Tests/AriaMCPTests/UtilityTierTests.swift).
+/// being checked only against itself.
 ///
 /// `output_schema` is present when the tool declares one and the key is OMITTED
 /// when it does not. Neither port may emit a null `output_schema`: absent in
 /// one port and null in the other is a conformance failure. Rust omits through
 /// `.get("outputSchema").filter(!is_null).cloned()` plus
-/// `skip_serializing_if = "Option::is_none"`; Swift omits through `if let
-/// outputSchema = catalog.outputSchema` in the verbose row builder
-/// (buildCatalogLookup path).
+/// `skip_serializing_if = "Option::is_none"`.
 #[test]
 fn cognition_catalog_v2_verbose_row_key_set_matches_swift() {
     use aria_mcp::v2::catalog::selected_registry;

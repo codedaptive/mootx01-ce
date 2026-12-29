@@ -6,7 +6,7 @@
 // The resident launchd process cannot hold APNs entitlements; silent-push
 // zone wakeups only reach host-app processes (moot-mgr, Mootx01-App).
 // Zone subscriptions are therefore an OPTIONAL latency accelerator, not
-// part of the correctness path. Polling (AdaptivePollScheduler, P3-M2)
+// part of the correctness path. Polling (AdaptivePollScheduler)
 // remains the guarantee. See CONVERGENCEKIT_SPEC.md § 5 B-11.
 //
 // IDEMPOTENCY:
@@ -27,10 +27,10 @@
 // See CONVERGENCEKIT_INTERFACE.md §2 CloudKit — Host-app subscription contract.
 //
 // NO APP-ONLY IMPORTS:
-// This file imports only Foundation and CloudKit so the ConvergenceKitCloudKit
-// target builds unchanged for the resident (no UIKit, no AppKit, no SwiftUI).
-// The host app owns UIApplication/NSApplication registration; the kit owns
-// only the CKSubscription lifecycle.
+// This file imports Foundation, CloudKit and ConvergenceKit. It does not import
+// UIKit, AppKit or SwiftUI, so the target builds for the resident process. The
+// host app owns UIApplication/NSApplication registration; the kit owns only the
+// CKSubscription lifecycle.
 //
 // SPEC: CONVERGENCEKIT_SPEC.md § 5 B-11 (convergence loop — zone subscription accelerator).
 // INTERFACE: CONVERGENCEKIT_INTERFACE.md §2 CloudKit — ZoneSubscription.
@@ -38,23 +38,6 @@
 import Foundation
 import CloudKit
 import ConvergenceKit
-
-enum SecretSyncCloudKitSubscriptionFactory {
-    /// Construct a silent subscription without touching an engine, database,
-    /// host application, or CloudKit account. SecretSync's two-zone lifecycle
-    /// uses this pure factory so discovery acceleration stays deterministic.
-    static func subscription(for zoneID: CKRecordZone.ID) -> CKRecordZoneSubscription {
-        let subscription = CKRecordZoneSubscription(
-            zoneID: zoneID,
-            subscriptionID: "ck-zone-wake-\(zoneID.zoneName)"
-        )
-        let notificationInfo = CKSubscription.NotificationInfo()
-        notificationInfo.shouldSendContentAvailable = true
-        notificationInfo.shouldBadge = false
-        subscription.notificationInfo = notificationInfo
-        return subscription
-    }
-}
 
 // MARK: - CloudKitStateActor extension
 
@@ -129,37 +112,5 @@ extension CloudKitStateActor {
 
         let subscriptionID = Self.zoneSubscriptionID(for: manifest.zoneIdentifier)
         _ = try await database.modifySubscriptions(saving: [], deleting: [subscriptionID])
-    }
-}
-
-// MARK: - CloudKitSyncEngine public surface
-
-extension CloudKitSyncEngine {
-
-    /// Register a silent-push `CKRecordZoneSubscription` for this engine's zone.
-    ///
-    /// Call after `enable()` succeeds. Idempotent: repeated calls save the
-    /// same subscription ID — safe to call on every app launch.
-    ///
-    /// **Host app responsibilities before calling:**
-    /// 1. Declare the `com.apple.developer.icloud-services` → CloudKit entitlement.
-    /// 2. Register for remote notifications (UIApplication.registerForRemoteNotifications()
-    ///    or equivalent). The kit does not call UIApplication/NSApplication.
-    /// 3. Forward notification payloads via `handleRemoteNotification(userInfo:)`.
-    ///
-    /// **Degradation guarantee:** if the subscription is never registered,
-    /// or if APNs delivery is delayed or dropped, polling continues unchanged.
-    /// All correctness guarantees of the engine rely solely on polling (B-11).
-    public func registerZoneSubscription() async throws {
-        try await stateActor.registerZoneSubscription()
-    }
-
-    /// Remove the zone subscription for this engine's zone.
-    ///
-    /// Safe to call even if no subscription is currently registered.
-    /// After this returns, no further silent-push notifications will arrive
-    /// for this zone until `registerZoneSubscription()` is called again.
-    public func deregisterZoneSubscription() async throws {
-        try await stateActor.deregisterZoneSubscription()
     }
 }

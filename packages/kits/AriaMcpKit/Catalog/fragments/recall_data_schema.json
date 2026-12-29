@@ -1,0 +1,35 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "capabilities": {
+      "additionalProperties": false,
+      "properties": {
+        "discrimination": {
+          "enum": [
+            "low",
+            "medium"
+          ],
+          "type": "string"
+        },
+        "temporal": {
+          "$fragment": "lens_capabilities_temporal"
+        },
+        "walk": {
+          "$fragment": "lens_capabilities_walk"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "results": {
+      "items": {
+        "$fragment": "lens_memory_row_schema"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "results"
+  ],
+  "type": "object"
+}

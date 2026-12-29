@@ -1,33 +1,24 @@
 // SetupViewModel.swift
 //
 // Drives the setup assistant: detects installed MCP clients, tracks
-// user selection, runs wiring, and reports results. All detection and
-// wiring delegates to MootInstallerCore — this class is a thin
-// @Observable wrapper that bridges the library to SwiftUI.
+// user selection, runs wiring, and reports results. Wiring runs the CLI
+// `mootx01 install` as a subprocess (runInstall). MootInstallerCore
+// supplies client detection, the client registry (MCPClients),
+// InstallDepth and MootPaths (placed binary path, resident port). The
+// app-support directory comes from MootProductIdentity.
+// The convergence value types and the pure convergence helpers are in
+// their own files (ConvergenceGroup.swift and its siblings, SetupViewModel+*.swift).
+//
+// Over 150 lines: the class's private state (home, binaryPath, daemonURL, logger,
+// convergenceOutcome's setter), the private members that use it and the private helpers
+// they call cannot leave this file without widening access.
 
 import Foundation
 import MootInstallerCore
 import MootProductIdentity
+import OSLog
 
-/// The phases the setup assistant walks through.
-enum SetupPhase: Equatable {
-    case detecting
-    case selecting
-    case installing
-    case complete
-    case error(String)
-}
-
-/// One row in the client list — wraps MCPClient with selection state.
-struct ClientItem: Identifiable {
-    let client: MCPClient
-    var isSelected: Bool
-    let isDetected: Bool
-    let isAlreadyWired: Bool
-
-    var id: String { client.id }
-}
-
+/// Detects clients and coordinates interactive installs and background convergence.
 @MainActor
 @Observable
 final class SetupViewModel {
@@ -40,21 +31,19 @@ final class SetupViewModel {
     var skipped: [String] = []
 
     /// Integration depth the user picks (Server only / Skills / Full plugin).
-    /// Passed to `mootx01 install --mode`. Defaults to the fullest integration,
-    /// but the user chooses — silently forcing one depth produced installs the
-    /// user did not ask for.
+    /// Passed to `mootx01 install --mode`. The picker preselects the fullest
+    /// integration (`InstallDepth.default`) and the user confirms or changes it
+    /// before Connect installs anything.
     var depth: InstallDepth = .default
 
-    /// Set once the silent background convergence pass (see `detect()`'s
-    /// doc comment) finishes. Not surfaced in the UI today — this app has
-    /// no persistent log view — but observable for tests and for a future
-    /// UI hook, and worth keeping distinct from `results`/`skipped` (the
-    /// interactive "Connect" flow's own outcome) so the two never conflate.
-    private(set) var convergenceOutcome: String?
+    /// Set when background convergence finishes and shown on the selecting and
+    /// complete screens. Kept separate from `results`/`skipped`, which hold the
+    /// interactive Connect outcome, so the two never conflate.
+    private(set) var convergenceOutcome: ConvergenceOutcome?
 
     // MARK: - Derived
 
-    /// At least one client is selected and not yet wired.
+    /// At least one client is selected.
     var canInstall: Bool {
         clients.contains { $0.isSelected }
     }
@@ -63,31 +52,41 @@ final class SetupViewModel {
         clients.filter(\.isDetected).count
     }
 
+    /// Localized convergence lines for the view; reading them never changes phase.
+    var convergenceMessage: [String] {
+        convergenceOutcome.map {
+            Self.convergenceMessageLines(for: $0, bundle: SetupStrings.bundle, locale: .current)
+        } ?? []
+    }
+
     // MARK: - Private
 
     private let home: URL
     private let binaryPath: String
     private let daemonURL: String
+    private static let logger = Logger(subsystem: "com.mootx01.kit", category: "Mootx01Setup")
 
     // MARK: - Init
 
+    /// Resolves the user's home, placed CLI binary, and resident daemon URL.
     init() {
         self.home = FileManager.default.homeDirectoryForCurrentUser
 
-        // Resolve the placed binary path. The .pkg postinstall script
-        // places the binary before launching the setup assistant, so it
-        // should be at the standard location.
+        // Resolve the placed binary path. The .pkg postinstall can skip or
+        // fail to place bin/ (staged bin/ a symlink or absent, unsafe install
+        // directory); with no binary there, the fallback below applies.
         let placed = MootPaths.installedBinaryURL(homeDirectory: home)
         if FileManager.default.fileExists(atPath: placed.path) {
             self.binaryPath = placed.path
         } else {
-            // Fallback: maybe running from a dev build — use the running
-            // executable's own path.
+            // Fallback: this app's own executable, not the CLI. runInstall
+            // would launch a second copy of this app with `install`
+            // arguments (SPEC BUG-5); whether to fail here instead is R-4.
             self.binaryPath = Bundle.main.executablePath ?? placed.path
         }
 
-        // Resolve the daemon URL from the port file in the configuration
-        // directory (if the daemon is running) or fall back to the default.
+        // daemonURL is stored and never read (SPEC BUG-4). Its port comes from
+        // the Application Support directory's port file if valid, else the default.
         let port = MootPaths.resolvedResidentPort(
             dataDir: MootProductIdentity.Storage.applicationSupportDirectory(homeDirectory: home))
         self.daemonURL = "http://127.0.0.1:\(port)"
@@ -98,76 +97,43 @@ final class SetupViewModel {
     /// Scan for installed MCP clients. Called on appear.
     func detect() {
         phase = .detecting
-        let supported = MCPClients.supported
-        clients = supported.map { client in
-            let detected = client.isPresent(homeDirectory: home)
-            let wired = client.wired(homeDirectory: home)
-            return ClientItem(
-                client: client,
-                // Pre-select detected clients that aren't already wired.
-                isSelected: detected && !wired,
-                isDetected: detected,
-                isAlreadyWired: wired
-            )
-        }
+        clients = Self.clientItems(for: MCPClients.supported, homeDirectory: home)
         phase = .selecting
 
-        // Wave 6, Defect B: the .pkg postinstall script launches THIS app
-        // as its only user-context step (root cannot safely write to the
-        // console user's ~/.claude directly) — see
-        // distribution/macos/scripts/postinstall's "Launch setup assistant"
-        // section. Before this fix, converging an EXISTING install (plugin
-        // package rematerialization, plugin-owned MCP connections; permission
-        // tier migration, Bob's 2026-07-04 ruling) only ever happened
-        // inside `install()`, which only runs for clients the user
-        // explicitly checked — and `detect()` above deliberately
-        // pre-deselects already-wired clients (correctly: an upgrade
-        // should not re-prompt for a connection that's already fine). The
-        // combination meant a machine upgraded via .pkg with Claude Code
-        // already wired (Bob's exact case) got NO convergence at all
-        // unless the user happened to check an already-wired client
-        // anyway and click Connect — clicking "Skip", or simply having
-        // nothing new to select, silently skipped `mootx01 install`
-        // entirely, stranding the plugin package and its permission
-        // tiering exactly like Defect A did before that fix.
-        //
-        // Fix: run `mootx01 install --target <already-wired-ids> --yes`
-        // silently in the background the moment detection completes,
-        // independent of anything the user does next (Skip, Connect, or
-        // leaving the window open). This is "prior-choice preservation":
-        // already-wired clients are re-converged without re-prompting;
-        // the interactive selection flow below remains reserved for
-        // genuinely new connections. No-ops when nothing is already
-        // wired (a first install has nothing to converge).
+        // Refresh direct-entry and plugin-owned connections without prompting:
+        // plugin depth where a plugin owns the connection, server otherwise.
+        // Both kinds start deselected, so Connect alone would skip them.
+        // This is independent of the interactive depth picker and reports its
+        // outcome in the window without changing phase. Each group runs
+        // `mootx01 install --target <wired-ids> --mode <group-depth> --yes`
+        // (plus `--vault-off` when the daemon plist records vault-off).
+        // The .pkg postinstall attempts to open this app as $HOME's owner (the
+        // /dev/console owner only when $HOME's owner cannot be determined)
+        // and never as root; each install runs as the user running this app.
+        // No-op when neither kind of connection exists.
         convergeAlreadyWired()
     }
 
-    /// See `detect()`'s call-site doc comment. Extracted as a pure
-    /// function so the targeting decision is unit-testable without
-    /// spawning the `mootx01` subprocess.
-    nonisolated static func convergenceTargetIDs(for clients: [ClientItem]) -> [String] {
-        clients.filter(\.isAlreadyWired).map(\.client.id)
-    }
-
+    /// Reinstalls direct-entry and plugin-owned connections at their detected
+    /// depth without changing phase, and logs failed groups even when others succeed.
     private func convergeAlreadyWired() {
-        let ids = Self.convergenceTargetIDs(for: clients)
-        guard !ids.isEmpty else { return }
-        let displayNames = clients.filter(\.isAlreadyWired).map(\.client.displayName)
+        let groups = Self.convergenceGroups(for: clients, homeDirectory: home)
+        guard !groups.isEmpty else { return }
         let launchPath = binaryPath
-        let mode = depth.rawValue
-        // Preserve prior vault posture (#5): read the daemon plist's
-        // MOOTX01_VAULT value. If the user previously chose --vault-off
-        // (MOOTX01_VAULT=0), pass --vault-off to the convergence install
-        // so it doesn't silently re-enable vault tools.
+        // Preserve the vault posture: if the daemon plist has MOOTX01_VAULT=0
+        // (the user chose --vault-off), pass --vault-off so convergence does
+        // not silently re-enable vault tools.
         let vaultOff = Self.readDaemonVaultPosture(home: home)
         Task {
-            let (converged, failed) = await Self.runInstall(
-                launchPath: launchPath, ids: ids.joined(separator: ","), mode: mode, names: displayNames, vaultOff: vaultOff)
-            if failed.isEmpty {
-                self.convergenceOutcome = "converged: \(converged.joined(separator: ", "))"
-            } else {
-                self.convergenceOutcome = "convergence issue: \(failed.joined(separator: "; "))"
-                print("Mootx01Setup: background convergence for \(ids) reported: \(failed)")
+            let outcome = await Self.runConvergence(
+                groups: groups, launchPath: launchPath, vaultOff: vaultOff,
+                install: Self.runInstall)
+            self.convergenceOutcome = outcome
+            switch outcome {
+            case .reinstalled:
+                break
+            case .issue(let lines), .partial(_, let lines):
+                Self.logger.error("Background convergence reported: \(lines.joined(separator: "; "))")
             }
         }
     }
@@ -194,16 +160,13 @@ final class SetupViewModel {
         let selected = clients.filter(\.isSelected)
         guard !selected.isEmpty else { phase = .complete; return }
 
-        // Run the REAL `mootx01 install` for the selected clients. It is the
-        // single source of truth for a complete install — client wiring, the
-        // plugin/skill depth, AND the resident daemon + management console. The
-        // GUI must NOT reimplement those steps: doing so silently skipped the
-        // daemon (clients wired to a dead 127.0.0.1:4242) and the plugin. This
-        // makes the setup assistant a true projection of the CLI.
+        // Run `mootx01 install` for the selected clients. The CLI is the single
+        // source of truth for a complete install (client wiring, plugin/skill
+        // depth, resident daemon, management console). Do not reimplement those
+        // steps here: a copy drifts from the CLI, e.g. by omitting the daemon.
         //
-        // The subprocess runs OFF the main thread: waitUntilExit on the main
-        // actor froze the UI (beachball) for the several seconds the install
-        // takes, hiding the .installing progress view.
+        // The subprocess runs off the main actor: waitUntilExit there would
+        // freeze the UI while the .installing progress view is shown.
         let ids = selected.map(\.client.id).joined(separator: ",")
         let names = selected.map(\.client.displayName)
         let launchPath = binaryPath
@@ -218,9 +181,8 @@ final class SetupViewModel {
         }
     }
 
-    /// Run the CLI install off the main actor and return (results, skipped).
-    /// Read the daemon LaunchAgent plist's MOOTX01_VAULT value. Returns true
-    /// when the user's prior posture was vault-off (MOOTX01_VAULT=0).
+    /// Reads the daemon LaunchAgent plist's MOOTX01_VAULT value. Returns true
+    /// when the prior posture was vault-off (MOOTX01_VAULT=0).
     private static func readDaemonVaultPosture(home: URL) -> Bool {
         let plistURL = home
             .appendingPathComponent("Library/LaunchAgents/com.mootx01.daemon.plist")
@@ -232,6 +194,7 @@ final class SetupViewModel {
         return envVars["MOOTX01_VAULT"] == "0"
     }
 
+    /// Run the CLI install off the main actor and return (results, skipped).
     private nonisolated static func runInstall(
         launchPath: String, ids: String, mode: String, names: [String], vaultOff: Bool = false
     ) async -> ([String], [String]) {
@@ -255,9 +218,17 @@ final class SetupViewModel {
                 return (names, [])
             }
             let tail = output.split(separator: "\n").suffix(6).map(String.init)
-            return ([], ["mootx01 install exited \(proc.terminationStatus)"] + tail)
+            let format = String(
+                localized: "setup.install.exited", defaultValue: "mootx01 install exited %@",
+                bundle: SetupStrings.bundle, locale: .current)
+            let message = String(format: format, locale: Locale.current, String(proc.terminationStatus))
+            return ([], [message] + tail)
         } catch {
-            return ([], ["Could not run mootx01 install: \(error.localizedDescription)"])
+            let format = String(
+                localized: "setup.install.couldNotRun", defaultValue: "Could not run mootx01 install: %@",
+                bundle: SetupStrings.bundle, locale: .current)
+            let message = String(format: format, locale: Locale.current, error.localizedDescription)
+            return ([], [message])
         }
     }
 }

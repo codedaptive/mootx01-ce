@@ -102,6 +102,17 @@
       }
     },
     {
+      "id": "transfer-export-plan-destination-exists",
+      "covers": ["refusal"],
+      "method": "moot_community_transfer_export_plan",
+      "arguments": {
+        "bookmark": "Ym9va21hcms=",
+        "fileName": "community-export.json",
+        "scopeToken": "eligible-all"
+      },
+      "result": {"outcome": "denied", "reason": "destination-exists"}
+    },
+    {
       "id": "transfer-export-submitted",
       "covers": ["success"],
       "method": "moot_community_transfer_export_execute",

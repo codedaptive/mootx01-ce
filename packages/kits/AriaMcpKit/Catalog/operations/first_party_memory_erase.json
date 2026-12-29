@@ -1,0 +1,126 @@
+{
+  "identity": "first_party_memory_erase",
+  "name": "moot_erase_memory",
+  "lanes": [
+    "first_party"
+  ],
+  "effect": "write",
+  "description": "Permanently erase one memory after explicit confirmation.",
+  "intents": [],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "allOf": [
+      {
+        "oneOf": [
+          {
+            "not": {
+              "required": [
+                "memory_id"
+              ]
+            },
+            "required": [
+              "id"
+            ]
+          },
+          {
+            "not": {
+              "required": [
+                "id"
+              ]
+            },
+            "required": [
+              "memory_id"
+            ]
+          }
+        ]
+      },
+      {
+        "oneOf": [
+          {
+            "not": {
+              "required": [
+                "confirmation"
+              ]
+            },
+            "required": [
+              "confirmed"
+            ]
+          },
+          {
+            "not": {
+              "required": [
+                "confirmed"
+              ]
+            },
+            "required": [
+              "confirmation"
+            ]
+          }
+        ]
+      }
+    ],
+    "properties": {
+      "confirmation": {
+        "const": true,
+        "type": "boolean"
+      },
+      "confirmed": {
+        "const": true,
+        "type": "boolean"
+      },
+      "id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "memory_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "reason": {
+        "type": "string"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "meta": {
+        "additionalProperties": true,
+        "properties": {
+          "effect": {
+            "const": "write"
+          }
+        },
+        "required": [
+          "effect"
+        ],
+        "type": "object"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_erase_memory"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

@@ -1,31 +1,34 @@
 // ReindexAbortPathTests.swift
 //
-// SS-01 Unit C — reindex abort path, Swift port
+// Reindex abort path
 //
-// Discriminating tests for the abort fix in CorpusContentEngine.reindex:
-// when a reindex fails between beginShadowGeneration and publishShadowGeneration,
+// Tests for the abort path in CorpusContentEngine.reindex:
+// when a reindex fails between beginShadowGeneration and the publish transaction,
 // abandonShadowGeneration must be called before rethrowing so no vectors are
 // left stranded in a generation that will never become visible.
 //
-// Test inventory:
+// Assertions after the failed reindex:
 //
-//   c4a. Error propagates: the caller receives the original error from the
+//   c4a. The error propagates: the caller receives the original error from the
 //        failed reindex, not an error from the abort call.
 //
-//   c4b. No leftover 'building' state: after a failed reindex, the
-//        vector_generations registry must NOT show shadow_state = 'building'.
-//        Pre-fix, shadow_state is 'building'; this assertion fails.
-//        Post-fix, abandonShadowGeneration clears shadow_state to NULL.
+//   c4b. No leftover 'building' state: the vector_generations registry must NOT
+//        show shadow_state = 'building' after a failed reindex.
+//        abandonShadowGeneration clears shadow_state to NULL. A 'building' state
+//        that survives the failure is the orphaned state that SYNAPSEKIT_SPEC
+//        B-16d and CORPUSKIT_SPEC B-30 rule out: a building shadow ends only by
+//        publish or abandon.
 //
 //   c4c. Serving generation intact: serving_generation remains at its prior
-//        value (the old generation keeps serving), same as the c3 check in
-//        ShadowSwapCorpusTests but retained here alongside the c4b assertion.
+//        value (the old generation keeps serving). ShadowSwapCorpusTests checks
+//        the same value on its failure path; this file checks it alongside the
+//        shadow-state assertion.
 //
 //   c4d. No stranded shadow vectors: the vector count for the model equals
-//        the count before the failed reindex. Failure during trainTrainableSlots
+//        the count before the failed reindex. Failure during training (`trainSlots`)
 //        (before the write pass) means no shadow vectors were written, so the
 //        count stays at 6 (3 items × 2 lanes). Abandon would delete any that
-//        were written; the count check confirms no third-state rows remain.
+//        were written; the count check confirms no shadow rows are left behind.
 //
 // Seam used: a CorpusContentSource that throws on the Nth call to record(for:).
 // No production code is added purely to make this testable; the source
@@ -40,6 +43,7 @@ import SynapseKit
 import PersistenceKit
 import CorpusKitProviders
 @testable import CorpusKit
+import CorpusKitTestSupport
 
 /// Vector rows the RI slot writes per item: the engram row always; the float
 /// row (vectorIndex 1) via the whole-record float lane.
@@ -47,10 +51,12 @@ private let vectorLanesPerItem: Int = {
     2
 }()
 
-// MARK: - Helpers (file-private; not reused from ShadowSwapCorpusTests)
+// MARK: - Helpers (file-private, except FaultingContentSource; not reused from ShadowSwapCorpusTests)
 
 /// In-memory content source that can be armed to throw on the next record(for:) call.
-private actor FaultingContentSource: CorpusContentSource {
+/// Internal, not file-private: ShadowReclaimGuardEngineTests arms the same seam to throw
+/// after a reindex has resumed a building shadow (B-30).
+actor FaultingContentSource: CorpusContentSource {
     private var records: [String: CorpusContentRecord] = [:]
     private var throwOnNextRecord = false
 
@@ -58,7 +64,8 @@ private actor FaultingContentSource: CorpusContentSource {
         let digest = CorpusContentDigest.digest(text)
         let revision: Int64 = (records[id].map { $0.revision } ?? 0) + 1
         records[id] = CorpusContentRecord(
-            id: id, revision: revision, digest: digest, text: text)
+            id: id, revision: revision, digest: digest, text: text,
+            filedAt: Date(timeIntervalSince1970: 1_000))
     }
 
     /// Arm the source: the NEXT call to record(for:) throws and disarms.
@@ -154,42 +161,40 @@ private func makeAbortTestEngine(
 // MARK: - Suite
 
 @Suite("SS-01 reindex abort path — abandonShadowGeneration called on failure",
-       .serialized)
+       .serialized, .scratchDirectory)
 struct ReindexAbortPathTests {
 
-    // ── c4a + c4b + c4c + c4d: all four assertions in one scenario ────────────
+    // ── Failed second reindex: all four assertions in one scenario ────────────
 
     /// Scenario: first reindex succeeds (serving_gen=1, 6 vectors). Then the
     /// source is armed to throw on the NEXT record(for:) call, so the second
-    /// reindex fails inside trainTrainableSlots (after beginShadowGeneration,
+    /// reindex fails inside training (`trainSlots`, after beginShadowGeneration,
     /// before any shadow vectors are written, and well before publish).
     ///
     /// Expected state after the failed second reindex:
     ///
-    ///   c4a: the error propagates — the caller sees an error, not nil.
+    ///   c4a. The error propagates: the caller sees an error, not nil.
     ///
-    ///   c4b: shadow_state is NOT 'building'. Pre-fix, the registry row is
-    ///        left with shadow_state='building', so this assertion FAILS before
-    ///        the C1 fix is applied. Post-fix, abandonShadowGeneration sets
-    ///        shadow_state to NULL.
+    ///   c4b. shadow_state is NOT 'building'. abandonShadowGeneration sets
+    ///        shadow_state to NULL when the reindex fails.
     ///
-    ///   c4c: serving_generation is still 1 — the old generation keeps serving.
+    ///   c4c. serving_generation is still 1: the old generation keeps serving.
     ///
-    ///   c4d: vector count is still 6 — no shadow vectors were stranded (the
+    ///   c4d. The vector count is still 6: no shadow vectors were stranded (the
     ///        failure occurred before the write pass, and abandon would have
     ///        cleaned up any that were written).
     ///
-    /// This test FAILS on the current code (pre-fix c4b), which demonstrates
-    /// the bug: `shadow_state='building'` is the orphaned third state the
-    /// mission's governing invariant forbids.
+    /// A shadow_state of 'building' after the failure is the orphaned state that
+    /// SYNAPSEKIT_SPEC B-16d and CORPUSKIT_SPEC B-30 rule out: a building shadow
+    /// ends only by publish or abandon.
     @Test("c4 failed reindex: error propagates and no leftover building shadow in registry")
     func c4_failedReindexAbandonsOrphanedShadow() async throws {
         let modelID = "random-indexing-v1"
-        let storage = try makeScratchStorage()
+        let storage = try await runBlockingTestWork { try makeScratchStorage() }
         let source = FaultingContentSource()
-        await source.put(id: "doc-1", text: "the quick brown fox jumps over the lazy dog")
-        await source.put(id: "doc-2", text: "machine learning and natural language processing")
-        await source.put(id: "doc-3", text: "cats and dogs are common household pets")
+        await source.put(id: "doc-1", text: "brown fox")
+        await source.put(id: "doc-2", text: "machine learning")
+        await source.put(id: "doc-3", text: "household pets")
 
         let engine = try await makeAbortTestEngine(storage: storage, source: source)
         let now = Date(timeIntervalSinceReferenceDate: 25_000_000)
@@ -204,21 +209,19 @@ struct ReindexAbortPathTests {
                 "setup: 3 items × \(vectorLanesPerItem) lane(s) after first reindex")
 
         // ── Arm fault: next record(for:) call throws ──────────────────────────
-        // This fires inside trainTrainableSlots on the second reindex, which runs
+        // This fires inside training (`trainSlots`) on the second reindex, which runs
         // after beginShadowGeneration. The shadow is open (shadow_state='building')
         // when the error propagates.
         await source.armFault()
 
-        // ── Second reindex: must propagate the error (c4a) ───────────────────
-        // Pre-fix: leaves shadow_state='building' in the registry.
-        // Post-fix: abandonShadowGeneration is called, shadow_state cleared.
+        // ── Second reindex: must propagate the error ───────────────────
+        // abandonShadowGeneration is called, which clears shadow_state.
         await #expect(throws: (any Error).self) {
             try await engine.reindex(now: now)
         }
 
-        // ── c4b: shadow_state must NOT be 'building' after the abort ─────────
-        // Before the fix, shadow_state='building' — this assertion FAILS, which
-        // demonstrates the bug. After the fix, shadow_state is NULL.
+        // ── shadow_state must NOT be 'building' after the abort ─────────
+        // shadow_state must be NULL here; 'building' would be an orphaned state.
         let state = try await shadowState(storage: storage, modelID: modelID)
         #expect(
             state != "building",
@@ -229,14 +232,14 @@ struct ReindexAbortPathTests {
             """
         )
 
-        // ── c4c: serving_generation unchanged — old generation still serves ───
+        // ── serving_generation unchanged — old generation still serves ───
         let genAfterFail = try await servingGeneration(storage: storage, modelID: modelID)
         #expect(
             genAfterFail == 1,
             "c4c: serving_generation must remain 1 when second reindex fails before publish"
         )
 
-        // ── c4d: vector count unchanged — no vectors stranded at shadow gen ───
+        // ── vector count unchanged — no vectors stranded at shadow gen ───
         // Failure was before the write pass, so no shadow vectors were written.
         // Abandon confirms there is nothing to clean up; the count is unchanged.
         let countAfterFail = try await vectorRowCount(storage: storage, modelID: modelID)

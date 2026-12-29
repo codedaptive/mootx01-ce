@@ -1,12 +1,12 @@
 import Foundation
 import MootCommunityUI
 
-// MARK: - FakeLANPort  (APP-07 boundary tests)
+// MARK: - FakeLANPort
 //
 // Contract-compatible fake daemon conformer for LANControlPort.
 // Lives in the test tree; production code never imports or instantiates this.
 //
-// The real gateway adapter (INTEGRATION-02) substitutes at the same
+// The real gateway adapter substitutes at the same
 // LANControlPort abstraction in production.
 //
 // CRITICAL: this fake does NOT import or reference MootGateway's MootLANServer.

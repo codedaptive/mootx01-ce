@@ -1,0 +1,617 @@
+{
+  "description": "Judge stage and confidence floor conformance (contract 2.0.0 C17). Both ports read this file: Swift Tests/FactExtractionKitTests/FactJudgeStageConformanceTests.swift, Rust rust-providers/tests/fact_judge_stage_conformance_tests.rs. BUILDING A PACKAGE: write stub_judge_table.json (the case's `table`, else the top-level `stub_table`) and each `files` entry (relative path, UTF-8 text) into an empty directory; files_sha256 is the lowercase SHA-256 of every file written so far, keyed by relative path, then merged with the case's `files_sha256` entries (which override); write each `unlisted_files` entry; the manifest is `base_manifest` plus files_sha256, shallow-merged with the case's `manifest`, with the case's `remove` keys deleted, written as judge_manifest.json. The package loads against `library_digest` as the selector library digest. EXTRACTION: `source` is split into `spans` in order (exact scalar partitions); each span's finder list is its `templates`, each at confidence 1; Tiny answers each span with its `raw_output`. `judge: false` builds the extractor with no judge; otherwise the judge is the stub from a package built with the case's `table`. The judge only scores: nothing is discarded for its confidence. When the case has `floor`, FactConfidenceFloor applies it to the extractor's result. `facts` are the stored candidates in stored order: payload template and fields, the candidate's and payload's `confidence`, and the payload's `finder_confidence`; `rejected_reasons` is the result's list in order; `error` names the FactExtractionError case the source fails with. FLOOR: `floor_values` lists floors FactConfidenceFloor.validated accepts (`valid`) or refuses; `response_floor_cases` apply a floor to an untyped response whose candidates carry `confidences`, expecting the kept confidences and the count of `below_floor` reasons.",
+  "version": 2,
+  "library_digest": "fact-judge-stage-v1",
+  "templates": {
+    "age": {
+      "schema_version": 2,
+      "template": "age",
+      "parent": "Demographics",
+      "shape": "factoid",
+      "bit": 0,
+      "fields": [
+        "subject",
+        "value",
+        "qualifier"
+      ],
+      "field_types": {
+        "subject": "string",
+        "value": "string",
+        "qualifier": "string"
+      },
+      "required_fields": [
+        "subject",
+        "value"
+      ],
+      "variants": {},
+      "slot_map": {
+        "subject": [
+          "subject"
+        ],
+        "value": [
+          "age"
+        ]
+      },
+      "fixed": {},
+      "extras": [],
+      "projection": {
+        "subject": [
+          "subject"
+        ],
+        "predicates": [
+          {
+            "predicate": "other_fact",
+            "object": "value"
+          }
+        ]
+      }
+    },
+    "occupation": {
+      "schema_version": 2,
+      "template": "occupation",
+      "parent": "Routine Activities",
+      "shape": "factoid",
+      "bit": 9,
+      "fields": [
+        "subject",
+        "value",
+        "qualifier"
+      ],
+      "field_types": {
+        "subject": "string",
+        "value": "string",
+        "qualifier": "string"
+      },
+      "required_fields": [
+        "subject",
+        "value"
+      ],
+      "variants": {},
+      "slot_map": {
+        "subject": [
+          "subject"
+        ],
+        "value": [
+          "role",
+          "employer"
+        ],
+        "qualifier": [
+          "employer"
+        ]
+      },
+      "fixed": {},
+      "extras": [],
+      "projection": {
+        "subject": [
+          "subject"
+        ],
+        "predicates": [
+          {
+            "predicate": "works_at",
+            "object": "qualifier"
+          },
+          {
+            "predicate": "has_role",
+            "object": "value"
+          }
+        ]
+      }
+    }
+  },
+  "source": "Maya is 34. Maya works at Acme as a nurse. Leo is 29. Maya is 34, she says.",
+  "spans": [
+    {
+      "text": "Maya is 34. ",
+      "templates": [
+        "age"
+      ],
+      "raw_output": "{\"age\":[{\"subject\":\"Maya\",\"value\":\"34\",\"qualifier\":\"\"}]}"
+    },
+    {
+      "text": "Maya works at Acme as a nurse. ",
+      "templates": [
+        "occupation"
+      ],
+      "raw_output": "{\"occupation\":[{\"subject\":\"Maya\",\"value\":\"nurse\",\"qualifier\":\"Acme\"}]}"
+    },
+    {
+      "text": "Leo is 29. ",
+      "templates": [
+        "age"
+      ],
+      "raw_output": "{\"age\":[{\"subject\":\"Leo\",\"value\":\"29\",\"qualifier\":\"\"},{\"subject\":\"Leo\",\"value\":\"92\",\"qualifier\":\"\"}]}"
+    },
+    {
+      "text": "Maya is 34, she says.",
+      "templates": [
+        "age"
+      ],
+      "raw_output": "{\"age\":[{\"subject\":\"Maya\",\"value\":\"34\",\"qualifier\":\"\"}]}"
+    }
+  ],
+  "stub_table": {
+    "default_confidence": 0.3,
+    "entries": [
+      {
+        "template": "age",
+        "fields": {
+          "subject": "Maya",
+          "value": "34"
+        },
+        "confidence": 0.9
+      },
+      {
+        "template": "occupation",
+        "fields": {
+          "subject": "Maya",
+          "value": "nurse",
+          "qualifier": "Acme"
+        },
+        "confidence": 0.6
+      }
+    ]
+  },
+  "base_manifest": {
+    "schema_version": 2,
+    "architecture": "stub-judge-v1",
+    "prompt_format": "judge-prompt-v1",
+    "template_sha256": "fact-judge-stage-v1"
+  },
+  "extraction_cases": [
+    {
+      "name": "judge_off_keeps_the_parser_confidence",
+      "judge": false,
+      "facts": [
+        {
+          "template": "age",
+          "fields": {
+            "subject": "Maya",
+            "value": "34",
+            "qualifier": ""
+          },
+          "confidence": 0.5,
+          "finder_confidence": 1
+        },
+        {
+          "template": "occupation",
+          "fields": {
+            "subject": "Maya",
+            "value": "nurse",
+            "qualifier": "Acme"
+          },
+          "confidence": 0.5,
+          "finder_confidence": 1
+        },
+        {
+          "template": "age",
+          "fields": {
+            "subject": "Leo",
+            "value": "29",
+            "qualifier": ""
+          },
+          "confidence": 0.5,
+          "finder_confidence": 1
+        }
+      ],
+      "rejected_reasons": [
+        "age:ungrounded"
+      ],
+      "outcome": "complete_with_results"
+    },
+    {
+      "name": "judge_confidence_becomes_the_fact_confidence_and_nothing_is_discarded",
+      "judge": true,
+      "facts": [
+        {
+          "template": "age",
+          "fields": {
+            "subject": "Maya",
+            "value": "34",
+            "qualifier": ""
+          },
+          "confidence": 0.9,
+          "finder_confidence": 1
+        },
+        {
+          "template": "occupation",
+          "fields": {
+            "subject": "Maya",
+            "value": "nurse",
+            "qualifier": "Acme"
+          },
+          "confidence": 0.6,
+          "finder_confidence": 1
+        },
+        {
+          "template": "age",
+          "fields": {
+            "subject": "Leo",
+            "value": "29",
+            "qualifier": ""
+          },
+          "confidence": 0.3,
+          "finder_confidence": 1
+        }
+      ],
+      "rejected_reasons": [
+        "age:ungrounded"
+      ],
+      "outcome": "complete_with_results"
+    },
+    {
+      "name": "default_floor_zero_keeps_every_candidate",
+      "judge": true,
+      "floor": 0,
+      "facts": [
+        {
+          "template": "age",
+          "fields": {
+            "subject": "Maya",
+            "value": "34",
+            "qualifier": ""
+          },
+          "confidence": 0.9,
+          "finder_confidence": 1
+        },
+        {
+          "template": "occupation",
+          "fields": {
+            "subject": "Maya",
+            "value": "nurse",
+            "qualifier": "Acme"
+          },
+          "confidence": 0.6,
+          "finder_confidence": 1
+        },
+        {
+          "template": "age",
+          "fields": {
+            "subject": "Leo",
+            "value": "29",
+            "qualifier": ""
+          },
+          "confidence": 0.3,
+          "finder_confidence": 1
+        }
+      ],
+      "rejected_reasons": [
+        "age:ungrounded"
+      ],
+      "outcome": "complete_with_results"
+    },
+    {
+      "name": "floor_equal_to_a_confidence_keeps_it",
+      "judge": true,
+      "floor": 0.6,
+      "facts": [
+        {
+          "template": "age",
+          "fields": {
+            "subject": "Maya",
+            "value": "34",
+            "qualifier": ""
+          },
+          "confidence": 0.9,
+          "finder_confidence": 1
+        },
+        {
+          "template": "occupation",
+          "fields": {
+            "subject": "Maya",
+            "value": "nurse",
+            "qualifier": "Acme"
+          },
+          "confidence": 0.6,
+          "finder_confidence": 1
+        }
+      ],
+      "rejected_reasons": [
+        "age:ungrounded",
+        "age:below_floor"
+      ],
+      "outcome": "complete_with_results"
+    },
+    {
+      "name": "floor_between_two_confidences",
+      "judge": true,
+      "floor": 0.7,
+      "facts": [
+        {
+          "template": "age",
+          "fields": {
+            "subject": "Maya",
+            "value": "34",
+            "qualifier": ""
+          },
+          "confidence": 0.9,
+          "finder_confidence": 1
+        }
+      ],
+      "rejected_reasons": [
+        "age:ungrounded",
+        "occupation:below_floor",
+        "age:below_floor"
+      ],
+      "outcome": "complete_with_results"
+    },
+    {
+      "name": "floor_above_every_confidence_rejects_the_source",
+      "judge": true,
+      "floor": 0.95,
+      "facts": [],
+      "rejected_reasons": [
+        "age:ungrounded",
+        "age:below_floor",
+        "occupation:below_floor",
+        "age:below_floor"
+      ],
+      "outcome": "rejected"
+    },
+    {
+      "name": "judge_off_floor_at_the_parser_confidence_keeps_every_candidate",
+      "judge": false,
+      "floor": 0.5,
+      "facts": [
+        {
+          "template": "age",
+          "fields": {
+            "subject": "Maya",
+            "value": "34",
+            "qualifier": ""
+          },
+          "confidence": 0.5,
+          "finder_confidence": 1
+        },
+        {
+          "template": "occupation",
+          "fields": {
+            "subject": "Maya",
+            "value": "nurse",
+            "qualifier": "Acme"
+          },
+          "confidence": 0.5,
+          "finder_confidence": 1
+        },
+        {
+          "template": "age",
+          "fields": {
+            "subject": "Leo",
+            "value": "29",
+            "qualifier": ""
+          },
+          "confidence": 0.5,
+          "finder_confidence": 1
+        }
+      ],
+      "rejected_reasons": [
+        "age:ungrounded"
+      ],
+      "outcome": "complete_with_results"
+    },
+    {
+      "name": "judge_off_floor_above_the_parser_confidence_drops_every_candidate",
+      "judge": false,
+      "floor": 0.6,
+      "facts": [],
+      "rejected_reasons": [
+        "age:ungrounded",
+        "age:below_floor",
+        "occupation:below_floor",
+        "age:below_floor"
+      ],
+      "outcome": "rejected"
+    },
+    {
+      "name": "confidence_above_one_fails_the_source",
+      "judge": true,
+      "table": {
+        "default_confidence": 0.3,
+        "entries": [
+          {
+            "template": "age",
+            "fields": {
+              "subject": "Maya",
+              "value": "34"
+            },
+            "confidence": 0.9
+          },
+          {
+            "template": "occupation",
+            "fields": {
+              "subject": "Maya",
+              "value": "nurse",
+              "qualifier": "Acme"
+            },
+            "confidence": 0.6
+          },
+          {
+            "template": "age",
+            "fields": {
+              "subject": "Leo",
+              "value": "29"
+            },
+            "confidence": 1.5
+          }
+        ]
+      },
+      "error": "inference_failed"
+    },
+    {
+      "name": "negative_confidence_fails_the_source",
+      "judge": true,
+      "table": {
+        "default_confidence": -0.25,
+        "entries": []
+      },
+      "error": "inference_failed"
+    }
+  ],
+  "floor_values": [
+    {
+      "value": 0,
+      "valid": true
+    },
+    {
+      "value": 0.5,
+      "valid": true
+    },
+    {
+      "value": 1,
+      "valid": true
+    },
+    {
+      "value": -0.01,
+      "valid": false
+    },
+    {
+      "value": 1.01,
+      "valid": false
+    }
+  ],
+  "response_floor_cases": [
+    {
+      "name": "untyped_floor_keeps_at_and_above",
+      "floor": 0.5,
+      "confidences": [
+        0.2,
+        0.5,
+        0.8
+      ],
+      "kept": [
+        0.5,
+        0.8
+      ],
+      "below_floor": 1
+    },
+    {
+      "name": "untyped_floor_zero_keeps_all",
+      "floor": 0,
+      "confidences": [
+        0,
+        0.4
+      ],
+      "kept": [
+        0,
+        0.4
+      ],
+      "below_floor": 0
+    }
+  ],
+  "package_cases": [
+    {
+      "name": "valid",
+      "valid": true
+    },
+    {
+      "name": "valid_with_a_nested_file",
+      "files": {
+        "notes/readme.txt": "stub judge fixture\n"
+      },
+      "valid": true
+    },
+    {
+      "name": "schema_version_1_carried_a_threshold_and_is_refused",
+      "manifest": {
+        "schema_version": 1
+      },
+      "valid": false
+    },
+    {
+      "name": "schema_version_3",
+      "manifest": {
+        "schema_version": 3
+      },
+      "valid": false
+    },
+    {
+      "name": "unsupported_architecture",
+      "manifest": {
+        "architecture": "laya-judge-v1"
+      },
+      "valid": false
+    },
+    {
+      "name": "empty_prompt_format",
+      "manifest": {
+        "prompt_format": ""
+      },
+      "valid": false
+    },
+    {
+      "name": "missing_prompt_format",
+      "remove": [
+        "prompt_format"
+      ],
+      "valid": false
+    },
+    {
+      "name": "template_sha256_differs_from_the_selector_library",
+      "manifest": {
+        "template_sha256": "another-library"
+      },
+      "valid": false
+    },
+    {
+      "name": "unlisted_file",
+      "unlisted_files": {
+        "extra.bin": "x"
+      },
+      "valid": false
+    },
+    {
+      "name": "listed_file_missing",
+      "files_sha256": {
+        "absent.bin": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "valid": false
+    },
+    {
+      "name": "file_hash_differs",
+      "files_sha256": {
+        "stub_judge_table.json": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "valid": false
+    },
+    {
+      "name": "stub_table_not_decodable",
+      "table": {
+        "default_confidence": 0.3,
+        "entries": {}
+      },
+      "valid": false
+    },
+    {
+      "name": "stub_table_repeats_an_entry",
+      "table": {
+        "default_confidence": 0.3,
+        "entries": [
+          {
+            "template": "age",
+            "fields": {
+              "subject": "Maya",
+              "value": "34"
+            },
+            "confidence": 0.9
+          },
+          {
+            "template": "age",
+            "fields": {
+              "subject": "Maya",
+              "value": "34"
+            },
+            "confidence": 0.9
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "stub_table_with_probability_keys_is_refused",
+      "table": {
+        "default_probability": 0.3,
+        "entries": []
+      },
+      "valid": false
+    }
+  ]
+}

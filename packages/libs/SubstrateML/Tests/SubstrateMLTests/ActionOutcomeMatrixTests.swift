@@ -3,16 +3,12 @@
 // Action-outcome matrix per cookbook § 6.5. swift-testing peer suite
 // for Sources/SubstrateML/ActionOutcomeMatrix.swift.
 //
-// The Rust leg (rust/src/action_outcome.rs) carries its own #[cfg(test)]
-// module that mirrors this suite's topActions invariants.
-//
 // Asserts the documented behavior set: observation accumulation,
 // empirical success rate, the conservative Wilson lower bound, and
 // the Wilson-ranked topActions selection (under-observed cells must
 // not float to the top). Also asserts that topActions surfaces the
-// wilsonLowerBound it ranked by — the regression guard for the
-// order/value mismatch defect where the returned rate field did not
-// match the ordering criterion.
+// wilsonLowerBound it ranked by, so the returned fields match the
+// ordering criterion.
 
 import Testing
 import SubstrateTypes
@@ -115,10 +111,6 @@ struct ActionOutcomeMatrixTests {
 
     @Test("topActions regression: Wilson-LB order differs from raw-rate order")
     func topActionsWilsonOrderDiffersFromRawRateOrder() {
-        // Regression guard for the original defect: results were sorted by
-        // Wilson LB but only the raw rate was returned, making the ordering
-        // appear arbitrary to any consumer comparing returned rate to position.
-        //
         // Setup: action A has rate 1.0 over 1 obs; action B has rate 0.8 over
         // 100 obs. Raw-rate order is A > B (1.0 > 0.8). Wilson-LB order is
         // B > A (strong evidence beats thin perfect record).
@@ -137,8 +129,7 @@ struct ActionOutcomeMatrixTests {
         // Returned wilsonLowerBound must be strictly consistent with the rank.
         #expect(top[0].wilsonLowerBound > top[1].wilsonLowerBound)
 
-        // Raw rate order is opposite — confirms the two orderings diverge,
-        // which is the scenario the old code mis-handled.
+        // Raw rate order is opposite, so the two orderings diverge here.
         #expect(top[0].rate < top[1].rate,
                 "raw rate of B (0.8) should be less than A (1.0) — verifying the order/value divergence scenario")
     }

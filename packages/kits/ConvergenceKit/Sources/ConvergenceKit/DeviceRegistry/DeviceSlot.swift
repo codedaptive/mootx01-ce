@@ -1,13 +1,11 @@
 // DeviceSlot.swift
 //
-// Model for a single entry in the shared device slot registry (N2).
+// Model for a single entry in the shared device slot registry.
 //
-// The HLC node field is 4 bits in the CKRecordMapping.packed() CloudKit wire
-// layout (spec B-6: physical 48b | logical 12b | node 4b), giving 16
-// addressable values. Slot 0 is permanently reserved: legacy shipped code
-// fabricated HLCs with nodeID 0, so no registry-assigned identity may ever
-// be ambiguous against those historical writes. That leaves slots 1–15 for
-// concurrent live machines.
+// The legacy packed HLC layout (CKRecordMapping.packed, spec B-6: 48 physical
+// bits | 12 logical | 4 node) gives 16 node values. Slot 0 is reserved: HLCs
+// with node 0 come from pre-registry writes, so no registry entry may use it.
+// That leaves slots 1–15 for concurrent live machines.
 //
 // A participating device owns one claimed slot and fence epoch.
 
@@ -16,25 +14,23 @@ import SubstrateTypes
 
 /// One claimed entry in the 15-slot device registry.
 ///
-/// The HLC 4-bit node field supports 16 values; slot 0 is permanently
-/// reserved for pre-registry legacy HLCs (see file header). Assigning
-/// slot 0 would make its HLCs ambiguous against legacy writes, producing
-/// silent LWW divergence that cannot be detected or repaired after the fact.
+/// The legacy packed HLC layout gives the node field 4 bits (16 values). Slot 0 is
+/// reserved for pre-registry
+/// HLCs (see the file header). Assigning slot 0 would make new HLCs ambiguous
+/// with those writes, and the resulting LWW divergence could not be detected
+/// or repaired afterwards.
 public struct DeviceSlot: Sendable, Equatable {
 
     /// Registry slot number. Always in 1...15.
     ///
-    /// Slot 0 is permanently reserved for legacy pre-registry HLCs. The
-    /// shipped code drew `Int32.random(in: 1...0x0F)` per launch with no
-    /// persistence, generating nodeID-0 HLCs on some launches. Those HLCs
-    /// are undetectably ambiguous; no registry entry may ever use slot 0.
+    /// Slot 0 is reserved for pre-registry HLCs. No registry entry may use it.
     public let slot: Int
 
     /// Epoch counter. Bumped every time this slot is evicted and re-claimed.
     ///
     /// A device that returns after eviction compares its stored epoch against
-    /// the registry epoch: a mismatch means the slot was re-assigned (N2
-    /// fencing protocol). The device must re-enroll before applying any records.
+    /// the registry epoch: a mismatch means the slot was re-assigned (the epoch
+    /// fence). The device must re-enroll before applying any records.
     public let epoch: Int64
 
     /// Stable device identity. Minted once per device/estate pair.
@@ -44,9 +40,9 @@ public struct DeviceSlot: Sendable, Equatable {
     /// Most recent HLC timestamp the device sent as a heartbeat.
     ///
     /// `HLC.zero` means the slot was claimed but the device has never
-    /// completed a heartbeat — this is the ghost-slot condition (adjudication
-    /// A4). Ghost slots are eligible for fast-path eviction after `SlotGhostWindow`
-    /// even though they would not qualify under the long-inactivity window.
+    /// completed a heartbeat: the ghost-slot condition. Ghost slots are eligible
+    /// for fast-path eviction after `SlotGhostWindow`, even though they would
+    /// not qualify under the long-inactivity window.
     public let lastActiveHLC: HLC
 
     /// ISO8601 wall-clock timestamp when this slot was first claimed in
@@ -57,8 +53,8 @@ public struct DeviceSlot: Sendable, Equatable {
 
     /// Designated initialiser.
     ///
-    /// - Precondition: `slot` must be in `1...15`. Slot 0 is permanently
-    ///   reserved for legacy pre-registry HLCs (see module-level comment).
+    /// - Precondition: `slot` must be in `1...15`. Slot 0 is reserved for
+    ///   pre-registry HLCs (see the file header).
     public init(slot: Int, epoch: Int64, deviceUUID: UUID,
                 lastActiveHLC: HLC, claimedAt: Date) {
         precondition(

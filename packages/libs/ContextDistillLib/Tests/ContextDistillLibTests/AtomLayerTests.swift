@@ -1,159 +1,20 @@
 // AtomLayerTests.swift
-// CDL-01 Part 3 — intent atom layer conformance.
+// Intent atom layer conformance.
 //
-// Two test suites:
-//   OracleConformance — 509-row test: every oracle row's selected_source_spans
-//     must appear as atoms in intentAtoms(source).
-//   AtomFixtureUnit   — 5-row unit test: speakerTurns and structuredAtoms
+//   AtomFixtureUnit — 5-row unit test: speakerTurns and structuredAtoms
 //     output matches the frozen atoms-fixture-v22.json.
+//
+// The 509-row OracleConformance suite is in
+// Tests/Validation/ContextDistillLibValidationTests/AtomLayerValidationTests.swift.
 
 import Testing
 import Foundation
 @testable import ContextDistillLib
 
-// MARK: - Oracle conformance (509 rows across 4 beds)
-
-@Suite("OracleConformance")
-struct OracleConformanceTests {
-
-    /// Tuple used as the atom identity key for subset checking.
-    struct AtomKey: Hashable, CustomStringConvertible {
-        let start: Int
-        let end: Int
-        let kind: String
-        let speaker: String?  // nil when Python returns null
-
-        var description: String {
-            "[\(start)..\(end)] kind=\(kind) speaker=\(speaker ?? "nil")"
-        }
-    }
-
-    // MARK: debug7 (7 rows)
-
-    @Test func debug7Conformance() throws {
-        try checkBed("debug7")
-    }
-
-    // MARK: sample30 (30 rows)
-
-    @Test func sample30Conformance() throws {
-        try checkBed("sample30")
-    }
-
-    // MARK: locomo (272 rows)
-
-    @Test func locomoConformance() throws {
-        try checkBed("locomo")
-    }
-
-    // MARK: blind200 (200 rows)
-
-    @Test func blind200Conformance() throws {
-        try checkBed("blind200")
-    }
-
-    // MARK: - Shared helper
-
-    private func checkBed(_ bed: String) throws {
-        let rows = loadOracleRows(bed: bed)
-
-        var failures: [(drawerID: String, missing: [AtomKey])] = []
-
-        for row in rows {
-            let source = row.original
-            let result = intentAtoms(source)
-            let atomSet = Set(result.atoms.map {
-                AtomKey(start: $0.start, end: $0.end, kind: $0.kind, speaker: $0.speaker)
-            })
-
-            // Parse selected_source_spans from rawJSON
-            guard let spanDicts = row.rawJSON["selected_source_spans"] as? [[String: Any]] else {
-                // Row has no selected_source_spans — skip (possible in incomplete oracle rows)
-                continue
-            }
-
-            var missing: [AtomKey] = []
-            for spanDict in spanDicts {
-                guard let start = spanDict["start"] as? Int,
-                      let end = spanDict["end"] as? Int,
-                      let kind = spanDict["kind"] as? String else {
-                    continue
-                }
-                // speaker can be nil (JSON null) or a String
-                let speaker = spanDict["speaker"] as? String  // nil when null
-
-                let key = AtomKey(start: start, end: end, kind: kind, speaker: speaker)
-                if !atomSet.contains(key) {
-                    missing.append(key)
-                }
-            }
-            if !missing.isEmpty {
-                failures.append((drawerID: row.drawerID, missing: missing))
-            }
-        }
-
-        guard failures.isEmpty else {
-            var msg = "\(bed): \(failures.count) row(s) with missing atoms:\n"
-            for (drawerID, missing) in failures.prefix(5) {
-                msg += "  \(drawerID): missing \(missing.count) span(s)\n"
-                for key in missing.prefix(3) {
-                    msg += "    \(key)\n"
-                }
-            }
-            Issue.record(Comment(rawValue: msg))
-            return
-        }
-    }
-}
-
 // MARK: - Fixture unit tests (5 rows from atoms-fixture-v22.json)
 
 @Suite("AtomFixtureUnit")
 struct AtomFixtureUnitTests {
-
-    // MARK: Fixture loader
-
-    struct FixtureEntry {
-        let drawerID: String
-        let shapePrimary: String
-        let mode: String
-        let atoms: [[String: Any]]
-        let hardIDs: [Int]
-        let coverageIDs: [Int]
-        let unsupported: [String]
-        let speakerTurnsData: [[String: Any]]
-    }
-
-    static func loadFixture() -> [FixtureEntry] {
-        guard let url = Bundle.module.url(
-            forResource: "atoms-fixture-v22",
-            withExtension: "json",
-            subdirectory: "Vectors"
-        ) else {
-            preconditionFailure("AtomFixtureUnit: missing atoms-fixture-v22.json in Vectors/")
-        }
-        let data: Data
-        do { data = try Data(contentsOf: url) }
-        catch { preconditionFailure("AtomFixtureUnit: cannot read fixture: \(error)") }
-
-        guard let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
-            preconditionFailure("AtomFixtureUnit: malformed atoms-fixture-v22.json")
-        }
-
-        return arr.map { d in
-            FixtureEntry(
-                drawerID: d["drawer_id"] as? String ?? "",
-                shapePrimary: d["shape_primary"] as? String ?? "",
-                mode: d["mode"] as? String ?? "",
-                atoms: d["atoms"] as? [[String: Any]] ?? [],
-                hardIDs: d["hard_ids"] as? [Int] ?? [],
-                coverageIDs: d["coverage_ids"] as? [Int] ?? [],
-                unsupported: d["unsupported"] as? [String] ?? [],
-                speakerTurnsData: d["speaker_turns"] as? [[String: Any]] ?? []
-            )
-        }
-    }
-
     // MARK: speakerTurns unit tests
 
     /// Dialogue row (A1ADADBD): 55 speaker turns.
@@ -278,19 +139,5 @@ struct AtomFixtureUnitTests {
         #expect(result.mode == entry.mode, "prose mode \(result.mode) ≠ \(entry.mode)")
         #expect(result.atoms.count == entry.atoms.count,
             "prose atoms \(result.atoms.count) ≠ \(entry.atoms.count)")
-    }
-
-    // MARK: - Oracle row finder
-
-    /// Finds an oracle row by its drawerID prefix across all four beds.
-    private func findOracleRow(drawerID: String) -> OracleRow? {
-        let prefix = drawerID.prefix(8).uppercased()
-        for bed in ["debug7", "sample30", "locomo", "blind200"] {
-            let rows = loadOracleRows(bed: bed)
-            if let row = rows.first(where: { $0.drawerID.uppercased().hasPrefix(prefix) }) {
-                return row
-            }
-        }
-        return nil
     }
 }

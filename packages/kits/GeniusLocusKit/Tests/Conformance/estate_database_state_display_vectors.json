@@ -1,0 +1,8 @@
+{
+  "cases": [
+    {"state": "new", "expected": "new"},
+    {"state": "notAnEstate", "expected": "not an estate (tables but no PersistenceKit ledger)"},
+    {"state": "migrationRequired", "expected": "estate format stamp missing; run mootx01 upgrade"},
+    {"state": "stamped", "major": 1, "minor": 18, "expected": "stamped 1.18"}
+  ]
+}

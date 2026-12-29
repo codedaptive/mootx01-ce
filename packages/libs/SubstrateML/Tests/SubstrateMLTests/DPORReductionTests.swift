@@ -3,8 +3,7 @@
 // Differentially-private OR-reduction per cookbook § 12.6.
 // swift-testing peer suite for Sources/SubstrateML/DPORReduction.swift.
 //
-// rust/src/dp_or_reduce.rs carries NO #[test], so this suite asserts
-// the documented behavior set: empty input ⇒ zero, seed-determinism,
+// This suite asserts the documented behavior set: empty input ⇒ zero, seed-determinism,
 // the k-anonymity threshold (a bit set by ≥k contributors survives;
 // a bit set by <k does not), and the Laplace-noise helper. To make
 // the k-threshold deterministic the tests use a large epsilon so the

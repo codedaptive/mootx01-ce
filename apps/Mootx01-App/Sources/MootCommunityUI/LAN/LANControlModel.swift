@@ -1,9 +1,12 @@
+// Kept over 150 lines: every method writes the model's `private(set)` state or its private port, and
+// an extension in another file can reach neither.
+
 import Foundation
 import Observation
 
-// MARK: - LANControlModel  (APP-07 — Portable LAN Controls)
+// MARK: - LANControlModel  (Portable LAN Controls)
 //
-// Observable presentation model for APP-07.
+// Observable presentation model for the portable LAN controls.
 // Backed by an injected LANControlPort conformer (no singleton, no global writer).
 // All mutable state is driven by daemon-supplied values; the model never
 // recomputes a business outcome the port did not supply.
@@ -80,7 +83,7 @@ public final class LANControlModel {
 
     // MARK: - Port
 
-    /// Injected port. Production: INTEGRATION-02 adapter.
+    /// Injected port. Production: DaemonLANControlPort.
     /// Tests: FakeLANPort (defined in CommunityBoundaryTests/LAN/).
     ///
     /// CRITICAL: this port MUST NOT be MootGateway's MootLANServer or any type

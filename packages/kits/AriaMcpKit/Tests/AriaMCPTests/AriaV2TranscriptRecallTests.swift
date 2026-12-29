@@ -2,6 +2,7 @@ import CognitionKit
 import CorpusKit
 import Foundation
 import GeniusLocusKit
+import ServingLib
 import Testing
 @testable import AriaMCP
 
@@ -12,7 +13,7 @@ struct AriaV2TranscriptRecallTests {
 
     @Test func unavailableStrictOutcomeRefusesWithoutGenericResults() async throws {
         let output = TranscriptRecall.Output(
-            matches: [PreciseMatch(id: memoryID.uuidString, room: "Transcript", content: "must not surface", score: 0.9)],
+            matches: [PreciseMatch(id: memoryID.uuidString, room: "Transcript", content: "must not surface", score: 0.9, eventTime: Date(timeIntervalSince1970: 1_700_000_000))],
             outcome: unavailableOutcome())
         let response = try await service(output).recall(arguments: .object([
             "query": .string("what did we decide?"),
@@ -26,7 +27,7 @@ struct AriaV2TranscriptRecallTests {
 
     @Test func appliedTypedOutputProjectsMatchesEvidenceAndActualFetchID() async throws {
         let output = TranscriptRecall.Output(
-            matches: [PreciseMatch(id: memoryID.uuidString.uppercased(), room: "Transcript", content: "Decision: ship strict recall.", score: 0.75)],
+            matches: [PreciseMatch(id: memoryID.uuidString.uppercased(), room: "Transcript", content: "Decision: ship strict recall.", score: 0.75, eventTime: Date(timeIntervalSince1970: 1_700_000_000))],
             outcome: StrictTranscriptRerankOutcome(
                 status: .applied, reason: nil, encoderModelID: "arctic", encoderModelVersion: "1", queryDimension: 384,
                 freshHeadCandidates: 1, scoredHeadCandidates: 1,

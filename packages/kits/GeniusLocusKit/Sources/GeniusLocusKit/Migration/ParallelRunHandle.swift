@@ -1,14 +1,12 @@
 // ParallelRunHandle.swift
 //
-// Controls a dual-estate parallel capture run during a migration
-// (GLK-MIG-02). The handle routes new captures to one or both estates
+// Controls a dual-estate parallel capture run during a migration.
+// The handle routes new captures to one or both estates
 // according to the chosen `ParallelCaptureMode` and can be stopped to
 // prevent further writes.
 
 import Foundation
-import MootProductIdentity
 import LocusKit
-import OSLog
 
 /// Controls a dual-estate parallel capture run.
 ///
@@ -16,29 +14,15 @@ import OSLog
 /// must be consistent across concurrent capture calls arriving from
 /// different tasks.
 ///
-/// **Note on `stopped: Bool`:** The `stopped` stored property is NOT
-/// a schema-entity bitmap violation. `ParallelRunHandle` is a transient
-/// control object that is never persisted to SQLite; it holds no entity
-/// schema. The no-Bool-on-entities rule applies exclusively to persisted
-/// nouns (Drawer, Tunnel, KGFact, DiaryEntry, etc.). Boolean state on a
-/// transient control actor is correct Swift.
+/// **Note on `stopped: Bool`:** `ParallelRunHandle` is a transient control
+/// actor that is never persisted to SQLite. The no-Bool-on-entities rule
+/// covers persisted nouns only, so a stored Bool is correct here.
 ///
-/// **Note on `unowned kit`:** The handle holds an `unowned` reference
-/// to the `GeniusLocusKit` actor that created it to avoid a retain cycle:
-/// `GeniusLocusKit` is also an actor, and a mutual strong reference
-/// between two actors could prevent deallocation. Because `runParallel`
-/// is called on the kit and the handle is not stored in the kit's
-/// registry, the caller owns both the kit and the handle, and the
-/// lifetime relationship is owner → kit → no handle ref, owner → handle
-/// → kit (unowned). The handle will never outlive the kit in normal use.
+/// **Note on `unowned kit`:** The handle holds `kit` unowned. `GeniusLocusKit`
+/// is also an actor, and a mutual strong reference between two actors could
+/// block deallocation. The handle is not stored in the kit's registry, so the
+/// caller owns both, and the handle does not outlive the kit in normal use.
 public actor ParallelRunHandle {
-
-    /// The logger for migration routing decisions. Fleet-standard
-    /// subsystem and category per CLAUDE.md.
-    private static let logger = Logger(
-        subsystem: MootProductIdentity.Logging.subsystem,
-        category: "GeniusLocusKit"
-    )
 
     /// The source estate (the old estate being migrated away from).
     /// Kept open during the parallel run so `.readFromSource` and
@@ -60,15 +44,11 @@ public actor ParallelRunHandle {
     /// Irreversible — a stopped handle cannot be restarted.
     private var stopped: Bool = false
 
-    /// The kit that owns this handle's estates. Unowned to avoid a
-    /// retain cycle: the caller who opened the estates also holds the
-    /// kit reference; no separate cycle is formed here.
+    /// The kit that owns this handle's estates. Unowned; see the type note.
     private unowned let kit: GeniusLocusKit
 
     /// Construct a parallel run handle. Internal because only
-    /// `GeniusLocusKit.runParallel` issues handles; outside callers
-    /// receive handles back from `runParallel` and never construct
-    /// their own.
+    /// `GeniusLocusKit.runParallel` issues handles.
     init(
         source: EstateHandle,
         target: EstateHandle,
@@ -94,12 +74,12 @@ public actor ParallelRunHandle {
     /// if the source capture fails, the error is surfaced (both writes
     /// must succeed in mirror mode).
     ///
-    /// mode: .regular — all migration captures enqueue onto the Corpus ingest
-    /// queue so the migrated content is indexed in the Corpus. Using the legacy no-mode
-    /// overload here would leave all migrated drawers dark for BM25/vector
-    /// recall even after migration completes (same root cause as the import
-    /// path bug: the row lands, but the semantic lane is never fed).
-    public func capture(_ frame: CaptureFrame) async throws -> Drawer {
+    /// Every capture passes `mode: .regular`, which enqueues it onto the
+    /// Corpus ingest queue so migrated content is indexed for BM25 and vector
+    /// recall. The no-mode overload does not feed that lane.
+    ///
+    /// - Parameter now: One operation instant forwarded to every destination.
+    public func capture(_ frame: CaptureFrame, now: Date) async throws -> Drawer {
         guard !stopped else {
             throw MigrationError.parallelRunStopped
         }
@@ -107,21 +87,19 @@ public actor ParallelRunHandle {
         case .writeToTarget:
             // Captures go only to the target. Source is kept open for
             // reads but receives no writes during this mode.
-            return try await kit.capture(target, frame, mode: .regular)
+            return try await kit.capture(target, frame, mode: .regular, now: now)
 
         case .readFromSource:
             // Reads come from source, new writes go to target.
-            // The capture here writes to target; callers that need
-            // source-fallback reads issue recalls directly on the source
-            // handle via the kit's `recall` verb.
-            return try await kit.capture(target, frame, mode: .regular)
+            // Callers that need source-fallback reads issue recalls directly
+            // on the source handle via the kit's `recall` verb.
+            return try await kit.capture(target, frame, mode: .regular, now: now)
 
         case .mirrorBoth:
-            // Concurrent writes to both estates. Both must succeed.
-            // Target's result is returned; source write failure surfaces
-            // to the caller.
-            async let targetDrawer = kit.capture(target, frame, mode: .regular)
-            async let sourceDrawer = kit.capture(source, frame, mode: .regular)
+            // Both writes must succeed. The target's result is returned;
+            // a source write failure surfaces to the caller.
+            async let targetDrawer = kit.capture(target, frame, mode: .regular, now: now)
+            async let sourceDrawer = kit.capture(source, frame, mode: .regular, now: now)
             _ = try await sourceDrawer   // surface any source failure
             return try await targetDrawer
         }
@@ -140,6 +118,6 @@ public actor ParallelRunHandle {
     /// the wrong estate.
     public func stop() {
         stopped = true
-        Self.logger.debug("ParallelRunHandle stopped — source=\(self.source.estateUUID, privacy: .public) target=\(self.target.estateUUID, privacy: .public)")
+        GLKLog.kit.debug("ParallelRunHandle stopped — source=\(self.source.estateUUID, privacy: .public) target=\(self.target.estateUUID, privacy: .public)")
     }
 }

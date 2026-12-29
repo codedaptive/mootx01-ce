@@ -3,8 +3,7 @@
 // Hierarchical temporal compression per cookbook § 8.14. swift-testing
 // peer suite for Sources/SubstrateML/TemporalCompression.swift.
 //
-// rust/src/temporal_compression.rs carries NO #[test], so this suite
-// asserts the documented behavior set: compress OR-reduces a window's
+// This suite asserts the documented behavior set: compress OR-reduces a window's
 // fingerprints, rollup is associative/commutative with min-start /
 // max-end / summed-count bookkeeping, the empty window is the
 // OR-reduction identity, and cascadeRollup buckets finer windows

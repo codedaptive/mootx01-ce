@@ -1335,11 +1335,11 @@
   ],
   "cookbook_section": "§8.7",
   "format_version": "1",
-  "generated_at": "2026-05-28T20:46:51Z",
+  "generated_at": "2026-10-18T11:22:15Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "glref-swift-MomentSummary.swift"
+    "reference_file": "GeniusLocusReference/glref-swift-MomentSummary.swift"
   },
   "output_crc32": "0x6762440b",
   "primitive": "moment_summary",

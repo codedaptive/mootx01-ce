@@ -1,0 +1,58 @@
+{
+  "schema_version": 2,
+  "template": "assistant_info",
+  "parent": "Assistant",
+  "shape": "fact",
+  "fields": [
+    "actor",
+    "action",
+    "object",
+    "when",
+    "where",
+    "outcome"
+  ],
+  "field_types": {
+    "actor": "string",
+    "action": "string",
+    "object": "string",
+    "when": "string",
+    "where": "string",
+    "outcome": "string"
+  },
+  "required_fields": [
+    "action"
+  ],
+  "variants": {},
+  "model_field_aliases": {
+    "actor": "Actor",
+    "action": "Action",
+    "object": "Object",
+    "when": "When",
+    "where": "Where",
+    "outcome": "Outcome"
+  },
+  "bit": 1,
+  "slot_map": {
+    "object": [
+      "topic"
+    ],
+    "action": [
+      "statement"
+    ]
+  },
+  "fixed": {},
+  "extras": [],
+  "projection": {
+    "subject": [
+      "actor",
+      "object",
+      "action"
+    ],
+    "predicates": [
+      {
+        "predicate": "other_fact",
+        "object": "action"
+      }
+    ]
+  }
+}

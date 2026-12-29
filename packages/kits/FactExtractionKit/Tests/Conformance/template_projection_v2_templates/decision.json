@@ -1,0 +1,67 @@
+{
+  "schema_version": 2,
+  "template": "decision",
+  "parent": "Work and Projects",
+  "shape": "fact",
+  "fields": [
+    "actor",
+    "action",
+    "object",
+    "when",
+    "where",
+    "outcome"
+  ],
+  "field_types": {
+    "actor": "string",
+    "action": "string",
+    "object": "string",
+    "when": "string",
+    "where": "string",
+    "outcome": "string"
+  },
+  "required_fields": [
+    "action"
+  ],
+  "variants": {},
+  "model_field_aliases": {
+    "actor": "Actor",
+    "action": "Action",
+    "object": "Object",
+    "when": "When",
+    "where": "Where",
+    "outcome": "Outcome"
+  },
+  "bit": 18,
+  "slot_map": {
+    "actor": [
+      "decider"
+    ],
+    "action": [
+      "decision"
+    ],
+    "object": [
+      "topic"
+    ],
+    "when": [
+      "date_as_written"
+    ],
+    "outcome": [
+      "reason"
+    ]
+  },
+  "fixed": {},
+  "extras": [],
+  "projection": {
+    "subject": [
+      "actor",
+      "object",
+      "action"
+    ],
+    "predicates": [
+      {
+        "predicate": "other_fact",
+        "object": "action"
+      }
+    ]
+  }
+}

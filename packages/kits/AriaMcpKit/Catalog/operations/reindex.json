@@ -1,0 +1,110 @@
+{
+  "identity": "reindex",
+  "name": "moot_reindex",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Rebuild dense wing indexes and optional lexicons for an authorized wing or estate.",
+  "intents": [
+    "Rebuild dense wing indexes and optional lexicons for an authorized wing or estate."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "lanes": {
+        "enum": [
+          "all",
+          "dense"
+        ],
+        "type": "string"
+      },
+      "scope": {
+        "enum": [
+          "estate",
+          "wing"
+        ],
+        "type": "string"
+      },
+      "wing_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "maintenance": {
+            "additionalProperties": false,
+            "properties": {
+              "$fragment": "maintenance_properties"
+            },
+            "required": [
+              "completed",
+              "lexicon_wing_count",
+              "lexicon_wings",
+              "owed_topic_room_count",
+              "owed_topic_rooms",
+              "rebuilt_wing_count",
+              "rebuilt_wings",
+              "topic_room_count",
+              "topic_rooms",
+              "topics",
+              "touched_wing_count",
+              "touched_wings"
+            ],
+            "type": "object"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "already_running",
+              "completed",
+              "incomplete"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_reindex"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

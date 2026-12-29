@@ -22,8 +22,8 @@
 //
 // Isolation strategy:
 //   NMFAlternatingLeastSquares.factorize() calls Intellectus.report().
-//   Every test here wraps its body in GlobalTestLock.shared.withLock { }
-//   to prevent concurrent VizGraphSignalTests from capturing stray samples.
+//   Every test here uses GlobalTestLock.shared.withSharedLock { }.
+//   They wait while VizGraphSignalTests holds it exclusive to enable monitoring and count a sink.
 
 import Testing
 @testable import SubstrateML
@@ -35,8 +35,8 @@ struct NMFDomainTests {
 
     @Test("all-zero non-negative matrix is accepted")
     func allZeroMatrixAccepted() async {
-        // factorize() calls Intellectus.report() — hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // factorize() calls Intellectus.report() — hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             // All zeros are valid (V ≥ 0); factorization should not crash.
             let V: [[Float32]] = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]
             let f = NMFAlternatingLeastSquares.factorize(V: V, rank: 1)
@@ -50,8 +50,8 @@ struct NMFDomainTests {
 
     @Test("mixed-zero and positive rectangular matrix accepted")
     func mixedZeroPositiveAccepted() async {
-        // factorize() calls Intellectus.report() — hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // factorize() calls Intellectus.report() — hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             let V: [[Float32]] = [[1, 0], [0, 2], [3, 4]]
             let f = NMFAlternatingLeastSquares.factorize(V: V, rank: 2)
             #expect(f.W.count == 3)
@@ -62,8 +62,8 @@ struct NMFDomainTests {
 
     @Test("rank-1 factorization of a valid matrix accepted")
     func rank1Accepted() async {
-        // factorize() calls Intellectus.report() — hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // factorize() calls Intellectus.report() — hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             let V: [[Float32]] = [[1, 2], [3, 6]]
             let f = NMFAlternatingLeastSquares.factorize(V: V, rank: 1)
             #expect(f.rank == 1)
@@ -74,8 +74,8 @@ struct NMFDomainTests {
 
     @Test("rank = min(m,n) is the upper bound and is accepted")
     func rankAtUpperBoundAccepted() async {
-        // factorize() calls Intellectus.report() — hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // factorize() calls Intellectus.report() — hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             // 3×2 matrix: max rank = min(3,2) = 2.
             let V: [[Float32]] = [[1, 2], [3, 4], [5, 6]]
             let f = NMFAlternatingLeastSquares.factorize(V: V, rank: 2)
@@ -85,8 +85,8 @@ struct NMFDomainTests {
 
     @Test("very small positive entries (near zero) are accepted")
     func nearZeroEntriesAccepted() async {
-        // factorize() calls Intellectus.report() — hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // factorize() calls Intellectus.report() — hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             let V: [[Float32]] = [[1e-10, 2e-10], [3e-10, 4e-10]]
             let f = NMFAlternatingLeastSquares.factorize(V: V, rank: 1)
             #expect(f.W.count == 2)
@@ -95,8 +95,8 @@ struct NMFDomainTests {
 
     @Test("valid input factorization is deterministic across calls with same seed")
     func deterministicAcrossCallsWithSameSeed() async {
-        // factorize() calls Intellectus.report() (two calls here) — hold GlobalTestLock.
-        await GlobalTestLock.shared.withLock {
+        // factorize() calls Intellectus.report() (two calls here) — hold GlobalTestLock shared.
+        await GlobalTestLock.shared.withSharedLock {
             let V: [[Float32]] = [[4, 1], [1, 5], [2, 3]]
             let f1 = NMFAlternatingLeastSquares.factorize(V: V, rank: 2, seed: 0xABCDEF)
             let f2 = NMFAlternatingLeastSquares.factorize(V: V, rank: 2, seed: 0xABCDEF)

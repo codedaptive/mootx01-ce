@@ -1,22 +1,22 @@
 ---
 status: decided
-question: The estate is encrypted at rest (ADR-014), but the Vault feature (moot_vault_export / moot_vault_reconcile) is a bidirectional plaintext seam any connected agent can drive — export decrypts the estate to human-readable markdown on disk (an exfiltration surface), and import reads plaintext disk files back into the estate (an injection/corruption surface). How should Vault be governed across the 1.0.x-beta line and 1.1?
+question: "The estate is encrypted at rest (ADR-014), but the Vault feature (moot_vault_export / moot_vault_reconcile) is a bidirectional plaintext seam any connected agent can drive: export decrypts the estate to human-readable markdown on disk (an exfiltration surface), and import reads plaintext disk files back into the estate (an injection/corruption surface). How should Vault be governed across the 1.0.x-beta line and 1.1?"
 authors: MOOTx01 maintainers
 date: 2026-06-18
 version: 1.0.0
 relates_to:
   - docs/decisions/ADR-014-apple-sqlcipher-at-rest.md
   - docs/reference/PERSISTENCEKIT_SPEC.md
-description: Vault ships OPEN (no authorization gate) through the 1.0.x-beta line as a deliberate, eyes-open posture — its plaintext portability is the feature that lets users trust and own their data during beta. A coarse install-time on/off switch is the interim control. A full authorization gate (off by default; export and import gated behind a consent mechanism the agent cannot satisfy alone) is a planned 1.1 hardening feature.
+description: "Vault ships OPEN (no authorization gate) through the 1.0.x-beta line as a deliberate, eyes-open posture: its plaintext portability is the feature that lets users trust and own their data during beta. A coarse install-time on/off switch is the interim control. A full authorization gate (off by default; export and import gated behind a consent mechanism the agent cannot satisfy alone) is a planned 1.1 hardening feature."
 ---
 
-# ADR-015 — Vault security posture: open in 1.0.x-beta, gated in 1.1
+# ADR-015: Vault security posture: open in 1.0.x-beta, gated in 1.1
 
 ## Context
 
 ADR-014 makes the estate encrypted at rest (SQLCipher whole-file). That key is
 loaded transparently by the resident daemon / app, so the protection is against
-an **offline** reader or another process opening the database file — not against
+an **offline** reader or another process opening the database file: not against
 operations performed *inside* a live, authenticated session.
 
 The **Vault** feature is exactly such an in-session operation, and it is a
@@ -34,14 +34,14 @@ The **Vault** feature is exactly such an in-session operation, and it is a
   an estate during drive-testing and bricked its drawer store.)
 
 Vault's value and its risk are the same property. The plaintext, on-disk,
-Obsidian-editable form is **why** users can trust and own their memory —
-inspectable, portable, recoverable, not locked inside an opaque database — and
+Obsidian-editable form is **why** users can trust and own their memory
+(inspectable, portable, recoverable, not locked inside an opaque database) and
 it is **also** the exfiltration/injection surface. The feature cannot be both
 fully transparent and fully sealed at once.
 
 ## Decision
 
-### 1.0.x-beta — Vault ships OPEN, eyes open
+### 1.0.x-beta: Vault ships OPEN, eyes open
 
 Through the 1.0.x-beta line, Vault is available with **no authorization gate**.
 This is a deliberate posture, not an oversight: the open, plaintext-portable
@@ -66,7 +66,7 @@ authorization:
 These reduce silent failure and accidental corruption; they do **not** add a
 human-in-the-loop authorization gate. That is intentional for beta.
 
-### 1.0.x interim control — coarse install on/off switch
+### 1.0.x interim control: coarse install on/off switch
 
 To give a deployment that cannot accept the surface a real off-switch *before*
 the 1.1 gate, the installer exposes Vault as an install-time choice:
@@ -83,7 +83,7 @@ operation gate and carries no passphrase. A deployment that wants neither the
 exfil nor the injection surface installs with Vault off and gives up
 import/export in exchange.
 
-**Default: `--vault-on`.** Vault is available by default — that is the
+**Default: `--vault-on`.** Vault is available by default, that is the
 flexibility the 1.0.x-beta posture intends. `--vault-off` is the opt-out for a
 more secure position, at the cost of import/export.
 
@@ -99,26 +99,26 @@ prompt MUST state, in plain language:
   **disables import/export**.
 
 This disclosure is a ship requirement for `install.sh`, `install.ps1`, and the
-`mootx01 install` flow — the user must make an informed choice rather than
+`mootx01 install` flow: the user must make an informed choice rather than
 discover the surface later. The wording follows planned-feature framing (a
 capability and its security trade-off), not incident/vulnerability framing.
 
-### 1.1 — Vault authorization gate (planned hardening)
+### 1.1: Vault authorization gate (planned hardening)
 
 In 1.1, Vault becomes a deliberate, human-authorized sync rather than a silent
 decrypt-and-dump. The design:
 
 - **Off by default.** No Vault export/import exists until the user **initializes
-  Vault** — a conscious, human-only step in moot-mgr (not reachable through the
+  Vault**: a conscious, human-only step in moot-mgr (not reachable through the
   agent), at which point the user also fixes the **export directory** (the agent
   cannot redirect an export elsewhere).
-- **Both directions are gated** — export (exfiltration) *and* import/reconcile
+- **Both directions are gated**: export (exfiltration) *and* import/reconcile
   (injection). The import gate is specifically what stops external files being
   pulled into the estate without consent.
 - **The gate must be one the agent cannot satisfy on its own.** A stored
   passphrase that lives where the agent already reads the estate key is theater.
   The control is a user-supplied secret at time of use, or OS-backed user
-  authentication (Touch ID / Secure Enclave / an out-of-band approval prompt) —
+  authentication (Touch ID / Secure Enclave / an out-of-band approval prompt):
   something the agent cannot script or replay.
 - **The gate protects the *operation* (consent), not the *output*.** Exported
   files remain plaintext markdown by design (that is the Obsidian-edit point).
@@ -127,7 +127,7 @@ decrypt-and-dump. The design:
 
 **UX shape (to be finalized when 1.1 is specced):** for non-Vault users,
 nothing changes and the surface does not exist. For Vault users, one
-unlock-or-approve step gates the powerful operation — candidate models are a
+unlock-or-approve step gates the powerful operation: candidate models are a
 **session unlock** (lower friction, open-window risk) and **per-operation
 approval** (tighter, more interruptive), with a likely asymmetry of
 per-operation approval on **import** (the dangerous direction) and session

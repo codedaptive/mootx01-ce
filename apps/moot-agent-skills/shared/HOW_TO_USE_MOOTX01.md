@@ -202,7 +202,7 @@ full record when the distilled summary is not enough.
 
 `moot_reindex` is a recovery tool: it backfills BM25 and vector indexes for memories not yet encoded, after an index loss or for estates created before encode-on-capture.
 Use it only to recover if semantic recall appears dark, or for content captured
-before encode-on-capture. You do NOT need it after a normal import — imports
+before encode-on-capture. You do NOT need it after a normal import: imports
 trigger their own indexing in the background (poll `moot_drain_status` to watch
 it converge).
 
@@ -230,8 +230,8 @@ Use vault tools for bulk source import/export and reconciliation.
 - `moot_vault_job` polls long-running import/export jobs.
 
 Use `moot_palace_import` to import a MemPalace directly into an estate. It
-imports drawers, tunnels, and KG triples — the write strategy (one transaction
-vs streaming) is chosen automatically by source size — and then TRIGGERS its own
+imports drawers, tunnels, and KG triples, the write strategy (one transaction
+vs streaming) is chosen automatically by source size, and then TRIGGERS its own
 background indexing. You do NOT need to run `moot_reindex` or `moot_dream`
 afterward: the encode drain builds the BM25 + vector lanes and the resident
 daemon's dreaming builds the association matrix on their own. Poll

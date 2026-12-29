@@ -1,0 +1,42 @@
+{
+  "registration": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "deviceId": "phone",
+    "taskId": "fact-extraction",
+    "packageId": "fixture@1",
+    "providerRecipeId": "fixture-recipe",
+    "contractVersion": 1,
+    "qualityProfileId": "fixture-en-v1",
+    "languageSet": [
+      "en"
+    ],
+    "shapeIds": [
+      "legacy.extract_all"
+    ],
+    "authorizedScopeRef": "scope",
+    "resourceClass": "mobile",
+    "readiness": "lazyReady",
+    "issuedAt": 1700000000000,
+    "expiresAt": 1700086400000,
+    "recordRevision": {
+      "physicalTime": 1700000000000,
+      "logicalCount": 7,
+      "nodeID": -42
+    }
+  },
+  "claim": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "sourceId": "source",
+    "workKeyDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "deviceId": "phone",
+    "registrationId": "00000000-0000-4000-8000-000000000001",
+    "selectionPolicyRevision": "preferred-worker-v1",
+    "issuedAt": 1700000000000,
+    "expiresAt": 1700003600000,
+    "recordRevision": {
+      "physicalTime": 1700000000000,
+      "logicalCount": 7,
+      "nodeID": -42
+    }
+  }
+}

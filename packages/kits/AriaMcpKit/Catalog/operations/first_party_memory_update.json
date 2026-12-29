@@ -1,0 +1,116 @@
+{
+  "identity": "first_party_memory_update",
+  "name": "moot_update_memory",
+  "lanes": [
+    "first_party"
+  ],
+  "effect": "write",
+  "description": "Change one explicit mutable field of an authorized memory.",
+  "intents": [],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "oneOf": [
+      {
+        "not": {
+          "required": [
+            "memory_id"
+          ]
+        },
+        "required": [
+          "id"
+        ]
+      },
+      {
+        "not": {
+          "required": [
+            "id"
+          ]
+        },
+        "required": [
+          "memory_id"
+        ]
+      }
+    ],
+    "properties": {
+      "exportability": {
+        "enum": [
+          "private",
+          "public"
+        ],
+        "type": "string"
+      },
+      "id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "memory_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "mutation": {
+        "$fragment": "update_memory_mutation_schema"
+      },
+      "note": {
+        "type": "string"
+      },
+      "sensitivity": {
+        "enum": [
+          "normal",
+          "elevated",
+          "restricted",
+          "secret"
+        ],
+        "type": "string"
+      },
+      "subject": {
+        "maxLength": 120,
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "mutation"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "meta": {
+        "additionalProperties": true,
+        "properties": {
+          "effect": {
+            "const": "write"
+          }
+        },
+        "required": [
+          "effect"
+        ],
+        "type": "object"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_update_memory"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

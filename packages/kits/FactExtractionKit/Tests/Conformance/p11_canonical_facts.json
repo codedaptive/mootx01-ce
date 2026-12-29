@@ -1,0 +1,232 @@
+{
+  "entries": [
+    {
+      "key": "birthday-current",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "birthday_on",
+        "object": "June 20",
+        "evidenceQuote": "Jack's birthday is June 20.",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "--06-20",
+      "precision": "monthDay",
+      "shapeID": "birthday"
+    },
+    {
+      "key": "birthday-negative",
+      "candidate": {
+        "subject": "Jill",
+        "predicate": "birthday_on",
+        "object": "May 2, 1988",
+        "evidenceQuote": "Jill was not born on May 2, 1988.",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "negative",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "1988-05-02",
+      "precision": "day",
+      "shapeID": "birthday"
+    },
+    {
+      "key": "birthday-unknown-year",
+      "candidate": {
+        "subject": "Zoë",
+        "predicate": "birthday_on",
+        "object": "March 14",
+        "evidenceQuote": "Zoë's birthday is March 14.",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "--03-14",
+      "precision": "monthDay",
+      "shapeID": "birthday"
+    },
+    {
+      "key": "birthday-attributed",
+      "candidate": {
+        "subject": "Bob",
+        "predicate": "birthday_on",
+        "object": "July 4",
+        "evidenceQuote": "Alice said, \"Bob's birthday is July 4.\"",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "quoted",
+      "attribution": "Alice",
+      "outcome": "accepted",
+      "normalizedValue": "--07-04",
+      "precision": "monthDay",
+      "shapeID": "birthday"
+    },
+    {
+      "key": "birthday-hypothetical",
+      "candidate": {
+        "subject": "Sam",
+        "predicate": "birthday_on",
+        "object": "April 9",
+        "evidenceQuote": "If Sam's birthday were April 9, we would celebrate.",
+        "confidence": 0.99,
+        "assertionKind": "hypothesized",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "hypothetical",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "--04-09",
+      "precision": "monthDay",
+      "shapeID": "birthday"
+    },
+    {
+      "key": "work-current",
+      "candidate": {
+        "subject": "Jacke",
+        "predicate": "works_at",
+        "object": "Acme",
+        "evidenceQuote": "Jacke works at Acme as a designer.",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "Acme",
+      "precision": null,
+      "shapeID": "work"
+    },
+    {
+      "key": "work-superseded",
+      "candidate": {
+        "subject": "Jacke",
+        "predicate": "works_at",
+        "object": "Northstar",
+        "evidenceQuote": "Jacke worked at Northstar as a researcher.",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "Northstar",
+      "precision": null,
+      "shapeID": "work"
+    },
+    {
+      "key": "birthday-invalid-calendar",
+      "candidate": {
+        "subject": "Lee",
+        "predicate": "birthday_on",
+        "object": "February 30, 1988",
+        "evidenceQuote": "Lee's birthday is February 30, 1988.",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "invalidCalendarValue",
+      "normalizedValue": null,
+      "precision": null,
+      "shapeID": null
+    },
+    {
+      "key": "unsupported-predicate",
+      "candidate": {
+        "subject": "Lee",
+        "predicate": "was born on",
+        "object": "May 3",
+        "evidenceQuote": "Lee was born on May 3.",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "unsupportedPredicate",
+      "normalizedValue": null,
+      "precision": null,
+      "shapeID": null
+    },
+    {
+      "key": "birthday-february-30-not-year",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "birthday_on",
+        "object": "February 30",
+        "evidenceQuote": "Jack's birthday is February 30.",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "invalidCalendarValue",
+      "normalizedValue": null,
+      "precision": null,
+      "shapeID": "birthday"
+    },
+    {
+      "key": "birthday-april-31-not-year",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "birthday_on",
+        "object": "April 31",
+        "evidenceQuote": "Jack's birthday is April 31.",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "invalidCalendarValue",
+      "normalizedValue": null,
+      "precision": null,
+      "shapeID": "birthday"
+    },
+    {
+      "key": "birthday-explicit-month-year",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "birthday_on",
+        "object": "February 2026",
+        "evidenceQuote": "Jack's birthday is February 2026.",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "2026-02",
+      "precision": "month",
+      "shapeID": "birthday"
+    }
+  ]
+}

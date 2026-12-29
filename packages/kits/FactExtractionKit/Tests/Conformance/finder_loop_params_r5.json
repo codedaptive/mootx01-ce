@@ -1,0 +1,15 @@
+{
+  "drop": 0.05,
+  "drop_rule": "peak",
+  "max_targets": 28,
+  "payload_budget": 6144,
+  "peak_height": 0.5,
+  "peak_mode": "height",
+  "peak_prominence": 0.1,
+  "peak_z": 2.0,
+  "reference_commit": "c49590de003c3ba265955087a6612d9c68dfad86",
+  "shrink_sides": "both",
+  "step_words": 10,
+  "trim_words": 10,
+  "window_tokens": 834
+}

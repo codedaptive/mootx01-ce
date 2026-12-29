@@ -1,9 +1,10 @@
-# Historical retrieval gauntlet retest
+# Historical retrieval gauntlet retest (1.0.34 archive)
 
-This is the current MOOT-side retest of the adversarial retrieval gauntlet in
-`benchmarks/`. It uses the historical seed,
-corpus generator, scoring rules, query depths, and degeneracy guard against the
-released `mootx01 1.0.34` product.
+This is the MOOT-side retest of the adversarial retrieval gauntlet of
+the separate MOOT benchmark program, maintained outside this repository. It is
+a dated archive of the 1.0.34 run and has not been re-run on the 1.1 line. It
+uses the historical seed, corpus generator, scoring rules, query depths, and
+degeneracy guard against the released `mootx01 1.0.34` product.
 
 ## Workload
 
@@ -21,11 +22,11 @@ released `mootx01 1.0.34` product.
 The five tiers test lexical collisions, semantic near-misses, superseded facts,
 facts split across records, and facts scattered away from topical neighbours.
 
-## Historical vs current MOOT measurements
+## Historical and 1.0.34 MOOT measurements
 
-The historical rows are from results archived in `benchmarks/`,
-tracked by commit `ba2485d18a58be08918c0aad11b9395f52a18897`.
-Current rows are from the raw 1.0.34 report in the evidence bundle.
+The historical rows are from results archived by the separate MOOT benchmark
+program, maintained outside this repository.
+The 1.0.34 rows are from the raw report in the evidence bundle.
 
 | Strategy | Run | f@1 | f@5 | f@10 | MRR | Complete | Contamination | Mean | P95 |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -46,7 +47,7 @@ On unchanged named compositions, mean precise-recall latency improved by
 `text+assembly` moved from 0.86 to 0.85 at f@10. Ordinary `moot_memory_search`
 did not materially improve and its P95 increased from 168.2 ms to 181.6 ms.
 
-## Current product findings
+## 1.0.34 product findings
 
 - `precise:weighted-all` is the aggregate f@1 winner at 0.26, MRR 0.335,
   31.1 ms mean, and 43.7 ms P95.
@@ -62,11 +63,12 @@ did not materially improve and its P95 increased from 168.2 ms to 181.6 ms.
 
 ## Provenance and limitations
 
-The harness was built at
-`fb0e77796efe9560860fb323c6def60988efb11e`. Compared with the source immediately
+The harness was built from this repository's source at the time of the run.
+Compared with the source immediately
 before the historical report was tracked, the scorer is unchanged and the
-corpus generator differs only in comments and its consolidated path. A
-temporary two-file harness change added a MOOT-only execution mode; it did not
+corpus generator differs only in comments and its consolidated path. The
+run used a two-file local harness change that adds a MOOT-only execution
+mode; the mode does not
 change corpus generation, MOOT writes, MOOT query arguments, scoring, or the
 MOOT degeneracy guard. The source-native report records this as a dirty
 two-path checkout.
@@ -78,11 +80,8 @@ The corpus SHA-256 values are:
 `b0169df07fd5830bb7de2fc124bc327cfda256d84483fef064cf794e2584eae9` (corpus JSONL)
 and `0f9d3395e04303aeb526dd8e58237e1639382d36fd81e69d947e9c0ad4540eec` (needles JSON).
 
-This remains a single-host, single-full-run result. The current full run reused
+This is a single-host, single-full-run result. The full run reused
 the estate created by a successful quick validation run, so its reported
 latencies are query-phase measurements; corpus load and dream/reindex time are
 not included. Normal product background drain/governor activity remained
 enabled.
-
-A controlled follow-up would use matched machines, fixed hashes, fresh
-estates, repeated measurements, phase timing, and paired analysis.

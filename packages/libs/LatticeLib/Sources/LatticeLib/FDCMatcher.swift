@@ -1,4 +1,6 @@
 // FDCMatcher.swift
+// Over 150 lines: the scoring and resolution members read the private `InternedBag`
+// typealias and the private `lexicon`, `frame` and `semanticRanker`.
 //
 // FDC runtime encoder, Steps 4–5 (cookbook §5–§6): match an input text's
 // concept bag against the code signatures, then descend the decimal frame to
@@ -15,62 +17,23 @@
 // `encode` is a pure function of the input text and the pinned artifacts
 // (lexicon, signatures, frame) — the agreement property.
 //
-// PERFORMANCE — String→Int term interning (#31 Phase 2):
-// The codebook (sigTerms / index / idf) is built once at init from the pinned
-// FDCSignatures.json and never mutated. Every term in the signatures is
-// assigned a dense integer id at init (ascending String order so Int sort ==
+// PERFORMANCE — String→Int term interning:
+// The codebook (sigTermIDs / indexByID / idfByID) is built once at init from
+// the pinned FDCSignatures.json and never mutated. Every term in the signatures
+// is assigned a dense integer id at init (ascending String order so Int sort ==
 // String sort, preserving all deterministic sort operations). The per-call hot
 // path (encodeFromBag → score / rawOverlap) then operates on Int-keyed
-// structures, eliminating the per-lookup String.hash / Hasher.combine / dict
-// find that appeared as the dominant hot frame in the profiler on a 49k-drawer
-// palace import.
+// structures, avoiding per-lookup String hashing.
 
 import Foundation
 
-/// Source-owned signature terms for one FDC code. These remain separate at
-/// runtime so label/title/article evidence can be weighted without treating
-/// inherited ancestor terms as proof for a narrow heading.
-public struct FDCSignatureSources: Sendable {
-    public let label: Set<String>
-    public let alias: Set<String>
-    public let title: Set<String>
-    public let article: Set<String>
-
-    public init(label: Set<String>, alias: Set<String>, title: Set<String>, article: Set<String>) {
-        self.label = label
-        self.alias = alias
-        self.title = title
-        self.article = article
-    }
-}
-
 public struct FDCMatcher: Sendable {
 
-    /// How the per-code overlap is turned into a score. The score function
-    /// is applied CONSISTENTLY to both the Step-4 argmax and the Step-5
-    /// descent overlap, so the descent target is always scored on the same
-    /// footing as the argmax winner. The direct-construction default is
-    /// `.raw`; `FDCRuntime` opts in to `.idf` (the shipped runtime mode).
-    ///
-    /// Over the membership signatures (a code's term SET) and the runtime bag
-    /// (term -> count `n`), with overlap `O = bag ∩ sig`:
-    ///   - `.raw`:       Σ_{t∈O} bag[t].                 (direct-init default)
-    ///   - `.idf`:       Σ_{t∈O} bag[t]·idf(t).
-    ///   - `.cosine`:    (Σ_{t∈O} bag[t]) / sqrt(|sig|).
-    ///   - `.idfCosine`: (Σ_{t∈O} bag[t]·idf(t)) / sqrt(Σ_{t∈sig} idf(t)²).
-    /// where idf(t) = ln(N / df(t)), N = total code signatures, df(t) = number
-    /// of signatures containing t. The bag-side norm is constant across codes
-    /// for a fixed query, so it is dropped from both `.cosine` and `.idfCosine`
-    /// (it cannot change any argmax or descent comparison); the signature-side
-    /// norm — what actually penalizes big signatures — is kept.
-    public enum ScoreMode: Sendable {
-        case raw, idf, cosine, idfCosine
-    }
-
     /// Pinned descent cutoff (§6.1), default `1` (any overlap continues
-    /// descent). Tuned empirically: inert across 1...200 on the v1.0 frame
-    /// (shallow frame — descent rarely fires), so `1` is the pinned ship value.
-    /// Accuracy is governed by within-region scoring (§5), not this cutoff.
+    /// descent). A sweep of the cutoff over 1...200 produced identical results:
+    /// the frame is shallow, so descent rarely fires and the cutoff has little
+    /// effect. Accuracy is governed by within-region scoring (§5), not this
+    /// cutoff.
     ///
     /// NOTE: the cutoff is compared against the RAW integer overlap (Σ bag[t]),
     /// not the normalized score, so its meaning is mode-independent — a child
@@ -79,7 +42,7 @@ public struct FDCMatcher: Sendable {
     /// normalized) only ranks the candidates that clear the cutoff.
     public let stopThreshold: Int
 
-    /// The active scoring scheme (default `.raw` reproduces ship behavior).
+    /// The active scoring scheme (default `.raw`).
     public let scoreMode: ScoreMode
 
     /// When true, production classification ranks source-owned evidence and
@@ -87,73 +50,73 @@ public struct FDCMatcher: Sendable {
     /// inherited/article recall terms to certify a narrow code.
     public let useHierarchicalResolution: Bool
 
-    /// Optional portable semantic evidence. Directly constructed matchers keep
-    /// v3 behavior unless a ranker is supplied; the bundled runtime enables it.
+    /// Optional portable semantic evidence. Directly constructed matchers leave
+    /// semantic ranking off unless a ranker is supplied; the bundled runtime enables it.
     private let semanticRanker: FDCSemanticRanker?
 
     private let lexicon: CanonicalizationLexicon
     private let frame: FDCFrame
 
-    // MARK: - Interning table (#31 Phase 2)
+    // MARK: - Interning table
     //
     // Terms are interned to dense Int ids once at init so encodeFromBag runs
     // Int-keyed lookups instead of String-keyed ones. The id assignment order
     // is ascending String order (alphabetical), which means Int sort order ==
     // String sort order — every `.sorted()` call on a Set<Int> of term ids
     // produces the same iteration sequence as `.sorted()` on the original
-    // Set<String>. This is required to keep the floating-point summation order
-    // for IDF-weighted scores bit-identical to the pre-interning implementation.
+    // Set<String>. This keeps the floating-point summation order for IDF-weighted
+    // scores bit-reproducible.
+    //
+    // The stored tables below are internal, not private, so the build
+    // equivalence tests can compare them field by field. They are not part of
+    // the public surface.
 
     /// term String → dense Int id. IDs are 0-based, contiguous, assigned in
     /// ascending String order so that Int-order and String-order are the same.
-    private let termToID: [String: Int]
+    let termToID: [String: Int]
 
     // MARK: - Int-keyed internal structures (hot path)
 
-    /// code → Set<TermID>. Replaces the old `sigTerms: [String: Set<String>]`.
-    /// Membership check is O(1) via Set hash (Int hash is trivial), and the
-    /// Set can be iterated in sorted TermID order (== String order) for the
-    /// deterministic overlap filter in score().
-    private let sigTermIDs: [String: Set<Int>]
+    /// code → Set<TermID>. Membership check is O(1) via Set hash (Int hash is trivial).
+    /// A Set has no iteration order; score() sorts the overlap in TermID order
+    /// (== String order) so the result is deterministic.
+    let sigTermIDs: [String: Set<Int>]
 
-    /// TermID → sorted [String] codes (inverted index). Replaces the old
-    /// `index: [String: [String]]`. Key is a dense Int so dict find is a
-    /// single integer hash.
-    private let indexByID: [Int: [String]]
+    /// TermID → sorted [String] codes (inverted index). Key is a dense Int so
+    /// dict find is a single integer hash.
+    let indexByID: [Int: [String]]
 
-    /// TermID → idf value. Replaces the old `idf: [String: Double]`. Keyed
-    /// by dense Int id; only the IDF and IdfCosine modes read this map.
-    private let idfByID: [Int: Double]
+    /// TermID → idf value. Keyed by dense Int id; only the idf and idfCosine
+    /// modes read this map.
+    let idfByID: [Int: Double]
 
-    // MARK: - Code-keyed norm tables (unchanged from pre-interning)
+    // MARK: - Code-keyed norm tables
 
     /// code → sqrt(|sig|) for `.cosine` mode. Keyed by code string (not term),
-    /// so no interning benefit here — this map is read once per descent step,
+    /// so no interning benefit here — this map is read once per score() call,
     /// not once per term.
-    private let sigNorm: [String: Double]
+    let sigNorm: [String: Double]
 
     /// code → sqrt(Σ idf(t)²) for `.idfCosine` mode. Summed in sorted TermID
-    /// order (== sorted String order) to produce a bit-identical result to the
-    /// pre-interning init.
-    private let sigIDFNorm: [String: Double]
+    /// order (== sorted String order) to keep the result bit-reproducible.
+    let sigIDFNorm: [String: Double]
 
-    private struct SourceTermIDs: Sendable {
+    /// One code's source-owned term ids, each list sorted ascending.
+    struct SourceTermIDs: Sendable {
         let label: [Int]
         let alias: [Int]
         let title: [Int]
         let article: [Int]
-
-        var all: Set<Int> { Set(label).union(alias).union(title).union(article) }
     }
 
     /// Code-owned evidence retained from the source-separated artifact. Unlike `sigTermIDs`,
     /// this excludes inherited ancestor terms.
-    private let sourceTermIDs: [String: SourceTermIDs]
+    let sourceTermIDs: [String: SourceTermIDs]
 
-    /// IDF computed over code-owned terms only. The legacy IDF table is built
-    /// over flattened signatures and therefore cannot distinguish inherited
-    /// evidence from a code's own subject evidence.
-    private let ownIDFByID: [Int: Double]
+    /// IDF computed over code-owned terms only. The flattened-signature IDF
+    /// (`idfByID`) cannot distinguish inherited evidence from a code's own
+    /// subject evidence.
+    let ownIDFByID: [Int: Double]
 
     /// A term-interned bag: TermID → count. Used internally for all scoring
     /// operations. Built from a ConceptBag in `encodeFromBag` by looking up
@@ -178,117 +141,38 @@ public struct FDCMatcher: Sendable {
         self.useHierarchicalResolution = useHierarchicalResolution
         self.semanticRanker = semanticRanker
 
-        // 1. Collect every unique term across all signatures, sort alphabetically,
-        //    and assign a dense integer id. Ascending String order → Int order ==
-        //    String order, so any `.sorted()` on a Set<Int> of term ids visits terms
-        //    in the same sequence as `.sorted()` on the original Set<String>.
-        var allTerms = Set<String>()
-        for (_, terms) in signatures { allTerms.formUnion(terms) }
-        for (_, sources) in sourceSignatures {
-            allTerms.formUnion(sources.label)
-            allTerms.formUnion(sources.alias)
-            allTerms.formUnion(sources.title)
-            allTerms.formUnion(sources.article)
-        }
-        let sortedTerms = allTerms.sorted()
-        var termToID: [String: Int] = Dictionary(minimumCapacity: sortedTerms.count)
-        for (id, term) in sortedTerms.enumerated() { termToID[term] = id }
+        // The build runs six phases in dependency order (M1..M6). Each phase is
+        // a pure function of its inputs, so the bench and the equivalence tests
+        // call the same code the init runs.
+        let termToID = FDCMatcher.internTerms(signatures: signatures)
+        let sigTermIDs = FDCMatcher.signatureTermIDs(signatures, termToID: termToID)
+        let inverted = FDCMatcher.invertIndex(sigTermIDs, termCount: termToID.count)
+        let idf = FDCMatcher.idfTable(sigTermIDs, termCount: termToID.count)
+        let norms = FDCMatcher.norms(
+            signatures, codes: inverted.codes, postings: inverted.postings,
+            idfDense: idf.dense)
+        let sources = FDCMatcher.sourceTables(sourceSignatures, termToID: termToID)
+
         self.termToID = termToID
-
-        // 2. Rebuild the signature term sets as Set<Int> (sigTermIDs).
-        var sigTermIDs: [String: Set<Int>] = Dictionary(minimumCapacity: signatures.count)
-        for (code, terms) in signatures {
-            // Every term in `signatures` is in `termToID` by construction above,
-            // so compactMap drops nothing here. The compactMap is defensive.
-            sigTermIDs[code] = Set(terms.compactMap { termToID[$0] })
-        }
         self.sigTermIDs = sigTermIDs
-
-        // 3. Rebuild the inverted index as [Int: [String]] (indexByID).
-        var idxByID: [Int: [String]] = [:]
-        for (code, termIDs) in sigTermIDs {
-            for id in termIDs { idxByID[id, default: []].append(code) }
-        }
-        // Sort each code list for deterministic scan order (same invariant as
-        // the old `for k in idx.keys { idx[k]!.sort() }`).
-        for id in idxByID.keys { idxByID[id]!.sort() }
-        self.indexByID = idxByID
-
-        // 4. Compute IDF over the code signatures.
-        //    df(t) = # signatures containing t, N = total code signatures.
-        //    idf(t) = ln(N / df(t)). A term in every signature carries idf 0.
-        //    Stored as [Int: Double] keyed by TermID.
-        var df: [String: Int] = [:]
-        for (_, terms) in signatures { for t in terms { df[t, default: 0] += 1 } }
-        let n = Double(signatures.count)
-        var idfByID: [Int: Double] = Dictionary(minimumCapacity: df.count)
-        for (t, d) in df {
-            if let id = termToID[t] {
-                idfByID[id] = d > 0 ? Foundation.log(n / Double(d)) : 0
-            }
-        }
-        self.idfByID = idfByID
-
-        // 5. Per-signature norms (the big-signature penalty).
-        //    `.cosine`    divides by sqrt(|sig|).
-        //    `.idfCosine` divides by the IDF-weighted L2 norm of the signature.
-        //    A zero norm (empty sig or all-idf-0 terms) is stored as 0 and
-        //    treated as "no division" at score time.
-        //
-        //    The IDF norm sum uses SORTED TermID order, which is identical to the
-        //    pre-interning `terms.sorted()` String order (IDs assigned in ascending
-        //    String order). This preserves bit-identical floating-point results:
-        //    addition is non-associative, and Set iteration order is randomized.
-        var normMap: [String: Double] = Dictionary(minimumCapacity: signatures.count)
-        var idfNormMap: [String: Double] = Dictionary(minimumCapacity: signatures.count)
-        for (code, terms) in signatures {
-            normMap[code] = terms.count > 0 ? Foundation.sqrt(Double(terms.count)) : 0
-            var ss = 0.0
-            // Sort by TermID (== ascending String order) to match the pre-interning
-            // `terms.sorted()` summation order for bit-identical IDF norms.
-            let sortedIDs = (sigTermIDs[code] ?? []).sorted()
-            for id in sortedIDs { let w = idfByID[id] ?? 0; ss += w * w }
-            idfNormMap[code] = ss > 0 ? Foundation.sqrt(ss) : 0
-        }
-        self.sigNorm = normMap
-        self.sigIDFNorm = idfNormMap
-
-        var sourceIDs: [String: SourceTermIDs] = Dictionary(minimumCapacity: frame.codes.count)
-        for (code, sources) in sourceSignatures {
-            sourceIDs[code] = SourceTermIDs(
-                label: sources.label.compactMap { termToID[$0] }.sorted(),
-                alias: sources.alias.compactMap { termToID[$0] }.sorted(),
-                title: sources.title.compactMap { termToID[$0] }.sorted(),
-                article: sources.article.compactMap { termToID[$0] }.sorted())
-        }
-
-        var ownDF: [Int: Int] = [:]
-        for sources in sourceIDs.values {
-            for id in sources.all { ownDF[id, default: 0] += 1 }
-        }
-        let ownN = Double(max(sourceIDs.count, 1))
-        var ownIDF: [Int: Double] = Dictionary(minimumCapacity: ownDF.count)
-        for (id, count) in ownDF {
-            ownIDF[id] = count > 0 ? Foundation.log(ownN / Double(count)) : 0
-        }
-        self.sourceTermIDs = sourceIDs
-        self.ownIDFByID = ownIDF
-
+        self.indexByID = inverted.indexByID
+        self.idfByID = idf.byID
+        self.sigNorm = norms.sigNorm
+        self.sigIDFNorm = norms.sigIDFNorm
+        self.sourceTermIDs = sources.sourceTermIDs
+        self.ownIDFByID = sources.ownIDFByID
     }
 
     /// Score `code`'s overlap with the interned `bag` under the active
     /// `scoreMode`. The numerator is summed over the overlap in SORTED TermID
-    /// order, which (by the ascending-String-order ID assignment) is identical
-    /// to the pre-interning sorted-String-term order — required for
-    /// bit-reproducible IDF-weighted sums. Returns 0.0 when there is no overlap.
+    /// order (== ascending String order), which keeps IDF-weighted sums
+    /// bit-reproducible. Returns 0.0 when there is no overlap.
     ///
     /// Used for BOTH the Step-4 argmax and the Step-5 descent ranking so they
-    /// stay on one footing. Mirrors the pre-interning `score(code:bag:)`.
+    /// stay on one footing.
     private func score(code: String, bag: InternedBag) -> Double {
         guard let termIDs = sigTermIDs[code] else { return 0 }
-        // Collect the overlap in SORTED TermID order.
-        // Int-order == String-order (IDs assigned in ascending String order),
-        // so this is equivalent to the pre-interning `terms.filter{}.sorted()`.
+        // Collect the overlap in SORTED TermID order (== String order).
         let overlap = termIDs.filter { bag[$0] != nil }.sorted()
         var num = 0.0
         switch scoreMode {
@@ -403,8 +287,8 @@ public struct FDCMatcher: Sendable {
         return common
     }
 
-    /// Fuse v3's source-owned lexical result with the semantic hierarchy
-    /// decision. Agreement preserves v3's defensible precision. A confident
+    /// Fuse the source-owned lexical result with the semantic hierarchy
+    /// decision. Agreement preserves the lexical result's precision. A confident
     /// disagreement replaces the result with the semantic safe ancestor and
     /// clears the QID so provenance from the rejected branch cannot leak into
     /// the stored anchor.
@@ -448,7 +332,7 @@ public struct FDCMatcher: Sendable {
         return false
     }
 
-    /// Production v3 resolution: rank only code-owned evidence, require more
+    /// Hierarchical resolution: rank only code-owned evidence, require more
     /// than one distinct term before returning a narrow code, and fall back to
     /// the shared/supported parent when evidence is ambiguous or shallow.
     private func hierarchicalResolution(
@@ -493,23 +377,10 @@ public struct FDCMatcher: Sendable {
     /// Maximum number of codes that may share the argmax score while still
     /// yielding a classifiable result. When more codes than this are tied at
     /// the top IDF score, the query bag is dominated by common cross-domain
-    /// vocabulary (low-IDF terms present in almost every signature) rather
-    /// than subject-specific vocabulary. The tie-break (lowest code
-    /// lexicographically) then selects an arbitrary code, not a semantically
-    /// grounded one — that is a confidently-wrong specific code, which is
-    /// worse than the honest "unclassified" sentinel "000".
-    ///
-    /// Calibration (v1.0 frame, 1 071 code signatures):
-    ///   • subject-specific text (e.g. "biology / physiology"): ≤ 2 codes tied
-    ///     at the top IDF score — the winning code is in the correct domain.
-    ///   • software/technical text (e.g. "wings architecture pipeline"): 10–13 codes
-    ///     tied — the "winner" is an arbitrary code in an unrelated domain
-    ///     (235 = angels/devotional, 621.2 = hydraulic engineering, etc.).
-    ///
-    /// Setting the limit to 4 passes genuine subject-specific queries (≤ 2
-    /// ties observed on the v1.0 frame) while correctly returning UNRESOLVED
-    /// for technical/generic text that would otherwise get a confidently-wrong
-    /// code. Mirrors Rust `FdcMatcher::MAX_TIED_WINNERS_FOR_CLASSIFICATION`.
+    /// vocabulary rather than subject-specific vocabulary. The tie-break
+    /// (lowest code lexicographically) would then pick an arbitrary code,
+    /// a confidently-wrong specific code, which is worse than the honest
+    /// "000" unclassified sentinel.
     public static let maximumTiedWinnersForClassification: Int = 4
 
     /// Minimum summed IDF from trusted code-owned sources required to certify
@@ -629,7 +500,7 @@ public struct FDCMatcher: Sendable {
 
 
     /// Encode `text` to an FDC code. Hierarchy mode returns `000` for nonempty
-    /// unresolved text; legacy matcher instances retain the `nil` behavior.
+    /// unresolved text; non-hierarchical matchers return `nil`.
     public func encode(_ text: String) -> String? {
         encodeAnchor(text).code
     }
@@ -671,7 +542,7 @@ public struct FDCMatcher: Sendable {
         return useHierarchicalResolution && result.code == nil ? ("000", nil) : result
     }
 
-    /// Non-recording variant of `encodeAnchor` (secfix/fdc-pool).
+    /// Non-recording variant of `encodeAnchor`.
     ///
     /// Identical classification result to `encodeAnchor(_:)` — the FDC code
     /// and concept Q-ID are byte-for-byte the same. The only difference is that
@@ -681,11 +552,8 @@ public struct FDCMatcher: Sendable {
     ///
     /// Pass `recordNovel: false` to suppress accumulation. Pass `recordNovel: true`
     /// (or call the single-arg overload) to use the standard recording path.
-    ///
-    /// Mirrors Rust `FdcMatcher::encode_anchor_no_record` in fdc_matcher.rs.
     public func encodeAnchor(_ text: String, recordNovel: Bool) -> (code: String?, conceptQID: String?) {
         if recordNovel {
-            // Delegate to the recording path — identical behaviour, no duplication.
             return encodeAnchor(text)
         }
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -694,8 +562,7 @@ public struct FDCMatcher: Sendable {
         if let specialCode = Self.specialClassification(text) {
             return useHierarchicalResolution ? (specialCode, nil) : (nil, nil)
         }
-        // Non-recording: build bag via the non-recording BagBuilder overload so
-        // novel user-memory tokens never accumulate in sharedNovelCache.
+        // User-memory tokens must not reach sharedNovelCache.
         let bag = BagBuilder.bag(text, lexicon: lexicon, recordNovel: false)
         let result = fuseSemantic(encodeFromBag(bag), text: text, conceptBag: bag)
         return useHierarchicalResolution && result.code == nil ? ("000", nil) : result
@@ -713,17 +580,14 @@ public struct FDCMatcher: Sendable {
     /// Converts the String-keyed ConceptBag to an Int-keyed InternedBag once,
     /// then all scoring and overlap operations use Int-keyed lookups. Terms
     /// absent from the codebook (no TermID) are silently dropped from the
-    /// interned bag — they cannot match any signature, identical to the
-    /// pre-interning `index[term] == nil` skip.
+    /// interned bag — they cannot match any signature.
     private func encodeFromBag(_ bag: ConceptBag) -> (code: String?, conceptQID: String?) {
         guard !bag.isEmpty else {
             return useHierarchicalResolution ? ("000", nil) : (nil, nil)
         }
 
-        // Convert the String-keyed concept bag to an Int-keyed interned bag.
         // Terms absent from the codebook have no TermID and are silently
-        // dropped — they match no signature entry, identical behaviour to the
-        // pre-interning path (which skipped them via `index[term] == nil`).
+        // dropped; they match no signature entry.
         var internedBag: InternedBag = Dictionary(minimumCapacity: bag.count)
         for (term, count) in bag {
             if let id = termToID[term] { internedBag[id, default: 0] += count }
@@ -735,8 +599,7 @@ public struct FDCMatcher: Sendable {
         // Step 4 — match + score (§5.2/§5.3). The Int-keyed inverted index
         // gives the set of candidate codes (any code sharing ≥1 bag term); each
         // candidate is then scored under the active mode. For `.raw` the score
-        // is exactly Σ bag[t] (integers held in Double — comparisons exact),
-        // reproducing the shipped behavior bit-for-bit.
+        // is exactly Σ bag[t] (integers held in Double — comparisons exact).
         var candidateSet: Set<String> = []
         for (termID, _) in internedBag {
             guard let codes = indexByID[termID] else { continue }
@@ -762,7 +625,6 @@ public struct FDCMatcher: Sendable {
             scoreByCode[code] = score(code: code, bag: internedBag)
         }
 
-        // argmax: highest score, ties broken by lowest code lexicographically.
         var node = ""
         var nodeScore = -Double.greatestFiniteMagnitude
         for code in candidates {
@@ -772,13 +634,8 @@ public struct FDCMatcher: Sendable {
             }
         }
 
-        // Tie-count guard (§maximumTiedWinnersForClassification): when many
-        // codes share the argmax score, the query bag is dominated by common
-        // cross-domain Q-IDs with near-zero IDF weight. The tie-break
-        // (lowest code) picks an arbitrary code rather than a semantically
-        // grounded one — a confidently-wrong specific code is worse than the
-        // honest "000" unclassified sentinel. UNRESOLVED when tied codes
-        // exceed the allowed maximum.
+        // Tie-count guard (§maximumTiedWinnersForClassification): more tied
+        // codes than the maximum means no discriminating signal, so no code.
         let tiedCount = candidates.filter { (scoreByCode[$0] ?? 0) == nodeScore }.count
         guard tiedCount <= Self.maximumTiedWinnersForClassification else {
             return (nil, nil)   // too many tied winners — no discriminating signal

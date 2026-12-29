@@ -2,6 +2,7 @@ import Testing
 import Foundation
 @testable import NeuronKit
 import SubstrateML
+import struct ContextDistillLib.ReferenceExpansionLimits
 
 // MARK: - Distillation Lens Tests
 //
@@ -18,8 +19,16 @@ import SubstrateML
 //     Tests that call distillCluster without an extractor argument exercise
 //     this path (injectionDepthConsistentWithPipeline, injectionDepthFactoidWithProvenance).
 //
-// The pass-through contract is: every DistillationOutput field appears
-// verbatim in DistillationLensResult.
+// Render limits: the caller passes renderLimits to the lens and to the
+// pipeline. Each pass-through pair passes the same value to both sides.
+//
+// Fields carried from DistillationOutput into DistillationLensResult pass through
+// unchanged; injectionDepth is derived from confidence.
+
+// Explicit render bounds. ReferenceExpansionLimits has no default value; this
+// pair is MootProductIdentity's product default (reference_expansion_max_bytes
+// 8_388_608, reference_expansion_max_ratio 64).
+private let explicitRenderLimits = ReferenceExpansionLimits(maxBytes: 8_388_608, maxRatio: 64)
 
 @Suite("DistillationLens")
 struct DistillationLensTests {
@@ -56,10 +65,12 @@ struct DistillationLensTests {
     func distilledTextPassThrough() {
         let input = makeSuccessInput()
         let pipelineOutput = DistillationPipeline.run(
-            input: input, extractFeatures: DistillationPipeline.defaultExtractor)
-        // Pass the stub explicitly so both sides use the same extractor.
+            input: input, extractFeatures: DistillationPipeline.defaultExtractor,
+            renderLimits: explicitRenderLimits)
+        // Pass the stub and the same render limits explicitly so both sides match.
         let lensResult = NeuronKit.distillCluster(
-            input: input, extractFeatures: DistillationPipeline.defaultExtractor)
+            input: input, extractFeatures: DistillationPipeline.defaultExtractor,
+            renderLimits: explicitRenderLimits)
         #expect(lensResult.distilledText == pipelineOutput.distilledText)
     }
 
@@ -68,10 +79,12 @@ struct DistillationLensTests {
     func confidencePassThrough() {
         let input = makeSuccessInput()
         let pipelineOutput = DistillationPipeline.run(
-            input: input, extractFeatures: DistillationPipeline.defaultExtractor)
-        // Pass the stub explicitly so both sides use the same extractor.
+            input: input, extractFeatures: DistillationPipeline.defaultExtractor,
+            renderLimits: explicitRenderLimits)
+        // Pass the stub and the same render limits explicitly so both sides match.
         let lensResult = NeuronKit.distillCluster(
-            input: input, extractFeatures: DistillationPipeline.defaultExtractor)
+            input: input, extractFeatures: DistillationPipeline.defaultExtractor,
+            renderLimits: explicitRenderLimits)
         #expect(lensResult.confidence == pipelineOutput.confidence)
     }
 
@@ -81,7 +94,8 @@ struct DistillationLensTests {
     // verifies the invariant holds for the success input's actual output.
     @Test("injectionDepth: depth is consistent with pipeline confidence")
     func injectionDepthConsistentWithPipeline() {
-        let result = NeuronKit.distillCluster(input: makeSuccessInput())
+        let result = NeuronKit.distillCluster(
+            input: makeSuccessInput(), renderLimits: explicitRenderLimits)
         if result.confidence >= 0.7 {
             #expect(result.injectionDepth == .factoidOnly)
         } else if result.confidence >= 0.4 {
@@ -125,7 +139,8 @@ struct DistillationLensTests {
     // Verified through the lens result when the pipeline produces low confidence.
     @Test("injectionDepth: conf < 0.4 → factoidWithProvenance")
     func injectionDepthFactoidWithProvenance() {
-        let result = NeuronKit.distillCluster(input: makeFailInput())
+        let result = NeuronKit.distillCluster(
+            input: makeFailInput(), renderLimits: explicitRenderLimits)
         // Failed pipeline output has confidence = 0.0.
         #expect(result.confidence == 0.0)
         #expect(result.injectionDepth == .factoidWithProvenance)
@@ -138,10 +153,12 @@ struct DistillationLensTests {
     func succeededMatchesPipeline() {
         let input = makeFailInput()
         let pipelineOutput = DistillationPipeline.run(
-            input: input, extractFeatures: DistillationPipeline.defaultExtractor)
-        // Pass the stub explicitly so both sides use the same extractor.
+            input: input, extractFeatures: DistillationPipeline.defaultExtractor,
+            renderLimits: explicitRenderLimits)
+        // Pass the stub and the same render limits explicitly so both sides match.
         let lensResult = NeuronKit.distillCluster(
-            input: input, extractFeatures: DistillationPipeline.defaultExtractor)
+            input: input, extractFeatures: DistillationPipeline.defaultExtractor,
+            renderLimits: explicitRenderLimits)
         #expect(lensResult.succeeded == pipelineOutput.succeeded)
         #expect(lensResult.failureReason == pipelineOutput.failureReason)
     }

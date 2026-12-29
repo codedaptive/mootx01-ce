@@ -1,45 +1,34 @@
 // normalizer.rs — compatibility fold (documented NFKC subset) + case fold
 //
-// Port of Normalizer.swift + NFKCSubset.swift. Swift LEADS; this file mirrors
-// the Swift table VERBATIM. See Normalizer.swift for the full contract.
+// The fold table below is the cross-port table and must stay identical in
+// both ports.
 //
 // CROSS-PLATFORM CONTRACT (load-bearing)
-// `normalize` is NOT Rust's nonexistent built-in NFKC (the zero-dep rule
-// forbids the `unicode-normalization` crate here). Both legs apply the SAME
-// explicit, table-driven compatibility map. Same table + same algorithm ⇒
-// byte-identical output by construction. The shared fixture
+// `normalize` is not the built-in NFKC: the zero-dep rule forbids the
+// `unicode-normalization` crate here. Both ports apply the same explicit,
+// table-driven compatibility map. Same table + same algorithm ⇒ byte-identical
+// output by construction. The shared fixture
 // tests/fixtures/normalize_conformance.json gates the agreement.
 //
-// COVERAGE / OUT-OF-SCOPE: identical to NFKCSubset.swift. We fold full-width
-// ASCII, typographic ligatures, super/subscript digits and signs, circled
-// and parenthesized Latin letters/digits, Roman-numeral letterlikes,
-// vulgar fractions, the fraction slash, the numero sign, and compatibility
-// spaces — every mapping whose NFKC target is plain ASCII. Canonical
-// recomposition of base+combining sequences (e.g. half-width katakana
-// ｶ + ﾞ → ガ) is deliberately OUT OF SCOPE and passes through unchanged.
+// COVERAGE / OUT-OF-SCOPE: the subset folds full-width ASCII, typographic
+// ligatures, super/subscript digits and signs, circled and parenthesized Latin
+// letters/digits, Roman-numeral letterlikes, vulgar fractions, the fraction
+// slash, the numero sign, and compatibility spaces — every mapping whose NFKC
+// target is plain ASCII. Canonical recomposition of base+combining sequences
+// (e.g. half-width katakana ｶ + ﾞ → ガ) is deliberately OUT OF SCOPE and passes
+// through unchanged.
+//
+// FILE SIZE: over 150 lines because the cross-port fold tables (`fold_scalar`,
+// `literal_map`, `roman_numeral`) stay here byte-identical, as one block.
 
-/// Normalize a token: compatibility fold (`fold`) then Unicode-aware case
-/// fold (`to_lowercase`). Byte-identical to `Normalizer.normalize` in Swift.
-pub fn normalize(token: &str) -> String {
-    fold(token).to_lowercase()
-}
+mod fold;
+mod normalize;
 
-/// Folds every scalar of `input` through the compatibility subset and
-/// concatenates the replacements in order. Unmapped scalars pass through.
-/// Mirrors `NFKCSubset.fold` in Swift.
-pub fn fold(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for ch in input.chars() {
-        match fold_scalar(ch as u32) {
-            Some(rep) => out.push_str(&rep),
-            None => out.push(ch),
-        }
-    }
-    out
-}
+pub use fold::fold;
+pub use normalize::normalize;
 
 /// The replacement for a single scalar value, or None if unmapped.
-/// Lookup order mirrors `NFKCSubset.foldScalar`: literal map first, then the
+/// Lookup order: literal map first, then the
 /// disjoint algorithmic range families.
 fn fold_scalar(v: u32) -> Option<String> {
     if let Some(lit) = literal_map(v) {
@@ -97,7 +86,7 @@ fn fold_scalar(v: u32) -> Option<String> {
     None
 }
 
-/// Explicit one-off mappings (NFKC-faithful), mirroring `NFKCSubset.literalMap`.
+/// Explicit one-off mappings (NFKC-faithful).
 fn literal_map(v: u32) -> Option<String> {
     let s = match v {
         // Latin-1 superscripts ¹ ² ³.
@@ -143,8 +132,7 @@ fn literal_map(v: u32) -> Option<String> {
     Some(s.to_string())
 }
 
-/// Roman-numeral letterlike scalars → ASCII letter runs. Mirrors
-/// `NFKCSubset.romanNumeral`.
+/// Roman-numeral letterlike scalars → ASCII letter runs.
 fn roman_numeral(v: u32) -> Option<&'static str> {
     let s = match v {
         0x2160 => "I",
@@ -185,8 +173,7 @@ fn roman_numeral(v: u32) -> Option<&'static str> {
 }
 
 /// One-scalar string from a code-point value. The value is always a valid
-/// scalar here (computed from a checked ASCII range), mirroring
-/// `NFKCSubset.scalarString`.
+/// scalar here (computed from a checked ASCII range).
 fn scalar_string(value: u32) -> String {
     // unwrap is safe: every call site passes an ASCII-range value.
     char::from_u32(value).unwrap().to_string()
@@ -197,54 +184,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ascii_lowercase_passthrough() {
-        assert_eq!(normalize("hello"), "hello");
-    }
-
-    #[test]
-    fn uppercased_ascii_folded() {
-        assert_eq!(normalize("HELLO"), "hello");
-    }
-
-    #[test]
-    fn mixed_case() {
-        assert_eq!(normalize("ChEmIsTrY"), "chemistry");
-    }
-
-    #[test]
-    fn empty_string() {
-        assert_eq!(normalize(""), "");
-    }
-
-    #[test]
-    fn fullwidth_folds_to_ascii() {
-        // Ａ U+FF21 → 'A' → lowercased 'a'.
-        assert_eq!(normalize("\u{FF21}\u{FF22}\u{FF23}"), "abc");
-    }
-
-    #[test]
-    fn ligature_folds() {
-        // ﬁ U+FB01 → "fi".
-        assert_eq!(normalize("\u{FB01}le"), "file");
-    }
-
-    #[test]
     fn superscript_digits_fold() {
         assert_eq!(normalize("x\u{00B2}"), "x2");
         assert_eq!(normalize("\u{2079}"), "9");
     }
 
-    #[test]
-    fn roman_numeral_folds() {
-        // Ⅻ U+216B → "XII" → lowercased "xii".
-        assert_eq!(normalize("\u{216B}"), "xii");
-    }
-
-    #[test]
-    fn katakana_recompose_out_of_scope_passthrough() {
-        // ｶ + ﾞ are NOT recomposed (documented out-of-scope); they pass
-        // through unchanged (then case-fold, which is a no-op for these).
-        let input = "\u{FF76}\u{FF9E}";
-        assert_eq!(normalize(input), input);
-    }
 }

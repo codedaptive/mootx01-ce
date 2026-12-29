@@ -1,3 +1,5 @@
+// VagueDeletionCascadeTests.swift
+// One suite, one behaviour (expunging a vague item un-consolidates its constituents), 189 lines: stays whole under the small-files rule (tests under 300).
 import Foundation
 import Testing
 @testable import LocusKit
@@ -6,7 +8,7 @@ import Testing
 /// constituent to Fast Recall visibility in the same transaction.
 ///
 /// The deletion cascade (§5.3 / DrawerStore.expungeGated) must:
-///   1. Tombstone the vague item (existing expunge behavior).
+///   1. Tombstone the vague item.
 ///   2. Clear representedByVague (bit 21) on every constituent — same transaction.
 ///   3. After clearing, constituents appear in drawersEligibleForConsolidation.
 ///
@@ -14,25 +16,19 @@ import Testing
 /// a level boundary check: deleting a level-1 vague item clears bit-21 on
 /// its constituents but does NOT recurse into grandchildren (no second level
 /// of cascade in one deletion event).
-@Suite("VagueDeletionCascadeTests — AC-4 un-consolidation")
+@Suite("VagueDeletionCascadeTests — AC-4 un-consolidation", .scratchDirectory)
 struct VagueDeletionCascadeTests {
 
     // MARK: - Fixtures
 
     private func makeTempURL() -> URL {
         let name = "locuskit-del-cascade-\(UUID().uuidString).sqlite"
-        return URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(name)
-    }
-
-    private func cleanup(_ url: URL) {
-        try? FileManager.default.removeItem(at: url)
-        try? FileManager.default.removeItem(at: url.appendingPathExtension("sqlite-wal"))
-        try? FileManager.default.removeItem(at: url.appendingPathExtension("sqlite-shm"))
+        return TestScratch.directory.appendingPathComponent(name)
     }
 
     private func makeStore() async throws -> (DrawerStore, URL) {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         return (store, url)
     }
 
@@ -67,13 +63,12 @@ struct VagueDeletionCascadeTests {
     @Test("AC-4: expungeGated on vague item clears bit-21 on all constituents")
     func expunge_clearsBit21OnConstituents() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         let c1 = episodicDrawer(id: "uc-c1")
         let c2 = episodicDrawer(id: "uc-c2")
         let c3 = episodicDrawer(id: "uc-c3")
-        try await store.addDrawer(c1)
-        try await store.addDrawer(c2)
-        try await store.addDrawer(c3)
+        try await store.addDrawer(c1, now: TestInstant.now)
+        try await store.addDrawer(c2, now: TestInstant.now)
+        try await store.addDrawer(c3, now: TestInstant.now)
         let vague = vagueDrawer(id: "uc-v1")
         try await store.consolidateTransactionally(
             vagueDrawer: vague,
@@ -87,7 +82,6 @@ struct VagueDeletionCascadeTests {
             #expect(loaded?.representedByVague == true,
                     "constituent must have bit-21 set before expunge")
         }
-        // Expunge the vague item.
         try await store.expungeGated(
             drawerId: vague.id,
             changedBy: "newton",
@@ -106,13 +100,12 @@ struct VagueDeletionCascadeTests {
     @Test("AC-4: after expunge, ex-constituents appear in drawersEligibleForConsolidation")
     func expunge_constituentsBeEligibleAfterCascade() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         let c1 = episodicDrawer(id: "ue-c1")
         let c2 = episodicDrawer(id: "ue-c2")
         let c3 = episodicDrawer(id: "ue-c3")
-        try await store.addDrawer(c1)
-        try await store.addDrawer(c2)
-        try await store.addDrawer(c3)
+        try await store.addDrawer(c1, now: TestInstant.now)
+        try await store.addDrawer(c2, now: TestInstant.now)
+        try await store.addDrawer(c3, now: TestInstant.now)
         let vague = vagueDrawer(id: "ue-v1")
         try await store.consolidateTransactionally(
             vagueDrawer: vague,
@@ -125,7 +118,6 @@ struct VagueDeletionCascadeTests {
             olderThan: t(1_700_005_000), limit: 100)
         #expect(beforeEligible.isEmpty,
                 "all drawers are absorbed or vague — none eligible before expunge")
-        // Expunge the vague item.
         try await store.expungeGated(
             drawerId: vague.id,
             changedBy: "newton",
@@ -148,14 +140,12 @@ struct VagueDeletionCascadeTests {
     @Test("AC-4: expunging a non-vague item does NOT affect other drawers' bitmaps")
     func expunge_nonVague_noConstituentEffect() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         let d1 = episodicDrawer(id: "nv-d1")
         let d2 = episodicDrawer(id: "nv-d2")
-        try await store.addDrawer(d1)
-        try await store.addDrawer(d2)
+        try await store.addDrawer(d1, now: TestInstant.now)
+        try await store.addDrawer(d2, now: TestInstant.now)
         let before = try await store.getDrawer(id: d2.id)
         let beforeOp = before?.operationalBitmap ?? -1
-        // Expunge d1 (non-vague).
         try await store.expungeGated(
             drawerId: d1.id,
             changedBy: "newton",
@@ -172,13 +162,12 @@ struct VagueDeletionCascadeTests {
     @Test("AC-4: vague item itself is tombstoned correctly by expungeGated")
     func expunge_vagueItemTombstoned() async throws {
         let (store, url) = try await makeStore()
-        defer { cleanup(url) }
         let c1 = episodicDrawer(id: "vt-c1")
         let c2 = episodicDrawer(id: "vt-c2")
         let c3 = episodicDrawer(id: "vt-c3")
-        try await store.addDrawer(c1)
-        try await store.addDrawer(c2)
-        try await store.addDrawer(c3)
+        try await store.addDrawer(c1, now: TestInstant.now)
+        try await store.addDrawer(c2, now: TestInstant.now)
+        try await store.addDrawer(c3, now: TestInstant.now)
         let vague = vagueDrawer(id: "vt-v1")
         try await store.consolidateTransactionally(
             vagueDrawer: vague,
@@ -193,7 +182,6 @@ struct VagueDeletionCascadeTests {
             now: t(1_700_003_000),
             sealAudit: true
         )
-        // Vague item must be tombstoned.
         let loaded = try await store.getDrawer(id: vague.id)
         #expect(loaded?.tombstonedAt != nil,
                 "vague item must be tombstoned after expunge")

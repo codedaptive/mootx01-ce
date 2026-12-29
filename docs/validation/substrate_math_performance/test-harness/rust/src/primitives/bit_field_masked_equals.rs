@@ -1,8 +1,7 @@
 // src/primitives/bit_field_masked_equals.rs
 //
 // Mirror of Swift BitFieldMaskedEqualsPrimitive.swift. Calls the
-// real reference at glref-rust-bit_field.rs via substrate-lib
-// (aliased as substrate_kit in this crate).
+// production predicate in substrate_kernel::bit_field.
 //
 // BitField masked-equality predicate (cookbook §2.8 / §7.7). F18.2b
 // — promotes the kit-local `andMask` AND+compare pattern to a
@@ -60,7 +59,7 @@ impl BitFieldMaskedEqualsPrimitive {
         PrimitiveDescriptor {
             name: "bit_field_masked_equals",
             cookbook_section: "§2.8",
-            reference_file: "glref-rust-bit_field.rs",
+            reference_file: "SubstrateKernel/rust/src/bit_field.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -105,7 +104,7 @@ impl BitFieldMaskedEqualsPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-bit_field.rs".to_string(),
+                reference_file: "SubstrateKernel/rust/src/bit_field.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

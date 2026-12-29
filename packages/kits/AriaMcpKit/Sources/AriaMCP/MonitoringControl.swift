@@ -3,12 +3,11 @@
 // Injection seam for daemon monitoring state. AriaMcpKit defines the protocol;
 // the serve host layer (AriaResident in Swift, runtime.rs in Rust) provides
 // the concrete implementation wrapping the StatsStore. This keeps AriaMcpKit
-// free of ObserverSink / IntellectusLib — the separation established in the
-// resident-mode architecture.
+// free of ObserverSink / IntellectusLib.
 //
-// The read-write split maps to the two call paths of `moot_monitoring_status`:
-//   - absent `enabled` arg  → read()  → reports current effective state
-//   - present `enabled` arg → set(_:) → writes flag, reports new effective state
+// The read-write split maps to two tools:
+//   - `moot_monitoring_status` (accepts no arguments, read-only) → read()
+//   - `moot_monitoring_set` (`{enabled: bool}`) → set(_:), then read() to confirm
 //
 // Nil from read() means the store is present but the flag cannot be read
 // (transient error). Return nil from a nil-monitoringControl means no store
@@ -29,7 +28,7 @@ import Foundation
 ///   implementation, not surfaced to the caller).
 ///
 /// Both methods are `async` because `StatsStore` is an actor and its API is
-/// `async throws`. The Rust mirror uses sync equivalents.
+/// `async throws`.
 public protocol MonitoringControl: Sendable {
     /// Return the current monitoring-enabled flag, or `nil` if it cannot be
     /// read (transient store error). `nil` ≠ `false` — do not substitute one

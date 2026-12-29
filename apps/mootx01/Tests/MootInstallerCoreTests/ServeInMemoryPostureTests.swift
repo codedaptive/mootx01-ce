@@ -1,21 +1,19 @@
 // ServeInMemoryPostureTests.swift — source-shape guard for the `--in-memory`
-// posture rule (R8, 2026-09-08) and the at-rest posture ordering fix (V2-F).
+// posture rule (R8) and the at-rest posture ordering.
 //
 // One rule across `aria-mcp` (both ports) and `mootx01 serve` (both ports):
 // `--in-memory` opens the catalog, resolves its record, and then serves that
-// estate as a TRANSIENT one — federation off, charters off. The Rust twin of
-// this gate is `transient_charter_gate_tests.rs` in AriaMcpKit, which counts
-// drawers on a freshly opened estate per backend. Swift's decision lives in
+// estate as a TRANSIENT one — federation off, charters off. Swift's decision lives in
 // one binding inside `ServeCommand.run`, which the executable target keeps
 // out of reach of a test target, so it is checked on the source text — the
 // same technique `ServeFrozenGateTests` uses for the frozen gate.
 //
-// Before V2-F the at-rest posture block ran unconditionally, so
-// `mootx01 serve --in-memory` against an encrypted registered estate blocked
+// The at-rest posture block must not run on the --in-memory path: otherwise
+// `mootx01 serve --in-memory` against an encrypted registered estate would block
 // on a Keychain prompt even though no on-disk key is needed.
 //
-// The V2-F follow-up (2026-09-09) guards the manifest refresh so an in-memory
-// serve writes nothing into the estate directory. `encryption` is now declared
+// The manifest refresh is guarded so an in-memory
+// serve writes nothing into the estate directory. `encryption` is declared
 // as an optional; the in-memory arm sets it to nil and the manifest refresh is
 // wrapped in `if let encryption` so it only runs for an on-disk serve.
 
@@ -46,14 +44,14 @@ struct ServeInMemoryPostureTests {
         let source = try serveCommandSource()
         #expect(source.contains("if registered && posture != .frozen {"),
                 "seedDefaultWings must stay under the registered gate")
-        #expect(source.contains("try await kit.seedDefaultWings(for: handle, now: Date())"))
+        #expect(source.contains("try await kit.seedDefaultWings(for: handle, now: now)"))
     }
 
     @Test func federationAndTheIdentityStoreFollowTheSameBinding() throws {
         let source = try serveCommandSource()
         #expect(source.contains("registered ? nil : InMemoryEstateIdentityKeyStore()"),
                 "a non-registered open keeps its Ed25519 identity in memory")
-        #expect(source.contains("identityKeyStore: identityKeyStore, federate: registered, frozen: posture == .frozen)"),
+        #expect(source.contains("identityKeyStore: identityKeyStore, federate: registered, frozen: posture == .frozen, now: now)"),
                 "federation is the same binding as the identity store and the charters")
     }
 
@@ -68,16 +66,20 @@ struct ServeInMemoryPostureTests {
                 "the catalog record must resolve before the backend is chosen, so a bad --db is refused even under --in-memory")
     }
 
-    // V2-F: the in-memory branch is entered before EstateOpenPosture.resolve
+    // The in-memory branch is entered before EstateOpenPosture.resolveWithKeyOrigin
     // is reached. No posture resolution, no Keychain contact for --in-memory.
     @Test func atRestPostureSkippedForInMemoryServe() throws {
         let source = try serveCommandSource()
+        // The retired call must be gone, or a leftover old call would still pass the
+        // position checks below.
+        #expect(!source.contains("EstateOpenPosture.resolve(for:"),
+                "ServeCommand must not keep the retired EstateOpenPosture.resolve(for:) call")
         // The storage declaration marks the start of the branching block.
         // The else clause carries the on-disk path with the posture call.
         guard let storageBranch = source.range(of: "let storage: any Storage"),
               let inMemoryArm = source.range(of: "if inMemory {"),
               let elseArm = source.range(of: "} else {\n            // At-rest posture"),
-              let postureCall = source.range(of: "EstateOpenPosture.resolve(for: estate)") else {
+              let postureCall = source.range(of: "EstateOpenPosture.resolveWithKeyOrigin(for: estate)") else {
             Issue.record("ServeCommand no longer carries the storage branch, the in-memory arm, the on-disk else arm, or the posture call")
             return
         }
@@ -86,10 +88,10 @@ struct ServeInMemoryPostureTests {
         #expect(inMemoryArm.lowerBound < elseArm.lowerBound,
                 "the in-memory arm must come before the on-disk else arm")
         #expect(postureCall.lowerBound > elseArm.lowerBound,
-                "EstateOpenPosture.resolve must appear only inside the on-disk (else) arm, never before it")
+                "EstateOpenPosture.resolveWithKeyOrigin must appear only inside the on-disk (else) arm, never before it")
     }
 
-    // V2-F follow-up: encryption is now an optional; the in-memory arm sets it
+    // encryption is an optional; the in-memory arm sets it
     // to nil; the manifest refresh is guarded by `if let encryption` so an
     // in-memory serve writes nothing into the estate directory.
     @Test func inMemoryServeWritesNoManifest() throws {
@@ -108,14 +110,14 @@ struct ServeInMemoryPostureTests {
                 && nilAssignPos! > inMemoryArm.lowerBound
                 && nilAssignPos! < elseArm.lowerBound,
             "encryption = nil must be assigned strictly inside the if inMemory { arm, before the else: an unguarded refresh rewrites the on-disk estate.json to plaintext during an in-memory serve")
-        let guardedCount = source.components(separatedBy: "if let encryption, try EstateManifestRefresh.afterPrepare(").count - 1
-        let totalCount = source.components(separatedBy: "EstateManifestRefresh.afterPrepare(").count - 1
+        let guardedCount = source.components(separatedBy: "if let encryption, try EstateManifestRefresh.refreshCurrent(").count - 1
+        let totalCount = source.components(separatedBy: "EstateManifestRefresh.refreshCurrent(").count - 1
         #expect(
             guardedCount == totalCount && guardedCount >= 1,
-            "every EstateManifestRefresh.afterPrepare( call must be guarded by `if let encryption`: an unguarded refresh rewrites the on-disk estate.json to plaintext during an in-memory serve")
+            "every EstateManifestRefresh.refreshCurrent( call must be guarded by `if let encryption`: an unguarded refresh rewrites the on-disk estate.json to plaintext during an in-memory serve")
     }
 
-    // V2-F follow-up: the in-memory log line names the transient facts inline,
+    // The in-memory log line names the transient facts inline,
     // matching the shape of the Rust port which lists them in the same line.
     @Test func inMemoryLineCarriesTheTransientFacts() throws {
         let source = try serveCommandSource()

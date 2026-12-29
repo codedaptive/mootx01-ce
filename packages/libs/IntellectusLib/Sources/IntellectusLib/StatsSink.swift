@@ -9,12 +9,9 @@
 //   - `receive(_:)` is the single required method. No batching, no
 //     buffering, no back-pressure at this layer — those are concerns
 //     for the concrete implementation a host installs.
-//   - The production sink is `PersistenceStatsSink`, wired by
-//     `AriaResident.installManagerTelemetry` at startup. In resident
-//     HTTP mode the daemon resolves the store path via
-//     `AriaResident.statsStorePath`: the daemon defaults to the moot-mgr
-//     store at `<app-support>/com.mootx01.ce/moot-mgr/stats.sqlite`.
-//     (ARIA_MCP_STATS_STORE env override removed per R6, 2026-09-08.)
+//   - The production sink is a persisting sink that the host installs at
+//     startup. Which sink it is, and where its store lives, is wired outside
+//     this package: see this zone's AGENTS.md and the AriaMcpKit wiring.
 //     This file only provides the protocol and the no-op default.
 
 // MARK: - StatsSink
@@ -66,6 +63,5 @@ public struct NoOpSink: StatsSink {
     /// Discards the sample immediately. O(1), no allocation.
     @inline(__always)
     public func receive(_ sample: StatSample) {
-        // Intentional discard. Nothing to do.
     }
 }

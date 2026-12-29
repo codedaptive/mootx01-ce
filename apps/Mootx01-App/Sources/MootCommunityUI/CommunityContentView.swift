@@ -1,3 +1,5 @@
+// Kept over 150 lines: the body and its subviews read the view's private @Bindable model and @State
+// selection, and extensions in other files cannot reach private stored properties.
 import MootCommunityGateway
 import SwiftUI
 
@@ -157,19 +159,6 @@ public struct CommunityContentView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The verbatim wire reply, demoted to an explicitly labeled, copyable
-    /// disclosure — never the pane's primary content (R-C6).
-    private func recallReplyDisclosure(_ reply: String) -> some View {
-        Section {
-            DisclosureGroup(String(localized: "recall.reply.title")) {
-                Text(reply)
-                    .font(.caption.monospaced())
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-    }
-
     /// Locale-aware rendering for a recalled record's filed instant.
     private static let recallDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -189,10 +178,66 @@ public struct CommunityContentView: View {
                     Text(token).font(.caption.monospaced()).textSelection(.enabled)
                 }
             }
+            hostedEstatesSection
+            managerSetupSection
             Button(String(localized: "Reconnect")) { Task { await model.start() } }
         }
         .formStyle(.grouped)
         .navigationTitle(String(localized: "Engine"))
+        .task { await model.refreshHostedEstates() }
+    }
+
+    private var hostedEstatesSection: some View {
+        Section {
+            switch model.hostedEstates {
+            case .notLoaded:
+                Text(String(localized: "hosted.estates.notloaded", defaultValue: "The estates this daemon serves have not been loaded."))
+            case .unavailable:
+                Text(String(localized: "hosted.estates.unavailable", defaultValue: "The estates this daemon serves are unavailable right now."))
+            case .loaded(let listing):
+                if listing.estates.isEmpty {
+                    Text(String(localized: "hosted.estates.empty", defaultValue: "No estates are mounted on this daemon."))
+                } else {
+                    ForEach(listing.estates, id: \.estateUUID) { estate in
+                        // The daemon's estate UUID identifies the estate.
+                        hostedEstateRow(estate, isDefault: estate.estateUUID == listing.defaultEstate?.estateUUID)
+                    }
+                }
+            }
+        } header: {
+            Text(String(localized: "hosted.estates.section", defaultValue: "Estates this daemon serves"))
+        }
+    }
+
+    /// The moot-mgr setup window. The code is shown plainly and is never
+    /// selectable or copyable: the AMK INTERFACE does not say it may be copied.
+    private var managerSetupSection: some View {
+        Section {
+            Text(CommunityManagerSetupWindowPresentation.explanation)
+            Button(CommunityManagerSetupWindowPresentation.actionTitle) {
+                Task { await model.openManagerSetupWindow() }
+            }
+            .disabled(model.isOpeningManagerSetupWindow)
+            if model.isOpeningManagerSetupWindow {
+                Text(CommunityManagerSetupWindowPresentation.opening)
+            }
+            if case .opened(let code) = model.managerSetupWindow {
+                LabeledContent(CommunityManagerSetupWindowPresentation.codeLabel) {
+                    Text(verbatim: code.value)
+                        .font(.title2.monospaced())
+                        .textSelection(.disabled)
+                }
+                Text(CommunityManagerSetupWindowPresentation.codeInstructions)
+                Button(CommunityManagerSetupWindowPresentation.dismiss) {
+                    model.dismissManagerSetupWindow()
+                }
+            } else if let outcome = model.managerSetupWindow,
+                      let status = CommunityManagerSetupWindowPresentation.statusText(outcome) {
+                Text(status)
+            }
+        } header: {
+            Text(CommunityManagerSetupWindowPresentation.sectionTitle)
+        }
     }
 
     private var daemonUnavailableView: some View {
@@ -218,14 +263,4 @@ public struct CommunityContentView: View {
         }
         .accessibilityElement(children: .contain)
     }
-}
-
-// MARK: - CommunityEngineIdentityDisplay
-
-/// Presentation seam for the Engine form's estate identity token (census
-/// com.engine.identity-token, R-C8): the token is a technical identifier, so
-/// it renders labeled, copyable, and secondary — never bare.
-enum CommunityEngineIdentityDisplay {
-    /// The label naming what the identity token is.
-    static var tokenLabel: String { String(localized: "Estate identity") }
 }

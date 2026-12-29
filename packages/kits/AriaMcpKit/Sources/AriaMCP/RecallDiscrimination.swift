@@ -16,8 +16,8 @@
 // ## Dense-lane dark cap (saturation discount)
 //
 // When no span rerank stage is registered for the estate, the ranking is
-// lexical/BM25 only: the span stage is the one dense provider in the product
-// (ruling 2026-09-07). With a registered stage the encoder reorders the
+// lexical/BM25 only: the span stage is the one dense provider in the product.
+// With a registered stage the encoder reorders the
 // lexical head, so the ranking carries a semantic signal and the cap does
 // NOT fire.
 //
@@ -29,33 +29,12 @@
 // and a caveat is appended to the result line so the calling AI knows the
 // ranking is lexical-only.
 //
-// The cap condition is computed by `denseLaneDark(status:spanRerankRegistered:)`
+// The cap condition is computed by `denseLaneDark(spanRerankRegistered:)`
 // and applied by `resultLine(for:denseLaneDark:)`. The plain `resultLine(for:)`
-// overload (no dark-lane parameter) is preserved for callers that do not have
-// dense-lane context (e.g. `recall_shaped`).
-//
-// Parity contract: Swift and Rust must produce identical DiscriminationLevel
-// for the same score vector. The thresholds are named constants here and
-// mirrored verbatim in `recall_discrimination.rs`. The dense-lane-dark cap
-// and caveat wording are also mirrored; any change must be applied to both
-// ports simultaneously.
+// overload (no dark-lane parameter) serves callers that have no dense-lane
+// context (e.g. `recall_shaped`).
 
 import Foundation
-
-/// How well a ranked recall result separates its top hit from the rest.
-public enum DiscriminationLevel: Sendable, Equatable {
-    /// Fewer than two results — nothing to compare.
-    case single
-    /// Top result is clearly separated from the second (topGap >= HIGH_MARGIN).
-    case high
-    /// Partial separation — some evidence of a best hit.
-    case medium
-    /// Top results are within epsilon — the list is effectively unranked.
-    case low
-    /// Query had distinctive tokens (numbers or proper nouns) but no candidate
-    /// contained any of them — the recall set is a confident non-match.
-    case notFound
-}
 
 /// Compute the discrimination level for an ordered score list.
 ///
@@ -73,7 +52,7 @@ public enum DiscriminationLevel: Sendable, Equatable {
 ///   - `EPS`         = 1e-9 — prevents division by zero on all-zero score lists.
 public enum RecallDiscrimination {
 
-    // MARK: - Threshold constants (mirrored in recall_discrimination.rs)
+    // MARK: - Threshold constants
 
     /// Minimum relative gap (rank-1 vs rank-2) for a "not low" classification.
     static let LOW_MARGIN: Double = 0.05
@@ -110,77 +89,14 @@ public enum RecallDiscrimination {
         return .medium
     }
 
-    // MARK: - Result line
-
-    /// The AI-facing discrimination line to append to a ranked recall result.
-    ///
-    /// The wording is intentionally factual and action-oriented so the calling
-    /// AI knows what to do, not just what the level is.
-    ///
-    /// When `denseLaneDark` is `true` (no span rerank stage is registered, per
-    /// `denseLaneDark(spanRerankRegistered:)`), a `.high` level is capped to
-    /// `.medium` and a caveat is appended so the calling AI knows the ranking
-    /// is lexical-only.
-    /// Parity: the same cap and caveat are applied in `recall_discrimination.rs`.
-    public static func resultLine(
-        for level: DiscriminationLevel,
-        denseLaneDark: Bool = false
-    ) -> String {
-        // Apply the dense-lane-dark cap: "high — clear top result" is
-        // misleading when the semantic lane was unavailable. Cap to medium and
-        // append a caveat so the calling AI prefers moot_recall_precise.
-        let effectiveLevel: DiscriminationLevel
-        if denseLaneDark && level == .high {
-            effectiveLevel = .medium
-        } else {
-            effectiveLevel = level
-        }
-
-        let base: String
-        switch effectiveLevel {
-        case .single:
-            base = "discrimination: n/a — single/zero results."
-        case .high:
-            // Only reachable when denseLaneDark == false (saturation discount not applied).
-            base = "discrimination: high — clear top result."
-        case .medium:
-            base = "discrimination: medium — partial separation."
-        case .low:
-            // For small estates the semantic/associative modes (conceptual
-            // shaped-recall, partial_cue) produce narrower relative score gaps —
-            // low discrimination is expected here, not an error.
-            // Direct the AI toward lexical/precise modes for precision retrieval.
-            base = "discrimination: low — top results are within epsilon; treat as effectively unranked. "
-                + "Prefer moot_recall_precise / moot_memory_search (ordering: byRelevanceDesc) for "
-                + "precision, or widen the query."
-        case .notFound:
-            // The query carried distinctive tokens (numbers or capitalised words)
-            // that are reliable identity markers — yet zero candidates matched
-            // any of them. Returning a ranked list here would be fabrication.
-            // Direct the AI to try a different query or confirm the content exists.
-            base = "discrimination: not_found — query contains distinctive tokens but no stored memory "
-                + "matches them. The content may not exist in this estate. "
-                + "Try moot_memory_search to confirm, or rephrase the query."
-        }
-
-        // Append the dense-lane-dark caveat when the cap fired. The caveat is
-        // added regardless of the uncapped level (high -> medium cap) so the AI
-        // always knows WHY the signal is capped.
-        if denseLaneDark && level == .high {
-            return base + " (semantic lane dark — ranking is lexical-only; prefer moot_recall_precise.)"
-        }
-        return base
-    }
-
     // MARK: - Dense-lane dark predicate
 
     /// Whether this ranking is lexical-only for the purposes of the
     /// discrimination cap: the estate has no span rerank stage registered
     /// (`GeniusLocusKit.isSpanRerankRegistered(for:)`). The span stage is the
-    /// one dense provider in the product (ruling 2026-09-07), so its absence
+    /// one dense provider in the product, so its absence
     /// is the whole predicate; with a stage registered the encoder reorders
     /// the lexical head and the ranking carries a semantic signal.
-    /// Parity: `recall_discrimination::dense_lane_dark`.
     public static func denseLaneDark(spanRerankRegistered: Bool) -> Bool {
         !spanRerankRegistered
     }

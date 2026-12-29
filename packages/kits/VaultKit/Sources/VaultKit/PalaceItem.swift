@@ -1,19 +1,17 @@
 import Foundation
 
 // PalaceItem.swift — the language-neutral, four-noun unit the canonical palace
-// pump moves. The generalization of the drawers-only `NoteIR` pump path to the
-// WHOLE mootx01 data model (drawer, tunnel, KG fact, diary entry).
+// pump moves: drawer, tunnel, KG fact, diary entry.
 //
 // ## Why a generic carrier alongside NoteIR
 //
-// `NoteIR` is the drawer/Obsidian IR — it models a note (body, frontmatter,
-// wikilinks, tags) and is the right shape for the vault bridge. The palace
-// pump must also move tunnels, KG facts, and diary entries, whose shapes are
-// nothing like a note. Rather than overload `NoteIR` with four nouns' fields,
-// the pump consumes a flat `PalaceItem`: a noun discriminator plus the
-// native-field / envelope-field split the mapper needs. A drawer `PalaceItem`
-// carries the same envelope a `NoteIR` drawer would, so the two paths agree on
-// drawer bytes.
+// `NoteIR` models a note (body, frontmatter, wikilinks, tags) and is the right
+// shape for the vault bridge. The pump also moves tunnels, KG facts, and diary
+// entries, whose shapes are nothing like a note. Rather than overload `NoteIR`
+// with four nouns' fields, the pump consumes a flat `PalaceItem`: a noun
+// discriminator plus the native-field / envelope-field split the mapper needs.
+// A drawer `PalaceItem` carries the same envelope a `NoteIR` drawer would, so
+// the two paths agree on drawer bytes.
 //
 // ## The read seam
 //
@@ -25,16 +23,6 @@ import Foundation
 // in the driver; the per-noun WIRE knowledge (tool, native args, envelope,
 // verify) stays here in the kit.
 
-/// Which mootx01 noun a ``PalaceItem`` carries. Drives the mapper's choice of
-/// MemPalace tool, the response parser, the verify strategy, and the report's
-/// per-noun counts.
-public enum PalaceNoun: String, Sendable, CaseIterable, Codable, Equatable {
-    case drawer
-    case tunnel
-    case kgFact
-    case diaryEntry
-}
-
 /// One unit of the data model, ready to write to MemPalace. `sourceID` is the
 /// mootx01 row id (stable for the lifetime of the source row), used as the
 /// checkpoint key. `nativeFields` are the values the mapper places into native
@@ -43,8 +31,7 @@ public enum PalaceNoun: String, Sendable, CaseIterable, Codable, Equatable {
 /// caller's per-noun projection (which knows the noun's schema); the mapper
 /// consumes both without per-field knowledge.
 ///
-/// `Equatable`/`Sendable` so projection vectors can assert an exact item shape
-/// across the Swift and Rust ports.
+/// `Equatable` lets projection vectors assert an exact item shape.
 public struct PalaceItem: Sendable, Equatable {
     /// The noun kind.
     public let noun: PalaceNoun

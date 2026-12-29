@@ -1,11 +1,10 @@
 // CodexConfigWriterTests.swift
 //
-// Regression coverage for CF-01 Finding #5: Codex's config.toml was
-// rewritten with no permission constant at all, leaving it world-readable
-// (verified empirically before this fix: a plain `String.write(to:
-// atomically:true, encoding:.utf8)` produces mode 0644 under a standard
-// umask of 022). These tests exercise CodexConfigWriter directly against
-// sandboxed temp directories — no real user files are touched.
+// Regression coverage: Codex's config.toml must never be left world-readable.
+// A plain `String.write(to:atomically:encoding:)` produces mode 0644 under a
+// standard umask of 022, so the writer sets 0600 explicitly. These tests
+// exercise CodexConfigWriter directly against sandboxed temp directories — no
+// real user files are touched.
 
 import Testing
 import Foundation
@@ -47,9 +46,8 @@ struct CodexConfigWriterTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let url = dir.appendingPathComponent("config.toml")
 
-        // Simulate the pre-fix bug: a config.toml left world-readable by the
-        // old EnableCommand write path (String.write(atomically:) under a
-        // standard umask — reproduced empirically as mode 0644).
+        // Simulate a config.toml left world-readable by a plain String.write
+        // under a standard umask (mode 0644).
         FileManager.default.createFile(
             atPath: url.path, contents: Data("orig\n".utf8),
             attributes: [.posixPermissions: 0o644])
@@ -59,8 +57,7 @@ struct CodexConfigWriterTests {
 
         // 0644 & 0600 == 0600 — group/other read bits are stripped. This is
         // a narrowing, not a widening: the "never widen" rule only forbids
-        // adding permission bits, and the file is actively insecure before
-        // this rewrite.
+        // adding permission bits; a 0644 file is actively insecure, so narrowing is required.
         #expect(try posixMode(at: url) == 0o600)
     }
 

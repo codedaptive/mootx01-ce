@@ -34,8 +34,8 @@ struct GRT04_TimeAgingCustodyTests {
         let storage = InMemoryStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .inMemory
         ))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, federate: true)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: t0)
+        let handle = try await kit.open(storage: storage, owner: owner, federate: true, now: t0)
         return (handle, storage)
     }
 
@@ -77,7 +77,7 @@ struct GRT04_TimeAgingCustodyTests {
             addedBy: "test",
             embeddingModelID: "model-v1",
             sensitivity: sensitivity
-        ))
+        ), now: t0)
     }
 
     private var allSensitivityFrame: RecallFrame {
@@ -133,9 +133,8 @@ struct GRT04_TimeAgingCustodyTests {
         let issuedAt = t0
         // Encode scope/lifetime exactly as the store does, so only the custody
         // token (the legacy alias) differs from a normal row.
-        let encoder = JSONEncoder()
-        let scopeJSON = String(decoding: try encoder.encode(GrantScope.wholeEstate), as: UTF8.self)
-        let lifetimeJSON = String(decoding: try encoder.encode(GrantLifetime.permanent), as: UTF8.self)
+        let scopeJSON = GrantWireForm.json(GrantScope.wholeEstate)
+        let lifetimeJSON = GrantWireForm.json(GrantLifetime.permanent)
         try await store.rawUpsert([
             "id": .text(id.uuidString),
             "grantee_id": .text(UUID().uuidString),

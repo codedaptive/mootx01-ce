@@ -1,76 +1,99 @@
 import Foundation
+import CryptoKit
 import MootProductIdentity
 import OSLog
 import GeniusLocusKit
-import LocusKit
 
-// VaultResidentService.swift
-//
 // Continuous bidirectional sync between a MOOT estate and an Obsidian vault.
-//
-// Direction 1 — vault→estate: VaultWatcher fires when .md files change.
-//   Changed paths are passed to VaultBridge.importVault(includingPaths:)
-//   for a filtered import (only changed notes enter the estate).
-//
-// Direction 2 — estate→vault: A periodic estate-poll loop exports
-//   exportable drawers to the vault on each tick. The poll interval is
-//   configurable (MOOTX01_VAULT_ESTATE_POLL_S, default 60 s).
-//   GeniusLocusKit has no push-notification API for write events; polling
-//   is the correct cross-platform implementation.
-//
-// Privacy fence: ONLY drawers with AdjectiveExportability == .public_
-//   ever cross to the vault. Enforced by passing VaultExportScope.exportable
-//   to every VaultBridge.export call. Non-exportable drawers are never
-//   written to the vault regardless of event ordering.
-//
-// Conflict policy — estate-is-authority:
-//   When a vault-side change is detected for a note whose estate drawer
-//   also changed since the last sync tick, the estate content overwrites
-//   the vault note. The event is recorded as a ResidentConflict and
-//   surfaced in `pendingConflicts`; it is NEVER auto-resolved silently.
-//
-// Vault deletions:
-//   Detected by VaultWatcher (file appears in `deletedPaths`). Reported
-//   as BlockedVaultDeletion entries in `blockedDeletions`; NEVER applied
-//   to the estate. Vault deletions are not authoritative over the estate.
-//
-// Startup resync:
-//   On `start()`, a full bidirectional reconcile runs before the watch
-//   loop begins, catching all missed changes from when the service was
-//   stopped.
+// The directions, conflict policy, deletions and startup resync are described in the VaultResidentService+*.swift files that implement them.
 
 /// Resident mode service: continuous bidirectional vault ↔ estate sync.
 ///
-/// Off by default; enabled when the caller provides a non-nil `vaultURL`.
-/// All mutation occurs on the actor's executor. Callers may read
-/// `pendingConflicts` and `blockedDeletions` from any context.
+/// Runs only when a caller constructs one and calls `start()`.
+/// Resident cycles are serialized across actor suspension points, including the
+/// watcher poll that consumes each delta. All mutation occurs on this actor;
+/// callers may read `pendingConflicts`, `blockedDeletions` and `blockedImports`
+/// from any context.
 public actor VaultResidentService {
 
-    private static let log = Logger(subsystem: MootProductIdentity.Logging.subsystem, category: "VaultKit.ResidentService")
+    static let log = Logger(subsystem: MootProductIdentity.Logging.subsystem, category: "VaultKit.ResidentService")
 
     // MARK: - Configuration
 
-    private let kit: GeniusLocusKit
-    private let handle: EstateHandle
-    private let vaultURL: URL
-    private let bridge: VaultBridge
-    private let watcher: VaultWatcher
+    let kit: GeniusLocusKit
+    let handle: EstateHandle
+    let vaultURL: URL
+    let files: any ResidentVaultFiles
+    let watcher: VaultWatcher
 
     /// How often to poll the estate for new exportable drawers (seconds).
-    /// Configurable via MOOTX01_VAULT_ESTATE_POLL_S (default 60).
-    private let estatePollSeconds: Int
+    /// Set by the caller (default 60).
+    let estatePollSeconds: Int
+
+    /// Injected clock (determinism rule); the instant of every record, import and
+    /// receipt the service writes.
+    let now: @Sendable () -> Date
 
     // MARK: - State
 
-    /// Conflicts detected since service start. Estate version always won;
-    /// vault was overwritten. Surfaced for the operator — never auto-cleared.
-    public private(set) var pendingConflicts: [ResidentConflict] = []
+    /// Conflict events detected by this service, in detection order. The estate
+    /// remains authoritative; only an exportable estate version is written back,
+    /// through the export privacy fence. Never auto-cleared.
+    public internal(set) var pendingConflicts: [ResidentConflict] = []
 
     /// Vault deletions that were blocked (not applied to the estate).
-    public private(set) var blockedDeletions: [BlockedVaultDeletion] = []
+    public internal(set) var blockedDeletions: [BlockedVaultDeletion] = []
 
-    private var estateExportTask: Task<Void, Never>?
-    private var running = false
+    /// The operator's list of vault imports to look at, in detection order: inbound
+    /// screen rejections and notes imported without a usable stamp (S-545). Only a
+    /// screen rejection holds export to its path. One record per event, path and
+    /// time only, never the note text; never cleared automatically, including when
+    /// a hold ends or this instance restarts.
+    public internal(set) var blockedImports: [BlockedVaultImport] = []
+
+    /// Standing holds keyed by vault-relative path, retaining only the SHA-256
+    /// digest of each rejected file's exact text. A nil digest holds a path whose
+    /// first rejected-file read fails. Read failures never replace a known digest.
+    /// Startup's whole-vault screen refreshes these without duplicating records.
+    var blockedImportDigests: [String: SHA256.Digest?] = [:]
+
+    /// Last agreed estate body and vault file, held only for this service run.
+    /// The vault text is the text an export rendered, or the file text whose
+    /// parse was imported.
+    struct SyncedNote: Sendable, Equatable {
+        let estateContent: String
+        let vaultPath: String
+        let vaultText: String
+    }
+
+    /// Nil paths mean the failed import covered the whole vault. The generation
+    /// prevents an older in-flight success from clearing a newer failure.
+    struct FailedImport: Sendable {
+        let paths: Set<String>?
+        let generation: UInt64
+        /// Whether the failed attempt required startup row classification, which retries retain.
+        let classifyStartupNotes: Bool
+    }
+
+    var syncedNotes: [UUID: SyncedNote] = [:]
+    /// The text last read or written at each vault path, and the paths an export
+    /// skipped because their file changed after that read.
+    var readTexts = ResidentReadTexts()
+    /// Vault text at a previously synced path an export moved the lineage away
+    /// from, so the same old-file text does not record its stale-path conflict again.
+    var stalePathTexts: [String: String] = [:]
+    /// Each `pollVault` drain's own report (manual check, timed tick or export drain), keyed by its poll token.
+    var pollReports: [UInt64: ReconcileReport] = [:]
+    var lastImportFailure: FailedImport?
+    /// Monotonic source of failed-import generations, poll tokens and run tokens.
+    var generation: UInt64 = 0
+    var estateExportTask: Task<Void, Never>?
+    var running = false
+    var runToken: UInt64 = 0
+    var cycleActive = false
+    var cycleWaiters: [CheckedContinuation<Bool, Never>] = []
+
+    var importHook: (@Sendable (ImportStage) async -> Void)?
 
     // MARK: - Init
 
@@ -78,158 +101,43 @@ public actor VaultResidentService {
     ///   - kit: Opened GeniusLocusKit instance.
     ///   - handle: Estate to sync with the vault.
     ///   - vaultURL: Obsidian vault root directory.
-    ///   - pollIntervalSeconds: VaultWatcher poll interval (default 10 s).
-    ///   - estatePollSeconds: Estate→vault push interval (default 60 s).
+    ///   - pollIntervalSeconds: VaultWatcher poll interval (default 10 s); at
+    ///     least 1 second, or `start()` throws.
+    ///   - estatePollSeconds: Estate→vault push interval (default 60 s); at
+    ///     least 1 second, or `start()` throws.
+    ///   - now: the clock, injected at the boundary (determinism). It gives the
+    ///     instant of every record, import and receipt the service writes.
     public init(
         kit: GeniusLocusKit,
         handle: EstateHandle,
         vaultURL: URL,
         pollIntervalSeconds: Int = 10,
-        estatePollSeconds: Int = 60
+        estatePollSeconds: Int = 60,
+        now: @escaping @Sendable () -> Date
+    ) {
+        self.init(
+            kit: kit, handle: handle, files: DiskResidentVaultFiles(vaultURL: vaultURL),
+            pollIntervalSeconds: pollIntervalSeconds, estatePollSeconds: estatePollSeconds,
+            now: now
+        )
+    }
+
+    /// A service whose every vault read and write, its watcher's included, goes
+    /// through `files`; `files.vaultURL` names the vault.
+    init(
+        kit: GeniusLocusKit,
+        handle: EstateHandle,
+        files: any ResidentVaultFiles,
+        pollIntervalSeconds: Int = 10,
+        estatePollSeconds: Int = 60,
+        now: @escaping @Sendable () -> Date
     ) {
         self.kit = kit
         self.handle = handle
-        self.vaultURL = vaultURL
-        self.bridge = VaultBridge(kit: kit)
-        self.watcher = VaultWatcher(vaultURL: vaultURL, pollIntervalSeconds: pollIntervalSeconds)
+        self.files = files
+        self.vaultURL = files.vaultURL
+        self.watcher = VaultWatcher(files: files, pollIntervalSeconds: pollIntervalSeconds)
         self.estatePollSeconds = estatePollSeconds
-    }
-
-    // MARK: - Lifecycle
-
-    /// Start the service: run a startup resync, then begin watching.
-    ///
-    /// Idempotent — calling `start()` when already running is a no-op.
-    /// Throws if the vault URL does not exist or is not a directory.
-    public func start() async throws {
-        guard !running else { return }
-        var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: vaultURL.path, isDirectory: &isDir), isDir.boolValue else {
-            throw VaultResidentError.vaultNotFound(path: vaultURL.path)
-        }
-        running = true
-        Self.log.info("VaultResidentService: starting (vault: \(self.vaultURL.lastPathComponent, privacy: .public), estatePollS: \(self.estatePollSeconds, privacy: .public))")
-
-        // Startup resync: push estate exportable drawers to vault, then import
-        // any vault changes that happened while the service was stopped.
-        await performStartupResync()
-
-        // Begin vault-change watcher.
-        await watcher.start { [weak self] changed, deleted in
-            guard let self else { return }
-            await self.handleVaultChange(changedPaths: changed, deletedPaths: deleted)
-        }
-
-        // Begin estate-poll loop (estate→vault direction).
-        let pollNs = UInt64(estatePollSeconds) * 1_000_000_000
-        estateExportTask = Task { [weak self] in
-            while !Task.isCancelled {
-                do { try await Task.sleep(nanoseconds: pollNs) } catch { break }
-                guard let self else { break }
-                await self.exportEstateToVault(label: "estate-poll")
-            }
-        }
-    }
-
-    /// Stop the service. Idempotent.
-    public func stop() async {
-        guard running else { return }
-        running = false
-        await watcher.stop()
-        estateExportTask?.cancel()
-        estateExportTask = nil
-        Self.log.info("VaultResidentService: stopped")
-    }
-
-    // MARK: - Startup resync
-
-    /// On start: export estate exportable drawers to vault, then import any
-    /// vault notes that changed while the service was stopped.
-    private func performStartupResync() async {
-        Self.log.info("VaultResidentService: startup resync begin")
-        await exportEstateToVault(label: "startup-resync")
-        await importVaultToEstate(changedPaths: nil, label: "startup-resync")
-        Self.log.info("VaultResidentService: startup resync complete")
-    }
-
-    // MARK: - Vault→estate (import direction)
-
-    /// Called by VaultWatcher when vault files change or are deleted.
-    private func handleVaultChange(changedPaths: [String], deletedPaths: [String]) async {
-        // Vault deletions: report as blocked, never apply to estate.
-        if !deletedPaths.isEmpty {
-            let now = Date()
-            for path in deletedPaths {
-                blockedDeletions.append(BlockedVaultDeletion(vaultPath: path, detectedAt: now))
-                Self.log.notice("VaultResidentService: vault deletion blocked (estate not modified): \(path, privacy: .public)")
-            }
-        }
-        // Vault changes: import only the changed notes.
-        if !changedPaths.isEmpty {
-            await importVaultToEstate(changedPaths: changedPaths, label: "vault-change")
-        }
-    }
-
-    /// Import vault notes into the estate. If `changedPaths` is nil, imports
-    /// the full vault (used on startup resync). Otherwise imports only the
-    /// specified vault-relative paths (debounced incremental import).
-    private func importVaultToEstate(changedPaths: [String]?, label: String) async {
-        do {
-            let report: ImportReport
-            let now = Date()
-            if let paths = changedPaths {
-                report = try await bridge.importVault(
-                    at: vaultURL,
-                    includingPaths: Set(paths),
-                    into: handle,
-                    now: now,
-                    mode: .background
-                )
-            } else {
-                report = try await bridge.importVault(
-                    at: vaultURL,
-                    into: handle,
-                    now: now,
-                    mode: .background
-                )
-            }
-            Self.log.info("VaultResidentService [\(label, privacy: .public)] import: written=\(report.drawersWritten, privacy: .public) updated=\(report.drawersUpdated, privacy: .public) skipped=\(report.itemsSkipped, privacy: .public)")
-        } catch {
-            Self.log.error("VaultResidentService [\(label, privacy: .public)] import failed: \(error, privacy: .public)")
-        }
-    }
-
-    // MARK: - Estate→vault (export direction)
-
-    /// Export exportable estate drawers to the vault.
-    ///
-    /// Privacy fence: scope is always .exportable. Non-exportable drawers
-    /// (private/restricted/secret/default) never reach the vault regardless
-    /// of event ordering. Secret and private tier counts are logged.
-    private func exportEstateToVault(label: String) async {
-        do {
-            let report = try await bridge.export(
-                estate: handle,
-                to: vaultURL,
-                scope: .exportable,   // privacy fence: never crosses non-exportable
-                now: Date()
-            )
-            Self.log.info("VaultResidentService [\(label, privacy: .public)] export: notes=\(report.notesExported, privacy: .public) excl-secret=\(report.excludedSecretTier, privacy: .public) excl-private=\(report.excludedPrivateTier, privacy: .public)")
-        } catch {
-            Self.log.error("VaultResidentService [\(label, privacy: .public)] export failed: \(error, privacy: .public)")
-        }
-    }
-}
-
-// MARK: - Errors
-
-public enum VaultResidentError: Error, CustomStringConvertible {
-    case vaultNotFound(path: String)
-
-    public var description: String {
-        switch self {
-        case .vaultNotFound(let path):
-            return "VaultResidentService: vault directory not found at '\(path)'"
-        }
+        self.now = now
     }
 }

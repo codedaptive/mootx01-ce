@@ -1,21 +1,19 @@
-//! DCP normalizer overflow rejection — Rust leg. Mirrored by
-//! `ConflictProjectionOverflowTests.swift`, which asserts the same inputs
-//! produce the same nothing/something answer in the Swift port. The two
-//! files are a CROSS-PORT FIXTURE: an input accepted by one port and
-//! refused by the other is a conformance break at exactly the values an
-//! attacker picks.
+// codechi:test zut
+//! DCP normalizer overflow rejection. Every implementation must give the same
+//! nothing/something answer; an input accepted by one and refused by another is a
+//! conformance break at exactly the values an attacker picks.
 //!
 //! The normalizers already return `Option`, so an out-of-range value is
 //! reported the same way an unparseable one is: `None`. Rejecting overflow
 //! is not a range policy — `i64::MAX` seconds is still accepted, because
 //! it does not overflow.
 //!
-//! RELEASE MODE MATTERS HERE. Before the fix, `duration` computed
-//! `n * mult` unchecked: debug builds panicked with "attempt to multiply
-//! with overflow", release builds wrapped and returned a value. Those are
-//! two distinct defects and `duration_overflow_never_wraps` exists to pin
-//! the release half — run this file with `cargo test --release` as well as
-//! the default debug profile.
+//! RELEASE MODE MATTERS HERE. An unchecked `n * mult` panics in debug builds
+//! and wraps in release builds. `duration_reported_overflow_returns_none`
+//! rejects both outcomes. Run this file in both profiles through
+//! `make test-one DIR=packages/libs/SubstrateML/rust`, with
+//! `CARGO_TEST_ARGS="--release --test main conflict_projection_overflow::"`
+//! for the release profile.
 
 use substrate_ml::conflict_projection::*;
 
@@ -34,32 +32,9 @@ fn duration_reported_overflow_returns_none() {
     assert!(normalize::duration("9223372036854775807h").is_none());
 }
 
-/// The release-mode half of the defect, asserted on its own.
-///
-/// `(i64::MAX).wrapping_mul(3600) == -3600` — 3600 is even, so the high
-/// bit falls off and the product wraps to a small NEGATIVE duration. A
-/// wrapped value is worse than a panic: it becomes a fact value that flows
-/// into contradiction evaluation and is compared against real durations.
-/// In debug the pre-fix code panicked here and the test aborted; the
-/// `assert_ne!` below targets the release half specifically, naming the
-/// exact wrapped value that must never be produced.
-#[test]
-fn duration_overflow_never_wraps() {
-    let wrapped = i64::MAX.wrapping_mul(3600);
-    assert_eq!(wrapped, -3600, "the wrap this test exists to forbid");
-
-    let got = normalize::duration("9223372036854775807h");
-    assert!(got.is_none(), "expected None, got {got:?}");
-    assert_ne!(
-        got.map(|v| v.canonical_bytes()),
-        Some(format!("dur:{wrapped}")),
-        "release build accepted the wrapped product"
-    );
-}
-
 /// `i64::MAX` and `i64::MIN` against every suffix. `s` has multiplier 1,
 /// so the extremes are exactly representable and must still be ACCEPTED —
-/// this mission rejects overflow, it does not impose a maximum duration.
+/// overflow is rejected, but no maximum duration is imposed.
 #[test]
 fn duration_extremes_rejected_only_where_they_overflow() {
     for &(suffix, mult) in DURATION_SUFFIXES {
@@ -78,8 +53,7 @@ fn duration_extremes_rejected_only_where_they_overflow() {
     }
 }
 
-/// Ordinary durations normalize exactly as they did before the fix. The
-/// expected bytes are the same literals `conflict_projection_golden.rs`
+/// Ordinary durations normalize to the literals `conflict_projection_golden.rs`
 /// pins, so a checked-arithmetic change cannot quietly alter results.
 #[test]
 fn duration_valid_inputs_unchanged() {
@@ -91,9 +65,8 @@ fn duration_valid_inputs_unchanged() {
 }
 
 // ---------------------------------------------------------------------------
-// budget_ceiling — the Swift twin (`ConflictNormalize.usdDecimal`) had three
-// unchecked sites where this port already had `checked_*`. These assertions
-// are the cross-port pin for all three.
+// budget_ceiling — every scaling site uses `checked_*`; these assertions pin
+// all three sites.
 // ---------------------------------------------------------------------------
 
 /// Overflow in the fractional scaling loop: `i64::MAX * 10`.
@@ -125,8 +98,7 @@ fn budget_ceiling_suffix_multiply_overflow_returns_none() {
     );
 }
 
-/// Ordinary money normalizes exactly as before — same literals as the
-/// golden corpus.
+/// Ordinary money normalizes to the same literals as the golden corpus.
 #[test]
 fn budget_ceiling_valid_inputs_unchanged() {
     assert_eq!(

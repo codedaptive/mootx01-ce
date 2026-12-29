@@ -27,8 +27,7 @@ import Foundation
 /// The `call_index` increments atomically with each `now()` call, so
 /// ordering, HLC advance, and `filedAt` uniqueness are all preserved.
 ///
-/// When the variable is absent or empty, `now()` returns `Date()` —
-/// byte-identical behavior to before this seam existed.
+/// When the variable is absent or empty, `now()` returns `Date()`.
 ///
 /// ## Contract
 ///

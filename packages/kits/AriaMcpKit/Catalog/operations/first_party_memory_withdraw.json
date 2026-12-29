@@ -1,0 +1,90 @@
+{
+  "identity": "first_party_memory_withdraw",
+  "name": "moot_withdraw_memory",
+  "lanes": [
+    "first_party"
+  ],
+  "effect": "write",
+  "description": "Withdraw one memory from ordinary recall while retaining its audit history.",
+  "intents": [],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "oneOf": [
+      {
+        "not": {
+          "required": [
+            "memory_id"
+          ]
+        },
+        "required": [
+          "id"
+        ]
+      },
+      {
+        "not": {
+          "required": [
+            "id"
+          ]
+        },
+        "required": [
+          "memory_id"
+        ]
+      }
+    ],
+    "properties": {
+      "id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "memory_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "reason": {
+        "type": "string"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "meta": {
+        "additionalProperties": true,
+        "properties": {
+          "effect": {
+            "const": "write"
+          }
+        },
+        "required": [
+          "effect"
+        ],
+        "type": "object"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_withdraw_memory"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

@@ -1,0 +1,5 @@
+mod convergence_kit_schema_upgrade;
+mod upgrade_convergence_kit_schema;
+
+pub use convergence_kit_schema_upgrade::ConvergenceKitSchemaUpgrade;
+pub use upgrade_convergence_kit_schema::upgrade_convergence_kit_schema;

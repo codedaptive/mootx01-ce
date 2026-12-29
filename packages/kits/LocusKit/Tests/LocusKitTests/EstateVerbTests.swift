@@ -3,17 +3,18 @@ import SubstrateTypes
 import Foundation
 @testable import LocusKit
 
-@Suite("Estate verb tests — capture, withdraw, recall, mutate, learn")
+@Suite("Estate verb tests — capture, withdraw, recall, mutate, learn", .scratchDirectory)
 struct EstateVerbTests {
 
     /// Build a fresh estate on a unique temp path.
     private func makeEstate() async throws -> (Estate, URL) {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestScratch.directory
             .appendingPathComponent("locuskit-verb-tests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let path = dir.appendingPathComponent("estate.sqlite3")
         let estate = try await Estate.create(storage: TestStorage.sqlite(path),
-            owner: OwnerCredentials(ownerIdentifier: "test-owner")
+            owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+            now: TestInstant.now
         )
         return (estate, path)
     }
@@ -31,7 +32,7 @@ struct EstateVerbTests {
             addedBy: "test-agent",
             embeddingModelID: "minilm-v6"
         )
-        let drawer = try await estate.capture(frame)
+        let drawer = try await estate.capture(frame, now: Date(timeIntervalSince1970: 1_700_000_000))
         #expect(drawer.content == "Hello LocusKit")
         #expect(drawer.udcCode == "004")
         #expect(drawer.adjectiveBitmap & 0x3F == 0)
@@ -41,10 +42,8 @@ struct EstateVerbTests {
     @Test("capture with default provenance leaves confirmation/confidence at raw 0")
     func capture_defaultProvenanceConfirmationConfidenceZero() async throws {
         let (estate, _) = try await makeEstate()
-        // A frame that omits confirmation/confidence must produce the SAME
-        // provenance bytes as before those slots existed: both fields default
-        // to raw 0 (.unconfirmed / .null), so the confirmation window (bits
-        // 18–23) and confidence window (bits 24–29) are both zero.
+        // A frame that omits confirmation and confidence stores the same provenance
+        // bytes as one that sets neither: both default to raw 0 (.unconfirmed / .null).
         let frame = CaptureFrame(
             content: "default provenance",
             channel: .typed,
@@ -53,11 +52,11 @@ struct EstateVerbTests {
             addedBy: "test-agent",
             embeddingModelID: "minilm-v6"
         )
-        let drawer = try await estate.capture(frame)
+        let drawer = try await estate.capture(frame, now: Date(timeIntervalSince1970: 1_700_000_000))
         #expect(drawer.confirmation == .unconfirmed)
         #expect(drawer.confidence == .null)
-        // Confirmation window (bits 18–23) and confidence window (bits 24–29)
-        // are zero — byte-identical to the pre-slot default.
+        // Confirmation window (bits 18–23) and confidence window (bits 24–29) are
+        // zero, byte-identical to a frame that sets neither.
         #expect(drawer.provenance & 0x3FFC0000 == 0)
     }
 
@@ -76,7 +75,7 @@ struct EstateVerbTests {
             confirmation: .automatedConfirmed,
             confidence: .high
         )
-        let drawer = try await estate.capture(frame)
+        let drawer = try await estate.capture(frame, now: Date(timeIntervalSince1970: 1_700_000_000))
         #expect(drawer.confirmation == .automatedConfirmed)
         #expect(drawer.confidence == .high)
         // Re-read from the store to prove the bytes round-trip through SQLite.
@@ -87,7 +86,7 @@ struct EstateVerbTests {
         }
         #expect(refetched.confirmation == .automatedConfirmed)
         #expect(refetched.confidence == .high)
-        // The two new axes do not disturb the other provenance fields
+        // Confirmation and confidence leave the other provenance fields intact
         // (`sensitivity` decodes provenance bits 30–35).
         #expect(refetched.sourceType == .user)
         #expect(refetched.sensitivity == .normal)
@@ -106,7 +105,7 @@ struct EstateVerbTests {
             embeddingModelID: "minilm-v6",
             lineageID: lineage
         )
-        let d1 = try await estate.capture(f1)
+        let d1 = try await estate.capture(f1, now: Date(timeIntervalSince1970: 1_700_000_000))
         let f2 = CaptureFrame(
             content: "v2",
             channel: .typed,
@@ -116,7 +115,7 @@ struct EstateVerbTests {
             embeddingModelID: "minilm-v6",
             lineageID: lineage
         )
-        _ = try await estate.capture(f2)
+        _ = try await estate.capture(f2, now: d1.filedAt.addingTimeInterval(1))
 
         let refetched = try await estate._peekDrawer(id: d1.id)
         guard let refetched else {
@@ -137,8 +136,8 @@ struct EstateVerbTests {
             addedBy: "test-agent",
             embeddingModelID: "minilm-v6"
         )
-        let drawer = try await estate.capture(frame)
-        try await estate.withdraw(rowID: drawer.id, reason: "test")
+        let drawer = try await estate.capture(frame, now: Date(timeIntervalSince1970: 1_700_000_000))
+        try await estate.withdraw(rowID: drawer.id, reason: "test", now: TestInstant.now)
 
         let refetched = try await estate._peekDrawer(id: drawer.id)
         guard let refetched else {
@@ -151,11 +150,11 @@ struct EstateVerbTests {
     @Test("recall yields a single page from an empty estate without throwing")
     func recall_emptyEstateSinglePage() async throws {
         let (estate, _) = try await makeEstate()
-        // The explicit state/provenance filters keep this old page-shape
-        // fixture focused on an empty unconfirmed inbox. Ordinary recall
-        // would also return zero rows here.
+        // The explicit state and provenance filters keep this page-shape test on an
+        // empty unconfirmed inbox. Ordinary recall would also return zero rows here.
         let stream = await estate.recall(
-            RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed])
+            RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed]),
+            now: TestInstant.now
         )
         var pageCount = 0
         for await page in stream {
@@ -177,14 +176,12 @@ struct EstateVerbTests {
             addedBy: "test-agent",
             embeddingModelID: "minilm-v6"
         )
-        let drawer = try await estate.capture(frame)
-        // Freshly captured rows are unconfirmed.
+        let drawer = try await estate.capture(frame, now: Date(timeIntervalSince1970: 1_700_000_000))
         #expect(drawer.confirmation == .unconfirmed)
 
-        try await estate.mutate(rowID: drawer.id, kind: .confirm)
+        try await estate.mutate(rowID: drawer.id, kind: .confirm, now: TestInstant.now)
 
-        // Re-read: confirmation is now userConfirmed; every other axis is
-        // preserved (room/state unchanged).
+        // Re-read: confirmation is now userConfirmed and the state stays active.
         let after = try #require(try await estate.store.getDrawer(id: drawer.id))
         #expect(after.confirmation == .userConfirmed)
         #expect(after.adjectiveBitmap & 0x3F == 0)  // state still active
@@ -194,7 +191,7 @@ struct EstateVerbTests {
     func mutate_confirm_missingRow_throwsNotFound() async throws {
         let (estate, _) = try await makeEstate()
         await #expect(throws: LocusKitError.self) {
-            try await estate.mutate(rowID: "no-such-id", kind: .confirm, payload: String?.none)
+            try await estate.mutate(rowID: "no-such-id", kind: .confirm, payload: String?.none, now: TestInstant.now)
         }
     }
 
@@ -209,11 +206,11 @@ struct EstateVerbTests {
             addedBy: "test-agent",
             embeddingModelID: "minilm-v6"
         )
-        let drawer = try await estate.capture(frame)
+        let drawer = try await estate.capture(frame, now: Date(timeIntervalSince1970: 1_700_000_000))
         // reject is implemented but the automaton only permits it from .pending.
         // Active rows raise a gate discipline violation.
         await #expect(throws: LocusKitError.self) {
-            try await estate.mutate(rowID: drawer.id, kind: .reject, payload: String?.none)
+            try await estate.mutate(rowID: drawer.id, kind: .reject, payload: String?.none, now: TestInstant.now)
         }
     }
 
@@ -257,7 +254,6 @@ struct EstateVerbTests {
         // Durable + queryable.
         let fetched = try await estate.store.getLearnedReference(id: reference.id)
         #expect(fetched?.latticeAnchor.udcCode == "004")
-        // The source was cataloged durably.
         let cataloged = try await estate.store.sourceCatalogEntry(forHandle: "https://example.com")
         #expect(cataloged?.id == "src-1")
     }

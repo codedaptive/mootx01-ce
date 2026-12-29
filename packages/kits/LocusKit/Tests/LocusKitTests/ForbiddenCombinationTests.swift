@@ -1,4 +1,5 @@
 import Foundation
+import PersistenceKitSQLite
 import SQLite3
 import Testing
 @testable import LocusKit
@@ -6,7 +7,7 @@ import Testing
 /// Forbidden combination coverage — the v1 constitutional rule that
 /// `sensitivity = secret` AND `exportability = exportable` is rejected
 /// at every adjective-bitmap write path. Per
-/// `docs/specs/GENIUSLOCUS_ARCHITECTURE_SPEC_v0.35.md` I-3, § 6.6, § 9.5.
+/// `docs/reference/GENIUSLOCUS_ARCHITECTURE_SPEC.md` I-3, § 6.6, § 9.5.
 ///
 /// Storage can represent the combination; the verb layer must not
 /// produce it. Both write paths — `addDrawer` (capture) and
@@ -16,7 +17,7 @@ import Testing
 /// `LocusKitError.disciplineViolation`. Adjacent legal combinations
 /// (elevated+exportable, restricted+exportable, secret-alone,
 /// exportable-alone) must remain unaffected.
-@Suite("ForbiddenCombinationTests")
+@Suite("ForbiddenCombinationTests", .scratchDirectory)
 struct ForbiddenCombinationTests {
 
     // MARK: - Bitmap constants (derived from Adjectives.swift, cookbook §2.3)
@@ -49,12 +50,12 @@ struct ForbiddenCombinationTests {
 
     @Test("validator allows secret without exportable")
     func validatorAllowsSecretAlone() throws {
-        try ForbiddenCombinationValidator.validate(Self.secretBits) // 0xC0
+        try ForbiddenCombinationValidator.validate(Self.secretBits) // 0xC00
     }
 
     @Test("validator allows exportable without secret")
     func validatorAllowsExportableAlone() throws {
-        try ForbiddenCombinationValidator.validate(Self.exportableBits) // 0x800
+        try ForbiddenCombinationValidator.validate(Self.exportableBits) // 0x20000
     }
 
     @Test("validator allows the zero bitmap (normal + contained)")
@@ -64,13 +65,13 @@ struct ForbiddenCombinationTests {
 
     @Test("validator allows elevated + exportable")
     func validatorAllowsElevatedExportable() throws {
-        // 0x40 | 0x800 = 0x840 — only `secret` is forbidden with exportable.
+        // 0x400 | 0x20000 = 0x20400 — only `secret` is forbidden with exportable.
         try ForbiddenCombinationValidator.validate(Self.elevatedBits | Self.exportableBits)
     }
 
     @Test("validator allows restricted + exportable")
     func validatorAllowsRestrictedExportable() throws {
-        // 0x80 | 0x800 = 0x880 — only `secret` is forbidden with exportable.
+        // 0x800 | 0x20000 = 0x20800 — only `secret` is forbidden with exportable.
         try ForbiddenCombinationValidator.validate(Self.restrictedBits | Self.exportableBits)
     }
 
@@ -93,12 +94,11 @@ struct ForbiddenCombinationTests {
     @Test("capture (addDrawer) rejects a drawer with the forbidden adjective bitmap")
     func captureRejectsForbiddenAdjective() async throws {
         let url = makeTempURL()
-        defer { cleanup(url) }
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
         let d = sampleDrawer(id: "d1", adjectiveBitmap: Self.forbidden)
         do {
-            try await store.addDrawer(d)
+            try await store.addDrawer(d, now: TestInstant.now)
             Issue.record("expected gate rejection for capture of forbidden bitmap")
         } catch LocusKitError.invalidContent {
             // The gate's prior==nil branch runs ForbiddenCombinations.check
@@ -113,22 +113,22 @@ struct ForbiddenCombinationTests {
     @Test("mutateAdjective rejects the forbidden bitmap, leaves prior state and audit table untouched")
     func mutateAdjectiveRejectsForbidden() async throws {
         let url = makeTempURL()
-        defer { cleanup(url) }
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
         // Seed a drawer with a clean adjective bitmap so the rejection
         // assertion below can verify the prior value is preserved.
-        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", adjectiveBitmap: 0))
+        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", adjectiveBitmap: 0), now: TestInstant.now)
 
         do {
             try await store.mutateAdjective(
                 drawerId: "11111111-1111-4111-8111-111111111111",
                 newAdjective: Self.forbidden,
-                changedBy: "test"
+                changedBy: "test",
+                now: TestInstant.now
             )
             Issue.record("expected gate rejection for mutateAdjective with forbidden bitmap")
         } catch LocusKitError.invalidContent {
-            // expected — I-22 enforced in the gate basis check now
+            // I-22 is enforced by the gate's basis check.
         }
 
         // The gate rejects on the merged result, so the row is unchanged
@@ -142,10 +142,9 @@ struct ForbiddenCombinationTests {
     @Test("mutateAdjective allows elevated + exportable")
     func mutateAdjectiveAllowsElevatedExportable() async throws {
         let url = makeTempURL()
-        defer { cleanup(url) }
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
-        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", adjectiveBitmap: 0))
+        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", adjectiveBitmap: 0), now: TestInstant.now)
         // elevated (sensitivity raw 16 at bits 6–11) + exportable
         // (exportability raw 32 at bits 12–17). Allowed: only secret +
         // exportable is forbidden.
@@ -153,7 +152,8 @@ struct ForbiddenCombinationTests {
         try await store.mutateAdjective(
             drawerId: "11111111-1111-4111-8111-111111111111",
             newAdjective: allowed,
-            changedBy: "test"
+            changedBy: "test",
+            now: TestInstant.now
         )
 
         let loaded = try await store.getDrawer(id: "11111111-1111-4111-8111-111111111111")
@@ -164,14 +164,8 @@ struct ForbiddenCombinationTests {
 
     private func makeTempURL() -> URL {
         let name = "locuskit-forbidden-test-\(UUID().uuidString).sqlite"
-        return URL(fileURLWithPath: NSTemporaryDirectory())
+        return TestScratch.directory
             .appendingPathComponent(name)
-    }
-
-    private func cleanup(_ url: URL) {
-        try? FileManager.default.removeItem(at: url)
-        try? FileManager.default.removeItem(at: url.appendingPathExtension("sqlite-wal"))
-        try? FileManager.default.removeItem(at: url.appendingPathExtension("sqlite-shm"))
     }
 
     private func sampleDrawer(
@@ -192,21 +186,20 @@ struct ForbiddenCombinationTests {
 
     private static let SQLITE_TRANSIENT_TEST = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
-    /// `drawers` row count — used to assert that a rejected capture
-    /// left the database empty.
+    /// `drawers` row count, to assert that a rejected capture left the database empty.
     private func drawerCount(at url: URL) throws -> Int {
         try scalarCount(at: url, sql: "SELECT COUNT(*) FROM drawers")
     }
 
-    /// Total `bitmap_audit` row count — used to assert that a
-    /// rejected `mutateAdjective` wrote nothing to the audit trail.
+    /// Row count of `bitmap_audit`. Nothing calls this helper, and the Swift schema
+    /// has no such table; audit rows live in `audit_log`.
     private func totalAuditRows(at url: URL) throws -> Int {
         try scalarCount(at: url, sql: "SELECT COUNT(*) FROM bitmap_audit")
     }
 
     private func scalarCount(at url: URL, sql: String) throws -> Int {
         var handle: OpaquePointer?
-        guard sqlite3_open_v2(url.path, &handle, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK,
+        guard try SQLiteOpen.sqliteOpenV2(url.path, &handle, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK,
               let opened = handle else {
             if let h = handle { sqlite3_close_v2(h) }
             return -1

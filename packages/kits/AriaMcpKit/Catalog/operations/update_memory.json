@@ -1,0 +1,185 @@
+{
+  "identity": "update_memory",
+  "name": "moot_update_memory",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Change an explicit mutable field of one memory.",
+  "intents": [
+    "change an explicit mutable field of one memory"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "allOf": [
+      {
+        "else": {
+          "not": {
+            "required": [
+              "subject"
+            ]
+          }
+        },
+        "if": {
+          "properties": {
+            "mutation": {
+              "const": "set_subject"
+            }
+          },
+          "required": [
+            "mutation"
+          ]
+        },
+        "then": {
+          "required": [
+            "subject"
+          ]
+        }
+      },
+      {
+        "else": {
+          "not": {
+            "required": [
+              "sensitivity"
+            ]
+          }
+        },
+        "if": {
+          "properties": {
+            "mutation": {
+              "const": "correct_sensitivity"
+            }
+          },
+          "required": [
+            "mutation"
+          ]
+        },
+        "then": {
+          "required": [
+            "sensitivity"
+          ]
+        }
+      },
+      {
+        "else": {
+          "not": {
+            "required": [
+              "exportability"
+            ]
+          }
+        },
+        "if": {
+          "properties": {
+            "mutation": {
+              "const": "correct_exportability"
+            }
+          },
+          "required": [
+            "mutation"
+          ]
+        },
+        "then": {
+          "required": [
+            "exportability"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "mutation": {
+              "const": "confirm"
+            }
+          },
+          "required": [
+            "mutation"
+          ]
+        },
+        "then": {
+          "not": {
+            "required": [
+              "note"
+            ]
+          }
+        }
+      }
+    ],
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "exportability": {
+        "enum": [
+          "private",
+          "public"
+        ],
+        "type": "string"
+      },
+      "memory_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "mutation": {
+        "$fragment": "update_memory_mutation_schema"
+      },
+      "note": {
+        "type": "string"
+      },
+      "sensitivity": {
+        "enum": [
+          "normal",
+          "elevated",
+          "restricted",
+          "secret"
+        ],
+        "type": "string"
+      },
+      "subject": {
+        "maxLength": 120,
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "memory_id",
+      "mutation"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_update_memory"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

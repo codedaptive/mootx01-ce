@@ -13,10 +13,23 @@ import Testing
 @Suite("LexiconBuilder (cookbook §3.1)")
 struct LexiconBuilderTests {
 
-    // Writes fixtures to a fresh temp dir and returns (dictDir, tsvPath).
-    private func fixtures() throws -> (dict: String, tsv: String) {
+    // Writes fixtures to a fresh temp dir and returns (baseDir, dictDir, tsvPath).
+    // Each caller removes baseDir in a `defer`; if writing the fixtures throws,
+    // the partial baseDir is removed here before the error propagates.
+    private func fixtures() throws -> (base: String, dict: String, tsv: String) {
         let base = (NSTemporaryDirectory() as NSString)
             .appendingPathComponent("lexfix-\(UUID().uuidString)")
+        do {
+            let (dict, tsv) = try writeFixtures(under: base)
+            return (base, dict, tsv)
+        } catch {
+            try? FileManager.default.removeItem(atPath: base)
+            throw error
+        }
+    }
+
+    // Writes the WordNet and Wikidata fixtures under `base`; returns (dictDir, tsvPath).
+    private func writeFixtures(under base: String) throws -> (dict: String, tsv: String) {
         let dict = (base as NSString).appendingPathComponent("dict")
         try FileManager.default.createDirectory(atPath: dict, withIntermediateDirectories: true)
 
@@ -50,7 +63,8 @@ struct LexiconBuilderTests {
 
     @Test("WordNet lemma sense beats an incidental Wikidata alias")
     func wordNetAuthoritative() throws {
-        let (dict, tsv) = try fixtures()
+        let (base, dict, tsv) = try fixtures()
+        defer { try? FileManager.default.removeItem(atPath: base) }
         let lex = try LexiconBuilder.build(.init(wordNetDictDir: dict, wikidataTSV: tsv, version: "t"))
         // "dog" is claimed by both Q144 (WordNet synset) and Q181055 (alias);
         // WordNet wins.
@@ -59,7 +73,8 @@ struct LexiconBuilderTests {
 
     @Test("Wikidata alias fills a WordNet-uncovered key")
     func wikidataFillsGap() throws {
-        let (dict, tsv) = try fixtures()
+        let (base, dict, tsv) = try fixtures()
+        defer { try? FileManager.default.removeItem(atPath: base) }
         let lex = try LexiconBuilder.build(.init(wordNetDictDir: dict, wikidataTSV: tsv, version: "t"))
         #expect(lex.entries["obama"] == "Q76")      // no WordNet "obama"
         #expect(lex.entries["hound"] == "Q144")     // alias, no WordNet collision
@@ -67,14 +82,16 @@ struct LexiconBuilderTests {
 
     @Test("Unmapped synset falls back to wn:<id>")
     func wordNetFallback() throws {
-        let (dict, tsv) = try fixtures()
+        let (base, dict, tsv) = try fixtures()
+        defer { try? FileManager.default.removeItem(atPath: base) }
         let lex = try LexiconBuilder.build(.init(wordNetDictDir: dict, wikidataTSV: tsv, version: "t"))
         #expect(lex.entries["xyzzi"] == "wn:99999999-n" || lex.entries["xyzzy"] == "wn:99999999-n")
     }
 
     @Test("multi-word surfaces are not indexed as single keys")
     func multiWordSkipped() throws {
-        let (dict, tsv) = try fixtures()
+        let (base, dict, tsv) = try fixtures()
+        defer { try? FileManager.default.removeItem(atPath: base) }
         let lex = try LexiconBuilder.build(.init(wordNetDictDir: dict, wikidataTSV: tsv, version: "t"))
         // "hot dog" / "Barack Obama" are multi-word; they produce no single key.
         #expect(lex.entries["hot dog"] == nil)
@@ -83,7 +100,8 @@ struct LexiconBuilderTests {
 
     @Test("weak single-token QID aliases are not indexed")
     func weakAliasesSkipped() throws {
-        let (dict, tsv) = try fixtures()
+        let (base, dict, tsv) = try fixtures()
+        defer { try? FileManager.default.removeItem(atPath: base) }
         let lex = try LexiconBuilder.build(.init(wordNetDictDir: dict, wikidataTSV: tsv, version: "t"))
         #expect(lex.entries["f"] == nil)
         #expect(lex.entries["git"] == nil)
@@ -93,7 +111,8 @@ struct LexiconBuilderTests {
 
     @Test("build is deterministic")
     func deterministic() throws {
-        let (dict, tsv) = try fixtures()
+        let (base, dict, tsv) = try fixtures()
+        defer { try? FileManager.default.removeItem(atPath: base) }
         let a = try LexiconBuilder.build(.init(wordNetDictDir: dict, wikidataTSV: tsv, version: "t"))
         let b = try LexiconBuilder.build(.init(wordNetDictDir: dict, wikidataTSV: tsv, version: "t"))
         #expect(a == b)

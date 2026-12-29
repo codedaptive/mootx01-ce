@@ -1,99 +1,15 @@
+// FDCBench/main.swift
+//
+// Top-level code of fdc-bench: argument parsing, the cold-start probe, the
+// measurement loop over the FDC workloads, and the report write.
+
 import Foundation
+import BenchPaths
 import Harness
 import LatticeLib
 
-struct Measurement: Codable {
-    let operation: String
-    let workload: String
-    let bytes: Int
-    let tokens: Int
-    let iterations: Int
-    let nsPerCallMin: UInt64
-    let nsPerCallMean: UInt64
-    let nsPerCallStddev: UInt64
-
-    enum CodingKeys: String, CodingKey {
-        case operation, workload, bytes, tokens, iterations
-        case nsPerCallMin = "ns_per_call_min"
-        case nsPerCallMean = "ns_per_call_mean"
-        case nsPerCallStddev = "ns_per_call_stddev"
-    }
-}
-
-struct Report: Codable {
-    let schemaVersion = "fdc-1"
-    let language = "swift"
-    let op = "fdc_classifier_v4"
-    let date: String
-    let generatedAt: String
-    let hardwareTag: String
-    let commitSha: String
-    let classifierVersion: String
-    let dataVersion: String
-    let semanticModelVersion: String
-    let semanticModelSHA256: String
-    let coldStartNs: UInt64
-    let timing: [String: Int]
-    let quickMode: Bool
-    let measurements: [Measurement]
-
-    enum CodingKeys: String, CodingKey {
-        case schemaVersion = "schema_version"
-        case language, op, date
-        case generatedAt = "generated_at"
-        case hardwareTag = "hardware_tag"
-        case commitSha = "commit_sha"
-        case classifierVersion = "classifier_version"
-        case dataVersion = "data_version"
-        case semanticModelVersion = "semantic_model_version"
-        case semanticModelSHA256 = "semantic_model_sha256"
-        case coldStartNs = "cold_start_ns"
-        case timing
-        case quickMode = "quick_mode"
-        case measurements
-    }
-}
-
-let workloads: [(String, String)] = [
-    ("short_resolved", "graph algorithms and information retrieval"),
-    ("medium_resolved", "A deterministic local memory system classifies documents, stores fingerprints, and retrieves related evidence with graph centrality and matrix scoring."),
-    ("long_mixed", Array(repeating: "The memory substrate combines deterministic classification, bitmap filtering, semantic ranking, graph traversal, temporal scoring, and durable audit records.", count: 10).joined(separator: " ")),
-    ("unresolved", "florble quux zibble wump snarkle"),
-    ("code", "func hamming(_ a: UInt64, _ b: UInt64) -> Int { (a ^ b).nonzeroBitCount }")
-]
-
-func usage() -> Never {
-    fputs("usage: fdc-bench [--out <path>] [--quick]\n", stderr)
-    exit(2)
-}
-
-func gitCommit() -> String {
-    let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/git"); p.arguments = ["rev-parse", "HEAD"]
-    let pipe = Pipe(); p.standardOutput = pipe; p.standardError = FileHandle.nullDevice
-    guard (try? p.run()) != nil else { return "unknown" }; p.waitUntilExit()
-    return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "unknown"
-}
-
-func timed(warmupNs: UInt64, measureNs: UInt64, _ body: () -> Int) -> (Int, UInt64, UInt64, UInt64) {
-    var checksum = 0
-    let warm = DispatchTime.now().uptimeNanoseconds
-    repeat { checksum ^= body() } while DispatchTime.now().uptimeNanoseconds - warm < warmupNs
-    var samples: [UInt64] = []
-    let startWindow = DispatchTime.now().uptimeNanoseconds
-    repeat {
-        let start = DispatchTime.now().uptimeNanoseconds
-        checksum ^= body()
-        samples.append(DispatchTime.now().uptimeNanoseconds - start)
-    } while DispatchTime.now().uptimeNanoseconds - startWindow < measureNs
-    withExtendedLifetime(checksum) {}
-    let min = samples.min() ?? 0
-    let meanD = samples.reduce(0.0) { $0 + Double($1) } / Double(max(1, samples.count))
-    let variance = samples.reduce(0.0) { $0 + pow(Double($1) - meanD, 2) } / Double(max(1, samples.count))
-    return (samples.count, min, UInt64(meanD.rounded()), UInt64(sqrt(variance).rounded()))
-}
-
 var quick = false
-var outPath = "fdc-swift.json"
+var outPath: String?
 var i = 1
 while i < CommandLine.arguments.count {
     switch CommandLine.arguments[i] {
@@ -105,8 +21,12 @@ while i < CommandLine.arguments.count {
     i += 1
 }
 
+// A global from another module initializes lazily on first use. Read it here,
+// before the cold-start timer, so building the workload texts is not timed.
+let workloads = fdcWorkloads
+
 let coldStart = DispatchTime.now().uptimeNanoseconds
-_ = FDC.encode(workloads[0].1)
+_ = FDC.encode(workloads[0].text)
 let coldStartNs = DispatchTime.now().uptimeNanoseconds - coldStart
 guard FDC.isAvailable else { fputs("FDC artifacts unavailable\n", stderr); exit(1) }
 
@@ -140,5 +60,12 @@ let report = Report(date: String(now.prefix(10)), generatedAt: now, hardwareTag:
                     coldStartNs: coldStartNs, timing: ["warmup_ms": warmupMs, "measure_ms": measureMs],
                     quickMode: quick, measurements: rows)
 let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-try encoder.encode(report).write(to: URL(fileURLWithPath: outPath), options: .atomic)
-print("  wrote \(outPath)")
+// Default: the dated folder under apps/moot-math-speedtest/results/. `now` is UTC.
+let destination = outPath ?? defaultResultsFile(
+    sourceFile: #filePath, date: String(now.prefix(10)),
+    hardwareTag: Hardware.tag(), fileName: "fdc-swift.json")
+if let failure = writeReport(tool: "fdc-bench", to: destination, encode: { try encoder.encode(report) }) {
+    fputs(failure.message + "\n", stderr)
+    exit(failure.exitCode)
+}
+print("  wrote \(destination)")

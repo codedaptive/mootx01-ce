@@ -1,17 +1,17 @@
 // EngineClock.swift
 //
-// Wall-clock helper for CloudKitStateActor. The HLCGenerator lives on
-// the actor (CloudKitStateActor.swift); nowMillis() feeds it a
-// concrete wall time so the push path stays deterministic and testable.
+// Wall-clock helper for CloudKitStateActor. nowMillis() supplies the wall
+// time that the actor's HLCGenerator (CloudKitStateActor.swift) mints from.
 
 import Foundation
+import SubstrateTypes
 
 extension CloudKitStateActor {
 
     /// Current wall-clock in milliseconds, passed explicitly into
-    /// the HLC generator. Note: the engine also reads Date() when
-    /// assigning lastPushAt and lastPullAt on receipts.
+    /// the HLC generator. The push cycle also reads Date() for lastPushAt;
+    /// the pull cycle reads it once at its start for its cycle timestamps.
     func nowMillis() -> Int64 {
-        Int64(Date().timeIntervalSince1970 * 1000)
+        EpochMillis.from(Date())
     }
 }

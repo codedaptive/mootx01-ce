@@ -4,15 +4,10 @@ import Foundation
 /// One row of the `vectors` table — the canonical record returned by
 /// `VectorStore.vectors(forItemID:)`.
 ///
-/// Lane F rename: `drawerID` → `itemID` (mirrors the `drawer_id` →
-/// `item_id` column rename in the vectors table schema, arch spec §4.1).
-/// Callers that previously read `drawerID` must use `itemID` going
-/// forward. The two names referred to the same concept; the rename
-/// removes the naming ambiguity so the field name agrees with the
-/// column name.
+/// The field names match the `item_id` column (arch spec §4.1).
 ///
 /// Multi-vector: `vectorIndex` (0 for single-vector items; 0..N-1 for
-/// ColBERT token vectors). The UNIQUE constraint on the table is now
+/// ColBERT token vectors). The UNIQUE constraint on the table is
 /// (item_id, vector_index, model_id, generation) — generation is the
 /// shadow-swap generation tag; serving rows carry the model's
 /// serving_generation value.
@@ -22,14 +17,12 @@ import Foundation
 public struct StoredVector: Sendable, Equatable {
     /// Stable primary key (UUID string assigned by the store on
     /// insert). Survives upserts on the same
-    /// `(itemID, vectorIndex, modelID)` triple.
+    /// `(itemID, vectorIndex, modelID)` position within one generation.
     public let id: String
 
     /// The owning item this vector indexes (drawer UUID or chunk UUID).
     ///
-    /// This field was previously named `drawerID`; renamed to `itemID`
-    /// to match the `item_id` column in the vectors table. CorpusKit's
-    /// join is also updated: chunk.id.uuidString == vectorStore.itemID.
+    /// CorpusKit joins on chunk.id.uuidString == vectorStore.itemID.
     public let itemID: String
 
     /// Position of this vector within the item's vector sequence.
@@ -45,9 +38,10 @@ public struct StoredVector: Sendable, Equatable {
     /// string; cross-version comparisons are forbidden.
     public let modelVersion: String
 
-    /// 256-bit engram returned by the embedding model. Non-nil only
-    /// for binary-kind payloads (VectorKind.binary). Float and int8
-    /// payloads are accessible via VectorStore.getPayload.
+    /// 256-bit engram returned by the embedding model. A StoredVector
+    /// is only built from a binary-kind row (VectorKind.binary), so this
+    /// is always that row's engram. Float and int8 payloads are read via
+    /// VectorStore.getPayload.
     public let engram: Engram
 
     /// When this row was filed, in storage-fidelity terms — round-

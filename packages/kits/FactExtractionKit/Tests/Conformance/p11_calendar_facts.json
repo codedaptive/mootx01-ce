@@ -1,0 +1,612 @@
+{
+  "entries": [
+    {
+      "key": "datetime-en",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "June 20, 2027 at 10:00 UTC",
+        "evidenceQuote": "Event: June 20, 2027 at 10:00 UTC",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "2027-06-20T10:00Z",
+      "precision": "minute",
+      "shapeID": "event"
+    },
+    {
+      "key": "datetime-es",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "20 de junio de 2027 a las 10:00 UTC",
+        "evidenceQuote": "Event: 20 de junio de 2027 a las 10:00 UTC",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "2027-06-20T10:00Z",
+      "precision": "minute",
+      "shapeID": "event"
+    },
+    {
+      "key": "datetime-fr",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "20 juin 2027 à 10:00 UTC",
+        "evidenceQuote": "Event: 20 juin 2027 à 10:00 UTC",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "2027-06-20T10:00Z",
+      "precision": "minute",
+      "shapeID": "event"
+    },
+    {
+      "key": "datetime-de",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "20. Juni 2027 um 10:00 UTC",
+        "evidenceQuote": "Event: 20. Juni 2027 um 10:00 UTC",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "2027-06-20T10:00Z",
+      "precision": "minute",
+      "shapeID": "event"
+    },
+    {
+      "key": "datetime-it",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "20 giugno 2027 alle 10:00 UTC",
+        "evidenceQuote": "Event: 20 giugno 2027 alle 10:00 UTC",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "2027-06-20T10:00Z",
+      "precision": "minute",
+      "shapeID": "event"
+    },
+    {
+      "key": "datetime-pt",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "20 de junho de 2027 às 10:00 UTC",
+        "evidenceQuote": "Event: 20 de junho de 2027 às 10:00 UTC",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "2027-06-20T10:00Z",
+      "precision": "minute",
+      "shapeID": "event"
+    },
+    {
+      "key": "datetime-zh",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "2027年6月20日 10:00 UTC",
+        "evidenceQuote": "Event: 2027年6月20日 10:00 UTC",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "2027-06-20T10:00Z",
+      "precision": "minute",
+      "shapeID": "event"
+    },
+    {
+      "key": "datetime-ja",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "2027年6月20日10:00+09:00",
+        "evidenceQuote": "Event: 2027年6月20日10:00+09:00",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "2027-06-20T10:00+09:00",
+      "precision": "minute",
+      "shapeID": "event"
+    },
+    {
+      "key": "datetime-iso-seconds",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "2027-06-20T10:00:45-05:00",
+        "evidenceQuote": "Event: 2027-06-20T10:00:45-05:00",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "2027-06-20T10:00:45-05:00",
+      "precision": "second",
+      "shapeID": "event"
+    },
+    {
+      "key": "datetime-local-no-zone",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "20 juin 2027 à 10:00",
+        "evidenceQuote": "Event: 20 juin 2027 à 10:00",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "2027-06-20T10:00",
+      "precision": "minute",
+      "shapeID": "event"
+    },
+    {
+      "key": "datetime-no-year",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "20 giugno alle 10:00 GMT",
+        "evidenceQuote": "Event: 20 giugno alle 10:00 GMT",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "--06-20T10:00Z",
+      "precision": "minute",
+      "shapeID": "event"
+    },
+    {
+      "key": "datetime-utc-offset",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "20 de junio de 2027 a las 10:00 UTC+02:30",
+        "evidenceQuote": "Event: 20 de junio de 2027 a las 10:00 UTC+02:30",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "2027-06-20T10:00+02:30",
+      "precision": "minute",
+      "shapeID": "event"
+    },
+    {
+      "key": "birthday-it",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "birthday_on",
+        "object": "12 marzo",
+        "evidenceQuote": "Event: 12 marzo",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "--03-12",
+      "precision": "monthDay",
+      "shapeID": "birthday"
+    },
+    {
+      "key": "birthday-pt",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "birthday_on",
+        "object": "12 de março",
+        "evidenceQuote": "Event: 12 de março",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "--03-12",
+      "precision": "monthDay",
+      "shapeID": "birthday"
+    },
+    {
+      "key": "birthday-zh",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "birthday_on",
+        "object": "3月12日",
+        "evidenceQuote": "Event: 3月12日",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "--03-12",
+      "precision": "monthDay",
+      "shapeID": "birthday"
+    },
+    {
+      "key": "birthday-ja",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "birthday_on",
+        "object": "3月12日",
+        "evidenceQuote": "Event: 3月12日",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "--03-12",
+      "precision": "monthDay",
+      "shapeID": "birthday"
+    },
+    {
+      "key": "calendar-iso-day",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "2027-06-20",
+        "evidenceQuote": "Event: 2027-06-20",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "2027-06-20",
+      "precision": "day",
+      "shapeID": "event"
+    },
+    {
+      "key": "calendar-iso-month",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "2027-06",
+        "evidenceQuote": "Event: 2027-06",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "2027-06",
+      "precision": "month",
+      "shapeID": "event"
+    },
+    {
+      "key": "calendar-iso-year",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "2027",
+        "evidenceQuote": "Event: 2027",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "2027",
+      "precision": "year",
+      "shapeID": "event"
+    },
+    {
+      "key": "calendar-iso-yearless",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "--06-20",
+        "evidenceQuote": "Event: --06-20",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "accepted",
+      "normalizedValue": "--06-20",
+      "precision": "monthDay",
+      "shapeID": "event"
+    },
+    {
+      "key": "datetime-invalid-0",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "20 junio 2027 a las 24:00 UTC",
+        "evidenceQuote": "Event: 20 junio 2027 a las 24:00 UTC",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "invalidCalendarValue",
+      "normalizedValue": null,
+      "precision": null,
+      "shapeID": null
+    },
+    {
+      "key": "datetime-invalid-1",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "20 junio 2027 a las 10:60 UTC",
+        "evidenceQuote": "Event: 20 junio 2027 a las 10:60 UTC",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "invalidCalendarValue",
+      "normalizedValue": null,
+      "precision": null,
+      "shapeID": null
+    },
+    {
+      "key": "datetime-invalid-2",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "20 junio 2027 a las 10:00:60 UTC",
+        "evidenceQuote": "Event: 20 junio 2027 a las 10:00:60 UTC",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "invalidCalendarValue",
+      "normalizedValue": null,
+      "precision": null,
+      "shapeID": null
+    },
+    {
+      "key": "datetime-invalid-3",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "20 junio 2027 a las 10:00 CST",
+        "evidenceQuote": "Event: 20 junio 2027 a las 10:00 CST",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "invalidCalendarValue",
+      "normalizedValue": null,
+      "precision": null,
+      "shapeID": null
+    },
+    {
+      "key": "datetime-invalid-4",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "20 junio 2027 a las 10:00+14:01",
+        "evidenceQuote": "Event: 20 junio 2027 a las 10:00+14:01",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "invalidCalendarValue",
+      "normalizedValue": null,
+      "precision": null,
+      "shapeID": null
+    },
+    {
+      "key": "datetime-invalid-5",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "20 junio 2027 a las 10:00+02:99",
+        "evidenceQuote": "Event: 20 junio 2027 a las 10:00+02:99",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "invalidCalendarValue",
+      "normalizedValue": null,
+      "precision": null,
+      "shapeID": null
+    },
+    {
+      "key": "datetime-invalid-6",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "29 febrero 2027 a las 10:00 UTC",
+        "evidenceQuote": "Event: 29 febrero 2027 a las 10:00 UTC",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "invalidCalendarValue",
+      "normalizedValue": null,
+      "precision": null,
+      "shapeID": null
+    },
+    {
+      "key": "datetime-invalid-7",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "06/07/2027 10:00 UTC",
+        "evidenceQuote": "Event: 06/07/2027 10:00 UTC",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "invalidCalendarValue",
+      "normalizedValue": null,
+      "precision": null,
+      "shapeID": null
+    },
+    {
+      "key": "datetime-invalid-8",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "junio 2027 10:00 UTC",
+        "evidenceQuote": "Event: junio 2027 10:00 UTC",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "invalidCalendarValue",
+      "normalizedValue": null,
+      "precision": null,
+      "shapeID": null
+    },
+    {
+      "key": "datetime-invalid-9",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "10:00 UTC",
+        "evidenceQuote": "Event: 10:00 UTC",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "invalidCalendarValue",
+      "normalizedValue": null,
+      "precision": null,
+      "shapeID": null
+    },
+    {
+      "key": "datetime-invalid-10",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "20 junio 2027 a las 10:0 UTC",
+        "evidenceQuote": "Event: 20 junio 2027 a las 10:0 UTC",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "invalidCalendarValue",
+      "normalizedValue": null,
+      "precision": null,
+      "shapeID": null
+    },
+    {
+      "key": "datetime-invalid-11",
+      "candidate": {
+        "subject": "Jack",
+        "predicate": "event_on",
+        "object": "2027年2月30日10:00 UTC",
+        "evidenceQuote": "Event: 2027年2月30日10:00 UTC",
+        "confidence": 0.99,
+        "assertionKind": "asserted",
+        "searchAliases": []
+      },
+      "polarity": "positive",
+      "modality": "factual",
+      "attribution": null,
+      "outcome": "invalidCalendarValue",
+      "normalizedValue": null,
+      "precision": null,
+      "shapeID": null
+    }
+  ]
+}

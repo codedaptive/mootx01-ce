@@ -5,6 +5,8 @@ import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import AriaMCP
+import AriaMCPTestSupport
+import ServingLib
 
 /// Coverage that the stdio loop pipes one newline-delimited request
 /// frame through the dispatcher and writes one newline-delimited
@@ -26,8 +28,10 @@ struct StdioFramingTests {
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)
         )
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
+        let handle = try await kit.open(
+            storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: pinnedCaptureInstant)
         let dispatcher = ARIA_MCPDispatcher(
             info: .init(name: "ARIA_MCP", version: "test"),
             tooling: ToolDispatcher(kit: kit, handle: handle)
@@ -73,8 +77,10 @@ struct StdioFramingTests {
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)
         )
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
+        let handle = try await kit.open(
+            storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: pinnedCaptureInstant)
         let dispatcher = ARIA_MCPDispatcher(
             info: .init(name: "ARIA_MCP", version: "test"),
             tooling: ToolDispatcher(kit: kit, handle: handle)
@@ -93,7 +99,7 @@ struct StdioFramingTests {
         try inPipe.fileHandleForWriting.write(contentsOf: payload)
         try inPipe.fileHandleForWriting.close()
 
-        // Drain the output pipe concurrently: the 68-tool tools/list response
+        // Drain the output pipe concurrently: the tools/list response
         // exceeds the kernel pipe buffer, so `StdioServer.write`'s blocking
         // write(2) deadlocks if nothing reads until server.run() returns.
         // readToEnd() consumes as the server writes and returns on the EOF
@@ -122,8 +128,10 @@ struct StdioFramingTests {
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)
         )
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
+        let handle = try await kit.open(
+            storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: pinnedCaptureInstant)
         let server = StdioServer(dispatcher: ARIA_MCPDispatcher(
             info: .init(name: "ARIA_MCP", version: "test"),
             tooling: ToolDispatcher(kit: kit, handle: handle)
@@ -172,7 +180,7 @@ struct StdioFramingTests {
         #expect(structured["meta"]?.objectValue?["effect"] == JSONValue.string("read"))
     }
 
-    /// Verifies the frame size cap (CAND-051): a frame that exceeds the cap
+    /// Verifies the frame size cap: a frame that exceeds the cap
     /// without a newline terminator causes the server to close input cleanly
     /// rather than growing the buffer unboundedly. The writer gets no response
     /// (the server never dispatched a frame) and the server exits without panic.
@@ -182,31 +190,20 @@ struct StdioFramingTests {
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)
         )
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
+        let handle = try await kit.open(
+            storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: pinnedCaptureInstant)
         let dispatcher = ARIA_MCPDispatcher(
             info: .init(name: "ARIA_MCP", version: "test"),
             tooling: ToolDispatcher(kit: kit, handle: handle)
         )
         let server = StdioServer(dispatcher: dispatcher)
 
-        // Use a small maxFrameBytes so the test runs quickly without allocating 4 MiB.
-        // 64 bytes cap, 65 bytes payload: same logic, much less memory.
-        //
-        // A prior version of this test also staged a literal 4 MiB + 1 byte
-        // payload on a separate, never-drained `inPipe`/`outPipe` pair to
-        // exercise the cap "for real" before the smaller/faster case was
-        // introduced below. That write was never read by anything: the OS
-        // pipe buffer (~64 KiB on macOS) filled and the synchronous
-        // `FileHandle.write(contentsOf:)` call blocked in the `write(2)`
-        // syscall forever (confirmed via `sample` on the hung process —
-        // stack bottoms out in `NSFileHandle.write` → `write`). Every run of
-        // this test hung the `.serialized` "Stdio framing" suite
-        // indefinitely, stalling the full test binary. The behavior this
-        // test proves (frame-size cap trips and the server exits cleanly
-        // with no response) is fully covered by the smallCap/smallPayload
-        // case below, so the oversized/unread pipe setup was dead weight,
-        // not additional coverage — removed rather than fixed-in-place.
+        // Use a small maxFrameBytes so the test runs quickly without allocating 4 MiB:
+        // 64 bytes cap, 65 bytes payload: same logic, much less memory. A 4 MiB payload
+        // written to a pipe nobody reads would block in write(2) once the pipe buffer
+        // fills.
         let smallCap = 64
         let smallPayload = Data(repeating: 0x42 /* 'B' */, count: smallCap + 1)
 
@@ -233,8 +230,10 @@ struct StdioFramingTests {
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)
         )
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
+        let handle = try await kit.open(
+            storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: pinnedCaptureInstant)
         let dispatcher = ARIA_MCPDispatcher(
             info: .init(name: "ARIA_MCP", version: "test"),
             tooling: ToolDispatcher(kit: kit, handle: handle)
@@ -259,5 +258,42 @@ struct StdioFramingTests {
         #expect(object["id"] == .null)
         let error = try #require(object["error"]?.objectValue)
         #expect(error["code"] == .integer(Int64(JSONRPCErrorCode.parseError)))
+    }
+
+    @Test(arguments: [
+        ("\r\n{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\r\n", 1),
+        ("\r\r\n{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\r\n", 1),
+        ("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}", 1), ("\r", 0),
+    ])
+    func finalLineFraming(input bytes: String, replies expected: Int) async throws {
+        let kit = GeniusLocusKit()
+        let owner = OwnerCredentials(ownerIdentifier: "aria-mcp-cr-framing-tests")
+        let storage = InMemoryStorage(
+            configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)
+        )
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
+        let handle = try await kit.open(
+            storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: pinnedCaptureInstant)
+        let server = StdioServer(dispatcher: ARIA_MCPDispatcher(
+            info: .init(name: "ARIA_MCP", version: "test"),
+            tooling: ToolDispatcher(kit: kit, handle: handle)
+        ))
+        let input = Pipe(), output = Pipe()
+        try input.fileHandleForWriting.write(contentsOf: Data(bytes.utf8))
+        try input.fileHandleForWriting.close()
+        await server.run(input: input.fileHandleForReading, output: output.fileHandleForWriting)
+        try output.fileHandleForWriting.close()
+
+        let response = try output.fileHandleForReading.readToEnd() ?? Data()
+        guard expected == 1 else { #expect(response.isEmpty); return }
+        let replies = response.split(separator: 0x0A)
+        #expect(replies.count == 1)
+        let reply = try #require(replies.last)
+        let object = try #require(JSONValue.parse(Data(reply)).objectValue)
+        #expect(object["jsonrpc"] == .string("2.0"))
+        #expect(object["id"] == .integer(1))
+        #expect(object["result"] != nil)
+        #expect(object["error"] == nil)
     }
 }

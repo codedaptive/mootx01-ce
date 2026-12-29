@@ -8,7 +8,7 @@ LLM context tokens.
 - Prefer the visible MOOTx01 tool names below when the harness exposes them directly.
 - If the harness namespaces MCP tools (e.g. `mcp__mootx01__moot_memory_search`,
   `mootx01.moot_memory_search`, or another server-prefixed variant), use the
-  equivalent namespaced tool — preserve the intent, not the literal string.
+  equivalent namespaced tool: preserve the intent, not the literal string.
 - If MOOTx01 tools are expected but unavailable, say so plainly and answer only from
   current context. Never claim memory recall happened unless a MOOTx01 query actually ran.
 
@@ -97,7 +97,7 @@ LLM context tokens.
 ## Migration
 
 - `moot_migration_run` - benchmark migration plans against a corpus with the zero-silent-loss gate. Returns ranked survivors with branch ids.
-- `moot_migration_confirm` - promote the winning migration branch and discard losers. Requires explicit confirmation.
+- `moot_migration_confirm` - promote the winning migration branch (`winner_branch_id`, optional) and discard losers (`discard_branch_ids`). Without a winner it is discard-only: `discard_branch_ids` must then be a non-empty array, and only branches marked disqualified are released.
 
 ## Federation
 

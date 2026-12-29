@@ -1,20 +1,17 @@
 // SensitivityCeilingTests.swift
 //
-// Security-boundary tests for GLK-CEILING.
+// Security-boundary tests for the write verbs' sensitivity rule.
 //
-// GeniusLocusKit imposes a sensitivity ceiling at .elevated: write verbs
-// that resolve a target row must refuse .restricted/.secret targets and
-// produce an error indistinguishable from what an absent-row target would
-// produce, providing no existence oracle to the caller.
-//
-// These tests pin that guarantee for both affected write verbs:
-//
-//   P1 — expunge refuses a .restricted target with the absent-row error.
-//        The row must survive unchanged after the refusal.
+//   P1 — the tombstone (expunge) of a .restricted target under the default
+//        .elevated unlock is skipped and counted, never a not-found error
+//        (LOCUSKIT_SPEC § B-8c, Bob 2026-10-13). The row survives unchanged;
+//        a caller unlocked to .restricted tombstones it.
 //   P2 — retireKGFact refuses a fact whose own adjectiveSensitivity is
 //        .restricted (inherited from its .restricted source drawer via
 //        captureKGFact's adjective-bitmap copy) with the absent-fact error.
 //        The fact must survive active after the refusal.
+//   P3 — a .restricted lineage sibling of a .normal target is skipped and
+//        counted, never named, while the target is tombstoned.
 
 import Testing
 import Foundation
@@ -24,7 +21,7 @@ import PersistenceKit
 import PersistenceKitInMemory
 @testable import GeniusLocusKit
 
-@Suite("Sensitivity ceiling — write verbs refuse above-ceiling targets")
+@Suite("Sensitivity ceiling — write verbs and the tombstone's unlock")
 struct SensitivityCeilingTests {
 
     // MARK: - Scaffolding
@@ -36,29 +33,27 @@ struct SensitivityCeilingTests {
         let owner = OwnerCredentials(ownerIdentifier: "owner-sensitivity-ceiling-tests")
         let config = EstateConfiguration(estateID: UUID(), backend: .inMemory)
         let storage = InMemoryStorage(configuration: config)
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: testNow)
+        let handle = try await kit.open(storage: storage, owner: owner, now: testNow)
         return (kit, handle)
     }
 
     /// Fixed timestamp shared across tests — 2026-01-01T00:00:00Z.
     private var testNow: Date { Date(timeIntervalSince1970: 1_735_689_600) }
 
-    // MARK: - P1: expunge refuses .restricted target
+    // MARK: - P1: the tombstone skips a .restricted target and counts it
 
-    /// Expunge must refuse a .restricted target with the same error a
-    /// genuinely missing row produces. No existence oracle is provided to the
-    /// caller: the ceiling and absent-row paths both route through remap with
-    /// LocusKitError.drawerNotFound, so the only observable difference is the
-    /// row id. The row must remain in storage — non-tombstoned, content
-    /// byte-identical — after the refusal.
+    /// The verb passes the frame's unlock (default .elevated) to the storage
+    /// tombstone, which reads the target's tier, read up, inside its own
+    /// transaction. A .restricted target is above it: the verb returns zero
+    /// tombstoned and one skipped, with no error, and the row survives. A
+    /// genuinely absent id still throws.
     @Test
-    func expungeRefusesRestrictedTargetWithAbsentRowError() async throws {
+    func expungeSkipsRestrictedTargetAboveTheUnlockAndCountsIt() async throws {
         let (kit, handle) = try await openOneEstate()
 
-        // Seed a .restricted drawer: above the .elevated ceiling.
         var frame = CaptureFrame(
-            content: "restricted drawer that must not be erasable by an .elevated caller",
+            content: "restricted drawer that must not be tombstoned by an .elevated caller",
             channel: .typed,
             room: "ceiling-tests",
             latticeAnchor: .udc("000"),
@@ -66,59 +61,35 @@ struct SensitivityCeilingTests {
             embeddingModelID: "test-model-v1"
         )
         frame.sensitivity = .restricted
-        let drawer = try await kit.capture(handle, frame)
+        let drawer = try await kit.capture(handle, frame, now: testNow)
 
-        // Observe the absent-row error from a row that genuinely does not exist.
-        // The ceiling and absent-row paths both route through remap, so this is
-        // the ground truth: the ceiling error must be the same after id substitution.
-        let absentID = UUID().uuidString
-        var absentErrorRaw: Error?
-        do {
+        await #expect(throws: (any Error).self, "a genuinely absent row must still throw") {
             _ = try await kit.expunge(
-                handle,
-                ExpungeFrame(rowID: absentID, reason: "absent-row-probe", confirmation: true)
-            )
-        } catch {
-            absentErrorRaw = error
+                handle, ExpungeFrame(rowID: UUID().uuidString, reason: "absent-row-probe", confirmation: true),
+                now: testNow)
         }
-        let absentError = try #require(absentErrorRaw, "a genuinely absent row must produce an error")
 
-        // Observe the ceiling error for the .restricted row.
-        var ceilingErrorRaw: Error?
-        do {
-            _ = try await kit.expunge(
-                handle,
-                ExpungeFrame(rowID: drawer.id, reason: "ceiling-probe", confirmation: true)
-            )
-        } catch {
-            ceilingErrorRaw = error
-        }
-        let ceilingError = try #require(ceilingErrorRaw, "expunge must throw for a .restricted target")
+        let outcome = try await kit.expunge(
+            handle, ExpungeFrame(rowID: drawer.id, reason: "ceiling-probe", confirmation: true),
+            now: testNow)
+        #expect(outcome == ExpungeVerbOutcome(refusedSiblingIDs: [], skippedAboveUnlock: 1,
+                                               skippedNotExportable: 0, tombstonedCount: 0),
+                "zero tombstoned and one skipped; got \(outcome)")
 
-        // Normalize: replace the absent id with the restricted row id in the
-        // observed absent error. Both paths go through remap; the only difference
-        // is the id embedded in the reason. This assertion goes red if the two
-        // paths ever diverge, regardless of what either string contains.
-        let normalizedAbsent = String(describing: absentError)
-            .replacingOccurrences(of: absentID, with: drawer.id)
-        let ceilingStr = String(describing: ceilingError)
-        #expect(
-            normalizedAbsent == ceilingStr,
-            "ceiling error must match absent-row error; absent='\(normalizedAbsent)' ceiling='\(ceilingStr)'"
-        )
-
-        // The row must survive: non-tombstoned and content intact.
         let estate = try await kit.estate(for: handle)
         let rowAfter = try await estate.allDrawers().first { $0.id == drawer.id }
-        #expect(rowAfter != nil, "the .restricted drawer must still exist after the refused expunge")
-        #expect(
-            rowAfter?.state != .tombstoned,
-            "state must remain active, not tombstoned; got \(String(describing: rowAfter?.state))"
-        )
-        #expect(
-            rowAfter?.content == drawer.content,
-            "content must be byte-identical to what was captured"
-        )
+        #expect(rowAfter != nil, "the .restricted drawer must still exist after the skip")
+        #expect(rowAfter?.state != .tombstoned,
+                "state must remain active, not tombstoned; got \(String(describing: rowAfter?.state))")
+        #expect(rowAfter?.content == drawer.content, "content must be byte-identical to what was captured")
+
+        // A caller unlocked to .restricted can read the row, so it tombstones it.
+        let unlocked = try await kit.expunge(
+            handle, ExpungeFrame(rowID: drawer.id, reason: "unlocked caller", confirmation: true,
+                                 sensitivityCeiling: .restricted),
+            now: testNow.addingTimeInterval(1))
+        #expect(unlocked.tombstonedCount == 1)
+        #expect(unlocked.skippedAboveUnlock == 0)
     }
 
     // MARK: - P2: retireKGFact refuses a fact with .restricted adjectiveSensitivity
@@ -144,7 +115,7 @@ struct SensitivityCeilingTests {
             embeddingModelID: "test-model-v1"
         )
         sourceFrame.sensitivity = .restricted
-        let sourceDrawer = try await kit.capture(handle, sourceFrame)
+        let sourceDrawer = try await kit.capture(handle, sourceFrame, now: testNow)
 
         let fact = try await kit.captureKGFact(
             handle,
@@ -218,22 +189,22 @@ struct SensitivityCeilingTests {
 
     // MARK: - P3: sibling above ceiling survives byte-identical through the lineage cascade
 
-    /// The GLK erase verb passes .elevated as the sensitivity ceiling to the
-    /// lineage cascade. A sibling whose tier exceeds .elevated is refused:
-    /// left byte-identical (content verbatim, state unchanged, both bitmaps
-    /// unchanged, tombstonedAt nil) and its id recorded in refusedSiblingIDs.
-    /// The target, which is at or below the ceiling, is tombstoned normally.
+    /// The GLK tombstone verb passes the frame's unlock (default .elevated) to
+    /// the lineage cascade. A sibling whose tier exceeds it is skipped: left
+    /// byte-identical (content verbatim, state unchanged, both bitmaps
+    /// unchanged, tombstonedAt nil) and counted in skippedAboveUnlock, never
+    /// named (LOCUSKIT_SPEC § B-8c). The target, within the unlock, is
+    /// tombstoned normally.
     ///
     /// Two fixture values pinned so a reader can see which branch runs:
     ///   Target  id: targetID   tier: .normal  (raw 0 ≤ ceiling raw 16 — admitted)
-    ///   Sibling id: siblingID  tier: .restricted (raw 32 > ceiling raw 16 — refused)
+    ///   Sibling id: siblingID  tier: .restricted (raw 32 > unlock raw 16 — skipped)
     @Test
-    func expungeSiblingAboveCeilingIsRefusedByteIdentical() async throws {
+    func expungeSiblingAboveTheUnlockIsSkippedByteIdentical() async throws {
         let (kit, handle) = try await openOneEstate()
 
-        // Seed the target: a .normal drawer the erase verb admits.
-        // The GLK step 0.5 ceiling check allows .normal (raw 0) through
-        // because it is at or below .elevated (raw 16).
+        // Seed the target: a .normal drawer (raw 0), within the .elevated
+        // unlock (raw 16).
         let targetFrame = CaptureFrame(
             content: "normal-tier target that the erase verb admits — raw sensitivity 0",
             channel: .typed,
@@ -242,7 +213,7 @@ struct SensitivityCeilingTests {
             addedBy: "sensitivity-ceiling-tests",
             embeddingModelID: "test-model-v1"
         )
-        let targetDrawer = try await kit.capture(handle, targetFrame)
+        let targetDrawer = try await kit.capture(handle, targetFrame, now: testNow)
         let targetID = targetDrawer.id
 
         // Seed the sibling: a .restricted drawer in the SAME lineage.
@@ -258,12 +229,12 @@ struct SensitivityCeilingTests {
         )
         siblingFrame.sensitivity = .restricted
         siblingFrame.lineageID = targetDrawer.lineageID
-        let siblingDrawer = try await kit.capture(handle, siblingFrame)
+        let siblingDrawer = try await kit.capture(handle, siblingFrame, now: testNow.addingTimeInterval(1))
         let siblingID = siblingDrawer.id
 
         // Snapshot the sibling's bitmaps before the erase so we can
         // prove byte-identity after (matching the assertion model in
-        // LocusKitTests/ExpungeTests.swift:547–573).
+        // LocusKitTests/ExpungeTests+S3SiblingRefusal.swift `s3RefusedAcceptedSiblingLeftIntact`).
         let sibContentBefore = siblingDrawer.content
         let sibAdjBefore = siblingDrawer.adjectiveBitmap
         let sibOpBefore = siblingDrawer.operationalBitmap
@@ -305,11 +276,11 @@ struct SensitivityCeilingTests {
             "sibling tombstonedAt must remain nil — it was not erased"
         )
 
-        // The sibling must appear in refusedSiblingIDs so the partial
-        // expunge is detectable to the caller (SPEC B-8b, MXE-FA).
-        #expect(
-            outcome.refusedSiblingIDs.contains(siblingID),
-            "the .restricted sibling's id must appear in refusedSiblingIDs; got \(outcome.refusedSiblingIDs)"
-        )
+        // The sibling is counted, never named, so the partial tombstone is
+        // detectable to the caller (SPEC B-8b, MXE-FA; LOCUSKIT_SPEC § B-8c).
+        #expect(outcome.skippedAboveUnlock == 1, "the .restricted sibling is counted; got \(outcome)")
+        #expect(!outcome.refusedSiblingIDs.contains(siblingID),
+                "a skipped sibling is never named; got \(outcome.refusedSiblingIDs)")
+        #expect(outcome.tombstonedCount == 1, "the target is tombstoned")
     }
 }

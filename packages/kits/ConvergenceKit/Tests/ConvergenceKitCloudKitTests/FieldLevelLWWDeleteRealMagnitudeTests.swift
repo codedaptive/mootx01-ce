@@ -1,35 +1,13 @@
 // FieldLevelLWWDeleteRealMagnitudeTests.swift
 //
-// Gap 6 regression test for the CK-delete regression Kong found while
-// auditing the narrow (column-store-only) version of this fix: a
-// column-only widening makes local column HLCs full-width while the
-// row-grain tombstone HLC arriving via the (then still-truncated)
-// OutboxEntry/_ck_sync_meta carrier stays truncated — reproducing the
-// truncated-vs-lossless mismatch one level up, in the OPPOSITE direction
-// (a genuinely NEWER delete could look "not newer enough" against an
-// artificially-inflated local column HLC, or the reverse). D38.1 widened
-// the fix to every carrier atomically specifically to close this.
+// Delete correctness under fieldLevelLWW at real HLC magnitude.
 //
-// This test proves, at REAL HLC magnitude, on `.fieldLevelLWW` tables:
-//   (a) a genuinely NEWER tombstone correctly HARD-DELETES the row
-//       (deletes actually apply — Kong's regression, now closed).
-//   (b) a genuinely OLDER (stale) tombstone is correctly REJECTED —
-//       edit-beats-delete still holds at real magnitude (not just always-
-//       reject or always-accept from a magnitude mismatch).
+// (a) A genuinely newer tombstone hard-deletes the row.
+// (b) A genuinely older tombstone is rejected. Edit-beats-delete holds at real
+//     magnitude, not only because a magnitude mismatch makes every delete lose.
 //
-// ISOLATION NOTE: both scenarios are gated by
-// `FieldLWWMerge.tombstoneWins(tombstoneHLC:localColumnHLCs:)`, which
-// compares against COLUMN-grain HLCs (`ColumnHLCStore.readAll`) — fixed
-// earlier in this same pass, alongside CloudKit's ColumnHLCStore fix. That
-// fix's own red-before/green-after proof lives in
-// ColumnHLCFullWidthRoundTripTests.swift and
-// FieldLevelLWWFullWidthOrderingMoneyTests.swift; this file was NOT
-// independently re-verified via `git stash` (the `OutboxEntry.packedHLC` →
-// `hlcWireBytes` struct rename spans the whole module, so a partial stash
-// fails to compile rather than cleanly isolating one carrier) — it is a
-// genuine, currently-passing regression test for the specific "does a
-// delete actually apply / get correctly rejected under fieldLevelLWW at
-// real magnitude" claim, layered on top of an already-proven fix.
+// Both scenarios are gated by FieldLWWMerge.tombstoneWins(tombstoneHLC:localColumnHLCs:),
+// which compares against column-grain HLCs read through ColumnHLCStore.readAll.
 
 import Testing
 import Foundation
@@ -40,7 +18,7 @@ import PersistenceKitInMemory
 import ConvergenceKit
 @testable import ConvergenceKitCloudKit
 
-@Suite("Gap 6 — fieldLevelLWW delete correctness at real magnitude (Kong's CK-delete regression, D38.1)")
+@Suite("Gap 6 — fieldLevelLWW delete correctness at real magnitude (CK-delete regression, D38.1)")
 struct FieldLevelLWWDeleteRealMagnitudeTests {
 
     static let truncationCeiling: Int64 = 0xFF_FFFF_FFFF
@@ -118,7 +96,7 @@ struct FieldLevelLWWDeleteRealMagnitudeTests {
         let rows = try await storage.rowStore.query(
             table: "items", where: .eq(Column(table: "items", name: "id"), .uuid(rowID)))
         #expect(rows.isEmpty,
-                "gap 6 (Kong's CK-delete regression): a genuinely newer tombstone must hard-delete the row on fieldLevelLWW at real magnitude")
+                "gap 6 (CK-delete regression): a genuinely newer tombstone must hard-delete the row on fieldLevelLWW at real magnitude")
     }
 
     @Test("(b) a stale (older) tombstone is rejected on fieldLevelLWW, real magnitude (edit-beats-delete)")

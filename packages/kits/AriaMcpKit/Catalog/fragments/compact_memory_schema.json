@@ -1,0 +1,38 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "context": {
+      "type": "string"
+    },
+    "event_time": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "excerpt": {
+      "maxLength": 512,
+      "type": "string"
+    },
+    "fetch": {
+      "$fragment": "fetch_schema"
+    },
+    "memory_id": {
+      "format": "uuid",
+      "type": "string"
+    },
+    "provenance": {
+      "type": "string"
+    },
+    "score": {
+      "type": "number"
+    },
+    "subject": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "memory_id",
+    "event_time",
+    "fetch"
+  ],
+  "type": "object"
+}

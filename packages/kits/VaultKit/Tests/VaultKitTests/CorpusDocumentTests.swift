@@ -2,29 +2,26 @@ import Foundation
 import Testing
 @testable import VaultKit
 
-// VK_IR_01 — CorpusDocument envelope tests.
+// CorpusDocument envelope tests.
 //
 // The golden fixture `Fixtures/corpus_document_v1.json` is the shared
-// cross-language conformance vector: the Rust suite
-// (`rust/tests/corpus_document.rs`) loads the SAME file and asserts the
-// same byte-for-byte encode and value-for-value decode. Any change to
-// the fixture must keep both suites green in the same commit.
+// cross-language conformance vector. Every port's suite loads the same file and
+// asserts the same byte-for-byte encode and value-for-value decode. Any change to
+// the fixture must keep all suites green.
 
 @Suite("CorpusDocument canonical envelope")
 struct CorpusDocumentTests {
 
-    /// Path of the shared golden fixture, resolved relative to this
-    /// source file so no Package.swift resource processing is needed
-    /// (the Rust suite reaches the same file via CARGO_MANIFEST_DIR).
+    /// Path of the shared golden fixture, resolved relative to this source file
+    /// so no Package.swift resource processing is needed.
     static var fixtureURL: URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .appendingPathComponent("Fixtures/corpus_document_v1.json")
     }
 
-    /// The canonical sample document. The Rust test constructs the
-    /// exact same document — field for field — so both ports prove
-    /// they serialize identical values to identical bytes.
+    /// The canonical sample document. Every port constructs the same document,
+    /// field for field, so each proves identical values serialize to identical bytes.
     static func goldenDocument() -> CorpusDocument {
         let fullFidelityNote = NoteIR(
             stableSourceKey: "projects/alpha/fact-sheet",

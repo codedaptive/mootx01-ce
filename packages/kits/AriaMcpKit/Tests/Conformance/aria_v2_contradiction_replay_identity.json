@@ -1,0 +1,25 @@
+{
+  "description": "Pins aria-v2 replay identity: lowercase SHA-256 of UTF-8 analysis_ref, NUL, then UTF-8 candidate_id; includes a shifted boundary and non-ASCII.",
+  "cases": [
+    {
+      "analysis_ref": "analysis_11111111-2222-4333-8444-555555555555",
+      "candidate_id": "candidate_aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+      "replay_identity": "aria-v2:3d8e45a8c57dc89a7bf07e2ff0c4f0ec65dc9d5e1f3aa6c3fb9ebb00319d2d08"
+    },
+    {
+      "analysis_ref": "analysis_12345678-1234-4234-8234-123456789abc",
+      "candidate_id": "candidate_87654321-4321-4321-8321-cba987654321",
+      "replay_identity": "aria-v2:deac19aea4c0d8ac8aabe3b690a6950df135e9479148d484ff162a8ee59a7d28"
+    },
+    {
+      "analysis_ref": "analysis_12345678-1234-4234-8234-123456789abcc",
+      "candidate_id": "andidate_87654321-4321-4321-8321-cba987654321",
+      "replay_identity": "aria-v2:4967d623ea84fc6bbb5361539db96b54292aea95d26f469d967a10c6d093ad40"
+    },
+    {
+      "analysis_ref": "analysis_abcdefab-cdef-4abc-8def-abcdefabcdef_é",
+      "candidate_id": "candidate_fedcbafe-dcba-4fed-8cba-fedcbafedcba_記憶",
+      "replay_identity": "aria-v2:e45df7ef02961dcb94dc135b6c3fc011c07b389b12ef37dfa7878148ef2d665c"
+    }
+  ]
+}

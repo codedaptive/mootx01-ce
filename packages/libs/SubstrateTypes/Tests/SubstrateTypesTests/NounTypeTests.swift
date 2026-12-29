@@ -1,10 +1,8 @@
 // NounTypeTests.swift
 //
 // Per-type suite for NounType, the eight wire-stable noun categories
-// (cookbook §2.5). The Rust `noun_type.rs` module carries no inline
-// tests; this suite asserts the contract from source: raw values are
-// fixed (0..7) and must never be renumbered, and round-trip through
-// rawValue holds.
+// (cookbook §2). Like the Rust `noun_type.rs` test, this suite pins
+// raw values 0..7; it also checks round-trips through rawValue.
 
 import Testing
 @testable import SubstrateTypes

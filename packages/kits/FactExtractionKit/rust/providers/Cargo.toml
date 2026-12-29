@@ -1,0 +1,70 @@
+[package]
+name = "fact-extraction-kit-providers"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.81"
+description = "Concrete providers for FactExtractionKit, including NuExtract in the process's mootai child."
+license = "MIT OR Apache-2.0"
+publish = false
+autotests = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# Integration-group program, run with GROUP=integration. Plain cargo test leaves it out;
+# moot-test refuses the crate without test = false.
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
+
+# Validation-group program: the shipped judge packages' accuracy at their cut, run with
+# GROUP=validation. Plain cargo test leaves it out; moot-test refuses the crate without test = false.
+[[test]]
+name = "validation"
+path = "tests/validation/main.rs"
+test = false
+
+[lib]
+name = "fact_extraction_kit_providers"
+path = "src/lib.rs"
+
+[features]
+default = []
+test-support = []
+
+[dependencies]
+sha2 = "0.10"
+fact-extraction-kit = { path = ".." }
+model-runtime-kit = { path = "../../../ModelRuntimeKit/rust" }
+uuid = { version = "1", features = ["v4"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = "2"
+# native-tls: the Jev judge's hand-built HTTPS client (jev_fact_judge.rs; R2 B:
+# no new crate, the native-tls already approved for PersistenceKit's Postgres
+# TLS). Same version line as PersistenceKit's
+# (0.2, 0.2.18 in Cargo.lock), so the lock gains no crate, only this edge.
+native-tls = "0.2"
+ort = { version = "=2.0.0-rc.10", default-features = false, features = ["std", "load-dynamic", "half"] }
+half = "2"
+model-runtime-kit-providers = { path = "../../../ModelRuntimeKit/rust/providers" }
+# onnx-runtime-lib: the one owner of ONNX Runtime initialization in the process.
+onnx-runtime-lib = { path = "../../../../libs/OnnxRuntimeLib/rust" }
+
+[dependencies.tokenizers]
+version = "=0.21.4"
+default-features = false
+features = ["onig"]
+
+# The export receipt is opened without following links and without blocking on
+# a FIFO (O_NOFOLLOW | O_NONBLOCK); libc 0.2 already ships in the product
+# (apps/mootx01/rust, PersistenceKit).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+model-runtime-kit = { path = "../../../ModelRuntimeKit/rust", features = ["test-seams"] }
+tempfile = "3"
+fact-extraction-kit-providers = { path = ".", features = ["test-support"] }

@@ -1,6 +1,5 @@
 //! content_fingerprint.rs — a 256-bit SimHash of a drawer's TEXT, the
-//! placement key input for chests (LocusKit § 12). Mirrors the Swift
-//! `ContentFingerprint` exactly.
+//! placement key input for chests (LocusKit § 12).
 //!
 //! The stored drawer fingerprint is structural (bitmaps, lattice, lineage
 //! and capture week, channel and source); no text enters it, so two
@@ -26,7 +25,7 @@
 //! no fixed width, and folding it into one would lose the per-feature
 //! vote that makes SimHash track overlap. The vote form needs no family
 //! and no manifest: the value is a pure function of the text, identical
-//! on every device and both ports, which is what a chest name derived
+//! on every device and in every implementation, which is what a chest name derived
 //! from it requires (ADR-026 D7).
 //!
 //! DETERMINISM. The counters are exact integer sums, so the order the

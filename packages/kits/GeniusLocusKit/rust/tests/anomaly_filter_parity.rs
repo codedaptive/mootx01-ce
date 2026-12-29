@@ -1,3 +1,4 @@
+// codechi:test rit
 // anomaly_filter_parity.rs
 //
 // Parity tests for the anomalous_filter field on GLKRecallRequest (§11.18).

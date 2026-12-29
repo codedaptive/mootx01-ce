@@ -2,7 +2,7 @@
 title: "MOOTx01 SDK Quickstart"
 subtitle: "Build on the substrate: open an estate, capture a memory, recall it"
 author: "MOOTx01 maintainers"
-date: "2026-09-15"
+date: "2026-10-23"
 ---
 
 # SDK Quickstart
@@ -17,7 +17,7 @@ date: "2026-09-15"
 
 This is the developer "build on top of MOOTx01" path. If you just want to *use* MOOTx01 with
 your AI client, see [`INSTALL_SURFACE.md`](INSTALL_SURFACE.md) instead. Here you'll add the
-substrate to a project, open a memory estate, **capture** a memory, and **recall** it — the
+substrate to a project, open a memory estate, **capture** a memory, and **recall** it: the
 core write→read loop.
 
 ## It's modular
@@ -41,7 +41,7 @@ narrow capability, you can depend on a single kit directly (see *Going lighter* 
 
 ## Add the dependency
 
-**Swift (macOS/iOS) — `Package.swift`:**
+**Swift (macOS/iOS): `Package.swift`:**
 
 ```swift
 dependencies: [
@@ -61,7 +61,7 @@ targets: [
 `PersistenceKit` ships `PersistenceKitInMemory` (ephemeral, great for trying it out) and
 `PersistenceKitSQLite` (the local-first on-disk backend). Swap the product to switch.
 
-**Rust (Linux/Windows) — `Cargo.toml`:**
+**Rust (Linux/Windows): `Cargo.toml`:**
 
 ```toml
 [dependencies]
@@ -136,7 +136,7 @@ use locus_kit::frames::CaptureFrame;
 const NOW: i64 = 1_700_000_000; // epoch seconds (locus_kit stores dates as ISO8601 text)
 
 // 1. Open the estate. The coordinator is the Rust front door; `open` takes an
-//    in-memory drawer store and a zoom window (low, high).
+//    in-memory drawer store and a zoom window (low, high), and does not federate.
 let mut coord = EstateCoordinator::new();
 let store: Arc<dyn DrawerStore> = Arc::new(InMemoryDrawerStore::new(NOW, None).unwrap());
 let handle = coord.open(store, OwnerCredentials::new("my-app"), 0, 100).expect("open");
@@ -159,6 +159,15 @@ let rows = coord
 println!("recalled {} row(s); captured id = {}", rows.len(), drawer.id);
 ```
 
+`open` admits the estate without federation, so this example needs no identity folder. A
+federating open of a durable estate (SQLite or PostgreSQL, through `open_with_federation` with
+`federate` set to `true`) keeps the estate's private federation key in a per-user identity folder,
+which the host names before the open: `EstateCoordinator::new().with_identity_folder(path)`, where
+`path` is the `identity` folder under the product's per-user configuration directory. Without it
+that open fails with `GeniusLocusKitError::IdentityFolderRequired`. An in-memory store keeps its
+key in memory and ignores the folder. The Swift port keeps the key in the Keychain and takes no
+folder.
+
 ## Where your data lives
 
 The estate is **local-first**: storage is a `PersistenceKit` backend you inject. Use
@@ -168,19 +177,19 @@ file (dates stored as ISO8601 text). No cloud is required; sync is a separate, o
 
 ## Going lighter (direct kit)
 
-If you don't need estate semantics, you can depend on a single kit and use it directly — e.g.
-`SynapseKit` for nearest-neighbour search, or `LocusKit` for a single estate's drawers — without
+If you don't need estate semantics, you can depend on a single kit and use it directly: e.g.
+`SynapseKit` for nearest-neighbour search, or `LocusKit` for a single estate's drawers: without
 GLK. You give up GLK's audit, grants, federation, and composed recall, but the modules are
 designed to stand alone. That's the "modular" promise: take only what you need.
 
 ## Next steps
 
-- **Per-kit contracts** — `docs/reference/<KIT>_INTERFACE.md` (the exact API surface for each
+- **Per-kit contracts**: `docs/reference/<KIT>_INTERFACE.md` (the exact API surface for each
   kit, Swift and Rust).
-- **The substrate, conceptually** — [`SUBSTRATE_FOR_DEVELOPERS.md`](SUBSTRATE_FOR_DEVELOPERS.md)
+- **The substrate, conceptually**: [`SUBSTRATE_FOR_DEVELOPERS.md`](SUBSTRATE_FOR_DEVELOPERS.md)
   (thirteen layers, two minutes each).
-- **Worked examples** — the runnable apps `examples/MootNotepad`, `examples/MootTodo`, and
+- **Worked examples**, the runnable apps `examples/MootNotepad`, `examples/MootTodo`, and
   `examples/MootCalendarIngest`, plus the kit `Tests/` (the most precise, always-compiling
-  reference — every snippet above is lifted from there). *(`examples/SDK/*` are aspirational
-  stubs, not yet built — skip them for now.)*
-- **The grammar** — `docs/concepts/ARIA_LEXICON.md` (one noun, nine verbs, four adjectives).
+  reference, every snippet above is lifted from there). *(`examples/SDK/*` are aspirational
+  stubs, not yet built: skip them for now.)*
+- **The grammar**: `docs/concepts/ARIA_LEXICON.md` (one noun, nine verbs, four adjectives).

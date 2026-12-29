@@ -4,7 +4,7 @@
 //! locus-kit's kg_fact_search_projection_backfill. genius-locus-kit depends
 //! on both locus-kit and fact-extraction-kit, so it is the correct injection
 //! site — locus-kit sits below fact-extraction-kit and must not import it
-//! directly. Mirrors Swift `KGFactSearchProjectionBackfillGateway.swift`.
+//! directly.
 //!
 //! Run ONLY by `mootx01 upgrade` (Bob's ruling: upgrade is the sole
 //! migration vehicle).

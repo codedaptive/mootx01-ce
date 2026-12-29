@@ -1,5 +1,4 @@
-//! The result of a EideticLib lookup. Pure data; byte-identical
-//! shape to the Swift port's `Anchor` struct.
+//! The result of an EideticLib lookup. Pure data: fields only, no methods.
 
 use serde::{Deserialize, Serialize};
 
@@ -7,14 +6,20 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Anchor {
-    /// The FDC code at the deepest depth supported by the
-    /// evidence. Empty string means UNRESOLVED (no signature overlap).
+    /// The FDC code at the deepest depth supported by the evidence.
+    /// Empty string for empty or whitespace-only input. `000` when the input
+    /// has no specific match.
     pub code: String,
 
-    /// The Wikidata Q-ID for the primary concept, or `None` if
-    /// the resolver could not find a confident match.
-    /// Explicit rename: camelCase auto-rename produces "wikidataQid" but
-    /// Swift's Codable encodes the property name verbatim as "wikidataQID".
+    /// The dominant concept's Wikidata Q-ID. For `Text` content, the
+    /// highest-count Q-ID in the concept bag that supports the chosen code;
+    /// when the code is `005` and a programming language is detected, the
+    /// detected language's Q-ID replaces it. For non-empty `Code` content the
+    /// code is always `005` and the Q-ID comes only from language detection.
+    /// `None` when none of these yields a Q-ID, including empty or
+    /// whitespace-only input.
+    /// Explicit rename: the camelCase rule would produce `wikidataQid`.
+    /// The key must stay `wikidataQID` to match the shared Anchor JSON shape.
     #[serde(rename = "wikidataQID")]
     pub wikidata_qid: Option<String>,
 
@@ -23,9 +28,8 @@ pub struct Anchor {
     /// 48=high, 56=verified.
     pub confidence: u8,
 
-    /// The data version of the reference snapshot that produced
-    /// this answer. Lets callers record provenance per substrate
-    /// invariant I-4.
+    /// The FDC signatures version that produced this answer. Lets
+    /// callers record provenance per substrate invariant I-4.
     pub data_version: String,
 }
 
@@ -34,7 +38,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn anchor_roundtrips_through_json() {
+    fn anchor_round_trips_through_json() {
         let anchor = Anchor {
             code: "547".to_string(),
             wikidata_qid: Some("Q11165".to_string()),
@@ -48,8 +52,7 @@ mod tests {
 
     #[test]
     fn anchor_json_key_matches_swift_codable() {
-        // Swift encodes the property as "wikidataQID" (capital QID),
-        // not "wikidataQid" (which camelCase auto-rename would produce).
+        // The key is `wikidataQID`, not `wikidataQid`. The camelCase rule would produce the latter.
         let anchor = Anchor {
             code: "547".to_string(),
             wikidata_qid: Some("Q11165".to_string()),
@@ -59,5 +62,8 @@ mod tests {
         let json = serde_json::to_string(&anchor).expect("serialize");
         assert!(json.contains("\"wikidataQID\""), "JSON must use wikidataQID (capital QID) to match Swift: {json}");
         assert!(!json.contains("\"wikidataQid\""), "JSON must NOT use wikidataQid (lowercase id): {json}");
+        let value: serde_json::Value = serde_json::from_str(&json).expect("parse JSON");
+        let keys: std::collections::BTreeSet<_> = value.as_object().expect("object").keys().map(String::as_str).collect();
+        assert_eq!(keys, ["code", "wikidataQID", "confidence", "dataVersion"].into_iter().collect());
     }
 }

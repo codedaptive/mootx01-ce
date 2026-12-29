@@ -10,10 +10,10 @@ context:
   - Bit-slice was the third candidate scoped in Phase 2.δ (cookbook §4.1 I-18 constitutional bit-slice runtime layout).
   - Architectural math from the Phase 2.δ-1 and Phase 2.δ-2 measurements shows a kernel-level prototype would confirm what the bandwidth-floor calculation already predicts.
   - Declined at kernel level; kept as a constitutional requirement at substrate level for the other primitives that depend on it.
-  - Cookbook references — §4.1 (I-18 bit-slice 3D tensor working set), §4.2 (memory-mapped working set), §4.3 (SQLite as durability tail), §4.5 (bandwidth budgets), §17.5 (memory bandwidth at scale).
+  - Cookbook references: §4.1 (I-18 bit-slice 3D tensor working set), §4.2 (memory-mapped working set), §4.3 (SQLite as durability tail), §4.5 (bandwidth budgets), §17.5 (memory bandwidth at scale).
 ---
 
-# Decision: Phase 2.δ-3 disposition — bit-slice runtime layout
+# Decision: Phase 2.δ-3 disposition, bit-slice runtime layout
 
 **Status**: Declined at kernel level; deferred to substrate-level decision
 
@@ -54,7 +54,7 @@ Bit-slice is genuinely faster for primitives that read a **subset of bits**:
 
 ### Where bit-slice does NOT win (full Hamming)
 
-The full-Hamming kernel reads every bit of every fingerprint. There is no subset to exploit. The Mula "vertical popcount" technique can reduce popcount operation count by ~3-5× by accumulating bits-disagree across multiple bit-positions before a final popcount, but this only matters if popcount cost was the bottleneck. The measured 604 µs vs 533 µs floor says it's not — we're bandwidth-bound, not compute-bound.
+The full-Hamming kernel reads every bit of every fingerprint. There is no subset to exploit. The Mula "vertical popcount" technique can reduce popcount operation count by ~3-5× by accumulating bits-disagree across multiple bit-positions before a final popcount, but this only matters if popcount cost was the bottleneck. The measured 604 µs vs 533 µs floor says it's not: we're bandwidth-bound, not compute-bound.
 
 A kernel-level bit-slice prototype for full Hamming would measure 533-600 µs, indistinguishable from the SimdKernel AoS measurement, because both layouts hit the same bandwidth floor.
 

@@ -1,3 +1,4 @@
+// The protocol with its doc comment is 262 lines; stays whole under the small-files conversion's no-logic-change rule.
 // TrainableEmbeddingBasis.swift
 //
 // The seam that lets a type-erased embedding provider be trained on a
@@ -29,45 +30,9 @@
 // because only the concrete value knows how to deserialize into its own
 // type — the protocol witness routes the call to the right
 // `init(deserializing:)` without core importing the provider module.
-//
-// Rust port: packages/kits/CorpusKit/rust/src/trainable_embedding_basis.rs
-// (the `TrainableEmbeddingBasis` trait).
 
 import Foundation
 import SynapseKit
-
-/// Work limits applied to one full-corpus provider retraining attempt.
-public struct RetrainingBudget: Sendable {
-    public let maxDocuments: Int
-    public let maxSweeps: Int
-    public let deadline: ContinuousClock.Instant?
-
-    public init(maxDocuments: Int, maxSweeps: Int, deadline: ContinuousClock.Instant? = nil) {
-        self.maxDocuments = max(1, maxDocuments)
-        self.maxSweeps = max(1, maxSweeps)
-        self.deadline = deadline
-    }
-
-    public static let unbounded = RetrainingBudget(
-        maxDocuments: .max, maxSweeps: .max, deadline: nil)
-
-    public var cancellationReason: RetrainingSkipReason? {
-        if Task<Never, Never>.isCancelled { return .cancelled }
-        if let deadline, ContinuousClock.now >= deadline { return .deadlineExceeded }
-        return nil
-    }
-}
-
-public enum RetrainingSkipReason: Sendable, Equatable {
-    case documentLimit(actual: Int, limit: Int)
-    case cancelled
-    case deadlineExceeded
-}
-
-public enum RetrainingOutcome: Sendable, Equatable {
-    case completed
-    case skipped(RetrainingSkipReason)
-}
 
 /// A provider whose embedding basis is trained from a corpus and can be
 /// serialized to / reconstructed from a versioned basis blob.
@@ -93,7 +58,7 @@ public protocol TrainableEmbeddingBasis: AnyObject, Sendable {
     ///
     /// Deterministic: this method MUST NOT call `Date()`/`now` — training is a
     /// pure function of `texts` and the provider's fixed seeds, so the same
-    /// corpus yields a byte-identical basis on every run and on the Rust port.
+    /// corpus yields a byte-identical basis on every run, in both ports.
     ///
     /// Training is additive over multiple calls where the underlying provider
     /// supports it, but the canonical usage is a single call with the whole
@@ -107,7 +72,7 @@ public protocol TrainableEmbeddingBasis: AnyObject, Sendable {
     /// swaps it into service after this method returns `.completed`.
     func trainOnCorpus(texts: [String], budget: RetrainingBudget) -> RetrainingOutcome
 
-    // MARK: - Streamed training (GLK shared-content 1.1 corrective pass)
+    // MARK: - Streamed training
     //
     // The bounded-memory training seam: callers stream the corpus in pages,
     // folding each page via `accumulateTraining` and running the method's
@@ -133,7 +98,7 @@ public protocol TrainableEmbeddingBasis: AnyObject, Sendable {
     /// Serialize the trained basis to a versioned, little-endian blob.
     ///
     /// This is the same blob the concrete provider's `serializeBasis()`
-    /// (mission 6a-i) produces; the protocol merely surfaces it through type
+    /// produces; the protocol merely surfaces it through type
     /// erasure. The byte layout is the cross-port conformance contract: the
     /// Rust conformer's `serialize_basis` yields identical bytes for the same
     /// trained state.
@@ -144,7 +109,7 @@ public protocol TrainableEmbeddingBasis: AnyObject, Sendable {
     ///
     /// The returned provider's `embed`/`embedFloat` output is identical to the
     /// originally-trained provider's (round-trip law). Implemented by
-    /// delegating to the concrete type's `init(deserializing:)` (mission 6a-i),
+    /// delegating to the concrete type's `init(deserializing:)`,
     /// so reconstruction routes to the correct concrete type without CorpusKit
     /// core naming it.
     ///
@@ -167,7 +132,7 @@ public protocol TrainableEmbeddingBasis: AnyObject, Sendable {
     /// state (stateless providers) are no-ops.
     func releaseBasis()
 
-    // MARK: - Maintained counts (incremental-counts change set, P3)
+    // MARK: - Maintained counts (incremental counts)
     //
     // The counts seam lets `Corpus` keep each trainable provider's raw additive
     // statistics current AS CHUNKS ARE WRITTEN — the "increment as we go" table —
@@ -180,7 +145,7 @@ public protocol TrainableEmbeddingBasis: AnyObject, Sendable {
     //
     // Persistence is the caller's job and happens at BATCH boundaries, never per
     // chunk: re-serializing the whole counts blob on every chunk would be
-    // O(N·vocab) over an import — the very wall this change set removes. The
+    // O(N·vocab) over an import — the cost the counts seam avoids. The
     // provider accumulates in memory; `Corpus` snapshots via `serializeCounts()`
     // when a batch closes and on shutdown points, and `restoreCounts(from:)`
     // resumes that snapshot on open. The maintained counts are consumed by:
@@ -234,7 +199,7 @@ public protocol TrainableEmbeddingBasis: AnyObject, Sendable {
     /// every provider whose counts are small keeps that behavior with no code.
     /// Only providers whose counts scale with vocabulary need to override it:
     /// RandomIndexing's map reached 1,009,861,855 bytes on a real estate and
-    /// exceeded SQLite's bind ceiling (ee#49), while Lsa sits at ~2 MB
+    /// exceeded SQLite's bind ceiling, while Lsa sits at ~2 MB
     /// and gains nothing from the split.
     ///
     /// `header` MUST remain a valid counts blob on its own — same magic and
@@ -305,12 +270,12 @@ public protocol TrainableEmbeddingBasis: AnyObject, Sendable {
     /// `false` for float in-place accumulation (RandomIndexing): float addition
     /// is not associative, so folding additional texts after restore can produce
     /// context vectors that differ by a floating-point rounding step from a
-    /// from-scratch fold in canonical order (reviewer finding F-3). For RI the
+    /// from-scratch fold in canonical order. For RI the
     /// counts path is restore-only with an EMPTY delta — no further accumulation.
     ///
     /// `false` is also correct for providers whose counts blob is insufficient to
     /// derive the basis at all (LSA), though that property is governed by
-    /// `finalizeFromCounts()` returning `false`. The retrain wiring (Part 3)
+    /// `finalizeFromCounts()` returning `false`. The retrain wiring
     /// reads `countsDeltaFoldSafe` only after `finalizeFromCounts() == true`.
     ///
     /// **Default `false`:** delta-fold eligibility is an explicit, audited opt-in.
@@ -330,50 +295,4 @@ public protocol TrainableEmbeddingBasis: AnyObject, Sendable {
     /// not append obsolete text into an in-memory accumulator, so live and
     /// reopened growth state are identical.
     func countsContainsTerm(_ term: String) -> Bool
-}
-
-public extension TrainableEmbeddingBasis {
-
-    func trainOnCorpus(texts: [String], budget: RetrainingBudget) -> RetrainingOutcome {
-        guard texts.count <= budget.maxDocuments else {
-            return .skipped(.documentLimit(actual: texts.count, limit: budget.maxDocuments))
-        }
-        if let reason = budget.cancellationReason { return .skipped(reason) }
-        trainOnCorpus(texts: texts)
-        if let reason = budget.cancellationReason { return .skipped(reason) }
-        return .completed
-    }
-
-    /// Default: no term decomposition. The provider is persisted as one blob,
-    /// which is correct for every provider whose counts do not scale with
-    /// vocabulary size.
-    func decomposeCounts() -> (header: Data, terms: [(term: String, vector: Data)])? { nil }
-
-    /// Default: unsupported. Reaching this means a caller tried to rehydrate
-    /// term rows for a provider that never emits them, which is a wiring bug
-    /// rather than bad data.
-    func restoreCounts(header: Data, terms: [(term: String, vector: Data)]) throws {
-        throw CorpusKitError.decodingFailure(
-            "provider does not support term-decomposed counts")
-    }
-
-    /// Synthetic/test providers that do not expose a vocabulary conservatively
-    /// treat every term as novel. Production distributional providers override
-    /// this with their exact maintained-vocabulary lookup.
-    func countsContainsTerm(_ term: String) -> Bool { false }
-
-    /// Default: counts-only finalization is not supported. A conformer that
-    /// has not explicitly audited its counts payload and confirmed it is
-    /// sufficient to derive a byte-identical basis (the digest-gate acceptance
-    /// contract) must not be silently eligible. Providers that CAN derive their
-    /// basis from counts alone (RandomIndexing) override this with `true`
-    /// after the finalize pass completes; LSA keeps the default because
-    /// its per-document TF input is not persisted in the counts blob.
-    func finalizeFromCounts() -> Bool { false }
-
-    /// Default: delta-fold after restore is not safe. Providers whose accumulation
-    /// is order-sensitive (float in-place, e.g. RandomIndexing) or whose counts
-    /// blob does not fully determine the basis (LSA) keep this default.
-    /// A provider whose accumulation is integer count maps may override to `true`.
-    var countsDeltaFoldSafe: Bool { false }
 }

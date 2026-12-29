@@ -1,12 +1,11 @@
 // AuditProjection.swift
 //
 // Deterministic current-state and asOf projection over the unified
-// audit log (mission GLK-03). The projection folds entries from both
-// storage tiers in HLC order; the result is a per-(tier, rowID) state
-// snapshot the substrate can compare to live storage for recovery and
-// asOf reads.
+// audit log. The projection folds entries from both storage tiers in
+// HLC order; the result is a per-(tier, rowID) state snapshot the
+// substrate can compare to live storage for recovery and asOf reads.
 //
-// Cookbook references (engineering cookbook v0.36):
+// Cookbook references:
 //   §5.1   G-Set CRDT semantics
 //   §5.3   Projection rules — last-writer-wins per field-path, HLC ordered
 //   §5.5   Reconstruction from audit log
@@ -28,87 +27,10 @@ import Foundation
 // top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
 // NMF, FFT, eigenvalue centrality, or any other substrate primitive,
 // it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
-// Kernel,ML}/AGENTS.md.
+// Specs: SUBSTRATETYPES_SPEC, SUBSTRATEKERNEL_SPEC and SUBSTRATEML_SPEC.
+// Drift is caught by `make harness-validate-vectors`.
 // ─────────────────────────────────────────────────────────────────
 import SubstrateTypes
-
-// MARK: - Projected state
-
-/// State of one row as of the projection's cutoff. The fold records
-/// the last value seen per `fieldPath`, the HLC of the last event that
-/// affected the row, the verb that produced it, and whether the row
-/// reached a tombstone state via `withdraw` / `expunge`.
-public struct UnifiedRowProjection: Sendable, Equatable {
-    public var tier: AuditTier
-    public var rowID: UUID
-    public var fields: [String: UnifiedAuditValue]
-    public var lastHLC: HLC
-    public var lastVerb: UnifiedAuditVerb
-    public var withdrawn: Bool
-    public var expunged: Bool
-
-    public init(tier: AuditTier,
-                rowID: UUID,
-                fields: [String: UnifiedAuditValue] = [:],
-                lastHLC: HLC = .zero,
-                lastVerb: UnifiedAuditVerb = .capture,
-                withdrawn: Bool = false,
-                expunged: Bool = false) {
-        self.tier = tier
-        self.rowID = rowID
-        self.fields = fields
-        self.lastHLC = lastHLC
-        self.lastVerb = lastVerb
-        self.withdrawn = withdrawn
-        self.expunged = expunged
-    }
-}
-
-/// Full projection across both tiers, keyed by `(tier, rowID)`.
-public struct UnifiedProjection: Sendable, Equatable {
-
-    /// Composite key. UUID alone is not enough: cross-tier collision
-    /// (a LocusKit row and a CorpusKit row sharing a UUID) would collapse
-    /// the two states. The composite key keeps the namespaces disjoint.
-    public struct Key: Hashable, Sendable {
-        public let tier: AuditTier
-        public let rowID: UUID
-        public init(tier: AuditTier, rowID: UUID) {
-            self.tier = tier
-            self.rowID = rowID
-        }
-    }
-
-    public private(set) var rows: [Key: UnifiedRowProjection]
-
-    public init(rows: [Key: UnifiedRowProjection] = [:]) {
-        self.rows = rows
-    }
-
-    public var count: Int { rows.count }
-    public var isEmpty: Bool { rows.isEmpty }
-
-    /// Live (non-tombstoned) rows only. Convenience for callers that
-    /// want the visible state without inspecting `withdrawn` / `expunged`
-    /// per row.
-    public var liveRows: [UnifiedRowProjection] {
-        rows.values.filter { !$0.withdrawn && !$0.expunged }
-    }
-
-    /// All rows belonging to one tier.
-    public func rows(in tier: AuditTier) -> [UnifiedRowProjection] {
-        rows.values.filter { $0.tier == tier }
-    }
-
-    public subscript(key: Key) -> UnifiedRowProjection? {
-        rows[key]
-    }
-
-    public func row(tier: AuditTier, rowID: UUID) -> UnifiedRowProjection? {
-        rows[Key(tier: tier, rowID: rowID)]
-    }
-}
 
 // MARK: - The fold
 
@@ -127,7 +49,7 @@ public enum AuditProjectionFold {
     /// Project the state AS OF a specific HLC. Entries strictly later
     /// than `asOf` are excluded; the result is the substrate's view at
     /// that point in time. asOf reconstruction is the recovery primitive
-    /// the mission requires across both tiers.
+    /// across both tiers.
     public static func project(_ log: UnifiedAuditLog, asOf cutoff: HLC) -> UnifiedProjection {
         return foldOrdered(log.entries(asOf: cutoff))
     }

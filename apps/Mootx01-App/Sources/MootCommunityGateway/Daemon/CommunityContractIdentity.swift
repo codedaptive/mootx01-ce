@@ -1,16 +1,10 @@
 import Foundation
 
-/// Exact identity of the frozen Community 1.1 application/daemon contract.
-///
-/// These values are mirrored from `apps/mootx01/Contracts/community-1.1` and locked there
-/// by `verify_contract.py`. A production caller is not released to Community
-/// features until the authenticated daemon reports all four values and the
-/// descriptor-bound daemon and estate identities exactly.
 public enum CommunityContractIdentity {
     public static let contractID = "com.simple-machines.mootx01.community"
-    public static let contractVersion = "1.1.0"
+    public static let contractVersion = "1.4.0"
     public static let fixtureDigestAlgorithm = "sha256"
-    public static let fixtureDigest = "90c7877e0ecdddc90d8b35810a8f7f20232da37c65d5ad0c6b4861546e199d22"
+    public static let fixtureDigest = "698a528364a17ba98e5376ac194704a500d4520cbc03958de9532a6291d9e27b"
     public static let method = "moot_community_contract_identity"
 
     public enum Verdict: Sendable, Equatable {
@@ -19,6 +13,10 @@ public enum CommunityContractIdentity {
         case failed
     }
 
+    // macOS-only: DaemonDescriptor is macOS-only, and the only callers are the
+    // macOS CommunityDaemonConnector and macOS-host tests. The identity constants
+    // and Verdict above stay cross-platform.
+    #if os(macOS)
     /// Verify the contract and bind its response to the descriptor that passed
     /// the authenticated readiness ceremony. Unknown, incomplete, or widened
     /// responses fail; version, digest, or identity disagreement is explicitly
@@ -60,4 +58,5 @@ public enum CommunityContractIdentity {
         }
         return .accepted
     }
+    #endif // os(macOS)
 }

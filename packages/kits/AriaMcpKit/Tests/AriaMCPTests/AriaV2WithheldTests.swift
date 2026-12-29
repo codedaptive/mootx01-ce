@@ -6,9 +6,13 @@ import Foundation
 import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
-import SynapseKit
+@testable import SynapseKit
+import ServingLib
 import Testing
 @testable import AriaMCP
+
+// Pin fixture filing independently of wall-clock dispatch and trace reads.
+private let fixtureCaptureInstant = Date(timeIntervalSince1970: 1_700_000_000)
 
 /// Constant-value float provider: returns the same 384-d vector for every
 /// non-empty input. Used to populate the dense lane in tests that do not
@@ -32,25 +36,25 @@ struct AriaV2WithheldTests {
         let kit = GeniusLocusKit()
         let owner = OwnerCredentials(ownerIdentifier: "withheld-v2")
         let storage = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
+        let estate = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixtureCaptureInstant)
         let handle = try await kit.open(storage: storage, owner: owner,
-            identityKeyStore: InMemoryEstateIdentityKeyStore(), federate: true)
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), federate: true, now: fixtureCaptureInstant)
         var ids: [String] = []
         for index in 0..<5 {
             ids.append(try await kit.capture(handle, CaptureFrame(
                 content: "withheld probe document \(index) has distinct useful evidence",
                 channel: .typed, room: "r", latticeAnchor: .udc("004"),
-                addedBy: "withheld-v2", embeddingModelID: "test-v1", subject: "probe \(index)")).id)
+                addedBy: "withheld-v2", embeddingModelID: "test-v1", subject: "probe \(index)"), now: fixtureCaptureInstant).id)
         }
         for leaf in ids.dropFirst() {
             _ = try await kit.captureTunnel(handle, TunnelCaptureFrame(
                 sourceWing: "study", sourceRoom: "r", targetWing: "study", targetRoom: "r",
                 label: "relates", addedBy: "withheld-v2", sourceDrawerId: ids[0], targetDrawerId: leaf,
-                kind: .references))
+                kind: .references), now: fixtureCaptureInstant)
         }
         // Stale normal tunnels can name drawers subsequently reclassified.
-        try await kit.mutate(handle, MutateFrame(rowID: ids[0], kind: .correctSensitivity(.restricted)))
-        try await kit.mutate(handle, MutateFrame(rowID: ids[1], kind: .correctSensitivity(.restricted)))
+        try await kit.mutate(handle, MutateFrame(rowID: ids[0], kind: .correctSensitivity(.restricted)), now: fixtureCaptureInstant)
+        try await kit.mutate(handle, MutateFrame(rowID: ids[1], kind: .correctSensitivity(.restricted)), now: fixtureCaptureInstant)
         let dispatcher = ToolDispatcher(kit: kit, handle: handle)
 
         func count(_ result: JSONValue) -> Int64? {
@@ -84,7 +88,7 @@ struct AriaV2WithheldTests {
             ("moot_lens_keystones", ["wing": .string("study"), "topK": .string("5")], 2),
         ]
         for (name, args, expected) in cases { try await check(dispatcher, name, args, expected) }
-        try await kit.withdraw(handle, WithdrawFrame(rowID: ids[0], reason: "obsolete"))
+        try await kit.withdraw(handle, WithdrawFrame(rowID: ids[0], reason: "obsolete"), now: fixtureCaptureInstant)
         try await check(dispatcher, "moot_lens_keystones", ["wing": .string("study"), "topK": .string("1")], 0)
         let hydrated = try await kit.hydrateWithSensitivityCount(handle, ids: ids,
             frame: RecallFrame(filterChain: []), hydrationLevel: .full)
@@ -95,14 +99,14 @@ struct AriaV2WithheldTests {
         #expect(explicit.withheldBySensitivity == 0)
 
         let peerStorage = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: peerStorage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: peerStorage, owner: owner, now: fixtureCaptureInstant)
         let peer = try await kit.open(storage: peerStorage, owner: owner,
-            identityKeyStore: InMemoryEstateIdentityKeyStore(), federate: true)
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), federate: true, now: fixtureCaptureInstant)
         _ = try await kit.issueGrant(peer, GrantOptions(granteeEstateID: handle.estateUUID,
-            scope: .wholeEstate, custodyMode: .mediated, lifetime: .permanent, contentLevel: 48))
+            scope: .wholeEstate, custodyMode: .mediated, lifetime: .permanent, contentLevel: 48), now: fixtureCaptureInstant)
         _ = try await kit.capture(peer, CaptureFrame(content: "peer restricted probe", channel: .typed,
             room: "r", latticeAnchor: .udc("004"), addedBy: "withheld-v2", embeddingModelID: "test-v1",
-            sensitivity: .restricted))
+            sensitivity: .restricted), now: fixtureCaptureInstant)
         try await check(dispatcher.registering(peer), "moot_federated_recall",
             ["filter": .string("unconfirmed"), "hydration_level": .string("full")], 1)
 
@@ -116,12 +120,15 @@ struct AriaV2WithheldTests {
         // with a real serving snapshot and deterministic inference seams.
         let content = "User: withheld transcript probe alpha beta gamma delta\nAssistant: retained evidence epsilon zeta eta theta"
         let drawer = try await kit.capture(handle, CaptureFrame(content: content, channel: .typed,
-            room: "r", latticeAnchor: .udc("004"), addedBy: "withheld-v2", embeddingModelID: "test-v1"))
+            room: "r", latticeAnchor: .udc("004"), addedBy: "withheld-v2", embeddingModelID: "test-v1"), now: fixtureCaptureInstant)
         let corpusStorage = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        let corpus = try await CorpusContentEngine(standaloneOn: corpusStorage,
+        let corpus = try await CorpusContentEngine(
+            storage: corpusStorage,
+            configuration: CorpusContentConfiguration(mode: .attached, indexUnit: .wholeContent),
+            source: LocusDrawerCorpusContentSource(estate: estate),
             models: [.lsa(provider: ConstantFloatProvider(modelID: "test-miniLM-v1", value: 0.05))])
-        try await corpus.ingest(content, contentID: drawer.id, now: Date())
-        await kit.registerCorpus(corpus, for: handle)
+        try await corpus.indexContent(id: drawer.id, now: Date())
+        try await kit.registerCorpus(corpus, for: handle)
         let vectorStorage = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
         try await vectorStorage.open(schema: VectorStore.schemaDeclaration)
         let vectors = VectorStore(storage: vectorStorage)
@@ -138,8 +145,8 @@ struct AriaV2WithheldTests {
                     startWord: index * 4, endWord: (index + 1) * 4,
                     contentVersion: SpanContentVersion.fnv1a64(content))
             }, filedAt: Date())
-        // This recipe already has an explicit sensitivity predicate: Unit 1
-        // therefore defines its default-ceiling-only count as zero.
+        // This recipe already has an explicit sensitivity predicate: its
+        // default-ceiling-only count is therefore defined as zero.
         try await check(dispatcher, "moot_memory_recall_transcript", ["query": .string("withheld transcript probe")], 0)
         let unrelated = try await dispatcher.dispatch(name: "moot_help", arguments: .object(["report_withheld": .bool(true)]))
         #expect(count(unrelated) == nil)
@@ -156,12 +163,12 @@ struct AriaV2WithheldTests {
         for (wing, sensitivity) in [("Withheld A", AdjectiveSensitivity.normal), ("Withheld B", .restricted)] {
             _ = try await kit.capture(handle, CaptureFrame(content: "connected wing probe evidence",
                 channel: .typed, room: "r", latticeAnchor: .udc("004"), addedBy: "withheld-v2",
-                embeddingModelID: "test-v1", sensitivity: sensitivity, wing: wing))
+                embeddingModelID: "test-v1", sensitivity: sensitivity, wing: wing), now: fixtureCaptureInstant)
         }
         try await check(dispatcher, "moot_recall_connected", wingArguments, 0)
         _ = try await kit.capture(handle, CaptureFrame(content: "connected wing probe evidence",
             channel: .typed, room: "r", latticeAnchor: .udc("004"), addedBy: "withheld-v2",
-            embeddingModelID: "test-v1", sensitivity: .restricted, wing: "Withheld A"))
+            embeddingModelID: "test-v1", sensitivity: .restricted, wing: "Withheld A"), now: fixtureCaptureInstant)
         try await check(dispatcher, "moot_recall_connected", wingArguments, 1)
     }
 }

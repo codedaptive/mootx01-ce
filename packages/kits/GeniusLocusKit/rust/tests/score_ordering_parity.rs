@@ -1,3 +1,4 @@
+// codechi:test rit
 // score_ordering_parity.rs
 //
 // Cross-port parity test for the Score-Transparent Ordering contract
@@ -7,7 +8,7 @@
 //   Tests/Conformance/score_ordering_fixture.json
 //
 // The Swift twin is:
-//   Tests/GeniusLocusKitTests/ScoreOrderingTests.swift (test #5 — crossPortFixtureSubjectOrderMatches)
+//   Tests/GeniusLocusKitTests/ScoreOrderingTests+SubjectOrdering.swift (test #5 — crossPortFixtureSubjectOrderMatches)
 //
 // Both ports assert that the expected_subject_order in the fixture matches the
 // actual recall output order. The fixture pins two items where "high-relevance"
@@ -18,6 +19,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::attached_corpus::{attached_corpus, register_attached};
 use corpus_kit::{CorpusContentEngine, EmbeddingModelConfig};
 use genius_locus_kit::coordinator::EstateCoordinator;
 use genius_locus_kit::recall::{
@@ -28,8 +30,6 @@ use locus_kit::drawer_store_inmemory::InMemoryDrawerStore;
 use locus_kit::estate_types::{LatticeAnchor, OwnerCredentials};
 use locus_kit::filter::{Filter, RecallFrame};
 use locus_kit::frames::CaptureFrame;
-use persistence_kit::inmemory::InMemoryStorage;
-use persistence_kit::{BackendConfiguration, EstateConfiguration, Storage};
 
 const NOW: i64 = 1_700_000_000;
 
@@ -64,13 +64,8 @@ fn open_estate() -> (EstateCoordinator, genius_locus_kit::handle::EstateHandle) 
     (coord, handle)
 }
 
-fn make_corpus() -> Arc<CorpusContentEngine> {
-    let config = EstateConfiguration::new(uuid::Uuid::new_v4(), BackendConfiguration::InMemory);
-    let storage: Arc<dyn Storage> = Arc::new(InMemoryStorage::new(config));
-    Arc::new(
-        CorpusContentEngine::standalone_on(storage, vec![EmbeddingModelConfig::Deterministic])
-            .expect("CorpusContentEngine::standalone_on"),
-    )
+fn make_corpus(coord: &EstateCoordinator, h: &genius_locus_kit::handle::EstateHandle) -> Arc<CorpusContentEngine> {
+    attached_corpus(coord, h, vec![EmbeddingModelConfig::Deterministic])
 }
 
 fn cap_frame_with_subject(content: &str, subject: &str) -> CaptureFrame {
@@ -109,7 +104,8 @@ fn load_fixture() -> Fixture {
 /// Cross-port ordering fixture: reads Tests/Conformance/score_ordering_fixture.json
 /// and verifies that the Rust coordinator returns hits in the expected subject order.
 ///
-/// Both items are ingested into a BM25 corpus so the scoring path has real signal.
+/// Both items are indexed in the estate's attached corpus so the scoring path
+/// has real BM25 signal.
 /// "high-relevance" repeats query terms more than "low-relevance"; BM25 must rank
 /// it first, giving the expected order [high-relevance, low-relevance].
 ///
@@ -119,24 +115,22 @@ fn cross_port_fixture_subject_order_matches() {
     let fixture = load_fixture();
 
     let (mut coord, h) = open_estate();
-    let corpus = make_corpus();
+    let corpus = make_corpus(&coord, &h);
 
-    // Capture each item and ingest it into the corpus using the drawer ID as
-    // source_id — this is the same join key the recall path uses to map BM25
-    // hits back to locus drawers.
+    // Capture each item and index it in the corpus under its drawer ID — the
+    // same join key the recall path uses to map BM25 hits back to locus
+    // drawers.
     let mut drawer_ids: HashMap<String, String> = HashMap::new(); // subject → drawer_id
     for (idx, item) in fixture.items.iter().enumerate() {
         let frame = cap_frame_with_subject(&item.content, &item.subject);
         // Stagger capture timestamps so drawer store ordering is deterministic.
         let ts = NOW + idx as i64;
         let drawer = coord.capture(&h, frame, ts).expect("capture");
-        corpus
-            .ingest(&item.content, &drawer.id, ts)
-            .expect("corpus ingest");
+        assert!(corpus.index_content(&drawer.id, ts).expect("corpus index"), "captured drawer {} must index", drawer.id);
         drawer_ids.insert(item.subject.clone(), drawer.id.clone());
     }
 
-    coord.register_corpus(&h, corpus);
+    register_attached(&mut coord, &h, corpus);
 
     // Recall with the fixture query using unionBest+rrf — the same mode
     // used in the Swift twin, where BM25+vector scores are fused into a

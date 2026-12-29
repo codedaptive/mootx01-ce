@@ -1,0 +1,351 @@
+{
+  "model_id": "fact-fixture-w4",
+  "model_version": "v1",
+  "dim": 4,
+  "read": "facts_nearest",
+  "description": "factsNearest with a .vector probe. Scoring per GENIUSLOCUSKIT_SPEC fact reads: a stored row used as a probe is dequantised u_i = Float(q_i)*scale; score = sum_i (u_i*q_i)*scale in Float32 index order (Swift SpanRerankStage.dotQuery); a row whose dim differs from the probe is skipped; pairs are visited fact-half-major (fact vector_index asc, then drawer span / other-fact half index asc) and a pair replaces the best only when strictly greater; results sort by score desc then id asc in UTF-8 byte order, then the first `limit`. Drawer ids are minted at capture, so drawers are named by `key` and the harness maps keys to ids; no expected drawer score ties, so the order never depends on a minted id. Pins: best-of-halves with the subject winning a half tie (fact-g), a body-half win (fact-c), the id tie-break in byte order (Fact-z before fact-a before fact-f), a dimension-mismatched fact (fact-d) and a retired fact with rows (fact-e) absent, a fact with no rows (fact-i) absent, and the limit cutting fact-h.",
+  "facts": [
+    {
+      "id": "fact-a",
+      "subject": "subject of fact-a",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "",
+      "source_drawer": "",
+      "retired": false,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            64,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        },
+        {
+          "index": 1,
+          "int8": [
+            0,
+            64,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    },
+    {
+      "id": "fact-b",
+      "subject": "subject of fact-b",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "",
+      "source_drawer": "",
+      "retired": false,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            32,
+            32,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        },
+        {
+          "index": 1,
+          "int8": [
+            0,
+            0,
+            64,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    },
+    {
+      "id": "fact-c",
+      "subject": "subject of fact-c",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "",
+      "source_drawer": "",
+      "retired": false,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            0,
+            0,
+            0,
+            64
+          ],
+          "scale": 0.015625
+        },
+        {
+          "index": 1,
+          "int8": [
+            16,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    },
+    {
+      "id": "fact-d",
+      "subject": "subject of fact-d",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "",
+      "source_drawer": "",
+      "retired": false,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            64,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        },
+        {
+          "index": 1,
+          "int8": [
+            0,
+            64,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    },
+    {
+      "id": "fact-e",
+      "subject": "subject of fact-e",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "",
+      "source_drawer": "",
+      "retired": true,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            64,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        },
+        {
+          "index": 1,
+          "int8": [
+            64,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    },
+    {
+      "id": "fact-f",
+      "subject": "subject of fact-f",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "",
+      "source_drawer": "",
+      "retired": false,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            64,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        },
+        {
+          "index": 1,
+          "int8": [
+            0,
+            64,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    },
+    {
+      "id": "fact-g",
+      "subject": "subject of fact-g",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "",
+      "source_drawer": "",
+      "retired": false,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            0,
+            64,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        },
+        {
+          "index": 1,
+          "int8": [
+            0,
+            64,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    },
+    {
+      "id": "fact-h",
+      "subject": "subject of fact-h",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "",
+      "source_drawer": "",
+      "retired": false,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            -64,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        },
+        {
+          "index": 1,
+          "int8": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    },
+    {
+      "id": "fact-i",
+      "subject": "subject of fact-i",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "",
+      "source_drawer": "",
+      "retired": false,
+      "rows": []
+    },
+    {
+      "id": "Fact-z",
+      "subject": "subject of Fact-z",
+      "predicate": "is",
+      "object": "fact",
+      "search_projection": "",
+      "source_drawer": "",
+      "retired": false,
+      "rows": [
+        {
+          "index": 0,
+          "int8": [
+            64,
+            0,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        },
+        {
+          "index": 1,
+          "int8": [
+            0,
+            64,
+            0,
+            0
+          ],
+          "scale": 0.015625
+        }
+      ]
+    }
+  ],
+  "drawers": [],
+  "probe": {
+    "kind": "vector",
+    "vector": [
+      1.0,
+      0.5,
+      0.0,
+      0.0
+    ]
+  },
+  "limit": 6,
+  "expected": [
+    {
+      "id": "Fact-z",
+      "score": 1.0,
+      "half": "subject",
+      "span_index": null,
+      "source_drawer": ""
+    },
+    {
+      "id": "fact-a",
+      "score": 1.0,
+      "half": "subject",
+      "span_index": null,
+      "source_drawer": ""
+    },
+    {
+      "id": "fact-f",
+      "score": 1.0,
+      "half": "subject",
+      "span_index": null,
+      "source_drawer": ""
+    },
+    {
+      "id": "fact-b",
+      "score": 0.75,
+      "half": "subject",
+      "span_index": null,
+      "source_drawer": ""
+    },
+    {
+      "id": "fact-g",
+      "score": 0.5,
+      "half": "subject",
+      "span_index": null,
+      "source_drawer": ""
+    },
+    {
+      "id": "fact-c",
+      "score": 0.25,
+      "half": "body",
+      "span_index": null,
+      "source_drawer": ""
+    }
+  ]
+}

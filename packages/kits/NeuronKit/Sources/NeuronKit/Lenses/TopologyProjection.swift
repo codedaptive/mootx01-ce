@@ -1,60 +1,19 @@
+// Over 150 lines: `TopologyProjector.project` calls private helpers and private value types, so they share one file (S-551 item 4).
+
 import Foundation
-
-/// Persistable, content-free projection of a topology snapshot into a stable
-/// three-level spatial hierarchy. FDC is deliberately absent from every
-/// partitioning and coordinate decision; codes are summarized only after the
-/// structural projection exists.
-struct PersistentTopologyProjection: Sendable {
-    struct Node: Sendable {
-        let communityKey: String?
-        let foldKey: String?
-        let x: Double
-        let y: Double
-        let z: Double
-        let representative: Bool
-    }
-
-    struct Community: Sendable {
-        let rawID: Int
-        let stableKey: String
-        let size: Int
-        let x: Double
-        let y: Double
-        let z: Double
-        let foldCount: Int
-        let representativeIDs: [String]
-        let classificationPurity: Double
-    }
-
-    struct Fold: Sendable {
-        let stableKey: String
-        let communityKey: String
-        let size: Int
-        let x: Double
-        let y: Double
-        let z: Double
-        let representativeIDs: [String]
-        let dominantUdcCode: String
-    }
-
-    struct Bridge: Sendable {
-        let level: String
-        let sourceKey: String
-        let targetKey: String
-        let edgeType: String
-        let weight: Double
-        let edgeCount: Int
-    }
-
-    let nodesByID: [String: Node]
-    let communities: [Community]
-    let folds: [Fold]
-    let bridges: [Bridge]
-}
 
 enum TopologyProjector {
     static let coordinateFrameVersion = 2
+    /// Target member count per fold. A community of at most this many members
+    /// is one fold. A larger community is split into
+    /// `min(maximumFoldsPerCommunity, ceil(members / targetFoldSize))` folds.
+    /// Seeds are picked farthest-first by graph distance, and each member joins
+    /// its nearest seed. That makes 192 a target and not a hard maximum: folds
+    /// need not be equal in size, and one can exceed it.
     private static let targetFoldSize = 192
+    /// Upper bound on folds per community. Above
+    /// `maximumFoldsPerCommunity * targetFoldSize` (12,288) members the average
+    /// fold exceeds `targetFoldSize`.
     private static let maximumFoldsPerCommunity = 64
 
     private struct Point: Codable, Sendable {
@@ -206,10 +165,9 @@ enum TopologyProjector {
             }
         }
 
-        // Stable keys survive a frame upgrade, but coordinates do not. Version 1
-        // derived X/Y/Z from correlated FNV suffixes and collapsed most estates
-        // near one diagonal. A version mismatch therefore resets only the spatial
-        // frame while overlap matching above preserves the user's mental identity.
+        // Stable keys survive a frame upgrade, but coordinates do not: a
+        // coordinate-frame version mismatch resets only the spatial frame. Overlap
+        // matching above preserves the user's mental identity.
         let previousCommunityPositions = reuseCoordinates ? positions(previous?.communities) : [:]
         let previousFoldPositions = reuseCoordinates ? positions(previous?.folds) : [:]
         let communityPositions = aggregatePositions(

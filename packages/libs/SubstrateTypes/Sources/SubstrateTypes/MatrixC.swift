@@ -15,16 +15,18 @@
 //
 // Storage: flat [Float] of length 216. Float32 per cookbook
 // (sufficient resolution for marginals; Float64 would be wasteful
-// here). The cross-language conformance gate operates on Float32
-// bit-patterns, matching the Rust port's f32 storage.
+// here). The conformance gate compares Float32 bit-patterns.
 //
 // Decay: C does NOT decay (cookbook § 6.8 table). It is derived
 // from F, which also does not decay.
 
 import Foundation
 
+/// Derived marginal-probability matrix C (cookbook § 6.2). Built by
+/// `derive(from:nRows:)`. The subscript setter also writes cells directly.
 public struct MatrixC: Sendable, Equatable {
 
+    /// Cells per matrix, equal to `MatrixF.cellCount`.
     public static let cellCount = MatrixF.cellCount  // 216
 
     /// Marginal probabilities. cells[i] in [0, 1] under normal
@@ -33,10 +35,12 @@ public struct MatrixC: Sendable, Equatable {
     /// C; that indicates a bug in F's update rule, not in C).
     public private(set) var cells: [Float]
 
+    /// Creates a matrix with every cell zero.
     public init() {
         self.cells = [Float](repeating: 0, count: Self.cellCount)
     }
 
+    /// Creates a matrix from exactly `cellCount` values. Traps otherwise.
     public init(cells: [Float]) {
         precondition(cells.count == Self.cellCount,
                      "MatrixC requires exactly \(Self.cellCount) cells")
@@ -45,6 +49,7 @@ public struct MatrixC: Sendable, Equatable {
 
     // MARK: - Indexing
 
+    /// Cell at `(field, bit)`. Uses the layout of `MatrixF.cellIndex`.
     public subscript(field: Int, bit: Int) -> Float {
         get { return cells[MatrixF.cellIndex(field: field, bit: bit)] }
         set { cells[MatrixF.cellIndex(field: field, bit: bit)] = newValue }
@@ -55,15 +60,12 @@ public struct MatrixC: Sendable, Equatable {
     /// Compute C from F and N_rows. If N_rows is zero, every cell
     /// is set to zero (no rows ⇒ no marginals).
     ///
-    /// Bit-identity note: division of Int64 → Float32 is the
-    /// arithmetic source of cross-language hazard. Both Swift and
-    /// Rust implement this as:
+    /// Bit-identity note: division of Int64 → Float32 is the arithmetic
+    /// hazard for conformance. The derivation is:
     ///   1. Cast Int64 cell to Double.
     ///   2. Divide by Double(N_rows).
     ///   3. Cast result to Float32.
-    /// The two casts and the division all produce identical
-    /// IEEE-754 bit patterns in both languages because IEEE-754
-    /// pins them.
+    /// IEEE-754 pins each of these steps, so the bit pattern is fixed.
     public static func derive(from F: MatrixF, nRows: Int64) -> MatrixC {
         var out = MatrixC()
         if nRows == 0 {
@@ -81,8 +83,10 @@ public struct MatrixC: Sendable, Equatable {
     //
     // 216 × 4 bytes = 864 bytes, IEEE-754 Float32 LE bit-patterns.
 
+    /// Wire size in bytes: 864.
     public static let wireBytes = cellCount * 4
 
+    /// Appends the 864-byte wire form to `bytes`.
     public func writeWire(into bytes: inout [UInt8]) {
         for cell in cells {
             let u = cell.bitPattern
@@ -92,8 +96,10 @@ public struct MatrixC: Sendable, Equatable {
         }
     }
 
-    public static func readWire(_ bytes: [UInt8]) -> MatrixC? {
-        guard bytes.count == wireBytes else { return nil }
+    /// Parses the wire form, throwing `MatrixWireError.lengthMismatch` unless
+    /// `bytes` is exactly `wireBytes` long. Every bit pattern is accepted, including NaN.
+    public static func readWire(_ bytes: [UInt8]) throws(MatrixWireError) -> MatrixC {
+        guard bytes.count == wireBytes else { throw .lengthMismatch }
         var cells = [Float](repeating: 0, count: cellCount)
         for i in 0..<cellCount {
             var u: UInt32 = 0
@@ -118,5 +124,5 @@ public struct MatrixC: Sendable, Equatable {
 //
 // MARK: - Cookbook references
 //   § 6.2   Correlation matrix C definition
-//   § 6.8   Matrix decay table (C has half_life = None; derived from F)
+//   § 6.8   Matrix decay table (C: half-life None, derived from F)
 //   § 18.2  Conformance: Float32 bit-identity required across languages

@@ -1,3 +1,4 @@
+// codechi:test rit
 
 use aria_mcp::v2::capability_digest::{
     canonical_capability_bytes, canonical_json_bytes, capability_digest, CapabilityEffect,
@@ -7,7 +8,7 @@ use aria_mcp::v2::capability_digest::{
 #[test]
 fn selected_catalog_digest_shared_vector() {
     let digest = aria_mcp::v2::catalog::selected_capability_digest();
-    assert_eq!(digest, "c2b614a9099dc2bac3a63358944b781eb81b1c002fa18f556808d51a3a16c275");
+    assert_eq!(digest, "2daa6c70cdd6468a0bdd67abcea78b88686bf4b721ad9e261d869ebb919b4627");
     let artifact_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent().unwrap()
         .join("Registry/aria-v2-selected-release.json");
@@ -23,6 +24,34 @@ fn selected_catalog_digest_shared_vector() {
         serde_json::json!(["memories", "has_more", "revision"]));
 }
 use serde_json::json;
+
+#[test]
+fn write_operation_data_schemas_match_swift_fixtures() {
+    let names = [
+        "moot_confirm_memory", "moot_dream", "moot_erase_memory", "moot_fact_quality_level_set",
+        "moot_file_dataset", "moot_file_fact", "moot_file_memory", "moot_hunt_contradictions",
+        "moot_jev_judge_set", "moot_json_import", "moot_link_memories", "moot_migration_confirm",
+        "moot_migration_run", "moot_monitoring_set", "moot_move_memory", "moot_palace_import",
+        "moot_propose_contradictions", "moot_recall_candidate_pick_set", "moot_recall_effort_set",
+        "moot_reclassify_fdc", "moot_reindex", "moot_retire_fact", "moot_review_fact",
+        "moot_review_tunnel", "moot_update_memory", "moot_vault_export", "moot_vault_import",
+        "moot_vault_reconcile", "moot_withdraw_memory", "moot_write_journal",
+    ];
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(
+        "../../Tests/Conformance/aria_v2_mission02_vectors.json"
+    )).unwrap();
+    let operations = fixture["catalog"]["operations"].as_array().unwrap();
+    let tools = aria_mcp::v2::catalog::selected_tools();
+    let tools = tools.as_array().unwrap();
+    let mismatches: Vec<_> = names.into_iter().filter(|name| {
+        let expected = operations.iter().find(|op| op["name"] == *name)
+            .and_then(|op| op.pointer("/outputSchema/properties/data"));
+        let actual = tools.iter().find(|tool| tool["name"] == *name)
+            .and_then(|tool| tool.pointer("/outputSchema/properties/data"));
+        expected.is_none() || actual != expected
+    }).collect();
+    assert!(mismatches.is_empty(), "write data schemas differ from Swift fixtures: {mismatches:?}");
+}
 
 fn operation(
     name: &str,

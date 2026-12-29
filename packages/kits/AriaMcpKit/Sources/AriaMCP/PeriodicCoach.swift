@@ -2,7 +2,7 @@
 ///
 /// ## Tone contract
 ///
-/// Bob's positive-reinforcement shape (spec §4): praise the parts done right by
+/// Positive-reinforcement shape (spec §4): praise the parts done right by
 /// name, then ONE improvement framed as friendly confidence ("I bet next time…").
 /// Never scolding, never more than one suggestion per block. ~80 token cap.
 ///
@@ -13,10 +13,10 @@
 ///
 /// ## Golden pin
 ///
-/// `renderBlock(for:)` is the entry point tested by `PeriodicCoachTests.swift`
-/// and the Rust twin `periodic_coach.rs`. The golden-pin fixture at
-/// `Tests/Conformance/modes_coaching_fixture.json` pins one specific counter
-/// snapshot → exact block text in both ports.
+/// `renderBlock(for:)` is the entry point tested by `PeriodicCoachTests.swift`.
+/// The golden-pin fixture at `Tests/Conformance/modes_coaching_fixture.json`
+/// pins one specific counter snapshot to its exact block text, and both ports
+/// are tested against it.
 ///
 /// ## Block format
 ///
@@ -99,7 +99,7 @@ enum PeriodicCoach {
 
     /// Render the "Modes available: …" attribution breakdown.
     ///
-    /// Shows top-2 used modes by percentage and marks unused modes.
+    /// Shows the top-3 used modes by percentage and marks up to two unused modes.
     private static func modesAvailableLine(snapshot: CoachingSnapshot) -> String {
         let total = snapshot.modeAttributionCounts.values.reduce(0, +)
         guard total > 0 else {
@@ -107,10 +107,10 @@ enum PeriodicCoach {
         }
 
         // Sort modes by attribution count (descending); tiebreak by mode name ascending
-        // for determinism. Matches Rust's .sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0))).
+        // so the order is deterministic and identical across ports.
         let sorted = snapshot.modeAttributionCounts.sorted {
             if $0.value != $1.value { return $0.value > $1.value }
-            return $0.key < $1.key // tiebreak: mode name ascending
+            return $0.key < $1.key
         }
         let allModeNames = MootMode.allCases.map(\.rawValue)
         var parts: [String] = []
@@ -141,9 +141,7 @@ enum PeriodicCoach {
     private static func topMode(snapshot: CoachingSnapshot) -> (String, Int)? {
         snapshot.modeAttributionCounts
             .sorted { lhs, rhs in
-                // Primary: higher count wins.
                 if lhs.value != rhs.value { return lhs.value > rhs.value }
-                // Tiebreak: name ascending (alphabetical).
                 return lhs.key < rhs.key
             }
             .first

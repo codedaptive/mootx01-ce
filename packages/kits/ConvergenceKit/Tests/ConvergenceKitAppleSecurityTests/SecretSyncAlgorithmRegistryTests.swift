@@ -219,14 +219,14 @@ struct SecretSyncAlgorithmRegistryTests {
             manifest.contains(
                 """
                 .testTarget(
-                            name: "ConvergenceKitSecretSyncConformanceTests",
-                            dependencies: [
-                                "ConvergenceKit",
-                                "ConvergenceKitAppleSecurity",
-                                "ConvergenceKitCloudKit",
-                            ],
-                            path: "Tests/ConvergenceKitSecretSyncConformanceTests"
-                        )
+                        name: "ConvergenceKitSecretSyncConformanceTests",
+                        dependencies: [
+                            "ConvergenceKit",
+                            "ConvergenceKitAppleSecurity",
+                            "ConvergenceKitCloudKit",
+                        ],
+                        path: "Tests/Integration/ConvergenceKitSecretSyncConformanceTests"
+                    ))
                 """
             )
         )

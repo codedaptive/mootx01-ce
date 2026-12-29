@@ -1,0 +1,38 @@
+{
+  "kind": "token_scorer",
+  "model_id": "llmlingua2-mbert-v1",
+  "model_version": "5f0c82792b7ea14c6484e015b6a072009496b7f2",
+  "files": [
+    {
+      "path": "COL-small-onnx-fp16-digits-r1_l512.onnx",
+      "sha256": "4d55177fcb78db0b4c3ae9126a2a5e14da0200f2da0434e0b278d943eb254ec4"
+    },
+    {
+      "path": "COL-small-onnx-fp16-digits.weights",
+      "sha256": "a6ab44b18c584a0e99ff6c40196432e9af0813ef7cf71b883b1eaafabd6ad060"
+    },
+    {
+      "path": "tokenizer.json",
+      "sha256": "bf1b59b7b11c95f194f51708d918eea378e09d05f84c0e1656dc5180e8117088"
+    },
+    {
+      "path": "cl100k_base.tiktoken",
+      "sha256": "223921b76ee99bde995b7ff738513eef100fb51d18c93597a113bcffe865b2a7"
+    }
+  ],
+  "ext": {
+    "hf_repo": "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank",
+    "hf_revision": "5f0c82792b7ea14c6484e015b6a072009496b7f2",
+    "lab_package": "COL-small-fp16-onnx",
+    "lab_form_record": {
+      "path": "handed-packages/COL-small-fp16-onnx.json",
+      "sha256": "03cf52287a7c937b3eec1996a29c2fe6d6bea1a2e090ddb2953893645f45a8c9"
+    },
+    "vendor_files": {
+      "cl100k_base.tiktoken": {
+        "source": "https://openaipublic.blob.core.windows.net/encodings/cl100k_base.tiktoken",
+        "sha256": "223921b76ee99bde995b7ff738513eef100fb51d18c93597a113bcffe865b2a7"
+      }
+    }
+  }
+}

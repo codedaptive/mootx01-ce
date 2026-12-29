@@ -1713,11 +1713,11 @@
   ],
   "cookbook_section": "§8.5",
   "format_version": "1",
-  "generated_at": "2026-05-17T21:48:18Z",
+  "generated_at": "2026-10-18T11:22:29Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "glref-swift-ORReduce.swift"
+    "reference_file": "GeniusLocusReference/glref-swift-ORReduce.swift"
   },
   "output_crc32": "0x4ee84d73",
   "primitive": "or_reduce",

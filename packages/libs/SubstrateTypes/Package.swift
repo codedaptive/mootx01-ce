@@ -12,16 +12,17 @@
 //   Fingerprint256 (struct + wire encoding)
 //   HLC (struct + ordering + wire encoding; HLCGenerator also lives
 //        here, in HLC.swift — not in SubstrateKernel)
-//   LatticeAnchor, Row, RowLite, NounType, RowStateValue
+//   LatticeAnchor, Row, NounType, RowState
 //   AuditEvent (struct shape only)
 //   GSetAuditLog (CRDT append-only audit log)
 //   MatrixF / MatrixC / MatrixO / MatrixT (storage and indexing,
 //                                          no learning)
 //   BlockMask, RowBitmaps, BitVector216 (layout constants)
 //   TimeRange
-//   Hamming, SimHash, FNV, ORReduce (canonical reference compute)
+//   Hamming, Jaccard, SimHash, FNV, ORReduce, BitwiseArithmetic,
+//   CountVector256 (canonical reference compute)
 //   RecallTypes (recall result vocabulary)
-//   Enums: MutationKind, PairingScope, GeneratedByClass, etc.
+//   Enums: NounType, RowState, RowVerb
 //
 // What does NOT live here:
 //   Heavy algorithms (those go to SubstrateKernel or SubstrateML).
@@ -30,10 +31,8 @@
 //   ConvergenceKit (serializes rows to CloudKit; needs shape only)
 //   Future kits that just need to speak substrate-shape.
 //
-// per the six-phase plan in
-// the four-package substrate layout.
-// As of 2026-05-29 the four-package split is complete: SubstrateLib is
-// the orchestration layer over Types/Kernel/ML and no longer re-exports
+// The four-package split (I-30) is complete as of 2026-05-29: SubstrateLib is
+// the orchestration layer over Types/Kernel/ML and does not re-export
 // them. Consumers depend on this package directly.
 
 import PackageDescription

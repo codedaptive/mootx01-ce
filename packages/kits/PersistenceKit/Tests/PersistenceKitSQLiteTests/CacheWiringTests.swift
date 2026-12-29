@@ -1,7 +1,7 @@
 // CacheWiringTests.swift
 //
-// Mission PK-CACHE-C1 — integration tests for the SQLiteStorage cache wiring.
-// Verifies the two end-to-end behaviours the mission requires:
+// Integration tests for the SQLiteStorage cache wiring.
+// Verifies the two end-to-end behaviours:
 //   - Default (disabled) cacheConfig: rowStore is the plain backing store,
 //     not wrapped in a CachingRowStore.
 //   - Enabled cacheConfig: rowStore is a CachingRowStore wrapping the backing store.
@@ -11,20 +11,15 @@ import Testing
 import Foundation
 import PersistenceKit
 import PersistenceKitSQLite
+import PersistenceKitTestSupport
 // ─────────────────────────────────────────────────────────────────
 // DO NOT REIMPLEMENT SUBSTRATE MATH.
 //
-// The substrate publishes conformance-gated, byte-identical
-// Swift+Rust implementations of every primitive listed in
-// docs/engineering/HARNESS_REFERENCE.md. If you
-// need SimHash, Hamming, OR-reduce, Fingerprint256 ops, HammingNN
-// top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
-// NMF, FFT, eigenvalue centrality, or any other substrate primitive,
-// it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
-// Kernel,ML}/AGENTS.md.
+// Substrate primitives (SimHash, Hamming, HLC and the like) are published by
+// SubstrateTypes / SubstrateKernel / SubstrateML; do not reimplement them here.
 // ─────────────────────────────────────────────────────────────────
 
+@Suite(.persistenceScratchDirectory)
 struct CacheWiringTests {
 
     private func makeSchema() -> SchemaDeclaration {
@@ -45,10 +40,7 @@ struct CacheWiringTests {
     }
 
     private func freshDBURL() -> URL {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("cache-wiring-sqlite-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("test.sqlite")
+        PersistenceScratchDirectory.url("test.sqlite")
     }
 
     /// Disabled cacheConfig (the default) must leave rowStore as the plain

@@ -1,7 +1,7 @@
 // FDCMatcherInternedGoldenTests.swift
 //
 // Golden-anchor conformance test for FDCMatcher runtime anchors. These anchors
-// pin the current hierarchy-first classifier behavior so Swift and Rust keep the
+// pin the current hierarchy-first classifier behavior so both ports keep the
 // same code/QID output across matcher refactors.
 //
 // Purpose: assert that (code: String?, conceptQID: String?) from
@@ -9,9 +9,8 @@
 // QID is the strongest Q-ID term that supports the winning code, so divergence
 // means either scoring, bag-building, or winner-supported provenance changed.
 //
-// Both Swift and Rust run the same inputs; Swift↔Rust parity is enforced by
-// the existing FDCConformanceTests.swift (which checks code only). This file
-// adds a QID-inclusive layer on top.
+// Each anchor pins the code and the Q-ID together.
+// See FDCConformanceTests.swift for code-only conformance.
 
 import Testing
 import Foundation
@@ -26,9 +25,9 @@ private struct GoldenAnchor {
     let qid:  String?     // nil = no Wikidata Q-ID in bag
 }
 
-/// 23 golden anchors for the current hierarchy-first FDC classifier.
+/// Golden anchors for the current hierarchy-first FDC classifier.
 private let goldenAnchors: [GoldenAnchor] = [
-    // From fdc_conformance.json and focused historical failure vectors.
+    // From fdc_conformance.json and focused failure vectors.
     GoldenAnchor(
         input: "machine learning neural networks artificial intelligence",
         code: "004", qid: "Q11019"),
@@ -103,10 +102,15 @@ private let goldenAnchors: [GoldenAnchor] = [
 
 // MARK: - Test suite
 
-@Suite("FDCMatcher interning golden anchors (#31 Phase 2)")
+// Kept tests block on the one-time FDC build in FDCRuntime.swift (FDC.bundle).
+// Serializing this suite caps the shared test threads it can hold to one.
+@Suite("FDCMatcher interning golden anchors", .serialized)
 struct FDCMatcherInternedGoldenTests {
+    init() throws {
+        try LatticeTestEnvironment.prepare()
+    }
 
-    /// All 23 golden anchors must match the pinned classifier contract.
+    /// Every golden anchor must match the pinned classifier contract.
     ///
     /// If any anchor fails, matcher scoring, descent, label-proof gating, or
     /// winner-supported QID provenance has drifted. Code and QID must both
@@ -114,6 +118,7 @@ struct FDCMatcherInternedGoldenTests {
     /// still belongs to the winning code.
     @Test("all 23 golden anchors are byte-identical after interning")
     func allGoldenAnchorsMatch() throws {
+        // slow: end-to-end product validation (FDC build)
         #expect(FDC.isAvailable, "bundled FDC artifacts must be available for this test")
         guard FDC.isAvailable else { return }
 
@@ -146,6 +151,7 @@ struct FDCMatcherInternedGoldenTests {
     /// interning must not introduce a divergence between the two code paths.
     @Test("recordNovel:false produces same anchor as recordNovel:true after interning")
     func recordNovelPathsAgree() throws {
+        // slow: end-to-end product validation (FDC build)
         #expect(FDC.isAvailable)
         guard FDC.isAvailable else { return }
         for anchor in goldenAnchors where anchor.code != nil {

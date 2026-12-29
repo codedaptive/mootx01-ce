@@ -1,13 +1,12 @@
 //! The integer bookkeeping behind the incremental anomaly sweep (ADR-026,
-//! GeniusLocusKit spec § CHESTS). Twin of Swift `CohesionRoster.swift`; the
-//! vectors in the tests pin both ports.
+//! GeniusLocusKit spec § CHESTS). The test vectors pin the exact output.
 //!
 //! WHY integers: floating-point sums depend on the order they were added
-//! in, so an incremental roster and a batch recompute, or Swift and Rust,
-//! would drift apart at the last bit and could flip a flag at the
+//! in, so an incremental roster and a batch recompute, or two
+//! implementations, would drift apart at the last bit and could flip a flag at the
 //! threshold. Each pairwise similarity is quantised to 24-bit fixed point
 //! once (`quantise`), and sums are exact i64 arithmetic: order-independent,
-//! reversible, identical on both ports. The statistics are then f32 over
+//! reversible, identical across implementations. The statistics are then f32 over
 //! identical integers in the same operation order.
 //!
 //! The roster does no similarity computation and reads no storage. The
@@ -42,8 +41,8 @@ impl CohesionRoster {
         &self.entries
     }
 
-    /// Quantise a similarity in 0..=1 to fixed point. Out-of-range input is
-    /// clamped; NaN reads as 0.
+    /// Quantise a similarity in 0..=1 to fixed point. Finite out-of-range input
+    /// is clamped; any non-finite input (NaN, +inf, -inf) reads as 0.
     #[inline]
     pub fn quantise(similarity: f32) -> i32 {
         if !similarity.is_finite() {

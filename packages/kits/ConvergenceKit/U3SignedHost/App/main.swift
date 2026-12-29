@@ -6,7 +6,7 @@ import Security
 
 @_spi(SecretSyncPhysicalProof) import ConvergenceKitAppleSecurity
 
-private enum U3SignedHostFailure: Error {
+enum U3SignedHostFailure: Error {
   case inactiveApplication
   case invalidEntitlementShape
   case invalidKeychainAttributes
@@ -57,7 +57,7 @@ private final class U3SignedHostDelegate: NSObject, NSApplicationDelegate {
   }
 }
 
-private struct U3SignedPhysicalProof {
+struct U3SignedPhysicalProof {
   private static let signingService =
     "com.codedaptive.mootx01.secret-sync.signing-handle"
   private static let agreementService =
@@ -151,11 +151,11 @@ private struct U3SignedPhysicalProof {
   /// one, would otherwise be enough to delete an unrelated credential's
   /// handles. The stored signing and agreement records are the ground truth
   /// the checkpoint must agree with, field for field, before anything is
-  /// removed. Codex finding 98abbd7925148191ac433b614b7ba5c8.
+  /// removed.
   ///
   /// A refusal deliberately leaves the checkpoint on disk. Clearing it would
   /// destroy the evidence a developer needs to see what disagreed.
-  private func resumeInterruptedCustody(
+  func resumeInterruptedCustody(
     with custody: SecretSyncSecureEnclaveCustody,
     checkpointStore: U3CustodyCheckpointStore
   ) async throws {
@@ -191,13 +191,14 @@ private struct U3SignedPhysicalProof {
   /// not just the credential ID that selects them. The reads are the ordinary
   /// production retrieval methods: non-destructive, no Secure Enclave key is
   /// reconstructed, and each one takes a fresh authority authorization — so a
-  /// resume can no longer delete custody records without the device owner
+  /// resume cannot delete custody records without the device owner
   /// present.
   ///
-  /// `deviceID` is the one checkpoint field left uncompared: a stored record
-  /// carries no device identity, so there is no ground truth to match it
-  /// against.
-  private func requireCheckpointMatchesStoredRecords(
+  /// Two checkpoint fields are not compared. `credentialIDValue` is the key
+  /// that selects the records, so they agree with it by construction.
+  /// `deviceID` has no ground truth to match: a stored record carries no
+  /// device identity.
+  func requireCheckpointMatchesStoredRecords(
     _ checkpoint: U3CustodyCheckpoint,
     custody: SecretSyncSecureEnclaveCustody
   ) async throws {
@@ -432,7 +433,7 @@ private struct U3SignedPhysicalProof {
   }
 }
 
-private struct U3CustodyCheckpoint: Codable {
+struct U3CustodyCheckpoint: Codable {
   let deviceID: UUID
   let credentialIDValue: UUID
   let signingHandleID: UUID
@@ -462,7 +463,7 @@ private struct U3CustodyCheckpoint: Codable {
   }
 }
 
-private struct U3CustodyCheckpointStore: Sendable {
+struct U3CustodyCheckpointStore: Sendable {
   private static let directoryMode: mode_t = 0o700
   private static let fileMode: mode_t = 0o600
   private static let fileName = "provisional-custody.json"

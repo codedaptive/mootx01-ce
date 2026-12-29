@@ -1,5 +1,3 @@
-// SharedVectorsPath.swift
-//
 // Test-target copy of the shared-vectors locator (the CorpusKitTests helper
 // is not visible from this target). Both resolve Tests/SharedVectors relative
 // to this source file.
@@ -7,12 +5,12 @@
 import Foundation
 
 /// Resolve a file in Tests/SharedVectors relative to this source file.
-/// The fixture lives two directories up from Tests/CorpusKitTests.
+/// The fixture folder is a sibling of this file's folder, Tests/CorpusKitWholeRecordDenseTests.
 func sharedVectorsURL(for name: String) -> URL {
-    // #filePath → .../Tests/CorpusKitTests/<thisFile>.swift
+    // #filePath → .../Tests/CorpusKitWholeRecordDenseTests/SharedVectorsPath.swift
     let thisFile = URL(fileURLWithPath: #filePath)
     return thisFile
-        .deletingLastPathComponent()          // CorpusKitTests/
+        .deletingLastPathComponent()          // CorpusKitWholeRecordDenseTests/
         .deletingLastPathComponent()          // Tests/
         .appendingPathComponent("SharedVectors")
         .appendingPathComponent(name)

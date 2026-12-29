@@ -1,0 +1,156 @@
+[package]
+name = "corpus-kit-providers"
+autotests = false
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Rust port of Swift's CorpusKitProviders target: concrete synapsekit::EmbeddingProvider and Tokenizer implementations. Ships RandomIndexingProvider, LsaProvider and MiniLMTextProvider (over a host-supplied inference seam), the DeterministicTokenizer, default_ensemble (Random Indexing only) and the span-encoder and pair-scorer factories. The optional onnx feature adds the in-process runtime; the default build bundles no model weights or ML-runtime crates."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+name = "corpus_kit_providers"
+path = "src/lib.rs"
+
+[package.metadata.moot-test]
+test-features = ["onnx", "test-seams"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+corpus-kit = { path = ".." }
+# model-runtime-kit: the process loading rules OnnxGraphSet reads (process_policy)
+# and the ModelHost traits CorpusKit's models are hosted under (hosting.rs).
+# model-runtime-kit depends only on libs, never on CorpusKit: no cycle.
+model-runtime-kit = { path = "../../../ModelRuntimeKit/rust" }
+persistence-kit = { path = "../../../PersistenceKit/rust" }
+# substrate-types: FNV-1a as a public substrate atomic (I-25). DeterministicTokenizer
+# calls substrate_types::fnv::hash32 rather than carrying its own copy of the hash.
+substrate-types = { path = "../../../../libs/SubstrateTypes/rust" }
+# substrate-kernel: canonical float-vector ops (l2_normalize, dot, cosine).
+# RandomIndexingProvider calls substrate_kernel::float_vec_ops::l2_normalize
+# rather than its own implementation. Layering: corpus-kit-providers is
+# downstream of substrate-kernel, no inversion.
+# Repository-owned dependencies use local package paths.
+substrate-kernel = { path = "../../../../libs/SubstrateKernel/rust" }
+# The named text providers conform to synapsekit::EmbeddingProvider and project
+# pooled vectors through substrate_ml::float_simhash::project (the
+# conformance-gated, bit-identical SimHash). engram-lib supplies the Engram type
+# the providers return.
+synapsekit = { path = "../../../SynapseKit/rust" }
+substrate-ml = { path = "../../../../libs/SubstrateML/rust" }
+engram-lib = { path = "../../../../libs/EngramLib/rust" }
+# sha2: sha256 for the ModelDirectoryResolver vocab.txt integrity check.
+sha2 = { version = "0.10" }
+# moot-product-identity: `installed_share`, the one resolver for the installed
+# share/ location the model directory resolver's slot 2 reads. A foundation
+# library below this kit (no layering inversion).
+moot-product-identity = { path = "../../../../libs/MootProductIdentity/rust" }
+
+[features]
+onnx = [
+    "dep:ort",
+    "dep:half",
+    "dep:tokenizers",
+    "dep:onnx-runtime-lib",
+    "dep:model-runtime-kit-providers",
+]
+test-seams = []
+
+# ort: the ONNX Runtime binding at the version ModelRuntimeKit providers
+# pinned; `load-dynamic` names the installed library at run time; `half`
+# reads the export's fp16 tensors.
+[dependencies.ort]
+version = "=2.0.0-rc.10"
+default-features = false
+features = ["std", "load-dynamic", "half"]
+optional = true
+
+# The Core ML execution provider is compiled on macOS only, where it exists.
+[target.'cfg(target_os = "macos")'.dependencies.ort]
+version = "=2.0.0-rc.10"
+default-features = false
+features = ["std", "load-dynamic", "half", "coreml"]
+optional = true
+
+# half: the fp16 scalar the export's tensors use.
+[dependencies.half]
+version = "2"
+optional = true
+
+# onnx-runtime-lib: the one owner of ONNX Runtime initialization.
+[dependencies.onnx-runtime-lib]
+path = "../../../../libs/OnnxRuntimeLib/rust"
+optional = true
+
+[dependencies.model-runtime-kit-providers]
+path = "../../../ModelRuntimeKit/rust/providers"
+optional = true
+
+[dependencies.tokenizers]
+version = "=0.21.4"
+default-features = false
+features = ["onig"]
+optional = true
+
+[dependencies.serde_json]
+workspace = true
+
+[dev-dependencies]
+synapsekit = { path = "../../../SynapseKit/rust", features = ["test-support"] }
+uuid = { version = "1", features = ["v4"] }
+# The embedding conformance test deserialises the shared canonical vectors
+# (Tests/SharedVectors/embedding_provider_vectors.json). serde and serde_json
+# are already used across the workspace.
+serde = { version = "1", features = ["derive"] }
+serde_json = { workspace = true }
+# The WordPiece reference test (tests/wordpiece_reference_tests.rs) runs the
+# BERT pipeline through the `tokenizers` crate to pin the shared WordPiece
+# vector. Same pin and features as the optional tokenizers dependency above, so
+# no new crate enters the graph.
+tokenizers = { version = "=0.21.4", default-features = false, features = ["onig"] }
+
+# The unit program: tests/main.rs includes the test modules in tests/.
+# Feature-specific modules are cfg-gated there; main has no required-features.
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# The ONNX seam module is cfg-gated on onnx; its exported-graph checks need
+# MOOT_ONNX_ENCODER_ASSETS and ORT_DYLIB_PATH.
+
+# The batch-fold module is cfg-gated on test-seams for the cost guard's
+# decode counter.
+
+# The group programs run with GROUP=validation or GROUP=integration. Each sets
+# test = false, so plain cargo test, and so the unit run, leaves it out
+# (scripts/moot-test refuses a group target without it).
+
+# Validation: allocations per folded change. Its counting #[global_allocator]
+# is declared in this program alone, so no other test runs under it.
+[[test]]
+name = "fold_allocation_cost"
+path = "tests/validation/fold_allocation_cost.rs"
+test = false
+
+# Validation: rollback-record pair entries per folded change, read through the
+# test-seams counter, so the program builds only with that feature.
+[[test]]
+name = "fold_rollback_record_cost"
+path = "tests/validation/fold_rollback_record_cost.rs"
+test = false
+required-features = ["test-seams"]
+
+# Validation: the engine-refusal read of this process's live unified log, macOS
+# only, through the engine_refusal::test_seams accessors, so the program builds
+# only with that feature.
+[[test]]
+name = "engine_refusal_live"
+path = "tests/validation/engine_refusal_live.rs"
+test = false
+required-features = ["test-seams"]
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
+required-features = ["test-seams"]

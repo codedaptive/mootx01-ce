@@ -21,7 +21,7 @@ struct GLKRecallRequestFrontierKTests {
     // A minimal RecallFrame that satisfies the GLKRecallRequest init without
     // requiring a database — the frontierK tests never execute a recall.
     private var blankFrame: LocusKit.RecallFrame {
-        RecallFrame(filterChain: [], hydrationLevel: .structured, ordering: .byCaptureTimeDesc)
+        RecallFrame(filterChain: [], hydrationLevel: .structured, ordering: .byEventTimeDesc)
     }
 
     // MARK: - Field presence

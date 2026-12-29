@@ -31,6 +31,7 @@ import PersistenceKitInMemory
 
 @Suite("RecallShape matrix/graph/preference steering in unionBest (6b-modifiers-matrix-steer)", .serialized)
 struct RecallShapeMatrixSteerTests {
+    private static let captureNow = Date(timeIntervalSince1970: 1_709_618_828)
 
     // Constant column doubles — every drawer gets the same score, so the column
     // is measured-uniform (normalizeFinals → 0.5 for every slot) and its steered
@@ -52,17 +53,17 @@ struct RecallShapeMatrixSteerTests {
         let owner = OwnerCredentials(ownerIdentifier: ownerID)
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: Self.captureNow)
+        let handle = try await kit.open(storage: storage, owner: owner, now: Self.captureNow)
 
         let f1 = CaptureFrame(content: "matrix steer alpha content", channel: .typed,
                               room: "matrix-steer-tests", latticeAnchor: .udc("000"),
                               addedBy: "matrix-steer-tests", embeddingModelID: "test-v1")
-        let d1 = try await kit.capture(handle, f1)
+        let d1 = try await kit.capture(handle, f1, now: Self.captureNow)
         let f2 = CaptureFrame(content: "matrix steer beta content", channel: .voiced,
                               room: "matrix-steer-tests", latticeAnchor: .udc("000"),
                               addedBy: "matrix-steer-tests", embeddingModelID: "test-v1")
-        let d2 = try await kit.capture(handle, f2)
+        let d2 = try await kit.capture(handle, f2, now: Self.captureNow.addingTimeInterval(1))
         return (kit: kit, handle: handle, d1: d1.id, d2: d2.id)
     }
 
@@ -81,7 +82,7 @@ struct RecallShapeMatrixSteerTests {
         let d2Op = UInt64(bitPattern: (allDrawers.first { $0.id == d2 }?.operationalBitmap ?? 0))
         var seeded = false
         if d1Op != 0, d2Op != 0, d1Op != d2Op {
-            // locusSlice orders by filedAt DESC; d2 (captured last) is first and
+            // locusSlice orders by eventTime DESC; d2 (captured last) is first and
             // becomes the recall query (queryCoords = d2Op). Seed T[d2Op → d1Op]
             // so the scorer's T[(queryCoord=d2Op, candidateCoord=d1Op, lag)] lookup
             // finds a non-zero prior and boosts d1 as the temporal target candidate.
@@ -99,7 +100,7 @@ struct RecallShapeMatrixSteerTests {
             frame: RecallFrame(
                 filterChain: [.unconfirmed],
                 hydrationLevel: .structured,
-                ordering: .byCaptureTimeDesc),
+                ordering: .byEventTimeDesc),
             mode: .unionBest, scoring: .matrixAware, limit: 10,
             fallback: .failClosed, origin: .internal, recallShape: shape)
     }
@@ -119,9 +120,9 @@ struct RecallShapeMatrixSteerTests {
         let (kit, handle, _, _) = try await openTwoDrawerEstate(owner: "graph-zero-owner")
         await kit.registerGraphCache(ConstantGraphCache(score: 0.8), for: handle)
 
-        let neutral = try await kit.recall(handle, matrixReq(shape: nil))
+        let neutral = try await kit.recall(handle, matrixReq(shape: nil), now: Self.captureNow.addingTimeInterval(3_600))
         let excluded = try await kit.recall(
-            handle, matrixReq(shape: RecallShape(laneWeights: ["graph": 0.0])))
+            handle, matrixReq(shape: RecallShape(laneWeights: ["graph": 0.0])), now: Self.captureNow.addingTimeInterval(3_600))
 
         let neutralFinals = finals(neutral)
         let changed = excluded.hits.contains { hit in
@@ -140,9 +141,9 @@ struct RecallShapeMatrixSteerTests {
         let (kit, handle, _, _) = try await openTwoDrawerEstate(owner: "pref-zero-owner")
         await kit.registerPreferenceStore(ConstantPreferenceStore(score: 0.9), for: handle)
 
-        let neutral = try await kit.recall(handle, matrixReq(shape: nil))
+        let neutral = try await kit.recall(handle, matrixReq(shape: nil), now: Self.captureNow.addingTimeInterval(3_600))
         let excluded = try await kit.recall(
-            handle, matrixReq(shape: RecallShape(laneWeights: ["preference": 0.0])))
+            handle, matrixReq(shape: RecallShape(laneWeights: ["preference": 0.0])), now: Self.captureNow.addingTimeInterval(3_600))
 
         let neutralFinals = finals(neutral)
         let changed = excluded.hits.contains { hit in
@@ -167,9 +168,9 @@ struct RecallShapeMatrixSteerTests {
         await kit.registerGraphCache(ConstantGraphCache(score: 0.8), for: handle)
 
         let excluded = try await kit.recall(
-            handle, matrixReq(shape: RecallShape(laneWeights: ["graph": 0.0])))
+            handle, matrixReq(shape: RecallShape(laneWeights: ["graph": 0.0])), now: Self.captureNow.addingTimeInterval(3_600))
         let suppressed = try await kit.recall(
-            handle, matrixReq(shape: RecallShape(laneWeights: ["graph": -1.0])))
+            handle, matrixReq(shape: RecallShape(laneWeights: ["graph": -1.0])), now: Self.captureNow.addingTimeInterval(3_600))
 
         let excludedFinals = finals(excluded)
         var sawStrictlyLower = false
@@ -198,16 +199,16 @@ struct RecallShapeMatrixSteerTests {
         let seeded = try await seedMatrixTier(kit, handle, d1: d1, d2: d2)
 
         let up = try await kit.recall(
-            handle, matrixReq(shape: RecallShape(laneWeights: ["temporal": 2.0])))
+            handle, matrixReq(shape: RecallShape(laneWeights: ["temporal": 2.0])), now: Self.captureNow.addingTimeInterval(3_600))
         let down = try await kit.recall(
-            handle, matrixReq(shape: RecallShape(laneWeights: ["temporal": 0.0])))
+            handle, matrixReq(shape: RecallShape(laneWeights: ["temporal": 0.0])), now: Self.captureNow.addingTimeInterval(3_600))
 
         #expect(!up.hits.isEmpty && !down.hits.isEmpty,
             "both temporal-steered recalls must return hits")
 
         if seeded {
             // d1 is the temporal target (candidate boosted by the seeded prior).
-            // locusSlice puts d2 first (byCaptureTimeDesc), making d2 the query
+            // locusSlice puts d2 first (byEventTimeDesc), making d2 the query
             // (queryCoord=d2Op). The seeded prior is T[d2Op → d1Op], so d1 gets
             // a non-zero temporal score. Under temporal-up, d1's rank must be no
             // worse than under temporal-down (temporal steering can only help it).
@@ -249,8 +250,8 @@ struct RecallShapeMatrixSteerTests {
             "graph": 1.0, "preference": 1.0
         ])
 
-        let nilResult = try await kit.recall(handle, matrixReq(shape: nil))
-        let onesResult = try await kit.recall(handle, matrixReq(shape: onesShape))
+        let nilResult = try await kit.recall(handle, matrixReq(shape: nil), now: Self.captureNow.addingTimeInterval(3_600))
+        let onesResult = try await kit.recall(handle, matrixReq(shape: onesShape), now: Self.captureNow.addingTimeInterval(3_600))
 
         #expect(nilResult.hits.map(\.id) == onesResult.hits.map(\.id),
             "all-ones shape must produce the same unionBest id order as nil shape")

@@ -28,7 +28,7 @@ public enum InfoTheoryPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "info_theory",
         cookbookSection: "§8.11",
-        referenceFile: "glref-swift-InformationTheory.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-InformationTheory.swift",
         generate: generate,
         validate: validate
     )
@@ -68,7 +68,7 @@ public enum InfoTheoryPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-InformationTheory.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-InformationTheory.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

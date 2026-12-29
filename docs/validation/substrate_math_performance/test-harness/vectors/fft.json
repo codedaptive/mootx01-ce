@@ -1348,11 +1348,11 @@
   ],
   "cookbook_section": "§8.10",
   "format_version": "1",
-  "generated_at": "2026-05-17T15:26:47Z",
+  "generated_at": "2026-10-18T11:19:30Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "glref-swift-FFT.swift"
+    "reference_file": "GeniusLocusReference/glref-swift-FFT.swift"
   },
   "output_crc32": "0xeae5c063",
   "primitive": "fft",

@@ -9,15 +9,9 @@ import Foundation
 /// their content into int8 span vectors, writes rows to `vectors_v6`, and
 /// sets bit 27 (spanIndexed, contract §5) on success.
 ///
-/// Mirrors `AnomalySweepSignal` exactly in structure: `.single` concurrency,
-/// diagnostic-only emission, injected closure for the live cycle. Registered
-/// 13th in `registerDefaultStandingSignals`.
+/// Registered 13th in `registerDefaultStandingSignals`.
 ///
-/// Cadence is REM-ALPHA (30 s, `RemCycleTable.swift` line 78): span
-/// encoding must index fresh content before queries arrive, so the 30 s
-/// drain keeps bit-27-clear debt bounded to at most one poll interval.
-///
-/// Usage pattern (mirrors AnomalySweepSignal):
+/// Usage pattern:
 ///
 ///     let spec = SpanEncodeSignal.spec { now in
 ///         return try await kit.runSpanEncodeBatch(
@@ -45,10 +39,11 @@ public enum SpanEncodeSignal {
     /// Build a signal spec that invokes the span-encode drain on each fire.
     ///
     /// The `spanEncodeCycle` closure is called with the scheduler's `now` and
-    /// should call `GeniusLocusKit.runSpanEncodeBatch`, returning the count of
-    /// drawers whose span rows were written and bit 27 set. An empty successful
-    /// return (0) is correct when no unindexed drawers are present or the
-    /// encoder is nil. On error the throw is caught and surfaced as a
+    /// should call `GeniusLocusKit.runSpanEncodeBatch`, returning the units
+    /// paid: drawers whose span rows were written and bit 27 set, plus facts
+    /// whose two span vectors were written and retired facts whose vectors
+    /// were deleted. An empty successful return (0) is correct when nothing
+    /// is owed, or the encoder is nil and no retired fact holds vectors. On error the throw is caught and surfaced as a
     /// `.diagnostic` emission so the scheduler's drain loop is not interrupted.
     ///
     /// - Parameter spanEncodeCycle: async closure that executes one batch.

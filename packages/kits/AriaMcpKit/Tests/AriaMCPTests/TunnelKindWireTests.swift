@@ -5,13 +5,15 @@ import GeniusLocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import AriaMCP
+import AriaMCPTestSupport
+import ServingLib
 
 /// Verifies the TunnelKind.wireString contract at two levels:
 ///
 /// 1. Direct: all ten cases produce the exact ARIA v2 wire vocabulary.
 /// 2. End-to-end: both response paths that emit tunnel kind strings —
-///    moot_memory_get depth:full (AriaV2MemoryOperations.loadTunnels) and
-///    moot_connection_search (AriaV2KnowledgeJournal.connectionSearch) —
+///    moot_memory_get depth:full (AriaV2GeniusLocusMemoryBackend.loadTunnels) and
+///    moot_connection_search (AriaV2GeniusLocusKnowledgeJournalBackend.connectionSearch) —
 ///    carry the correct wire value through to the JSON response.
 ///
 /// `.serialized`: each end-to-end test opens a live in-memory estate.
@@ -51,9 +53,9 @@ struct TunnelKindWireTests {
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)
         )
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
         let handle = try await kit.open(storage: storage, owner: owner,
-                                        identityKeyStore: InMemoryEstateIdentityKeyStore())
+                                        identityKeyStore: InMemoryEstateIdentityKeyStore(), now: pinnedCaptureInstant)
         let info = ARIA_MCPDispatcher.ServerInfo(name: "ARIA_MCP", version: "test")
         let tooling = ToolDispatcher(kit: kit, handle: handle)
         return ARIA_MCPDispatcher(info: info, tooling: tooling)
@@ -126,8 +128,8 @@ struct TunnelKindWireTests {
     /// moot_memory_get with depth:full on the source memory and asserts the
     /// tunnels array carries kind="supersedes".
     ///
-    /// This exercises the AriaV2MemoryOperations.loadTunnels path (line 806),
-    /// which now calls tunnel.kind.wireString instead of String(describing:).
+    /// This exercises the `AriaV2GeniusLocusMemoryBackend.loadTunnels` path,
+    /// which calls tunnel.kind.wireString.
     @Test("moot_memory_get depth:full emits correct wire kind via loadTunnels path")
     func memoryGetDepthFullEmitsCorrectTunnelKind() async throws {
         let dispatcher = try await makeDispatcher()
@@ -175,8 +177,8 @@ struct TunnelKindWireTests {
     /// Links two memories with relationship "supersedes", then calls
     /// moot_connection_search and asserts the edges array carries kind="supersedes".
     ///
-    /// This exercises the AriaV2KnowledgeJournal.connectionSearch path (line 430),
-    /// which now calls row.0.kind.wireString instead of String(describing:).
+    /// This exercises the `AriaV2GeniusLocusKnowledgeJournalBackend.connectionSearch` path,
+    /// which reaches `visibleTunnels` and calls row.0.kind.wireString.
     @Test("moot_connection_search emits correct wire kind via KnowledgeJournal path")
     func connectionSearchEmitsCorrectTunnelKind() async throws {
         let dispatcher = try await makeDispatcher()

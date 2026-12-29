@@ -868,11 +868,11 @@
   ],
   "cookbook_section": "§8.13",
   "format_version": "1",
-  "generated_at": "2026-05-17T13:20:18Z",
+  "generated_at": "2026-10-18T11:19:08Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "glref-swift-AnomalyDetection.swift"
+    "reference_file": "GeniusLocusReference/glref-swift-AnomalyDetection.swift"
   },
   "output_crc32": "0x6c6fda4d",
   "primitive": "anomaly",

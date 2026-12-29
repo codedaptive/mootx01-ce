@@ -1,27 +1,26 @@
+// codechi:test zit
 // code_test.rs — FDC code grammar conformance
 //
-// Mirrors the core Swift CodeTests.swift grammar cases: every shared
-// input/expected pair must produce the same result from Rust
-// `is_well_formed` / `integer_base` as from Swift `Code.isWellFormed` /
-// `Code.integerBase(of:)`. Adds Rust-side boundary coverage for malformed
-// inputs and extension-length limits not present in the Swift suite.
+// Every shared input/expected pair must produce the same result from
+// `is_well_formed` / `integer_base` as the cross-port `Code` grammar. Adds
+// boundary coverage for malformed inputs and extension-length limits.
 //
 // Conformance scope:
-//   Swift Code.isWellFormed  == Rust is_well_formed  (same result for all inputs)
-//   Swift Code.integerBase   == Rust integer_base    (same result for all inputs)
-//   Swift Code.maxExtensionDigits == Rust MAX_EXTENSION_DIGITS (both 8)
+//   is_well_formed  == cross-port Code.isWellFormed  (same result for all inputs)
+//   integer_base    == cross-port Code.integerBase   (same result for all inputs)
+//   MAX_EXTENSION_DIGITS == 8 on both sides
 //
 // These are pure string predicates with no seed dependency.
 
 use lattice_lib::code::{is_well_formed, integer_base, MAX_EXTENSION_DIGITS};
 
-/// MAX_EXTENSION_DIGITS must equal 8 on both sides.
+/// MAX_EXTENSION_DIGITS must equal 8.
 #[test]
 fn max_extension_digits_is_eight() {
     assert_eq!(MAX_EXTENSION_DIGITS, 8);
 }
 
-/// Bare three-digit integers are well-formed (mirrors Swift "threeDigit" test).
+/// Bare three-digit integers are well-formed.
 #[test]
 fn three_digit_integer_is_well_formed() {
     assert!(is_well_formed("000"));
@@ -29,21 +28,21 @@ fn three_digit_integer_is_well_formed() {
     assert!(is_well_formed("999"));
 }
 
-/// Integer plus decimal extension is well-formed (mirrors Swift "withExtension" test).
+/// Integer plus decimal extension is well-formed.
 #[test]
 fn integer_with_extension_is_well_formed() {
     assert!(is_well_formed("540.1"));
     assert!(is_well_formed("540.12345678")); // exactly MAX_EXTENSION_DIGITS digits
 }
 
-/// Extension is capped at MAX_EXTENSION_DIGITS (mirrors Swift "extensionCap" test).
+/// Extension is capped at MAX_EXTENSION_DIGITS.
 #[test]
 fn extension_cap_is_enforced() {
     // Nine digits exceeds the cap.
     assert!(!is_well_formed("540.123456789"));
 }
 
-/// Malformed inputs are rejected (mirrors Swift "malformed" test).
+/// Malformed inputs are rejected.
 #[test]
 fn malformed_inputs_are_rejected() {
     assert!(!is_well_formed(""));            // empty
@@ -55,7 +54,7 @@ fn malformed_inputs_are_rejected() {
     assert!(!is_well_formed("540.abc"));     // non-digit extension
 }
 
-/// integer_base parses the three-digit prefix (mirrors Swift "integerBase" test).
+/// integer_base parses the three-digit prefix.
 #[test]
 fn integer_base_parses_prefix() {
     assert_eq!(integer_base("540.137"), Some(540));

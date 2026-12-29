@@ -1,23 +1,20 @@
+@testable import ConvergenceKitCloudKitTestSupport
 // EncryptedValuesPushWiringTests.swift
 //
-// FAB5-EV2 push-path wiring proof.
+// Push-path wiring: these tests run CloudKitStateActor.push() through
+// CloudKitSyncEngine.push(), not the mapping layer alone. The mapping tests are in
+// EncryptedValuesTests.swift. PushCycle must pass manifest.encryptedContentColumns
+// through to CKRecordMapping.record(...).
 //
-// These tests exercise the ACTUAL push path — CloudKitStateActor.push() via
-// CloudKitSyncEngine.push() — not the mapping layer in isolation. The mapping
-// layer tests already exist in EncryptedValuesTests.swift; these tests prove
-// that PushCycle passes manifest.encryptedContentColumns through to
-// CKRecordMapping.record(...) correctly.
+// The fixture is EncryptedPushFixture (EncryptedPushFixture.swift), with a manifest
+// that declares "secret" encrypted for "items". CloudZoneFake stores the CKRecords,
+// so a test can check whether "secret" landed in encryptedValues or in plaintext.
 //
-// Test harness: TwoEstateFixture with a manifest that declares "secret" as
-// encrypted for the "items" table. CloudZoneFake stores the CKRecords so we
-// can inspect whether "secret" landed in record.encryptedValues or plaintext.
-//
-// Two test functions covering three verification points:
-//   (1) Declared column absent from plaintext and present via encryptedValues
-//       in the CKRecord produced by the full push path; undeclared column
-//       on the same record stays plaintext (both verified in one push cycle).
-//   (2) Table not in encryptedContentColumns: all columns stay plaintext —
-//       the ?? [] fallback in PushCycle preserves byte-identical wire format.
+// Two tests cover three checks. (1) A declared column is absent from plaintext and
+// present in encryptedValues, while an undeclared column on the same record stays
+// plaintext, both in one push cycle. (2) A table not in encryptedContentColumns keeps
+// every column plaintext: the ?? [] fallback in PushCycle keeps the wire format
+// byte-identical.
 
 import Testing
 import Foundation
@@ -28,99 +25,6 @@ import PersistenceKit
 import PersistenceKitInMemory
 import SubstrateTypes
 @testable import ConvergenceKitCloudKit
-
-// MARK: - Manifest with encrypted declaration
-
-/// Estate fixture for encrypted-values push-wiring tests.
-/// Uses a manifest that declares "secret" as an encrypted column in "items".
-private actor EncryptedPushFixture {
-
-    static let encryptedManifest = SyncManifest(
-        kitID: "TestKit",
-        schemaVersion: 1,
-        zoneIdentifier: "EV2-PUSH-WIRING",
-        tables: [
-            SyncedTable(
-                name: "items",
-                direction: .bidirectional,
-                primaryKeyColumn: "id",
-                conflictPolicy: .lastWriterWinsByHLC
-            )
-        ],
-        encryptedContentColumns: ["items": ["secret"]]
-    )
-
-    static let plainManifest = SyncManifest(
-        kitID: "TestKit",
-        schemaVersion: 1,
-        zoneIdentifier: "EV2-PUSH-WIRING-PLAIN",
-        tables: [
-            SyncedTable(
-                name: "items",
-                direction: .bidirectional,
-                primaryKeyColumn: "id",
-                conflictPolicy: .lastWriterWinsByHLC
-            )
-        ]
-        // encryptedContentColumns: [:] (default)
-    )
-
-    let storage: any Storage
-    let engine: CloudKitSyncEngine
-    let cloud: CloudZoneFake
-
-    init(storage: any Storage, engine: CloudKitSyncEngine, cloud: CloudZoneFake) {
-        self.storage = storage
-        self.engine = engine
-        self.cloud = cloud
-    }
-
-    static func makeStorage() async throws -> any Storage {
-        let s = InMemoryStorage(configuration: EstateConfiguration(
-            estateID: UUID(),
-            backend: .inMemory
-        ))
-        try await s.open(schema: SchemaDeclaration(
-            kitID: "TestKit",
-            version: 1,
-            tables: [
-                TableDeclaration(
-                    name: "items",
-                    columns: [
-                        .uuid("id"),
-                        ColumnDeclaration(name: "public", type: .text, nullable: true),
-                        ColumnDeclaration(name: "secret", type: .text, nullable: true),
-                    ],
-                    primaryKey: ["id"]
-                )
-            ],
-            indices: [],
-            migrations: []
-        ))
-        return s
-    }
-
-    static func make(manifest: SyncManifest) async throws -> EncryptedPushFixture {
-        let storage = try await makeStorage()
-        let cloud = CloudZoneFake()
-        let engine = CloudKitSyncEngine(containerIdentifier: nil)
-        await engine.stateActor.setTestDatabase(cloud)
-        try await engine.enable(manifest: manifest, storage: storage)
-        return EncryptedPushFixture(storage: storage, engine: engine, cloud: cloud)
-    }
-
-    /// Write a row locally and wait (poll-deadline) for the outbox entry to appear.
-    func writeLocal(row: [String: TypedValue]) async throws {
-        let before = try await OutboxStore.readBatch(from: storage).count
-        _ = try await storage.rowStore.upsert(table: "items", values: row, conflictColumns: ["id"])
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-        while ContinuousClock.now < deadline {
-            await Task.yield()
-            let count = (try? await OutboxStore.readBatch(from: storage).count) ?? 0
-            if count > before { return }
-        }
-    }
-}
 
 // MARK: - Push-path wiring tests
 
@@ -140,8 +44,6 @@ struct EncryptedValuesPushWiringTests {
             "secret": .text("s3cr3t")
         ])
 
-        // Yield to let observer tasks settle, then push.
-        for _ in 0..<20 { await Task.yield() }
         let receipt = try await fix.engine.push()
         #expect(receipt.pushed == 1, "expected 1 record pushed, got \(receipt.pushed)")
 
@@ -177,7 +79,6 @@ struct EncryptedValuesPushWiringTests {
             "secret": .text("also-plain")
         ])
 
-        for _ in 0..<20 { await Task.yield() }
         let receipt = try await fix.engine.push()
         #expect(receipt.pushed == 1, "expected 1 record pushed, got \(receipt.pushed)")
 

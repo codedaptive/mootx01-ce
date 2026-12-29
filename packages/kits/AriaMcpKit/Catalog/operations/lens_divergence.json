@@ -1,0 +1,80 @@
+{
+  "identity": "lens_divergence",
+  "name": "moot_lens_divergence",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Measure thematic divergence from a comparison estate.",
+  "intents": [
+    "Measure thematic divergence from a comparison estate."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "comparison_estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "required": [
+      "comparison_estate_id"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "aCount": {
+            "type": "integer"
+          },
+          "bCount": {
+            "type": "integer"
+          },
+          "divergence": {
+            "$fragment": "lens_divergence_metric"
+          }
+        },
+        "required": [
+          "aCount",
+          "bCount",
+          "divergence"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_lens_divergence"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 29
+}

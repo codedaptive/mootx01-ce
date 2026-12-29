@@ -1,0 +1,244 @@
+{
+  "identity": "estate_status",
+  "name": "moot_estate_status",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Inspect the selected estate status and effective surface metadata.",
+  "intents": [
+    "estate status",
+    "inspect estate"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "drains": {
+            "items": {
+              "$fragment": "drain_entry_schema"
+            },
+            "type": "array"
+          },
+          "encoders": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "fallback_reason": {
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "span",
+                    "cross"
+                  ],
+                  "type": "string"
+                },
+                "lane": {
+                  "enum": [
+                    "recall",
+                    "bulk"
+                  ],
+                  "type": "string"
+                },
+                "model_id": {
+                  "type": "string"
+                },
+                "requested_unit": {
+                  "enum": [
+                    "neural-engine",
+                    "gpu",
+                    "cpu"
+                  ],
+                  "type": "string"
+                },
+                "unit": {
+                  "enum": [
+                    "neural-engine",
+                    "gpu",
+                    "cpu",
+                    "not-loaded"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "lane",
+                "model_id",
+                "requested_unit",
+                "unit"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "estate_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "estate_name": {
+            "type": "string"
+          },
+          "fact_confidence_floor": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "fact_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fact_models": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "fallback_reason": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "requested_unit": {
+                  "enum": [
+                    "neural-engine",
+                    "gpu",
+                    "cpu"
+                  ],
+                  "type": "string"
+                },
+                "unit": {
+                  "enum": [
+                    "neural-engine",
+                    "gpu",
+                    "cpu"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "model",
+                "requested_unit",
+                "unit"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "fdc_recalculation": {
+            "enum": [
+              "current",
+              "missing",
+              "stale"
+            ],
+            "type": "string"
+          },
+          "memory_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "recall_trace_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "shared_content_migration": {
+            "additionalProperties": false,
+            "properties": {
+              "estimated_reclaimable_bytes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "reclaimed_bytes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "type": "object"
+          },
+          "signals": {
+            "items": {
+              "$fragment": "signal_capability_schema"
+            },
+            "type": "array"
+          },
+          "subjects_bearing": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "subjects_eligible": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sync_state": {
+            "type": "string"
+          },
+          "update_available": {
+            "type": "string"
+          },
+          "version_skew": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "drains",
+          "encoders",
+          "estate_id",
+          "estate_name",
+          "fact_confidence_floor",
+          "fact_count",
+          "fact_models",
+          "fdc_recalculation",
+          "memory_count",
+          "signals",
+          "subjects_bearing",
+          "subjects_eligible",
+          "sync_state"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_estate_status"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

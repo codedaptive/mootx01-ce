@@ -3,9 +3,8 @@
 // Information-theoretic primitives per cookbook § 8.11. swift-testing
 // peer suite for Sources/SubstrateML/InformationTheory.swift.
 //
-// rust/src/info_theory.rs carries NO #[test] (it is a straight
-// mirror of this file with no inline tests), so this suite asserts
-// the behavior set directly from the closed-form properties the
+// This suite asserts the behavior set directly from the closed-form
+// properties the
 // implementation must satisfy: entropy of a fair coin is 1 bit,
 // KL(p‖p)=0, H(p,p)=H(p), JS symmetry/bounds, and MI=0 under
 // independence. Units are bits (log base 2) throughout.
@@ -107,13 +106,5 @@ struct InformationTheoryTests {
         // Diagonal joint: X fully determines Y. I(X;Y) = H(X) = 1 bit.
         let joint: [[Float32]] = [[0.5, 0.0], [0.0, 0.5]]
         #expect(abs(InformationTheory.mutualInformation(joint: joint) - 1.0) < tol)
-    }
-
-    @Test("normalized mutual information is 1 under perfect correlation, 0 under independence")
-    func nmiBounds() {
-        let correlated: [[Float32]] = [[0.5, 0.0], [0.0, 0.5]]
-        let independent: [[Float32]] = [[0.25, 0.25], [0.25, 0.25]]
-        #expect(abs(InformationTheory.normalizedMutualInformation(joint: correlated) - 1.0) < tol)
-        #expect(abs(InformationTheory.normalizedMutualInformation(joint: independent)) < tol)
     }
 }

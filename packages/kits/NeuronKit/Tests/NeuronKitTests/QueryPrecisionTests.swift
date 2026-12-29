@@ -40,7 +40,6 @@ struct QueryPrecisionTests {
         #expect(rightScore > wrongScore)
     }
 
-    // QP-3: scores are bounded in [0, 1].
     @Test("scores are bounded in [0, 1]")
     func bounded() {
         let s = NeuronKit.queryPrecision(
@@ -66,7 +65,6 @@ struct QueryPrecisionTests {
         #expect(overlap > disjoint)
     }
 
-    // QP-6: determinism — same inputs, same score, every call.
     @Test("deterministic across repeated calls")
     func deterministic() {
         let a = NeuronKit.queryPrecision(query: "46 marks at Versailles", candidate: "the 46 marks at Versailles")
@@ -74,10 +72,9 @@ struct QueryPrecisionTests {
         #expect(a == b)
     }
 
-    // QP-7: sentence-initial stopwords must NOT be treated as distinctive proper
-    // nouns. Before this fix, "What", "Who", "The" at sentence start were flagged
-    // as distinctive (they have uppercase letters), causing the containment gate
-    // in moot_recall_precise to suppress all results for ordinary sentence queries.
+    // QP-7: sentence-initial stopwords (What, Who, The) are not distinctive proper
+    // nouns, although they carry capitals. Flagging them would make the containment
+    // gate in moot_recall_precise suppress all results for ordinary sentence queries.
     @Test("sentence-initial stopwords are not distinctive")
     func sentenceInitialStopwordsAreNotDistinctive() {
         // "What" is a stopword with a capital letter — not distinctive.
@@ -91,7 +88,6 @@ struct QueryPrecisionTests {
         #expect(!NeuronKit.hasDistinctiveTokens("The reserve value of the fund"),
             "'The' is a stopword: must not be classified as distinctive")
 
-        // The proper noun in the same sentence still makes the query distinctive.
         #expect(NeuronKit.hasDistinctiveTokens("What happened at Versailles"),
             "'Versailles' is not a stopword: query IS distinctive")
 
@@ -104,7 +100,7 @@ struct QueryPrecisionTests {
     // tokens (the indemnity recall case — no number, no proper noun after stopword filter).
     @Test("sentence query without distinctive tokens yields candidates not suppressed")
     func sentenceQueryDoesNotSuppressCandidates() {
-        // After fix: "What is the indemnity" has no distinctive tokens → gate passes.
+        // "What is the indemnity" has no distinctive tokens, so the gate passes.
         let satisfied = NeuronKit.containmentSatisfied(
             query: "What is the indemnity",
             candidateContents: [

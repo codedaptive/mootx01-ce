@@ -3,22 +3,6 @@ import LocusKit
 import SynapseKit
 import CorpusKit
 
-/// Async closure type for checking whether a persisted association already
-/// exists between two drawer IDs (in either direction). Passed to
-/// `VectorSimilaritySignal.spec` to suppress redundant frame emissions.
-///
-/// Returns `true` when an active (non-tombstoned) association edge exists
-/// between `drawerIdA` and `drawerIdB` in either direction.
-/// Returns `false` when no such edge exists (the pair is a new candidate).
-/// Returns `false` on any error — fail-open so a transient query failure
-/// does not permanently suppress a valid candidate pair.
-///
-/// Production callers wire `DrawerStore.hasAssociationBetweenDrawers`
-/// here. Default (nil) disables the optimization; correctness is
-/// preserved by the DB-level INSERT-OR-IGNORE in addAssociation (FINDING-3).
-public typealias AssociationEdgeChecker =
-    @Sendable (String, String) async -> Bool
-
 /// Vector-similarity signal — architecture spec §11.2 row 6.
 ///
 /// What it does: reads the estate's VectorStore on schedule, finds row
@@ -41,26 +25,21 @@ public typealias AssociationEdgeChecker =
 /// — callers such as the dream associate step and the benchmark protocol v2
 /// can widen the window when a full-estate sweep is warranted.
 ///
-/// TWO model populations are mined (same lane split as the contradiction
-/// hunter): Drawer-keyed rows under the caller's `modelID` (bespoke lanes and
+/// TWO model populations are mined: Drawer-keyed rows under the caller's
+/// `modelID` (bespoke lanes and
 /// test-planted vectors), and — when a `CorpusContentEngine` is supplied —
 /// Drawer-keyed rows under CorpusKit's own model ID. Shared-content 1.1 keys
 /// both directly by canonical Drawer ID, so no passage-to-Drawer identity map
 /// exists. Both lanes deduplicate on Drawer-pair keys.
 ///
 /// Routing: every emission goes through the `associate` verb at the
-/// GLK-02 boundary, which records the provenance bit `vector_similarity`
+/// verb boundary, which records the provenance bit `vector_similarity`
 /// per architecture spec §2.5 / cookbook §2.5 (provenance bitmap
 /// amendments — bit 3 vector_similarity).
-///
-/// Cadence: every five minutes — matches the cookbook §15.2 bucket-
-/// boundary work that the dreaming daemon's hot-path Rule 4 runs at,
-/// so vector similarity stays fresh on the same cadence as ambient
-/// fingerprint maintenance.
 public enum VectorSimilaritySignal {
 
-    /// Default cadence in seconds (300 = 5 minutes). Cookbook §15.2.
-    public static let defaultCadenceSeconds: TimeInterval = 300
+    /// Default cadence in seconds.
+    public static let defaultCadenceSeconds: TimeInterval = 3_600
 
     /// Stable name surfaced in `SignalReport.name`.
     public static let signalName = "vector-similarity"
@@ -72,7 +51,7 @@ public enum VectorSimilaritySignal {
     public static let defaultProximityThreshold: Int = 64
 
     /// Default number of item IDs sampled per pass from the VectorStore.
-    /// Bounded to keep each 5-minute fire O(N·K) in the number of
+    /// Bounded to keep each fire O(N·K) in the number of
     /// stored vectors rather than quadratic: 50 probes × 5 neighbours
     /// = 250 distance comparisons per pass. Callers that need a wider
     /// or narrower window pass an explicit `probeLimit` to `spec(...)`.
@@ -81,7 +60,7 @@ public enum VectorSimilaritySignal {
     /// Build the VectorSimilaritySignal spec for production use.
     ///
     /// The VectorStore is captured by the emit closure and queried via
-    /// `recentItemIDs` + `getVector` + `findNearest` on each five-minute
+    /// `recentItemIDs` + `getVector` + `findNearest` on each
     /// pass. When the store is empty (e.g. during tests that have not
     /// filed any vectors) the pass produces zero candidate pairs and
     /// emits only a summary diagnostic.
@@ -98,21 +77,19 @@ public enum VectorSimilaritySignal {
     ///   - corpus: The estate's `CorpusContentEngine`, when registered.
     ///     Enables its Drawer-keyed model population. `nil` scans only the
     ///     caller-selected `modelID` population.
+    ///   - corpusIndexState: The index state of that Corpus, when registered.
+    ///     Each pass drops the content CorpusKit has tombstoned from its probes
+    ///     and neighbours (`LiveContentFilter`); `nil` filters nothing.
     ///   - probeLimit: Maximum number of item IDs sampled from the
     ///     VectorStore on each pass via `recentItemIDs(limit:)`. Default
-    ///     `defaultProbeLimit` (50). Resident behavior is byte-unchanged
-    ///     at the default. Widen for callers that need a broader recency
-    ///     window — the dream associate step and benchmark protocol v2
-    ///     are the expected non-default users. The probe window is
-    ///     one-sided: probes are recency-sampled (newest first), while
-    ///     neighbors search the whole estate; two dormant old items
-    ///     never pair unless one was probed while recent — this is
-    ///     the limitation widening `probeLimit` relieves.
+    ///     `defaultProbeLimit` (50). Widen for callers that need a broader
+    ///     recency window — the dream associate step and benchmark protocol v2
+    ///     are the expected non-default users.
     ///   - edgeChecker: Optional async closure that returns `true` when
     ///     a persisted (non-tombstoned) association already exists between
-    ///     the two drawer IDs in either direction (FINDING-3 optimization).
+    ///     the two drawer IDs in either direction.
     ///     When non-nil, the pass skips pairs that already have an edge,
-    ///     avoiding redundant frame emissions every 300 seconds. Correctness
+    ///     avoiding redundant frame emissions on every fire. Correctness
     ///     is preserved even when `nil` — the DB-level INSERT-OR-IGNORE in
     ///     `addAssociation` is the primary guard; this check reduces churn.
     public static func spec(
@@ -121,6 +98,7 @@ public enum VectorSimilaritySignal {
         proximityThreshold: Int = defaultProximityThreshold,
         probeLimit: Int = defaultProbeLimit,
         corpus: CorpusContentEngine? = nil,
+        corpusIndexState: CorpusIndexStateStore? = nil,
         edgeChecker: AssociationEdgeChecker? = nil
     ) -> SignalSpec {
         SignalSpec(
@@ -135,96 +113,9 @@ public enum VectorSimilaritySignal {
                     proximityThreshold: proximityThreshold,
                     probeLimit: probeLimit,
                     corpus: corpus,
+                    live: LiveContentFilter(indexState: corpusIndexState),
                     edgeChecker: edgeChecker,
                     context: context)
             })
-    }
-
-    // MARK: - Proximity pass
-
-    /// Execute one proximity scan pass: sample probe drawer IDs, find
-    /// nearby neighbours, deduplicate pairs, emit AssociateFrames.
-    ///
-    /// The two-lane kNN scan is delegated to `ProximityScanCore.candidates`
-    /// (shared with `GeniusLocusKit.associateSweep`) so the scan logic
-    /// lives in exactly one place.
-    ///
-    /// If `edgeChecker` is provided, pairs with a persisted association
-    /// are filtered out before emission (FINDING-3 optimization).
-    private static func proximityPass(
-        vectorStore: VectorStore,
-        modelID: String,
-        proximityThreshold: Int,
-        probeLimit: Int,
-        corpus: CorpusContentEngine?,
-        edgeChecker: AssociationEdgeChecker?,
-        context: SignalContext
-    ) async -> [SignalEmission] {
-        var emissions: [SignalEmission] = []
-
-        let itemIDs: [String]
-        do {
-            // Newest-first probe sample bounded by `probeLimit`. New captures
-            // are what need association screening; the prior ascending-item_id
-            // enumeration was a static UUID-ordered window that new content
-            // rarely entered on a large estate. The probe window is one-sided:
-            // neighbors search the whole estate, so two dormant old items never
-            // pair unless one was probed while recent — widening `probeLimit`
-            // is how callers relieve that constraint.
-            itemIDs = try await vectorStore.recentItemIDs(limit: probeLimit)
-        } catch {
-            emissions.append(.diagnostic(DiagnosticReport(
-                title: "vector_similarity.scan.summary",
-                detail: "probe-source scan failed: \(error); signal=\(context.signalID.rawValue)",
-                observedAt: context.now)))
-            return emissions
-        }
-
-        // Two-lane kNN scan via shared core (also used by associateSweep verb).
-        // ProximityScanCore.candidates applies within-pass symmetric pair dedup
-        // and returns unique (a, b) candidates.
-        let candidatePairs = await ProximityScanCore.candidates(
-            in: vectorStore,
-            itemIDs: itemIDs,
-            modelID: modelID,
-            proximityThreshold: proximityThreshold,
-            corpus: corpus,
-            neighboursPerProbe: ProximityScanCore.neighboursPerProbe
-        ).pairs
-
-        // FINDING-3 optimization: filter out pairs that already have a
-        // persisted association. The DB-level INSERT-OR-IGNORE in
-        // `addAssociation` is the primary correctness guard; this check
-        // reduces churn (frame construction, queue writes, verb dispatch)
-        // for unchanged vector neighborhoods every 300 seconds.
-        // edgeChecker is fail-open: a transient error returns false so
-        // a valid new pair is never permanently suppressed.
-        var emittablePairs = candidatePairs
-        if let check = edgeChecker {
-            var filtered: [(a: String, b: String)] = []
-            for pair in candidatePairs {
-                let alreadyPersisted = await check(pair.a, pair.b)
-                if !alreadyPersisted {
-                    filtered.append(pair)
-                }
-            }
-            emittablePairs = filtered
-        }
-
-        for pair in emittablePairs {
-            // weight: 0.0 — the association row has no weight column; the
-            // associate verb accepts and discards the field.
-            emissions.append(.associate(AssociationFrame(
-                a: pair.a,
-                b: pair.b,
-                weight: 0.0)))
-        }
-
-        emissions.append(.diagnostic(DiagnosticReport(
-            title: "vector_similarity.scan.summary",
-            detail: "5-minute proximity pass found \(candidatePairs.count) candidate pair(s), emitting \(emittablePairs.count); signal=\(context.signalID.rawValue)",
-            observedAt: context.now)))
-
-        return emissions
     }
 }

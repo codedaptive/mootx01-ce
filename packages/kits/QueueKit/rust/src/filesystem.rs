@@ -1,830 +1,600 @@
-// FilesystemBackend (Rust) per QUEUEKIT_SPEC §5,6,8,9.
-//
-// Independent reimplementation from the spec, not a translation of
-// the Swift. Byte-identical to Swift on all conformance fixtures.
+// FilesystemBackend (Rust) per QUEUEKIT_SPEC I-2, I-3, B-1 to B-7 and C-7.
+// Kept over 150 lines only for its inline test modules, which reach the
+// module's private items through `super::*`; its items are in `src/filesystem/`.
 
-use std::fs::{self, File, OpenOptions};
-use std::io::Write;
-use std::path::{Path, PathBuf};
+#[cfg(test)]
+use std::fs;
+#[cfg(all(test, unix))]
+use std::fs::File;
+#[cfg(all(test, unix))]
+use std::path::Path;
+#[cfg(test)]
+use std::path::PathBuf;
 
-#[cfg(unix)]
-use std::os::unix::fs::OpenOptionsExt;
-use std::sync::Mutex;
-use std::time::{Duration, SystemTime};
-
-use crate::backend::{QueueBackend, WatchHandler};
+#[cfg(test)]
+use crate::backend::QueueBackend;
+#[cfg(all(test, unix))]
 use crate::error::QueueError;
-use std::any::Any;
-use crate::job::{
-    encode_job, encode_signal, filename_for_job, ArtifactRef, HLC, Job, JobId,
-    ObservationStatus, SessionId, SignalFile, StreamId,
-};
+#[cfg(all(test, unix))]
+use crate::job::filename_for_job;
 
-const STALE_TMP: Duration = Duration::from_secs(5 * 60);
+mod stale_tmp;
+mod claim_prefix_len;
+mod watch_poll_interval;
+mod filesystem_backend;
+mod create_exclusive;
+mod rename_no_replace;
+mod retire_refused_file;
+mod filesystem_backend_impl;
+mod with_hlc_generator;
+mod queue_backend_for_filesystem_backend;
+mod frontier_entries;
+mod list_jobs;
+mod remove_done_jobs;
+mod sync_purged_done;
+mod purgeable_done_jobs;
+mod newest_submitted_at;
+mod with_claim_gate;
+mod claim_if_open;
+mod claim_all_from_new;
+mod claim_stream_from_new;
+mod find_claimed_file;
+mod release_claimed;
 
-/// Length of the claim-name prefix: 32 lowercase hex chars (a hyphenless
-/// UUIDv4) plus one `-` separator. A claimed-in-progress file is named
-/// `claim/<32hex>-<original filename>`; stripping exactly this many bytes
-/// recovers the original name. The format is a cross-port protocol constant
-/// (a Swift producer and a Rust drainer may share one maildir), mirrored by
-/// Swift `FilesystemBackend.claimPrefixLength`. See QUEUEKIT_SPEC I-3.
-const CLAIM_PREFIX_LEN: usize = 33;
+pub use filesystem_backend::FilesystemBackend;
+use claim_prefix_len::CLAIM_PREFIX_LEN;
+use create_exclusive::create_exclusive;
+use frontier_entries::frontier_entries;
+use list_jobs::list_jobs;
+use newest_submitted_at::newest_submitted_at;
+use purgeable_done_jobs::purgeable_done_jobs;
+use remove_done_jobs::remove_done_jobs;
+use rename_no_replace::rename_no_replace;
+use retire_refused_file::retire_refused_file;
+use stale_tmp::STALE_TMP;
+use sync_purged_done::sync_purged_done;
+use watch_poll_interval::WATCH_POLL_INTERVAL;
 
-/// Poll cadence for the directory watcher's polling path.
-///
-/// 200 ms — matches Swift's `Watcher.watchPoll` interval (200_000_000 ns)
-/// so both ports deliver the same near-realtime guarantee. Short enough for
-/// near-realtime throughput; long enough that the thread does not spin a core.
-///
-/// Used by the `poll_watch_loop` helper, which is:
-///   - the sole `watch()` implementation when the `watch` feature is disabled.
-///   - the runtime fallback when `watch` is enabled but `RecommendedWatcher`
-///     setup fails (inotify watch-limit exhausted, unsupported filesystem, etc.).
-const WATCH_POLL_INTERVAL: Duration = Duration::from_millis(200);
+/// A thread-local hook for source disappearance immediately before a B-6
+/// move. The hook and its call site are absent from non-test builds.
+#[cfg(test)]
+mod refused_move_hook;
 
-pub struct FilesystemBackend {
-    root: PathBuf,
-    hlc: Mutex<HlcGenState>,
-}
+/// A thread-local hook that receives each path immediately before the purge
+/// unlinks it: the job file, then, when the job file was removed, its signal.
+/// The hook and its call sites are absent from non-test builds.
+#[cfg(test)]
+mod purge_unlink_hook;
 
-struct HlcGenState {
-    node_id: i32,
-    last_physical: i64,
-    last_logical: i32,
-}
+/// A thread-local hook that replaces the purge's done/ sync: `sync_purged_done`
+/// hands it done/'s path and the opened directory instead of calling
+/// `sync_all`, so the hook must call `sync_all` itself. The purge syncs only
+/// when at least one job file was unlinked, also when a later remove fails.
+/// The hook and its call site are absent from non-test builds.
+#[cfg(test)]
+mod purge_sync_hook;
 
-/// Opens `path` for exclusive write creation (O_CREAT | O_EXCL).
-/// On Unix the file is created with mode 0o600 (owner read/write only) —
-/// queue files carry encoded job payloads that may include sensitive content
-/// from the estate. Restricting access to the owning process is defense in
-/// depth. Windows has no equivalent octal permission model so the mode call
-/// is omitted.
-fn create_exclusive(path: &Path) -> std::io::Result<File> {
-    let mut opts = OpenOptions::new();
-    opts.write(true).create_new(true);
+/// QUEUEKIT_SPEC B-6 (R-68): both Filesystem drains log a refused file's
+/// retirement or failed move, never its content. ENOENT is silent only when
+/// the source is gone (another drainer retired it).
+#[cfg(test)]
+mod refused_log_tests {
+    use super::*;
+    use crate::job::{HLC, Job, JobId, StreamId};
+    use crate::refused_log::tap::capture;
     #[cfg(unix)]
-    opts.mode(0o600);
-    opts.open(path)
+    use std::os::unix::fs::PermissionsExt;
+
+    fn job(id: &str, phys: i64) -> Job {
+        Job {
+            id: JobId(id.to_string()),
+            stream_id: StreamId("s".to_string()),
+            submitted_at: HLC { physical_time: phys, logical_count: 0, node_id: 1 },
+            priority: 50,
+            payload: b"ok".to_vec(),
+            extensions: serde_json::Map::new(),
+        }
+    }
+
+    /// A backend over a fresh root holding a good job and a refused one whose
+    /// content carries a marker, the good job sorting first; returns the
+    /// refused file's name.
+    fn seed() -> (PathBuf, FilesystemBackend, String) {
+        seed_at(1, 2)
+    }
+
+    /// `seed` with the physical times chosen. File names start with the HLC,
+    /// so these set which file the drain reaches first.
+    fn seed_at(good_phys: i64, poison_phys: i64) -> (PathBuf, FilesystemBackend, String) {
+        let root = std::env::temp_dir()
+            .join(format!("queuekit-refusal-log-{}", uuid::Uuid::new_v4()));
+        let backend = FilesystemBackend::new(&root, 1).unwrap();
+        backend.write(&job("good", good_phys)).unwrap();
+        backend.write(&job("bad", poison_phys)).unwrap();
+        let name = fs::read_dir(root.join("new")).unwrap()
+            .filter_map(|e| e.ok()?.file_name().into_string().ok())
+            .find(|n| n.contains("bad")).unwrap();
+        fs::write(root.join("new").join(&name), br#"{"secret-content-marker":"#).unwrap();
+        (root, backend, name)
+    }
+
+    fn expect_one_line(lines: &[String], name: &str) {
+        assert_eq!(lines, [format!("[QueueKit] retired refused job file to done/: {name}")]);
+        assert!(!lines.concat().contains("secret"));
+    }
+
+    #[test]
+    fn all_streams_drain_logs_one_line_naming_the_retired_file() {
+        let (root, backend, name) = seed();
+        let (drained, lines) = capture(|| backend.drain_available(100_000).unwrap());
+        assert_eq!(drained.iter().map(|(j, _)| j.id.0.as_str()).collect::<Vec<_>>(), ["good"]);
+        expect_one_line(&lines, &name);
+        let (again, lines) = capture(|| backend.drain_available(100_000).unwrap());
+        assert!(again.is_empty());
+        assert!(lines.is_empty(), "a retired file is not refused again");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn stream_drain_logs_one_line_naming_the_retired_file() {
+        let (root, backend, name) = seed();
+        let s = StreamId("s".to_string());
+        let (drained, lines) = capture(|| backend.drain_available_for_stream(&s, 100_000).unwrap());
+        assert_eq!(drained.iter().map(|(j, _)| j.id.0.as_str()).collect::<Vec<_>>(), ["good"]);
+        expect_one_line(&lines, &name);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn all_streams_drain_logs_one_line_for_refused_file_collision() {
+        // The poison sorts first, so returning the good job proves the drain
+        // continues past the collision.
+        let (root, backend, name) = seed_at(2, 1);
+        let poison = fs::read(root.join("new").join(&name)).unwrap();
+        let occupant = b"distinct done occupant";
+        fs::write(root.join("done").join(&name), occupant).unwrap();
+
+        let (result, lines) = capture(|| backend.drain_available(100_000));
+        assert!(result.is_ok(), "{result:?}");
+        let drained = result.unwrap();
+        assert_eq!(drained.iter().map(|(j, _)| j.id.0.as_str()).collect::<Vec<_>>(), ["good"]);
+        assert_eq!(fs::read(root.join("cur").join(&name)).unwrap(), poison);
+        assert!(!root.join("new").join(&name).exists());
+        assert_eq!(fs::read(root.join("done").join(&name)).unwrap(), occupant);
+        let _ = fs::remove_dir_all(&root);
+        assert_eq!(lines, [format!(
+            "[QueueKit] refused job file not retired: done/ already holds {name}"
+        )]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn all_streams_drain_logs_one_line_when_refused_file_move_fails() {
+        // Poison sorts first; a good job returned proves the failed move
+        // does not abort the drain. Probe permissions because root bypasses them.
+        let (root, backend, name) = seed_at(2, 1);
+        let poison = fs::read(root.join("new").join(&name)).unwrap();
+        let done = root.join("done");
+        fs::set_permissions(&done, fs::Permissions::from_mode(0o555)).unwrap();
+        if fs::write(done.join("probe"), b"probe").is_ok() {
+            fs::set_permissions(&done, fs::Permissions::from_mode(0o755)).unwrap();
+            fs::remove_dir_all(&root).unwrap();
+            return;
+        }
+
+        let (result, lines) = capture(|| backend.drain_available(100_000));
+        fs::set_permissions(&done, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(result.is_ok(), "{result:?}");
+        let drained = result.unwrap();
+        assert_eq!(drained.iter().map(|(j, _)| j.id.0.as_str()).collect::<Vec<_>>(), ["good"]);
+        assert_eq!(fs::read(root.join("cur").join(&name)).unwrap(), poison);
+        assert!(!root.join("new").join(&name).exists());
+        assert!(!done.join(&name).exists());
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(lines, [format!(
+            "[QueueKit] refused job file not retired: move to done/ failed (errno 13) for {name}"
+        )]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stream_drain_logs_one_line_when_refused_file_move_fails() {
+        // Poison sorts first; a good job returned proves the failed move
+        // does not abort the drain. Probe permissions because root bypasses them.
+        let (root, backend, name) = seed_at(2, 1);
+        let poison = fs::read(root.join("new").join(&name)).unwrap();
+        let done = root.join("done");
+        fs::set_permissions(&done, fs::Permissions::from_mode(0o555)).unwrap();
+        if fs::write(done.join("probe"), b"probe").is_ok() {
+            fs::set_permissions(&done, fs::Permissions::from_mode(0o755)).unwrap();
+            fs::remove_dir_all(&root).unwrap();
+            return;
+        }
+        let s = StreamId("s".to_string());
+
+        let (result, lines) = capture(|| backend.drain_available_for_stream(&s, 100_000));
+        fs::set_permissions(&done, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(result.is_ok(), "{result:?}");
+        let drained = result.unwrap();
+        assert_eq!(drained.iter().map(|(j, _)| j.id.0.as_str()).collect::<Vec<_>>(), ["good"]);
+        assert_eq!(fs::read(root.join("new").join(&name)).unwrap(), poison);
+        assert!(!root.join("cur").join(&name).exists());
+        assert!(!done.join(&name).exists());
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(lines, [format!(
+            "[QueueKit] refused job file not retired: move to done/ failed (errno 13) for {name}"
+        )]);
+    }
+
+    #[test]
+    fn all_streams_drain_logs_one_line_when_done_directory_is_missing() {
+        // Poison sorts first, so the good job proves an ENOENT with the source
+        // present does not abort the drain.
+        let (root, backend, name) = seed_at(2, 1);
+        let poison = fs::read(root.join("new").join(&name)).unwrap();
+        fs::remove_dir(root.join("done")).unwrap();
+
+        let (result, lines) = capture(|| backend.drain_available(100_000));
+        assert!(result.is_ok(), "{result:?}");
+        let drained = result.unwrap();
+        assert_eq!(drained.iter().map(|(j, _)| j.id.0.as_str()).collect::<Vec<_>>(), ["good"]);
+        assert_eq!(fs::read(root.join("cur").join(&name)).unwrap(), poison);
+        assert!(!root.join("new").join(&name).exists());
+        assert!(!root.join("done").exists());
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(lines, [format!(
+            "[QueueKit] refused job file not retired: move to done/ failed (errno 2) for {name}"
+        )]);
+    }
+
+    #[test]
+    fn stream_drain_logs_one_line_when_done_directory_is_missing() {
+        // Poison sorts first, so the good job proves an ENOENT with the source
+        // present does not abort the drain.
+        let (root, backend, name) = seed_at(2, 1);
+        let poison = fs::read(root.join("new").join(&name)).unwrap();
+        fs::remove_dir(root.join("done")).unwrap();
+        let s = StreamId("s".to_string());
+
+        let (result, lines) = capture(|| backend.drain_available_for_stream(&s, 100_000));
+        assert!(result.is_ok(), "{result:?}");
+        let drained = result.unwrap();
+        assert_eq!(drained.iter().map(|(j, _)| j.id.0.as_str()).collect::<Vec<_>>(), ["good"]);
+        assert_eq!(fs::read(root.join("new").join(&name)).unwrap(), poison);
+        assert!(!root.join("cur").join(&name).exists());
+        assert!(!root.join("done").exists());
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(lines, [format!(
+            "[QueueKit] refused job file not retired: move to done/ failed (errno 2) for {name}"
+        )]);
+    }
+
+    #[test]
+    fn all_streams_drain_is_silent_when_refused_file_move_finds_no_entry() {
+        let (root, backend, name) = seed_at(2, 1);
+        let expected_source = root.join("cur").join(&name);
+
+        // Simulate another drainer retiring the source after decoding, with
+        // done/ still present so the move's real ENOENT is source-gone only.
+        let (result, lines) = refused_move_hook::with_hook(
+            move |source| {
+                assert_eq!(source, expected_source.as_path());
+                fs::remove_file(source).unwrap();
+            },
+            || capture(|| backend.drain_available(100_000)),
+        );
+        assert!(result.is_ok(), "{result:?}");
+        let drained = result.unwrap();
+        assert_eq!(drained.iter().map(|(j, _)| j.id.0.as_str()).collect::<Vec<_>>(), ["good"]);
+        assert!(!root.join("cur").join(&name).exists());
+        assert!(!root.join("new").join(&name).exists());
+        assert!(root.join("done").is_dir());
+        assert!(!root.join("done").join(&name).exists());
+        fs::remove_dir_all(&root).unwrap();
+        assert!(lines.is_empty(), "{lines:?}");
+    }
+
+    #[test]
+    fn stream_drain_is_silent_when_refused_file_move_finds_no_entry() {
+        let (root, backend, name) = seed_at(2, 1);
+        let expected_source = root.join("new").join(&name);
+        let s = StreamId("s".to_string());
+
+        // Simulate another drainer retiring the source after decoding, with
+        // done/ still present so the move's real ENOENT is source-gone only.
+        let (result, lines) = refused_move_hook::with_hook(
+            move |source| {
+                assert_eq!(source, expected_source.as_path());
+                fs::remove_file(source).unwrap();
+            },
+            || capture(|| backend.drain_available_for_stream(&s, 100_000)),
+        );
+        assert!(result.is_ok(), "{result:?}");
+        let drained = result.unwrap();
+        assert_eq!(drained.iter().map(|(j, _)| j.id.0.as_str()).collect::<Vec<_>>(), ["good"]);
+        assert!(!root.join("new").join(&name).exists());
+        assert!(!root.join("cur").join(&name).exists());
+        assert!(root.join("done").is_dir());
+        assert!(!root.join("done").join(&name).exists());
+        fs::remove_dir_all(&root).unwrap();
+        assert!(lines.is_empty(), "{lines:?}");
+    }
+
+    #[test]
+    fn stream_drain_logs_one_line_for_refused_file_collision() {
+        // The poison sorts first, so returning the good job proves the drain
+        // continues past the collision.
+        let (root, backend, name) = seed_at(2, 1);
+        let poison = fs::read(root.join("new").join(&name)).unwrap();
+        let occupant = b"distinct done occupant";
+        fs::write(root.join("done").join(&name), occupant).unwrap();
+        let s = StreamId("s".to_string());
+
+        let (result, lines) = capture(|| backend.drain_available_for_stream(&s, 100_000));
+        assert!(result.is_ok(), "{result:?}");
+        let drained = result.unwrap();
+        assert_eq!(drained.iter().map(|(j, _)| j.id.0.as_str()).collect::<Vec<_>>(), ["good"]);
+        assert_eq!(fs::read(root.join("new").join(&name)).unwrap(), poison);
+        assert!(!root.join("cur").join(&name).exists());
+        assert_eq!(fs::read(root.join("done").join(&name)).unwrap(), occupant);
+        let _ = fs::remove_dir_all(&root);
+        assert_eq!(lines, [format!(
+            "[QueueKit] refused job file not retired: done/ already holds {name}"
+        )]);
+    }
 }
 
-// MARK: - Identifier validation (planned security hardening, CAND-023)
+/// QUEUEKIT_SPEC B-10 (R-321, S-301): the Filesystem purge's unlink paths. The
+/// hook runs on a job file's path immediately before the purge unlinks it.
+// Unix only: the unlink failures are made with directory permission bits.
+#[cfg(all(test, unix))]
+mod purge_unlink_tests {
+    use super::*;
+    use crate::job::{HLC, Job, JobId, ObservationStatus, StreamId};
+    use std::cell::RefCell;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    use std::rc::Rc;
 
-/// Validates that `id` is a safe single filesystem path component.
-///
-/// An identifier used to build a queue path (stream_id, job id, or any
-/// caller-influenced component) must not contain characters that could
-/// escape the queue root via path traversal. Specifically, rejects:
-///   - empty strings
-///   - "." or ".." (dot directory components)
-///   - '/' or '\' (POSIX and Windows path separators)
-///   - ASCII control characters 0x00–0x1F and 0x7F
-///
-/// Legitimate identifiers — 32-char hex job ids, stream names like "encode"
-/// or "dreaming" — all pass. Enforces the same rule as Swift and Python
-/// ports. Returns `Err(QueueError::InvalidIdentifier)` on rejection.
-fn validate_identifier(id: &str) -> Result<(), QueueError> {
-    if id.is_empty() {
-        return Err(QueueError::InvalidIdentifier(
-            "empty identifier".to_string()));
-    }
-    if id == "." || id == ".." {
-        return Err(QueueError::InvalidIdentifier(
-            format!("dot component: {:?}", id)));
-    }
-    for ch in id.chars() {
-        if ch == '/' || ch == '\\' {
-            return Err(QueueError::InvalidIdentifier(
-                format!("path separator in {:?}", id)));
-        }
-        let v = ch as u32;
-        if v <= 0x1F || v == 0x7F {
-            return Err(QueueError::InvalidIdentifier(
-                format!("control character in {:?}", id)));
+    const P: i64 = 1_700_000_000_000;
+
+    fn job(id: &str, offset: i64) -> Job {
+        Job {
+            id: JobId(id.to_string()),
+            stream_id: StreamId("s".to_string()),
+            submitted_at: HLC { physical_time: P + offset, logical_count: 0, node_id: 1 },
+            priority: 50,
+            payload: b"ok".to_vec(),
+            extensions: serde_json::Map::new(),
         }
     }
-    Ok(())
-}
 
-impl FilesystemBackend {
-    pub fn new(root: impl Into<PathBuf>, node_id: i32) -> Result<Self, QueueError> {
-        let root: PathBuf = root.into();
-        let me = FilesystemBackend {
-            root: root.clone(),
-            hlc: Mutex::new(HlcGenState {
-                node_id, last_physical: 0, last_logical: 0
-            }),
-        };
-        me.ensure_maildir()?;
-        me.clean_stale_tmp()?;
-        Ok(me)
+    /// Whether a read-only directory refuses an unlink for this process. Root
+    /// ignores directory modes, so the chmod tests would inject no fault and
+    /// are skipped. Probed with a write, as tests/watch_drain_errors.rs does:
+    /// `libc` is not a dependency, so there is no euid check.
+    fn permissions_refuse() -> bool {
+        let dir = std::env::temp_dir().join(format!("queuekit-purge-probe-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o555)).unwrap();
+        let refused = File::create(dir.join("probe")).is_err();
+        let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o755));
+        let _ = fs::remove_dir_all(&dir);
+        refused
     }
 
-    fn tmp_dir(&self) -> PathBuf { self.root.join("tmp") }
-    fn new_dir(&self) -> PathBuf { self.root.join("new") }
-    fn cur_dir(&self) -> PathBuf { self.root.join("cur") }
-    fn claim_dir(&self) -> PathBuf { self.root.join("claim") }
-    fn done_dir(&self) -> PathBuf { self.root.join("done") }
+    /// A root removed on drop (done/ set back to 0o755 first), holding the
+    /// done jobs a (P+1) and, when asked, b (P+2) on "s".
+    struct Root {
+        path: PathBuf,
+        backend: FilesystemBackend,
+        a: Job,
+        b: Job,
+    }
 
-    /// Atomically claim `new/<entry>`, returning true if THIS caller won.
-    ///
-    /// A direct `rename(new/X → cur/X)` is NOT a safe claim: POSIX mandates
-    /// that when `old` and `new` resolve to the same existing file, rename
-    /// returns success and performs no action. In the concurrent-drain race a
-    /// losing drainer can resolve `src` before the winner's rename commits and
-    /// `dst` after it — both then reference the same inode and the loser gets
-    /// a success no-op, i.e. a duplicate claim (observed deterministically on
-    /// external APFS volumes; QUEUEKIT-CONCURRENT-CLAIM).
-    ///
-    /// So the claim is two renames:
-    ///   1. `new/<entry>` → `claim/<32hex>-<entry>` — the destination is
-    ///      unique to this claim attempt and does not pre-exist, so the
-    ///      same-file rule can never manufacture a second success; exactly one
-    ///      caller wins, every loser gets ENOENT.
-    ///   2. `claim/<32hex>-<entry>` → `cur/<entry>` — uncontended (the winner
-    ///      exclusively owns the claim file); keeps `cur/` names unchanged for
-    ///      `complete`/`in_flight`/`reclaim_in_flight`.
-    ///
-    /// A crash between the two renames strands the file in `claim/`; the
-    /// mount-time `reclaim_in_flight` sweeps it back to `new/`.
-    fn claim_entry(&self, entry: &str) -> Result<bool, QueueError> {
-        let src = self.new_dir().join(entry);
-        let claim_name = format!("{}-{}", uuid::Uuid::new_v4().simple(), entry);
-        let claim_path = self.claim_dir().join(&claim_name);
-        match fs::rename(&src, &claim_path) {
-            Ok(()) => {}
-            // A concurrent drainer moved it out of new/ first — it won.
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-            Err(e) => return Err(QueueError::RenameFailed {
-                from: src.display().to_string(),
-                to: claim_path.display().to_string(),
-                msg: e.to_string(),
-            }),
+    impl Root {
+        fn with_a_and_b() -> Self {
+            Self::with_done(&["a", "b"])
         }
-        let dst = self.cur_dir().join(entry);
-        // Fail-closed (SPEC §5 B-3): if the publish rename fails, the job is
-        // safe in claim/ and the next mount's reclaim recovers it.
-        fs::rename(&claim_path, &dst).map_err(|e| QueueError::RenameFailed {
-            from: claim_path.display().to_string(),
-            to: dst.display().to_string(),
-            msg: e.to_string(),
-        })?;
-        Ok(true)
-    }
 
-    /// Crash recovery: move every job left in `cur/` (claimed by a prior process
-    /// that exited before completing it) back to `new/`, and sweep any file
-    /// stranded in `claim/` (a crash between the two claim renames — see
-    /// `claim_entry`) back to `new/` under its original name, so the next
-    /// `drain_available` re-drives all of them.
-    ///
-    /// Safe to call ONLY at mount, when no drain session is live: a freshly
-    /// started process owns no in-flight work, so every entry in `cur/` and
-    /// `claim/` is a crash orphan from a prior run. With one writer per estate
-    /// this holds. Returns the number of jobs reclaimed (both slots). Mirrors
-    /// Swift `FilesystemBackend.reclaimInFlight()`.
-    pub fn reclaim_in_flight(&self) -> Result<usize, QueueError> {
-        let mut reclaimed = 0usize;
+        fn with_a_only() -> Self {
+            Self::with_done(&["a"])
+        }
 
-        // claim/ sweep first: strip the fixed `<32hex>-` prefix to recover the
-        // original filename. A name too short to carry the prefix is not ours
-        // (only claim_entry writes here) and is left in place.
-        let mut claim_entries: Vec<String> = fs::read_dir(self.claim_dir())
-            .map_err(|e| QueueError::BackendUnavailable(format!("list claim/: {}", e)))?
-            .filter_map(Result::ok)
-            .filter_map(|e| e.file_name().into_string().ok())
-            .collect();
-        claim_entries.sort();
-        for entry in claim_entries {
-            if entry.len() <= CLAIM_PREFIX_LEN
-                || entry.as_bytes()[CLAIM_PREFIX_LEN - 1] != b'-' {
-                continue;
+        fn with_done(ids: &[&str]) -> Self {
+            let path = std::env::temp_dir().join(format!("queuekit-purge-unlink-{}", uuid::Uuid::new_v4()));
+            let backend = FilesystemBackend::new(&path, 1).unwrap();
+            let (a, b) = (job("a", 1), job("b", 2));
+            let done: Vec<&Job> = [&a, &b].into_iter().filter(|j| ids.contains(&j.id.0.as_str())).collect();
+            for j in &done {
+                backend.write(j).unwrap();
             }
-            let src = self.claim_dir().join(&entry);
-            let dst = self.new_dir().join(&entry[CLAIM_PREFIX_LEN..]);
-            match fs::rename(&src, &dst) {
-                Ok(()) => reclaimed += 1,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(e) => {
-                    return Err(QueueError::RenameFailed {
-                        from: src.display().to_string(),
-                        to: dst.display().to_string(),
-                        msg: e.to_string(),
-                    })
-                }
+            assert_eq!(backend.drain_available_for_stream(&a.stream_id, 10).unwrap().len(), done.len());
+            for j in &done {
+                backend.complete(&j.id, ObservationStatus::Done, Vec::new()).unwrap();
             }
+            Root { path, backend, a, b }
         }
 
-        let mut entries: Vec<String> = fs::read_dir(self.cur_dir())
-            .map_err(|e| QueueError::BackendUnavailable(format!("list cur/: {}", e)))?
-            .filter_map(Result::ok)
-            .filter_map(|e| e.file_name().into_string().ok())
-            .collect();
-        entries.sort();
-        for entry in entries {
-            let src = self.cur_dir().join(&entry);
-            let dst = self.new_dir().join(&entry);
-            match fs::rename(&src, &dst) {
-                Ok(()) => reclaimed += 1,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(e) => {
-                    return Err(QueueError::RenameFailed {
-                        from: src.display().to_string(),
-                        to: dst.display().to_string(),
-                        msg: e.to_string(),
-                    })
-                }
-            }
+        fn done(&self) -> PathBuf {
+            self.path.join("done")
         }
-        Ok(reclaimed)
+
+        fn job_file(&self, j: &Job) -> PathBuf {
+            self.done().join(filename_for_job(j))
+        }
+
+        fn signal(&self, j: &Job) -> PathBuf {
+            self.done().join(format!("{}.signal", j.id.0))
+        }
+
+        fn set_done_mode(&self, mode: u32) {
+            fs::set_permissions(self.done(), fs::Permissions::from_mode(mode)).unwrap();
+        }
+
+        fn completed_ids(&self) -> Vec<String> {
+            self.backend.completed(Some(&self.a.stream_id)).unwrap().into_iter().map(|j| j.id.0).collect()
+        }
+
+        /// Purge "s" at cutoff P+5, limit 10, with `on_unlink` run before each
+        /// unlink. The sync hook stands in for the purge's done/ sync: it
+        /// records the path and the opened directory's inode, then runs the
+        /// real `sync_all`. Returns the result and every recorded sync.
+        fn purge(&self, on_unlink: impl Fn(&Path) + 'static) -> (Result<usize, QueueError>, Vec<(PathBuf, u64)>) {
+            let syncs = Rc::new(RefCell::new(Vec::new()));
+            let record = Rc::clone(&syncs);
+            let result = purge_unlink_hook::with_hook(on_unlink, || {
+                purge_sync_hook::with_hook(
+                    move |path: &Path, file: &File| {
+                        record.borrow_mut().push((path.to_path_buf(), file.metadata().unwrap().ino()));
+                        file.sync_all().unwrap();
+                    },
+                    || self.backend.purge_completed(&self.a.stream_id, P + 5, 10),
+                )
+            });
+            let synced = syncs.borrow().clone();
+            (result, synced)
+        }
+
+        /// Exactly one sync ran, on done/'s path and on done/ itself (its inode).
+        fn assert_one_done_sync(&self, syncs: &[(PathBuf, u64)]) {
+            let done_inode = fs::metadata(self.done()).unwrap().ino();
+            assert_eq!(syncs, [(self.done(), done_inode)]);
+        }
     }
 
-    fn ensure_maildir(&self) -> Result<(), QueueError> {
-        for sub in &["tmp", "new", "cur", "claim", "done"] {
-            let p = self.root.join(sub);
-            fs::create_dir_all(&p).map_err(|e|
-                QueueError::DirectoryCreationFailed(format!("{}: {}", p.display(), e)))?;
+    impl Drop for Root {
+        fn drop(&mut self) {
+            let _ = fs::set_permissions(self.done(), fs::Permissions::from_mode(0o755));
+            let _ = fs::remove_dir_all(&self.path);
         }
-        Ok(())
     }
 
-    fn clean_stale_tmp(&self) -> Result<(), QueueError> {
-        let tmp = self.tmp_dir();
-        if !tmp.exists() { return Ok(()); }
-        let now = SystemTime::now();
-        for entry in fs::read_dir(&tmp).map_err(QueueError::from)? {
-            let entry = entry.map_err(QueueError::from)?;
-            if let Ok(meta) = entry.metadata() {
-                if let Ok(mtime) = meta.modified() {
-                    if now.duration_since(mtime).unwrap_or(Duration::ZERO) > STALE_TMP {
-                        let _ = fs::remove_file(entry.path());
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// 200 ms poll loop — the watch fallback shared by both build configurations.
-    ///
-    /// Active in two scenarios:
-    ///   1. `watch` feature disabled (no-watch build) — sole watcher implementation.
-    ///   2. `watch` feature enabled but `RecommendedWatcher` setup failed at
-    ///      runtime (inotify watch-limit exhausted, unsupported filesystem, etc.)
-    ///      — automatic fallback from the evented path.
-    ///
-    /// Drain-first: jobs present before this is called are drained in the initial
-    /// pass, not lost. Each 200 ms tick is treated as a wake hint; drain_available()
-    /// is the authority on what is claimable. Spurious ticks that find new/ empty
-    /// drain to nothing and loop. A drain error propagates fail-closed (SPEC §5 B-3).
-    ///
-    /// Exposed as `pub` so integration tests can call it directly to verify the
-    /// fallback path's contract without triggering evented watcher setup.
-    /// Not part of the `QueueBackend` trait — this is an inherent helper on
-    /// `FilesystemBackend` specifically.
-    pub fn poll_watch_loop(&self, handler: WatchHandler) -> Result<(), QueueError> {
-        // Drain anything already present before entering the poll loop so jobs
-        // that arrived before watch() was called are not lost.
-        for (job, session_id) in self.drain_available()? {
-            handler(job, session_id)?;
-        }
-
-        loop {
-            std::thread::sleep(WATCH_POLL_INTERVAL);
-            // Each tick is treated as a wake hint; drain_available() is the
-            // authority. Spurious ticks that find new/ empty drain to nothing.
-            let pairs = self.drain_available()?;
-            for (job, session_id) in pairs {
-                handler(job, session_id)?;
+    fn chmod_on(target: PathBuf, done: PathBuf, mode: u32) -> impl Fn(&Path) + 'static {
+        move |path| {
+            if path == target.as_path() {
+                fs::set_permissions(&done, fs::Permissions::from_mode(mode)).unwrap();
             }
         }
     }
 
-    fn next_hlc(&self) -> HLC {
-        let now_ms: i64 = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .map(|d| d.as_millis() as i64).unwrap_or(0);
-        let mut s = self.hlc.lock().unwrap();
-        if now_ms > s.last_physical {
-            s.last_physical = now_ms;
-            s.last_logical = 0;
-        } else {
-            s.last_logical = s.last_logical.wrapping_add(1);
-        }
-        HLC {
-            physical_time: s.last_physical,
-            logical_count: s.last_logical,
-            node_id: s.node_id,
+    fn assert_write_failed_with_os_error(result: &Result<usize, QueueError>) {
+        match result {
+            Err(QueueError::WriteFailed(msg)) => assert!(msg.contains("os error 13"), "{msg}"),
+            other => panic!("expected WriteFailed carrying the OS error, got {other:?}"),
         }
     }
-}
 
-impl QueueBackend for FilesystemBackend {
-    fn as_any(&self) -> &dyn Any {
-        self
+    /// Removing jobs syncs done/ exactly once (SPEC B-10).
+    #[test]
+    fn filesystem_purge_syncs_done_once_when_it_removes_jobs() {
+        let root = Root::with_a_and_b();
+        let (result, syncs) = root.purge(|_| {});
+        assert_eq!(result.unwrap(), 2);
+        root.assert_one_done_sync(&syncs);
     }
 
-    // spec §8
-    fn write(&self, job: &Job) -> Result<(), QueueError> {
-        // Validate before any filesystem path construction.
-        validate_identifier(&job.stream_id.0)?;
-        validate_identifier(&job.id.0)?;
-        let encoded = encode_job(job);
-        let filename = filename_for_job(job);
-        let tmp_path = self.tmp_dir().join(&filename);
-        let new_path = self.new_dir().join(&filename);
-
-        // Step 3: O_CREAT | O_EXCL
-        let mut f = create_exclusive(&tmp_path)
-            .map_err(|e| QueueError::WriteFailed(format!("O_EXCL: {}", e)))?;
-        // Steps 4 + 5 + 6
-        f.write_all(&encoded).map_err(QueueError::from)?;
-        f.sync_data().map_err(QueueError::from)?;
-        drop(f);
-
-        // Step 7: rename
-        if let Err(e) = fs::rename(&tmp_path, &new_path) {
-            // ENOENT — recreate and retry
-            if let Some(2) = e.raw_os_error() { // ENOENT = 2 on Linux/macOS
-                let _ = fs::create_dir_all(self.new_dir());
-                if let Err(e2) = fs::rename(&tmp_path, &new_path) {
-                    let _ = fs::remove_file(&tmp_path);
-                    return Err(QueueError::WriteFailed(
-                        format!("rename retry: {}", e2)));
-                }
-            } else {
-                let _ = fs::remove_file(&tmp_path);
-                return Err(QueueError::RenameFailed {
-                    from: tmp_path.display().to_string(),
-                    to: new_path.display().to_string(),
-                    msg: e.to_string(),
-                });
+    /// A job file another purger removed between listing and unlink is not
+    /// counted; the purge goes on to the next job.
+    #[test]
+    fn filesystem_purge_does_not_count_a_job_file_a_concurrent_purger_removed() {
+        let root = Root::with_a_and_b();
+        let (a_file, a_signal) = (root.job_file(&root.a), root.signal(&root.a));
+        let (result, _) = root.purge(move |path| {
+            if path == a_file.as_path() {
+                fs::remove_file(&a_file).unwrap();
+                fs::remove_file(&a_signal).unwrap();
             }
-        }
-
-        // Step 8: fsync the new/ directory
-        if let Ok(d) = File::open(self.new_dir()) {
-            let _ = d.sync_all();
-        }
-        Ok(())
-    }
-
-    // Batch enqueue: write all job files, then fsync new/ ONCE. The per-job
-    // `write` fsyncs each file (sync_data) and the new/ directory; a bulk reindex
-    // enqueuing tens of thousands of jobs serial-fsyncs a full core. Here each
-    // file is still written O_EXCL + renamed into new/, but the durability
-    // barrier is a single new/ fsync for the whole batch.
-    //
-    // Safe durability: a crash before the final fsync may lose some just-enqueued
-    // jobs, but the bulk producer (reindex) derives its jobs from the durable
-    // estate, so the next resume's reindex re-enqueues any drawer still missing
-    // its index — AT-LEAST-ONCE via the estate as source of truth. Per-file
-    // content is NOT fsynced before rename (matching the batched profile); a job
-    // file that turns up empty after a crash decodes-fail and is dropped to done/
-    // by the drain, then re-enqueued by reindex. Streaming capture keeps per-job
-    // durability via the unchanged `write`.
-    fn write_batch(&self, jobs: &[Job]) -> Result<usize, QueueError> {
-        if jobs.is_empty() {
-            return Ok(0);
-        }
-        let mut written = 0usize;
-        for job in jobs {
-            // Validate before any filesystem path construction.
-            validate_identifier(&job.stream_id.0)?;
-            validate_identifier(&job.id.0)?;
-            let encoded = encode_job(job);
-            let filename = filename_for_job(job);
-            let tmp_path = self.tmp_dir().join(&filename);
-            let new_path = self.new_dir().join(&filename);
-            let mut f = create_exclusive(&tmp_path)
-                .map_err(|e| QueueError::WriteFailed(format!("O_EXCL: {}", e)))?;
-            f.write_all(&encoded).map_err(QueueError::from)?;
-            // No per-file sync_data — one new/ fsync below covers the batch.
-            drop(f);
-            if let Err(e) = fs::rename(&tmp_path, &new_path) {
-                if let Some(2) = e.raw_os_error() {
-                    let _ = fs::create_dir_all(self.new_dir());
-                    if let Err(e2) = fs::rename(&tmp_path, &new_path) {
-                        let _ = fs::remove_file(&tmp_path);
-                        return Err(QueueError::WriteFailed(format!("rename retry: {}", e2)));
-                    }
-                } else {
-                    let _ = fs::remove_file(&tmp_path);
-                    return Err(QueueError::RenameFailed {
-                        from: tmp_path.display().to_string(),
-                        to: new_path.display().to_string(),
-                        msg: e.to_string(),
-                    });
-                }
-            }
-            written += 1;
-        }
-        // Single durability barrier for the whole batch.
-        if let Ok(d) = File::open(self.new_dir()) {
-            let _ = d.sync_all();
-        }
-        Ok(written)
-    }
-
-    // spec §9
-    fn drain_available(&self) -> Result<Vec<(Job, SessionId)>, QueueError> {
-        let mut entries: Vec<String> = fs::read_dir(self.new_dir())
-            .map_err(|e| QueueError::BackendUnavailable(format!("list new/: {}", e)))?
-            .filter_map(Result::ok)
-            .filter_map(|e| e.file_name().into_string().ok())
-            .collect();
-        entries.sort();
-
-        // Two-step exclusive claim per file (see claim_entry): a losing
-        // concurrent drainer gets false, never a duplicate success.
-        let mut claimed: Vec<String> = vec![];
-        for entry in entries {
-            if self.claim_entry(&entry)? {
-                claimed.push(entry);
-            }
-        }
-
-        let mut results: Vec<(Job, SessionId)> = vec![];
-        for entry in claimed {
-            let path = self.cur_dir().join(&entry);
-            let bytes = match fs::read(&path) {
-                Ok(b) => b,
-                Err(_) => continue,
-            };
-            match crate::job::decode_job(&bytes) {
-                Ok(j) => results.push(
-                    (j, SessionId(uuid::Uuid::new_v4().to_string().to_lowercase()))),
-                Err(_) => {
-                    let _ = fs::rename(&path, self.done_dir().join(&entry));
-                }
-            }
-        }
-        results.sort_by(|a, b| {
-            (a.0.submitted_at.physical_time,
-             a.0.submitted_at.logical_count,
-             a.0.submitted_at.node_id).cmp(&(
-                b.0.submitted_at.physical_time,
-                b.0.submitted_at.logical_count,
-                b.0.submitted_at.node_id))
         });
-        Ok(results)
-    }
-
-    fn complete(
-        &self,
-        job_id: &JobId,
-        status: ObservationStatus,
-        artifacts: Vec<ArtifactRef>,
-    ) -> Result<(), QueueError> {
-        // Validate before signal file path construction.
-        validate_identifier(&job_id.0)?;
-        if !status.is_terminal() {
-            return Err(QueueError::InvalidTerminalStatus(
-                status.raw().to_string()));
-        }
-        let mut match_name: Option<String> = None;
-        for entry in fs::read_dir(self.cur_dir()).map_err(QueueError::from)? {
-            let entry = entry.map_err(QueueError::from)?;
-            let name = entry.file_name().into_string().unwrap_or_default();
-            if name.ends_with(&format!("-{}", job_id.0)) {
-                match_name = Some(name);
-                break;
-            }
-        }
-        let name = match_name.ok_or_else(||
-            QueueError::JobNotFound(job_id.0.clone()))?;
-
-        // Write signal file BEFORE renaming
-        let completed = self.next_hlc();
-        let sig = SignalFile {
-            job_id: job_id.clone(),
-            status,
-            artifacts,
-            completed_at: completed,
-        };
-        let sig_data = encode_signal(&sig);
-        let sig_tmp = self.tmp_dir().join(format!("{}.signal", job_id.0));
-        let sig_final = self.done_dir().join(format!("{}.signal", job_id.0));
-        let mut f = create_exclusive(&sig_tmp)
-            .map_err(|e| QueueError::WriteFailed(e.to_string()))?;
-        f.write_all(&sig_data).map_err(QueueError::from)?;
-        f.sync_data().map_err(QueueError::from)?;
-        drop(f);
-        fs::rename(&sig_tmp, &sig_final).map_err(|e| QueueError::RenameFailed {
-            from: sig_tmp.display().to_string(),
-            to: sig_final.display().to_string(),
-            msg: e.to_string(),
-        })?;
-
-        fs::rename(self.cur_dir().join(&name), self.done_dir().join(&name))
-            .map_err(|e| QueueError::RenameFailed {
-                from: name.clone(),
-                to: name,
-                msg: e.to_string(),
-            })?;
-        Ok(())
-    }
-
-    // Batch completion: ONE cur/ scan + ONE durability barrier for the whole
-    // drained batch. The per-job `complete` does a full read_dir(cur/) to find
-    // each job's file (O(N²) over a batch) and an fsync per job — observed live
-    // as the dominant cost of a bulk-import drain (the worker pinned in
-    // File::sync_all). Here we scan cur/ once into a job_id→filename index, then
-    // write each signal file + rename without a per-file fsync, and fsync the
-    // done/ directory ONCE at the end.
-    //
-    // Safe durability: a crash before the final dir fsync leaves the not-yet-
-    // renamed jobs in cur/, so they are re-claimed on restart and re-ingested —
-    // the AT-LEAST-ONCE contract is preserved (ingest is idempotent). The index
-    // keys on the filename suffix after the last '-', which is the job_id:
-    // QueueKit job ids (generate_job_id → Uuid::simple) carry no '-', so the
-    // last '-' is always the separator before the id (same assumption the
-    // per-job `complete` makes with its `ends_with("-{id}")` match).
-    fn complete_batch(
-        &self,
-        completions: &[(JobId, ObservationStatus)],
-    ) -> Result<usize, QueueError> {
-        if completions.is_empty() {
-            return Ok(0);
-        }
-        // Validate all identifiers before touching the filesystem.
-        for (job_id, _) in completions {
-            validate_identifier(&job_id.0)?;
-        }
-        for (_, status) in completions {
-            if !status.is_terminal() {
-                return Err(QueueError::InvalidTerminalStatus(status.raw().to_string()));
-            }
-        }
-        // One scan: job_id (filename suffix) → filename.
-        let mut by_id: std::collections::HashMap<String, String> =
-            std::collections::HashMap::new();
-        for entry in fs::read_dir(self.cur_dir()).map_err(QueueError::from)? {
-            let entry = entry.map_err(QueueError::from)?;
-            let name = entry.file_name().into_string().unwrap_or_default();
-            if let Some(idx) = name.rfind('-') {
-                by_id.insert(name[idx + 1..].to_string(), name);
-            }
-        }
-
-        let mut completed = 0usize;
-        for (job_id, status) in completions {
-            // Not in cur/ → already retired (or never claimed); skip, matching
-            // per-job `complete`'s JobNotFound being a no-op for the batch caller.
-            let Some(name) = by_id.get(&job_id.0) else { continue };
-            let completed_at = self.next_hlc();
-            let sig = SignalFile {
-                job_id: job_id.clone(),
-                status: *status,
-                artifacts: Vec::new(),
-                completed_at,
-            };
-            let sig_data = encode_signal(&sig);
-            let sig_tmp = self.tmp_dir().join(format!("{}.signal", job_id.0));
-            let sig_final = self.done_dir().join(format!("{}.signal", job_id.0));
-            // No per-file fsync — one done/ fsync below covers the whole batch.
-            let mut f = create_exclusive(&sig_tmp)
-                .map_err(|e| QueueError::WriteFailed(e.to_string()))?;
-            f.write_all(&sig_data).map_err(QueueError::from)?;
-            drop(f);
-            fs::rename(&sig_tmp, &sig_final).map_err(|e| QueueError::RenameFailed {
-                from: sig_tmp.display().to_string(),
-                to: sig_final.display().to_string(),
-                msg: e.to_string(),
-            })?;
-            fs::rename(self.cur_dir().join(name), self.done_dir().join(name)).map_err(|e| {
-                QueueError::RenameFailed {
-                    from: name.clone(),
-                    to: name.clone(),
-                    msg: e.to_string(),
-                }
-            })?;
-            completed += 1;
-        }
-
-        // Single durability barrier for the whole batch.
-        if let Ok(d) = File::open(self.done_dir()) {
-            let _ = d.sync_all();
-        }
-        Ok(completed)
-    }
-
-    fn in_flight(&self) -> Result<Vec<Job>, QueueError> {
-        list_jobs(&self.cur_dir(), None)
-    }
-
-    // pendingCount (telemetry depth probe) — Swift parity.
-    //
-    // Count files in `new/` — each file is one pending job not yet claimed. A
-    // non-existent directory means zero pending (matches Swift's guard).
-    fn pending_count(&self) -> Result<usize, QueueError> {
-        match fs::read_dir(self.new_dir()) {
-            Ok(rd) => Ok(rd.filter_map(Result::ok).count()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(0),
-            Err(e) => Err(QueueError::BackendUnavailable(
-                format!("pending_count list new/: {e}"))),
+        assert_eq!(result.unwrap(), 1);
+        assert!(root.completed_ids().is_empty());
+        for j in [&root.a, &root.b] {
+            assert!(!root.job_file(j).exists(), "job file of {}", j.id.0);
+            assert!(!root.signal(j).exists(), "signal of {}", j.id.0);
         }
     }
 
-    // ── Stream-scoped drain ──────────────────────
-
-    /// Claim and return only the pending jobs that belong to `stream`.
-    ///
-    /// Scans `new/`, attempts a rename to `cur/` on each file, decodes it, and
-    /// keeps the job only if `job.stream_id == stream`. Files belonging to other
-    /// streams that were successfully renamed are renamed BACK to `new/` before
-    /// returning so they remain available for their own stream's drain caller.
-    /// This preserves the at-most-once claim guarantee per stream: a stream-a
-    /// drainer never permanently claims stream-b files.
-    ///
-    /// Ordering and determinism are identical to `drain_available()`: sorted
-    /// entries, rename-per-file, HLC ascending sort on results. Swift twin:
-    /// `FilesystemBackend.drainAvailable(stream:)`.
-    fn drain_available_for_stream(
-        &self,
-        stream: &StreamId,
-    ) -> Result<Vec<(Job, SessionId)>, QueueError> {
-        let mut entries: Vec<String> = fs::read_dir(self.new_dir())
-            .map_err(|e| QueueError::BackendUnavailable(
-                format!("list new/ for stream drain: {}", e)))?
-            .filter_map(Result::ok)
-            .filter_map(|e| e.file_name().into_string().ok())
-            .collect();
-        entries.sort();
-
-        // Decode each file WHILE it is still in new/ — a read does not claim it —
-        // and claim ONLY matching-stream files (two-step, via claim_entry).
-        // Non-matching files are never touched, so concurrent drainers of
-        // different streams (encode + dreaming) cannot steal or race on each
-        // other's jobs. (The earlier claim-all-then-unclaim form transiently
-        // moved every stream's files into cur/, which collided under concurrent
-        // stream drains — recall-driven dreaming requires that one stream's
-        // drain never disturbs another's.)
-        let mut results: Vec<(Job, SessionId)> = vec![];
-        for entry in entries {
-            let new_path = self.new_dir().join(&entry);
-            let bytes = match fs::read(&new_path) {
-                // Gone already: another drainer claimed it between listing and read.
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(_) => continue,
-                Ok(b) => b,
-            };
-            match crate::job::decode_job(&bytes) {
-                Ok(j) => {
-                    if &j.stream_id != stream {
-                        continue; // belongs to another stream — leave it in new/
-                    }
-                    // Two-step exclusive claim (see claim_entry): a same-stream
-                    // drainer that won the race moved it out of new/ first →
-                    // claim_entry returns false → skip.
-                    if self.claim_entry(&entry)? {
-                        results.push(
-                            (j, SessionId(uuid::Uuid::new_v4().to_string().to_lowercase())));
-                    }
-                }
-                Err(_) => {
-                    // Undecodable poison: dispose to done/ (mirrors the all-streams
-                    // drain) so it does not accumulate across stream-scoped drains.
-                    let _ = fs::rename(&new_path, self.done_dir().join(&entry));
+    /// When a concurrent purger removed every job file first, nothing was
+    /// unlinked here, so the purge returns 0 and does not sync done/.
+    #[test]
+    fn filesystem_purge_does_not_sync_when_a_concurrent_purger_removed_everything() {
+        let root = Root::with_a_and_b();
+        let first = root.job_file(&root.a);
+        let gone = [root.job_file(&root.a), root.signal(&root.a), root.job_file(&root.b), root.signal(&root.b)];
+        let (result, syncs) = root.purge(move |path| {
+            if path == first.as_path() {
+                for p in &gone {
+                    fs::remove_file(p).unwrap();
                 }
             }
-        }
-        results.sort_by(|a, b| {
-            (a.0.submitted_at.physical_time,
-             a.0.submitted_at.logical_count,
-             a.0.submitted_at.node_id).cmp(&(
-                b.0.submitted_at.physical_time,
-                b.0.submitted_at.logical_count,
-                b.0.submitted_at.node_id))
         });
-        Ok(results)
+        assert_eq!(result.unwrap(), 0);
+        assert!(syncs.is_empty(), "{syncs:?}");
     }
 
-    /// Count pending jobs in `new/` that belong to `stream`.
-    ///
-    /// Scans `new/`, decodes each file, counts those whose `stream_id` matches.
-    /// Non-claiming: files stay in `new/`. Swift twin:
-    /// `FilesystemBackend.pendingCount(stream:)`.
-    fn pending_count_for_stream(&self, stream: &StreamId) -> Result<usize, QueueError> {
-        let new_dir = self.new_dir();
-        match fs::read_dir(&new_dir) {
-            Ok(rd) => {
-                let mut count = 0usize;
-                for entry in rd.filter_map(Result::ok) {
-                    let path = entry.path();
-                    if let Ok(bytes) = fs::read(&path) {
-                        if let Ok(job) = crate::job::decode_job(&bytes) {
-                            if &job.stream_id == stream {
-                                count += 1;
-                            }
-                        }
-                    }
-                }
-                Ok(count)
+    /// An unlink that fails after an earlier job was removed surfaces as
+    /// WriteFailed carrying the OS error; the earlier removal stands, and
+    /// done/ is synced once for it.
+    #[test]
+    fn filesystem_purge_surfaces_an_unlink_failure_after_a_partial_removal() {
+        if !permissions_refuse() {
+            return;
+        }
+        let root = Root::with_a_and_b();
+        let (result, syncs) = root.purge(chmod_on(root.job_file(&root.b), root.done(), 0o555));
+        root.set_done_mode(0o755);
+        assert_write_failed_with_os_error(&result);
+        root.assert_one_done_sync(&syncs);
+        assert_eq!(root.completed_ids(), vec!["b"]);
+        assert!(root.signal(&root.b).exists());
+        assert!(!root.job_file(&root.a).exists());
+        assert!(!root.signal(&root.a).exists());
+    }
+
+    /// A failure on the first unlink removed nothing: WriteFailed, no sync,
+    /// and both jobs are still listed.
+    #[test]
+    fn filesystem_purge_does_not_sync_when_the_first_unlink_fails() {
+        if !permissions_refuse() {
+            return;
+        }
+        let root = Root::with_a_and_b();
+        root.set_done_mode(0o555);
+        let (result, syncs) = root.purge(|_| {});
+        root.set_done_mode(0o755);
+        assert!(matches!(result, Err(QueueError::WriteFailed(_))), "{result:?}");
+        assert!(syncs.is_empty(), "{syncs:?}");
+        assert_eq!(root.completed_ids(), vec!["a", "b"]);
+    }
+
+    /// A signal already gone when the purge reaches it is ignored: the job
+    /// still counts, and done/ is synced.
+    #[test]
+    fn filesystem_purge_counts_a_job_whose_signal_is_already_gone() {
+        let root = Root::with_a_only();
+        let (a_file, a_signal) = (root.job_file(&root.a), root.signal(&root.a));
+        let (result, syncs) = root.purge(move |path| {
+            if path == a_file.as_path() {
+                fs::remove_file(&a_signal).unwrap();
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(0),
-            Err(e) => Err(QueueError::BackendUnavailable(
-                format!("pending_count_for_stream list new/: {e}"))),
-        }
+        });
+        assert_eq!(result.unwrap(), 1);
+        assert!(!root.job_file(&root.a).exists());
+        root.assert_one_done_sync(&syncs);
     }
 
-    fn completed(&self, stream_id: Option<&StreamId>) -> Result<Vec<Job>, QueueError> {
-        list_jobs(&self.done_dir(), stream_id)
-    }
-
-    // spec §3, §4: watch()
-    //
-    // Architecture: evented by default with automatic poll fallback.
-    //
-    //   Default build (`watch` feature, which is now in `default`):
-    //     Attempts to set up `RecommendedWatcher` from the `notify` crate —
-    //     inotify on Linux, kqueue/FSEvents on macOS, ReadDirectoryChangesW
-    //     on Windows. If setup fails (inotify watch-limit exhausted,
-    //     unsupported filesystem, etc.), falls back to `poll_watch_loop`
-    //     automatically. Same drain-first contract on both paths.
-    //
-    //   No-watch build (--no-default-features --features filesystem):
-    //     Uses `poll_watch_loop` directly. No external dependency.
-    //     Useful for embedded targets or constrained environments.
-    //
-    // Both paths share the same wake contract: every wake calls drain_available()
-    // as the authority on what is claimable — the wake is a hint, never
-    // authoritative. Spurious wakes drain to empty harmlessly. A drain error
-    // propagates fail-closed (SPEC §5 B-3).
-
-    #[cfg(feature = "watch")]
-    fn watch(&self, handler: WatchHandler) -> Result<(), QueueError> {
-        use notify::{Config, RecommendedWatcher, RecursiveMode, Watcher as NotifyWatcher};
-        use std::sync::mpsc;
-
-        let (tx, rx) = mpsc::channel();
-
-        // Attempt evented watcher setup. Both `new` and `watch` can fail on
-        // resource-exhausted or unsupported-fs conditions (inotify limits,
-        // NFS, certain FUSE mounts). On any setup failure, fall back to
-        // poll_watch_loop automatically — no error is surfaced for setup
-        // failures, matching Swift's watchLinux fallback behavior.
-        let mut watcher = match RecommendedWatcher::new(tx, Config::default()) {
-            Ok(w) => w,
-            Err(_) => return self.poll_watch_loop(handler),
-        };
-        if watcher
-            .watch(self.new_dir().as_path(), RecursiveMode::NonRecursive)
-            .is_err()
-        {
-            return self.poll_watch_loop(handler);
+    /// A signal unlink failure surfaces as WriteFailed after the job file is
+    /// gone; that job file removal is synced once.
+    #[test]
+    fn filesystem_purge_surfaces_a_signal_unlink_failure_and_still_syncs() {
+        if !permissions_refuse() {
+            return;
         }
-
-        // Drain anything already present before blocking on events, so jobs
-        // that arrived between the maildir scan and the watcher attach are not
-        // lost (drain-before-block; mirrors Swift's runInotifyLoop pattern).
-        for (job, session_id) in self.drain_available()? {
-            handler(job, session_id)?;
-        }
-
-        loop {
-            match rx.recv() {
-                Ok(_event) => {
-                    // Wake is a hint only; drain_available() is the authority
-                    // on what is actually claimable (drain-first semantics).
-                    let pairs = self.drain_available()?;
-                    for (job, session_id) in pairs {
-                        handler(job, session_id)?;
-                    }
-                }
-                Err(e) => {
-                    return Err(QueueError::WatcherFailed(e.to_string()));
-                }
-            }
-        }
+        let root = Root::with_a_only();
+        let (result, syncs) = root.purge(chmod_on(root.signal(&root.a), root.done(), 0o555));
+        root.set_done_mode(0o755);
+        assert!(matches!(result, Err(QueueError::WriteFailed(_))), "{result:?}");
+        assert!(!root.job_file(&root.a).exists());
+        assert!(root.signal(&root.a).exists());
+        root.assert_one_done_sync(&syncs);
     }
-
-    #[cfg(not(feature = "watch"))]
-    fn watch(&self, handler: WatchHandler) -> Result<(), QueueError> {
-        // No-watch build: poll_watch_loop is the sole implementation.
-        self.poll_watch_loop(handler)
-    }
-}
-
-fn list_jobs(dir: &PathBuf, stream_id: Option<&StreamId>) -> Result<Vec<Job>, QueueError> {
-    let mut jobs: Vec<Job> = vec![];
-    if !dir.exists() { return Ok(jobs); }
-    let mut entries: Vec<String> = fs::read_dir(dir).map_err(QueueError::from)?
-        .filter_map(Result::ok)
-        .filter_map(|e| e.file_name().into_string().ok())
-        .collect();
-    entries.sort();
-    for entry in entries {
-        if entry.ends_with(".signal") { continue; }
-        let bytes = match fs::read(dir.join(&entry)) {
-            Ok(b) => b,
-            Err(_) => continue,
-        };
-        if let Ok(j) = crate::job::decode_job(&bytes) {
-            if let Some(s) = stream_id {
-                if &j.stream_id != s { continue; }
-            }
-            jobs.push(j);
-        }
-    }
-    Ok(jobs)
 }

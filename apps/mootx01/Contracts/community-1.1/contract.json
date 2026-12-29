@@ -1,6 +1,6 @@
 {
   "contractID": "com.simple-machines.mootx01.community",
-  "contractVersion": "1.1.0",
+  "contractVersion": "1.4.0",
   "transport": "authenticated-first-party-mcp-tools-call",
   "serialization": "json-utf8",
   "fixtureDigestAlgorithm": "sha256",
@@ -27,17 +27,20 @@
     ]
   },
   "reasonCodes": [
+    "above-unlock",
     "action-conflict",
     "action-refused",
     "authority-insufficient",
     "capture-content-invalid",
     "daemon-blocked",
+    "destination-exists",
     "destination-forbidden",
     "destination-stale",
     "estate-corrupt",
     "estate-incompatible",
     "estate-key-missing",
     "estate-missing",
+    "ever-accepted",
     "format-unsupported",
     "input-malformed",
     "job-interrupted",
@@ -52,6 +55,7 @@
     "permission-revoked",
     "plan-stale",
     "policy-refused",
+    "posture-mismatch",
     "privacy-escalation",
     "request-conflict",
     "review-session-stale",
@@ -345,7 +349,8 @@
       "discriminator": "outcome",
       "variants": {
         "session": {
-          "session": "ReviewSession"
+          "session": "ReviewSession",
+          "skippedCount": "nonnegative-integer"
         },
         "blocked": {
           "reason": "reason-code"
@@ -357,6 +362,10 @@
       "discriminator": "outcome",
       "variants": {
         "applied": {},
+        "partiallyApplied": {
+          "keptMemoryIDs": "nonempty-string[]",
+          "skippedCount": "nonnegative-integer"
+        },
         "alreadyApplied": {},
         "staleSession": {},
         "conflict": {
@@ -589,6 +598,9 @@
       "variants": {
         "planned": {
           "plan": "TransferPlan"
+        },
+        "denied": {
+          "reason": "reason-code"
         },
         "failed": {
           "reason": "reason-code"

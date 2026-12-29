@@ -1,0 +1,32 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "detail": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "pending": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "rejected": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "state": {
+      "enum": [
+        "draining",
+        "idle"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "state",
+    "pending"
+  ],
+  "type": "object"
+}

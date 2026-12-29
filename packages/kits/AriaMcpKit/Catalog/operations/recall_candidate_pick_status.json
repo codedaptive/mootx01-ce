@@ -1,0 +1,80 @@
+{
+  "identity": "recall_candidate_pick_status",
+  "name": "moot_recall_candidate_pick_status",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Show how the server's cross-encoder re-ranker picks its candidates in force (score or legacy; unset means score) and, when the estate's preferences hold another pick, that pick, which the server takes at its next start.",
+  "intents": [
+    "show candidate pick",
+    "candidate pick status"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "candidate_pick": {
+            "enum": [
+              "score",
+              "legacy"
+            ],
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "setting",
+              "default"
+            ],
+            "type": "string"
+          },
+          "persisted": {
+            "enum": [
+              "score",
+              "legacy",
+              "refused"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "candidate_pick",
+          "origin"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_recall_candidate_pick_status"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

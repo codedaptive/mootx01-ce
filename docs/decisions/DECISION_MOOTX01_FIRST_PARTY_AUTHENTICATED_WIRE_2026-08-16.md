@@ -1,16 +1,17 @@
 ---
+version: 1.0.2
 status: decided
 question: How does a first-party MOOTx01 application prove it is talking to the genuine resident daemon, and the daemon prove the caller is a genuine first-party client?
 authors: MOOTx01 maintainers
-date: 2026-08-16
+date: 2026-10-26
 relates_to:
   - docs/reference/ARIA_MCP_SPEC.md
   - docs/reference/ARIA_MCP_INTERFACE.md
   - docs/reference/vectors/ARIA_MCP_FIRST_PARTY_AUTH_V1.json
 supersedes: none
 context:
-  - MACD-1 shipped a dark readiness client bound by assertion, not proof
-  - MACD-2a proved cross-install App Group and data-protection Keychain custody
+  - A dark readiness client shipped first, bound by assertion, not proof
+  - A custody probe proved cross-install App Group and data-protection Keychain custody
   - The resident daemon's existing HTTP lane is unauthenticated by design for CE
   - Production routing still runs through the embedded bridge and is unchanged
 ---
@@ -22,7 +23,7 @@ context:
 The resident daemon serves one loopback HTTP lane, unauthenticated. That is a
 deliberate and documented posture for the Community third-party lane: the
 clients are Cursor, Claude Code, and similar MCP hosts, none of which can verify
-a server's identity, and the residual attacker — same-user code execution — can
+a server's identity, and the residual attacker (same-user code execution) can
 already read the estate directly.
 
 The first-party applications are a different case. They are signed by the same
@@ -33,13 +34,13 @@ be able to tell the genuine daemon from anything else that manages to hold port
 4242, and the daemon must be able to tell a first-party caller from any other
 same-user process that can open a socket.
 
-MACD-1 built the readiness client but bound gates 2 and 3 by **assertion**: the
+The first readiness client bound gates 2 and 3 by **assertion**: the
 authenticator stated that it had authenticated, and the daemon stated its own
 instance and estate identifiers. Anything able to answer on the endpoint could
-therefore claim whatever the descriptor named. MACD-1 stayed dark precisely so
+therefore claim whatever the descriptor named. That client stayed dark precisely so
 that gap lived in unrouted infrastructure.
 
-MACD-2a then established the missing premise empirically: bundles from different
+A custody probe then established the missing premise empirically: bundles from different
 install channels, provisioned by the same team, resolve the identical App Group
 container and can exchange data through the same fully expanded
 data-protection-Keychain access group. A shared installation root is therefore
@@ -59,7 +60,7 @@ simpler.
 
 A MAC is only as strong as the agreement on what was MACed. JSON specifies no
 canonical key order, number form, or string escaping, so two conforming
-serializers can agree on meaning and disagree on bytes — and a MAC computed over
+serializers can agree on meaning and disagree on bytes: and a MAC computed over
 one then fails against the other.
 
 **Rejected:** canonical JSON (JCS). It exists, but it would add a dependency and
@@ -79,7 +80,7 @@ make its exposure window the lifetime of the install, and would mean one
 compromised operation yields the credential for all of them.
 
 Instead: `K_descriptor` (descriptor integrity, salt = the RFC 5869 omitted-salt
-value, because it must be derivable *before* any descriptor is verified — it is
+value, because it must be derivable *before* any descriptor is verified: it is
 what verifies them); `K_auth` (handshake, salt = descriptor digest, so a proof
 cannot be replayed against a different descriptor); `K_session` (per-session
 request and response MACs, salt = SHA-256 of the transcript, so no two
@@ -87,10 +88,10 @@ handshakes share a session key). Each rung has a distinct HKDF `info` domain, so
 no two can collide.
 
 **Rejected:** the audit's original proposal of using the installation key
-directly for request MACs. Kong's binding decision 1 refused it, and this
+directly for request MACs. The architecture review's binding decision 1 refused it, and this
 implements that refusal.
 
-### 3. The request MAC covers method, path, and content type — not just the body
+### 3. The request MAC covers method, path, and content type: not just the body
 
 A MAC over the body alone authenticates the payload but not the operation. A
 signed body could be replayed against a different verb or a different route.
@@ -108,7 +109,7 @@ counts.
 
 Server proof, client proof, establishment proof, request MAC, and response MAC
 each carry a distinct domain prefix. Without this, one construction's output is
-a valid input to another — which is exactly the reflection attack: a peer echoes
+a valid input to another: which is exactly the reflection attack: a peer echoes
 the server's proof back and it authenticates as the client's.
 
 ### 5. A replay window, not a strict counter
@@ -122,7 +123,7 @@ adjudicate are refused.
 
 **Replay state is committed only after the request MAC verifies.** Admitting a
 sequence on an unverified request would let an unauthenticated peer burn a
-legitimate client's sequence numbers and lock it out — a denial of service
+legitimate client's sequence numbers and lock it out: a denial of service
 reachable without any credential at all.
 
 Sequence exhaustion revokes the session rather than wrapping. Wrapping would
@@ -136,7 +137,7 @@ removed before capacity is judged, so a table full of dead entries never refuses
 a live peer. At genuine capacity the server **refuses** rather than evicting.
 
 **Rejected:** LRU eviction. Eviction under load lets an attacker flush a
-legitimate peer's session by flooding — the table's bound becomes an attack
+legitimate peer's session by flooding: the table's bound becomes an attack
 primitive rather than a defence.
 
 The descriptor digest is verified *before* any challenge state is allocated, so
@@ -154,7 +155,7 @@ necessarily the value that arrived.
 The first-party lane therefore parses its own requests with a strict, lossless,
 duplicate-preserving parser that also refuses obsolete line folding, bare LF
 line endings, `Content-Length`/body mismatch, duplicate `Content-Length`, and
-`Transfer-Encoding` — the request-smuggling primitives, which matter precisely
+`Transfer-Encoding`: the request-smuggling primitives, which matter precisely
 when two parsers disagree.
 
 **Rejected:** changing `LoopbackHTTP`. It is shared with the third-party lane and
@@ -162,7 +163,7 @@ with moot-mgr, and the risk of a subtle regression there outweighs the
 convenience.
 
 **Rejected:** accepting the collapse and documenting that the MAC authenticates
-the resulting values. That argument is *true* — every MAC-covered field is bound
+the resulting values. That argument is *true*: every MAC-covered field is bound
 by value, and with a single parser and no proxy there is no smuggling-style
 disagreement to exploit. It was rejected anyway, because it would make the
 duplicate-header check assert a condition the live path can never produce: a
@@ -177,7 +178,7 @@ authenticated `serverInfo.version`.
 
 Outside the range the client produces an **action**, not a refusal: below it,
 Update Daemon; at or above it, Update App. The client never stops, downgrades, or
-works around a newer daemon — it presumes the daemon correct and itself stale.
+works around a newer daemon: it presumes the daemon correct and itself stale.
 Reporting "incompatible" when the real answer is "update the daemon" is a
 readiness state that lies by omission.
 
@@ -189,22 +190,22 @@ a peer cannot pick another and still pass every component check.
 
 The client follows **no redirects**. `URLSession` follows them by default, which
 would let a peer answer the one contracted endpoint with a 3xx and have the
-request re-issued elsewhere — immediately after the URL check passed, which is
+request re-issued elsewhere: immediately after the URL check passed, which is
 the one moment the pin is supposed to matter.
 
 ## What this decision does NOT do
 
-- It does not mint a production installation root. MACD-2c supplies the
+- It does not mint a production installation root. The provider arbiter supplies the
   exclusive provider lock; a root minted before an arbiter exists is a
   credential with no owner.
 - It does not publish a descriptor, elect a provider, or register a service.
 - It does not route any production traffic. The 14 `GatewayRuntime.shared.bridge()`
-  call sites are unchanged, and no shipping build configures the lane — with the
+  call sites are unchanged, and no shipping build configures the lane: with the
   authenticator nil, the entire subtree 404s and the capability is never
   advertised.
 - It does not implement the protocol in Rust. Per the parity boundary, Rust
   verifies the golden vectors and must not advertise or partially implement the
-  runtime protocol; a full port is a separate parity mission against the frozen
+  runtime protocol; a full port is a separate parity change against the frozen
   vectors.
 
 ## Empirical results
@@ -220,6 +221,12 @@ the one moment the pin is supposed to matter.
 
 ## Status
 
-Decided and implemented, dark. Production routing awaits MACD-2c (signed daemon
-artifact, provider arbiter, descriptor publication, estate migration) and MACD-3
-(atomic routing conversion).
+Decided and implemented, dark. Production routing awaits the signed daemon
+artifact, provider arbiter, descriptor publication and estate migration, and the atomic
+routing conversion.
+
+## Changelog
+
+- 1.0.2 (2026-10-26): Team-process words reworded for publication (K-722).
+- 1.0.1 (2026-10-25): Wording: team agent name removed (machinery, R-137). No contract change.
+- 1.0.0 (2026-08-16): Decided.

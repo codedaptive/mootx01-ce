@@ -1,11 +1,6 @@
 // KernelTelemetryTests.swift
 //
-// Tests for the IntellectusLib telemetry emission added to
-// PortableKernel.kernelForCurrentPlatform() in SUBSTRATE_REPORT_001.
-//
-// Mirrors the core Rust telemetry sections in
-// rust/tests/kernel_telemetry_tests.rs, and adds the Swift
-// multi-call emission assertion (§5 eachFactoryCallEmitsOneMetric).
+// Tests for the IntellectusLib telemetry emitted by PortableKernel.kernelForCurrentPlatform().
 //
 // §1 Disabled gate: with monitoring OFF, no metric is emitted and
 //    the factory still returns the correct kernel.

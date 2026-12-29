@@ -1,0 +1,39 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "from": {
+      "type": "string"
+    },
+    "grab": {
+      "enum": [
+        "pool",
+        "dated"
+      ],
+      "type": "string"
+    },
+    "mode": {
+      "enum": [
+        "loose",
+        "tight"
+      ],
+      "type": "string"
+    },
+    "source": {
+      "type": "string"
+    },
+    "to": {
+      "type": "string"
+    },
+    "widenedDays": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "mode",
+    "source",
+    "grab",
+    "from",
+    "to"
+  ],
+  "type": "object"
+}

@@ -1,10 +1,10 @@
-//! unit.rs — pure-logic tests for the Rust bridge twin: config decode, classify,
-//! translate, stats. Mirrors the Swift `BridgeUnitTests.swift` assertions so the
-//! two verticals are proven on the same fixtures and behaviour.
+// codechi:test zit
+//! unit.rs — pure-logic tests for the Rust bridge: config decode, classify, translate, stats.
 
 use moot_bridge::config::{ConfigError, BridgeConfig, ResultFormat, VerbMap};
 use moot_bridge::bridge::{BridgeCallType, BridgeServer};
 use serde_json::{json, Value};
+use moot_bridge::backend::BackendCommand;
 use std::collections::BTreeMap;
 
 // MARK: - Config
@@ -167,7 +167,6 @@ fn write_translates_to_secondary_tool() {
     assert_eq!(out["id"], json!(7));
     assert_eq!(out["params"]["name"], json!("moot_file_memory"));
     assert_eq!(out["params"]["arguments"]["content"], json!("hello bridge"));
-    // Secondary's constant write-context present: both wing and location.
     assert_eq!(out["params"]["arguments"]["wing"], json!("scratch"));
     assert_eq!(out["params"]["arguments"]["location"], json!("notes"));
     // mootx01 requires a subject; the bridge derives it from the content.
@@ -234,8 +233,8 @@ fn write_carries_a_given_subject_through() {
     assert_eq!(out["params"]["arguments"]["subject"], json!("given"));
 }
 
-/// The derived subject is the first non-empty line, trimmed, cut to the 120
-/// scalars mootx01 accepts; empty content still yields a subject.
+/// The derived subject is the first non-empty line, trimmed, cut to 120 scalars
+/// (within mootx01's 120-cluster limit); empty content still yields a subject.
 #[test]
 fn derived_subject_shape() {
     assert_eq!(BridgeServer::derived_subject("\n  first line  \nsecond"), "first line");
@@ -244,20 +243,18 @@ fn derived_subject_shape() {
     assert_eq!(BridgeServer::derived_subject("   \n"), "memory");
 }
 
-/// The cut counts Unicode SCALARS, the unit the server's 120-character
-/// contract counts in both ports. "é" as e + U+0301 is one grapheme cluster
-/// and two scalars: an ASCII-only test cannot tell the two rules apart, and
-/// the Swift bridge's grapheme rule emitted subjects this server refused.
-/// Twin of the Swift `derivedSubjectCutsOnScalarsNotGraphemes`.
+/// The cut counts Unicode scalars, not grapheme clusters. "é" as e + U+0301 is one
+/// cluster and two scalars, so an ASCII-only test cannot tell the two rules apart.
 #[test]
 fn derived_subject_cuts_on_scalars_not_graphemes() {
     let combining = "e\u{0301}".repeat(300);
     let derived = BridgeServer::derived_subject(&combining);
     assert_eq!(derived.chars().count(), BridgeServer::DERIVED_SUBJECT_LIMIT);
-    // 120 scalars of a two-scalar cluster is 60 clusters — fewer clusters than
-    // the limit, which is exactly why the two rules disagree.
+    // 120 scalars of a two-scalar cluster is 60 clusters; a cut by clusters
+    // would have kept 120 clusters (240 scalars) instead.
     assert_eq!(derived.chars().count() / 2, BridgeServer::DERIVED_SUBJECT_LIMIT / 2);
-    // Whatever the bridge emits must satisfy the server's own check.
+    // A cluster is at least one scalar, so a 120-scalar cut also holds under a
+    // 120-cluster limit.
     assert!(derived.chars().count() <= 120);
 }
 
@@ -304,4 +301,216 @@ fn latency_and_failure_accumulate() {
     assert_eq!(snap.series[0].total_count, 2);
     assert!((snap.series[0].mean - 0.015).abs() < 1e-9);
     assert_eq!(snap.secondary_failure_count, 1);
+}
+
+// MARK: - Backend command parsing
+//
+// `BackendCommand::parse` turns a backend's launch command into a program, its
+// arguments and env assignments. The vectors are V1-V24, in order. The tokenizer
+// follows shell rules: separators are space, tab, LF and CR
+// outside quotes; a backslash escapes outside quotes; single quotes are literal;
+// double quotes escape only `"`, `\`, `$` and backtick; adjacent pieces join into
+// one word. Leading NAME=VALUE words are env assignments, with NAME matching
+// `[A-Za-z_][A-Za-z0-9_]*` and the value taken after the first `=`.
+
+/// Builds the expected parse result. Env pairs are `(name, value)`.
+fn bc(env: &[(&str, &str)], program: &str, args: &[&str]) -> BackendCommand {
+    BackendCommand {
+        env: env
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect(),
+        program: program.to_string(),
+        args: args.iter().map(|a| a.to_string()).collect(),
+    }
+}
+
+/// Parses `s` and returns the error text. Panics if the parse succeeds.
+fn parse_err(s: &str) -> String {
+    match BackendCommand::parse(s) {
+        Ok(cmd) => panic!("expected an error for {s:?}, got {cmd:?}"),
+        Err(e) => e.to_string(),
+    }
+}
+
+/// Parses `s`, panicking with the error text if it fails.
+fn parse_ok(s: &str) -> BackendCommand {
+    match BackendCommand::parse(s) {
+        Ok(cmd) => cmd,
+        Err(e) => panic!("parse {s:?} failed: {e}"),
+    }
+}
+
+#[test]
+fn v01_bare_program() {
+    assert_eq!(parse_ok("prog"), bc(&[], "prog", &[]));
+}
+
+#[test]
+fn v02_absolute_program_with_arguments() {
+    assert_eq!(
+        parse_ok("/usr/bin/mootx01 serve --db /tmp/x"),
+        bc(&[], "/usr/bin/mootx01", &["serve", "--db", "/tmp/x"])
+    );
+}
+
+#[test]
+fn v03_separators_collapse() {
+    // Two spaces, then a tab between `a` and `b`, with spaces around the whole line.
+    assert_eq!(
+        parse_ok("  prog   a\tb  "),
+        bc(&[], "prog", &["a", "b"])
+    );
+}
+
+#[test]
+fn v04_quoted_program_path() {
+    assert_eq!(
+        parse_ok(r#""/Applications/My App/mootx01" serve"#),
+        bc(&[], "/Applications/My App/mootx01", &["serve"])
+    );
+}
+
+#[test]
+fn v05_quoted_arguments() {
+    assert_eq!(
+        parse_ok(r#"prog 'a b' "c d""#),
+        bc(&[], "prog", &["a b", "c d"])
+    );
+}
+
+#[test]
+fn v06_backslash_escapes_space() {
+    assert_eq!(parse_ok(r"prog a\ b"), bc(&[], "prog", &["a b"]));
+}
+
+#[test]
+fn v07_escaped_double_quote() {
+    // The input is: prog "say \"hi\""
+    assert_eq!(
+        parse_ok("prog \"say \\\"hi\\\"\""),
+        bc(&[], "prog", &["say \"hi\""])
+    );
+}
+
+#[test]
+fn v08_single_quote_backslash() {
+    assert_eq!(parse_ok(r"prog 'a\b'"), bc(&[], "prog", &["a\\b"]));
+}
+
+#[test]
+fn v09_double_quote_backslash() {
+    assert_eq!(parse_ok(r#"prog "a\b""#), bc(&[], "prog", &["a\\b"]));
+}
+
+#[test]
+fn v10_empty_quoted_tokens() {
+    assert_eq!(
+        parse_ok("prog '' \"\""),
+        bc(&[], "prog", &["", ""])
+    );
+}
+
+#[test]
+fn v11_adjacent_pieces_concatenate() {
+    assert_eq!(parse_ok(r#"prog a"b c"d"#), bc(&[], "prog", &["ab cd"]));
+}
+
+#[test]
+fn v12_environment_prefix() {
+    assert_eq!(
+        parse_ok(r#"FOO=1 BAR="x y" prog --flag"#),
+        bc(&[("FOO", "1"), ("BAR", "x y")], "prog", &["--flag"])
+    );
+}
+
+#[test]
+fn v13_assignment_after_program_is_argument() {
+    // `A=2` follows the program name, so it is an argument and not an env pair.
+    assert_eq!(
+        parse_ok("FOO=1 prog A=2"),
+        bc(&[("FOO", "1")], "prog", &["A=2"])
+    );
+}
+
+#[test]
+fn v14_empty_assignment_value() {
+    assert_eq!(
+        parse_ok("EMPTY= prog"),
+        bc(&[("EMPTY", "")], "prog", &[])
+    );
+}
+
+#[test]
+fn v15_value_keeps_equals() {
+    assert_eq!(parse_ok("K=a=b prog"), bc(&[("K", "a=b")], "prog", &[]));
+}
+
+#[test]
+fn v16_dash_program_refused() {
+    assert!(
+        parse_err("-i prog").contains("invalid program name"),
+        "V16 error text"
+    );
+}
+
+#[test]
+fn v17_non_identifier_assignment_refused() {
+    assert!(
+        parse_err("1X=y prog").contains("invalid program name"),
+        "V17 error text"
+    );
+}
+
+#[test]
+fn v18_empty_program_refused() {
+    assert!(
+        parse_err("'' prog").contains("invalid program name"),
+        "V18 error text"
+    );
+}
+
+#[test]
+fn v19_empty_command_refused() {
+    assert!(parse_err("").contains("empty command"), "V19 empty");
+}
+
+#[test]
+fn v19_whitespace_only_command_refused() {
+    assert!(parse_err("   ").contains("empty command"), "V19 blank");
+}
+
+#[test]
+fn v20_assignments_only_refused() {
+    assert!(parse_err("FOO=1").contains("empty command"), "V20 error text");
+}
+
+#[test]
+fn v21_unclosed_single_quote() {
+    assert!(
+        parse_err("prog 'unterminated").contains("unterminated quote"),
+        "V21 error text"
+    );
+}
+
+#[test]
+fn v22_unclosed_double_quote() {
+    assert!(
+        parse_err("prog \"unterminated").contains("unterminated quote"),
+        "V22 error text"
+    );
+}
+
+#[test]
+fn v23_trailing_backslash_refused() {
+    assert!(
+        parse_err(r"prog x\").contains("trailing backslash"),
+        "V23 error text"
+    );
+}
+
+#[test]
+fn v24_trailing_backslash_inside_unclosed_quote() {
+    let err = parse_err(r#"prog "abc\"#);
+    assert!(err.contains("unterminated quote"), "V24 error text: {err}");
 }

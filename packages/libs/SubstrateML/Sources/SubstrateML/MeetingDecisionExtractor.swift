@@ -1,4 +1,6 @@
 // MeetingDecisionExtractor.swift
+// This file is over 150 lines because `extract` reaches the private `parse`, `parseAssignment` and
+// `finish` through the private `ParseResult`, which no other file can see.
 //
 // The controlled-decision grammar, locked in
 // docs/reference/SUBSTRATEML_SPEC.md § 5.28.
@@ -12,93 +14,20 @@
 //   Approved <dimension> for <entity>: <value>
 //   Replaces decision <id>: <entity>.<dimension> = <value>
 //
-// Rejected to Unknown (F11/F12): pronoun entities, unregistered
+// Rejected to Unknown: pronoun entities, unregistered
 // dimensions, values the rule's normalizer refuses (ambiguous dates,
 // out-of-set tokens), quoted spans, hypothetical/reported-speech
 // markers (if/would/might/reportedly/according to), multiple `=`.
 //
 // Pure: no clock, no I/O, no estate. The GLK wiring that files the
 // extracted decisions as KGFacts lives in
-// GeniusLocusKit/Brain/MeetingDecisionCapture.swift. Rust twin:
-// rust/src/meeting_decision_extractor.rs.
+// GeniusLocusKit/Brain/MeetingDecisionCapture.swift.
 
 import Foundation
 
-/// Stable extractor identity stamped on everything this grammar files.
-public let meetingDecisionExtractorID = "dcp-meeting-v1"
-
-/// Why a line resolved to Unknown. Stable spellings — these appear in
-/// extraction reports and tests in both ports.
-public enum DecisionRejectReason: String, Equatable, Sendable {
-    /// The entity slot is a pronoun ("he", "they", "it", ...) — F11.
-    case pronounEntity = "pronoun_entity"
-    /// The dimension has no registered rule (UnknownRule never proves).
-    case unregisteredDimension = "unregistered_dimension"
-    /// The rule's normalizer refused the value (ambiguous date,
-    /// out-of-set enum token, malformed number) — F10 shape.
-    case parseAmbiguous = "parse_ambiguous"
-    /// The line carries a quoted span — reported text, not a decision (F12).
-    case quotedSpan = "quoted_span"
-    /// Hypothetical/reported-speech marker (if/would/might/reportedly/
-    /// according to) — F12.
-    case hypotheticalMarker = "hypothetical_marker"
-    /// More than one `=` on the line.
-    case multipleEquals = "multiple_equals"
-    /// The line matches no accepted form at all.
-    case noGrammarMatch = "no_grammar_match"
-}
-
-/// One accepted decision line, fully normalized and ready to file.
-public struct ExtractedDecision: Equatable, Sendable {
-    /// Entity exactly as written (canonicalization to a scoped conflict
-    /// key happens at projection, not here — the extractor preserves
-    /// the author's spelling for the KGFact subject).
-    public let entity: String
-    /// Canonical dimension (the registered rule's spelling).
-    public let dimension: String
-    /// The registered rule that accepted the value.
-    public let ruleID: String
-    /// Value exactly as written (the KGFact object).
-    public let rawValue: String
-    /// The rule-normalized typed value (proof-grade bytes).
-    public let normalizedValue: TypedConflictValue
-    /// For the `Replaces decision <id>:` form — the replaced result or
-    /// fact id; nil for the other forms.
-    public let replacesID: String?
-    /// 1-based line number in the transcript.
-    public let line: Int
-}
-
-/// One rejected line with its reason (deviation-only reporting).
-public struct RejectedDecisionLine: Equatable, Sendable {
-    public let line: Int
-    public let reason: DecisionRejectReason
-}
-
-/// One transcript's extraction outcome.
-public struct MeetingDecisionExtraction: Equatable, Sendable {
-    public let decisions: [ExtractedDecision]
-    /// Lines that LOOKED like decision lines (matched a form prefix)
-    /// but were rejected. Ordinary prose lines are not listed.
-    public let rejected: [RejectedDecisionLine]
-}
-
-/// The controlled-decision grammar (M0 §9). Deterministic; the registry
+/// The controlled-decision grammar (SUBSTRATEML_SPEC §5.28). Deterministic; the registry
 /// decides which dimensions exist and what values parse.
 public enum MeetingDecisionExtractor {
-
-    /// Pronoun list for the entity slot (case-insensitive, F11).
-    static let pronouns: Set<String> = [
-        "i", "you", "he", "she", "it", "we", "they",
-        "him", "her", "them", "us", "me",
-        "his", "hers", "its", "their", "theirs", "our", "ours",
-        "this", "that", "these", "those", "someone", "everyone", "anybody",
-    ]
-
-    /// Hypothetical / reported-speech markers (whole-word, lowercased).
-    static let hypotheticalMarkers = ["if", "would", "might", "reportedly"]
-    /// Multi-word marker checked as a substring of the lowercased line.
-    static let reportedSpeechPhrase = "according to"
 
     /// Extract every decision from `transcript` under `registry`.
     public static func extract(
@@ -148,7 +77,7 @@ public enum MeetingDecisionExtractor {
     private static func parse(
         line: String, registry: ConflictRuleRegistry
     ) -> ParseResult {
-        // Whole-line rejections first (M0 §9): quoted spans, markers,
+        // Whole-line rejections first (SUBSTRATEML_SPEC §5.28): quoted spans, markers,
         // multiple `=` — these veto regardless of form.
         if line.contains("\"") || line.contains("“") || line.contains("”")
             || line.contains("'") {

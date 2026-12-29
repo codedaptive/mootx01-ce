@@ -1,57 +1,9 @@
-//! Errors. Mirror of Swift's CorpusKitError.
+//! Errors for the kit: `CorpusKitError` and the `CorpusKitResult` alias.
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CorpusKitError {
-    EncodingFailure(String),
-    DecodingFailure(String),
-    TokenizerUnavailable(String),
-    ModelUnavailable(String),
-    EmbeddingFailed(String),
-    StoreUnavailable(String),
-    /// The selected embedding model cannot be reconstructed from a trained
-    /// basis because it does not implement `TrainableEmbeddingBasis` — the
-    /// deterministic provider and the stateless `CandleNL` provider have no
-    /// trained basis to restore. Returned by
-    /// `EmbeddingModelConfig::reconstruct` for those cases rather than
-    /// panicking or returning a wrong provider.
-    NotTrainable(String),
-    /// An attached-mode Corpus was asked to do something only standalone
-    /// mode permits — mutate canonical content through CorpusKit, or
-    /// configure passage indexing. Rejected BEFORE anything is written
-    /// (GLK shared-content 1.1, P1).
-    AttachedModeViolation(String),
-    /// A (mode, index-unit) or store configuration is structurally invalid
-    /// (GLK shared-content 1.1, P1).
-    InvalidConfiguration(String),
-    /// A queued job's (revision, digest) no longer matches the CURRENT
-    /// canonical record — the job is stale and is rejected WITHOUT
-    /// advancing the index checkpoint (GLK shared-content 1.1).
-    StaleRevision(String),
-    RetrainingSkipped(crate::RetrainingSkipReason),
-}
+mod corpus_kit_error;
+mod corpus_kit_result;
+mod shared_store_open_error;
 
-impl std::fmt::Display for CorpusKitError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            CorpusKitError::EncodingFailure(s) => write!(f, "encoding failure: {}", s),
-            CorpusKitError::DecodingFailure(s) => write!(f, "decoding failure: {}", s),
-            CorpusKitError::TokenizerUnavailable(s) => write!(f, "tokenizer unavailable: {}", s),
-            CorpusKitError::ModelUnavailable(s) => write!(f, "model unavailable: {}", s),
-            CorpusKitError::EmbeddingFailed(s) => write!(f, "embedding failed: {}", s),
-            CorpusKitError::StoreUnavailable(s) => write!(f, "store unavailable: {}", s),
-            CorpusKitError::NotTrainable(s) => write!(f, "not trainable: {}", s),
-            CorpusKitError::AttachedModeViolation(s) => {
-                write!(f, "attached-mode violation: {}", s)
-            }
-            CorpusKitError::InvalidConfiguration(s) => {
-                write!(f, "invalid configuration: {}", s)
-            }
-            CorpusKitError::StaleRevision(s) => write!(f, "stale revision: {}", s),
-            CorpusKitError::RetrainingSkipped(reason) => write!(f, "retraining skipped: {:?}", reason),
-        }
-    }
-}
-
-impl std::error::Error for CorpusKitError {}
-
-pub type CorpusKitResult<T> = Result<T, CorpusKitError>;
+pub use corpus_kit_error::CorpusKitError;
+pub use corpus_kit_result::CorpusKitResult;
+pub(crate) use shared_store_open_error::shared_store_open_error;

@@ -1,0 +1,39 @@
+[package]
+name = "corpus-kit-schema-migrations"
+autotests = false
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.86"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[package.metadata.moot-test]
+test-features = []
+extra-test-features = [["standalone-passages"]]
+
+[lib]
+name = "corpus_kit_schema_migrations"
+path = "src/lib.rs"
+
+[dependencies]
+corpus-kit = { path = ".." }
+persistence-kit = { path = "../../../PersistenceKit/rust" }
+persistence-kit-schema-migrations = { path = "../../../PersistenceKit/rust/schema-migrations" }
+queuekit = { path = "../../../QueueKit/rust" }
+synapsekit = { path = "../../../SynapseKit/rust" }
+
+[features]
+standalone-passages = ["corpus-kit/standalone-passages"]
+
+[dev-dependencies]
+persistence-kit = { path = "../../../PersistenceKit/rust", features = ["test-support"] }
+queuekit = { path = "../../../QueueKit/rust", features = ["persistencekit"] }
+rusqlite = { workspace = true }
+sqlcipher = { path = "../../../../libs/SQLCipher/rust", features = ["test-support"] }
+substrate-types = { path = "../../../../libs/SubstrateTypes/rust" }
+uuid = { version = "1", features = ["v4"] }
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false

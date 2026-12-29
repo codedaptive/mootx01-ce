@@ -1,0 +1,77 @@
+{
+  "query": "Which notes explain recovery of queued jobs after a worker stops?",
+  "wings": [
+    {
+      "key": "engineering",
+      "id": "04000000-0000-4000-8000-000000000001",
+      "sources": [
+        {
+          "key": "engineering-retry-runbook",
+          "id": "04000000-0000-4000-8000-000000000011",
+          "text": "When a worker stops, queued tasks retry after exponential backoff to recover background jobs.",
+          "sensitivity": "normal",
+          "eligible": true
+        },
+        {
+          "key": "engineering-build-notes",
+          "id": "04000000-0000-4000-8000-000000000012",
+          "text": "The compiler packages Java modules before the release pipeline publishes a build.",
+          "sensitivity": "normal",
+          "eligible": true
+        },
+        {
+          "key": "engineering-restricted-decoy",
+          "id": "04000000-0000-4000-8000-000000000013",
+          "text": "Restricted recovery plan: stopped workers retry queued jobs using a confidential key.",
+          "sensitivity": "restricted",
+          "eligible": false
+        },
+        {
+          "key": "engineering-secret-decoy",
+          "id": "04000000-0000-4000-8000-000000000014",
+          "text": "Secret worker recovery notes describe queued-job retries and private credentials.",
+          "sensitivity": "secret",
+          "eligible": false
+        }
+      ]
+    },
+    {
+      "key": "operations",
+      "id": "04000000-0000-4000-8000-000000000002",
+      "sources": [
+        {
+          "key": "operations-supervisor-notes",
+          "id": "04000000-0000-4000-8000-000000000021",
+          "text": "After a process halts, the supervisor restarts workers and retries pending jobs after a delay.",
+          "sensitivity": "normal",
+          "eligible": true
+        },
+        {
+          "key": "operations-storage-report",
+          "id": "04000000-0000-4000-8000-000000000022",
+          "text": "The storage dashboard records rack temperature, disk capacity, and scheduled maintenance.",
+          "sensitivity": "normal",
+          "eligible": true
+        },
+        {
+          "key": "operations-restricted-decoy",
+          "id": "04000000-0000-4000-8000-000000000023",
+          "text": "Restricted incident: a stopped process retries pending jobs under a confidential recovery procedure.",
+          "sensitivity": "restricted",
+          "eligible": false
+        },
+        {
+          "key": "operations-secret-decoy",
+          "id": "04000000-0000-4000-8000-000000000024",
+          "text": "Secret incident details explain supervisor recovery and private queued-job retry credentials.",
+          "sensitivity": "secret",
+          "eligible": false
+        }
+      ]
+    }
+  ],
+  "edit": {
+    "sourceKey": "engineering-retry-runbook",
+    "replacementText": "The compiler caches a release artifact before the package is signed and uploaded."
+  }
+}

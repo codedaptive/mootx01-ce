@@ -1,0 +1,12 @@
+{
+  "shared": "shared/aria-v2/HOW_TO_USE_MOOTX01.md",
+  "generic": "generic/custom-instructions.md",
+  "hosts": {
+    "claude-code": "claude/CLAUDE.md",
+    "cline": "cline/.clinerules/00-mootx01-memory.md",
+    "codex": "codex/AGENTS.md",
+    "cursor": "cursor/.cursorrules",
+    "gemini-cli": "gemini/GEMINI.md",
+    "github-copilot": "github-copilot/.github/copilot-instructions.md"
+  }
+}

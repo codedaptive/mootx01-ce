@@ -1,8 +1,7 @@
 // KeyedCommitmentTests.swift
 //
-// Conformance tests for the keyed-commitment API.
-// These vectors are shared with the Rust port; both must produce
-// byte-identical output.
+// Conformance tests for the keyed-commitment API. The pinned vectors
+// must stay byte-identical.
 
 import Testing
 import Foundation
@@ -171,6 +170,35 @@ struct KeyedCommitmentAuditEntryTests {
         #expect(log1.count == 2, "merged log has entries from both")
     }
 
+    @Test func mergeConvergesInEitherOrder() {
+        let first = KeyedCommitmentAuditEntry(
+            drawerId: testUUID,
+            commitment: KeyedCommitment.commit(key: testKey, keyVersion: 1,
+                drawerId: testUUID, content: Array("a".utf8), vectors: []),
+            tombstoneHLC: HLC(physicalTime: 1, logicalCount: 0, nodeID: 1), reason: "first")
+        let second = KeyedCommitmentAuditEntry(
+            drawerId: testUUID,
+            commitment: KeyedCommitment.commit(key: testKey, keyVersion: 1,
+                drawerId: testUUID, content: Array("b".utf8), vectors: []),
+            tombstoneHLC: HLC(physicalTime: 2, logicalCount: 0, nodeID: 1), reason: "second")
+        var a = CommitmentAuditLog()
+        var b = CommitmentAuditLog()
+        a.add(first)
+        b.add(second)
+        var ab = a
+        var ba = b
+        ab.merge(b)
+        ba.merge(a)
+        #expect(ab.count == 2)
+        #expect(ba.count == 2)
+        #expect(ab.orderedEntries == ba.orderedEntries)
+        #expect(ab.orderedEntries.map(\.id) == [first.id, second.id])
+        let before = ab.orderedEntries
+        ab.merge(ab)
+        #expect(ab.count == 2)
+        #expect(ab.orderedEntries == before)
+    }
+
     @Test("deterministic content ID")
     func deterministicID() {
         let commitment = KeyedCommitment.commit(
@@ -184,7 +212,7 @@ struct KeyedCommitmentAuditEntryTests {
             drawerId: testUUID, commitment: commitment,
             tombstoneHLC: hlc, reason: "test")
         #expect(e1.id == e2.id, "same fields = same deterministic ID")
-        // Cross-port conformance vector: Rust must produce the same ID.
+        // Pinned conformance vector: the content ID must stay byte-identical.
         let expectedHex = "8a0cbc8846dcdbd7d60032f55278bbc3ef5aa5575c584d248036d46e08c0a7c6"
         let actualHex = e1.id.map { String(format: "%02x", $0) }.joined()
         #expect(actualHex == expectedHex, "cross-port conformance: content-ID must match Rust")
@@ -203,7 +231,7 @@ struct KeyedCommitmentAuditEntryTests {
         let hlcLate = HLC(physicalTime: 2_000_000, logicalCount: 1, nodeID: 42)
 
         var log = CommitmentAuditLog()
-        // Add later entry first.
+        // Later HLC inserted first: the order must come from the HLC, not insertion order.
         log.add(KeyedCommitmentAuditEntry(
             drawerId: testUUID, commitment: c2,
             tombstoneHLC: hlcLate, reason: "late"))

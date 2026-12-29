@@ -1,11 +1,10 @@
 // SegmenterTests.swift
 //
 // Tests for `EideticLib.sentences(_:)` and
-// `EideticLib.sentencesByDelimiter(_:)`. Mirror the apple-nlp-accel
-// pattern's two-path contract (cookbook §2.2): the delimiter
-// reference is cross-platform identical; the platform-routed entry
-// agrees with the reference on inputs that don't exercise language-
-// specific edge cases.
+// `EideticLib.sentencesByDelimiter(_:)`. The delimiter split gives the
+// same answer on every platform; `sentences(_:)` (NLTokenizer on Apple)
+// agrees with it on inputs that do not exercise language-specific edge
+// cases.
 
 import Testing
 @testable import EideticLib
@@ -65,8 +64,8 @@ struct SegmenterTests {
 
     // MARK: - Platform-routed entry agreement
 
-    @Test("routed and reference agree on simple input")
-    func routedAndReferenceAgreeOnSimpleInput() {
+    @Test("unambiguous input splits into three covering segments on both paths")
+    func unambiguousInputSplitsIntoThreeCoveringSegments() {
         // Input free of language-specific edge cases (no abbreviations,
         // no quotation tricks). Both paths must produce the same
         // number of segments and the same concatenation. Apple's
@@ -76,15 +75,16 @@ struct SegmenterTests {
         let text = "One sentence. Two sentences. Three sentences."
         let routed = EideticLib.sentences(text)
         let reference = EideticLib.sentencesByDelimiter(text)
+        #expect(reference.count == 3, "three plain sentences must split into three segments")
         #expect(routed.count == reference.count,
                 "platform-routed and reference must agree on segment count for unambiguous input")
         #expect(routed.map(String.init).joined() == reference.map(String.init).joined(),
                 "both paths must concatenate to the same total coverage")
     }
 
-    @Test("routed round-trips to input")
-    func routedRoundTripsToInput() {
-        // The routed entry, like the reference, must produce
+    @Test("repeated sentences join back to input")
+    func repeatedSentencesJoinBackToInput() {
+        // The platform-routed entry, like the delimiter split, must produce
         // segments that concatenate back to the original input.
         let text = "Round trip. Round trip. Round trip."
         let segs = EideticLib.sentences(text)

@@ -4,7 +4,7 @@ import Foundation
 /// audit reads, threshold evaluation, matrix computation and row publication.
 public extension GeniusLocusKit {
     func runTemporalCausalityFold(_ handle: EstateHandle, now: Date) async throws {
-        _ = try await requestMatrixRefresh(handle, now: now)
+        _ = try await requestMatrixRefresh(forVerb: "runTemporalCausalityFold", handle, now: now)
     }
 
     /// The training threshold is evaluated by the worker. Acceptance does not

@@ -1,5 +1,8 @@
 // AdaptivePollScheduler.swift
 //
+// Over 150 lines: the actor stays whole because its state is private;
+// moving its methods to extension files would widen that state to internal.
+//
 // Owns the adaptive poll loop for the CloudKit inbound path.
 //
 // WHY POLLING IS THE CORRECTNESS PATH:
@@ -19,61 +22,38 @@
 //
 // SLEEP INTERRUPTION MECHANISM:
 //   nudge() cancels the current sleep sub-task (_sleepTask). The sub-task catches
-//   CancellationError and exits cleanly; the loop's `await _sleepTask?.value`
+//   CancellationError and exits cleanly; the loop's `await sleep.task.value`
 //   returns, the pull fires immediately. The main loop Task is NOT cancelled —
 //   only the sleep sub-task is interrupted. This gives true immediate-pull
 //   semantics without terminating the loop.
 //
-// CKRERROR BACKOFF (CVK-WB6):
-//   When the pull closure throws, CKErrorTaxonomy classifies the error:
+// CKError BACKOFF:
+//   When the pull closure throws, CKErrorClass.classify classifies the error:
 //     .retryableBackoff(retryAfter:) — consecutive retryable failures grow the
 //       backoff floor via RetryPolicy (exponential, capped, ±jitter). The next
-//       sleep is max(tier interval, backoffFloor), honouring retryAfterSeconds
-//       as a minimum floor. Success resets the attempt counter and backoff floor.
-//     .reclaim / .conflict / .permanent — surface via log, tier cadence unchanged,
-//       backoff state left untouched. These errors are unusual on the pull path
+//       sleep is max(tier interval, backoffFloor), with the floor capped at the
+//       idle-tier interval (300 s). NaN retryAfterSeconds hints are ignored.
+//       Success resets the attempt counter and backoff floor.
+//     .reclaim / .conflict / .permanent — the tier records an empty pull and the
+//       backoff state is left untouched. These errors are unusual on the pull path
 //       (they originate on the push path) but classified for completeness.
 //   All inputs to the delay computation are injected (RetryPolicy, jitterSource)
 //   so tests can drive the full backoff arc deterministically.
 //
 // NUDGE CONTRACT (SPEC B-11, INTERFACE § 2):
 //   nudge() → immediate pull + reset to fast tier.
-//   Callers:
-//     OutboxDrainDebouncer fires nudge() after each local push so the remote
-//     peer sees the write sooner than idle cadence would deliver (P3-M1).
-//     APNs/local IPC wakeup handler calls nudge() via handleRemoteNotification
-//     (P3-M3), delegating tier accounting to the scheduler.
+//   Callers: CloudKitSyncEngine.nudge(), which handleRemoteNotification
+//     (the CloudKit silent-push wake) calls; tier accounting stays here.
+//     The outbox drain debouncer calls push(), not nudge().
 //
 // SPEC: CONVERGENCEKIT_SPEC.md § 5 B-11 (convergence loop).
 // INTERFACE: CONVERGENCEKIT_INTERFACE.md § 2 CloudKitSyncEngine — nudge().
-// GC wiring: CVK-WB7 — gcFn is called after each successful pull with
+// GC wiring: gcFn is called after each successful pull with
 //   the current nowMs value; the closure decides whether GC is due.
 
 import Foundation
 import ConvergenceKit
-
-// MARK: - Closure types
-
-/// Pull closure: invoked by the scheduler to pull inbound changes.
-/// Returns a SyncReceipt whose `pulled` count drives tier accounting.
-public typealias SchedulerPullFn = @Sendable () async throws -> SyncReceipt
-
-/// Sleep function: injected for testability.
-///
-/// Production: `{ d in try await Task.sleep(for: d) }`
-/// Tests: `{ _ in }` — returns immediately, letting the loop run at max
-///                       speed driven by async Task.yield() scheduling.
-public typealias SchedulerSleepFn = @Sendable (Duration) async throws -> Void
-
-/// GC closure: called with the current wall-clock ms after each successful pull.
-/// The closure checks whether the GC interval has elapsed and runs
-/// `TombstoneGC.compact` if so. Errors are swallowed by the caller —
-/// a GC failure is non-fatal to the convergence loop.
-///
-/// Production: wraps `CloudKitStateActor.gcIfDue(nowMs:)`.
-/// Tests: pass a fake that records calls or asserts timing.
-/// Nil (default): GC is disabled for this scheduler instance.
-public typealias SchedulerGCFn = @Sendable (Int64) async throws -> Void
+import SubstrateTypes
 
 // MARK: - AdaptivePollScheduler
 
@@ -92,17 +72,18 @@ public actor AdaptivePollScheduler {
     // MARK: - State
 
     private var _policy: PollTierPolicy = .init()
-    private var _loopTask: Task<Void, Never>?
+    private(set) var _loopTask: Task<Void, Never>?
     private var _sleepTask: Task<Void, Never>?
 
     // MARK: - CKError backoff state
 
     /// Number of consecutive retryable pull failures since the last success.
-    /// Drives RetryPolicy's exponential backoff schedule (CVK-WB6).
+    /// Drives RetryPolicy's exponential backoff schedule.
     private var _retryAttempt: Int = 0
 
     /// Minimum sleep floor (ms) computed from RetryPolicy after the last
-    /// retryable failure. The effective sleep is max(tier interval, _backoffFloorMs).
+    /// retryable failure, capped at PollTierPolicy.idleIntervalMs (300 s).
+    /// The effective sleep is max(tier interval, _backoffFloorMs).
     /// Reset to 0 on pull success.
     private var _backoffFloorMs: Int64 = 0
 
@@ -114,8 +95,8 @@ public actor AdaptivePollScheduler {
     /// Jitter source injected for deterministic testing.
     ///
     /// Production default: `{ Double.random(in: 0..<1) }`.
-    /// Tests: pass a fixed value (e.g. `{ 0.5 }`) to pin jitter to zero
-    /// when using `jitterFraction: 0.0`, or to a known offset otherwise.
+    /// Tests: pass `{ 0.5 }` to make the signed jitter zero for any jitterFraction,
+    /// or another fixed value for a known offset.
     private let _jitterSource: @Sendable () -> Double
     /// Wall-clock source in milliseconds since Unix epoch.
     ///
@@ -151,7 +132,7 @@ public actor AdaptivePollScheduler {
         sleep: @escaping SchedulerSleepFn = { d in try await Task.sleep(for: d) },
         retryPolicy: RetryPolicy = .default,
         jitterSource: @escaping @Sendable () -> Double = { Double.random(in: 0..<1) },
-        nowMs: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
+        nowMs: @escaping @Sendable () -> Int64 = { EpochMillis.from(Date()) },
         gcFn: SchedulerGCFn? = nil
     ) {
         self._pull         = pull
@@ -162,9 +143,16 @@ public actor AdaptivePollScheduler {
         self._gcFn         = gcFn
     }
 
+    deinit {
+        _sleepTask?.cancel()
+        _loopTask?.cancel()
+    }
+
     // MARK: - Lifecycle
 
     /// Start the poll loop. Idempotent: no-op if already started.
+    /// The loop ends when the last owner releases the scheduler, cancelling
+    /// its pending sleep without awaiting it.
     ///
     /// Safe to call right after `CloudKitSyncEngine.enable()` completes.
     /// The loop begins with a full-interval sleep so the first pull does not
@@ -174,21 +162,27 @@ public actor AdaptivePollScheduler {
     public func start() {
         guard _loopTask == nil else { return }
         _loopTask = Task { [weak self] in
-            guard let self else { return }
-            await self.runLoop()
+            while let sleep = await self?.prepareSleep() {
+                // Keep only the sleep handle and timestamp, not the scheduler,
+                // alive across the interval so release can cancel this sleep.
+                await sleep.task.value
+                guard await self?.finishIteration(nowMillis: sleep.nowMillis) == true else {
+                    return
+                }
+            }
         }
     }
 
     /// Stop the poll loop deterministically.
     ///
-    /// Cancels the loop task and any active sleep sub-task. The caller can
-    /// `await` this method and be confident no further pulls will be scheduled
-    /// after it returns. Satisfies I-2 (disable() stops observation).
+    /// Cancels the loop task and any active sleep sub-task, and returns without
+    /// waiting for the loop to end. No new pull starts after it returns, and it
+    /// does not wait for a pull already in flight. `stopAndWait()` cancels the
+    /// same way and also waits for the loop to end, that pull included.
     public func stop() {
         // Cancel the sleep sub-task first (unblocks any pending sleep immediately).
         _sleepTask?.cancel()
         _sleepTask = nil
-        // Cancel the loop task.
         _loopTask?.cancel()
         _loopTask = nil
     }
@@ -203,10 +197,9 @@ public actor AdaptivePollScheduler {
     /// `_sleepTask` is nil, so the cancellation is a no-op, and the tier
     /// is stamped (for when start() is called later).
     ///
-    /// Nudge is THE SEAM for external accelerators (B-11, INTERFACE § 2):
-    ///   - P3-M3 OutboxDrainDebouncer wires this after each push cycle
-    ///   - Future APNs wakeup handlers call nudge() rather than pull() directly
-    ///   - Local IPC from a companion process calls nudge() to accelerate pull
+    /// Nudge is THE SEAM for external accelerators (B-11, INTERFACE § 2).
+    /// It is reached through `CloudKitSyncEngine.nudge()`, which the CloudKit
+    /// silent-push handler calls.
     public func nudge() {
         _policy.recordNudge(nowMs: _nowMs())
         // Interrupt the sleep so the pull fires immediately.
@@ -227,89 +220,91 @@ public actor AdaptivePollScheduler {
 
     // MARK: - Private — poll loop
 
-    private func runLoop() async {
-        while !Task.isCancelled {
-            // Effective sleep: tier interval or backoff floor, whichever is larger.
-            // After a retryable error the backoff floor stretches the sleep beyond
-            // the tier cadence; it resets to 0 on success (CVK-WB6).
-            let tierIntervalMs = _policy.nextIntervalMs
-            let nowMillis      = _nowMs()
-            let effectiveMs    = max(tierIntervalMs, _backoffFloorMs)
-            let interval       = Duration.milliseconds(effectiveMs)
+    private func prepareSleep() -> (task: Task<Void, Never>, nowMillis: Int64)? {
+        guard !Task.isCancelled else { return nil }
 
-            // Sleep for the effective interval, or until nudge() cancels the sub-task.
-            //
-            // Why a separate sub-task instead of Task.sleep directly:
-            //   nudge() must be able to interrupt the sleep without cancelling
-            //   the entire loop. By sleeping in a child Task, nudge() can
-            //   cancel ONLY the sleep; the parent loop task stays alive and
-            //   proceeds to pull immediately after the sub-task exits.
-            let sleepTask = Task { [_sleep, interval] in
-                do {
-                    try await _sleep(interval)
-                } catch {
-                    // CancellationError from nudge() or stop() — exit cleanly.
-                }
-            }
-            _sleepTask = sleepTask
-            // Await the sleep sub-task. Returns immediately if cancelled by nudge().
-            await sleepTask.value
-            _sleepTask = nil
+        // Effective sleep: tier interval or backoff floor, whichever is larger.
+        // After a retryable error the backoff floor stretches the sleep beyond
+        // the tier cadence; it resets to 0 on success.
+        let tierIntervalMs = _policy.nextIntervalMs
+        let nowMillis      = _nowMs()
+        let effectiveMs    = max(tierIntervalMs, _backoffFloorMs)
+        let interval       = Duration.milliseconds(effectiveMs)
 
-            if Task.isCancelled { break }
-
-            // Pull and update tier + backoff state based on result.
+        // A separate sub-task lets nudge() cancel ONLY the sleep; the loop task
+        // stays alive and proceeds to pull immediately after the sub-task exits.
+        // Capturing the sleep closure alone avoids retaining the scheduler here.
+        let sleepTask = Task { [_sleep, interval] in
             do {
-                let receipt = try await _pull()
-                // Success: clear backoff state so the next sleep returns to tier cadence.
-                _retryAttempt   = 0
-                _backoffFloorMs = 0
-                if receipt.pulled > 0 {
-                    _policy.recordNonEmptyPull(nowMs: nowMillis)
-                } else {
-                    _policy.recordEmptyPull(nowMs: nowMillis)
-                }
-                // Scheduled tombstone GC (CVK-WB7): after each successful pull, fire
-                // the GC closure with the current nowMs. The closure checks whether the
-                // daily interval has elapsed and runs TombstoneGC.compact if so.
-                // Non-fatal: a GC failure (storage error, etc.) is swallowed here so the
-                // convergence loop is never interrupted by background maintenance.
-                if let gcFn = _gcFn {
-                    try? await gcFn(nowMillis)
-                }
+                try await _sleep(interval)
             } catch {
-                let errorClass = CKErrorClass.classify(error)
-                switch errorClass {
-                case .retryableBackoff(let retryAfter):
-                    // Retryable (throttle, network unavailable, etc.): grow the
-                    // backoff floor exponentially, honouring retryAfterSeconds as
-                    // a minimum floor. Tier treats this as an empty pull (no
-                    // promotion; may decay if outside activity window).
-                    let backoffDelay = _retryPolicy.delay(
-                        forAttempt:          _retryAttempt,
-                        suggestedRetryAfter: retryAfter,
-                        jitterSource:        _jitterSource
-                    )
-                    _backoffFloorMs = Int64(backoffDelay * 1_000)
-                    _retryAttempt  += 1
-                    _policy.recordEmptyPull(nowMs: nowMillis)
-
-                default:
-                    // Non-retryable on the pull path (reclaim / conflict / permanent):
-                    // surface via caller diagnostics if needed; tier cadence unchanged;
-                    // backoff state unchanged. These classes originate on the push path —
-                    // seeing them here is unusual but should not cause cascading backoff.
-                    _policy.recordEmptyPull(nowMs: nowMillis)
-                }
+                // CancellationError from nudge(), stop() or release — exit cleanly.
             }
         }
+        _sleepTask = sleepTask
+        return (sleepTask, nowMillis)
+    }
+
+    private func finishIteration(nowMillis: Int64) async -> Bool {
+        _sleepTask = nil
+        // This method runs in the loop task, so stop()'s cancellation prevents
+        // a new pull even if the sleep sub-task was already finished.
+        guard !Task.isCancelled else { return false }
+
+        // Pull and update tier + backoff state based on result.
+        do {
+            let receipt = try await _pull()
+            // Success: clear backoff state so the next sleep returns to tier cadence.
+            _retryAttempt   = 0
+            _backoffFloorMs = 0
+            if receipt.pulled > 0 {
+                _policy.recordNonEmptyPull(nowMs: nowMillis)
+            } else {
+                _policy.recordEmptyPull(nowMs: nowMillis)
+            }
+            // Scheduled tombstone GC: after each successful pull, fire
+            // the GC closure with the pre-sleep nowMs. The closure checks whether the
+            // daily interval has elapsed and runs TombstoneGC.compact if so.
+            // Non-fatal: a GC failure (storage error, etc.) is swallowed here so the
+            // convergence loop is never interrupted by background maintenance.
+            if let gcFn = _gcFn {
+                try? await gcFn(nowMillis)
+            }
+        } catch {
+            let errorClass = CKErrorClass.classify(error)
+            switch errorClass {
+            case .retryableBackoff(let retryAfter):
+                // Retryable (throttle, network unavailable, etc.): grow the
+                // backoff floor exponentially, honouring retryAfterSeconds up
+                // to the idle-tier interval (300 s); ignore NaN hints. Tier
+                // treats this as an empty pull (no promotion; may decay if
+                // outside activity window).
+                let backoffDelay = _retryPolicy.delay(
+                    forAttempt:          _retryAttempt,
+                    suggestedRetryAfter: retryAfter?.isNaN == true ? nil : retryAfter,
+                    jitterSource:        _jitterSource
+                )
+                let backoffMs = backoffDelay * 1_000
+                _backoffFloorMs = clampedRetryFloorMs(backoffMs)
+                _retryAttempt  += 1
+                _policy.recordEmptyPull(nowMs: nowMillis)
+
+            default:
+                // Non-retryable on the pull path (reclaim / conflict / permanent):
+                // the tier records an empty pull and backoff state is unchanged. These
+                // classes originate on the push path — seeing them here is unusual but
+                // should not cause cascading backoff.
+                _policy.recordEmptyPull(nowMs: nowMillis)
+            }
+        }
+        return true
     }
 
 }
 // MARK: - Clock note
 //
 // The scheduler's clock is the `_nowMs` injected closure. Production default:
-// `{ Int64(Date().timeIntervalSince1970 * 1000) }` — same convention as
+// `{ EpochMillis.from(Date()) }` — same convention as
 // `nowMillis()` in EngineClock.swift. Using an injected closure rather than a
 // private method means tests that need to control the "due / not due" decision
 // for both GC and tier accounting can pass a synthetic clock to the initialiser

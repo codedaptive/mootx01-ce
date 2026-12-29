@@ -9,19 +9,17 @@
 // intrinsics; the scalar path is the reference the conformance gate
 // measures against.
 //
-// Placement rationale: "vector and similarity compute runs through the
-// substrate's kernel dispatch; the scalar kernel is the reference every
-// backend must match bit for bit." — GENIUSLOCUS_ARCHITECTURE_SPEC §4.
+// Placement (repo CLAUDE.md, Key Architectural Decisions): vector and
+// similarity compute runs through the kernel dispatch, and the scalar
+// kernel is the reference every backend must match bit for bit.
 // Float-vector ops belong in SubstrateKernel alongside PortableKernel,
 // HammingNN, and SimHash. Higher kits (CorpusKit, LocusKit, GeniusLocusKit)
-// consume these ops through this module — they MUST NOT reimplement them
+// consume these ops through this module; they MUST NOT reimplement them
 // inline.
-//
-// Rust port: packages/libs/SubstrateKernel/rust/src/float_vec_ops.rs
 //
 // The four-way conformance gate (Swift scalar, Swift Metal, Rust scalar,
 // Rust BLAS/NEON) verifies bit-identical output against the canonical
-// test vectors in docs/engineering/substrate_reference/test-harness/.
+// test vectors in docs/validation/substrate_math_performance/test-harness/.
 //
 // ## Numeric contract (bit-identity specification)
 //
@@ -38,8 +36,9 @@
 //
 //   The zero-vector contract: a zero input returns the zero vector
 //   unchanged, NOT a NaN or panic. This is intentional — an all-zero
-//   context sum is an honest "no information" signal that projects to
-//   Engram.zero through FloatSimHash.
+//   context sum is an honest "no information" signal: floatSimHashProject
+//   maps it to the all-zero Fingerprint256, because each dot product is 0 and
+//   the sign test is strict (> 0).
 //
 // dot(a, b):
 //   sum = 0.0f; for i in 0..<a.count: sum += a[i] * b[i]; return sum
@@ -49,9 +48,9 @@
 //   Defined ONLY for L2-normalised inputs (norm ≈ 1.0). For unit
 //   vectors, cosine similarity equals the dot product, so this is
 //   identical to dot(a, b). Callers MUST normalise both vectors first.
-//   The "unit vectors" precondition is not asserted in release builds;
-//   Debug builds fire a precondition failure for inputs whose norm
-//   deviates from 1.0 by more than 1e-5.
+//   The unit-vector check is an `assert`: Debug builds only, compiled
+//   out in release. It fails for inputs whose norm deviates from 1.0 by
+//   more than 1e-5. An empty input is exempt from the check.
 
 /// Scalar float-vector operations.
 ///
@@ -84,11 +83,11 @@ public enum FloatVecOps {
     ///
     /// If the input has zero norm (all-zero vector), returns the
     /// zero vector unchanged. This is the correct "no information"
-    /// signal: it projects to `Engram.zero` through `FloatSimHash`.
+    /// signal: `floatSimHashProject` maps it to the all-zero `Fingerprint256`,
+    /// because each dot product is 0 and the sign test is strict (> 0).
     ///
-    /// Bit-identity contract: the Rust port's `l2_normalize` in
-    /// `float_vec_ops.rs` MUST produce identical bit patterns for
-    /// identical IEEE-754 inputs. The operation sequence is:
+    /// Bit-identity contract: identical IEEE-754 inputs must produce identical bit
+    /// patterns on every backend. The operation sequence is:
     ///   1. Accumulate sum of squares (scalar loop).
     ///   2. Guard on normSq <= 0 (zero-vector passthrough).
     ///   3. Compute `invNorm = 1.0 / sqrt(normSq)`.
@@ -98,13 +97,9 @@ public enum FloatVecOps {
     @inlinable
     public static func l2Normalize(_ v: [Float]) -> [Float] {
         var normSq: Float = 0.0
-        // Step 1: sum of squares.
         for x in v { normSq += x * x }
-        // Step 2: zero-vector passthrough — honest no-context signal.
         guard normSq > 0 else { return v }
-        // Step 3: reciprocal of the L2 norm.
         let invNorm: Float = 1.0 / normSq.squareRoot()
-        // Step 4: scale each element.
         return v.map { $0 * invNorm }
     }
 
@@ -121,40 +116,6 @@ public enum FloatVecOps {
     public static func dot(_ a: [Float], _ b: [Float]) -> Float {
         precondition(a.count == b.count,
                      "FloatVecOps.dot: dimension mismatch \(a.count) ≠ \(b.count)")
-        var sum: Float = 0.0
-        // Scalar loop: element-wise product accumulated in order.
-        for i in 0..<a.count { sum += a[i] * b[i] }
-        return sum
-    }
-
-    // MARK: - Cosine similarity (unit-vector inputs)
-
-    /// Cosine similarity between two L2-normalised float vectors.
-    ///
-    /// For unit vectors, cosine similarity equals the dot product.
-    /// Callers MUST normalise both inputs with `l2Normalize` before
-    /// calling this function.
-    ///
-    /// In Debug builds, a precondition fires when either input has a
-    /// norm that deviates from 1.0 by more than 1e-5, catching callers
-    /// that forgot to normalise. In Release builds the check is
-    /// compiled away.
-    ///
-    /// Precondition: `a.count == b.count`.
-    ///
-    /// - Returns: Cosine similarity in `[-1.0, 1.0]`.
-    @inlinable
-    public static func cosine(_ a: [Float], _ b: [Float]) -> Float {
-        precondition(a.count == b.count,
-                     "FloatVecOps.cosine: dimension mismatch \(a.count) ≠ \(b.count)")
-        // Debug-only norm check: catch un-normalised inputs early.
-        assert({
-            let normA = a.reduce(Float(0)) { $0 + $1 * $1 }.squareRoot()
-            let normB = b.reduce(Float(0)) { $0 + $1 * $1 }.squareRoot()
-            return (a.isEmpty || abs(normA - 1.0) < 1e-5) &&
-                   (b.isEmpty || abs(normB - 1.0) < 1e-5)
-        }(), "FloatVecOps.cosine: inputs must be L2-normalised (call l2Normalize first)")
-        // For unit vectors cosine sim = dot product. Reuse dot's loop.
         var sum: Float = 0.0
         for i in 0..<a.count { sum += a[i] * b[i] }
         return sum

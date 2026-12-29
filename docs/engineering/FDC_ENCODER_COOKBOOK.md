@@ -1,10 +1,10 @@
 ---
 title: FDC Encoder Engineering Cookbook
-version: 1.1.0
+version: 1.1.2
 description: Implementation cookbook for the FDC encoder, the substrate's shipped content classifier.
 status: active
 author: MOOTx01 maintainers
-date: 2026-07-09
+date: 2026-11-14
 relates_to:
   - docs/reference/FDC_ENCODER_CANONICAL.md (canonical spec; the contract)
   - docs/engineering/SYSTEM_ENGINEERING_REFERENCE.md (kit ownership and dependency direction)
@@ -21,7 +21,7 @@ reads this and ships code. The canonical spec (`FDC_ENCODER_CANONICAL.md`)
 states what the encoder does and why. This cookbook states how to build it.
 
 Where this document is silent, the canonical spec applies. Where they
-conflict, this document is wrong and the canonical spec governs — file
+conflict, this document is wrong and the canonical spec governs: file
 a bug.
 
 **One bagging pass. Two entry points.**
@@ -30,8 +30,8 @@ a bug.
     FDC.encodeAnchor(text: String) -> (code: FDCCode?, conceptQID: String?)
 
 `encode` is the thin form (`encodeAnchor(text).code`). `encodeAnchor` also
-surfaces the dominant concept Q-ID — the highest-weighted Wikidata Q-ID in the
-concept bag (ties → lowest Q-ID), or `nil` — which `EideticLib.lookup` carries
+surfaces the dominant concept Q-ID, the highest-weighted Wikidata Q-ID in the
+concept bag (ties → lowest Q-ID), or `nil`, which `EideticLib.lookup` carries
 as the Anchor's `wikidataQID`. There is no "trail" return.
 
 Pure function. No I/O. No clock. No RNG. No network or platform ML runtime.
@@ -74,7 +74,7 @@ decimal prefix equals `node` plus one additional segment.
 
 The per-code signature. The runtime matcher (§5.2/§6) tests term
 *membership* only, never the source weights, so the **bundled** artifact is
-the compact membership form — a sorted term list per code:
+the compact membership form: a sorted term list per code:
 
 ```json
 {
@@ -139,11 +139,11 @@ through a process-wide, **live-swappable** holder
   seed).
 - **Live atomic swap**: after a reduce merges novel tokens, the
   resident Autonomic Governor publishes the new table into the holder
-  at a post-reduce safe point — a single locked publish of a new
+  at a post-reduce safe point, a single locked publish of a new
   immutable snapshot plus a monotonic version bump, with no torn reads
   (a reader copies the whole snapshot reference out under the lock,
   then tests membership outside it). The **running** tagger adopts the
-  merged tokens on its very next `wordClass` call — **no process
+  merged tokens on its very next `wordClass` call: **no process
   restart**. This supersedes the earlier process-frozen-cache note.
 
 Tagging stays deterministic given **(input, table-version)**: for a
@@ -152,14 +152,14 @@ platform for any table-resident token; a live swap advances the version.
 
 ---
 
-## §2. Step 1 — Extract Nouns and Verbs with Counts
+## §2. Step 1: Extract Nouns and Verbs with Counts
 
 **Contract:** `step1(text) -> {surfaceForm: Int}`
 
 Returns the surface forms that are nouns or verbs, each with its
 occurrence count. Deterministic: identical text yields identical counts.
 
-### §2.1. Fast Path — Static Table Lookup
+### §2.1. Fast Path: Static Table Lookup
 
 For each token produced by Unicode word-boundary segmentation (UAX 29):
 
@@ -171,7 +171,7 @@ For each token produced by Unicode word-boundary segmentation (UAX 29):
 The fast path covers the vast majority of tokens. It requires no OS
 framework and runs identically on all platforms.
 
-### §2.2. Fallback — Platform Tagger
+### §2.2. Fallback: Platform Tagger
 
 For tokens not in the static table:
 
@@ -193,14 +193,14 @@ result.
    fire-and-forget with no retry obligation.
 3. If the tag is `NOUN` or `VERB`, increment `counts[token]`.
 
-**Reduce + live swap cadence — NEAR-REALTIME (not hourly).** The
+**Reduce + live swap cadence: NEAR-REALTIME (not hourly).** The
 resident Autonomic Governor drives the PoolReducer
 **near-realtime**: it is considered on every governor tick (default
 `MOOTX01_POOL_REDUCE_CADENCE_SECONDS = 0`), gated cheaply by the
 reducer's own no-op-safe scan (an absent/empty pool directory is a
 single enumerate that returns a no-op, so an idle tick costs nothing).
 When a novel-token submission lands, the next tick folds it into the
-writable table and **live-swaps** the running tagger (§1.4) — so the
+writable table and **live-swaps** the running tagger (§1.4): so the
 reduce-to-learn latency floor is the base tick (`MOOTX01_BRAIN_TICK_MS`),
 not a fixed hour. A positive `MOOTX01_POOL_REDUCE_CADENCE_SECONDS`
 reinstates a minimum spacing (test determinism / load throttling). This
@@ -236,7 +236,7 @@ Submissions against a stale table version are discarded.
 
 ---
 
-## §3. Step 2 — Canonicalize to Concept IDs
+## §3. Step 2: Canonicalize to Concept IDs
 
 **Contract:** `step2(counts) -> {key: Int}` where `key` is a concept ID
 or an unresolved surface form.
@@ -263,7 +263,7 @@ Additional language lexicons follow the same format; see CONTRIBUTING.
 Produced by `LexiconBuilder` (LatticeLib), wrapped by the `lexicon-builder`
 maintainer CLI (a maintainer-only tool). Inputs: the WordNet `dict/` index
 files and a Wikidata P8814 extraction TSV (columns: item, wn, label, alias).
-The build is pure and deterministic — same inputs yield a byte-identical
+The build is pure and deterministic: same inputs yield a byte-identical
 artifact across runs and machines.
 
 1. **Parse Wikidata.** From each row take the Q-ID, the WordNet synset ID
@@ -275,22 +275,22 @@ artifact across runs and machines.
    (underscore). Each `(lemma, synsetID, senseIndex)` maps to the synset's
    Q-ID where one exists (via P8814), else to `wn:<synsetID>`.
 3. **Derive keys.** For each surface form, key =
-   `Stemmer.stem(Normalizer.normalize(token))` — identical to the runtime
+   `Stemmer.stem(Normalizer.normalize(token))`: identical to the runtime
    Step 2, so build-time and runtime keys agree bit-for-bit. Only single-token
    surfaces are indexed (the runtime looks up one stemmed token at a time);
    multi-word forms are skipped.
-4. **Resolve conflicts** — Wikidata-primary, WordNet-disambiguated (§2:
+4. **Resolve conflicts**: Wikidata-primary, WordNet-disambiguated (§2:
    "Wikidata provides the concept IDs; WordNet fills the coverage gaps").
    Deterministic and order-independent. A Q-ID is the concept identity whenever
    one exists; the `wn:<synset>` fallback is used only when no sense of the word
    maps to any Q-ID. Tiers, lowest wins:
-   1. A Q-ID reached via a **WordNet sense of the word** — frequency-ranked, so
+   1. A Q-ID reached via a **WordNet sense of the word**: frequency-ranked, so
       WordNet disambiguates which Q-ID a common word means (`dog` → Q144, the
       animal at sense 0, not the sausage sense). Ties: lowest sense rank, then
       surface support, then lowest Q-number.
-   2. A Q-ID from a **Wikidata alias only** (no WordNet sense for the key —
+   2. A Q-ID from a **Wikidata alias only** (no WordNet sense for the key:
       named entities, multilingual). Ties: most support, then lowest Q-number.
-   3. A `wn:<synset>` fallback — only when no Q-ID exists for the concept.
+   3. A `wn:<synset>` fallback: only when no Q-ID exists for the concept.
       Ties: lowest sense rank, then lowest synset ID.
 
 The pinned lexicon version is part of the agreement protocol (§3.2): two
@@ -300,9 +300,9 @@ encoders must share it or their bags can diverge.
 
 For each `(surface, n)` in `counts`:
 
-1. `lemma = lemmatize(surface)` — apply Porter2 stemming (the Snowball
+1. `lemma = lemmatize(surface)`: apply Porter2 stemming (the Snowball
    implementation in LatticeLib's `Stemmer.swift`).
-2. `concept = lexicon[lemma]` — exact lookup against the pinned lexicon.
+2. `concept = lexicon[lemma]`: exact lookup against the pinned lexicon.
 3. If `concept` is non-nil: `bag[concept] += n`.
 4. If `concept` is nil: `bag[surface] += n`. The surface form is kept as
    a string key. It will contribute to scoring only if a code signature
@@ -314,21 +314,21 @@ collapse identically and the bags match. If lexicon versions differ, the
 bags can diverge. The lexicon version must be part of any shared
 agreement protocol.
 
-**Step 1 relaxation — entity recovery.** Step 1 normally keeps only nouns and
+**Step 1 relaxation: entity recovery.** Step 1 normally keeps only nouns and
 verbs. Named entities (place names, organizations, specific works) are highly
 discriminative, but proper-noun POS tagging is unreliable and *diverges across
 platforms* (Apple `NLTagger` vs the non-Apple HMM/Viterbi tagger). So Step 1
 additionally keeps any token whose lemma resolves to a Wikidata **Q-ID** in the
-pinned lexicon. Crucially, that admission is decided from the pinned lexicon —
-deterministic and identical build-and-runtime — so it recovers entity coverage
+pinned lexicon. Crucially, that admission is decided from the pinned lexicon
+(deterministic and identical build-and-runtime) so it recovers entity coverage
 *without* weakening the agreement property; it actually removes those tokens
 from the platform-dependent tagger path. Tokens that are neither noun/verb nor a
 Q-ID concept are still dropped. (`wn:` fallback hits are not admitted by this
-rule — only Q-IDs, the named-entity identities.)
+rule: only Q-IDs, the named-entity identities.)
 
 ---
 
-## §4. Step 3 — Weighted Concept Bag
+## §4. Step 3: Weighted Concept Bag
 
 Step 3 is the accumulation already performed in Step 2. It is named
 separately because the bag is the product passed to Step 4, and its
@@ -342,7 +342,7 @@ cap. Pass the raw accumulated counts to Step 4.
 
 ---
 
-## §5. Step 4 — Match and Score
+## §5. Step 4: Match and Score
 
 **Contract:** `step4(bag) -> {FDCCode: Weight}` or `UNRESOLVED`.
 
@@ -379,7 +379,7 @@ forms that appear in any code signature. Cache it for the process
 lifetime alongside the parsed artifacts (§1).
 
 LatticeLib (`FDCMatcher`) implements this as a single-pass inverted-index
-scan — a `term -> codes` index built once from the signatures, then for each
+scan: a `term -> codes` index built once from the signatures, then for each
 bag term the codes carrying it are scored. This is the deterministic
 equivalent of the Aho-Corasick scan over concept-ID keys: both report exactly
 the signature terms present in the bag and the codes they belong to.
@@ -405,7 +405,7 @@ beats `"200"`). The argmax winner is the returned code; there is no score-sorted
 "trail" in the shipped surface (the extra `encodeAnchor` returns is the dominant
 concept Q-ID, §0).
 
-**Shipped scoring — IDF-weighted.** The raw-overlap sum above
+**Shipped scoring: IDF-weighted.** The raw-overlap sum above
 (`score[code] += bag[term]`) lets codes with large signatures win on breadth.
 The shipped runtime (`FDC`, via `FDCMatcher(scoreMode: .idf)`) weights each
 shared term by its inverse document frequency:
@@ -430,7 +430,7 @@ across runs and across the Swift/Rust ports. The full scoring spec is in
 
 ---
 
-## §6. Step 5 — Frame Descent
+## §6. Step 5: Frame Descent
 
 **Contract:** `step5(score, bag) -> FDCCode`
 
@@ -455,8 +455,8 @@ return node
 
 `STOP_THRESHOLD` is **pinned at 1** and is **empirically inert** on the v1.0
 frame: a sweep over 1…200 against the shipped signatures produced identical
-results. The frame is shallow — most codes are integer-head, average encoded
-depth ~1.3 — so the Step-5 descent rarely fires and the cutoff value does not
+results. The frame is shallow (most codes are integer-head, average encoded
+depth ~1.3) so the Step-5 descent rarely fires and the cutoff value does not
 change the outcome. Accuracy is governed by the within-region IDF scoring
 (§5.3), not this cutoff. It is committed as the named constant `1` in both ports
 (`FDC.stopThreshold` / `STOP_THRESHOLD`) and the resolution is recorded in
@@ -543,7 +543,7 @@ For each FDC code `c`:
 Some codes' LCSH headings do not auto-resolve to a Wikipedia title via the
 heading→title mapping (often because the FDC label carries no quoted LCSH
 heading at all). Without a title these codes get no `title_text` /
-`article_text`, leaving the signature as the label alone — too thin to be
+`article_text`, leaving the signature as the label alone: too thin to be
 reachable at runtime.
 
 These gap codes are filled **resolve-first**: for each, an LLM proposes the
@@ -555,7 +555,7 @@ to a generated description. The signature builder applies the map via a
 `code → title` override (`--gaptitles`), keyed by FDC code so it works
 regardless of the label's quoted-heading extraction.
 
-The model's role is limited to *selecting which Wikipedia article to pull* — no
+The model's role is limited to *selecting which Wikipedia article to pull*: no
 model-generated text enters a signature. Every shipped signature term remains
 sourced from the FDC label, the Wikipedia title, or the Wikipedia article body.
 This fill brought article-source coverage to all 1071 codes (from 793).
@@ -602,18 +602,22 @@ bundled compiled artifact versioned separately.
 
 The shipped conformance property is **Swift-scalar == Rust-scalar**: both ports
 produce identical `encode` / `encodeAnchor` output for identical input and
-identical pinned artifacts. This is a pure string/concept-ID algorithm — there
+identical pinned artifacts. This is a pure string/concept-ID algorithm: there
 is no Metal or BLAS dimension and no SIMD kernel to conform; the only cross-port
 determinism concern is float-summation order in the IDF scoring (§5.3), which
 both ports pin by summing in sorted term order.
 
 Conformance is enforced by a committed fixture
-(`rust/tests/fixtures/fdc_conformance.json`, **65/65 passing**), each entry an
-input with its expected code:
+(`rust/tests/fixtures/fdc_conformance.json`, **65/65 passing**). Each entry is an
+input with its expected code, concept Q-ID, ancestor codes and label, and both
+ports compare all four (Swift `FDCConformanceTests.swift`, Rust
+`fdc_conformance_test.rs`):
 
 ```json
 [
-  { "input": "Dinner with my wife at Guidos", "expected_code": "642" },
+  { "input": "computer software programming and information science",
+    "code": "004", "concept_qid": "Q1364673", "ancestors": ["000"],
+    "label": "Computers + Computer science" },
   ...
 ]
 ```
@@ -684,12 +688,3 @@ and a full conformance vector regeneration.
 These assignments follow the ownership and dependency rules in
 `SYSTEM_ENGINEERING_REFERENCE.md` §2.1. The table itself is the current
 FDC-specific ownership authority.
-
-## Changelog
-
-### 1.1.0 -- 2026-07-09
-Added classifier v4 semantic artifact format, deterministic inference contract,
-hierarchy fusion thresholds, conformance fixture, and recalculation inputs.
-
-### 1.0.0 -- 2026-06-14
-Established under VERSIONING.md: version number removed from the filename; front matter normalized; baselined at 1.0.0. Revised to shipped reality: IDF scoring, `encode`/`encodeAnchor` entry points, inert `STOP_THRESHOLD`, and Swift↔Rust scalar conformance.

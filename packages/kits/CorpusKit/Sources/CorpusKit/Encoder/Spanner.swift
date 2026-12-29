@@ -4,8 +4,6 @@
 // encodes) and the recall rerank stage (which renders the best span). Both
 // ports implement the identical rule and are pinned by the shared fixture
 // `SynapseKit/Tests/Fixtures/encoder/spanner_vectors.json`.
-//
-// Mirror: rust/src/encoder/spanner.rs.
 
 import Foundation
 
@@ -74,5 +72,21 @@ public enum Spanner {
     /// word bounds address the same words the lexical lane matched.
     public static func words(_ content: String) -> [String] {
         defaultKeywordTokens(content)
+    }
+
+    /// The range of each word of `words(content)` in `content`, in UTF-8 byte
+    /// offsets: index `i` pairs with `words(content)[i]`. Ranges are ascending
+    /// and each covers its word's original text, so a word whose lowercase
+    /// changes length (`İ`) or folds (`Σ`, `ς`) still spans the bytes it was
+    /// written with.
+    ///
+    /// The values are UTF-8 byte offsets, not `String.Index` values, and a
+    /// bound can fall inside a Character (the end of "cafe" in "cafe\u{0301}"
+    /// sits before the accent). Slice through `content.utf8`.
+    /// The ranges come from the same scan as `words`, so the two never drift.
+    public static func wordRanges(_ content: String) -> [Range<Int>] {
+        var ranges: [Range<Int>] = []
+        scanKeywordTokens(content) { range, _ in ranges.append(range) }
+        return ranges
     }
 }

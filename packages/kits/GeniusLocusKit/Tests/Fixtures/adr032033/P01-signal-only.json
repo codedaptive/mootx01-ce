@@ -1,0 +1,72 @@
+{
+  "contract": "ADR032033/P01/v1",
+  "query": "retry policies delayed jobs",
+  "model": "random-indexing-v1",
+  "model_alias": "ri",
+  "excluded_model": "p01-excluded-dense-v1",
+  "query_vector": [1.0, 0.0, 0.0, 0.0],
+  "tie_case": {
+    "ids": ["tie-z", "tie-c", "tie-m", "tie-b", "tie-y", "tie-a"],
+    "vector": [0.8, 0.6, 0.0, 0.0],
+    "denied_id": "denied-better",
+    "limit": 3,
+    "expected": ["tie-a", "tie-b", "tie-c"],
+    "hash_vectors": [[0.0, 0.5, 0.0, 0.0], [0.0, 0.0, 0.5, 0.0]],
+    "hash_ids": ["a-high-d", "z-low-c", "a-high-a", "z-low-b", "a-high-b", "z-low-d", "a-high-c", "z-low-a"],
+    "hash_expected": ["z-low-a", "z-low-b", "z-low-c"]
+  },
+  "sources": [
+    {
+      "key": "semantic-only",
+      "text": "Failed background tasks resume after exponential backoff.",
+      "wing": "Engineering",
+      "vector": [0.99, 0.1, 0.0, 0.0]
+    },
+    {
+      "key": "lexical-decoy",
+      "text": "The glossary defines retry policies and delayed jobs without explaining failures.",
+      "wing": "Engineering",
+      "vector": [0.2, 0.98, 0.0, 0.0]
+    },
+    {
+      "key": "out-of-scope",
+      "text": "Restricted operational continuation instructions.",
+      "wing": "Private",
+      "vector": [1.0, 0.0, 0.0, 0.0]
+    },
+    {
+      "key": "noise-one",
+      "text": "Gardening notes about tulips and soil.",
+      "wing": "Engineering",
+      "vector": [0.0, 0.0, 1.0, 0.0]
+    },
+    {
+      "key": "noise-two",
+      "text": "Piano practice uses scales and arpeggios.",
+      "wing": "Engineering",
+      "vector": [0.0, 0.0, 0.0, 1.0]
+    }
+  ],
+  "expected": {
+    "authorized_wing": "Engineering",
+    "dense_first": "semantic-only",
+    "lexical_first": "lexical-decoy",
+    "outside_lexical_head": "semantic-only",
+    "excluded_provider_calls": 0,
+    "selected_float_calls": 1,
+    "candidate_origin": "selected_signal",
+    "representation": "fp32",
+    "fallback": "none"
+  },
+  "valid_scope_json": ["{\"estate\":true}", "{\"wing\":\"wing-1\"}", "{\"room\":\"room-1\"}"],
+  "invalid_scope_json": [
+    "{\"estate\":true,\"unexpected\":1}",
+    "{\"wing\":\"wing-1\",\"unexpected\":1}",
+    "{\"room\":\"room-1\",\"unexpected\":1}",
+    "{\"estate\":false}",
+    "{\"estate\":true,\"wing\":\"wing-1\"}",
+    "{\"unexpected\":1}"
+  ],
+  "invalid_modes": ["", "assisted", "ONLY", "balanced"],
+  "invalid_combinations": ["signal+preset", "signal+near", "signal+missing-mode"]
+}

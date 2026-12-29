@@ -1,8 +1,6 @@
-// matrix/mod.rs — Rust mirror of the matrix tier.
+// matrix/mod.rs — the matrix tier.
 //
-// Mission GLK-06. Parity-gated against the Swift reference under
-// `GeniusLocusKit/Sources/GeniusLocusKit/Matrix/`. Same shape, same
-// semantics, same numeric outputs against shared test vectors.
+// Numeric outputs are conformance-gated against shared test vectors.
 //
 // Cookbook references (engineering cookbook v0.36):
 //   §6.1  F: field-presence dense count
@@ -17,8 +15,9 @@
 // invariants the conformance harness asserts.
 
 pub mod calibration;
+mod delete_generation;
 #[allow(clippy::module_inception)]
-// matrix module inside matrix/ is intentional — the matrix.rs file defines MatrixTier, the module's primary type
+// matrix module inside matrix/ is intentional — the matrix module (matrix.rs and its matrix/ folder) holds MatrixTier, the module's primary type
 pub mod matrix;
 pub mod nmf;
 pub mod record_store;
@@ -32,5 +31,5 @@ pub use matrix::{
     MatrixCoOccurKey, MatrixFieldCell, MatrixTemporalKey, MatrixTier, MatrixValueCoord,
 };
 pub use nmf::{MatrixNMF, MatrixNMFFactorization};
-pub use record_store::MatrixRecordStore;
+pub use record_store::{MatrixRecordError, MatrixRecordStore};
 pub use refresh::{MatrixRefreshWorker, MatrixRefreshTicket, MatrixRefreshLimits, MatrixRefreshStatus, MatrixRefreshDisposition};

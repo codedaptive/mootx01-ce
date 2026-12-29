@@ -1,16 +1,16 @@
 // MMRRankTests.swift
 //
 // Conformance and edge-case tests for `mmrRank`, the standalone
-// Maximal Marginal Relevance diversity rerank specified in
-// NEURONKIT_SPEC § 4.1 step 4. The tests use fixed, hand-constructed
+// Maximal Marginal Relevance diversity rerank listed in
+// NEURONKIT_SPEC § 2 and described in NEURONKIT_INTERFACE
+// "Hybrid recall + standalone MMR". The tests use fixed, hand-constructed
 // `Engram` fingerprints (via `Engram(blocks:_:_:_:)`) so the MMR math
 // is verifiable without an estate — the query is the all-zero engram,
 // which makes Hamming distance-to-query equal to a candidate's bit
 // popcount, and every relevance/similarity term is hand-computable.
 //
-// These tests are the Rust version's conformance contract too: the
-// greedy selection order and the input-index tie-break documented
-// here must reproduce bit-identically across versions.
+// The greedy selection order and input-index tie-break documented here are
+// a fixed contract: any implementation must reproduce them bit-identically.
 
 import Testing
 import Foundation

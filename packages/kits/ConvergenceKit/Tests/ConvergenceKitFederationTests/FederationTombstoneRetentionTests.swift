@@ -1,10 +1,8 @@
 // FederationTombstoneRetentionTests.swift
 //
-// Tests for tombstone-apply payload retention purge on the Federation backend
-// (P5-M1b, Perkins P4-M4 advisory).
-//
-// Mirrors TombstonePayloadRetentionTests for the CloudKit backend but drives
-// FederationStateActor.applyInbound directly with SyncRecord (not DecodedRecord).
+// Tombstone-apply payload retention purge on the Federation backend. Drives
+// FederationStateActor.applyInbound directly with SyncRecord. A tombstone purges the
+// older _fed_pending_skew entries and the parked outbox entries (_ck_outbox) for its row.
 //
 // COVERED CASES:
 //   1. tombstone purges older _fed_pending_skew entry (lastWriterWinsByHLC)
@@ -47,10 +45,9 @@ struct FederationTombstoneRetentionTests {
         ))
         // Ensure _fed_sync_meta, _fed_sync_meta_cols, and _fed_pending_skew.
         try await FederationStateActor.ensureFedSyncMetaTable(storage: storage)
-        // Ensure _ck_outbox (and other CK side tables) so OutboxStore.deleteMatchingParked
-        // can be exercised in tests that verify the outbox-purge path on Federation.
-        // In production, a device may have both CloudKit and Federation side schemas
-        // present (e.g. during a backend migration or mixed-deployment scenario).
+        // Also ensure the CloudKit side tables, so OutboxStore.deleteMatchingParked can run
+        // on the Federation test path. A device can hold both side schemas, for example
+        // during a backend migration.
         try await CKSideSchema.ensure(storage: storage)
         return storage
     }
@@ -107,7 +104,8 @@ struct FederationTombstoneRetentionTests {
             schemaVersion: schemaVersion, kitID: "TestKit"
         )
         try await PendingSkewQueue.enqueue(
-            record, to: storage, sideTable: FederationStateActor.fedPendingSkewTable)
+            record, to: storage, sideTable: FederationStateActor.fedPendingSkewTable,
+            now: Date(timeIntervalSince1970: 1_767_225_600))
     }
 
     func enqueueParkedOutbox(rowKey: UUID, hlcTime: Int64, storage: any Storage) async throws {
@@ -145,7 +143,7 @@ struct FederationTombstoneRetentionTests {
         return rows.filter { $0.tableName == "items" && $0.rowKey == rowKey.uuidString }.count
     }
 
-    // MARK: - Case 1: tombstone purges older skew entry (lastWriterWinsByHLC)
+    // MARK: - Tombstone purges older skew entry (lastWriterWinsByHLC)
 
     @Test("Federation tombstone purges older _fed_pending_skew entry (lastWriterWinsByHLC)")
     func fedTombstonePurgesOlderSkewEntry() async throws {
@@ -158,7 +156,7 @@ struct FederationTombstoneRetentionTests {
             makeUpsert(id: rowID, note: "row", hlcTime: 500),
             syncedTable: lwwTable, storage: storage)
 
-        // Enqueue an older-schema skew entry with HLC=800 < tombstone T=1000.
+        // Enqueue a skew entry with HLC=800 < tombstone T=1000.
         try await enqueueSkewEntry(id: rowID, note: "fed-skew", hlcTime: 800, storage: storage)
         let before = try await fedSkewCount(rowKey: rowID, storage: storage)
         #expect(before == 1, "skew entry must exist before tombstone apply")
@@ -173,7 +171,7 @@ struct FederationTombstoneRetentionTests {
                 "Federation: older skew entry must be purged when tombstone applies (P5-M1b)")
     }
 
-    // MARK: - Case 2: tombstone purges parked outbox entry (lastWriterWinsByHLC)
+    // MARK: - Tombstone purges parked outbox entry (lastWriterWinsByHLC)
 
     @Test("Federation tombstone purges parked outbox entry (lastWriterWinsByHLC)")
     func fedTombstonePurgesParkedOutbox() async throws {
@@ -198,7 +196,7 @@ struct FederationTombstoneRetentionTests {
                 "Federation: parked outbox entry must be purged when tombstone applies (P5-M1b)")
     }
 
-    // MARK: - Case 3: newer skew entry survives tombstone
+    // MARK: - Newer skew entry survives tombstone
 
     @Test("Federation: skew entry with HLC newer than tombstone survives")
     func fedNewerSkewEntrySurvives() async throws {
@@ -224,7 +222,7 @@ struct FederationTombstoneRetentionTests {
                 "Federation: newer skew entry (HLC > tombstone) must not be purged (P5-M1b)")
     }
 
-    // MARK: - Case 4: non-matching rows untouched
+    // MARK: - Non-matching rows untouched
 
     @Test("Federation tombstone purge does not affect entries for a different rowKey")
     func fedNonMatchingRowsUntouched() async throws {
@@ -257,7 +255,7 @@ struct FederationTombstoneRetentionTests {
                 "Federation: tombstone must not purge parked outbox entry for different rowKey")
     }
 
-    // MARK: - Case 5: fieldLevelLWW tombstone purges older skew + parked outbox
+    // MARK: - fieldLevelLWW tombstone purges older skew and parked outbox
 
     @Test("Federation fieldLevelLWW tombstone purges older skew + parked outbox")
     func fedFieldLevelLWWTombstonePurges() async throws {

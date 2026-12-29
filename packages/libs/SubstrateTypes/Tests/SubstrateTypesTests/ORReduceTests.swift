@@ -2,7 +2,7 @@
 //
 // Per-type suite for ORReduce. Mirrors the Rust `or_reduce.rs` inline
 // #[test] set: empty_reduces_to_zero, commutative, associative,
-// idempotent. Adds the block-restricted reduce overload (Swift surface).
+// idempotent, and block_restricted_reduce.
 
 import Testing
 @testable import SubstrateTypes

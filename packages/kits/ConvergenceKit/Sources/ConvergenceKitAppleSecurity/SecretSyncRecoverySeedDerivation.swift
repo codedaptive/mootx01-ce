@@ -2,46 +2,6 @@ import ConvergenceKit
 import CryptoKit
 import Foundation
 
-enum SecretSyncRecoveryKeyRole: Sendable {
-  case agreement
-  case authorizationSigning
-
-  var label: String {
-    switch self {
-    case .agreement:
-      return "mootx01.secret-sync/global-recovery/agreement-p256/v2"
-    case .authorizationSigning:
-      return "mootx01.secret-sync/global-recovery/authorization-signing-p256/v2"
-    }
-  }
-
-  var keyIdentifierDomain: String {
-    switch self {
-    case .agreement:
-      return "mootx01.secret-recovery.agreement-key-id.v1"
-    case .authorizationSigning:
-      return "mootx01.secret-recovery.authorization-signing-key-id.v1"
-    }
-  }
-
-  var algorithmIdentifier: String {
-    switch self {
-    case .agreement:
-      return RecoveryRecipientDescriptor.agreementAlgorithmIdentifier
-    case .authorizationSigning:
-      return RecoveryRecipientDescriptor.authorizationSigningAlgorithmIdentifier
-    }
-  }
-}
-
-struct SecretSyncRecoveryDerivedMaterial: Sendable {
-  let descriptor: RecoveryRecipientDescriptor
-  let agreementPrivateKey: P256.KeyAgreement.PrivateKey
-  let authorizationSigningPrivateKey: P256.Signing.PrivateKey
-  let agreementCounter: UInt32
-  let authorizationSigningCounter: UInt32
-}
-
 /// Frozen HKDF-SHA256/P-256 rejection derivation for both recovery roles.
 struct SecretSyncRecoverySeedDerivation: Sendable {
   typealias Expand = @Sendable (
@@ -138,32 +98,6 @@ struct SecretSyncRecoverySeedDerivation: Sendable {
     )
   }
 
-  static func keyIdentifier(
-    role: SecretSyncRecoveryKeyRole,
-    publicKey: Data
-  ) -> Data? {
-    guard publicKey.count == 65, publicKey.first == 0x04 else {
-      return nil
-    }
-    let domain = Data(role.keyIdentifierDomain.utf8)
-    let algorithm = Data(role.algorithmIdentifier.utf8)
-    guard
-      domain.count <= Int(UInt16.max),
-      algorithm.count <= Int(UInt16.max),
-      publicKey.count <= Int(UInt16.max)
-    else {
-      return nil
-    }
-    var frame = Data()
-    frame.append(uint16(UInt16(domain.count)))
-    frame.append(domain)
-    frame.append(uint16(UInt16(algorithm.count)))
-    frame.append(algorithm)
-    frame.append(uint16(UInt16(publicKey.count)))
-    frame.append(publicKey)
-    return Data(SHA256.hash(data: frame))
-  }
-
   private func deriveScalar(
     seed: Data,
     role: SecretSyncRecoveryKeyRole
@@ -201,10 +135,5 @@ struct SecretSyncRecoverySeedDerivation: Sendable {
       outputByteCount: 32
     )
     return key.withUnsafeBytes { Data($0) }
-  }
-
-  private static func uint16(_ value: UInt16) -> Data {
-    var value = value.bigEndian
-    return withUnsafeBytes(of: &value) { Data($0) }
   }
 }

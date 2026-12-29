@@ -1,36 +1,17 @@
-// ApplyInboundAtomicityTests.swift
+// ApplyInbound commits each row's value write and its HLC bookkeeping in one
+// transaction. A crash between the two could leave a committed value with stale
+// or missing HLCs, and a later stale edit would then overwrite the newer value.
 //
-// N1 fix verification — CloudKit ApplyInbound.swift.
+// Two kinds of proof. The split follows the audit-write atomicity tests in
+// LocusKit's AuditAPITests.
 //
-// N1 (gap 4 from the P4.5 three-estate convergence harness, the
-// fulcrum P4.5 analysis): the `.fieldLevelLWW` (and, on inspection, `.lastWriterWinsByHLC`)
-// arms of `applyInbound` committed the application-row VALUE write
-// (`upsertSync`) and the HLC bookkeeping write (`ColumnHLCStore.writeAll` /
-// `SyncMetaStore.writeSyncHLC` / `writeTombstoneHLC`) as two-or-three
-// SEPARATE, non-transactional top-level `await` calls. A crash/kill between
-// those calls could leave a committed value with stale (or missing) HLC
-// bookkeeping, letting a later stale edit silently overwrite the newer value.
+//   1. Forced-failure tests run the exact write shapes ApplyInbound performs
+//      inside storage.transaction and throw between the value write and the
+//      HLC write. InMemoryStorage.transaction restores a pre-transaction snapshot
+//      on any thrown error, so the value write is undone too.
 //
-// The fix wraps each arm's value write + HLC bookkeeping write(s) in ONE
-// `storage.transaction(isolation: .serializable) { txn in ... }` block.
-//
-// TWO KINDS OF PROOF, matching the atomicity-test doctrine established in
-// LocusKit's AuditAPITests.swift ("Audit-write atomicity", codex 016fcb23):
-//
-//   1. FORCED-FAILURE tests (below): directly exercise `storage.transaction`
-//      with the exact write shapes ApplyInbound now performs, injecting a
-//      throw BETWEEN the value write and the HLC-bookkeeping write. This
-//      proves the crash window is closed — InMemoryStorage.transaction rolls
-//      back to a pre-transaction snapshot on any thrown error (see
-//      InMemoryStorage.swift), so a value write that lands before the throw
-//      is undone along with everything else in the block. Since ApplyInbound
-//      now performs both writes inside the SAME transaction closure, the same
-//      rollback guarantee applies to it.
-//
-//   2. SUCCESS-PATH tests: call `applyInbound` directly (as the production
-//      pull cycle does) and verify BOTH the value row and its HLC bookkeeping
-//      are present afterward — proving the refactor did not change observable
-//      behavior on the (overwhelmingly common) non-crash path.
+//   2. Success-path tests call applyInbound directly and check that the value
+//      row and its HLC bookkeeping are both present afterward.
 
 import Testing
 import Foundation
@@ -98,9 +79,8 @@ struct ApplyInboundAtomicityTests {
         let storage = try await makeStorage()
         let rowID = UUID()
 
-        // Mirrors the exact statement order inside ApplyInbound's .fieldLevelLWW
-        // transaction closure: value upsert, THEN column-HLC bookkeeping write.
-        // The forced throw lands in between — the precise crash window N1 closes.
+        // Mirrors the statement order in ApplyInbound's .fieldLevelLWW transaction:
+        // value upsert, then column-HLC write. The forced throw lands between them.
         do {
             try await storage.transaction(isolation: .serializable) { txn in
                 _ = try await txn.rowStore.upsertSync(
@@ -108,9 +88,7 @@ struct ApplyInboundAtomicityTests {
                     values: ["id": .uuid(rowID), "note": .text("would-be-committed"), "flags": .bitmap(0)],
                     conflictColumns: ["id"]
                 )
-                // Crash/kill simulated HERE — after the value write landed on the
-                // live transaction state, before the column-HLC write (which would
-                // run next, matching ApplyInbound's `.fieldLevelLWW` arm) executes.
+                // Simulated crash: the value write has landed, the column-HLC write has not.
                 throw ForcedFailure()
             }
             Issue.record("expected ForcedFailure to propagate out of the transaction")
@@ -118,9 +96,7 @@ struct ApplyInboundAtomicityTests {
             // expected
         }
 
-        // The value upsert must NOT be visible — it was rolled back with the rest
-        // of the transaction, even though it executed (and would have committed
-        // under the OLD non-transactional two-call code) before the throw.
+        // The value upsert must not be visible: the rollback undoes it with the rest.
         let rows = try await storage.rowStore.query(
             table: "items",
             where: .eq(Column(table: "items", name: "id"), .uuid(rowID))
@@ -128,8 +104,7 @@ struct ApplyInboundAtomicityTests {
         #expect(rows.isEmpty,
                 "value upsert must roll back when a later statement in the same transaction throws")
 
-        // The column-HLC side table must also be empty (it was never reached,
-        // and even if it had partially run, the transaction discards it).
+        // The column-HLC side table must also be empty; the rollback discards any partial write.
         let columnHLCs = try await ColumnHLCStore.readAll(
             from: storage, sideTable: CKSideSchema.syncMetaColsTable,
             tableName: "items", primaryKey: rowID)
@@ -151,8 +126,7 @@ struct ApplyInboundAtomicityTests {
                     values: ["id": .uuid(rowID), "note": .text("would-be-committed"), "flags": .bitmap(0)],
                     conflictColumns: ["id"]
                 )
-                // Crash/kill simulated HERE — mirrors ApplyInbound's .lastWriterWinsByHLC
-                // arm, where writeSyncHLC is the next statement after the value upsert.
+                // Simulated crash: the row HLC write (writeSyncHLC) has not run yet.
                 throw ForcedFailure()
             }
             Issue.record("expected ForcedFailure to propagate out of the transaction")
@@ -167,10 +141,8 @@ struct ApplyInboundAtomicityTests {
         #expect(rows.isEmpty,
                 "value upsert must roll back when a later statement in the same transaction throws")
 
-        // Use the real production read path (cachedOrReadSyncHLC's fallback,
-        // readSyncHLC) via a live applyInbound call to confirm the row-grain
-        // side table has no entry either: apply a fresh (non-forced) record
-        // and confirm THIS row's key still has no history from the failed attempt.
+        // Verify the rolled-back attempt left no row-grain HLC: a fresh applyInbound must
+        // treat this row as having no prior HLC, so its record is not stale-rejected.
         try await engine.applyInbound(
             makeUpsert(id: rowID, note: "first-real-write", hlcTime: 500),
             syncedTable: lwwTable, storage: storage)
@@ -196,9 +168,8 @@ struct ApplyInboundAtomicityTests {
         let predicate = StoragePredicate.eq(Column(table: "items", name: "id"), .uuid(rowID))
         do {
             try await storage.transaction(isolation: .serializable) { txn in
-                _ = try? await txn.rowStore.deleteSync(table: "items", where: predicate)
-                // Crash/kill simulated HERE — mirrors the tombstone arm, where
-                // writeTombstoneHLC is the next statement after the delete.
+                _ = try await txn.rowStore.deleteSync(table: "items", where: predicate)
+                // Simulated crash: the tombstone HLC write (writeTombstoneHLC) has not run yet.
                 throw ForcedFailure()
             }
             Issue.record("expected ForcedFailure to propagate out of the transaction")
@@ -206,8 +177,7 @@ struct ApplyInboundAtomicityTests {
             // expected
         }
 
-        // The row must SURVIVE — the delete rolled back with the rest of the
-        // transaction, even though it executed before the throw.
+        // The row must survive: the rollback undoes the delete.
         let rows = try await storage.rowStore.query(table: "items", where: predicate)
         #expect(rows.count == 1, "delete must roll back when a later statement in the same transaction throws")
         #expect(rows.first?["note"] == .text("seed"), "surviving row must be the original, untouched value")
@@ -273,9 +243,8 @@ struct ApplyInboundAtomicityTests {
         )
         #expect(syncMetaRows.count == 1, "row-grain HLC bookkeeping must be present after commit")
 
-        // A stale re-apply (older HLC) must still be correctly rejected — confirms
-        // the transactional write path persisted a real, gate-effective HLC, not
-        // an inert placeholder.
+        // A stale re-apply must still be rejected, which shows the transaction
+        // persisted a real HLC rather than a placeholder.
         try await engine.applyInbound(
             makeUpsert(id: rowID, note: "stale-should-be-rejected", hlcTime: 1),
             syncedTable: lwwTable, storage: storage)

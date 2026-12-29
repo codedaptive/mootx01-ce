@@ -7,6 +7,7 @@ import PersistenceKitInMemory
 import SubstrateLib
 import SubstrateTypes
 @testable import GeniusLocusKit
+import GeniusLocusKitTestSupport
 
 /// Tests for GeniusLocusKit's composed Merkle snapshot, which writes
 /// both LocusKit (node-tree) and CorpusKit (content-hash) attestations
@@ -31,8 +32,8 @@ struct MerkleCompositionTests {
         let owner = OwnerCredentials(ownerIdentifier: "owner-A")
         let storage = makeStorage()
 
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixedReferenceTime)
+        let handle = try await kit.open(storage: storage, owner: owner, now: fixedReferenceTime)
 
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let snapshot = try await kit.createComposedSnapshot(
@@ -58,7 +59,7 @@ struct MerkleCompositionTests {
         #expect(estateAtts.count == 1)
     }
 
-    /// With a registered Corpus containing ingested content, the composed
+    /// With a registered Corpus containing an indexed drawer, the composed
     /// snapshot includes per-corpus and global corpus attestations alongside
     /// the LocusKit node-tree attestations.
     @Test
@@ -66,16 +67,19 @@ struct MerkleCompositionTests {
         let kit = GeniusLocusKit()
         let owner = OwnerCredentials(ownerIdentifier: "owner-B")
         let estateStorage = makeStorage()
-        let corpusStorage = makeStorage()
 
-        _ = try await LocusKit.Estate.create(storage: estateStorage, owner: owner)
-        let handle = try await kit.open(storage: estateStorage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: estateStorage, owner: owner, now: fixedReferenceTime)
+        let handle = try await kit.open(storage: estateStorage, owner: owner, now: fixedReferenceTime)
 
-        // Stand up a Corpus and ingest a document.
-        let corpus = try await CorpusContentEngine(standaloneOn: corpusStorage)
+        // Capture one drawer and index it in the estate's attached Corpus.
         let ingestNow = Date(timeIntervalSince1970: 1_700_000_000)
-        try await corpus.ingest("Hello world corpus content", contentID: "doc-1", now: ingestNow)
-        await kit.registerCorpus(corpus, for: handle)
+        let drawer = try await kit.capture(handle, CaptureFrame(
+            content: "Hello world corpus content", channel: .typed, room: "merkle-tests",
+            latticeAnchor: .udc("000"), addedBy: "merkle-tests", embeddingModelID: "test-model-v1"),
+            now: ingestNow)
+        let corpus = try await attachedCorpus(kit, handle)
+        #expect(try await corpus.indexContent(id: drawer.id, now: ingestNow))
+        try await kit.registerCorpus(corpus, for: handle)
 
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let snapshot = try await kit.createComposedSnapshot(
@@ -98,7 +102,7 @@ struct MerkleCompositionTests {
         // and never builds a second content Merkle hierarchy.
         let corpusAtts = attestations.filter { $0.subjectKind == "corpus_index" }
         #expect(corpusAtts.count == 1)
-        #expect(corpusAtts.first?.subjectId == "doc-1")
+        #expect(corpusAtts.first?.subjectId == drawer.id)
         #expect(corpusAtts.first?.merkleRoot
             == CorpusContentDigest.digest("Hello world corpus content"))
 

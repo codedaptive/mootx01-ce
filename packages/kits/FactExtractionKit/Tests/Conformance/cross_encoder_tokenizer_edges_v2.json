@@ -1,0 +1,179 @@
+{
+  "packing": [
+    {
+      "text": "Dr. Smith went?! Yes.\r\nNext line.\n\nLast!",
+      "sentences": [
+        "Dr.",
+        "Smith went?!",
+        "Yes.",
+        "\n",
+        "Next line.",
+        "\n",
+        "\n",
+        "Last!"
+      ],
+      "chunks": [
+        "Dr. Smith went?! Yes. \n Next line. \n \n Last!"
+      ]
+    },
+    {
+      "text": "\n \r\n\t",
+      "sentences": [],
+      "chunks": [
+        ""
+      ]
+    },
+    {
+      "text": "One. Two!\u001cThree?\n四。終わり",
+      "sentences": [
+        "One.",
+        "Two!",
+        "Three?",
+        "\n",
+        "四。",
+        "終わり"
+      ],
+      "chunks": [
+        "One. Two! Three? \n 四。 終わり"
+      ]
+    },
+    {
+      "text": "antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism end.\nShort.",
+      "sentences": [
+        "antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism end.",
+        "\n",
+        "Short."
+      ],
+      "chunks": [
+        "antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism antidisestablishmentarianism end.",
+        "\n Short."
+      ]
+    },
+    {
+      "text": "四。終わり",
+      "sentences": [
+        "四。",
+        "終わり"
+      ],
+      "chunks": [
+        "四。 終わり"
+      ]
+    },
+    {
+      "text": "甲。　乙",
+      "sentences": [
+        "甲。",
+        "乙"
+      ],
+      "chunks": [
+        "甲。 乙"
+      ]
+    },
+    {
+      "text": "a。。b",
+      "sentences": [
+        "a。",
+        "。",
+        "b"
+      ],
+      "chunks": [
+        "a。 。 b"
+      ]
+    },
+    {
+      "text": "x．y",
+      "sentences": [
+        "x．y"
+      ],
+      "chunks": [
+        "x．y"
+      ]
+    },
+    {
+      "text": "問？答！済；了",
+      "sentences": [
+        "問？",
+        "答！",
+        "済；",
+        "了"
+      ],
+      "chunks": [
+        "問？ 答！ 済； 了"
+      ]
+    },
+    {
+      "text": "a.b",
+      "sentences": [
+        "a.b"
+      ],
+      "chunks": [
+        "a.b"
+      ]
+    },
+    {
+      "text": "前。 後",
+      "sentences": [
+        "前。",
+        "後"
+      ],
+      "chunks": [
+        "前。 後"
+      ]
+    },
+    {
+      "text": "前。\t後。",
+      "sentences": [
+        "前。",
+        "後。"
+      ],
+      "chunks": [
+        "前。 後。"
+      ]
+    },
+    {
+      "text": "中文句子。English after! 日本語？最後；",
+      "sentences": [
+        "中文句子。",
+        "English after!",
+        "日本語？",
+        "最後；"
+      ],
+      "chunks": [
+        "中文句子。 English after! 日本語？ 最後；"
+      ]
+    },
+    {
+      "text": "。",
+      "sentences": [
+        "。"
+      ],
+      "chunks": [
+        "。"
+      ]
+    },
+    {
+      "text": "；\n！",
+      "sentences": [
+        "；",
+        "\n",
+        "！"
+      ],
+      "chunks": [
+        "； \n ！"
+      ]
+    },
+    {
+      "text": "長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です。次。長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です。",
+      "sentences": [
+        "長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です。",
+        "次。",
+        "長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です。"
+      ],
+      "chunks": [
+        "長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です。",
+        "次。",
+        "長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です長い文です。"
+      ]
+    }
+  ]
+}

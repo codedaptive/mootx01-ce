@@ -4,9 +4,10 @@
 // `moment_summary` reference into the conformance harness per
 // the "Pending future work" entry in primitive-catalog.md.
 //
-// Mirror of Swift's MomentSummaryPrimitive.swift. Calls the real
-// reference at glref-rust-moment_summary.rs via the substrate-kit
-// crate. Rust uses RowLite (fingerprint + capture_hlc) directly;
+// Mirror of Swift's MomentSummaryPrimitive.swift. Calls the
+// production MomentSummary in substrate_ml::moment_summary, over
+// substrate_types' Fingerprint256 and HLC. Rust uses RowLite
+// (fingerprint + capture_hlc) directly;
 // Swift's full Row type is bridged in its harness via an index
 // counter closure. Both languages produce bit-identical summary
 // fingerprints because the filter + OR-reduce composition is
@@ -46,7 +47,7 @@ impl MomentSummaryPrimitive {
         PrimitiveDescriptor {
             name: "moment_summary",
             cookbook_section: "§8.7",
-            reference_file: "glref-rust-moment_summary.rs",
+            reference_file: "SubstrateML/rust/src/moment_summary.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -102,7 +103,7 @@ impl MomentSummaryPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "glref-rust-moment_summary.rs".to_string(),
+                reference_file: "SubstrateML/rust/src/moment_summary.rs".to_string(),
             },
             seed,
             generated_at: iso_timestamp(),

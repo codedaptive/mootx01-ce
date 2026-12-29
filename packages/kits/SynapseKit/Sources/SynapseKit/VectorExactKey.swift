@@ -1,11 +1,11 @@
 // VectorExactKey.swift
 //
-// Exact logical row address for scoped vector mutation
-// (GLK shared-content 1.1, P0).
+// Exact logical row address for scoped vector mutation.
 //
 // A VectorExactKey names one logical row position in the `vectors` table —
-// the (item_id, vector_index, model_id) triple the schema's UNIQUE
-// constraint keys. It deliberately EXCLUDES modelVersion: a version bump
+// the (item_id, vector_index, model_id) triple of the schema's UNIQUE
+// constraint (item_id, vector_index, model_id, generation); the generation
+// is chosen by the operation. It deliberately EXCLUDES modelVersion: a version bump
 // replaces the row at the same logical position, so scoped deletion must
 // clear every version stored there or a stale-version row would survive.
 //
@@ -18,8 +18,7 @@ import Foundation
 
 /// One logical vector row address: (itemID, vectorIndex, modelID).
 public struct VectorExactKey: Sendable, Hashable, Comparable {
-    /// The owning item identifier (a Drawer ID in the GLK context; a legacy
-    /// chunk UUID string in pre-1.1 Corpus estates).
+    /// The owning item identifier (a drawer ID or a chunk UUID string).
     public let itemID: String
     /// Position of the vector within the item's vector sequence
     /// (0 = binary engram lane, 1 = dense float lane by CorpusKit convention).

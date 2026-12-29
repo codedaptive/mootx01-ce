@@ -1,23 +1,28 @@
+// codechi:test zit
 // sqlite_limit_length_tests.rs
 //
-// Mission MXE-BB / Part 3 — defense-in-depth: verify that SqliteStorage
+// Defense-in-depth: verify that SqliteStorage
 // applies the SQLITE_LIMIT_LENGTH guard on connection open.
 //
-// ## What the limit call actually does
+// ## What the limit call does
 //
-// SQLite's `sqlite3_limit(SQLITE_LIMIT_LENGTH, newVal)` is silently clamped
-// to the compile-time `SQLITE_MAX_LENGTH` (= 1,000,000,000 bytes in the
-// bundled SQLCipher build). Passing i32::MAX does NOT raise the limit above
-// 1 GB; it restores the per-connection limit to the compile-time ceiling in
-// case a prior set_limit call lowered it. The primary fix for the >1 GB blob
-// failure (ee#49) is chunked persistence (Parts 1+2); this is defense-in-depth.
+// SQLite's `sqlite3_limit(SQLITE_LIMIT_LENGTH, newVal)` is clamped to the
+// compile-time `SQLITE_MAX_LENGTH`. The vendored SQLCipher amalgamation that
+// the Rust and Swift ports both link (packages/libs/SQLCipher) is compiled with
+// SQLITE_MAX_LENGTH = 2,147,483,645 (2^31 - 3). The define is set on the
+// SQLCipher target in packages/libs/SQLCipher/Package.swift. Passing
+// i32::MAX therefore leaves the per-connection limit at that ceiling.
+// sqlite3_limit can lower a limit but cannot raise it past the compile-time
+// ceiling, so the call restores the ceiling on a handle whose limit an earlier
+// call on that handle lowered. The primary guard for blobs of that size is
+// chunked persistence; this is defense-in-depth.
 //
 // ## Test approach
 //
 // We open a raw rusqlite connection, apply the same set_limit call that
-// SqliteStorage::new applies, then query the effective value. The returned
-// value must equal the compile-time maximum (1,000,000,000) — not i32::MAX,
-// because the clamping prevents exceeding the compile-time ceiling.
+// SqliteStorage::new applies, then query the effective value. The effective
+// value must equal the compile-time ceiling, 2,147,483,645: SQLite clamps the
+// i32::MAX request to that ceiling, so the limit is never raised above it.
 //
 // We also verify the effective limit on a live SqliteStorage by inserting a
 // 1 MB blob and asserting the insert succeeds.
@@ -30,11 +35,15 @@ use persistence_kit::{
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
-fn scratch_path() -> String {
-    std::env::temp_dir()
-        .join(format!("pk-limit-{}.sqlite3", Uuid::new_v4()))
-        .to_string_lossy()
-        .to_string()
+use crate::common;
+
+use common::{ScratchDir, Scratched};
+
+/// An estate path in a scratch directory of its own, removed when the
+/// returned guard drops (pass or fail).
+fn scratch_path() -> Scratched<String> {
+    let dir = ScratchDir::new("pk-limit");
+    Scratched::new(dir.file("estate.sqlite3"), dir)
 }
 
 fn make_sqlite(path: &str) -> SqliteStorage {
@@ -53,35 +62,29 @@ fn make_sqlite(path: &str) -> SqliteStorage {
 /// Open a raw rusqlite connection, apply the same SQLITE_LIMIT_LENGTH call
 /// that SqliteStorage::new applies, then query the effective value.
 ///
-/// The limit call uses i32::MAX as the new value, but SQLite clamps it to
-/// SQLITE_MAX_LENGTH (= 1,000,000,000 in the bundled SQLCipher build).
-/// Therefore the effective limit after the call is 1,000,000,000 — not
-/// i32::MAX. The call is still useful as a restore for connections where a
-/// prior set_limit lowered the per-connection limit below the compile-time
-/// default.
+/// The limit call passes i32::MAX as the new value. SQLite clamps it to
+/// SQLITE_MAX_LENGTH, which the vendored SQLCipher build compiles as
+/// 2,147,483,645, so the effective limit after the call is exactly
+/// 2,147,483,645 and never i32::MAX. The call restores the ceiling on a
+/// connection whose limit an earlier set_limit lowered. A fresh connection
+/// already starts at that ceiling.
 #[test]
 fn sqlite_limit_length_is_at_compile_time_maximum_after_guard_call() {
     let path = scratch_path();
-    let conn = rusqlite::Connection::open(&path)
-        .expect("rusqlite::Connection::open must succeed");
+    let conn = persistence_kit::sqlite_open_v2(&path, rusqlite::OpenFlags::default())
+        .expect("SQLite initialization must succeed")
+        .expect("open must succeed");
 
-    // Apply the same limit call SqliteStorage::new applies.
-    // set_limit returns the previous value (the build-time default).
-    let prev = conn.set_limit(Limit::SQLITE_LIMIT_LENGTH, i32::MAX);
-    // The previous value must be at or below 1,000,000,000 (the compile-time
-    // maximum in the bundled SQLCipher build — it cannot be higher).
+    let prev = conn.set_limit(Limit::SQLITE_LIMIT_LENGTH, i32::MAX).unwrap();
     assert!(
-        prev <= 1_000_000_000,
-        "previous SQLITE_LIMIT_LENGTH should be at or below the compile-time max (1,000,000,000); got {prev}"
+        prev <= 2_147_483_645,
+        "SQLITE_LIMIT_LENGTH before the guard call must be at or below the compile-time SQLITE_MAX_LENGTH 2,147,483,645 (vendored copy packages/libs/SQLCipher/Sources/SQLCipher/sqlite3.c, define in packages/libs/SQLCipher/Package.swift); got {prev}"
     );
 
-    // Query the current limit by calling limit() (read-only, no change).
-    // Because sqlite3_limit clamps to SQLITE_MAX_LENGTH, the effective value
-    // is 1,000,000,000 regardless of whether we passed i32::MAX or a lower value.
-    let effective = conn.limit(Limit::SQLITE_LIMIT_LENGTH);
-    assert!(
-        effective >= 1_000_000_000,
-        "SQLITE_LIMIT_LENGTH must be at the compile-time maximum (1,000,000,000) after the guard call; got {effective}"
+    let effective = conn.limit(Limit::SQLITE_LIMIT_LENGTH).unwrap();
+    assert_eq!(
+        effective, 2_147_483_645,
+        "SQLITE_LIMIT_LENGTH after the guard call must equal the compile-time SQLITE_MAX_LENGTH 2,147,483,645 (vendored copy packages/libs/SQLCipher/Sources/SQLCipher/sqlite3.c, define in packages/libs/SQLCipher/Package.swift)"
     );
 }
 

@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "note": "Shared timestamp unit vectors. PersistenceKit TypedValue::Timestamp is epoch milliseconds. SyncValueBox::Timestamp and the wire payload are epoch seconds, accepted in the inclusive range -9007199254740992 to 9007199254740992. Outbound conversion divides milliseconds by 1000 truncating toward zero. Inbound conversion checks the seconds against the range, then multiplies by 1000. Wire values are raw JSON number text, so a vector names the exact text a peer sends. Swift keeps an instant as a Date in seconds. Its tests read wireToMillis, wireRefused and millisToSeconds, dividing the millisecond fields by 1000 to get a Date. The programmaticBox* and millisRoundTrip* sections are read by the Rust port only.",
+  "wireToMillis": [
+    { "name": "plain_instant", "wire": "1700000000", "millis": 1700000000000 },
+    { "name": "negative_instant", "wire": "-1700000000", "millis": -1700000000000 },
+    { "name": "zero", "wire": "0", "millis": 0 },
+    { "name": "one_second", "wire": "1", "millis": 1000 },
+    { "name": "exponent_form", "wire": "1e3", "millis": 1000000 },
+    { "name": "upper_bound", "wire": "9007199254740992", "millis": 9007199254740992000 },
+    { "name": "lower_bound", "wire": "-9007199254740992", "millis": -9007199254740992000 }
+  ],
+  "wireRefused": [
+    { "name": "half_second", "wire": "1000.5", "detail": "timestamp seconds must be an integer" },
+    { "name": "upper_bound_plus_one", "wire": "9007199254740993", "detail": "timestamp seconds out of range" },
+    { "name": "lower_bound_minus_one", "wire": "-9007199254740993", "detail": "timestamp seconds out of range" },
+    { "name": "int64_max", "wire": "9223372036854775807", "detail": "timestamp seconds out of range" },
+    { "name": "int64_min", "wire": "-9223372036854775808", "detail": "timestamp seconds out of range" },
+    { "name": "exponent_past_limit", "wire": "1e128", "detail": "timestamp seconds exponent out of range" }
+  ],
+  "millisToSeconds": [
+    { "name": "positive_instant_truncates", "millis": 1700000000123, "seconds": 1700000000 },
+    { "name": "negative_instant_truncates", "millis": -1700000000123, "seconds": -1700000000 },
+    { "name": "zero", "millis": 0, "seconds": 0 },
+    { "name": "positive_below_one_second", "millis": 999, "seconds": 0 },
+    { "name": "negative_below_one_second", "millis": -999, "seconds": 0 },
+    { "name": "positive_one_second", "millis": 1000, "seconds": 1 },
+    { "name": "negative_one_second", "millis": -1000, "seconds": -1 },
+    { "name": "negative_truncates_toward_zero", "millis": -1001, "seconds": -1 }
+  ],
+  "programmaticBoxAccepted": [
+    { "name": "upper_bound", "seconds": 9007199254740992, "millis": 9007199254740992000 },
+    { "name": "lower_bound", "seconds": -9007199254740992, "millis": -9007199254740992000 }
+  ],
+  "programmaticBoxRefused": [
+    { "name": "upper_bound_plus_one", "seconds": 9007199254740993 },
+    { "name": "lower_bound_minus_one", "seconds": -9007199254740993 },
+    { "name": "int64_max", "seconds": 9223372036854775807 },
+    { "name": "int64_min", "seconds": -9223372036854775808 }
+  ],
+  "millisRoundTrip": [
+    { "name": "positive_instant", "millis": 1700000000123, "seconds": 1700000000, "backMillis": 1700000000000 },
+    { "name": "negative_instant", "millis": -1700000000123, "seconds": -1700000000, "backMillis": -1700000000000 },
+    { "name": "upper_bound_truncated", "millis": 9007199254740992999, "seconds": 9007199254740992, "backMillis": 9007199254740992000 },
+    { "name": "lower_bound_truncated", "millis": -9007199254740992999, "seconds": -9007199254740992, "backMillis": -9007199254740992000 }
+  ],
+  "millisRoundTripRefused": [
+    { "name": "upper_bound_plus_one_second", "millis": 9007199254740993000, "seconds": 9007199254740993 },
+    { "name": "lower_bound_minus_one_second", "millis": -9007199254740993000, "seconds": -9007199254740993 },
+    { "name": "int64_max_millis", "millis": 9223372036854775807, "seconds": 9223372036854775 },
+    { "name": "int64_min_millis", "millis": -9223372036854775808, "seconds": -9223372036854775 }
+  ]
+}

@@ -1,12 +1,12 @@
-//! VK_IR_01 — CorpusDocument cross-language conformance tests.
+// codechi:test zit
+//! CorpusDocument cross-language conformance tests.
 //!
-//! Loads the SAME golden fixture the Swift suite exercises
+//! Loads the golden fixture
 //! (`Tests/VaultKitTests/Fixtures/corpus_document_v1.json`, reached
 //! relative to CARGO_MANIFEST_DIR) and asserts byte-for-byte encode
 //! equality plus value-for-value decode equality. The golden document
-//! constructed here mirrors Swift
-//! `CorpusDocumentTests.goldenDocument()` field for field — change one,
-//! change both, same commit.
+//! constructed here must match the other port's golden document field for
+//! field: change both in the same commit.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -20,8 +20,7 @@ const FIXTURE_PATH: &str = concat!(
     "/../Tests/VaultKitTests/Fixtures/corpus_document_v1.json"
 );
 
-/// The canonical sample document — the Rust twin of Swift
-/// `CorpusDocumentTests.goldenDocument()`.
+/// The canonical sample document.
 fn golden_document() -> CorpusDocument {
     let mut frontmatter = HashMap::new();
     frontmatter.insert("created".to_owned(), "2024-03-04T05:06:07.000Z".to_owned());
@@ -127,7 +126,7 @@ fn version_checked_before_notes_parsing() {
 
 #[test]
 fn legacy_pre_extension_note_json_decodes_with_defaults() {
-    // Shape exactly as the pre-extension Swift encoder produced it: the
+    // Shape the encoder produced before the full-fidelity fields existed: the
     // nine original NoteIR fields only, optionals omitted, no facts/
     // pathComponents/scope/kind keys.
     let legacy = r#"{"formatVersion":1,"name":"old","notes":[{"body":[{"kind":"markdown","text":"hello"}],"frontmatter":{"wing":"w"},"links":[],"originalPath":"projects/alpha","stableSourceKey":"alpha/hello","tags":["t1"]}]}"#;

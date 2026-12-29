@@ -1,0 +1,413 @@
+{
+  "cases": [
+    {
+      "label": "1970-2000, Swift Date path truncates low 1",
+      "millis": 98878436106,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1973-02-18T10:13:56.106Z"
+    },
+    {
+      "label": "1970-2000, Swift Date path truncates low 2",
+      "millis": 400074432093,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1982-09-05T11:47:12.093Z"
+    },
+    {
+      "label": "1970-2000, Swift Date path truncates low 3",
+      "millis": 56481098086,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1971-10-16T17:11:38.086Z"
+    },
+    {
+      "label": "1970-2000, Swift Date path truncates low 4",
+      "millis": 340424387024,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1980-10-15T02:19:47.024Z"
+    },
+    {
+      "label": "1970-2000, Swift Date path truncates low 5",
+      "millis": 13876468953,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1970-06-10T14:34:28.953Z"
+    },
+    {
+      "label": "1970-2000, Swift Date path truncates low 6",
+      "millis": 24096457244,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1970-10-06T21:27:37.244Z"
+    },
+    {
+      "label": "1970-2000, Swift Date path truncates low 7",
+      "millis": 25851059275,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1970-10-27T04:50:59.275Z"
+    },
+    {
+      "label": "1970-2000, Swift Date path truncates low 8",
+      "millis": 397442744359,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1982-08-06T00:45:44.359Z"
+    },
+    {
+      "label": "1970-2000, Swift Date path truncates low 9",
+      "millis": 44480712510,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1971-05-30T19:45:12.510Z"
+    },
+    {
+      "label": "1970-2000, Swift Date path truncates low 10",
+      "millis": 332204618323,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1980-07-11T23:03:38.323Z"
+    },
+    {
+      "label": "1970-2000, Swift Date path truncates low 11",
+      "millis": 218821888751,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1976-12-07T15:51:28.751Z"
+    },
+    {
+      "label": "1970-2000, Swift Date path truncates low 12",
+      "millis": 277338631238,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1978-10-15T22:30:31.238Z"
+    },
+    {
+      "label": "1970-2000, Swift Date path truncates low 13",
+      "millis": 78700297058,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1972-06-29T21:11:37.058Z"
+    },
+    {
+      "label": "1970-2000, Swift Date path truncates low 14",
+      "millis": 43061002254,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1971-05-14T09:23:22.254Z"
+    },
+    {
+      "label": "1975-2004, both f64 paths truncate low 1",
+      "millis": 1080456537735,
+      "rustTruncationDiffers": true,
+      "swiftTruncationDiffers": true,
+      "text": "2004-03-28T06:48:57.735Z"
+    },
+    {
+      "label": "1975-2004, both f64 paths truncate low 2",
+      "millis": 1080089557541,
+      "rustTruncationDiffers": true,
+      "swiftTruncationDiffers": true,
+      "text": "2004-03-24T00:52:37.541Z"
+    },
+    {
+      "label": "1975-2004, both f64 paths truncate low 3",
+      "millis": 1079868780235,
+      "rustTruncationDiffers": true,
+      "swiftTruncationDiffers": true,
+      "text": "2004-03-21T11:33:00.235Z"
+    },
+    {
+      "label": "1975-2004, both f64 paths truncate low 4",
+      "millis": 272807406567,
+      "rustTruncationDiffers": true,
+      "swiftTruncationDiffers": true,
+      "text": "1978-08-24T11:50:06.567Z"
+    },
+    {
+      "label": "1975-2004, both f64 paths truncate low 5",
+      "millis": 1075087106692,
+      "rustTruncationDiffers": true,
+      "swiftTruncationDiffers": true,
+      "text": "2004-01-26T03:18:26.692Z"
+    },
+    {
+      "label": "1975-2004, both f64 paths truncate low 6",
+      "millis": 270767054117,
+      "rustTruncationDiffers": true,
+      "swiftTruncationDiffers": true,
+      "text": "1978-07-31T21:04:14.117Z"
+    },
+    {
+      "label": "Rust f64 path alone misses 1",
+      "millis": -546627527387,
+      "rustTruncationDiffers": true,
+      "swiftTruncationDiffers": false,
+      "text": "1952-09-05T07:01:12.613Z"
+    },
+    {
+      "label": "Rust f64 path alone misses 2",
+      "millis": -274177878187,
+      "rustTruncationDiffers": true,
+      "swiftTruncationDiffers": false,
+      "text": "1961-04-24T15:28:41.813Z"
+    },
+    {
+      "label": "Rust f64 path alone misses 3",
+      "millis": -274851158141,
+      "rustTruncationDiffers": true,
+      "swiftTruncationDiffers": false,
+      "text": "1961-04-16T20:27:21.859Z"
+    },
+    {
+      "label": "Rust f64 path alone misses 4",
+      "millis": 136046284575,
+      "rustTruncationDiffers": true,
+      "swiftTruncationDiffers": false,
+      "text": "1974-04-24T14:38:04.575Z"
+    },
+    {
+      "label": "before 1970, truncation toward zero lands high 1",
+      "millis": -2084135245839,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1903-12-17T01:32:34.161Z"
+    },
+    {
+      "label": "before 1970, truncation toward zero lands high 2",
+      "millis": -6718680132,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1969-10-15T05:41:59.868Z"
+    },
+    {
+      "label": "before 1970, truncation toward zero lands high 3",
+      "millis": -1669026750417,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1917-02-10T13:27:29.583Z"
+    },
+    {
+      "label": "before 1970, truncation toward zero lands high 4",
+      "millis": -808882722180,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1944-05-14T22:21:17.820Z"
+    },
+    {
+      "label": "before 1970, truncation toward zero lands high 5",
+      "millis": -251350535241,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1962-01-13T20:24:24.759Z"
+    },
+    {
+      "label": "one millisecond before the epoch",
+      "millis": -1,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": false,
+      "text": "1969-12-31T23:59:59.999Z"
+    },
+    {
+      "label": "one millisecond after the epoch",
+      "millis": 1,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": false,
+      "text": "1970-01-01T00:00:00.001Z"
+    },
+    {
+      "label": "the epoch",
+      "millis": 0,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": false,
+      "text": "1970-01-01T00:00:00.000Z"
+    },
+    {
+      "label": "year 0001 plus 1 ms",
+      "millis": -62135596799999,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": false,
+      "text": "0001-01-01T00:00:00.001Z"
+    },
+    {
+      "label": "year 9999 last millisecond",
+      "millis": 253402300799999,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": false,
+      "text": "9999-12-31T23:59:59.999Z"
+    },
+    {
+      "label": "leap day 2000 noon .999",
+      "millis": 951825600999,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": false,
+      "text": "2000-02-29T12:00:00.999Z"
+    },
+    {
+      "label": "2026 .001",
+      "millis": 1791194400001,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": false,
+      "text": "2026-10-05T10:00:00.001Z"
+    },
+    {
+      "label": "2026 .999",
+      "millis": 1791194400999,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": false,
+      "text": "2026-10-05T10:00:00.999Z"
+    },
+    {
+      "label": "2026 .500",
+      "millis": 1791194400500,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": false,
+      "text": "2026-10-05T10:00:00.500Z"
+    },
+    {
+      "label": "2026 whole second",
+      "millis": 1791194400000,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": false,
+      "text": "2026-10-05T10:00:00.000Z"
+    },
+    {
+      "label": "2038 rollover .007",
+      "millis": 2147483648007,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": false,
+      "text": "2038-01-19T03:14:08.007Z"
+    },
+    {
+      "label": "2100 .333",
+      "millis": 4107542400333,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": false,
+      "text": "2100-03-01T00:00:00.333Z"
+    },
+    {
+      "label": "+05:30 offset",
+      "millis": 98878436106,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1973-02-18T15:43:56.106+05:30"
+    },
+    {
+      "label": "-07:00 offset",
+      "millis": 400074432093,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1982-09-05T04:47:12.093-07:00"
+    },
+    {
+      "label": "+0530 compact offset",
+      "millis": 56481098086,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1971-10-16T22:41:38.086+0530"
+    },
+    {
+      "label": "-07 hour offset",
+      "millis": 340424387024,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1980-10-14T19:19:47.024-07"
+    },
+    {
+      "label": "+00:00 offset",
+      "millis": 13876468953,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1970-06-10T14:34:28.953+00:00"
+    },
+    {
+      "label": "-23:59 offset",
+      "millis": 24096457244,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1970-10-05T21:28:37.244-23:59"
+    },
+    {
+      "label": "six fraction digits, first three read",
+      "millis": 25851059275,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1970-10-27T04:50:59.275456Z"
+    },
+    {
+      "label": "one fraction digit",
+      "millis": 322938700300,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1980-03-26T17:11:40.3Z"
+    },
+    {
+      "label": "two fraction digits",
+      "millis": 227846771050,
+      "rustTruncationDiffers": false,
+      "swiftTruncationDiffers": true,
+      "text": "1977-03-22T02:46:11.05Z"
+    }
+  ],
+  "description": "Fractional instants for the Date-to-milliseconds rounding rule. Each case is an ISO 8601 caller string and its exact epoch millisecond. Swift: EpochMillis.from(Date(timeIntervalSince1970: Double(millis) / 1000)) and the ARIA instant parser's Date both narrow to millis. Rust: rfc3339_millis(text) and epoch_millis_from_secs(millis as f64 / 1000.0) both equal millis. swiftTruncationDiffers / rustTruncationDiffers record whether a truncating narrowing (Int64(t * 1000), (secs * 1000.0) as i64) of that port's float path misses millis; generated in IEEE-754 float64 arithmetic by scripts outside the repo.",
+  "secondsCases": [
+    {
+      "label": "2026 + 0.7 ms rounds up",
+      "millis": 1791194400001,
+      "rustTruncationDiffers": true,
+      "seconds": 1791194400.0007,
+      "swiftTruncationDiffers": true
+    },
+    {
+      "label": "2026 + 0.4 ms rounds down",
+      "millis": 1791194400000,
+      "rustTruncationDiffers": false,
+      "seconds": 1791194400.0004,
+      "swiftTruncationDiffers": false
+    },
+    {
+      "label": "2026 + 999.6 ms rounds to the next second",
+      "millis": 1791194401000,
+      "rustTruncationDiffers": true,
+      "seconds": 1791194400.9996,
+      "swiftTruncationDiffers": true
+    },
+    {
+      "label": "2026 + 123.7 ms",
+      "millis": 1791194400124,
+      "rustTruncationDiffers": true,
+      "seconds": 1791194400.1237,
+      "swiftTruncationDiffers": true
+    },
+    {
+      "label": "2026 + 500.4 ms",
+      "millis": 1791194400500,
+      "rustTruncationDiffers": false,
+      "seconds": 1791194400.5004,
+      "swiftTruncationDiffers": false
+    },
+    {
+      "label": "0.7 ms before the epoch",
+      "millis": -1,
+      "rustTruncationDiffers": true,
+      "seconds": -0.0007,
+      "swiftTruncationDiffers": true
+    },
+    {
+      "label": "0.4 ms after the epoch",
+      "millis": 0,
+      "rustTruncationDiffers": false,
+      "seconds": 0.0004,
+      "swiftTruncationDiffers": false
+    },
+    {
+      "label": "1999 + 0.6 ms",
+      "millis": 946684800001,
+      "rustTruncationDiffers": true,
+      "seconds": 946684800.0006,
+      "swiftTruncationDiffers": true
+    }
+  ]
+}

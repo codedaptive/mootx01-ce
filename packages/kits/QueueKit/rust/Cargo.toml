@@ -1,5 +1,8 @@
 [package]
 name = "queuekit"
+# autotests is off so no file in tests/ becomes its own program: tests/main.rs includes them all
+# (the unit group), and tests/integration/main.rs includes the integration group's files.
+autotests = false
 version = "0.1.0"
 edition = "2021"
 description = "QueueKit Rust parallel — FilesystemBackend per QUEUEKIT_SPEC"
@@ -8,8 +11,18 @@ description = "QueueKit Rust parallel — FilesystemBackend per QUEUEKIT_SPEC"
 substrate-types  = { path = "../../../libs/SubstrateTypes/rust" }
 intellectus-lib  = { path = "../../../libs/IntellectusLib/rust" }
 serde      = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["preserve_order"] }
+# `raw_value` lets `job::decode_job` keep a member's source text until it is
+# read (src/wire_read.rs): integer fields are read from that text, and a value
+# never read is only syntax-checked, as Swift's JSONDecoder does. Additive; it
+# changes no other parse.
+serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 uuid       = { version = "1", features = ["v4"] }
+# unicode-normalization: NFC for `wire_read::scan`, which refuses an object
+# holding two keys equal under NFC but written differently (QUEUEKIT_SPEC
+# C-9); Rust's std has no normalisation. The crate is the one
+# LocusKit, FactExtractionKit and apps/mootx01 already use, locked once in the
+# workspace Cargo.lock (0.1.25), so no new crate enters the build.
+unicode-normalization = "0.1"
 
 [dependencies.notify]
 version  = "6"
@@ -22,6 +35,20 @@ optional = true
 [dependencies.persistence-kit]
 path     = "../../PersistenceKit/rust"
 optional = true
+
+# scripts/moot-test reads test-features and passes --features <list> to the
+# test run for this crate. The PersistenceKit-backed tests are gated on the
+# "persistencekit" feature. Whole files: checkpoints, checkpoint_probe,
+# await_drain_snapshot and release_jobs each open with an inner
+# `#![cfg(feature = "persistencekit")]`, and parity is gated on its mod line in
+# tests/main.rs. Single cases inside a file: bounded_claim, reclaim_in_flight
+# and stream_scoped keep their Filesystem cases and gate the PersistenceKit
+# ones. Without this block
+# `make test-one` runs the default Filesystem-only build and those tests compile
+# to zero tests, so a regression in the backend the encode drain depends on
+# would pass unnoticed.
+[package.metadata.moot-test]
+test-features = ["persistencekit"]
 
 [features]
 # `watch` is included by default: on Linux RecommendedWatcher uses inotify
@@ -42,36 +69,10 @@ name = "queuekit"
 path = "src/lib.rs"
 
 [[test]]
-name = "conformance"
-path = "tests/conformance.rs"
+name = "main"
+path = "tests/main.rs"
 
-# await_drain await-empty latch + pending_count depth probe parity
-# (Dual-Path Intake P5 / G7). Mirrors AwaitDrainTests.swift over the
-# FilesystemBackend.
 [[test]]
-name = "await_drain"
-path = "tests/await_drain.rs"
-
-# Tests for ToolName + allowlist, QueueKitSchema, PersistenceKitBackend
-# round-trip, and QueueError variants. Requires the "persistencekit" feature.
-[[test]]
-name = "parity"
-path = "tests/parity.rs"
-required-features = ["persistencekit"]
-
-# Contract tests for the polling fallback path. These run when the `watch`
-# feature is disabled (--no-default-features --features filesystem). They
-# verify that poll-based delivery satisfies the same watch() contract as the
-# evented path, and that the fallback is always reachable at runtime.
-[[test]]
-name = "watch_polling"
-path = "tests/watch_polling.rs"
-
-# Contract tests for the evented (notify-backed) watch path and the poll
-# fallback callable from within the evented build. Enabled by default since
-# `watch` is now a default feature. Tests that delivery occurs promptly via
-# OS events and that the poll_watch_loop fallback is correct.
-[[test]]
-name = "watch_evented"
-path = "tests/watch_evented.rs"
-required-features = ["watch"]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false

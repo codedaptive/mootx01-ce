@@ -13,14 +13,12 @@ import Foundation
 /// it to prevent one agent's diary from appearing in another's
 /// wing-filtered recall results.
 ///
-/// `embeddingModelID` is present from Rev 1.0 for the same
-/// reason as on `Drawer`: the modelID-tagging contract must be
-/// enforceable from day one even though embeddings are not yet
-/// generated.
+/// `embeddingModelID` is present for the same reason as on `Drawer`: the
+/// modelID-tagging contract must be enforceable. This type never generates
+/// embeddings.
 ///
-/// `tombstonedAt` and `removedByBatch` are present from
-/// Rev 1.0 so the schema does not need to migrate when the
-/// soft-delete workflow lands.
+/// `tombstonedAt` and `removedByBatch` are columns in the diary table. This
+/// type carries them through its initializer; it does not set them.
 public struct DiaryEntry: Equatable, Hashable, Codable, Sendable {
 
     /// Stable identifier supplied by the caller. Defaults to a
@@ -50,22 +48,22 @@ public struct DiaryEntry: Equatable, Hashable, Codable, Sendable {
 
     /// Identifier of the embedding model that produced (or will
     /// produce) the vector for this entry. Present for the
-    /// modelID-tagging contract; this mission does not generate
+    /// modelID-tagging contract; this type does not generate
     /// embeddings.
     public let embeddingModelID: String
 
-    /// When this entry was tombstoned, if it has been.
-    /// Reserved for the Rev 2.0 soft-delete workflow.
+    /// When this entry was tombstoned, if it has been. Nil unless a caller
+    /// supplies a value.
     public let tombstonedAt: Date?
 
     /// Batch identifier used for receipt-based rollback of a
-    /// tombstone. Reserved for the Rev 2.0 soft-delete workflow.
+    /// tombstone. Nil unless a caller supplies a value.
     public let removedByBatch: String?
 
     /// Operational bitmap encoding `DiaryEventClass` (bits 0–3),
     /// `DiarySeverity` (bits 4–6), `DiaryActorClass` (bits 7–9),
     /// `DiaryBatchMembership` (bits 10–12), and `requiresFollowup`
-    /// (bit 13) per `GENIUSLOCUS_ARCHITECTURE_SPEC_v0.35.md` § 5.6.
+    /// (bit 13) per `GENIUSLOCUS_ARCHITECTURE_SPEC.md` § 5.6.
     /// Bits 14–63 reserved. Defaults to 0 (capture / trace / user /
     /// standalone / informational). Decoded via the accessors on
     /// `DiaryOperational.swift`.
@@ -80,9 +78,8 @@ public struct DiaryEntry: Equatable, Hashable, Codable, Sendable {
     /// falls back to the implicit `RecallTraceItem.used` source (§ 3.1
     /// step 1b, implemented by `RecallTraceRewardSource`).
     ///
-    /// Stored as REAL nullable in SQLite. The column is present in the v1
-    /// schema (fresh CREATE); no migration machinery is needed because no
-    /// estate data has shipped pre-v1.0.
+    /// Stored as REAL nullable in SQLite. It is a score, not a date, so the
+    /// TEXT date rule does not apply.
     public let reward: Double?
 
     /// Human-readable provenance tag describing how `reward` was derived.

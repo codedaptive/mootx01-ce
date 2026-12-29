@@ -1,12 +1,11 @@
-//! reindex_latch_dedupe_tests.rs — Rust twin of
-//! CorpusReindexLatchDedupeTests.swift.
+// codechi:test rit
+//! reindex_latch_dedupe_tests.rs — manifest-flag dedupe for the reindex latch.
 //!
-//! Discriminating tests for the manifest-flag dedupe fix in
-//! `reindex_required`. Finding E (commit bc0e989): `pending_count_for_stream`
-//! counts only `status = 'new'` rows. Once the drainer claims the marker job
-//! ('new' → 'cur'), the count returns 0 and the old code enqueued a second
-//! rebuild job. The fix reads the durable manifest flag before touching the
-//! queue — returning early when a rebuild is already owed.
+//! Discriminating tests for the manifest-flag dedupe in
+//! `reindex_required`. `pending_count_for_stream` counts only `status = 'new'` rows.
+//! Once the drainer claims the marker job ('new' → 'cur'), the count returns 0 and
+//! a second rebuild job would be enqueued. The check reads the durable manifest flag
+//! before touching the queue, returning early when a rebuild is already owed.
 //!
 //! Covered windows:
 //!   (i)  job is 'cur' (claimed, not yet completed) — pending_count == 0
@@ -102,8 +101,8 @@ fn read_manifest_flag(storage: &dyn Storage) -> Option<String> {
 
 /// Window (i): second call after the marker job is claimed ('cur').
 ///
-/// Without the fix, `pending_count_for_stream` returns 0 for claimed jobs and
-/// a second enqueue fires. With the fix, the manifest flag check returns early.
+/// Without the manifest check, `pending_count_for_stream` returns 0 for claimed jobs and
+/// a second enqueue fires. With the check, the manifest flag returns early.
 #[test]
 fn second_call_after_claim_produces_one_job() {
     let storage = dedupe_manifest_storage();
@@ -122,7 +121,7 @@ fn second_call_after_claim_produces_one_job() {
 
     // Drain the job — transitions 'new' → 'cur'. pending_count now returns 0.
     let claimed = queue
-        .drain_for_stream(&stream, now_epoch_secs())
+        .drain_for_stream(&stream, 100_000, now_epoch_secs())
         .expect("drain must succeed");
     assert_eq!(claimed.len(), 1, "the reindex marker job must be drainable");
 
@@ -134,8 +133,8 @@ fn second_call_after_claim_produces_one_job() {
         "pending_count must be 0 after claim — this is the vulnerability window"
     );
 
-    // Without the fix, this second call sees pending_count == 0 and enqueues
-    // a new job. With the fix, it sees the manifest flag and returns early.
+    // Without the manifest check, this second call sees pending_count == 0 and enqueues
+    // a new job. With the check, it sees the manifest flag and returns early.
     reindex_required(&queue, storage.as_ref(), NOW_MILLIS)
         .expect("second call must not fail");
 
@@ -170,8 +169,8 @@ fn second_call_after_claim_produces_one_job() {
 
 /// Window (ii): second call after the marker job completes ('done').
 ///
-/// Without the fix, `pending_count_for_stream` returns 0 for completed jobs
-/// and a second enqueue fires. With the fix, the manifest flag check returns
+/// Without the manifest check, `pending_count_for_stream` returns 0 for completed jobs
+/// and a second enqueue fires. With the check, the manifest flag check returns
 /// early.
 #[test]
 fn second_call_after_job_completion_produces_one_job() {
@@ -191,7 +190,7 @@ fn second_call_after_job_completion_produces_one_job() {
 
     // Drain the job ('new' → 'cur') then complete it ('cur' → 'done').
     let claimed = queue
-        .drain_for_stream(&stream, now_epoch_secs())
+        .drain_for_stream(&stream, 100_000, now_epoch_secs())
         .expect("drain must succeed");
     assert_eq!(claimed.len(), 1, "the reindex marker job must be drainable");
 
@@ -217,8 +216,8 @@ fn second_call_after_job_completion_produces_one_job() {
         "no in-flight jobs after the marker job completes"
     );
 
-    // Without the fix, this second call sees pending_count == 0 and enqueues
-    // a new job. With the fix, it sees the manifest flag and returns early.
+    // Without the manifest check, this second call sees pending_count == 0 and enqueues
+    // a new job. With the check, it sees the manifest flag and returns early.
     reindex_required(&queue, storage.as_ref(), NOW_MILLIS)
         .expect("second call must not fail");
 

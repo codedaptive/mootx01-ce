@@ -19,7 +19,7 @@ MOOTx01 is building the layer that changes that.
 
 Our goal is not to trap you inside one assistant. It is to give Claude,
 ChatGPT, Codex, Apple Intelligence, local models, and the tools still to come a
-durable memory they can use—with you in control of what is remembered, what is
+durable memory they can use: with you in control of what is remembered, what is
 shared, and what stays private.
 
 This roadmap is the journey from one local memory estate to personal agentic
@@ -28,7 +28,7 @@ memory, controlled collaboration, and optional server scale.
 Roadmap items are direction, not shipped promises. A feature is shipped when it
 appears in a tagged release and its guide documents what actually works.
 
-## Today — memory that outlives the conversation
+## Today: memory that outlives the conversation
 
 MOOTx01 already gives supported AI tools a local memory estate through ARIA and
 the Model Context Protocol.
@@ -41,7 +41,7 @@ And because MOOTx01 is more than a chat transcript, you can inspect its facts,
 links, journals, trust state, topology, and audit history instead of accepting a
 black box.
 
-## Version 1.0.x — move your knowledge today
+## Version 1.0.x: move your knowledge today
 
 MOOTx01 1.0.x already ships an agent-directed, on-demand round-trip between
 your estate and normal Markdown vaults:
@@ -62,7 +62,7 @@ This workflow is bidirectional when you or your agent initiates it; it is not
 yet a continuously running synchronization service. Vault deletions are
 reported and never automatically erase estate memories.
 
-## Version 1.1 — your Apple devices become memory assistants
+## Version 1.1: your Apple devices become memory assistants
 
 The next chapter is MOOTx01-App: one native product across iOS, iPadOS, and
 macOS.
@@ -99,11 +99,11 @@ The public cross-edition contract is recorded in
 The new Review Center will turn a growing memory estate into something you can
 understand at a glance:
 
-- **MOOT Dashboard** — what your estate remembers now.
-- **Morning Review** — the context, open work, and reminders that matter today.
-- **End-of-Day Review** — what changed, what was decided, and what still needs
+- **MOOT Dashboard**: what your estate remembers now.
+- **Morning Review**: the context, open work, and reminders that matter today.
+- **End-of-Day Review**: what changed, what was decided, and what still needs
   attention.
-- **Weekly Memory Review** — memories that may be stale, duplicated,
+- **Weekly Memory Review**: memories that may be stale, duplicated,
   contradicted, or ready to retire.
 
 MOOTx01 will suggest. You remain in control. Memory changes stay inspectable
@@ -130,10 +130,9 @@ Apple Intelligence availability depends on supported hardware, software,
 language, region, and user settings. MOOTx01 will provide a useful fallback
 when the on-device model is unavailable.
 
-Two local-model workers run on every platform, in both the Swift and Rust
-editions: a cross-encoder reranker that orders recall evidence, and NuExtract,
-a small on-device model that extracts facts from what you capture. Neither
-sends your memories anywhere.
+A local-model worker runs on every platform, in both the Swift and Rust
+editions: a cross-encoder reranker that orders recall evidence. It never sends
+your memories anywhere.
 
 ### Make Obsidian continuous
 
@@ -142,7 +141,7 @@ optional resident mode that automatically maintains eligible memories between
 MOOTx01 and an Obsidian vault.
 
 It will watch both sides, resynchronize after missed changes, surface conflicts
-and blocked items, and keep the estate—not the vault—as the authority. Private,
+and blocked items, and keep the estate (not the vault) as the authority. Private,
 restricted, secret, and non-exportable material will remain outside automatic
 exchange.
 
@@ -171,7 +170,11 @@ Through either one, 1.1 gives you:
 - private comparison of bounded research results;
 - no automatic destructive memory cleanup: retirement waits for you.
 
-## Version 1.2 — your MOOT can meet another MOOT
+## Version 1.2: `mootai`, the local model runner
+
+MOOTx01 uses `mootai` to run models on your own machine.
+
+## Version 1.3: your MOOT can meet another MOOT
 
 Personal memory is only the beginning.
 
@@ -189,14 +192,14 @@ You will be able to see:
 Federation is not a central cloud that takes ownership. It is a controlled
 meeting between estates that remain independently owned.
 
-Version 1.2 also extends the local-agent idea beyond supported Apple devices:
+Version 1.3 also extends the local-agent idea beyond supported Apple devices:
 
 - a native Windows app carrying scheduled reviews, housekeeping, and research
   comparison outside the browser;
 - a learned distiller, adopted only if it measures better than the exact one
   that ships today.
 
-Version 1.2 also plans an optional embedded question answering capability.
+Version 1.3 also plans an optional embedded question answering capability.
 Ask a question, and MOOTx01 retrieves the relevant memories, hands their text
 to a small model installed on your machine, and returns a concise answer with
 references to the memories it used, so the calling AI reads less source
@@ -204,7 +207,7 @@ material. It ships only when a model answers above our accuracy bar and
 abstains when the evidence is thin or contradictory; until then, and whenever
 an answer cannot be trusted, you get the retrieved memories themselves.
 
-Version 1.2 also reorganises the inside of a room. Rooms that grow into the
+Version 1.3 also reorganises the inside of a room. Rooms that grow into the
 thousands of memories gain chests: an internal structure, invisible to you and
 to the AI, that keeps every memory beside the memories most like it and keeps
 the cost of every write small no matter how large the room becomes. Chests
@@ -220,9 +223,9 @@ leverage (see ADR-026):
 - a chest vector, the centre of a chest's memories, as a first stage for
   vector search on very large rooms.
 
-## Version 1.3 — PGlite, pgMOOT, and Postgres anywhere
+## Version 1.4: PGlite, pgMOOT, and Postgres anywhere
 
-MOOTx01 is local first. Version 1.3 brings that idea to two very different
+MOOTx01 is local first. Version 1.4 brings that idea to two very different
 Postgres environments.
 
 **PGlite** will explore a portable Postgres runtime in WebAssembly: a path to
@@ -247,8 +250,9 @@ The contract remains the same:
 |---|---|
 | **1.0.x today** | Your AI can remember beyond one conversation and move eligible knowledge through Obsidian, Markdown, and OKF-compatible vaults |
 | **1.1** | MOOTx01-App brings native agentic memory to iPhone, iPad, and Mac; `moot-mgr` carries it to other platforms with scheduled reviews and research comparison; local-model fact extraction and reranking on every platform; optional automatic Obsidian synchronization builds on the shipped vault workflow |
-| **1.2** | Explicitly paired estates collaborate safely; a native Windows app; optional embedded question answering |
-| **1.3** | PGlite brings portable Postgres to the web; pgMOOT adds optional PostgreSQL server scale |
+| **1.2** | `mootai` runs MOOTx01 models on your own machine |
+| **1.3** | Explicitly paired estates collaborate safely; a native Windows app; optional embedded question answering |
+| **1.4** | PGlite brings portable Postgres to the web; pgMOOT adds optional PostgreSQL server scale |
 
 ## Follow the build
 

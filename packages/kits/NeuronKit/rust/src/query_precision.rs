@@ -1,6 +1,5 @@
 //! Query precision — the discriminative re-rank signal (the precision step of
-//! PreciseRecall, CognitionKit). Rust port of
-//! `NeuronKit/Sources/NeuronKit/Lenses/QueryPrecision.swift`.
+//! PreciseRecall, CognitionKit).
 //!
 //! A coarse hybrid grab (BM25 + vector) keeps recall high but cannot tell
 //! near-duplicates apart: "the indemnity was 46 million marks" and "the
@@ -17,32 +16,32 @@
 //!      bounded bonus.
 //!
 //! Total: every input yields a finite score; an empty query or empty candidate
-//! yields 0. Deterministic: no locale-sensitive transform beyond
-//! `to_lowercase()` (ASCII-folded, matching the Swift port's `lowercased()` on
-//! the ASCII conformance vectors), no clock, no RNG.
+//! yields 0. Deterministic: no locale-sensitive transform beyond `to_lowercase()`
+//! (ASCII-folded; pinned by the ASCII conformance vectors), no clock, no RNG.
+//
+// Over 150 lines: the inline tests, which stay in the module root so their test IDs hold.
+
+mod default_distinctive_bonus;
+mod stopwords;
+mod word_tokens;
+mod distinctive_tokens;
+mod has_distinctive_tokens;
+mod containment_satisfied;
 
 use std::collections::BTreeSet;
 
-/// The default maximum additive bonus a full distinctive-token match
-/// contributes. Matches the Swift `queryPrecision` `distinctiveBonus`
-/// default (0.25).
-pub const DEFAULT_DISTINCTIVE_BONUS: f32 = 0.25;
+use stopwords::STOPWORDS;
 
-/// Stopwords and question words dropped from the query before the content-word
-/// match, so the entity + attribute words carry the signal. A small closed
-/// ASCII list — locale-free, identical to the Swift port — covering the
-/// function words and interrogatives that appear in every near-duplicate.
-const STOPWORDS: &[&str] = &[
-    "what", "which", "who", "whom", "whose", "where", "when", "why", "how", "is",
-    "are", "was", "were", "be", "been", "the", "a", "an", "of", "in", "on", "at",
-    "to", "for", "and", "or", "its", "it", "this", "that", "these", "those",
-];
+pub use default_distinctive_bonus::DEFAULT_DISTINCTIVE_BONUS;
+pub use word_tokens::word_tokens;
+pub use distinctive_tokens::distinctive_tokens;
+pub use has_distinctive_tokens::has_distinctive_tokens;
+pub use containment_satisfied::containment_satisfied;
 
 /// Precision of `candidate` as an answer to `query`, in `[0, 1]`.
 ///
 /// `score = clamp(content_match + bonus * distinctive_rate)`. Pure, total,
-/// deterministic; returns 0 when either side is empty. Mirrors Swift
-/// `NeuronKit.queryPrecision(query:candidate:distinctiveBonus:)`.
+/// deterministic; returns 0 when either side is empty.
 pub fn query_precision(query: &str, candidate: &str, distinctive_bonus: f32) -> f32 {
     let bonus = distinctive_bonus.clamp(0.0, 1.0);
     let candidate_tokens: BTreeSet<String> = word_tokens(candidate).into_iter().collect();
@@ -86,77 +85,6 @@ pub fn query_precision(query: &str, candidate: &str, distinctive_bonus: f32) -> 
     (content_match + bonus * distinctive_rate).min(1.0)
 }
 
-/// Lowercased word tokens of `s`: maximal runs of alphanumerics, case-folded.
-/// Punctuation and whitespace are separators. Mirrors Swift `wordTokens`.
-pub fn word_tokens(s: &str) -> Vec<String> {
-    s.to_lowercase()
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|t| !t.is_empty())
-        .map(String::from)
-        .collect()
-}
-
-/// The query's DISTINCTIVE tokens, case-folded: a token is distinctive when it
-/// carries a digit (a number) or is a proper noun (its ORIGINAL casing has an
-/// uppercase letter AND it is not in the STOPWORDS list). Returned case-folded
-/// to match the candidate's folded token set. Mirrors Swift `distinctiveTokens`.
-///
-/// Stopwords are excluded BEFORE the uppercase check so sentence-initial
-/// function words ("What", "Who", "The") are not incorrectly classified as
-/// distinctive proper nouns. A stopword that contains a digit is still treated
-/// as distinctive (e.g. a hypothetical stopword with a numeral).
-pub fn distinctive_tokens(s: &str) -> BTreeSet<String> {
-    // Split the ORIGINAL string (casing preserved) so proper-noun detection
-    // can see the uppercase letters.
-    let mut out = BTreeSet::new();
-    for token in s.split(|c: char| !c.is_alphanumeric()).filter(|t| !t.is_empty()) {
-        let lower = token.to_lowercase();
-        let has_digit = token.chars().any(|c| c.is_numeric());
-        let has_upper = token.chars().any(|c| c.is_uppercase());
-        // Exclude stopwords from the uppercase-proper-noun test: sentence-initial
-        // words like "What" / "Who" / "The" are NOT distinctive. A token that
-        // contains a digit bypasses the stopword check (numeric tokens are always
-        // distinctive regardless of the stopword list).
-        let is_stopword = STOPWORDS.contains(&lower.as_str());
-        if has_digit || (has_upper && !is_stopword) {
-            out.insert(lower);
-        }
-    }
-    out
-}
-
-/// Whether `query` contains at least one distinctive token (a number or a word
-/// with an uppercase letter). When true, the exact-token gate in
-/// `moot_recall_precise` applies: a result set where no candidate contains any
-/// of those tokens should be suppressed (not_found) rather than returned as a
-/// confident ranked list. Mirrors Swift `NeuronKit.hasDistinctiveTokens`.
-pub fn has_distinctive_tokens(query: &str) -> bool {
-    !distinctive_tokens(query).is_empty()
-}
-
-/// Whether at least one of `candidate_contents` satisfies the distinctive-token
-/// containment gate for `query`. Returns `true` when:
-///   - the query has no distinctive tokens (gate does not apply), OR
-///   - at least one candidate's content contains at least one distinctive token
-///     from the query (i.e. `token_exact_rate` for that candidate > 0).
-///
-/// When this returns `false`, the recall set is a confident non-match.
-/// Mirrors Swift `NeuronKit.containmentSatisfied(query:candidateContents:)`.
-pub fn containment_satisfied(query: &str, candidate_contents: &[&str]) -> bool {
-    let distinctive = distinctive_tokens(query);
-    if distinctive.is_empty() {
-        return true;
-    }
-    for content in candidate_contents {
-        let tokens: BTreeSet<String> = word_tokens(content).into_iter().collect();
-        // Any match where at least one distinctive token is present passes.
-        if distinctive.iter().any(|t| tokens.contains(t)) {
-            return true;
-        }
-    }
-    false
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -191,8 +119,6 @@ mod tests {
         assert!((s - 1.0).abs() < 1e-6, "expected full content match, got {s}");
     }
 
-    // Wave B, Part 1a — containment gate helpers
-
     #[test]
     fn has_distinctive_tokens_detects_numbers_and_proper_nouns() {
         assert!(has_distinctive_tokens("the indemnity was 46 million marks"));
@@ -204,11 +130,10 @@ mod tests {
         assert!(!has_distinctive_tokens(""));
     }
 
-    // Regression guard: sentence-initial stopwords ("What", "Who", "The") must NOT
-    // be treated as distinctive proper nouns. Before this fix, any token with an
-    // uppercase letter was distinctive regardless of whether it was a stopword.
-    // The gate in moot_recall_precise would suppress all results for sentence queries
-    // because no candidate contains "what", "the", or "who" as a literal token.
+    // Sentence-initial stopwords ("What", "Who", "The") must NOT be treated as
+    // distinctive proper nouns: otherwise the moot_recall_precise gate would
+    // suppress all results for sentence queries, since no candidate contains
+    // "what", "the", or "who" as a literal token.
     #[test]
     fn sentence_initial_stopwords_are_not_distinctive() {
         // "What" — sentence-initial stopword with uppercase. Must NOT be distinctive.
@@ -236,13 +161,11 @@ mod tests {
         );
     }
 
-    // Regression guard for the moot_recall_precise gate: a sentence-form query
-    // that begins with "What" must yield candidate hits, not 0 results. Before the
-    // fix, distinctive_tokens("What is the indemnity") returned {"what"}, causing
-    // containment_satisfied to suppress all candidates.
+    // Gate regression: a sentence-form query that begins with "What" must yield
+    // candidate hits, not 0 results (distinctive_tokens must not return {"what"}).
     #[test]
     fn sentence_query_does_not_suppress_candidates() {
-        // "What is the indemnity" — after fix: no distinctive tokens, gate passes.
+        // "What is the indemnity": no distinctive tokens, so the gate passes.
         let q = "What is the indemnity";
         assert!(
             containment_satisfied(q, &["the indemnity was 46 million marks", "indemnity clause"]),

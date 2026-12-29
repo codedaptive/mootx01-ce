@@ -6,7 +6,7 @@
 // discarded, which is what `.other` represents here.
 //
 // This is the return type of `LatticeLib.wordClass(_:)`. It is pure
-// data with a byte-identical shape to the Rust port's `WordClass`
+// data with a byte-identical shape across ports: the `WordClass`
 // enum, so the two legs agree on every shared conformance vector.
 
 import Foundation
@@ -19,7 +19,7 @@ import Foundation
 ///
 /// String-backed so the value serializes to a stable, human-readable
 /// JSON form (`"noun"` / `"verb"` / `"other"`) that the shared
-/// conformance vectors and the Rust port both read.
+/// conformance vectors read.
 public enum WordClass: String, Equatable, Sendable, Codable {
 
     /// The token is a noun. Kept by Step 1.

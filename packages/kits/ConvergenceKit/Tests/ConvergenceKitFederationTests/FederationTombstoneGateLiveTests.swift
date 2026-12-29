@@ -1,55 +1,18 @@
 // FederationTombstoneGateLiveTests.swift
 //
-// Gap 6 headline test (Bob, D38.1): PROVE THE FEDERATION TOMBSTONE GATE LIVE.
+// Proves the Federation tombstone gate fires at real HLC magnitude, above the 40-bit
+// ceiling (0xFF_FFFF_FFFF). Two gates apply:
+//   - Row grain: applyInbound compares the incoming HLC with the stored row HLC in
+//     _fed_sync_meta, which is full-width (sync_hlc_wire).
+//   - Column grain: FieldLWWMerge.tombstoneWins compares a tombstone with the stored
+//     column HLCs (ColumnHLCStore) under fieldLevelLWW.
 //
-// gap-2's stale-resurrect guard (readFedTombstoneHLC / the edit-beats-delete
-// rule in FieldLWWMerge.tombstoneWins, and the equivalent
-// `.lastWriterWinsByHLC` gate `decoded.hlc < localHLC`) was SUBSUMED by gap
-// 6 on the Federation leg specifically, in a way it was NOT on the CloudKit
-// leg — this file exists to prove exactly that distinction and to close it.
-//
-// WHY FEDERATION'S ROW-GRAIN GATE WAS ACTIVELY BROKEN (not just latently
-// inconsistent, unlike CloudKit's):
-// Federation's WIRE format (`SyncRecord.hlc: PackedHLC`, record.rs) has
-// ALWAYS been lossless — a plain JSON-Codable struct, never routed through
-// `HLC.packed`/`HLC::packed()` anywhere in the Federation transport path.
-// `_fed_sync_meta.sync_hlc` (PERSISTED, pre-gap-6) WAS truncated via
-// `hlc.packed()`/`hlc.packed` (the 40-bit mask, HLC.swift:99-104). So
-// Federation's row-grain gate compared a LOSSLESS incoming HLC (from the
-// wire) against a LOSSY persisted-local HLC — a genuine, ACTIVE mismatch at
-// any real 2026-era magnitude, not a merely-latent one.
-//
-// CONTRAST — why CloudKit's row-grain gate was NOT actively broken the same
-// way (see RowKeyDeterminismOrderingMoneyTests.swift and
-// ColumnHLCStore.swift's file headers for the full history): CloudKit's
-// OutboxEntry (pre-gap-6) ALSO truncated the HLC via `HLC.packed` BEFORE it
-// ever reached CKRecordMapping's encoder, so the value entering the wire was
-// ALREADY damaged upstream — CKRecordMapping's own 48-bit packing scheme
-// (packed()/unpacked(), CKRecordMapping.swift:342-355) has plenty of
-// headroom and does not itself truncate, but it cannot recover precision
-// that was already discarded before it saw the value. Both sides of
-// CloudKit's row-grain comparison were therefore CONSISTENTLY truncated
-// (via the same 40-bit `HLC.packed`), which is why that specific gate
-// (unlike Federation's) remained self-consistently correct within the same
-// wrap band even before gap 6 — this is exactly why gap 5's money test
-// used `.lastWriterWinsByHLC` to isolate its own claim from the
-// column-grain defect, and CKRecordMapping.swift needed NO change for gap 6
-// (verified explicitly during gap 6's implementation).
-//
-// THIS TEST proves, at REAL HLC magnitudes (not the small synthetic values
-// every pre-gap-6 FederationLWWTests/FederationTombstoneTests vector used —
-// the same "vectors starting below the real seam" pattern already called
-// out for gap 5's rowKey vectors and gap 6's column-grain money test):
-//   (a) a stale delete (tombstone) arriving with an OLDER HLC than a local
-//       column edit is correctly REJECTED — edit-beats-delete, the row
-//       survives (gap 2's tombstoneWins guard actually firing).
-//   (b) a stale edit arriving with an OLDER HLC than an already-applied
-//       tombstone does NOT resurrect the row — the gap-2 stale-resurrect
-//       guard (`readFedTombstoneHLC` + the `decoded.hlc < tombstoneHLC`
-//       reject in the `.fieldLevelLWW` normal-apply arm) actually firing.
-//
-// Both scenarios are red-before/green-after verified against the gap-6 fix
-// via targeted `git stash` in the completion report.
+// Scenarios:
+//   (a) a stale delete, with an older HLC than a local column edit, is rejected, so the
+//       row survives (edit-beats-delete). fieldLevelLWW.
+//   (b) a stale edit, with an older HLC than an applied tombstone, does not resurrect the
+//       row. lastWriterWinsByHLC.
+//   (c) the same as (b), under fieldLevelLWW.
 
 import Testing
 import Foundation
@@ -64,11 +27,8 @@ struct FederationTombstoneGateLiveTests {
 
     // MARK: - Fixture
 
-    /// Real-magnitude physicalTime vectors, matching the ones used
-    /// throughout gap 6 (FieldLevelLWWFullWidthOrderingMoneyTests.swift,
-    /// same_column_real_magnitude_* in field_lww_engine_tests.rs) for
-    /// direct cross-test parity. Both exceed the old 40-bit truncation
-    /// ceiling (`0xFF_FFFF_FFFF`, ~1.0995e12).
+    /// Real-magnitude physicalTime values. Both exceed `truncationCeiling`,
+    /// 0xFF_FFFF_FFFF (about 1.0995e12), the largest value a 40-bit field holds.
     static let truncationCeiling: Int64 = 0xFF_FFFF_FFFF
     static let olderMs: Int64 = 1_784_477_440_577
     static let newerMs: Int64 = 1_784_477_500_577
@@ -138,17 +98,8 @@ struct FederationTombstoneGateLiveTests {
 
     // MARK: - (a) edit-beats-delete at real magnitude, fieldLevelLWW
     //
-    // NOTE on isolation: this scenario is gated by
-    // `FieldLWWMerge.tombstoneWins(tombstoneHLC:localColumnHLCs:)`, which
-    // compares against COLUMN-grain HLCs (`ColumnHLCStore.readAll`) — the
-    // part of gap 6 fixed earlier in this same pass, alongside the CloudKit
-    // column-grain fix. Verified red-before/green-after in isolation from
-    // (b)/(c) below: stashing ONLY FederationSyncEngine.swift's row-grain
-    // changes (sync_hlc_wire) leaves this test GREEN (column-grain fix is
-    // in a separate file and unaffected), while (b) and (c) — gated by the
-    // ROW-grain `readFedTombstoneHLC`/`sync_hlc_wire` — correctly go RED.
-    // This test's value is proving edit-beats-delete holds for Federation
-    // specifically at real magnitude, not isolating the row-grain fix.
+    // This scenario is gated by FieldLWWMerge.tombstoneWins(tombstoneHLC:localColumnHLCs:),
+    // which compares against the column HLCs read from ColumnHLCStore.
     @Test("(a) stale tombstone (older HLC) does not delete a row edited at a newer HLC — fieldLevelLWW, real magnitude")
     func staleDeleteRejectedRealMagnitudeFieldLWW() async throws {
         let storage = try await makeStorage()
@@ -189,7 +140,7 @@ struct FederationTombstoneGateLiveTests {
         let actor = FederationStateActor()
         let rowID = UUID()
 
-        // Seed the row, then delete it at the NEWER real-magnitude HLC.
+        // Seed the row at the OLDER HLC, then delete it at the NEWER real-magnitude HLC.
         try await actor.applyInbound(
             makeUpsert(id: rowID, note: "temp", hlcTime: Self.olderMs, columnHLC: false),
             syncedTable: Self.lwwTable, storage: storage)
@@ -215,7 +166,7 @@ struct FederationTombstoneGateLiveTests {
                 "gap 6 federation tombstone gate LIVE: stale edit (older HLC) arriving after a tombstone must NOT resurrect the row")
     }
 
-    // MARK: - (c) same scenario as (b) but under fieldLevelLWW (gap 2's actual arm)
+    // MARK: - (c) same scenario as (b) but under fieldLevelLWW
 
     @Test("(c) stale edit (older HLC) does not resurrect a row already tombstoned at a newer HLC — fieldLevelLWW, real magnitude")
     func staleEditDoesNotResurrectRealMagnitudeFieldLWW() async throws {
@@ -234,8 +185,8 @@ struct FederationTombstoneGateLiveTests {
             table: "items", where: .eq(Column(table: "items", name: "id"), .uuid(rowID)))
         #expect(rowsAfterDelete.isEmpty, "test precondition: row must be deleted")
 
-        // Gap 2's specific guard: a stale edit older than the row-grain
-        // tombstone HLC, in the .fieldLevelLWW normal-apply arm.
+        // A stale edit older than the row-grain tombstone HLC, in the .fieldLevelLWW
+        // normal-apply arm.
         try await actor.applyInbound(
             makeUpsert(id: rowID, note: "STALE-must-not-resurrect", hlcTime: Self.olderMs, columnHLC: true),
             syncedTable: Self.fieldLWWTable, storage: storage)

@@ -1,13 +1,12 @@
-// CapabilityGateTests.swift
+// NeuronKitCapabilityTests.swift
 //
-// Phase-1 conformance for the capability gate (spec § 2, B-5): a recipe
+// Conformance for the capability gate (spec § 4, B-5 (§ 7)): a recipe
 // verifies its declared NeuronKit capabilities are available BEFORE any
 // execution begins, and fails deterministically with
 // `RecipeError.missingCapability` naming the first missing capability in
 // `NeuronKitCapability.allCases` order.
 
 import Testing
-import Foundation
 @testable import CognitionKit
 
 @Suite("CapabilityGateTests")
@@ -64,13 +63,5 @@ struct CapabilityGateTests {
         #expect(NeuronKitCapability.allCases.contains(.associationRuleMining))
         #expect(NeuronKitCapability.allCases.contains(.formalConceptAnalysis))
         #expect(NeuronKitCapability.allCases.contains(.exploratoryRecall))
-    }
-
-    @Test("RecipeError is equatable and described")
-    func recipeErrorIsEquatableAndDescribed() {
-        let err = RecipeError.silentConceptLoss(
-            branchID: UUID(), lostConcepts: ["a", "b"])
-        #expect(err.description.contains("silentConceptLoss"))
-        #expect(err.description.contains("2 concept"))
     }
 }

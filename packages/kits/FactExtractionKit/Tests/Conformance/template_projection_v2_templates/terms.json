@@ -1,0 +1,70 @@
+{
+  "schema_version": 2,
+  "template": "terms",
+  "parent": "Transactions",
+  "shape": "fact",
+  "fields": [
+    "actor",
+    "action",
+    "object",
+    "when",
+    "where",
+    "outcome",
+    "amount"
+  ],
+  "field_types": {
+    "actor": "string",
+    "action": "string",
+    "object": "string",
+    "when": "string",
+    "where": "string",
+    "outcome": "string",
+    "amount": "string"
+  },
+  "required_fields": [
+    "action"
+  ],
+  "variants": {},
+  "model_field_aliases": {
+    "actor": "Actor",
+    "action": "Action",
+    "object": "Object",
+    "when": "When",
+    "where": "Where",
+    "outcome": "Outcome",
+    "amount": "amount"
+  },
+  "bit": 30,
+  "slot_map": {
+    "actor": [
+      "party"
+    ],
+    "object": [
+      "agreement"
+    ],
+    "action": [
+      "term",
+      "agreement"
+    ],
+    "when": [
+      "when_as_written"
+    ]
+  },
+  "fixed": {},
+  "extras": [
+    "amount"
+  ],
+  "projection": {
+    "subject": [
+      "actor",
+      "object",
+      "action"
+    ],
+    "predicates": [
+      {
+        "predicate": "other_fact",
+        "object": "action"
+      }
+    ]
+  }
+}

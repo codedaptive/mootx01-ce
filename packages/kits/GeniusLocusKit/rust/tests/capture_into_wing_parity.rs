@@ -1,3 +1,4 @@
+// codechi:test rit
 // capture_into_wing_parity.rs — GLK-level capture-into-wing conformance.
 //
 // Mirrors `CaptureIntoWingTests.swift` (GeniusLocusKitTests). Asserts that
@@ -34,7 +35,9 @@ fn open_one() -> (EstateCoordinator, EstateHandle) {
 /// Resolve (wing_name, room_name) for a drawer via the coordinator's
 /// node-tree lookup (node-tree integrity: Drawer no longer has wing/room fields).
 fn resolve_wing(coord: &EstateCoordinator, handle: &EstateHandle, drawer: &Drawer) -> String {
-    let names = coord.resolve_drawer_node_names(handle, &[drawer.parent_node_id.clone()]);
+    let names = coord
+        .try_resolve_drawer_node_names(handle, std::slice::from_ref(&drawer.parent_node_id))
+        .expect("resolve node names");
     names.get(&drawer.parent_node_id)
         .map(|(wing, _room)| wing.clone())
         .unwrap_or_default()
@@ -73,7 +76,8 @@ fn glk_capture_explicit_wing_drawer_lands_in_wing() {
 #[test]
 fn glk_capture_personal_wing_drawer_lands_in_personal() {
     let (coord, handle) = open_one();
-    let frame = frame_with_wing("personal diary entry via GLK", Some("Personal"));
+    // Only wing routing is under test; a one-letter body needs no noun enrichment.
+    let frame = frame_with_wing("I", Some("Personal"));
     let drawer = coord.capture(&handle, frame, NOW).expect("capture");
     let wing = resolve_wing(&coord, &handle, &drawer);
     assert_eq!(wing, "Personal");

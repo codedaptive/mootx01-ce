@@ -1,10 +1,10 @@
 ---
 title: GeniusLocus Engineering Specification Cookbook
-version: 2.0.0
+version: 2.1.0
 status: accepted-1.1-target
 description: "The substrate math contract: every conformance-gated primitive, its algorithm, and its cross-language reference behavior. Math-first, annotation only where needed to implement; integrates the mathematical canon, the conformance harness (31 cross-language-pinned primitives), and the Clock Triangle, Capture Genesis Event, Row Identity UUID, and SubstrateLib four-package decisions. An implementer reads it once and ships code. 2.0.0: replaced stored-distillation bit semantics with the legacy flag boundary; documented spanIndexed and removed obsolete column-write instructions."
 author: MOOTx01 maintainers
-date: 2026-09-06
+date: 2026-12-09
 relates_to:
   - docs/engineering/HARNESS_REFERENCE.md (the 31 conformance-gated primitives, agentic discovery index)
   - docs/engineering/SYSTEM_ENGINEERING_REFERENCE.md (cross-cutting system, identity, persistence, and federation rules)
@@ -48,7 +48,7 @@ v1.0 brings in scope.
    The capture verb writes one sealed event into the audit log
    with `prior = none`, through the same `AuditGate` every
    mutator passes through. The audit log is now genuinely the
-   source of truth — `project_state_at(row, T)` does not need a
+   source of truth: `project_state_at(row, T)` does not need a
    live-row seed for any T ≥ the genesis HLC. `bitmap_audit` and
    `provenance_audit` tables, triggers, and types are retired.
 
@@ -64,8 +64,8 @@ v1.0 brings in scope.
    compute), SubstrateKernel (bandwidth-bound bit operations,
    the §17.6 measured hot-path kernels), SubstrateML (cold-
    path / dreaming algorithms), and SubstrateLib (the retained
-   orchestration layer — nine-verb mechanics, row-state automaton,
-   AuditGate — over the other three). Kits depend on whichever
+   orchestration layer (nine-verb mechanics, row-state automaton,
+   AuditGate) over the other three). Kits depend on whichever
    combination they need. This makes I-25 (one implementation
    per atomic) explicit in the build graph.
 
@@ -75,7 +75,7 @@ v1.0 brings in scope.
    primitive's canonical test vector. (Grown to 24 post-v1.0: the
    F18.2b promotion adds `bit_field_masked_equals` at CRC
    0x54f6c65f; see §18.2.) `HARNESS_REFERENCE.md` is the agentic
-   discovery index — every kit and every future port consults it
+   discovery index: every kit and every future port consults it
    first to avoid reinventing the wheel (I-25 enforcement).
 
 6. **`sealed` adjective bit 27 (amends §2.3).** Adjective bit 27
@@ -206,35 +206,39 @@ The substrate explicitly does not provide:
 
 ### §1.4. One implementation per atomic (I-25)
 
-**I-25. Every substrate atomic lives in SubstrateLib and is consumed
-by name.** A substrate atomic is any operation on the bit shape of a
+**I-25. Every substrate atomic lives in the substrate packages and is
+consumed by name.** A substrate atomic is any operation on the bit shape of a
 row or the content identity of an event: bitfield extract/write,
 bitmask, shift, AND / OR / XOR, popcount, Hamming distance,
 fold / reduce, the SHA-256 content hash, and the Hybrid Logical Clock.
-No kit reimplements these — not one line. Kits call the named
-SubstrateLib operation (`BitField.extractField`, `SHA256.hash`,
-`HLC.wireBytes`, the §3 fingerprint family, the §8 reductions) and
-supply only the cookbook-named shifts, widths, and field meanings.
+No kit reimplements these: not one line. Kits call the named
+substrate operation (`BitField.extractField` and `SHA256.hash` in
+SubstrateKernel, `HLC.wireBytes` and the §3 fingerprint family in
+SubstrateTypes, the §8 reductions in SubstrateKernel's kernels) and supply
+only the cookbook-named shifts, widths, and field meanings. The substrate
+ships as four packages (I-30): SubstrateTypes (values), SubstrateKernel
+(hardware-dispatched kernels), SubstrateML (matrix and fold algorithms) and
+SubstrateLib (the verbs, the state machine and the write gate).
 
-This generalizes M1: SubstrateLib does not merely *specify* the math,
-it *executes* it. Three consequences:
+This generalizes M1: the substrate packages do not merely *specify* the
+math, they *execute* it. Three consequences:
 
 1. **One change propagates.** A bit-layout or hash change is one edit
-   in one library; every kit follows without a per-kit sweep.
+   in one substrate package; every kit follows without a per-kit sweep.
 2. **One kernel layer.** Centralizing the single-row atomics is the
    precondition for lifting the bulk paths (OR-reduction, Hamming
    batch, popcount batch) into a portable SIMD / Metal / NEON kernel
    (§4.4, I-19).
-3. **One hard port.** SubstrateLib is the only difficult port. Once
+3. **One hard port.** The substrate packages are the only difficult port. Once
    its conformance corpus passes on a new platform, every kit works
-   there with no per-kit re-verification — the conformance corpus *is*
+   there with no per-kit re-verification: the conformance corpus *is*
    the portability contract.
 
 Reference instances: `BitField` (the §2.3 / §2.4 / §2.5 packed-row
 field operations and the §2.8 verification table), `SHA256` (the §5.1
 audit content address), `HLC` (the §5.2 ingest clock and the §5.6
 HLCGenerator primitive). SQL generated columns that express bit
-predicates inside the storage engine are exempt — they are
+predicates inside the storage engine are exempt: they are
 storage-engine expressions, not kit code.
 
 The conformance gate (the harness at
@@ -244,8 +248,8 @@ enforcement mechanism for I-25. Each of the 23 atomics it pins
 canonical Swift implementation and one canonical Rust
 implementation; the CRC seal proves they compute the same
 function. A kit that reimplements one of these primitives has
-written code that cannot be conformance-checked against the gate
-— which is the operative definition of a non-conforming kit.
+written code that cannot be conformance-checked against the gate:
+which is the operative definition of a non-conforming kit.
 
 ---
 
@@ -267,9 +271,9 @@ Row layout (v1.0):
   -- blob-tier columns (v0.35 §5.10 unchanged)
 ```
 
-**I-29. Row identity is a UUID.** Every row identifier — the
+**I-29. Row identity is a UUID.** Every row identifier (the
 primary key column, the audit event identifier seal, the CloudKit
-`recordName` for synced rows — is a UUID. Deterministic identity
+`recordName` for synced rows) is a UUID. Deterministic identity
 for ingest-from-natural-key callers (e.g. `sourceFile +
 chunkIndex`) derives a deterministic UUID via UUIDv5-style hash
 rather than supplying a free string. The audit write path
@@ -277,7 +281,7 @@ requires the row id to parse as a UUID and fails loudly otherwise.
 
 Background: CloudKit's `CKRecord.ID.recordName` replaces a
 non-UUID-parseable string with a freshly-generated UUID on
-receive, silently breaking identity round-trip — convergence
+receive, silently breaking identity round-trip, convergence
 fails for that row with no exception thrown. The UUID-everywhere
 contract closes that path.
 
@@ -414,77 +418,96 @@ Span indexing uses bit 27 (`spanIndexed`). Content changes clear that bit
 and the span-encode duty sets it after storing span vectors. See
 [the LocusKit interface](../reference/LOCUSKIT_INTERFACE.md).
 
-#### §2.4.2. Vague tier bits — bits 20–23 (Wave 2, 2026-07-29)
+#### §2.4.2. Vague tier bits: bits 20–23 (2026-07-29)
 
 Three fields carved from the four reserved bits above bit 19. They
 encode whether a drawer is a consolidated "vague" item, whether it
 has been subsumed into one, and how deeply it is nested in the
 vague hierarchy.
 
-**Bit 20 — `is_vague`**
+**Bit 20: `is_vague`**
 
-Set iff this drawer is a Wave-2 consolidated vague item: it was
+Set iff this drawer is a consolidated vague item: it was
 synthesised from N ≥ 3 constituent episodic drawers by the
-`consolidateTransactionally` path. Clear for every ordinary drawer.
+`consolidateTransactionally` path, or regenerated over an enlarged
+constituent set by `foldInTransactionally`. Clear for every ordinary drawer.
 
 Wire value: `1 << 20 = 0x100000`.
 
-**Bit 21 — `represented_by_vague`**
+**Bit 21: `represented_by_vague`**
 
 Set iff this drawer is a constituent that has been absorbed into a
 vague item. A drawer with this bit set is excluded from default
-recall (`.recallTier(.currentAndVague)`) — callers must opt in with
+recall (`.recallTier(.currentAndVague)`): callers must opt in with
 `.recallTier(.all)` or `.recallTier(.currentOnly)` to retrieve it
 directly.
 
 Wire value: `1 << 21 = 0x200000`.
 
-**Bits 22–23 — `vague_level` (2-bit field)**
+**Bits 22–23: `vague_level` (2-bit field)**
 
 Encodes nesting depth in the vague hierarchy:
-- `0b00 = 0` — not vague (ordinary episodic drawer or unset).
-- `0b01 = 1` — first-level vague item (constituents are ordinary
+- `0b00 = 0`: not vague (ordinary episodic drawer or unset).
+- `0b01 = 1`: first-level vague item (constituents are ordinary
   drawers, `represented_by_vague = 1`).
-- `0b10 = 2` — second-level vague item (at least one constituent is
-  itself a vague item). The spec caps depth at 2 — vague items
+- `0b10 = 2`: second-level vague item (at least one constituent is
+  itself a vague item). The spec caps depth at 2: vague items
   cannot consolidate into a level-3 item.
-- `0b11` — reserved; never written; if read, treat as level 2.
+- `0b11`: reserved; never written; if read, treat as level 2.
 
 Mask: `0xC00000`. Shift: 22. Decoded by
 `BitField.extractField(operationalBitmap, shift: 22, width: 2)`.
 
 **Invariants for all three fields.**
 
-1. **Set path (is_vague + represented_by_vague):** Only
-   `consolidateTransactionally` / `consolidate_transactionally` sets
-   these bits. The write is atomic: vague capture + N `_consolidated_from`
-   tunnels + N constituent `representedByVague` bit-OR updates occur in
-   one `storage.transaction(.serializable)`. Never set outside this path.
+1. **Set path (is_vague + represented_by_vague):** Two writers:
+   `consolidateTransactionally` / `consolidate_transactionally` and
+   `foldInTransactionally` / `fold_in_transactionally`. The caller sets
+   `is_vague` on the vague drawer it hands them, and each refuses a
+   drawer without it (`InvalidContent`). Each write is one serializable
+   source transaction: the vague capture, one `_consolidated_from` tunnel
+   per constituent, and the `represented_by_vague` bit-OR on each
+   (LOCUSKIT_SPEC § 5 B-2). Never set outside these two paths; plain
+   capture does not refuse a drawer carrying `is_vague` (R-258, Seen).
 
-2. **Clear path (represented_by_vague):** `expungeGated` / `expunge_gated`
-   — when expunging a vague item (`is_vague = 1`), the same transaction
+2. **Clear path (represented_by_vague):** `expungeGated` / `expunge_gated`,
+   when expunging a vague item (`is_vague = 1`), the same transaction
    that tombstones the vague row clears `represented_by_vague` on all
    constituent rows discovered via `_consolidated_from` tunnels. One
    level per death; does not recurse into nested vague hierarchies.
 
-3. **Fold-in (§5.1):** `foldIn` / `fold_in` is the ONLY mechanism that
-   adds a new constituent to an existing vague item. It sets
-   `represented_by_vague` on the new constituent and optionally updates
-   `vague_level` on the vague item, all in one transaction.
+3. **Fold-in:** `foldInTransactionally` / `fold_in_transactionally` is
+   the ONLY mechanism that adds constituents to an existing vague item.
+   It leaves the prior's content unchanged. It captures a regenerated v2
+   in the prior's lineage over the full enlarged set and, in the same
+   transaction, supersedes the prior (a named predecessor, R-210) with
+   one `supersedes` tunnel v2 → prior, writes one `_consolidated_from`
+   tunnel per member, and sets `represented_by_vague` on each
+   (LOCUSKIT_SPEC § 5 B-2, Fold-in). A consolidation never supersedes:
+   it refuses a vague drawer whose lineage already holds a living
+   drawer (R-258).
 
-4. **vague_level sync:** `vague_level` is set once at consolidation time
-   (from the maximum `vague_level` of any constituent, plus 1). It does
-   not update dynamically as constituents are added via fold-in.
+4. **vague_level sync:** LocusKit stores the level the caller sets and
+   never computes or updates it. The GeniusLocusKit consolidation cycle
+   sets a consolidation product to 1 + the highest constituent level (an
+   ordinary drawer counts 0), and a fold-in's v2 to max(prior level,
+   1 + the highest level in the enlarged set). A captured drawer's level
+   never changes; a fold-in writes a new v2.
 
-5. **Level cap:** `consolidateTransactionally` rejects a cluster if any
-   constituent has `vague_level = 2`. The rejection is logged (D10
-   rejection counter) but does not crash.
+5. **Level cap:** D8 (`vague_level_cap: 2`) is enforced by the
+   GeniusLocusKit consolidation cycle, not by LocusKit. A vague item at
+   the cap stays out of the cycle's pool, and a cluster or fold-in whose
+   product would exceed the cap is skipped with its members untouched.
+   Neither LocusKit writer reads `vague_level`. The D10 drift counter
+   (`foldInRejections` / `fold_in_rejections`) counts fold-in candidates
+   whose nearest vague item lies beyond the distance ceiling, not cap
+   skips.
 
-6. **Migration:** 1.0.x rows carry `0` for all three fields — the bitmap
+6. **Migration:** 1.0.x rows carry `0` for all three fields, the bitmap
    bits are clear, which decodes as not-vague / not-represented /
    level-0. No backfill, no migration guard.
 
-**Practical win.** The Fast Recall tier default (§4.2 — fourth
+**Practical win.** The Fast Recall tier default (§4.2: fourth
 `insertDefaults` axis) inserts `.recallTier(.currentAndVague)` when no
 tier filter is present. This predicate evaluates to:
 
@@ -703,7 +726,7 @@ For AmbientSamples, the dominant-context Q-ID resolution rules:
 Resolution runs at fingerprint extraction time; cache hit rate is
 high in practice.
 
-### §2.8. Bitmap field constants — verification table
+### §2.8. Bitmap field constants: verification table
 
 The v0.35 spec's bitmap encodings were verified against the
 LocusKit Swift implementation during the 2026-05-16 session. Of 22
@@ -738,12 +761,12 @@ table.
 | 21 | Provenance.channel.actuator_outcome | 16 | Provenance.swift `Channel.actuator_outcome` | NEW |
 | 22 | Drawer.feature_flags.is_keystone | bit 17 | DrawerOperational.swift | NEW |
 | 23 | Adjective.dreaming_recalc_required | bit 26 | Adjectives.swift `Adjective.dreamingRecalcRequired` | NEW in v0.36 F17; cross-noun |
-| 24 | Adjective.sealed | bit 27 | Adjectives.swift `Adjective.sealed` | NEW in v1.0; integrity-triangle hint |
+| 24 | Drawer.sealed | bit 27 | Adjectives.swift `Drawer.sealed` | NEW in v1.0; integrity-triangle hint |
 | 25 | Drawer.feature_flags.has_current_representation | bit 19 (0x80000) | DrawerOperational.swift | Legacy name; stored-distillation columns removed at schema 19 |
-| 26 | Drawer.feature_flags.is_vague | bit 20 (0x100000) | DrawerOperational.swift | NEW 2026-07-29 §2.4.2; set iff this drawer is a Wave-2 consolidated vague item |
+| 26 | Drawer.feature_flags.is_vague | bit 20 (0x100000) | DrawerOperational.swift | NEW 2026-07-29 §2.4.2; set iff this drawer is a consolidated vague item |
 | 27 | Drawer.feature_flags.represented_by_vague | bit 21 (0x200000) | DrawerOperational.swift | NEW 2026-07-29 §2.4.2; set iff absorbed into a vague item |
 | 28 | Drawer.feature_flags.vague_level | bits 22–23 (mask 0xC00000, shift 22, width 2) | DrawerOperational.swift | NEW 2026-07-29 §2.4.2; nesting depth 0–2 |
-| 29 | Drawer.operationalBitmap.isAnomalous | bit 26 (0x4000000) | DrawerOperational.swift / drawer_operational.rs | NEW 2026-08-20 §11.18; low-cohesion outlier flag — reads raw operationalBitmap, NOT featureFlags (bit 26 is above the feature-flags region 12–23) |
+| 29 | Drawer.operationalBitmap.isAnomalous | bit 26 (0x4000000) | DrawerOperational.swift / drawer_operational.rs | NEW 2026-08-20 §11.18; low-cohesion outlier flag: reads raw operationalBitmap, NOT featureFlags (bit 26 is above the feature-flags region 12–23) |
 
 Implementations MUST surface this table as an automated conformance
 test that fails when a source constant deviates from spec.
@@ -754,7 +777,7 @@ The 2026-05-16 bitmap-math review surfaced two critical issues
 plus four advisory and four cosmetic. The two critical issues are
 resolved as follows:
 
-**C1 — `mutateAdjective` bypasses DrawerStateValidator.** v0.35's
+**C1: `mutateAdjective` bypasses DrawerStateValidator.** v0.35's
 LocusKit `mutateAdjective` write path did not invoke
 `DrawerStateValidator`, so the row-state automaton (§9) could
 reach forbidden states via mutation that were unreachable via
@@ -768,7 +791,7 @@ LocusKit conformance: `mutateAdjective`, `mutateState`,
 `mutateOperational`, and any future per-field mutate accessor
 share the same validator entry point.
 
-**C2 — `stateExtensionActive` spec contradiction.** v0.35 specified
+**C2: `stateExtensionActive` spec contradiction.** v0.35 specified
 the state-extension flag (adjective bit 16) as both "signals
 state-field overflow available" and "triggers reinterpretation of
 the state field as cluster index." These are not the same thing.
@@ -817,7 +840,7 @@ fingerprint (256 bits):
                                        (§3.5)
 ```
 
-### §3.2. Block 0 — Bitmap-LSH
+### §3.2. Block 0: Bitmap-LSH
 
 Input vector v ∈ {0,1}^192: the concatenation of the three Int64
 bitmap columns.
@@ -831,24 +854,28 @@ for k in 0..63:
     block0[k] = 1 if dot > 0 else 0
 ```
 
-The hyperplane vectors `H_0[0..63]` live in the manifest, immutable
-post-creation (see §16.1).
+The hyperplane vectors `H_0[0..63]` are derived from the estate UUID
+(see §3.7), so they are fixed for the life of the estate and are not
+stored.
 
-### §3.3. Block 1 — Lattice-LSH
+### §3.3. Block 1: Lattice-LSH
 
 Input vector w: concatenation of
 - 16 bits: UDC code prefix bucket (4-digit prefix hashed via
   Fowler-Noll-Vo-1a; "to 16 bits" means the LOW 16 bits of the 64-bit
-  FNV-1a hash, `hash64 & 0xFFFF` — never an XOR-fold)
+  FNV-1a hash, `hash64 & 0xFFFF`: never an XOR-fold)
 - 16 bits: Q-ID direct hash (FNV-1a of the Q-ID integer; low 16 bits
   of the 64-bit hash, `hash64 & 0xFFFF`)
-- 32 bits: Q-ID subclass closure hash (XOR of FNV-1a of each
-  closure member's Q-ID, weighted by 1/depth, truncated to 32 bits)
+- 32 bits: Q-ID subclass closure hash (`FNV.hash16`, the low 16 bits
+  of the 64-bit FNV-1a hash, over the drawer's ancestor closure
+  sorted by the integer part of each Q-ID and joined with `|`,
+  zero-extended to 32 bits; an empty closure hashes to 0)
 
-Total: 64 bits of input. The closure traversal is bounded to depth
-3 (configurable per estate). Cached per Q-ID in the
-`qid_closure_cache` table; cache miss triggers Wikidata SPARQL or
-local-dump query (cost ~50ms one-time).
+Total: 64 bits of input. The closure is LatticeLib's `QIDClosure`:
+the full transitive P31/P279 ancestor closure, excluding the Q-ID
+itself, over the pinned edge graph bundled at build time. The
+runtime never queries Wikidata. Each closure is computed once per
+Q-ID per process and kept in memory (S-112).
 
 Construction same as §3.2 but with 64-bit ±1 hyperplanes
 `H_1[0..63]`.
@@ -857,7 +884,7 @@ This is the *taxonomic-neighborhood* block. Two rows with
 related-but-not-identical Q-IDs have low Hamming distance on this
 block.
 
-### §3.4. Block 2 — Lineage + temporal
+### §3.4. Block 2: Lineage + temporal
 
 Input vector x: concatenation of
 - 16 bits: lineage_id direct hash (FNV-1a; low 16 bits of the 64-bit
@@ -873,10 +900,10 @@ Input vector x: concatenation of
 Total: 64 bits.
 
 This block is what makes posture-aware retrieval work
-(augmentation, leverage scoring) — it encodes "how the user has been
+(augmentation, leverage scoring): it encodes "how the user has been
 treating this row" not just "when it was captured."
 
-### §3.5. Block 3 — Channel + source
+### §3.5. Block 3: Channel + source
 
 Input vector y: concatenation of
 - 6 bits: provenance channel (raw value, §2.5)
@@ -940,25 +967,31 @@ total compute: ~1ms/day. Bandwidth-dominated.
 > bs=256. See §17.6 for the full reconciliation and per-kernel
 > selection breakdown.
 
-### §3.7. Hyperplane seed families (manifest)
-
-Manifest keys (NEW in v0.36):
+### §3.7. Hyperplane seed families (derived from the estate UUID)
 
 ```
-hyperplane_seeds {
-  H_0: [Int8[24]; 64]    -- bitmap-LSH, 192-bit hyperplanes
-  H_1: [Int8[8];  64]    -- lattice-LSH, 64-bit hyperplanes
-  H_2: [Int8[8];  64]    -- lineage+temporal, 64-bit hyperplanes
-  H_3: [Int8[8];  64]    -- channel+source, 64-bit hyperplanes
-}
+H_0: [Int8[24]; 64]    -- bitmap-LSH, 192-bit hyperplanes
+H_1: [Int8[8];  64]    -- lattice-LSH, 64-bit hyperplanes
+H_2: [Int8[8];  64]    -- lineage+temporal, 64-bit hyperplanes
+H_3: [Int8[8];  64]    -- channel+source, 64-bit hyperplanes
 ```
 
-Storage: 24*64 + 8*64*3 = 1536 + 1536 = 3072 bytes per estate.
-Generated at estate creation from a secure PRNG seeded by user
-entropy plus estate_uuid; persisted; **never rotated** within an
-estate version (rotation requires a new estate or a v2 migration).
+Size: 24*64 + 8*64*3 = 1536 + 1536 = 3072 bytes per estate, built
+once in memory and held for reuse. The four families are a pure
+function of the estate UUID (the fingerprint-seed decision of
+2026-05-20):
+a base seed `FNV.hash64("GLfp-base:" + text)`, where `text` is the
+estate UUID in uppercase hyphenated form, is expanded and diversified
+per block, so the four families stay independent (LOCUSKIT_SPEC B-7c;
+`EstateFingerprintFamilies(estateUUID:)` /
+`EstateFingerprintFamilies::new`). Nothing is stored: the manifest has
+no `hyperplane_seeds` key, there is no user entropy, and two replicas
+of one estate compute bit-identical families. The UUID never changes,
+so the families are never rotated. The hyperplanes are LSH
+projections, not secrets.
 
-Federation extends with additional families:
+Federation extends with additional families (design not yet decided
+against the derived model above):
 
 ```
 shared_hyperplane_seeds {
@@ -978,8 +1011,8 @@ but no longer used for new fingerprints.
 ### §3.7.1. Hyperplane family generation
 
 §3.6 specifies the per-block SimHash math (the ±1 hyperplane dot product
-reduced to popcount form) and §3.7 names the manifest slot
-`hyperplane_seeds.H_n`. This subsection specifies the missing link: how
+reduced to popcount form) and §3.7 derives each block's seed from
+the estate UUID. This subsection specifies the missing link: how
 a single u64 **hyperplane seed** deterministically generates the family
 of 64 ±1-valued hyperplanes for one block. The procedure is integer-only
 and platform-independent; two implementations producing the same seed
@@ -1004,7 +1037,7 @@ All arithmetic is modulo `2^64`. Rust wraps natively
 each add and each multiply with `& 0xFFFFFFFFFFFFFFFF` or the family
 diverges silently.
 
-#### Stage 0 — the SplitMix64 `next()` step
+#### Stage 0: the SplitMix64 `next()` step
 
 One `next()` step advances the state and returns one u64 draw. It is the
 sole randomness primitive used everywhere below.
@@ -1028,7 +1061,7 @@ produced byte-wrong-but-plausible ports):
 2. **Do not drop the final avalanche shift `z ^= z >> 31`.** It is the
    last line of the mix and is load-bearing.
 
-#### Stage 1 — expand the u64 seed to 32 bytes (`expand_seed_to_32`)
+#### Stage 1: expand the u64 seed to 32 bytes (`expand_seed_to_32`)
 
 The manifest stores a u64 hyperplane seed; the generator needs 32 seed
 bytes. The expansion is **four** SplitMix64 `next()` rounds carried over
@@ -1048,7 +1081,7 @@ function expand_seed_to_32(seed: u64) -> bytes(32):
 It is **four** rounds, not one. Each round's 8-byte little-endian output
 `z.to_le_bytes()` is written contiguously, lowest-offset round first.
 
-#### Stage 2 — initialize SplitMix64 from the 32-byte seed
+#### Stage 2: initialize SplitMix64 from the 32-byte seed
 
 The generator that draws the planes is seeded from those 32 bytes by
 reading them as four little-endian u64 words `w0..w3` and folding `w1..w3`
@@ -1064,10 +1097,10 @@ function splitmix64_init(seed32: bytes(32)) -> u64:    # returns initial state
 ```
 
 Word 0 is taken verbatim; words 1, 2, 3 are each offset by the golden
-gamma and XOR-folded in. This is **not** symmetric with Stage 1 — word 0
+gamma and XOR-folded in. This is **not** symmetric with Stage 1: word 0
 gets no `+gamma`; the other three do.
 
-#### Stage 3 — draw the 64 planes (the two-draws-per-bit discipline)
+#### Stage 3: draw the 64 planes (the two-draws-per-bit discipline)
 
 A block has `input_bit_length` bits (192 for block 0, 64 for blocks
 1..3) and `word_count = ceil(input_bit_length / 64)` u64 words. Each
@@ -1080,10 +1113,10 @@ call sequence**: plane index `k` is the **outer** loop (0..63 ascending),
 bit index is the **inner** loop (0..input_bit_length−1 ascending). For
 every (plane, bit) the generator is consulted in this order:
 
-- **Draw 1 — density gate.** `r = next()`. If `r` clears the activity
+- **Draw 1: density gate.** `r = next()`. If `r` clears the activity
   test the position is active; otherwise it is inactive and the bit is
   skipped.
-- **Draw 2 — sign.** Drawn **only when the position is active**:
+- **Draw 2: sign.** Drawn **only when the position is active**:
   `sign = next()`. If `sign & 1 == 1` the position is +1 (set the bit in
   `positive_mask`); else it is −1 (set the bit in `negative_mask`).
 
@@ -1119,7 +1152,7 @@ fraction of non-zero (±1) positions per plane.
 
 - **`density >= 1.0` is a hard no-gate case:** every position is active,
   and the density-gate draw (`r`) is **still consumed** to keep the PRNG
-  call sequence identical to the gated path — its value is simply
+  call sequence identical to the gated path: its value is simply
   ignored. (At density exactly 1.0 the naive `r < threshold` test would
   miss the single bit pattern `r == u64::MAX`, since the f64 cast of
   `u64::MAX * 1.0` saturates back to `u64::MAX`; the explicit no-gate
@@ -1127,7 +1160,7 @@ fraction of non-zero (±1) positions per plane.
   conformance vectors use density = 1.0**, so the no-gate path is the
   exercised path.
 - **`density < 1.0`:** `threshold = (u64::MAX as f64 * density) as u64`,
-  i.e. `floor((2^64 − 1) * density)` — note `2^64 − 1`, **not** `2^64`.
+  i.e. `floor((2^64 − 1) * density)`: note `2^64 − 1`, **not** `2^64`.
   A position is active iff its first draw `r < threshold`. (No committed
   vectors exercise this branch yet; the formula is fixed so a port is
   forward-compatible.)
@@ -1150,9 +1183,9 @@ mixed into the seed used to draw the planes. (A separate manifest path,
 `block_families` / `diversified_seed`, *does* diversify one base seed
 across four blocks by FNV-mixing the block index before expansion; that
 path is **not** what the simhash conformance vectors exercise and is out
-of scope for §3.6/§3.7.1 — keep them distinct.)
+of scope for §3.6/§3.7.1: keep them distinct.)
 
-#### Stage 4 — compute the block (§3.6 recap)
+#### Stage 4: compute the block (§3.6 recap)
 
 With the 64 planes built, the 64-bit output follows §3.6 exactly. Pad the
 input vector `v` to `word_count` words with zeros. For each plane `k`
@@ -1165,7 +1198,7 @@ if p > n: set bit k of result        # strict greater-than; ties (p == n) leave 
 ```
 
 The result is the u64 block value. Ties (`p == n`, includes the
-all-inactive plane) resolve to 0 — the comparison is strict `>`.
+all-inactive plane) resolve to 0: the comparison is strict `>`.
 
 #### Serialization
 
@@ -1266,7 +1299,7 @@ discriminative power on unmasked blocks (§3.5 sensitivity input).
 
 ## §4. Runtime layout
 
-### §4.1. 3D binary tensor (canonical runtime view) — I-18
+### §4.1. 3D binary tensor (canonical runtime view): I-18
 
 **I-18. Runtime view is bit-sliced 3D tensor.** The substrate's
 working set is held as memory-mapped bit-slice arrays organized
@@ -1491,7 +1524,7 @@ it returns None.
 This closes a semantic gap in v0.36, where `addDrawer` was an
 INSERT that wrote nothing to the audit log and projection was
 implicitly seeded from the live row. Federation under v0.36 had
-to synthesize an origin event at export time — exactly the case
+to synthesize an origin event at export time: exactly the case
 the federation decision's verbatim-carry rule was designed to
 prevent. v1.0 capture is the fifth gated write path (joining the
 four mutators); the `AuditGate`'s `prior == nil` branch runs
@@ -1540,7 +1573,7 @@ function rebuild_from_audit(estate_uuid: UUID) -> Substrate:
 
 This is the disaster-recovery path (v0.35 F-4) and the sync-
 reconciliation path (v0.36 NEW). Under v1.0 the rebuild is
-self-sufficient — every row's genesis state is in the log (I-26),
+self-sufficient: every row's genesis state is in the log (I-26),
 so cold rebuild from log alone works without consulting the
 live-row store.
 
@@ -1550,7 +1583,7 @@ live-row store.
 
 The Hybrid Logical Clock comparison (§5.2) is paired with a
 generator primitive `HLCGenerator` that issues the stamps. The
-generator is a SubstrateLib atomic per I-25 — identical type
+generator is a SubstrateLib atomic per I-25: identical type
 whether a bare kit or an estate opens it.
 
 ```
@@ -1594,20 +1627,20 @@ operation.
 **I-27. Integrity triangle.** Every audit event carries three
 cross-checking legs:
 
-1. **Plaintext HLC** — the ordering key, produced by `tick()`,
+1. **Plaintext HLC**: the ordering key, produced by `tick()`,
    stored by PersistenceKit as a column on the event row.
-2. **Content+HLC seal** — SHA-256 over the wire fields *including
+2. **Content+HLC seal**: SHA-256 over the wire fields *including
    the full HLC with maker node id*, folded into the event id.
    Computed at `AuditGate.admit`. This binds content and time
    together; moving the event in order or swapping content under
    a stamp breaks the seal.
-3. **Companion HLC seal** — SHA-256 of the HLC alone, stored as
+3. **Companion HLC seal**: SHA-256 of the HLC alone, stored as
    a companion to the plaintext clock value. Timestamp tampering
    is detectable as its own fault class without re-deriving the
    whole event id.
 
 Tamper with any corner and the other two disagree. The seal MUST
-cover the maker node id — "who knew first" is provable only if
+cover the maker node id: "who knew first" is provable only if
 the origin stamp is bound to which maker produced it.
 
 The triangle is **per-maker**. Because GLK is the single maker
@@ -1636,13 +1669,13 @@ bitmap; the bit says only sealed yes or no.
 
 ---
 
-## §5.8. Custody mode — strict versus lazy (v1.0)
+## §5.8. Custody mode: strict versus lazy (v1.0)
 
 Seal state is a trust level, and the cost-and-timing of sealing
 is a **custody choice set per moot at creation**, over one byte-
 identical seal construction. The axis is not secure-vs-casual; it
 is whether a record is a chain-of-custody record or a personal-
-integrity record — whether it must prove something, later, to
+integrity record: whether it must prove something, later, to
 someone who does not trust the author.
 
 **Strict moot** (research notes, priority claims, "I had the idea
@@ -1665,11 +1698,11 @@ it is computed, never *what* it is.
 **Anti-backdating guarantee.** A lazy moot can upgrade to strict
 going forward, but its past lazy-sealed events can never
 retroactively become contemporaneous, because their seals were
-minted at dream-time, not write-time. That is a feature — exactly
+minted at dream-time, not write-time. That is a feature: exactly
 the backdating the system exists to prevent.
 
 **Unsealed window as emergent tier.** An unsealed record is at
-once low custody-trust and high recency — the same physical fact,
+once low custody-trust and high recency: the same physical fact,
 that the seal has not run, seen from two directions. It is the
 freshly-captured, not-yet-consolidated thought. Sealing is
 consolidation; trust rises as a record moves from emergent-
@@ -1679,14 +1712,14 @@ export, be audited, be relied on by another authority) only if
 already sealed, and only a strict seal carries a priority claim.
 
 **Device-edge resolution.** On an iPhone-only deployment, lazy
-mode writes are cryptographically free and instant — tick, gate,
+mode writes are cryptographically free and instant: tick, gate,
 fold, stamp the bit 0, append. The dream-and-seal pass is idle-
 and-power-gated, matching the deferrable-batch window iOS grants
 background compute on its own terms of charging, screen-off, and
 thermals. The pass must be resumable and incremental (the OS
 yanks the background window mid-pass): it runs in HLC order,
 flips bits as it goes, resumes from the first still-unsealed
-record next window. The seal bit IS the work-queue — the queue
+record next window. The seal bit IS the work-queue: the queue
 survives interruption with no separate checkpoint state.
 
 Strict mode is fully supported on the same device, simply slower
@@ -1701,17 +1734,17 @@ act, not a drag on every interaction.
 The federation and backlog cases force three timestamps apart;
 conflating any two loses information that cannot be reconstructed.
 
-1. **Empirical date** — when the thing actually happened in the
+1. **Empirical date**: when the thing actually happened in the
    world. A photo taken in 2015. Content-derived. About the
-   material. Belonging to no clock. Stored as content
-   (`eventTime` per ING-01), sealed at origin, riding along on
+   material. Belonging to no clock. Stored as content,
+  sealed at origin, riding along on
    ingest, never re-stamped.
 
-2. **Origin HLC** — when the system first recorded it. The origin
+2. **Origin HLC**: when the system first recorded it. The origin
    maker's gate stamp. The "who knew it first" proof. Kept
    verbatim under federation (§5.10).
 
-3. **Ingest HLC** — when *your* system recorded receipt. Your
+3. **Ingest HLC**: when *your* system recorded receipt. Your
    maker's stamp. Orders the event in your timeline.
 
 The correction this encodes: a federated item's clock is its
@@ -1721,14 +1754,14 @@ content.
 
 **Empirical date and origin HLC must not be merged into a single
 "authored date" field.** State has exactly one legitimate fold
-order — ingest HLC — which is the order the chain of custody is
+order (ingest HLC) which is the order the chain of custody is
 in. The empirical date is a content attribute to filter and sort
 on, never a fold axis for state. Dual-clock projection was
 considered and rejected; see Appendix A entry OQ-V1-1.
 
 ---
 
-## §5.10. Federation wrap — verbatim, nested triangles (v1.0)
+## §5.10. Federation wrap: verbatim, nested triangles (v1.0)
 
 Verbatim carry is mandatory because the origin stamp is the proof
 of who-knew-first; re-sealing an incoming event under the
@@ -1736,8 +1769,8 @@ receiver's maker would erase the evidence that the origin knew
 it first.
 
 An incoming federated event is **not re-stamped but wrapped**.
-The origin event is carried verbatim — its origin plaintext HLC,
-its origin seal, its origin content — so its triangle stays
+The origin event is carried verbatim (its origin plaintext HLC,
+its origin seal, its origin content) so its triangle stays
 intact and verifies against the origin maker. The receiver
 stamps its own ingest HLC around it and seals the fact that it
 received this event id at this time, and that is the receiver's
@@ -1754,15 +1787,15 @@ far in the past and a recent ingest HLC: same wrap, same nesting.
 
 ---
 
-## §5.11. PersistenceKit's role — declare and enforce, never author
+## §5.11. PersistenceKit's role: declare and enforce, never author
 
 A kit declares integrity policy on the table at build time, as a
 schema property alongside `appendOnly`: HLC-required or not,
 sealed or not, encrypted or not.
 
-**PersistenceKit enforces that policy** — it refuses a write
+**PersistenceKit enforces that policy** (it refuses a write
 missing a required HLC or seal, verifies seals on read, keys on
-`(eventID, hlc)`, and arms append-only — but **it does not
+`(eventID, hlc)`, and arms append-only) but **it does not
 author**: it never generates the HLC or computes the seal. The
 HLC comes from the one maker upstream; the seal is computed at
 the `AuditGate`. The operative word is *enforce*, not *handle*,
@@ -1771,7 +1804,7 @@ composing across kits.
 
 This makes read-only verifiable rather than merely promised.
 Append-only plus the seal upgrades immutable history from a
-promise to a property that is detectable if violated — which
+promise to a property that is detectable if violated: which
 matters most for the in-memory backend, where no engine enforces
 immutability for you.
 
@@ -1779,7 +1812,7 @@ A genuinely read-only instance is also expressible: open with
 the `AuditGate` never armed for writes, the HLC loaded to its
 last value but not advancing, append refused. The result is a
 verifiable read-only replica that can project state and verify
-every seal but structurally cannot mint an event — useful as a
+every seal but structurally cannot mint an event: useful as a
 federation or audit-verification sandbox.
 
 ## §5.12. Merkle attestation composition (1.1 shared-content target)
@@ -1903,7 +1936,7 @@ T: sparse 3D array indexed by
 Storage at v0.36: ~200-500 KB per estate.
 
 T encodes "field-value A at time t correlates with field-value B
-at time t + lag_bucket" — directional, unlike the symmetric O.
+at time t + lag_bucket": directional, unlike the symmetric O.
 Distinguishes "co-activated" from "caused."
 
 ### §6.5. Action-outcome matrix (case 2)
@@ -2064,7 +2097,7 @@ function eigenvalue_centrality(G: EstateGraph,
 # iterations. 1M-row estate: ~100 ms.
 ```
 
-Top-K rows by centrality are "keystone drawers" — rows central to
+Top-K rows by centrality are "keystone drawers": rows central to
 the user's cognitive graph. Cached in the structured tier as
 `row_keystone_score` (Float32), refreshed daily by the dreaming
 daemon. Exposed via `recall_keystone` (§11.11).
@@ -2269,7 +2302,7 @@ function moment_summary(time_window: TimeRange) -> Fingerprint256:
 # ~50 active rows: < 50 µs.
 ```
 
-This is the substrate's "moment-level" query primitive — encodes
+This is the substrate's "moment-level" query primitive: encodes
 everything observed in a time window into a single 256-bit vector.
 Used by `recall_moment_summary` (§11.15) and
 `recall_similar_moments_by_summary` (§11.16).
@@ -2505,7 +2538,7 @@ Character 3-shingle Jaccard similarity over two strings: build the set
 of all length-3 substrings for each input, then compute
 |intersection| / |union|. Pure string-set math with no tokenizer, no
 clock, no randomness. Used by recall ranking diversity and
-MMR-style deduplication — in the CognitionKit layer it provides a
+MMR-style deduplication: in the CognitionKit layer it provides a
 fast text-overlap signal complementary to fingerprint Hamming distance.
 
 Conformance: CRC `0x8a5d8888` (canonical vector `vectors/
@@ -2534,7 +2567,7 @@ ports (same IEEE-754 double division of exact small integers).
 must never read as a perfect match in a retrieval lane.
 
 Lives in SubstrateTypes (Layer 1) because it is algebraically equivalent
-to other Fingerprint256 arithmetic (AND, OR, popcount) — the metric
+to other Fingerprint256 arithmetic (AND, OR, popcount): the metric
 is fingerprint-level set algebra, not a higher-order ML algorithm.
 Backs SynapseKit's `BinaryMetric.jaccard` retrieval lane (W2.5 Track M1
 activation). Activated by the DenseMetric dark-computation audit
@@ -2570,7 +2603,7 @@ Cluster mapping (per §2.3):
 Σ_in = {capture, reanchor, mutate.confirm, mutate.reject,
          mutate.contest, mutate.supersede, withdraw, expunge,
          dream.decay, dream.expire, dream.lineage_advance,
-         actuator.confirm}
+         mutate.automated_confirm, actuator.confirm}
 ```
 
 ### §9.3. Transition function δ
@@ -2596,6 +2629,7 @@ Cluster mapping (per §2.3):
 δ(pending, mutate.reject)        = rejected
 δ(pending, mutate.contest)       = contested
 δ(pending, actuator.confirm)     = accepted   -- case 2
+δ(pending, mutate.automated_confirm) = accepted -- case 2 (§14.4)
 δ(pending, withdraw)             = withdrawn
 δ(pending, expunge)              = tombstoned
 
@@ -2604,12 +2638,13 @@ Cluster mapping (per §2.3):
 δ(contested, mutate.reject)      = rejected
 δ(contested, mutate.supersede)   = superseded
 δ(contested, withdraw)           = withdrawn
+δ(contested, expunge)            = tombstoned
 
 # From accepted (a confirmed proposal):
 δ(accepted, mutate.contest)      = contested
 δ(accepted, mutate.supersede)    = superseded
 δ(accepted, withdraw)            = withdrawn
-δ(accepted, expunge)             = tombstoned
+# No expunge edge: an accepted row is never expunged while accepted (S-3).
 δ(accepted, dream.decay)         = decayed
 
 # From superseded:
@@ -2626,7 +2661,7 @@ Cluster mapping (per §2.3):
                                   -- successor — a Cluster-A row sharing
                                   -- its lineage_id — holds the head) is a
                                   -- domain rule enforced one layer up at
-                                  -- LocusKit's revive guard (§6.2), which
+                                  -- LocusKit's revive guard (LOCUSKIT_SPEC § 9), which
                                   -- has store access. Legal only when the
                                   -- head is vacant.
 
@@ -2646,8 +2681,7 @@ Cluster mapping (per §2.3):
                                   -- the revived row carries no fresh TTL
                                   -- until a later mutation sets one)
 
-# From rejected:
-δ(rejected, mutate.confirm)      = accepted   -- "second chance"
+# From rejected: tombstoned only (S-16).
 δ(rejected, expunge)             = tombstoned
 
 # From tombstoned: TERMINAL, no transitions.
@@ -2661,22 +2695,22 @@ edges above are the complete `revive` surface. The reference
 implementation (`RowStateAutomaton`, both ports) keys these on the
 canonical lifecycle verb `observe` ("re-observation revives"): the
 §9-vocabulary transition table holds `(decayed|withdrawn|expired|
-superseded, observe) → active`, while the §10 verb-string adapter
+superseded, observe) → active`, while the §10 verb table
 holds the equivalent `(…, "confirm") → active`. Both vocabularies share
 the state set and agree on the revive surface. `tombstoned`, `rejected`,
-and `accepted` have NO revive edge — they are not historical states.
+and `accepted` have NO revive edge: they are not historical states.
 
 ### §9.4. Terminal states
 
-`tombstoned` is the only absolute terminal state — no outgoing
+`tombstoned` is the only absolute terminal state: no outgoing
 transitions at all. Conformance: from `tombstoned` no further mutation
 is accepted; the DrawerStateValidator returns
 `SubstrateError.invalidStateTransition` for all attempted transitions.
-The Cluster-C states `rejected` and `accepted` reach only `tombstoned`
-(and `accepted` is barred even from that by S-3); they are terminal for
-the purposes of `revive` (a rejection is a review verdict; an accepted
-row is live audit-grade). The Cluster-B states are NOT terminal: each
-carries a `revive` edge back to `active` (§9.3).
+`rejected` (Cluster C) reaches only `tombstoned` (S-16). `accepted`
+(Cluster A) has no `tombstone` edge (S-3) and leaves only by contest,
+supersede, withdraw or decay. Neither has a `revive` edge (a rejection
+is a review verdict; an accepted row is live audit-grade). The Cluster-B
+states are NOT terminal: each carries a `revive` edge to `active` (§9.3).
 
 ### §9.5. Forbidden combinations (I-22)
 
@@ -2694,7 +2728,7 @@ MUST reject any mutation that would produce:
 The DrawerStateValidator enforces all three. Implementations failing
 to enforce are non-conforming.
 
-**Removed in v0.36 (F17 amendment)** — the prior clause
+**Removed in v0.36 (F17 amendment)**: the prior clause
 `(state=tombstoned) AND (adjective_bitmap.expunge_completed_flag = 0)`
 mis-classified a worklist marker as a state invariant. The named
 `expunge_completed_flag` had no bit position in any §2.x layout
@@ -2705,7 +2739,7 @@ eventually drain the worklist), not a safety invariant gated at
 mutation time. See §9.5.1 for the content-vs-graph distinction and
 §10.5 for the expunge verb's interaction with the flag.
 
-### §9.5.1. Content versus graph — the two concerns expunge entangles
+### §9.5.1. Content versus graph: the two concerns expunge entangles
 
 Two separable concerns are entangled in the word "expunge"; v0.36
 F17 separates them:
@@ -2715,7 +2749,7 @@ F17 separates them:
    is zeroed in the same transaction as the state transition to
    `tombstoned`, and the corresponding RAG vector is deleted via the
    cross-kit signal (§10.5 postconditions). This is a structural
-   property of the verb — not a §9.5 invariant — and is verified by
+   property of the verb (not a §9.5 invariant) and is verified by
    the storage layer's transactional guarantees, not by
    DrawerStateValidator.
 
@@ -2728,7 +2762,7 @@ F17 separates them:
    `expunge`; the dreaming pass clears the flag after reconciling
    the affected neighborhood. Rolled-up "little-big data" aggregates
    (matrix decay summaries, federation roll-ups, tier summaries)
-   are NOT walked — they remain valid statistical summaries because
+   are NOT walked: they remain valid statistical summaries because
    their identifying attribution has already been erased.
 
 The flag generalizes beyond expunge: any future operation that
@@ -2744,7 +2778,7 @@ flag, so flag=0 implicitly means "either fresh or reconciled."
 **Liveness.** The dreaming pass MUST eventually drain the
 worklist. Implementations MUST schedule a dreaming pass within a
 configurable bound after the worklist becomes non-empty (default:
-next dreaming-eligible window). The pass is idempotent —
+next dreaming-eligible window). The pass is idempotent:
 crash-restart safely reprocesses any row still flagged.
 
 ### §9.6. Reachability proof
@@ -2805,8 +2839,8 @@ function isLegalRowState(adjective: Int64, operational: Int64,
     sensitivity = extract_sensitivity(adjective)
     exportability = extract_exportability(adjective)
     trust = extract_trust(adjective)
-    if state == TOMBSTONED && !has_expunge_completed_flag(operational):
-        return Err(InvalidStateForOperationalFlags)
+    # tombstoned needs no operational flag: dreaming_recalc_required
+    # (§2.3 bit 26) is a liveness worklist marker, not a §9.5 invariant
     if sensitivity == SECRET && exportability == PUBLIC:
         return Err(SecretCannotBePublic)
     if state == ACCEPTED && trust == VERBATIM:
@@ -2867,7 +2901,9 @@ adjectives passes `isLegalRowState` (§9.9).
 **Errors.**
 - `SubstrateError.invalidStateTransition` if `isLegalRowState` fails.
 - `SubstrateError.missingLatticeAnchor` if `lattice_anchor` is null.
-- `SubstrateError.invalidNounType` for unknown noun type.
+- No noun-type error: `noun_type` is a closed enumeration, so an
+  unknown noun type cannot be expressed at the verb. A caller decoding a
+  raw value refuses an unknown one itself.
 - `SubstrateError.invalidRowID` if the supplied id does not parse
   as a UUID (I-29).
 
@@ -2894,7 +2930,8 @@ mutate(row_id: RowId, mutation_kind: MutationKind,
        new_adjectives: AdjectiveSet) -> Result<(), SubstrateError>
 
 MutationKind = confirm | reject | contest | supersede |
-               automated_confirm | decay | expire | lineage_advance
+               automated_confirm | actuator_confirm | decay | expire |
+               lineage_advance
 ```
 
 **Preconditions.**
@@ -2919,7 +2956,7 @@ withdraw(row_id: RowId, reason: Option<String>) -> Result<(), SubstrateError>
 ```
 
 **Preconditions.** State ∈ {active, pending, contested, accepted,
-superseded, decayed, expired, rejected}. State ≠ tombstoned.
+superseded, decayed, expired}. Not rejected (S-16), not tombstoned.
 
 **Postconditions.** state = withdrawn. Row remains visible to
 asOf queries before the withdraw HLC.
@@ -2930,7 +2967,9 @@ asOf queries before the withdraw HLC.
 expunge(row_id: RowId, reason: String) -> Result<(), SubstrateError>
 ```
 
-**Preconditions.** None beyond row existing.
+**Preconditions.** The row exists and is neither tombstoned (refused
+with `AlreadyTombstoned`) nor accepted (S-3, refused as an invalid
+state transition). Every other state has an `expunge` edge in §9.3.
 
 **Postconditions.**
 - state = tombstoned.
@@ -2946,21 +2985,30 @@ expunge(row_id: RowId, reason: String) -> Result<(), SubstrateError>
 - All matrices decremented as if the row were never captured (lazy
   via dreaming pass, driven by `dreaming_recalc_required`).
 - Rolled-up aggregates (matrix decay summaries, federation
-  roll-ups, tier summaries — "little-big data") NOT touched — they
+  roll-ups, tier summaries, "little-big data") NOT touched, they
   remain valid statistical summaries; per §9.5.1.
 - Audit row tombstoned (per v0.35 I-6); fact-of-expunge preserved.
-- **Keyed-commitment provenance.** After content-zero
-  and RAG-vector deletion, the snapshot attestation for the
-  affected wing (or corpus source) is invalidated. A new snapshot
-  with recomputed Merkle roots must be taken to re-establish
-  integrity — the old root covered the now-zeroed content. This is
-  a natural consequence of the Merkle composition (§5.12): the
-  per-wing and per-corpus roots are content-dependent, so expunge
-  necessarily invalidates them. The fact-of-expunge (audit trail)
-  plus the old/new snapshot pair constitutes the keyed-commitment
-  provenance chain: "content existed (old root covers it), was
-  expunged (audit event), and the tree now reflects its absence
-  (new root excludes it)."
+- **Keyed commitment.** Before the content is zeroed, the expunge
+  appends a keyed-commitment entry to the grow-only audit log:
+  HMAC-SHA256 over the destroyed leaf's canonical payload bytes,
+  keyed by the estate's commitment key and tagged with that key's
+  `key_version` (ADR-017, "Provenance and key lifecycle"). It keeps
+  tamper-evidence without retaining a reversible fingerprint of the
+  destroyed data. The key stays in the estate, rotation mints a new
+  version without invalidating earlier commitments, and a lost key
+  weakens the proof but never the erasure record.
+- **Snapshot provenance.** After content-zero and RAG-vector
+  deletion, the snapshot attestation for the affected wing (or
+  corpus source) is invalidated. A new snapshot with recomputed
+  Merkle roots must be taken to re-establish integrity: the old root
+  covered the now-zeroed content. This is a natural consequence of
+  the Merkle composition (§5.12): the per-wing and per-corpus roots
+  are content-dependent, so expunge necessarily invalidates them.
+  The fact-of-expunge (audit trail) plus the old/new snapshot pair
+  records that the content existed (the old root covers it), was
+  expunged (the audit event), and is now absent (the new root
+  excludes it). It complements the keyed commitment above and does
+  not replace it.
 
 ### §10.6. recall
 
@@ -3275,14 +3323,14 @@ simplicity.
 The shared hyperplane family of a pairing (§12.2) is generated
 deterministically from a single u64 **pairing seed**. Both estates
 compute the identical seed from the same three inputs, so neither side
-needs to transmit the family itself — only the 32-byte nonce crosses the
+needs to transmit the family itself: only the 32-byte nonce crosses the
 wire. The seed feeds `expand_seed_64` → `block_families` (§3.7) to
 produce the four shared hyperplane blocks.
 
 **Inputs.**
 
-- `nonce` — 32 bytes, the freshly exchanged pairing nonce.
-- `estate_a`, `estate_b` — the two 16-byte estate UUIDs. Order of the
+- `nonce`: 32 bytes, the freshly exchanged pairing nonce.
+- `estate_a`, `estate_b`: the two 16-byte estate UUIDs. Order of the
   two arguments does **not** affect the result (see *Symmetry* below);
   this realizes the symmetry requirement of the pairing algebra (I-23,
   §12.1).
@@ -3325,7 +3373,7 @@ function pairing_seed(nonce: bytes(32),
 | FNV-1a-64 prime | `0x00000100000001B3` |
 | Modulus (multiply wraps) | `2^64` (`& 0xFFFFFFFFFFFFFFFF`) |
 
-**Byte order and operation order — the federation-critical details.**
+**Byte order and operation order: the federation-critical details.**
 
 1. **Hash order is nonce-then-lower-UUID, never the reverse.** The 32
    nonce bytes are consumed first, then the 16 UUID bytes. Swapping the
@@ -3333,7 +3381,7 @@ function pairing_seed(nonce: bytes(32),
 2. **Bytes are consumed in file order** (index 0 first) for both
    segments. The nonce and the UUID are byte arrays on the wire; they
    are fed in array order. No endianness reinterpretation of either
-   segment occurs before hashing — they are byte streams, not integers.
+   segment occurs before hashing: they are byte streams, not integers.
 3. **FNV-1a order is XOR-then-multiply** (the *-1a* variant), per byte,
    for every one of the 48 bytes (32 + 16).
 4. **All arithmetic is modulo 2^64.** Rust wraps natively
@@ -3364,7 +3412,7 @@ handshake.
   fixed-width in the data model. A port should `assert len(nonce) == 32`
   and `assert len(uuid) == 16` rather than handle variable lengths. The
   lexicographic compare is therefore always between two equal-length
-  16-byte arrays — Rust's `[u8; 16] <= [u8; 16]` and Python's
+  16-byte arrays: Rust's `[u8; 16] <= [u8; 16]` and Python's
   `bytes <= bytes` agree exactly here.
 - **All-zero nonce or UUID:** no special-casing; zero bytes XOR/multiply
   through the FNV-1a accumulator like any other byte value.
@@ -3461,7 +3509,7 @@ Default at v0.38 release: ε = 1.0 at all tier boundaries.
 Manifest-configurable per tier.
 
 Alternative: Mitigation B (contribution provenance audit, §3.D of
-the cross-case analysis) — log which contributions arrived from
+the cross-case analysis): log which contributions arrived from
 which sub-estates and re-aggregate excluding suspected adversarial
 contributions. Cheap; the audit log already supports it. Required
 as a minimum at all multi-tenant deployments per case 3.
@@ -3497,9 +3545,8 @@ PortableCognitionBundle (JSON + binary mixed):
   estate_uuid_origin: UUID,
   bundle_generated_at: HLC,
 
-  hyperplane_seeds: {
-    H_0, H_1, H_2, H_3
-  },
+  # No hyperplane seeds: the origin estate's families derive from
+  # estate_uuid_origin (§3.7).
 
   tier_3_matrices: {
     F: { encoding: "dense", data: ... },
@@ -3545,7 +3592,6 @@ the estate.
 function export_cognition_bundle(estate: Estate) -> Bundle:
     bundle = Bundle.new(schema_version="0.36",
                          estate_uuid_origin=estate.uuid)
-    bundle.hyperplane_seeds = estate.manifest.hyperplane_seeds
     bundle.tier_3_matrices = estate.matrices.snapshot()
     bundle.calibration_curves = estate.calibration.snapshot()
     bundle.ranking_weights = {
@@ -3567,8 +3613,9 @@ function export_cognition_bundle(estate: Estate) -> Bundle:
 function import_cognition_bundle(target: Estate, bundle: Bundle,
                                    mode: ImportMode) -> Result<(), Error>:
     if mode == ColdStartPriors:
-        # Replace existing seeds and matrices with bundle's.
-        target.manifest.hyperplane_seeds = bundle.hyperplane_seeds
+        # Known gap: the target's families derive from its own UUID
+        # (§3.7), so the bundle's matrices are in the origin estate's
+        # fingerprint space; the mapping is not yet designed.
         target.matrices = bundle.tier_3_matrices.clone()
         target.calibration = bundle.calibration_curves.clone()
         target.manifest.tournament_weights = bundle.ranking_weights.W_tournament
@@ -3815,12 +3862,7 @@ bitmap_layout_version: "0.36"
 schema_version: "0.36"
 operational_bitmap_layouts: { ... per §2.4 }
 
-hyperplane_seeds: {
-    H_0: Int8[24][64],
-    H_1: Int8[8][64],
-    H_2: Int8[8][64],
-    H_3: Int8[8][64]
-}
+# No hyperplane_seeds key: the families derive from estate_uuid (§3.7).
 
 ambient_capture_config: {
     enabled_streams: Bitset,             -- which streams active
@@ -3878,9 +3920,9 @@ function migrate_0_35_to_0_36(estate_path: Path) -> Result<(), Error>:
         write_back(row, new_adjective, new_operational, new_provenance)
 
     # 3. Compute fingerprints for all existing rows.
-    estate.manifest.hyperplane_seeds = generate_hyperplane_family()
+    families = EstateFingerprintFamilies(estate.uuid)   # derived, §3.7
     for row in estate.all_rows():
-        row.fingerprint = compute_fingerprint(row)
+        row.fingerprint = compute_fingerprint(row, families)
 
     # 4. Ensure every row has a lattice anchor.
     for row in estate.all_rows().filter(lattice_anchor.is_null):
@@ -4015,7 +4057,7 @@ arithmetic complexity.
 
 This section reconciles the cookbook's per-primitive budget
 estimates with the empirical outcomes from Phase 2 kernel
-measurement work (commits `d8602d4` through `d87d824`). Hardware
+measurement work (steps α-1 to δ-1 in the table below). Hardware
 is apple-m5-max throughout; results may differ on other Apple
 Silicon variants or on Rust version targets.
 
@@ -4023,13 +4065,13 @@ Silicon variants or on Rust version targets.
 
 | Primitive | Cookbook estimate | Measured (Phase 2) | Reference |
 |-----------|-------------------|--------------------|-----------|
-| or_reduce_256 (one cohort=8) | < 1 µs | ~3.4 ns/pair (SimdKernel, batched bs=256) | α-1: `d8602d4` |
-| hamming_distance_256 (pair) | not estimated | ~2.6 ns/pair (SimdKernel) | β-1: `fa93c23` |
-| hamming_distance_batch (bs=256) | ~100 µs for top-K(1M) | 0.65 ns/cand (SimdKernel) | β-1: `fa93c23` |
-| hamming_top_k (K=10, N=1M) | < 100 µs (§17.1) | 604 µs (SimdKernel branchless ladder); cookbook 533 µs floor | δ-1: `8e7916d` |
-| hamming_top_k (K=100, N=1M) | < 500 µs (§17.1) | 650 µs (SimdKernel; K-overhead 7%) | δ-1: `8e7916d` |
-| simhash_compute (unbatched) | ~500 ns | ~166 ns (scalar Swift, bs=1) | γ-1: `cea9446` |
-| simhash_block_batch (bs=256) | ~200 ns/input | ~59 ns/input (SimdKernel PackedFamily) | γ-1: `cea9446` |
+| or_reduce_256 (one cohort=8) | < 1 µs | ~3.4 ns/pair (SimdKernel, batched bs=256) | α-1 |
+| hamming_distance_256 (pair) | not estimated | ~2.6 ns/pair (SimdKernel) | β-1 |
+| hamming_distance_batch (bs=256) | ~100 µs for top-K(1M) | 0.65 ns/cand (SimdKernel) | β-1 |
+| hamming_top_k (K=10, N=1M) | < 100 µs (§17.1) | 604 µs (SimdKernel branchless ladder); cookbook 533 µs floor | δ-1 |
+| hamming_top_k (K=100, N=1M) | < 500 µs (§17.1) | 650 µs (SimdKernel; K-overhead 7%) | δ-1 |
+| simhash_compute (unbatched) | ~500 ns | ~166 ns (scalar Swift, bs=1) | γ-1 |
+| simhash_block_batch (bs=256) | ~200 ns/input | ~59 ns/input (SimdKernel PackedFamily) | γ-1 |
 | Bitmap filter (1 predicate) | < 100 µs (§4.5) | not yet measured (substrate-level) | n/a |
 | Composite distance | < 200 µs (§4.5) | not yet measured | n/a |
 
@@ -4098,11 +4140,9 @@ Every measurement above is reproducible from a stress-test
 invocation at the cited commit on apple-m5-max. The procedure:
 
   1. `git checkout <commit>` in the repository.
-  2. `cd docs/validation/substrate_math_performance/test-harness/swift`
-  3. `swift build -c release`
-  4. `.build/release/stress-test --kernel simd --quick` (or
-     `.build/release/topk-bench --quick` for top-K measurements).
-  5. Compare reported `ns_per_call_min` and `ns_per_element_min`
+  2. `make bench-stress-test BENCH_PORT=swift BENCH_ARGS="--kernel simd --quick --out /tmp/stress"` (or
+     `make bench-topk BENCH_PORT=swift BENCH_ARGS="--quick --out /tmp/topk-swift.json"` for top-K measurements).
+  3. Compare reported `ns_per_call_min` and `ns_per_element_min`
      against the table above.
 
 Results on different Apple Silicon hardware (M1-M4) may differ
@@ -4166,7 +4206,7 @@ A v1.0-conforming implementation MUST:
    write boundary.
 9. Run all CognitionKit primitives (§11) with their specified
    math, calling the SubstrateKernel and SubstrateML atomics by
-   name (I-25, I-30) — no kit reimplements a gated primitive.
+   name (I-25, I-30): no kit reimplements a gated primitive.
 10. Generate Portable Cognition Bundles per §13.1 format.
 11. For multi-tenant deployments: enforce DP guarantees per §12.6
     and contribution provenance audit.
@@ -4175,7 +4215,7 @@ A v1.0-conforming implementation MUST:
     declaring lazy custody: the dreaming pass MUST eventually
     drain the unsealed-record queue; the seal bit IS the queue.
 
-### §18.2. Required tests — the harness gate
+### §18.2. Required tests: the harness gate
 
 The v1.0 conformance gate is the cross-language test harness at
 `docs/validation/substrate_math_performance/test-harness/`. The
@@ -4199,16 +4239,16 @@ Tier 1 (atomics):
   bitwise               CRC 0x05230c95   §8.6
   fingerprint           CRC 0x4449238e   §3.6
   hlc                   CRC 0x9303e020   §5.2
-  fnv                   CRC 0x275fd2bf   §3.3     [F5b promotion]
+  fnv                   CRC 0x275fd2bf   §3.3
   bit_field_masked_equals
-                        CRC 0x54f6c65f   §2.8     [F18.2b promotion]
-  jaccard               CRC 0x2fe8941e   §8.21    [W2.5 M1 promotion]
-  merkle_commitment     CRC 0x2476cee9   NT-P0    [NT-P0 promotion]
+                        CRC 0x54f6c65f   §2.8
+  jaccard               CRC 0x2fe8941e   §8.21
+  merkle_commitment     CRC 0x2476cee9   I-27
 
 Tier 2 (algorithmic):
   lattice (aka udc_tree_distance)
                         CRC 0x6c4e453f   §8.3
-  qid_adjacency         CRC 0x47efbb97   §8.3     [S8 promotion]
+  qid_adjacency         CRC 0x47efbb97   §8.3
   info_theory           CRC 0x0cc08713   §8.11
   bradley_terry         CRC 0x601126c7   §8.12
   partial_state_recall  CRC 0xe8d3b221   §8.8
@@ -4244,9 +4284,10 @@ Additional non-harness tests carried from v0.36:
 - `dp/`: statistical tests that (ε, δ)-DP guarantees hold over N
   synthetic contributions.
 
-The harness gate is run on every commit via the CI workflow at
-`.github/workflows/geniuslocus-conformance.yml`. A failed cell
-is a release blocker.
+The harness gate is two make targets, run locally: `make conformance`
+(Swift/Rust type parity) and `make harness-validate-vectors` (every
+vector in both ports). No GitHub workflow runs them. A failed cell is
+a release blocker.
 
 ### §18.3. Versioning protocol
 
@@ -4306,7 +4347,7 @@ v1.0 harness has explicitly left out per cookbook §7.3.
 - Multi-replica sharding for performance
 - Category-theoretic formalization of kit decomposition
 - 5th adjective category (currently forbidden by I-8)
-- Higher-arity Associations (currently I-23 limits to binary)
+- Higher-arity Associations (currently binary only: §2.4, arity is always 0 in v1)
 
 ---
 
@@ -4316,7 +4357,7 @@ v1.0 harness has explicitly left out per cookbook §7.3.
 into four SPM packages (Swift) / Cargo crates (Rust):
 `SubstrateTypes` (pure data, incl. HLC + HLCGenerator),
 `SubstrateKernel` (hot-path kernels + SHA256, HammingNN, BitField),
-`SubstrateML` (cold-path / ML algorithms), and `SubstrateLib` — the
+`SubstrateML` (cold-path / ML algorithms), and `SubstrateLib`: the
 retained orchestration layer that owns the nine-verb mechanics, the
 row-state automaton, and the AuditGate write-gate, and depends on the
 other three. Consumers depend on
@@ -4324,7 +4365,7 @@ whichever combination they need; the boundary is enforced by the build
 graph, and SubstrateLib no longer re-exports the sub-packages (the
 transitional shim was removed once the symbol tail relocated, 2026-05-29).
 
-### §20.1. SubstrateTypes — pure data, zero compute
+### §20.1. SubstrateTypes: pure data, zero compute
 
 Contains the data types every kit speaks, with no algorithms,
 no I/O, no transcendentals:
@@ -4343,7 +4384,7 @@ no I/O, no transcendentals:
 ConvergenceKit serializing rows to CloudKit) depends only on
 SubstrateTypes.
 
-### §20.2. SubstrateKernel — bandwidth-bound bit operations
+### §20.2. SubstrateKernel: bandwidth-bound bit operations
 
 Contains the hot-path bit-tensor operations that the Phase 2
 measurement work selected (§17.6) plus the write-gate and
@@ -4359,7 +4400,7 @@ HARNESS_REFERENCE §2.1 (Tier 1):
 - `SHA256`, `BitField` (content-ID / seal hashing and bitmap
   field extraction; the hot-path leaves the AuditGate depends on)
 
-(`AuditGate` itself is **not** here — as of 2026-05-29 it stays in
+(`AuditGate` itself is **not** here: as of 2026-05-29 it stays in
 SubstrateLib's orchestration layer because it calls `RowStateAutomaton`;
 see §20.4 and I-30.)
 - `HLCGenerator` (`open` / `tick` / `takeover`, I-28)
@@ -4369,7 +4410,7 @@ see §20.4 and I-30.)
 **Rule.** Depends on SubstrateTypes only. No matrix updates, no
 learning, no graph algorithms.
 
-### §20.3. SubstrateML — learning and graph algorithms
+### §20.3. SubstrateML: learning and graph algorithms
 
 Contains the cold-path or dreaming-driven algorithms; gated by
 HARNESS_REFERENCE §2.2 (Tier 2) and §2.3 (Tier 3):
@@ -4389,13 +4430,13 @@ HARNESS_REFERENCE §2.2 (Tier 2) and §2.3 (Tier 3):
 - `PairingHandshake`
 
 **Rule.** Depends on SubstrateTypes and SubstrateKernel. Most
-kits do NOT need this package — only LocusKit, CognitionKit, and
+kits do NOT need this package: only LocusKit, CognitionKit, and
 GeniusLocusKit consume it.
 
 ### §20.4. Why four packages
 
 SubstrateTypes, SubstrateKernel, and SubstrateML are the three
-sub-packages described above; **SubstrateLib is the fourth** — the
+sub-packages described above; **SubstrateLib is the fourth**: the
 retained orchestration layer (nine-verb mechanics, row-state automaton,
 AuditGate write-gate) that depends on the other three. It is a real,
 narrow dependency, not a re-export shim (the transitional `@_exported`
@@ -4422,7 +4463,7 @@ consumer imports them by name.
 
 ---
 
-## Appendix A — Design Edges
+## Appendix A: Design Edges
 
 Open questions tracked for future refinement. Questions resolved
 by the v1.0 decision set are listed first with their resolution.
@@ -4430,7 +4471,7 @@ by the v1.0 decision set are listed first with their resolution.
 ### A.1. Resolved in v1.0
 
 - **OQ-V1-1 (Dual-clock projection).** Resolved REJECTED. State
-  has exactly one legitimate fold order — ingest HLC, the chain
+  has exactly one legitimate fold order: ingest HLC, the chain
   of custody. Empirical date is a content attribute to filter
   and sort on, never a fold axis for state. The "as-of empirical
   date" projection is undefined: row state evolved in ingest
@@ -4507,7 +4548,7 @@ in this spec, tracked for future refinement:
 
 ---
 
-## Appendix B — Provenance of each section
+## Appendix B: Provenance of each section
 
 Sections trace back to designer artifacts as follows:
 
@@ -4539,43 +4580,3 @@ Sections trace back to designer artifacts as follows:
 | §17 (performance budgets) | Final math pass §1.B | Pivot 1 / Pivot 5 |
 | §18 (conformance) | This spec | New |
 | §19 (out of scope) | First and final math passes §5 | Roadmap |
-
-## Changelog
-
-### 1.4.0 -- 2026-08-21
-
-- §18.2: Updated the harness gate count from 24 to 31 to match the
-  actual gated-primitive count in `HARNESS_REFERENCE.md` (seven
-  post-v1.0 promotions: `jaccard`, `merkle_commitment`,
-  `qid_adjacency`, `sampling`, `shingle_similarity`,
-  `association_rule_mining`, `formal_concept_analysis`). Added all
-  seven to the §18.2 ASCII table with their CRCs and section refs.
-- §8.17 (sampling), §8.18 (DP-OR temporal reduction), §8.19 (LLM
-  calibration curve), §8.20 (shingle similarity), §8.21 (Jaccard
-  fingerprint similarity) formalized as proper cookbook sections.
-  These sections were referenced by HARNESS_REFERENCE.md and the
-  harness primitive metadata but had no body in the cookbook.
-- Front-matter `relates_to` updated: "23" → "31" conformance-gated
-  primitives.
-
-### 1.3.0 -- 2026-07-20
-
-- Revised §5.12 for the 1.1 shared-content architecture: LocusKit attests
-  canonical Drawer content once; CorpusKit may attest only rebuildable index
-  state in GLK. Legacy chunk-store roots are standalone compatibility only.
-
-### 1.1.0 -- 2026-06-21
-- §5.12: Merkle attestation composition. Documents how LocusKit
-  and CorpusKit Merkle roots compose into unified snapshot attestations
-  via GeniusLocusKit.createComposedSnapshot.
-- §10.5 expunge: keyed-commitment provenance. Documents that expunge
-  invalidates Merkle attestation roots and the provenance chain
-  (old-root → audit-event → new-root) that proves erasure.
-
-### 1.0.0 -- 2026-06-14
-Established under VERSIONING.md: version number removed from the filename; front matter normalized; baselined at 1.0.0.
-
-### 2.0.0 -- 2026-09-06
-
-Replaced stored-distillation bit semantics with the legacy flag boundary.
-Documented spanIndexed and removed obsolete column-write instructions.

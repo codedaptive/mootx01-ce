@@ -1,8 +1,8 @@
 // PairwiseOutcome.swift
 //
 // One pairwise win/loss record between two named competitors — the
-// input unit of the Bradley-Terry batch MLE fitter (mission NK-BT-01,
-// NEURONKIT_SPEC § 4.4 Tournament scoring).
+// input unit of the Bradley-Terry batch MLE fitter
+// (NEURONKIT_SPEC § 6, C-Det).
 //
 // This is a NeuronKit reasoning value type. It carries no behaviour,
 // touches no substrate, and executes no SQL (behavioural contract
@@ -21,7 +21,7 @@ import Foundation
 /// A single directed win/loss record: `winner` beat `loser`,
 /// `count` times.
 ///
-/// Used as the input element to `bradleyTerry(outcomes:)`. Callers may
+/// Used as the input element to `bradleyTerry(outcomes:now:)`. Callers may
 /// pass either one record per individual comparison (`count == 1`) or a
 /// pre-aggregated tally (`count > 1`); the fitter treats
 /// `PairwiseOutcome(winner: a, loser: b, count: 5)` as exactly

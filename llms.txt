@@ -22,15 +22,11 @@ clients. This file routes humans and AI agents to the maintained sources.
 Use ROADMAP.md for current product direction and version placement. Historical
 completion reports can describe earlier scheduling decisions.
 
-For licensing questions, read LICENSE first because it is the binding grant,
-then use LICENSING.md and EDITIONS.md for the product model. The short rule is:
-one-person MOOTs are free at home, at work, and across that person's devices.
-Companies may install, compile, sign, and deploy separate single-user MOOTs for
-their employees for free. The official Apple App Store build is a separate,
-optional convenience purchase, currently expected to be about three dollars
-per major x.0.0 release. Multiuser, client-facing, and paid hosted system
-integrations are licensed; support and regulated security hardening are
-Enterprise Edition offerings.
+For licensing questions, read LICENSE for the binding Apache-2.0 terms.
+You can run Community Edition at any scale, embed it in commercial products,
+and host or manage MOOTs for paying clients under those terms. See LICENSING.md
+and EDITIONS.md for the distinction between the code and paid Enterprise
+support and assurance.
 
 ## Standalone Apache-2.0 SDK repositories
 
@@ -55,8 +51,11 @@ package in the MOOTx01 product repository belongs to a standalone SDK.
 
 - Manager/dashboard: apps/moot-mgr/README.md
 - Optional two-backend MCP bridge: apps/moot-bridge/README.md
-- Benchmark program: apps/moot-math-speedtest/README.md
-- Tracked benchmark data: apps/moot-math-speedtest/results/README.md
+- Substrate and kernel speed test: apps/moot-math-speedtest/README.md
+- Recorded kernel timings: apps/moot-math-speedtest/results/README.md
+- End-to-end memory benchmarks: benchmarks/README.md
+  See benchmarks/docs/BENCHMARK_RUN_BOOK.md for the procedure. Kernel timings
+  do not measure retrieval or answer quality.
 - Obsidian vault workflow: docs/start-here/OBSIDIAN_VAULT.md
 
 ## Contracts and evidence
@@ -70,12 +69,11 @@ package in the MOOTx01 product repository belongs to a standalone SDK.
 
 ## Version note
 
-This branch is `develop/1.1.x`. The 1.1 line has shipped: `1.1.0` is the
-released version and the one stable install links resolve to. The 1.0 line is
-retired. This branch runs ahead of the release, so an evaluation build of the
-checkout should record the tested commit rather than presenting itself as the
-release. A 1.0 estate is migrated before 1.1 will serve it; SCHEMA_STATUS.md
-carries the commitment and the migration path.
+MOOTx01 1.2 introduces `mootai`, the local model runner. For a stable install,
+check https://github.com/codedaptive/mootx01-ce/releases/latest and follow
+that release’s instructions. Do not assume a checkout matches the stable
+release. When evaluating a checkout, record the exact commit. Before opening
+an older estate, check SCHEMA_STATUS.md for migration requirements.
 
 The released line ships explicit, agent-directed vault import, export,
 status, and reconcile operations. The resulting Markdown vault opens in

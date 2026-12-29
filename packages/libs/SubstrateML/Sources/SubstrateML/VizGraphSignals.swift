@@ -52,7 +52,6 @@
 //   - Never read a clock inside SubstrateML. The `ts` argument is passed
 //     in from the call site and forwarded directly to Intellectus.report.
 //
-// Dependency authority: in-repository dependency direction.
 
 import Foundation
 import IntellectusLib

@@ -28,7 +28,7 @@ public enum LatticePrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "lattice",
         cookbookSection: "§8.3",
-        referenceFile: "glref-swift-LatticeDistance.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-LatticeDistance.swift",
         generate: generate,
         validate: validate
     )
@@ -70,7 +70,7 @@ public enum LatticePrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-LatticeDistance.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-LatticeDistance.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

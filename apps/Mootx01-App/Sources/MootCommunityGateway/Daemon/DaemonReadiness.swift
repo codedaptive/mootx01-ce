@@ -1,9 +1,11 @@
-// MACD-3B5: MootDaemonProvider is a macOS-only artifact (SecCode/ServiceManagement APIs absent
-// from the iOS SDK). iOS is embedded-only per MACD-3a EstatePlatformCapability.embeddedOnly;
-// it has no resident provider and must not compile daemon-readiness code at all. The entire
-// file is guarded so the iOS scheme sees an empty compilation unit.
+// Kept over 150 lines: connect() and its publish fence read and write the actor's
+// private caller, state, generation and high-water stored properties.
+// macOS-only: SecCode and ServiceManagement APIs are absent from the iOS SDK. iOS is
+// embedded-only (EstatePlatformCapability.embeddedOnly) and has no resident provider,
+// so it must not compile daemon-readiness code. The whole file is guarded.
 #if os(macOS)
 import AriaMCPWire
+import ServingLib
 import Foundation
 
 // MARK: - Daemon readiness
@@ -62,72 +64,6 @@ import Foundation
 // storage, or elect a provider. Those daemon-owner responsibilities must finish
 // before this client can observe a descriptor; absence remains `.unavailable`.
 
-/// Where a readiness attempt ended.
-public enum DaemonReadinessState: Sendable, Equatable {
-
-    /// No descriptor could be read.
-    case unavailable
-
-    /// A descriptor was read but this client does not contract with it. Failed
-    /// at gate 1; no authentication was attempted.
-    case incompatible
-
-    /// The descriptor was compatible but no authenticated session was
-    /// established. Failed at gate 2.
-    case authenticationFailed
-
-    /// The session authenticated but the daemon's MCP handshake disagreed with
-    /// its own descriptor — including a mismatched instance or estate
-    /// identifier — or the dispatcher did not answer a ping.
-    case handshakeFailed
-
-    /// The daemon is older than this client supports. The user must update the
-    /// DAEMON. Distinct from `.incompatible` because it is actionable: the
-    /// client knows exactly what is wrong and what would fix it.
-    case updateDaemonRequired(found: SemanticVersion, minimum: SemanticVersion)
-
-    /// The daemon is newer than this client understands. The user must update
-    /// the APP. The client never stops or downgrades the daemon.
-    case updateAppRequired(found: SemanticVersion, maximumExclusive: SemanticVersion)
-
-    /// Every gate passed. Carries the matched descriptor.
-    case ready(DaemonDescriptor)
-
-    /// The attempt was superseded by a newer `connect()` before it could
-    /// publish. Reported to the caller that ran it, never stored.
-    case superseded
-}
-
-/// A transport that has been authenticated to a resident daemon.
-///
-/// A distinct type rather than a flag, because the readiness argument rests on
-/// being unable to reach gate 3 without having passed gate 2. An authenticator
-/// cannot express "authenticated" by returning a bare transport.
-///
-/// It forwards `send` unchanged. The credential rides on the wrapped transport
-/// (typically an `HTTPTransport` with a `GatewayRequestAuthorization`); this
-/// wrapper carries the authenticator's assertion that authentication happened,
-/// not the secret or a cryptographic proof of peer identity.
-public struct AuthenticatedDaemonTransport: GatewayTransport, Sendable {
-
-    /// The authenticated wire to the daemon.
-    private let transport: any GatewayTransport
-
-    /// The daemon-issued session this transport speaks on. Non-empty by
-    /// contract; readiness refuses an empty identifier.
-    public let sessionIdentifier: String
-
-    /// Wrap an authenticated transport.
-    public init(transport: any GatewayTransport, sessionIdentifier: String) {
-        self.transport = transport
-        self.sessionIdentifier = sessionIdentifier
-    }
-
-    /// Forward one JSON-RPC frame to the authenticated transport.
-    public func send(_ request: JSONRPCRequest) async throws -> JSONRPCResponse? {
-        try await transport.send(request)
-    }
-}
 
 /// Runs the readiness gates and owns the caller they produce.
 public actor DaemonReadiness {
@@ -136,11 +72,11 @@ public actor DaemonReadiness {
     ///
     /// Returns nil when no descriptor exists; throws when one exists but cannot
     /// be decoded. Both cases map to `.unavailable`. Returns a pair so the vector
-    /// travels with the descriptor without adding stored fields to `DaemonDescriptor`
-    /// (Kong ruling, MACD-3B4 BRR: DaemonDescriptor stays at 16 fields).
+    /// travels beside the descriptor rather than inside it, keeping
+    /// `DaemonDescriptor` at its current field set.
     ///
-    /// The vector is `nil` on a schema-2 descriptor (no vector present); it is
-    /// always non-nil for a schema-3 descriptor published by a MACD-3B1+ provider.
+    /// The vector is `nil` when the record carries none; a schema-3 descriptor
+    /// always supplies one.
     public typealias DescriptorLoader = () async throws -> (DaemonDescriptor, ProviderVersionVector?)?
 
     /// Establishes an authenticated session. Throwing is the only way to say
@@ -181,11 +117,9 @@ public actor DaemonReadiness {
     /// long as this actor. It defeats replay WITHIN a session of the app: a
     /// rotated-then-rolled-back descriptor, or a stale file restored underneath
     /// a running client. It does NOT survive an app restart, because there is
-    /// nowhere trustworthy to persist it yet — a durable high-water has to live
-    /// beside the provider lock, and MACD-2c is the mission that introduces one.
-    /// Until then a restarted app accepts whatever generation it first sees.
-    /// That gap is deliberate and bounded, not an oversight, and it is why this
-    /// property is documented rather than quietly relied upon.
+    /// nowhere trustworthy to persist it yet; a durable high-water has to live
+    /// beside the provider lock. A restarted app therefore accepts whatever
+    /// generation it first sees. That gap is deliberate and bounded, not an oversight.
     private var lastCredentialGeneration: UInt64?
     private var lastDescriptorGeneration: UInt64?
 
@@ -230,7 +164,7 @@ public actor DaemonReadiness {
         generation &+= 1
         let token = generation
         // Clear the published caller SYNCHRONOUSLY, before this attempt's
-        // first suspension (Codex Security bafca1e0). A reconnect exists
+        // first suspension. A reconnect exists
         // because the previous outcome is in doubt — the daemon may have
         // exited or rotated — so handing out the prior caller during any of
         // the awaits below would route real estate work to a daemon this
@@ -309,7 +243,7 @@ public actor DaemonReadiness {
         // until every gate has passed AND this attempt is still current.
         // The identity comes from the descriptor, whose MAC was verified under
         // the shared installation root before any traffic was sent. Gate 3
-        // below then requires the daemon's own handshake to report the same
+        // (`DaemonReadiness+Handshake.swift`) then requires the daemon's own handshake to report the same
         // estate, so a caller only escapes this scope naming an estate that was
         // both signed for and agreed to.
         let bootstrap = MootCaller(
@@ -382,102 +316,6 @@ public actor DaemonReadiness {
         state = outcome
         caller = newCaller
         return outcome
-    }
-
-    // MARK: Handshake
-
-    /// Narrow this authenticated session before initialization or any stable
-    /// provider call. The daemon records the restriction against the verified
-    /// session; it cannot be widened by later tool arguments.
-    private static func restrictRecallToExportable(_ caller: MootCaller) async -> Bool {
-        guard let response = try? await caller.exchange(
-            method: FirstPartyAuthProtocol.restrictRecallToExportableMethod,
-            params: nil
-        ), case .result(let value) = response.payload,
-        value.objectValue == ["restricted": .bool(true)] else {
-            return false
-        }
-        return true
-    }
-
-    /// Gate 3: run MCP `initialize` and require the daemon's own answer to match
-    /// the descriptor it published, then gate 4's lifecycle notification.
-    ///
-    /// Five fields must agree:
-    ///   - `protocolVersion`: the version the daemon actually negotiates.
-    ///   - `serverInfo.name`: the contracted dispatcher identity.
-    ///   - `serverInfo.version`: the descriptor's `binaryVersion` — catches a
-    ///     stale descriptor left behind by an upgrade.
-    ///   - `serverInfo.instanceIdentifier`: the process answering is the daemon
-    ///     instance the descriptor named.
-    ///   - `serverInfo.estateIdentifier`: that instance holds the estate the
-    ///     descriptor named. Without these two, a compatible descriptor could be
-    ///     satisfied by any conforming daemon holding any estate.
-    ///
-    /// A `tools` capability is also required: a daemon that does not serve the
-    /// tool surface cannot answer anything a client would ask.
-    private enum HandshakeAdmission {
-        case accepted(FirstPartyProviderCompatibility?)
-        case providerIncompatible
-        case failed
-    }
-
-    private static func handshakeAgrees(
-        _ caller: MootCaller,
-        with descriptor: DaemonDescriptor,
-        requiredFirstPartyProvider: FirstPartyProviderClientContract?
-    ) async -> HandshakeAdmission {
-        let params: JSONValue = .object([
-            "protocolVersion": .string(descriptor.mcpProtocolVersion),
-            "capabilities": .object([:]),
-            "clientInfo": .object([
-                "name": .string(DaemonContract.providerIdentifier),
-                "version": .string(descriptor.binaryVersion),
-            ]),
-        ])
-        guard let response = try? await caller.exchange(method: "initialize", params: params),
-              case .result(let value) = response.payload,
-              let result = value.objectValue else { return .failed }
-
-        guard result["protocolVersion"]?.stringValue == descriptor.mcpProtocolVersion else { return .failed }
-        guard let serverInfo = result["serverInfo"]?.objectValue,
-              serverInfo["name"]?.stringValue == DaemonContract.serverName,
-              serverInfo["version"]?.stringValue == descriptor.binaryVersion,
-              serverInfo["instanceIdentifier"]?.stringValue == descriptor.instanceIdentifier.uuidString,
-              serverInfo["estateIdentifier"]?.stringValue == descriptor.estateIdentifier.uuidString
-        else { return .failed }
-        guard result["capabilities"]?.objectValue?["tools"] != nil else { return .failed }
-
-        let providerCompatibility: FirstPartyProviderCompatibility?
-        if let requiredFirstPartyProvider {
-            guard let verified = requiredFirstPartyProvider.validate(
-                discovery: serverInfo["first_party_provider"]
-            ) else { return .providerIncompatible }
-            providerCompatibility = verified
-        } else {
-            providerCompatibility = nil
-        }
-
-        // Gate 4: MCP requires the client to confirm initialization before it
-        // issues ordinary requests. It is a notification, so there is no reply
-        // to check; a transport failure here fails the handshake.
-        do {
-            try await caller.notify(method: "notifications/initialized", params: nil)
-        } catch {
-            return .failed
-        }
-        return .accepted(providerCompatibility)
-    }
-
-    /// Gate 5: the dispatcher answers `ping` with a result rather than an error.
-    ///
-    /// Separate from `initialize`: that proves the daemon agrees about who it
-    /// is, this proves it is currently serving. A daemon can pass the first and
-    /// fail the second — mid-shutdown, or wedged behind a live socket.
-    private static func pingSucceeds(_ caller: MootCaller) async -> Bool {
-        guard let response = try? await caller.exchange(method: "ping", params: nil),
-              case .result = response.payload else { return false }
-        return true
     }
 }
 

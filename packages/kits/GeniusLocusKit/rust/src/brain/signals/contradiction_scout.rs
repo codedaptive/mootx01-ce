@@ -1,6 +1,5 @@
 // brain/signals/contradiction_scout.rs — the contradiction hunter's
-// background half (signal 10). Rust mirror of
-// `ContradictionScoutSignal.swift`.
+// background half (signal 10).
 //
 // On each fire the injected `hunt_cycle` closure runs one incremental
 // `EstateCoordinator::hunt_contradictions` pass (kNN candidate mining +
@@ -19,15 +18,13 @@ use crate::brain::scheduler::api::*;
 pub struct ContradictionScoutSignal;
 
 impl ContradictionScoutSignal {
-    /// Hourly cadence in seconds (3 600 = 1 hour). Content does not
-    /// change on the five-minute tempo of vector-proximity maintenance,
-    /// and the durable contradicts-tunnel dedup makes tighter re-screens
-    /// pointless. Mirrors Swift's
-    /// `ContradictionScoutSignal.defaultCadenceSeconds`.
-    pub const DEFAULT_CADENCE_SECONDS: u64 = 3_600;
+    /// Default cadence in seconds.
+    pub const DEFAULT_CADENCE_SECONDS: u64 = 86_400;
+
+    /// One cadence, so every drawer filed since the previous fire is screened once against all its neighbours.
+    pub const HUNT_LOOKBACK_SECONDS: u64 = Self::DEFAULT_CADENCE_SECONDS;
 
     /// Stable name surfaced in `SignalReport.name` (signal 10).
-    /// Mirrors Swift's `ContradictionScoutSignal.signalName`.
     pub const SIGNAL_NAME: &'static str = "contradiction-scout";
 
     /// Build a signal spec that runs one hunt pass on each fire.

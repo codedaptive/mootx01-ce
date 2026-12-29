@@ -1,3 +1,7 @@
+// This file stays over the 150-line limit: every writer of the actor's
+// private(set) state (`recordCall`) must stay in the file that declares it,
+// beside the stored properties and the init.
+
 /// Per-session mode sticky state and call counters for the modes coaching system.
 ///
 /// ## Lifecycle
@@ -21,20 +25,21 @@
 ///
 /// ## Preference keys
 ///
-/// The spec defines two preference keys read from the estate manifest:
+/// The spec defines two preferences, the fields of the estate's `modes_config`
+/// setting (a GeniusLocusKit preferences-table row):
 ///   `modes.sticky_enabled` (default true)  — when false, mode declarations
 ///       are accepted and a hint is returned but the sticky state is never set.
 ///       Advisory-only mode is the result, same as absent sticky state. One code
 ///       path, two reasons (off by preference vs off by absence).
 ///   `modes.coaching_calls` (default 25, 0=off) — how often the coaching block
-///       fires. The estate manifest equivalent of an explicit per-call counter
+///       fires. The per-estate equivalent of an explicit per-call counter
 ///       override.
 ///
 /// Both preferences are read at session start via
 /// `GeniusLocusKit.provisionedModesConfig(for:)` and applied by
 /// `ToolDispatcher.dispatch` on the first tool call. `applyPreferences` is the
 /// seam; `setCoachingCallsX` remains for tests that override the cadence
-/// per-call without going through the estate manifest.
+/// per-call without going through the estate setting.
 ///
 /// ## Bool and bitmap discipline
 ///
@@ -50,21 +55,6 @@
 /// in the `Sendable` struct `ToolDispatcher`, satisfying the concurrency checker.
 
 import Foundation
-
-// MARK: - CoachingSnapshot
-
-/// Immutable snapshot of per-session call counters, passed to `PeriodicCoach`
-/// for deterministic block rendering.
-public struct CoachingSnapshot: Sendable, Equatable {
-    /// Total moot tool calls this session.
-    public let totalCalls: Int
-    /// Calls per tool name (canonical tool name → count).
-    public let toolCounts: [String: Int]
-    /// Bigram counts: "toolA→toolB" → how many times toolB immediately followed toolA.
-    public let bigramCounts: [String: Int]
-    /// Mode attribution counts: mode name → calls attributed to that mode.
-    public let modeAttributionCounts: [String: Int]
-}
 
 // MARK: - ModeSessionState
 
@@ -85,7 +75,7 @@ public actor ModeSessionState: Sendable {
 
     /// When false, mode declarations are accepted and may produce hints, but the
     /// sticky state is never updated — same advisory-only code path as absent state.
-    /// Default per spec: true. The estate manifest key is `modes.sticky_enabled`.
+    /// Default per spec: true. The estate setting field is `modes_config.sticky_enabled`.
     public var stickyEnabled: Bool {
         get { sessionPreferenceBitmap & (1 << 0) != 0 }
         set {
@@ -97,10 +87,10 @@ public actor ModeSessionState: Sendable {
     /// Whether `applyPreferences` has been called at least once this session.
     ///
     /// Guards the apply-once contract in `ToolDispatcher.dispatch`: the first
-    /// tool call reads the estate manifest and calls `applyPreferences`; all
-    /// subsequent calls skip the read (the manifest is RAM-resident so the
-    /// overhead is low, but idempotency is cleaner and avoids unnecessary
-    /// async work on every call).
+    /// tool call reads the estate's `modes_config` setting and calls
+    /// `applyPreferences`; all subsequent calls skip the read (one small table
+    /// read, but idempotency is cleaner and avoids unnecessary async work on
+    /// every call).
     ///
     /// Backed by bitmap bit 1 per fleet-wide house-style rule (no Bool stored
     /// properties, even on non-persisted session actors).
@@ -113,7 +103,7 @@ public actor ModeSessionState: Sendable {
     }
 
     /// How many moot tool calls between coaching blocks. 0 = off.
-    /// Default per spec: 25. The estate manifest key is `modes.coaching_calls`.
+    /// Default per spec: 25. The estate setting field is `modes_config.coaching_calls`.
     public var coachingCallsX: Int = 25
 
     // MARK: - Sticky state
@@ -166,37 +156,6 @@ public actor ModeSessionState: Sendable {
 
     public init() {}
 
-    // MARK: - Test seam
-
-    /// Override the coaching cadence. Used by tests to trigger coaching quickly
-    /// without going through the estate manifest. Sets `configuredFromEstate = true`
-    /// so that `ToolDispatcher.dispatch` skips the provisioned-config read on the
-    /// first tool call — the seam takes full precedence over the estate key.
-    func setCoachingCallsX(_ value: Int) {
-        coachingCallsX = value
-        configuredFromEstate = true
-    }
-
-    // MARK: - Estate provisioned preferences
-
-    /// Apply preferences read from the estate manifest (via
-    /// `GeniusLocusKit.provisionedModesConfig(for:)`).
-    ///
-    /// Called by `ToolDispatcher.dispatch` on the first tool call of the session.
-    /// Subsequent calls are no-ops (guarded by `configuredFromEstate`).
-    ///
-    /// - Parameters:
-    ///   - stickyEnabled: from `ModesManifest.stickyEnabled`. `false` makes all
-    ///     mode declarations advisory-only (no sticky state recorded).
-    ///   - coachingCalls: from `ModesManifest.coachingCalls`. `0` suppresses all
-    ///     coaching blocks. Replaces the spec-default `coachingCallsX = 25`.
-    func applyPreferences(stickyEnabled: Bool, coachingCalls: Int) {
-        guard !configuredFromEstate else { return }
-        self.stickyEnabled = stickyEnabled
-        self.coachingCallsX = coachingCalls
-        configuredFromEstate = true
-    }
-
     // MARK: - Recording a call
 
     /// Record a completed tool call and return the new total call count.
@@ -209,15 +168,14 @@ public actor ModeSessionState: Sendable {
     public func recordCall(toolName: String, mode: ModeDeclaration?) -> Int {
         // Update sticky when a mode arg is present, sticky is enabled, AND the mode
         // name is recognized. An unrecognized mode declaration is IGNORED ENTIRELY for
-        // sticky purposes (ruling W4): it must not clobber an existing valid sticky
+        // sticky purposes: it must not clobber an existing valid sticky
         // declaration. The AI is still notified via a hint line (handled by the
         // dispatch layer), so the fail-open contract is preserved — only sticky state
-        // is unaffected. This matches the Rust `record_call` implementation.
+        // is unaffected.
         if stickyEnabled, let m = mode, m.recognizedMode != nil {
             stickyDeclaration = m
         }
 
-        // Increment total and per-tool counters.
         totalCallCount += 1
         toolCallCounts[toolName, default: 0] += 1
 
@@ -240,28 +198,5 @@ public actor ModeSessionState: Sendable {
         }
 
         return totalCallCount
-    }
-
-    // MARK: - Coaching trigger
-
-    /// Returns true when the current call count is an exact multiple of
-    /// `coachingCallsX`. Returns false when `coachingCallsX` is 0 (off).
-    ///
-    /// Must be called AFTER `recordCall` so `totalCallCount` reflects the current call.
-    public func shouldCoach() -> Bool {
-        guard coachingCallsX > 0 else { return false }
-        return totalCallCount % coachingCallsX == 0
-    }
-
-    // MARK: - Snapshot
-
-    /// Return an immutable snapshot for deterministic block rendering by `PeriodicCoach`.
-    public var snapshot: CoachingSnapshot {
-        CoachingSnapshot(
-            totalCalls: totalCallCount,
-            toolCounts: toolCallCounts,
-            bigramCounts: bigramCounts,
-            modeAttributionCounts: modeAttributionCounts
-        )
     }
 }

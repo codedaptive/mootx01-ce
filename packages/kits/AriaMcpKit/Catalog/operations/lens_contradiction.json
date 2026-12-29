@@ -1,0 +1,139 @@
+{
+  "identity": "lens_contradiction",
+  "name": "moot_lens_contradiction",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Surface recorded contradictions and proposed findings.",
+  "intents": [
+    "Surface recorded contradictions and proposed findings."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "conflictingFacts": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "objects": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "predicate": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "subject",
+                "predicate",
+                "objects"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "contradictsTunnels": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "lifecycle": {
+                  "enum": [
+                    "active",
+                    "proposed"
+                  ],
+                  "type": "string"
+                },
+                "sourceDrawerId": {
+                  "type": "string"
+                },
+                "targetDrawerId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "lifecycle"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "totalConflictingFactGroupCount": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "totalContradictionCount": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "withheldConflictingFactGroupCount": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "withheldContradictionCount": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "conflictingFacts",
+          "contradictsTunnels",
+          "totalConflictingFactGroupCount",
+          "totalContradictionCount",
+          "withheldConflictingFactGroupCount",
+          "withheldContradictionCount"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_lens_contradiction"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 23
+}

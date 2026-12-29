@@ -2,12 +2,6 @@
 //
 // Intellectus — the global telemetry facade.
 //
-// Parity with Swift's `Intellectus` enum (caseless namespace):
-//   Intellectus.install(sink:)  ↔  Intellectus::install(sink)
-//   Intellectus.setEnabled(_:)  ↔  Intellectus::set_enabled(enabled)
-//   Intellectus.isEnabled       ↔  Intellectus::is_enabled()
-//   Intellectus.report(_:)      ↔  report!(…) macro / Intellectus::report_sample(…)
-//
 // The global singleton uses OnceLock so the initial state is created
 // lazily but exactly once, with no unsafe initialization.
 
@@ -57,8 +51,6 @@ fn global() -> &'static IntellectusHolder {
 pub struct Intellectus;
 
 impl Intellectus {
-    // MARK: - Host API
-
     /// Replace the installed sink with `sink`.
     ///
     /// Thread-safe. Takes effect for all subsequent `report!` calls.
@@ -73,7 +65,7 @@ impl Intellectus {
     /// Enable or disable the global telemetry gate.
     ///
     /// When `false` (the default), every `report!` invocation is a
-    /// no-op — the payload closure is never evaluated.
+    /// no-op — the payload expression is never evaluated.
     pub fn set_enabled(enabled: bool) {
         global().set_enabled(enabled);
     }
@@ -83,8 +75,6 @@ impl Intellectus {
         global().is_enabled()
     }
 
-    // MARK: - Internal emission (called by report! macro)
-
     /// Deliver a pre-constructed sample to the installed sink.
     ///
     /// This is a low-level entry point called by the `report!` macro
@@ -93,15 +83,13 @@ impl Intellectus {
     /// expression when monitoring is disabled.
     ///
     /// Both this function and the `report!` macro check `is_enabled()`
-    /// before forwarding to the sink — a direct call when disabled is a
-    /// no-op, matching Swift's `Intellectus.report(_:)` semantics.
+    /// before forwarding to the sink. A direct call while disabled is a
+    /// no-op.
     #[doc(hidden)]
     #[inline]
     pub fn report_sample(sample: StatSample) {
-        // Disabled gate: if monitoring is off, discard the sample. Matches
-        // Swift's `Intellectus.report(_:)` which checks `isEnabled` before
-        // forwarding. The `report!` macro already gates; this protects direct
-        // callers of `report_sample` from delivering to the sink when disabled.
+        // Disabled gate. The report! macro already gates; this protects direct
+        // callers of report_sample from delivering to the sink while disabled.
         if !Self::is_enabled() {
             return;
         }

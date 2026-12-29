@@ -1,17 +1,15 @@
 // moment_summary.rs
 //
-// Moment-summary fingerprint per cookbook § 8.7. Mirror of
-// glref-swift-MomentSummary.swift.
+// Moment-summary fingerprint per cookbook § 8.7.
 
 use substrate_types::hlc::HLC;
 use substrate_types::fingerprint256::Fingerprint256;
 
-// Phase 6.8 (decision 2026-05-28 §6.6): TimeRange moved to
-// substrate-types. Re-exported so `crate::moment_summary::TimeRange`
-// keeps resolving for any historical paths.
+// TimeRange lives in substrate-types and is re-exported here, so
+// `crate::moment_summary::TimeRange` resolves.
 pub use substrate_types::time_range::TimeRange;
 
-/// Row stub holding only what moment-summary needs.
+/// Row view carrying only the fields moment-summary reads.
 #[derive(Debug, Clone, Copy)]
 pub struct RowLite {
     pub fingerprint: Fingerprint256,

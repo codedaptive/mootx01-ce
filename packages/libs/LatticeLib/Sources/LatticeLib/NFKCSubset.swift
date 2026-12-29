@@ -2,7 +2,7 @@
 //
 // The documented compatibility-fold subset used by `Normalizer.normalize`.
 // See Normalizer.swift for the cross-platform contract: this table is the
-// single source of truth and is mirrored verbatim in rust/src/normalizer.rs.
+// single source of truth.
 // The two ports MUST stay byte-identical; the shared fixture
 // rust/tests/fixtures/normalize_conformance.json gates the agreement.
 //
@@ -20,7 +20,7 @@
 //
 // The range families (full-width, super/subscript, circled, parenthesized,
 // roman numerals) are expressed as algorithmic offsets rather than a giant
-// literal map so the table stays auditable and the Swift and Rust ports
+// literal map so the table stays auditable and both ports
 // compute identical results from identical arithmetic.
 
 import Foundation
@@ -28,26 +28,8 @@ import Foundation
 /// A deterministic, table-driven compatibility fold: the NFKC subset that
 /// maps compatibility code points to their plain-ASCII equivalents.
 ///
-/// Pure and total. Produces output byte-identical to the Rust port.
+/// Pure and total. Output is byte-identical across ports.
 enum NFKCSubset {
-
-    /// Folds every scalar of `input` through the compatibility subset and
-    /// concatenates the (possibly multi-scalar) replacements in order.
-    ///
-    /// A scalar with no mapping passes through unchanged. The fold is
-    /// applied scalar-by-scalar with no reordering, so it is associative
-    /// over concatenation and trivially deterministic.
-    static func fold(_ input: String) -> String {
-        var out = String.UnicodeScalarView()
-        for scalar in input.unicodeScalars {
-            if let mapped = foldScalar(scalar) {
-                out.append(contentsOf: mapped.unicodeScalars)
-            } else {
-                out.append(scalar)
-            }
-        }
-        return String(out)
-    }
 
     /// The replacement string for a single scalar, or nil if it has no
     /// mapping in the subset. Replacements may be more than one scalar
@@ -80,11 +62,8 @@ enum NFKCSubset {
         // Subscript digits: U+2080…U+2089 ₀…₉ → '0'…'9'.
         if (0x2080...0x2089).contains(v) { return scalarString(0x30 + (v - 0x2080)) }
 
-        // Circled Latin capital letters: U+24B6…U+24CF Ⓐ…Ⓩ → 'a'…'z'.
-        // NFKC maps these to the *lowercase* base letter is not true — NFKC
-        // maps Ⓐ→A. We map to the uppercase base; the trailing lowercased()
-        // in Normalizer folds it. Here we return the base letter as NFKC
-        // would (uppercase for capitals, lowercase for smalls).
+        // Circled Latin capital letters: U+24B6…U+24CF Ⓐ…Ⓩ → 'A'…'Z' (the NFKC
+        // base letter; Normalizer's lowercased() folds the case).
         if (0x24B6...0x24CF).contains(v) { return scalarString(0x41 + (v - 0x24B6)) }
 
         // Circled Latin small letters: U+24D0…U+24E9 ⓐ…ⓩ → 'a'…'z'.

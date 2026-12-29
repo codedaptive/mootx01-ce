@@ -8,32 +8,44 @@
 // batch via the resolveFactExtractionCycle path, and asserts that at
 // least one KG fact was filed.
 //
-// This test is gated on the actual model assets being present at their
-// known machine paths. It is tagged @Test(.disabled) by default so the
-// standard suite does not run it on machines without the assets; the
-// live proof invokes it with SWIFT_TEST_ARGS="--filter FactExtractionLiveProof".
+// The extractor runs in a ModelRuntimeKit MootAIChild: a `mootai serve` child process that
+// loads the CoreAI asset and answers extraction requests.
+//
+// The test is enabled only when the model assets, the export receipt and the
+// built mootai executable are present at their known paths
+// (`@Test(.enabled(if:))`); on any other machine it is skipped. Build mootai
+// with `make build-one DIR=apps/mootx01`.
 //
 // Command to run (from the worktree root):
 //   make test-one DIR=packages/kits/AriaMcpKit \
 //        SWIFT_TEST_ARGS="--filter FactExtractionLiveProof"
 //
-// Assets required (verified on this machine):
+// Files required:
 //   /Volumes/llm_models/coreai/nuextract-tiny-v1.5-v11s-8k-b1-q8.aimodel
+//   /Volumes/llm_models/coreai/export-receipt.json (the asset's export receipt)
 //   /Volumes/llm_models/gguf/nuextract-tiny-v1.5/tokenizer.json
-//   apps/mootx01/.build/out/Products/Debug/mootx01 (hosts the CoreAI worker)
-//
-// FACT_EXTRACTION_WIRE §2b — Swift port live proof.
+//   apps/mootx01/.build/out/Products/Debug/mootai (the child the extractor runs in)
 
 import Testing
 import Foundation
-@testable import GeniusLocusKit     // grants access to internal capture verb
-import GeniusLocusKitMigrations
+@_spi(Testing) @testable import GeniusLocusKit     // grants access to internal capture verb; @_spi(Testing) to the fact-extraction permit
+import GeniusLocusKitSchemaMigrations
 import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 import FactExtractionKit
 import FactExtractionKitProviders
+import ModelRuntimeKit
 @testable import AriaResident
+
+/// A fresh storage did not classify as new, so there is no token to create its
+/// estate's current layout with.
+private struct NotANewEstateDatabase: Error {
+    let state: EstateDatabaseState
+}
+
+// Pin fixture filing independently of wall-clock dispatch and trace reads.
+private let fixtureCaptureInstant = Date(timeIntervalSince1970: 1_700_000_000)
 
 // MARK: - Checkout-relative paths
 
@@ -47,8 +59,8 @@ private let liveProofRepoRoot = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent()   // packages
     .deletingLastPathComponent()   // repo root
 
-private let liveProofWorkerPath = liveProofRepoRoot
-    .appendingPathComponent("apps/mootx01/.build/out/Products/Debug/mootx01").path
+private let liveProofMootAIPath = liveProofRepoRoot
+    .appendingPathComponent("apps/mootx01/.build/out/Products/Debug/mootai").path
 
 // MARK: - Helpers
 
@@ -61,16 +73,18 @@ private func openLiveProofEstate() async throws -> (GeniusLocusKit, EstateHandle
     let owner = OwnerCredentials(ownerIdentifier: "fact-extraction-live-proof")
     let storage = InMemoryStorage(
         configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
+    let state = try await EstateDatabaseClassifier.classify(storage: storage)
+    guard case .new(let newDatabase) = state else { throw NotANewEstateDatabase(state: state) }
     let params = EstateProvisionParams(
         estateName: "FactExtraction Live Proof Estate",
         kind: .glk,
         zoomWindowLow: 1,
         zoomWindowHigh: 10,
         frameworkProfile: "KnowledgeWork",
-        syncMode: .none)
+        syncMode: .none, lifetime: .ephemeral)
     let handle = try await kit.provision(
-        storage: storage, owner: owner, params: params,
-        embeddingModels: [.deterministic])
+        newDatabase: newDatabase, storage: storage, owner: owner, params: params,
+        embeddingModels: [.deterministic], now: fixtureCaptureInstant)
     return (kit, handle)
 }
 
@@ -87,10 +101,9 @@ struct FactExtractionLiveProofTests {
     static let tokenizerURL = URL(
         fileURLWithPath: "/Volumes/llm_models/gguf/nuextract-tiny-v1.5/tokenizer.json")
 
-    /// The mootx01 debug binary hosts the CoreAI worker subprocess.
-    /// The worker is invoked as a child process with "coreai-nuextract-worker"
-    /// as its first argument; the mootx01 binary handles that subcommand.
-    static let workerExecutableURL = URL(fileURLWithPath: liveProofWorkerPath)
+    /// The debug mootai executable. MootAIChild starts it as `mootai serve`
+    /// with the extractor's worker arguments; the extractor runs in that child.
+    static let mootaiExecutableURL = URL(fileURLWithPath: liveProofMootAIPath)
 
     // -----------------------------------------------------------------------
     // Live proof: file a drawer, activate the real CoreAI extractor, run one
@@ -106,31 +119,38 @@ struct FactExtractionLiveProofTests {
         .enabled(
             if: FileManager.default.fileExists(
                     atPath: "/Volumes/llm_models/coreai/nuextract-tiny-v1.5-v11s-8k-b1-q8.aimodel")
+                // The engine runs the export receipt's prefill shape; an asset without one does not load.
+                && FileManager.default.fileExists(
+                    atPath: "/Volumes/llm_models/coreai/\(NuExtractExportReceipt.fileName)")
                 && FileManager.default.fileExists(
                     atPath: "/Volumes/llm_models/gguf/nuextract-tiny-v1.5/tokenizer.json")
-                && FileManager.default.isExecutableFile(atPath: liveProofWorkerPath),
-            "requires CoreAI assets on /Volumes/llm_models and the built mootx01 binary")
+                && FileManager.default.isExecutableFile(atPath: liveProofMootAIPath),
+            "requires CoreAI assets and export receipt on /Volumes/llm_models and the built mootai (make build-one DIR=apps/mootx01)")
     )
     func liveProof_fileDrawer_runCycle_atLeastOneFact() async throws {
         // ----------------------------------------------------------------
         // 1. Build the real CoreAI NuExtract extractor.
         //    (Asset existence already verified by @Test .enabled(if:) above.)
-        //    init throws FactExtractionError.unavailable when the CoreAI
-        //    runtime or the model bundle is absent.
+        //    ModelRuntimeKit's MootAIChild.init throws MootAIFailure.unavailable
+        //    when the mootai executable is absent; the extractor init throws
+        //    FactExtractionError.unavailable when the asset, tokenizer or
+        //    timeout is unusable.
         // ----------------------------------------------------------------
         let extractor = try CoreAINuExtractFactExtractor(
-            workerExecutableURL: Self.workerExecutableURL,
-            workerArgumentsPrefix: ["coreai-nuextract-worker"],
+            child: try MootAIChild(executableURL: Self.mootaiExecutableURL),
             assetURL: Self.assetURL,
             tokenizerURL: Self.tokenizerURL,
-            modelVersion: "1.0")
+            modelVersion: "1.0",
+            prefillTokens: try NuExtractExportReceipt(beside: Self.assetURL).prefillTokens)
         print("live proof: extractor constructed spec=\(extractor.spec.providerID):\(extractor.spec.modelID):\(extractor.spec.modelVersion)")
 
         // ----------------------------------------------------------------
-        // 2. Open an in-memory GLK estate.
+        // 2. Open an in-memory GLK estate and open the test-only fact-extraction
+        //    permit (GLK refuses all fact extraction without it).
         // ----------------------------------------------------------------
         let (kit, handle) = try await openLiveProofEstate()
         defer { Task { try? await kit.close(handle) } }
+        try await kit.permitFactExtractionForTesting(for: handle, now: fixtureCaptureInstant)
 
         // ----------------------------------------------------------------
         // 3. File one drawer with cue-word content.
@@ -156,7 +176,7 @@ struct FactExtractionLiveProofTests {
             addedBy: "fact-extraction-live-proof",
             embeddingModelID: "test-model-v1",
             subject: String(content.prefix(120)))
-        let drawer = try await kit.capture(handle, frame)
+        let drawer = try await kit.capture(handle, frame, now: fixtureCaptureInstant)
         print("live proof: filed drawer id=\(drawer.id)")
 
         // ----------------------------------------------------------------
@@ -168,7 +188,7 @@ struct FactExtractionLiveProofTests {
             setting: .on,
             extractor: extractor,
             kit: kit,
-            handle: handle)
+            handle: handle, secret: nil)
         let nonNilCycle = try #require(
             cycle,
             "resolveFactExtractionCycle must return a live closure when setting=.on and extractor is available")
@@ -185,9 +205,6 @@ struct FactExtractionLiveProofTests {
         //    cue words the q8 quantized model (nuextract-tiny-v1.5-v11s-8k-b1-q8)
         //    returns empty assertionKind on every candidate and the grounding
         //    validator correctly rejects them all, yielding factsFiled=0.
-        //
-        //    The Rust live proof confirmed that cued content consistently yields
-        //    factsFiled >= 1 with the same CoreAI model family.
         // ----------------------------------------------------------------
         _ = try await nonNilCycle(Date())
         let filed = try await kit.drainDuty(.factExtraction, in: handle, now: Date()).unitsPaid

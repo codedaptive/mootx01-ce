@@ -1,0 +1,10 @@
+mod synapse_kit_declaration_upgrade;
+mod synapse_kit_schema_upgrade_error;
+mod synapse_kit_schema_upgrade_report;
+mod upgrade_declaration;
+mod upgrade_synapse_kit_schema;
+
+pub use synapse_kit_declaration_upgrade::SynapseKitDeclarationUpgrade;
+pub use synapse_kit_schema_upgrade_error::SynapseKitSchemaUpgradeError;
+pub use synapse_kit_schema_upgrade_report::SynapseKitSchemaUpgradeReport;
+pub use upgrade_synapse_kit_schema::upgrade_synapse_kit_schema;

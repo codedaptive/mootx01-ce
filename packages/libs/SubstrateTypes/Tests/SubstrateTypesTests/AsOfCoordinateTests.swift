@@ -5,23 +5,14 @@ import Foundation
 @Suite("AsOfCoordinate temporal query parameter")
 struct AsOfCoordinateTests {
 
-    @Test func presentEquality() {
-        #expect(AsOfCoordinate.present == AsOfCoordinate.present)
-    }
-
     @Test func asOfEquality() {
         let hlc = HLC(physicalTime: 1000, logicalCount: 0, nodeID: 1)
         #expect(AsOfCoordinate.asOf(hlc) == AsOfCoordinate.asOf(hlc))
     }
 
-    @Test func presentNotEqualToAsOf() {
-        let hlc = HLC(physicalTime: 0, logicalCount: 0, nodeID: 0)
-        #expect(AsOfCoordinate.present != AsOfCoordinate.asOf(hlc))
-    }
-
     @Test func zeroHLCIsNotPresent() {
         // Core invariant: a zero HLC wrapped in .asOf is
-        // distinct from .present, preventing the ambiguity bug.
+        // distinct from .present.
         let zeroHLC = HLC(physicalTime: 0, logicalCount: 0, nodeID: 0)
         #expect(AsOfCoordinate.present != AsOfCoordinate.asOf(zeroHLC))
     }

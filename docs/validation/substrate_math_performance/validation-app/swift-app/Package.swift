@@ -12,7 +12,8 @@ import PackageDescription
 
 let package = Package(
     name: "SubstrateValidator",
-    platforms: [.macOS(.v26)],
+    // macOS 27: the Substrate libs and the harness moved to 27.0 with the Core AI runtime.
+    platforms: [.macOS("27.0")],
     products: [
         .executable(name: "substrate-validator", targets: ["SubstrateValidator"]),
     ],

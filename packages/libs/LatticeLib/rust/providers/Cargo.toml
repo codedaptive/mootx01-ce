@@ -1,0 +1,34 @@
+[package]
+name = "lattice-lib-providers"
+version = "0.1.0"
+edition = "2021"
+description = "Providers for LatticeLib: the home of the GLiClass FDC lattice classifier run in the process's mootai child."
+publish = false
+autotests = false
+
+[lib]
+name = "lattice_lib_providers"
+path = "src/lib.rs"
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
+
+[dependencies]
+model-runtime-kit = { path = "../../../../kits/ModelRuntimeKit/rust" }
+model-runtime-kit-providers = { path = "../../../../kits/ModelRuntimeKit/rust/providers" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { workspace = true }
+tokenizers = { version = "=0.21.4", default-features = false, features = ["onig"] }
+ort = { version = "=2.0.0-rc.10", default-features = false, features = ["std", "load-dynamic", "half"] }
+half = "2"
+onnx-runtime-lib = { path = "../../../OnnxRuntimeLib/rust" }
+
+[dev-dependencies]
+tempfile = "3"
+model-runtime-kit = { path = "../../../../kits/ModelRuntimeKit/rust", features = ["test-seams"] }

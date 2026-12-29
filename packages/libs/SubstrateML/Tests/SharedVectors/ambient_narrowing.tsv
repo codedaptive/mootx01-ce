@@ -1,0 +1,53 @@
+# Ambient feature narrowing: one table for Swift and Rust.
+# Every Double/Float feature value the extractors scale and narrow into a subhash word
+# follows Rust `as` semantics in both ports: in range truncates toward zero, NaN gives 0,
+# out of range saturates (signed: Int64.min/max; unsigned: 0/UInt64.max). Integer fields
+# reinterpret their bits (signed to unsigned, sign-extended).
+# Columns: field|input|narrowed|aux|label
+#   narrowed: the integer the narrowing yields (signed for signed fields, unsigned for unsigned).
+#   aux: corelocation.latitude only, the precision-6 geohash latitude bucket (floor, then saturate).
+# Finite in-range rows pin today's truncation: stored fingerprints do not change.
+healthkit.endDate|nan|0||nan
+healthkit.endDate|inf|9223372036854775807||plus-infinity
+healthkit.endDate|-inf|-9223372036854775808||minus-infinity
+healthkit.endDate|1e300|9223372036854775807||above-range
+healthkit.endDate|-1e300|-9223372036854775808||below-range
+healthkit.endDate|9223372036854776|9223372036854775807||first-value-at-2^63-ms
+healthkit.endDate|1700000000.1239|1700000000123||truncates-not-rounds
+healthkit.endDate|-0.0019|-1||negative-truncates-toward-zero
+healthkit.endDate|2000|2000000||whole-seconds
+eventkit.startDate|nan|0||nan
+eventkit.startDate|inf|9223372036854775807||plus-infinity
+eventkit.startDate|-inf|-9223372036854775808||minus-infinity
+eventkit.startDate|1e300|9223372036854775807||above-range
+eventkit.startDate|-1e300|-9223372036854775808||below-range
+eventkit.startDate|1700000000.1239|1700000000123||truncates-not-rounds
+eventkit.startDate|-0.0019|-1||negative-truncates-toward-zero
+eventkit.startDate|1000|1000000||whole-seconds
+healthkit.value|nan|0||nan
+healthkit.value|inf|9223372036854775807||plus-infinity
+healthkit.value|-inf|-9223372036854775808||minus-infinity
+healthkit.value|12.3456789|12345678||truncates-not-rounds
+corelocation.latitude|nan|0|0|nan
+corelocation.latitude|inf|9223372036854775807|9223372036854775807|plus-infinity
+corelocation.latitude|-inf|-9223372036854775808|-9223372036854775808|minus-infinity
+corelocation.latitude|1e300|9223372036854775807|9223372036854775807|above-range
+corelocation.latitude|-45.0000005|-45000000|-45000001|truncation-and-floor-differ
+corelocation.altitude|nan|0||nan
+corelocation.altitude|-inf|-9223372036854775808||minus-infinity
+corelocation.altitude|1e19|9223372036854775807||above-range
+corelocation.altitude|-12.7|-12||negative-truncates-toward-zero
+corelocation.altitude|9223372036854774784|9223372036854774784||largest-double-below-2^63-passes-through
+corelocation.altitude|-9223372036854775808|-9223372036854775808||exactly-minus-2^63-passes-through
+systemtelemetry.cpuPercent|nan|0||nan
+systemtelemetry.cpuPercent|inf|18446744073709551615||plus-infinity
+systemtelemetry.cpuPercent|-5|0||negative-gives-zero
+systemtelemetry.cpuPercent|1e30|18446744073709551615||above-range
+systemtelemetry.cpuPercent|12.345|1234||float-truncates
+systemtelemetry.batteryLevel|nan|0||nan
+systemtelemetry.batteryLevel|-0.5|0||negative-gives-zero
+systemtelemetry.batteryLevel|0.875|875||float-truncates
+systemtelemetry.thermalState|-1|18446744073709551615||negative-sign-extends
+systemtelemetry.thermalState|2|2||in-range
+screentime.usageSeconds|-1|18446744073709551615||negative-reinterprets
+screentime.usageSeconds|3600|3600||in-range

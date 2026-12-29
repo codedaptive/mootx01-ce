@@ -31,7 +31,6 @@ struct AnticipationTests {
         #expect(preds.map(\.successRate) == preds.map(\.successRate).sorted(by: >))
     }
 
-    // Only actions seen at least minObservations times are returned.
     @Test("anticipate: filters actions below minObservations")
     func anticipateMinObservations() {
         let target: UInt8 = 1
@@ -44,7 +43,6 @@ struct AnticipationTests {
         #expect(!preds.contains { $0.action == 2 }, "below-threshold action filtered out")
     }
 
-    // Only observations for the TARGET outcome count.
     @Test("anticipate: ignores observations for other outcomes")
     func anticipateOutcomeScoped() {
         var events: [ActionObservation] = []
@@ -56,7 +54,6 @@ struct AnticipationTests {
         #expect(!preds.contains { $0.action == 2 }, "other-outcome action not predicted")
     }
 
-    // Result is capped to k.
     @Test("anticipate: capped to k")
     func anticipateCapped() {
         let target: UInt8 = 1

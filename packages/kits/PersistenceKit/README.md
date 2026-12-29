@@ -10,8 +10,8 @@ PersistenceKit answers: where do the durable bits live on this device? Convergen
 |---|---|
 | PersistenceKit (core protocols + types) | Complete |
 | PersistenceKitInMemory | Complete; production-ready for tests, full observer support |
-| PersistenceKitSQLite | Complete; sqlite-vec vendored, observer for insert/upsert per-row, coarse for update/delete |
-| PersistenceKitPostgreSQL | Complete; PostgresNIO + pgvector; observer is NoOpObserver in v1.0 |
+| PersistenceKitSQLite | Complete; sqlite-vec vendored, observer per-row for insert, upsert and delete; update per-row for Uuid-keyed rows (a TEXT-keyed update emits no change, open) |
+| PersistenceKitPostgreSQL | Complete; PostgresNIO + pgvector; observer delivers rows and blobs through its own registry, transaction changes after COMMIT, per-row update and delete keys |
 | CSQLiteVec (vendored sqlite-vec C amalgamation) | Complete |
 | ConformanceRunner + ~200 fixtures | Pending |
 | Port SQLiteDurabilityTail + WorkingSetMmap | Pending |
@@ -22,11 +22,11 @@ Tests: 31 pass on Apple Silicon macOS 14+ (8 InMemory base + 3 observer + 1 conf
 
 Five Swift package targets:
 
-- **PersistenceKit** — protocols and types. Consumed by every kit that touches a database.
-- **PersistenceKitInMemory** — in-memory backend, actor-based for Swift 6 strict concurrency. Linear-scan k-NN. No persistence.
-- **PersistenceKitSQLite** — SQLite backend with vendored sqlite-vec. Default for Apple ecosystem deployment.
-- **PersistenceKitPostgreSQL** — PostgreSQL backend with pgvector. Server-side and not-Apple deployment. Requires `vapor/postgres-nio`.
-- **CSQLiteVec** — vendored sqlite-vec C amalgamation (asg017/sqlite-vec, MIT). SwiftPM C target.
+- **PersistenceKit**: protocols and types. Consumed by every kit that touches a database.
+- **PersistenceKitInMemory**: in-memory backend, actor-based for Swift 6 strict concurrency. Linear-scan k-NN. No persistence.
+- **PersistenceKitSQLite**: SQLite backend with vendored sqlite-vec. Default for Apple ecosystem deployment.
+- **PersistenceKitPostgreSQL**: PostgreSQL backend with pgvector. Server-side and not-Apple deployment. Requires `vapor/postgres-nio`.
+- **CSQLiteVec**: vendored sqlite-vec C amalgamation (asg017/sqlite-vec, MIT). SwiftPM C target.
 
 Dependencies: SubstrateLib (sibling package at `../SubstrateLib`), PostgresNIO 1.21.0+.
 
@@ -62,7 +62,7 @@ size.
 | 2. Row encryption | Ciphertext per row under a per-row or per-estate key | Content column stored as ciphertext; key identifier stored per row |
 | 3. Full database encryption | Whole estate under a per-install key (hardware-wrapped) | Every content column encrypted under one estate key; key wrapped by Secure Enclave / TPM |
 
-Mode 1 is the default and a pure no-op — existing plaintext estates are
+Mode 1 is the default and a pure no-op: existing plaintext estates are
 unchanged. Modes 2 and 3 encrypt the content column under AES-GCM-256
 (`RowCrypto` in PersistenceKitSQLite); the SQLite backend applies crypto at the
 `insertRow`/`queryRows` seam. Mode 4 (database plus threshold, M-of-N key
@@ -71,7 +71,7 @@ split) is FedRAMP-tier and not built.
 The authoritative mechanism specification is
 `docs/engineering/SYSTEM_ENGINEERING_REFERENCE.md#72-disclosure-model` Appendix A
 (A.1 mechanism, A.2 the four modes, A.3 mode-3 query-forwarding federation).
-The data key is generated for the user — full entropy, never a passphrase —
+The data key is generated for the user (full entropy, never a passphrase)
 and wrapped by device hardware where available, on the model of a disk
 encryptor or crypto wallet.
 

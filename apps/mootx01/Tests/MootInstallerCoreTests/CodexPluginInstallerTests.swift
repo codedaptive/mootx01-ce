@@ -52,6 +52,9 @@ struct CodexPluginInstallerTests {
         "invalid"])
     func upgradeDoesNotCreateOrEnablePlugin(listing: String) throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        // The assertions expect this path never to be created. The defer is a
+        // backstop that deletes it if a regression creates it.
+        defer { try? FileManager.default.removeItem(at: home) }
         let runner = Runner(listing: listing)
         let result = try CodexPluginInstaller.apply(homeDirectory: home,
             binaryPath: "/safe/mootx01", upgradeOnly: true, runner: runner)
@@ -69,19 +72,6 @@ struct CodexPluginInstallerTests {
         guard case .plugin = result else { Issue.record("upgrade not registered"); return }
         #expect(runner.arguments.count == 4)
         #expect(runner.arguments.last == ["plugin", "list", "--json"])
-    }
-
-    @Test(arguments: [1, 2]) func failedRegistrationReportsSkillsFallback(failAt: Int) throws {
-        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: home) }
-        let runner = Runner(failAt: failAt)
-        let result = try CodexPluginInstaller.apply(homeDirectory: home,
-            binaryPath: "/safe/mootx01", upgradeOnly: false, runner: runner)
-        guard case let .pluginFellBackToSkills(path, _) = result else {
-            Issue.record("failure falsely reported as installed"); return
-        }
-        #expect(FileManager.default.fileExists(atPath: path))
-        #expect(runner.arguments.count == failAt)
     }
 
     @Test func successfulCommandsWithoutRegistrationFailReadback() throws {

@@ -2,34 +2,26 @@
 //
 // StatSample — the telemetry datum.
 //
-// Parity surface with Swift's `StatSample` enum:
-//   .metric(name:value:tags:ts:)  ↔  StatSample::Metric { name, value, tags, ts }
-//   .event(kind:nounType:rowID:estate:ts:) ↔ StatSample::Event { ... }
-//
 // Design notes:
 //   - Timestamps (ts) are caller-supplied epoch seconds (f64). Never
 //     read a clock inside IntellectusLib. Determinism is required.
 //   - Both variants are Clone + Send + Sync so they can be forwarded
-//     across thread boundaries without per-call allocation.
-//   - The tag map uses HashMap<String, String> to match Swift's
-//     [String: String] semantics.
+//     across thread boundaries.
+//   - The tag map is a HashMap<String, String>: arbitrary string key-value context.
 //   - nounType is i64 (matching the NounType ordinal in SubstrateTypes).
 //     Passed as plain integer here to keep this crate zero-dependency;
 //     callers cast their NounType to i64 at the call site.
 
 use std::collections::HashMap;
 
-// MARK: - EventKind
-
-/// The substrate verb class that triggered a topology event.
+/// The substrate verb class carried by the `Event` variant of [`StatSample`]:
+/// the verb that triggered an estate event (SPEC §4.2).
 ///
 /// `Capture` corresponds to a caller-driven write (the nine-verb
 /// `capture` and its close relatives). `Think` corresponds to a
 /// substrate-driven autonomous transition (Brain layer).
 ///
-/// Parity: mirrors Swift `EventKind` exactly (same raw string values
-/// to allow round-tripping through JSON if a future mission adds
-/// serialisation).
+/// `as_str` returns the fixed lowercase tag for each kind.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum EventKind {
     /// Caller-driven write verb — capture and close relatives.
@@ -39,7 +31,7 @@ pub enum EventKind {
 }
 
 impl EventKind {
-    /// The canonical string tag for this kind (matches Swift rawValue).
+    /// The canonical lowercase string tag for this kind.
     pub fn as_str(&self) -> &'static str {
         match self {
             EventKind::Capture => "capture",
@@ -48,16 +40,15 @@ impl EventKind {
     }
 }
 
-// MARK: - StatSample
-
-/// A single telemetry observation. Either a named floating-point
-/// metric with optional string tags, or a topology-worker event
-/// recording a substrate lifecycle transition.
+/// A single telemetry observation: either a `Metric` (a named
+/// floating-point measurement with optional string tags) or an `Event`
+/// (an estate lifecycle event, SPEC §4.2).
 ///
-/// Parity: mirrors Swift's `StatSample` enum variant-for-variant.
-/// The `Metric` variant maps to `.metric(name:value:tags:ts:)`;
-/// the `Event` variant maps to `.event(kind:nounType:rowID:estate:ts:)`.
-#[derive(Debug, Clone)]
+/// `PartialEq` is value equality over every field: two samples are equal
+/// when they are the same variant with equal field values. `Eq` is not
+/// derived because the `f64` fields (`value`, `ts`) would make equality
+/// non-reflexive for NaN.
+#[derive(Debug, Clone, PartialEq)]
 pub enum StatSample {
     /// A named floating-point measurement with optional string tags.
     ///
@@ -72,7 +63,7 @@ pub enum StatSample {
         ts: f64,
     },
 
-    /// A topology-worker lifecycle event.
+    /// The `Event` variant: an estate lifecycle event (SPEC §4.2).
     ///
     /// - `kind`:       The verb kind (`Capture` or `Think`).
     /// - `noun_type`:  The NounType ordinal from SubstrateTypes (i64).
@@ -89,9 +80,7 @@ pub enum StatSample {
 }
 
 impl StatSample {
-    // MARK: Constructors (mirror Swift's enum cases)
-
-    /// Construct a `Metric` sample. Mirrors Swift `.metric(name:value:tags:ts:)`.
+    /// Construct a `Metric` sample.
     pub fn metric(
         name: String,
         value: f64,
@@ -101,7 +90,7 @@ impl StatSample {
         StatSample::Metric { name, value, tags, ts }
     }
 
-    /// Construct an `Event` sample. Mirrors Swift `.event(kind:nounType:rowID:estate:ts:)`.
+    /// Construct an `Event` sample.
     pub fn event(
         kind: EventKind,
         noun_type: i64,
@@ -112,10 +101,7 @@ impl StatSample {
         StatSample::Event { kind, noun_type, row_id, estate, ts }
     }
 
-    // MARK: Accessors
-
-    /// The event timestamp, regardless of variant.
-    /// Mirrors Swift's `StatSample.ts` computed property.
+    /// The sample timestamp in caller-supplied epoch seconds, regardless of variant.
     pub fn ts(&self) -> f64 {
         match self {
             StatSample::Metric { ts, .. } => *ts,

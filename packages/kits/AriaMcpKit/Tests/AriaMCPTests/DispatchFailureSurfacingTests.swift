@@ -19,9 +19,17 @@ import GeniusLocusKit
 import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
+import AriaMCPTestSupport
+import ServingLib
 @testable import AriaMCP
 
-@Suite("Dispatch failure surfacing — unexpected errors are isError results")
+/// A fresh storage did not classify as new, so there is no token to create its
+/// estate's current layout with.
+private struct NotANewEstateDatabase: Error {
+    let state: EstateDatabaseState
+}
+
+@Suite("Dispatch failure surfacing — unexpected errors are isError results", .scratchDirectory)
 struct DispatchFailureSurfacingTests {
 
     /// Provision a GLK estate and build a ToolDispatcher on its handle,
@@ -31,17 +39,19 @@ struct DispatchFailureSurfacingTests {
         let owner = OwnerCredentials(ownerIdentifier: "dispatch-failure-tests")
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
+        let state = try await EstateDatabaseClassifier.classify(storage: storage)
+        guard case .new(let newDatabase) = state else { throw NotANewEstateDatabase(state: state) }
         let params = EstateProvisionParams(
             estateName: "Dispatch Failure Test Estate",
             kind: .glk,
             zoomWindowLow: 1,
             zoomWindowHigh: 10,
             frameworkProfile: "KnowledgeWork",
-            syncMode: .none
+            syncMode: .none, lifetime: .ephemeral
         )
         let handle = try await kit.provision(
-            storage: storage, owner: owner, params: params,
-            embeddingModels: [.deterministic])
+            newDatabase: newDatabase, storage: storage, owner: owner, params: params,
+            embeddingModels: [.deterministic], now: pinnedCaptureInstant)
         let dispatcher = ToolDispatcher(
             kit: kit, handle: handle,
             environment: ["MOOTX01_VAULT": "1"])
@@ -68,7 +78,7 @@ struct DispatchFailureSurfacingTests {
     /// A palace directory whose tunnels.json is not valid JSON.
     /// "tunnels.json" is the MemPalaceChromaAdapter layout contract.
     private func makeBrokenPalace() throws -> URL {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = ScratchDirectory.active
             .appendingPathComponent("broken-palace-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try Data("{not valid json".utf8).write(
@@ -93,12 +103,9 @@ struct DispatchFailureSurfacingTests {
             "a failed palace import must be an isError result; got: \(result)")
     }
 
-    /// The underlying error description reaches the client so the model can
-    /// see WHY the call failed — the message names the failing file.
-
     /// Protocol-level faults keep their JSON-RPC error shape: an unknown
-    /// tool still THROWS methodNotFound — the isError conversion is only
-    /// for failures of a call that reached its runner.
+    /// tool THROWS methodNotFound. The isError conversion applies only to
+    /// failures of a call that reached its runner.
     @Test func unknownToolStillThrowsMethodNotFound() async throws {
         let (dispatcher, kit, handle) = try await makeDispatcher()
         defer { Task { try? await kit.close(handle) } }

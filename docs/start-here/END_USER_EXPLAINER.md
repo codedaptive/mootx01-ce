@@ -1,148 +1,113 @@
-# MOOTx01 CE For End Users
+---
+title: "MOOTx01 for Everyday Users"
+subtitle: "What it is, what gets installed, and what to ask your AI once it is running"
+author: "MOOTx01 maintainers"
+date: "2026-09-24"
+---
 
-MOOTx01 CE is local long-term memory for AI assistants.
+# MOOTx01 for Everyday Users
 
-It gives your AI a place to remember useful things beyond one chat session while keeping that memory on your machine by default.
+MOOTx01 gives your AI a long-term memory that lives on your own computer.
 
-## The Short Version
+## The short version
 
-Your AI has a context window. That is what it can think with right now.
+Your AI can only think about what is in front of it right now. That space is called the context window. When the chat ends, it is gone, and the next chat starts from nothing.
 
-MOOTx01 gives it a memory estate. That is what it can remember from later.
+MOOTx01 gives your AI somewhere to keep things. We call it a MOOT, or an estate. Your AI can file a note there today and find it again next week, in a different chat, or even in a different AI tool.
 
-You can use MOOTx01 to let your AI:
+Once it is set up, your AI can:
 
-- remember project decisions,
-- recall prior conversations,
-- connect related notes,
-- keep facts and journal entries,
-- search memory across sessions,
-- prepare better answers because past context is no longer lost.
+- remember what you decided on a project and why,
+- look back at earlier conversations,
+- keep facts, notes, and journal entries,
+- connect related memories to each other,
+- search all of it the next time you ask.
 
-## Why This Matters
+## Why we built it
 
-Without a memory layer, an AI starts each session mostly from scratch. You can paste context back in, but that costs time, attention, and tokens.
+We got tired of repeating ourselves. Every new chat meant pasting the same background back in. That costs time. It also costs money or usage limits, because AI tools meter how much text they read.
 
-MOOTx01 CE gives supported AI clients a local memory surface. The AI can file memories, search them later, connect them, and report estate status through a shared interface.
+We also found that pasting more text is not the fix. An AI does better when it can search its memory and open only what it needs. That is what MOOTx01 lets it do.
 
-The goal is not to replace the AI model. The goal is to give the AI a memory it can use across sessions.
+MOOTx01 does not replace your AI. It is not Claude, ChatGPT, Codex, Cursor, or a local model. It is the memory those tools can share.
 
-## What Gets Installed
+## What gets installed
 
-A normal MOOTx01 CE product install may include:
+A normal install puts these on your computer:
 
 - the `mootx01` command-line tool,
-- a local resident daemon,
-- MCP client configuration for supported AI tools,
-- the `moot-mgr` management dashboard if available,
-- local data files for your MOOT estate.
+- a small background service that holds your memory,
+- settings that connect your AI tools to that service,
+- the `moot-mgr` dashboard, where you can look at what is going on,
+- the data files for your MOOT.
 
-The default local services are:
+Two addresses matter:
 
-| Surface | Address |
+| What | Address |
 |---|---|
-| MOOTx01 resident daemon | `http://127.0.0.1:4242` |
-| Management dashboard | `http://127.0.0.1:4200` |
+| The background service | `http://127.0.0.1:4242` |
+| The dashboard | `http://127.0.0.1:4200` |
 
-These are loopback addresses. They are intended to be reachable from your own machine, not from the public internet.
+Both start with `127.0.0.1`. That means only your own computer can reach them. They are not open to the internet.
 
-## What Local Memory Means
+## What "local" means here
 
-MOOTx01 CE is designed around user-owned memory.
+Your memory is stored on your machine by default. Your AI tools talk to it on your machine. You decide what gets written, and you can look at all of it.
 
-That means:
+We built it this way on purpose. Memory kept on someone else's server can be read by whoever runs that server, and it can disappear if they change their plans. Memory on your machine stays with you when you switch AI tools.
 
-- the memory estate lives locally by default,
-- AI clients talk to it through a local interface,
-- the user controls what gets written,
-- the user can inspect and manage the local system,
-- memory is not meant to disappear when one AI chat ends.
+## What ARIA is
 
-MOOTx01 is not Claude, ChatGPT, Codex, Cursor, Cline, Continue, or a local model. It is a memory layer those tools can use.
+ARIA is the small set of words your AI uses to talk to its memory: file this, search for that, link these two, show me the status. Every AI tool uses the same words. That is why a note filed from Claude can be found later from Codex.
 
-## What ARIA Means
+You do not need to learn ARIA. Your AI speaks it for you.
 
-ARIA is the interface language MOOTx01 uses.
+## The dashboard
 
-You can think of ARIA as the shared vocabulary for memory operations. AI clients use ARIA through MCP tools such as memory filing, memory search, facts, links, journal entries, and estate status.
+Open `http://127.0.0.1:4200` in a browser to see your MOOT. Depending on your version, it shows health, what has been filed recently, how memories connect, and some controls.
 
-The important part is that different clients can speak the same MOOTx01 memory language.
+If the dashboard is not running, MOOTx01 still works through your AI and the command line.
 
-## What The Dashboard Is
+## The background service
 
-The dashboard is served by `moot-mgr`.
+Without a shared service, every AI tool would start its own copy of MOOTx01 and they would not see each other's memories. The background service at `http://127.0.0.1:4242` fixes that. All your AI tools connect to the same one, so they all share one memory.
 
-Default address:
+## What to ask your AI
 
-    http://127.0.0.1:4200
+Once MOOTx01 is installed and connected, try asking:
 
-It is for observing and managing the local MOOTx01 system. Depending on the build, it may show health, estate status, pipeline activity, topology, or management controls.
-
-If the dashboard is not installed or not running, MOOTx01 may still be usable through the command line and AI client integration.
-
-## What The Daemon Is
-
-The resident daemon is the background process your AI clients can share.
-
-Default address:
-
-    http://127.0.0.1:4242
-
-Instead of every AI client starting its own memory process, supported clients can connect to the resident daemon. That gives them a shared local memory surface.
-
-## What Your AI Can Do After Install
-
-Once MOOTx01 is installed and wired into an AI client, you can ask the AI to:
-
-- remember a project preference,
-- recall prior project decisions,
-- file facts,
-- search memory,
-- connect related memories,
-- show estate status,
-- summarize what it knows from your local MOOT.
-
-Example prompts:
-
-    Remember that for this project we prefer small focused commits.
+    Remember that for this project we prefer small, focused commits.
 
     Search my MOOT for what we decided about the installer.
 
-    File this as a project memory: the dashboard port is 4200 and the daemon port is 4242.
+    File this as a project memory: the dashboard is on port 4200 and the service is on port 4242.
 
-    Show me the current status of my MOOT estate.
+    Show me the current status of my MOOT.
 
-    What do you remember about this project from previous sessions?
+    What do you remember about this project from earlier sessions?
 
-## Maturity
+## Where it stands
 
-MOOTx01 CE is a released 1.0 product, locally installed and
-locally owned. It is a local tool, not a managed cloud service.
-Verify what was installed with `mootx01 status`.
+MOOTx01 Community Edition 1.1 is released. It installs and runs on your own machine. It is not a cloud service. To see what is installed, run `mootx01 status`.
 
-## What A Good AI Install Should Do
+## What a good AI-assisted install looks like
 
-A good AI assistant should:
+If you ask an AI assistant to install MOOTx01 for you, it should:
 
-1. Explain MOOTx01 in plain language.
-2. Ask your platform and AI client.
-3. Tell you what it will install.
-4. Run the correct install command.
-5. Verify the service.
+1. Explain what MOOTx01 is in plain words.
+2. Ask what computer and which AI tools you use.
+3. Tell you what it is about to install.
+4. Run the right install command.
+5. Check that the service is running.
 6. Show you where the dashboard is.
-7. Confirm your AI client can see MOOTx01.
-8. Help you file and recall one test memory.
-9. Tell you how to troubleshoot or uninstall.
+7. Confirm your AI tool can see MOOTx01.
+8. File one test memory with you and find it again.
+9. Tell you how to fix problems or uninstall.
 
-If an AI assistant skips verification, ask it to verify.
+If it skips the checks, ask it to go back and do them.
 
-## Going Further: Make Your AI Use MOOTx01 Automatically
+## One more step: make your AI use its memory on its own
 
-Installing MOOTx01 wires the tools into your AI client. A *great* install does one more
-thing: it enables the matching **MOOTx01 adapter** for your client, so the AI instinctively
-uses its memory — recalling, filing, and linking on its own — instead of waiting to be asked.
+Installing connects the tools. There is one more step we recommend. Each AI tool has a matching MOOTx01 adapter. With the adapter turned on, your AI checks its memory and files new things without being asked each time.
 
-Those adapters live in `apps/moot-agent-skills/`, one folder per client (Claude, Codex,
-Cursor, Cline, and others). After the runtime is verified, a good assistant copies the right
-adapter into your client's config and confirms the behavior with a couple of memory prompts.
-If it is not offered, ask for it.
+The adapters are in `apps/moot-agent-skills/`, one folder per tool (Claude, Codex, Cursor, Cline, and others). A good install copies the right one into your AI tool's settings and then tests it with a couple of memory questions. If yours does not offer this, ask for it.

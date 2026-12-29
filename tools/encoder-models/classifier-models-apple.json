@@ -1,0 +1,65 @@
+{
+  "kind": "classifier",
+  "model_id": "gliclass-instruct-edge-v1",
+  "model_version": "727be8a417f6a7718e591b025e07054c146d8139",
+  "architecture": "fdc-lattice-gliclass-fgz-coreai",
+  "provider_recipe": "gliclass-instruct-edge-fdc-filing-v1",
+  "label_capacity": 14,
+  "max_sequence": 1024,
+  "files": [
+    {
+      "path": "model.aimodel",
+      "sha256": "9dfe98ed6e745f7740aeb353ee66059b72bb4e16f55afa4b12b7ec20ca287f6c",
+      "type": "aimodel_dir"
+    },
+    {
+      "path": "model.aimodel.export-receipt.json",
+      "sha256": "aa5c8f23ca1f2965e5923a4a04e5cfbe255644eeca1822813bce9aa9fc9a4388"
+    },
+    {
+      "path": "tokenizer.json",
+      "sha256": "879c2bc610c79b03a3fb72e1e80b6d966615b957bdaedf137f1e87270c90935b"
+    }
+  ],
+  "ext": {
+    "hf_repo": "knowledgator/gliclass-instruct-edge-v1.0",
+    "hf_revision": "727be8a417f6a7718e591b025e07054c146d8139",
+    "source": "huggingface-pinned-revision",
+    "source_files": {
+      "model.safetensors": "3ea2c091f32877c9db46d2defe4ef23148d3ad21350bfd765a443e026588eeae",
+      "tokenizer.json": "879c2bc610c79b03a3fb72e1e80b6d966615b957bdaedf137f1e87270c90935b"
+    },
+    "gliclass_library_revision": "40baa67cdea577449bc3f6a251646377b2cb0a6c",
+    "directory_hash_algorithm": "mootx01-directory-sha256-v1",
+    "lab_package": "FGZ-instruct-edge-fp16-coreai",
+    "lab_form_record": {
+      "path": "ane-forms/FGZ-instruct-edge-lattice-ne-c14-l1024-nelookup-mini.json",
+      "sha256": "56af4da842acfb13a9ece6e5f83cf0d8fd000d01a629d2c2d8c7dfbc7f70db4e"
+    },
+    "lab_asset_sha256": "009a6367db3c486d21b216619412fc2132f16b1c95419e76342207822c24bbef",
+    "coreai_export": {
+      "precision": "ne",
+      "inputs": {
+        "input_hi": "float16",
+        "input_lo": "float16",
+        "attention_mask": "float16",
+        "segment_ids": "float16",
+        "label_pool": "float16"
+      },
+      "output": "logits",
+      "converter": "coreai_torch.TorchConverter",
+      "coreai_torch": "0.4.3",
+      "torch": "2.9.0",
+      "unit_preferred": "neural_engine"
+    },
+    "lab_receipt": "ane-forms/FGZ-instruct-edge-lattice-ne-c14-l1024-nelookup-mini/model.aimodel.export-receipt.json",
+    "tokenizer_source": {
+      "path": "knowledgator/gliclass-instruct-edge-v1.0@727be8a417f6a7718e591b025e07054c146d8139/tokenizer.json",
+      "hf_blob_id": "5b87bad1d84dd2826b32b3794f4c7858dbb466f9",
+      "lab_prompt_vectors": {
+        "path": "logs/m10-fgz-180d06f2/gliclass_prompt_ids_v1.json",
+        "sha256": "6e90f186143d2df41cb469ef4adb6662e3ccdd685591e3b07609938b30f32cd2"
+      }
+    }
+  }
+}

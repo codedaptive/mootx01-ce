@@ -1,0 +1,16 @@
+{
+  "description": "GLK span text accessor (S-493 item 3, S-495): text from word start to word end-1, cut by CorpusKit UTF-8 word ranges, widened outward to extended grapheme clusters; null = no text (stale or out of bounds).",
+  "cases": [
+    {"name": "accent_at_end_is_kept", "content": "the café opens", "start": 1, "end": 2, "contentVersion": "da51c7adcff748df", "expected": "café"},
+    {"name": "whole_content", "content": "the café opens", "start": 0, "end": 3, "contentVersion": "da51c7adcff748df", "expected": "the café opens"},
+    {"name": "first_word_only", "content": "the café opens", "start": 0, "end": 1, "contentVersion": "da51c7adcff748df", "expected": "the"},
+    {"name": "zwj_emoji_abutting_end_is_excluded", "content": "hi cafe👩‍💻 end", "start": 1, "end": 2, "contentVersion": "24f958d2fe0a173a", "expected": "cafe"},
+    {"name": "zwj_emoji_inside_span_is_whole", "content": "hi cafe👩‍💻 end", "start": 1, "end": 3, "contentVersion": "24f958d2fe0a173a", "expected": "cafe👩‍💻 end"},
+    {"name": "prepend_widens_start_down", "content": "x ؀abc y", "start": 1, "end": 2, "contentVersion": "0d20c73d7df152f8", "expected": "؀abc"},
+    {"name": "end_past_word_count", "content": "the café opens", "start": 1, "end": 4, "contentVersion": "da51c7adcff748df", "expected": null},
+    {"name": "empty_span", "content": "the café opens", "start": 1, "end": 1, "contentVersion": "da51c7adcff748df", "expected": null},
+    {"name": "empty_content", "content": "", "start": 0, "end": 1, "contentVersion": "cbf29ce484222325", "expected": null},
+    {"name": "stale_version_same_word_count", "content": "the café opens", "start": 0, "end": 1, "contentVersion": "629255bff90c4214", "expected": null},
+    {"name": "empty_version", "content": "the café opens", "start": 0, "end": 1, "contentVersion": "", "expected": null}
+  ]
+}

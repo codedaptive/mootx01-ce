@@ -1,110 +1,153 @@
 // audit_log_fold.rs
 //
 // Audit-log fold per cookbook § 8.15 (refers back to § 5.3).
-// Mirror of glref-swift-AuditLogFold.swift.
+//
+// This root is over 150 lines only because of its inline tests.
 
-use substrate_types::{AuditEvent, LatticeAnchor, NounType, RowId};
-use substrate_types::hlc::HLC;
-use std::collections::HashMap;
+mod audit_log_fold_impl;
+mod projected_row_state;
 
-/// Projected row state — the result of folding a row's audit
-/// events. Mirrors the Swift `ProjectedRowState`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProjectedRowState {
-    pub row_id: RowId,
-    pub noun_type: NounType,
-    pub state_raw: u8,
-    pub adjective_bitmap: i64,
-    pub operational_bitmap: i64,
-    pub provenance_bitmap: i64,
-    pub lattice_anchor: LatticeAnchor,
-    pub tombstoned: bool,
-    pub last_event_hlc: HLC,
-}
+pub use projected_row_state::ProjectedRowState;
 
 pub struct AuditLogFold;
 
-impl AuditLogFold {
-    /// Project a row's current state from its events.
-    pub fn project_current_state(
-        row_id: RowId,
-        noun_type: NounType,
-        events: &[AuditEvent],
-    ) -> Option<ProjectedRowState> {
-        let mut ordered: Vec<&AuditEvent> = events.iter().filter(|e| e.row_id == row_id).collect();
-        ordered.sort_by_key(|e| e.hlc);
-        Self::fold_ordered(row_id, noun_type, &ordered)
+#[cfg(test)]
+use substrate_types::{AuditEvent, LatticeAnchor, NounType, RowId};
+#[cfg(test)]
+use substrate_types::hlc::HLC;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hlc(t: i64) -> HLC { HLC::new(t, 0, 1) }
+    fn event(row: RowId, t: i64, adjective: i64, operational: i64, provenance: i64, udc: u64) -> AuditEvent {
+        AuditEvent { event_id: 0, estate_uuid: 1, row_id: row, hlc: hlc(t), verb: "mutate".into(), before_bitmaps: None, after_bitmaps: (adjective, operational, provenance), before_lattice_anchor: None, after_lattice_anchor: LatticeAnchor::new(udc, 0), actor: "capture".into(), reason: None }
     }
 
-    /// Project a row's state AS OF a specific HLC.
-    pub fn project_state_at(
-        row_id: RowId,
-        noun_type: NounType,
-        events: &[AuditEvent],
-        as_of: HLC,
-    ) -> Option<ProjectedRowState> {
-        let mut truncated: Vec<&AuditEvent> = events
-            .iter()
-            .filter(|e| e.row_id == row_id && e.hlc <= as_of)
-            .collect();
-        truncated.sort_by_key(|e| e.hlc);
-        Self::fold_ordered(row_id, noun_type, &truncated)
+    #[test]
+    fn no_events_is_nil() {
+        assert_eq!(AuditLogFold::project_current_state(RowId(1), NounType::Drawer, &[]), None);
     }
 
-    /// Project all rows from a full audit log, optionally
-    /// truncated at `as_of`.
-    pub fn project_all<F>(
-        events: &[AuditEvent],
-        as_of: Option<HLC>,
-        noun_type_for: F,
-    ) -> HashMap<RowId, ProjectedRowState>
-    where
-        F: Fn(RowId) -> NounType,
-    {
-        let truncated: Vec<&AuditEvent> = match as_of {
-            Some(cutoff) => events.iter().filter(|e| e.hlc <= cutoff).collect(),
-            None => events.iter().collect(),
-        };
-        let mut by_row: HashMap<RowId, Vec<&AuditEvent>> = HashMap::new();
-        for event in &truncated {
-            by_row.entry(event.row_id).or_default().push(event);
-        }
-        let mut result = HashMap::new();
-        for (rid, mut row_events) in by_row.into_iter() {
-            row_events.sort_by_key(|e| e.hlc);
-            if let Some(proj) = Self::fold_ordered(rid, noun_type_for(rid), &row_events) {
-                result.insert(rid, proj);
-            }
-        }
-        result
+    #[test]
+    fn other_rows_ignored() {
+        let events = [event(RowId(2), 10, 5, 0, 0, 1)];
+        assert_eq!(AuditLogFold::project_current_state(RowId(1), NounType::Drawer, &events), None);
     }
 
-    fn fold_ordered(
-        row_id: RowId,
-        noun_type: NounType,
-        ordered: &[&AuditEvent],
-    ) -> Option<ProjectedRowState> {
-        let first = ordered.first()?;
-        let mut state = ProjectedRowState {
-            row_id,
-            noun_type,
-            state_raw: (first.after_bitmaps.0 & 0x3F) as u8,
-            adjective_bitmap: first.after_bitmaps.0,
-            operational_bitmap: first.after_bitmaps.1,
-            provenance_bitmap: first.after_bitmaps.2,
-            lattice_anchor: first.after_lattice_anchor,
-            tombstoned: ((first.after_bitmaps.0 & 0x3F) as u8) == 33,
-            last_event_hlc: first.hlc,
-        };
-        for event in ordered.iter().skip(1) {
-            state.adjective_bitmap = event.after_bitmaps.0;
-            state.operational_bitmap = event.after_bitmaps.1;
-            state.provenance_bitmap = event.after_bitmaps.2;
-            state.state_raw = (event.after_bitmaps.0 & 0x3F) as u8;
-            state.lattice_anchor = event.after_lattice_anchor;
-            state.tombstoned = state.tombstoned || state.state_raw == 33;
-            state.last_event_hlc = event.hlc;
-        }
-        Some(state)
+    #[test]
+    fn single_event() {
+        let r = RowId(1);
+        let proj = AuditLogFold::project_current_state(r, NounType::Drawer, &[event(r, 10, 5, 7, 9, 42)]);
+        assert!(proj.is_some());
+        let proj = proj.unwrap();
+        assert_eq!(proj.adjective_bitmap, 5);
+        assert_eq!(proj.operational_bitmap, 7);
+        assert_eq!(proj.provenance_bitmap, 9);
+        assert_eq!(proj.state_raw, 5);
+        assert!(!proj.tombstoned);
+        assert_eq!(proj.last_event_hlc, hlc(10));
+        assert_eq!(proj.lattice_anchor, LatticeAnchor::new(42, 0));
+    }
+
+    #[test]
+    fn last_writer_wins() {
+        let r = RowId(1);
+        let events = [event(r, 10, 1, 0, 0, 1), event(r, 30, 3, 0, 0, 99), event(r, 20, 2, 0, 0, 1)];
+        let proj = AuditLogFold::project_current_state(r, NounType::Drawer, &events).unwrap();
+        assert_eq!(proj.adjective_bitmap, 3);
+        assert_eq!(proj.last_event_hlc, hlc(30));
+        assert_eq!(proj.lattice_anchor, LatticeAnchor::new(99, 0));
+    }
+
+    #[test]
+    fn deterministic_under_permutation() {
+        let r = RowId(1);
+        let e1 = event(r, 10, 1, 0, 0, 1);
+        let e2 = event(r, 20, 2, 0, 0, 1);
+        let e3 = event(r, 30, 3, 0, 0, 1);
+        let a = AuditLogFold::project_current_state(r, NounType::Drawer, &[e1.clone(), e2.clone(), e3.clone()]);
+        let b = AuditLogFold::project_current_state(r, NounType::Drawer, &[e3, e1, e2]);
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn as_of_truncation() {
+        let r = RowId(1);
+        let events = [event(r, 10, 1, 0, 0, 1), event(r, 20, 2, 0, 0, 1), event(r, 30, 3, 0, 0, 1)];
+        let at20 = AuditLogFold::project_state_at(r, NounType::Drawer, &events, hlc(20)).unwrap();
+        assert_eq!(at20.adjective_bitmap, 2);
+        assert_eq!(at20.last_event_hlc, hlc(20));
+        let at5 = AuditLogFold::project_state_at(r, NounType::Drawer, &events, hlc(5));
+        assert_eq!(at5, None);
+    }
+
+    #[test]
+    fn tombstone_sticky() {
+        let r = RowId(1);
+        let events = [event(r, 10, 5, 0, 0, 1), event(r, 20, 33, 0, 0, 1), event(r, 30, 7, 0, 0, 1)];
+        let proj = AuditLogFold::project_current_state(r, NounType::Drawer, &events).unwrap();
+        assert!(proj.tombstoned);
+        assert_eq!(proj.state_raw, 7);
+    }
+
+    #[test]
+    fn state_raw_masks_low_six_bits() {
+        let r = RowId(1);
+        let first = event(r, 10, 0x45, 0, 0, 1);
+        let single = AuditLogFold::project_current_state(r, NounType::Drawer, &[first.clone()]).unwrap();
+        assert_eq!(single.state_raw, 5);
+        assert_eq!(single.adjective_bitmap, 0x45);
+        assert!(!single.tombstoned);
+
+        let later = AuditLogFold::project_current_state(
+            r, NounType::Drawer, &[first, event(r, 20, 0x40 | 33, 0, 0, 1)],
+        ).unwrap();
+        assert_eq!(later.state_raw, 33);
+        assert!(later.tombstoned);
+    }
+
+    #[test]
+    fn tombstone_on_first_event() {
+        let r = RowId(1);
+        let first = event(r, 10, 33, 0, 0, 1);
+        let single = AuditLogFold::project_current_state(r, NounType::Drawer, &[first.clone()]).unwrap();
+        assert!(single.tombstoned);
+        assert_eq!(single.state_raw, 33);
+        let later = AuditLogFold::project_current_state(
+            r, NounType::Drawer, &[first, event(r, 20, 7, 0, 0, 1)],
+        ).unwrap();
+        assert!(later.tombstoned);
+        assert_eq!(later.state_raw, 7);
+    }
+
+    #[test]
+    fn project_all_as_of_truncates() {
+        let r1 = RowId(1);
+        let r2 = RowId(2);
+        let events = [
+            event(r1, 10, 1, 0, 0, 1),
+            event(r1, 30, 3, 0, 0, 1),
+            event(r2, 40, 2, 0, 0, 1),
+        ];
+        let at20 = AuditLogFold::project_all(&events, Some(hlc(20)), |_| NounType::Drawer);
+        assert_eq!(at20.len(), 1);
+        assert_eq!(at20.get(&r1).map(|p| p.adjective_bitmap), Some(1));
+        assert_eq!(at20.get(&r1).map(|p| p.last_event_hlc), Some(hlc(10)));
+        assert_eq!(at20.get(&r2), None);
+        let at30 = AuditLogFold::project_all(&events, Some(hlc(30)), |_| NounType::Drawer);
+        assert_eq!(at30.get(&r1).map(|p| p.adjective_bitmap), Some(3));
+    }
+
+    #[test]
+    fn project_all_groups_by_row() {
+        let r1 = RowId(1);
+        let r2 = RowId(2);
+        let events = [event(r1, 10, 1, 0, 0, 1), event(r2, 15, 2, 0, 0, 1), event(r1, 20, 3, 0, 0, 1)];
+        let all = AuditLogFold::project_all(&events, None, |_| NounType::Drawer);
+        assert_eq!(all.len(), 2);
+        assert_eq!(all.get(&r1).map(|p| p.adjective_bitmap), Some(3));
+        assert_eq!(all.get(&r2).map(|p| p.adjective_bitmap), Some(2));
     }
 }

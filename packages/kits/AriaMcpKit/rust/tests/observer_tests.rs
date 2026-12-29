@@ -1,6 +1,5 @@
-//! observer_tests.rs — Rust parity for the resident observer enable decision
-//! (DEBT-3). Mirrors the Swift `Observer.shouldEnable` tests in
-//! packages/kits/AriaMcpKit/Tests/AriaResidentTests/ObserverTests.swift.
+// codechi:test zit
+//! observer_tests.rs — tests for the resident observer enable decision.
 //!
 //! The bounded-window and gate force-tests live in the IntellectusLib Rust
 //! conformance suite (§8 RecentWindowSink in
@@ -10,17 +9,19 @@
 //! decision: env opt-in OR store flag.
 //!
 //! `observer_should_enable` reads the process-global `ARIA_MCP_OBSERVER` env
-//! var, so the env-sensitive cases run in a single serialized test that sets
-//! and clears the var (Rust runs tests in parallel threads within a binary;
-//! env is process-global). The store-flag-only case is asserted with the env
-//! var explicitly removed first.
+//! var, so the env-sensitive cases run alone in a fresh child process before
+//! setting and clearing the var. A writer-only lock cannot protect the parent
+//! harness's child spawns: each child inherits ARIA_MCP_OBSERVER, and serve
+//! children read it in run_mounted through observer_should_enable. The store-flag-only case is
+//! asserted with the env var explicitly removed first.
 
 use aria_mcp::runtime::observer_should_enable;
 
 #[test]
 fn store_flag_and_env_decision() {
-    // Run the whole decision matrix in one test so the process-global
-    // ARIA_MCP_OBSERVER env var is never raced by a parallel test.
+    if crate::reexec::run_in_child() {
+        return;
+    }
 
     // Baseline: env var absent → decision follows the store flag only.
     std::env::remove_var("ARIA_MCP_OBSERVER");
@@ -50,6 +51,6 @@ fn store_flag_and_env_decision() {
         );
     }
 
-    // Clean up so other test binaries are unaffected.
+    // Restore the child's default after all decision cases.
     std::env::remove_var("ARIA_MCP_OBSERVER");
 }

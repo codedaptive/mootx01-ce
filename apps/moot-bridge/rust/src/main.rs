@@ -1,4 +1,4 @@
-//! main.rs — moot-bridge (Rust twin) CLI entry point.
+//! main.rs — moot-bridge CLI entry point.
 //!
 //!   moot-bridge --config <c.json>
 //!
@@ -7,26 +7,27 @@
 //! is the client's JSON-RPC channel — NOTHING but JSON-RPC responses goes there;
 //! all diagnostics + stats go to stderr.
 //!
-//! Stats note: the Rust twin tracks the same per-backend latency + secondary-
-//! failure stats as the Swift twin and writes them to stderr on shutdown and via
-//! `bridge_status`. The Swift twin additionally emits into the ObserverSink stats
-//! store (an in-repo Swift library); the Rust vertical has no FFI into that Swift
-//! store, so its stats surface is the stderr/bridge_status path. The in-process
-//! statistics themselves are identical between the two verticals.
+//! Stats leave this binary on stderr at shutdown and through `bridge_status`:
+//! a latency summary per series and the total count of secondary write failures.
+//! There is no stats-store sink (INTERFACE § 6).
 
 use moot_bridge::config::BridgeConfig;
 use std::io::{self, BufReader};
 
 const USAGE: &str = "\
-moot-bridge — a bridging MCP memory server (Rust twin).
+moot-bridge — a bridging MCP memory server.
 
 USAGE:
   moot-bridge --config <c.json>
 
-The AI client launches this as its single memory MCP server. Every WRITE is
-fanned out to BOTH configured backends; every READ is served from the current
-PRIMARY. The AI flips the primary mid-session with the bridge_set_primary tool;
-bridge_status reports the current primary and per-backend stats.
+The AI client launches this as its single memory MCP server. For each WRITE the
+primary's verbMap names, the bridge attempts a mirror to the other configured
+backend (e.g. MemPalace AND mootx01) once the primary's reply has been written to
+the client; the attempt finishes before the next client message is read, and a
+failed mirror is counted, never returned. Every READ is
+served from the current PRIMARY. The AI flips the primary mid-session with
+the bridge_set_primary tool; bridge_status reports the current primary, a
+latency summary per series and the total count of secondary write failures.
 ";
 
 fn main() {

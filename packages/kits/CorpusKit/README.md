@@ -180,6 +180,14 @@ For each current content record, CorpusKit:
    durable.
 5. Advances the source cursor only after the change is committed.
 
+`Corpus` and `CorpusContentEngine` share one keyword store per storage object,
+not per file. Committed writes update a resident BM25 overlay; a rollback leaves
+it unchanged. The durable postings and document lengths remain in `iix_termfreqs`
+and `iix_doclens`. When the resident index is unavailable, queries can score
+from those tables. Check `keywordIndexResidency` (Rust `keyword_index_residency()`)
+to distinguish a disk-backed configuration, a refused memory reservation and a
+dropped index awaiting rebuild.
+
 Recall requests fan out to BM25 and the default provider's vector lane. Each
 lane is first aggregated to canonical content identity. Reciprocal Rank Fusion
 then combines the rankings with a deterministic ID tie-break.
@@ -257,6 +265,12 @@ teardown.
 
 ## Migration guidance
 
+Open creates missing schemas and registers current ones. It does not upgrade
+an older corpus. Use `mootx01 upgrade` for a below-current SQLite estate.
+`Corpus.migrate` refuses a below-current PostgreSQL estate before writing.
+A clean reopen leaves rows untouched; missing or changed Merkle roots and
+outstanding erasure or tombstone cleanup can still require writes.
+
 - Existing standalone applications can keep using the 1.0 `Corpus` and
   `BundleStore` compatibility surface.
 - New standalone applications should prefer `CorpusContentEngine`.
@@ -274,7 +288,9 @@ teardown.
 |---|---|
 | `Sources/CorpusKit/CorpusContent.swift` | Canonical IDs, records, source/store protocols, changes, modes, and configuration. |
 | `Sources/CorpusKit/CorpusContentEngine.swift` | Shared standalone/attached indexing, recall, provider state, reindex, and lifecycle. |
-| `Sources/CorpusKit/CorpusContentEngineQueue.swift` | Durable source-change queue and drain. |
+| `Sources/CorpusKit/CorpusContentEngine+Queue*.swift` | Durable source-change queue, observing barrier and one-pass explicit drain. |
+| `Sources/CorpusKit/Engine/`, `rust/src/engine/` | Durable keyword store, resident BM25 overlay and scoring. |
+| `Sources/CorpusKit/CorpusSchemaGate.swift`, `Corpus+Migrate.swift` | Open checks and explicit schema upgrades. |
 | `Sources/CorpusKit/CorpusDocumentStore.swift` | Standalone canonical document store. |
 | `Sources/CorpusKit/CorpusIndexStateStore.swift` | Per-content revision, digest, cursor, and index-version checkpoints. |
 | `Sources/CorpusKit/CorpusSchemaProfile.swift` | Standalone and attached schema declarations. |

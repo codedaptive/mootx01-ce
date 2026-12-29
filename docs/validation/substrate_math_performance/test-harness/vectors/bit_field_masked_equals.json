@@ -388,11 +388,11 @@
   ],
   "cookbook_section": "§2.8",
   "format_version": "1",
-  "generated_at": "2026-05-29T09:55:57Z",
+  "generated_at": "2026-10-18T11:19:15Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "glref-swift-BitField.swift"
+    "reference_file": "GeniusLocusReference/glref-swift-BitField.swift"
   },
   "output_crc32": "0x54f6c65f",
   "primitive": "bit_field_masked_equals",

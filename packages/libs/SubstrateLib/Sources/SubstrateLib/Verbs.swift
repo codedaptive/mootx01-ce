@@ -6,20 +6,24 @@
 //
 // The verbs are the substrate's public mutation API. Each verb:
 //
-//   1. Validates preconditions (row-state automaton via § 9.9
-//      DrawerStateValidator; isLegalRowState forbidden-
-//      combination check per § 9.5 / I-22).
-//   2. Computes the new row state.
-//   3. Emits an audit event (§ 5) under the current HLC.
-//   4. Updates derived state (matrix tier § 6; fingerprint
-//      recompute via § 3.6).
-//   5. Return shapes vary: `capture`, `propose`, `associate`, and
+//   1. Validates preconditions: the § 10 verb-edge table via
+//      RowStateAutomaton.canTransition (mutate, withdraw); expunge
+//      refuses accepted (S-3); isLegalRowState (capture, mutate; § 9.5 / I-22).
+//   2. Takes the next audit stamp (the HLC's carry successor). A clock with
+//      no successor refuses the verb with `counterExhausted` before
+//      anything is written.
+//   3. Computes the new row state.
+//   4. Emits an audit event (§ 5) under that stamp.
+//   5. Updates derived state (matrix tier § 6). In this reference no verb
+//      recomputes a fingerprint: capture, propose, associate, and learn
+//      take the caller's fingerprint, and reanchor leaves it unchanged.
+//   6. Return shapes vary: `capture`, `propose`, `associate`, and
 //      `learn` return `Result<RowId, SubstrateError>`; `reanchor`,
 //      `mutate`, `withdraw`, and `expunge` return
 //      `Result<(), SubstrateError>`; `recall` returns `[Row]`.
 //
-// This file is the verb orchestration layer. It imports the live
-// `SubstrateTypes` package and this directory's own `RowStateAutomaton`.
+// This file is the verb orchestration layer. It imports `SubstrateTypes`
+// and uses this directory's own `RowStateAutomaton`.
 //
 // Production substrates re-implement the verb dispatch with
 // platform-appropriate persistence (SQLite tail, mmap'd bit-slice
@@ -27,51 +31,31 @@
 //
 // Cookbook references:
 //   § 9    Row-state finite-state automaton (preconditions)
-//   § 10   The nine verbs (this file)
+//   § 10   The nine verbs (this file and its Substrate+<Verb>.swift extensions)
 //   § 5    Audit log as CRDT (audit emissions)
 //   § 6    Matrix tier (derived-state updates)
-//   § 3    Fingerprint (recompute on bitmap mutation)
+//   § 3    Fingerprint (the caller computes it; no verb recomputes it)
+//
+// Kept whole past 150 lines: its members share the private `nextRowSeq`
+// and the private helpers (allocRowId, appendAudit, isLegalRowState,
+// extractFieldValues, extractState, setStateField); splitting them would
+// widen their access.
 
 import Foundation
 import SubstrateTypes
 
 // MARK: - Noun types and row layout
 //
-// Phase 6.3 (decision 2026-05-28 §6.6): NounType and
-// LatticeAnchor moved to SubstrateTypes. They remain visible
-// here via `import SubstrateTypes`.
-
-/// Row identifier alias. Canonically a `UUID`; Block 2a/2b
-/// reference files spell this `RowId` for symmetry with the
-/// Rust port's `RowId(u128)` newtype. They are wire-compatible
-/// (UUID is 128 bits).
-public typealias RowId = UUID
-
-// Phase 6.6 (decision 2026-05-28 §6.6): Row moved to
-// SubstrateTypes. Visible here via `import SubstrateTypes`.
-
-// MARK: - Errors
-
-public enum SubstrateError: Error, Equatable {
-    case invalidStateTransition(from: RowState, to: RowState, verb: String)
-    case missingLatticeAnchor
-    case invalidNounType
-    case rowNotFound(UUID)
-    case forbiddenStateCombination(String)
-    case alreadyTombstoned(UUID)
-    case proposalRequired
-    case nonProposalCannotUseProposalVerb
-}
+// NounType and LatticeAnchor are defined in SubstrateTypes.
 
 // MARK: - Audit event
 //
-// Phase 6.6 (decision 2026-05-28 §6.6): AuditEvent moved to
-// SubstrateTypes. Visible here via `import SubstrateTypes`.
+// AuditEvent is defined in SubstrateTypes.
 
 // MARK: - The Substrate
 
 /// In-memory substrate reference. Production code persists `rows`
-/// and `auditLog` to SQLite + the bit-slice tensor (§ 4.1-4.3);
+/// and `auditEvents` to SQLite + the bit-slice tensor (§ 4.1-4.3);
 /// the reference keeps them in memory for testability.
 public struct Substrate {
     public let estateUuid: UUID
@@ -82,7 +66,21 @@ public struct Substrate {
     public var matrixT: MatrixT
     public var hlc: HLC
     public var rowCountActive: Int64       // not-tombstoned row count
+    /// Counter read by `allocRowId()`. Starts at 0 and advances only when a
+    /// capture mints a row. Private: callers never supply a row id.
+    private var nextRowSeq: UInt64
 
+    /// Creates the substrate for one estate, with an empty row set and
+    /// audit log and the row-id counter at 0.
+    ///
+    /// Contract: one `Substrate` per estate (SUBSTRATELIB_SPEC § 5.1).
+    /// Row ids come from this instance's own counter, so two instances
+    /// on the same estate mint colliding row ids. Nothing here detects a
+    /// second instance; the owner of the estate holds exactly one.
+    ///
+    /// - Parameters:
+    ///   - estateUuid: the estate; its high 64 bits prefix every row id.
+    ///   - hlc: the starting hybrid logical clock for audit events.
     public init(estateUuid: UUID, hlc: HLC) {
         self.estateUuid = estateUuid
         self.rows = [:]
@@ -92,6 +90,7 @@ public struct Substrate {
         self.matrixT = MatrixT()
         self.hlc = hlc
         self.rowCountActive = 0
+        self.nextRowSeq = 0
     }
 
     // ============================================================
@@ -101,9 +100,14 @@ public struct Substrate {
     /// Create a new row. State defaults to .active for non-proposal
     /// noun types and .pending for proposals.
     ///
+    /// The row id is minted by the substrate (`allocRowId`), never by the
+    /// caller and never at random. A capture rejected by the anchor or
+    /// forbidden-combination checks, or refused for want of an audit
+    /// stamp, mints no id.
+    ///
     /// - Parameter ts: Caller-supplied epoch seconds for telemetry.
     ///   Pass `Date().timeIntervalSince1970` at the verb boundary.
-    ///   Defaults to 0.0 so existing callers need no changes.
+    ///   Defaults to 0.0.
     ///   SubstrateLib never reads a clock internally — determinism
     ///   is preserved across all callers.
     @discardableResult
@@ -130,7 +134,10 @@ public struct Substrate {
             return .failure(err)
         }
 
-        let rowId = UUID()
+        let stamp: HLC
+        do { stamp = try nextStamp().get() } catch { return .failure(error) }
+
+        let rowId = allocRowId()
         let row = Row(id: rowId, nounType: nounType, state: initialState,
                        adjectiveBitmap: adjectiveBitmap,
                        operationalBitmap: operationalBitmap,
@@ -159,11 +166,11 @@ public struct Substrate {
                                               prov: provenanceBitmap)
         matrixO.applyRow(delta: 1, fieldValues: fieldValues)
 
-        // Audit emission.
         appendAudit(verb: "capture", rowId: rowId,
                      before: nil,
                      after: (adjectiveBitmap, operationalBitmap, provenanceBitmap),
-                     beforeAnchor: nil, afterAnchor: latticeAnchor, actor: actor)
+                     beforeAnchor: nil, afterAnchor: latticeAnchor, actor: actor,
+                     stamp: stamp)
 
         // Telemetry — off-path cost: single atomic load + branch; no
         // metric constructed when monitoring is disabled (the default).
@@ -187,18 +194,21 @@ public struct Substrate {
         if row.state == .tombstoned { return .failure(.alreadyTombstoned(rowId)) }
         if newLatticeAnchor.isNull { return .failure(.missingLatticeAnchor) }
 
+        let stamp: HLC
+        do { stamp = try nextStamp().get() } catch { return .failure(error) }
+
         let oldAnchor = row.latticeAnchor
         row.latticeAnchor = newLatticeAnchor
-        // Production code recomputes Block 1 of fingerprint here.
-        // The reference leaves fingerprint recompute to the caller
-        // via Fingerprint256 + SimHash; the verb just records the
+        // This reference does not recompute fingerprint Block 1; the caller
+        // owns that via Fingerprint256 + SimHash. The verb only records the
         // anchor change.
         rows[rowId] = row
 
         appendAudit(verb: "reanchor", rowId: rowId,
                      before: (row.adjectiveBitmap, row.operationalBitmap, row.provenanceBitmap),
                      after: (row.adjectiveBitmap, row.operationalBitmap, row.provenanceBitmap),
-                     beforeAnchor: oldAnchor, afterAnchor: newLatticeAnchor, actor: actor)
+                     beforeAnchor: oldAnchor, afterAnchor: newLatticeAnchor, actor: actor,
+                     stamp: stamp)
 
         // Telemetry — off-path cost: single atomic load + branch.
         emitVerbReanchorCount(ts: ts)
@@ -209,14 +219,6 @@ public struct Substrate {
     // ============================================================
     // § 10.3 — mutate
     // ============================================================
-
-    public enum MutationKind: String {
-        case confirm, reject, contest, supersede
-        case automatedConfirm = "automated_confirm"
-        case decay, expire
-        case lineageAdvance = "lineage_advance"
-        case actuatorConfirm = "actuator_confirm"
-    }
 
     @discardableResult
     public mutating func mutate(
@@ -231,10 +233,16 @@ public struct Substrate {
         guard var row = rows[rowId] else { return .failure(.rowNotFound(rowId)) }
         if row.state == .tombstoned { return .failure(.alreadyTombstoned(rowId)) }
 
-        let newState = extractState(adjective: newAdjectiveBitmap)
+        // A state raw no RowState declares is refused before any transition
+        // check, so it is never decoded to a state. The row and the audit
+        // trail are untouched on refusal. Both ports check this before transitions.
+        guard let newState = extractState(adjective: newAdjectiveBitmap) else {
+            return .failure(.forbiddenStateCombination(
+                "unknown state raw \(newAdjectiveBitmap & 0x3F)"))
+        }
         let verbToken = mutationKind.rawValue
 
-        // § 9.9 automaton precondition check.
+        // § 10 verb-edge precondition check (RowStateAutomaton.verbTable).
         if !RowStateAutomaton.canTransition(from: row.state, to: newState,
                                              viaVerb: verbToken) {
             return .failure(.invalidStateTransition(
@@ -247,6 +255,9 @@ public struct Substrate {
                                       operational: nextOperational) {
             return .failure(err)
         }
+
+        let stamp: HLC
+        do { stamp = try nextStamp().get() } catch { return .failure(error) }
 
         let beforeBitmaps = (row.adjectiveBitmap, row.operationalBitmap, row.provenanceBitmap)
         let wasActive = row.state != .tombstoned
@@ -288,7 +299,7 @@ public struct Substrate {
         appendAudit(verb: "mutate." + verbToken, rowId: rowId,
                      before: beforeBitmaps, after: afterBitmaps,
                      beforeAnchor: row.latticeAnchor, afterAnchor: row.latticeAnchor,
-                     actor: actor)
+                     actor: actor, stamp: stamp)
 
         // Telemetry — off-path cost: single atomic load + branch.
         emitVerbMutateCount(mutationKindToken: verbToken, ts: ts)
@@ -312,6 +323,9 @@ public struct Substrate {
             return .failure(.invalidStateTransition(
                 from: row.state, to: .withdrawn, verb: "withdraw"))
         }
+        let stamp: HLC
+        do { stamp = try nextStamp().get() } catch { return .failure(error) }
+
         let before = (row.adjectiveBitmap, row.operationalBitmap, row.provenanceBitmap)
         // Replace state field (bits 0-5 of adjective bitmap, raw 18) with 18.
         row.state = .withdrawn
@@ -322,7 +336,7 @@ public struct Substrate {
         // Matrix update: delta against old vs new bitmaps. Withdraw changes
         // the state field in the adjective bitmap, so both MatrixF (bit-slice)
         // and MatrixO (field-value ordinal) must reflect the new state or
-        // downstream bitmap queries will produce stale bucket counts (WS2-F5).
+        // downstream bitmap queries will produce stale bucket counts.
         do {
             var f = self.matrixF
             let beforeRowBitmaps = RowBitmaps(
@@ -350,7 +364,7 @@ public struct Substrate {
                      before: before,
                      after: after,
                      beforeAnchor: row.latticeAnchor, afterAnchor: row.latticeAnchor,
-                     actor: actor)
+                     actor: actor, stamp: stamp)
 
         // Telemetry — off-path cost: single atomic load + branch.
         emitVerbWithdrawCount(ts: ts)
@@ -371,17 +385,22 @@ public struct Substrate {
     ) -> Result<(), SubstrateError> {
         guard var row = rows[rowId] else { return .failure(.rowNotFound(rowId)) }
         if row.state == .tombstoned { return .failure(.alreadyTombstoned(rowId)) }
-        // S-3 (cookbook § 9.5): accepted rows are audit-grade and must
-        // survive intact. The expunge path is closed for them.
+        // S-3 (cookbook § 9.3, § 9.4, § 10.5): an accepted row is never expunged
+        // while it is accepted. The expunge path is closed for it; a row that has
+        // left accepted (withdraw, supersede, contest, decay) is expunged from its
+        // new state.
         if row.state == .accepted {
             return .failure(.invalidStateTransition(
                 from: .accepted, to: .tombstoned, verb: "expunge"))
         }
+        let stamp: HLC
+        do { stamp = try nextStamp().get() } catch { return .failure(error) }
+
         let before = (row.adjectiveBitmap, row.operationalBitmap, row.provenanceBitmap)
         let wasActive = row.state != .tombstoned
         row.state = .tombstoned
         row.adjectiveBitmap = setStateField(row.adjectiveBitmap, to: 33)
-        row.content = nil  // verbatim content zeroized at expunge
+        row.content = nil  // verbatim content set to nil at expunge; bytes are not overwritten
         rows[rowId] = row
         if wasActive { rowCountActive &-= 1 }
 
@@ -404,7 +423,7 @@ public struct Substrate {
                      before: before,
                      after: (row.adjectiveBitmap, row.operationalBitmap, row.provenanceBitmap),
                      beforeAnchor: row.latticeAnchor, afterAnchor: row.latticeAnchor,
-                     actor: actor + ":" + reason)
+                     actor: actor + ":" + reason, stamp: stamp)
 
         // Telemetry — off-path cost: single atomic load + branch.
         emitVerbExpungeCount(ts: ts)
@@ -412,146 +431,42 @@ public struct Substrate {
         return .success(())
     }
 
-    // ============================================================
-    // § 10.6 — recall (read-only)
-    // ============================================================
-
-    /// Filter rows by an arbitrary predicate. Production code uses
-    /// the bit-slice tensor (§ 4.1); this reference uses the
-    /// in-memory dict. Recall never mutates; no audit row.
-    ///
-    /// - Parameter ts: Caller-supplied epoch seconds for telemetry.
-    ///   Defaults to 0.0; pass `Date().timeIntervalSince1970` at the
-    ///   verb boundary. Never read a clock inside this method.
-    public func recall(matching predicate: (Row) -> Bool,
-                        asOf hlc: HLC? = nil,
-                        ts: Double = 0.0) -> [Row] {
-        let candidates: [Row]
-        if let cutoff = hlc {
-            // asOf reconstruction is the audit-log projection
-            // (§ 5.3); the reference here simply filters by
-            // events whose HLC ≤ cutoff. Production code projects
-            // forward from the truncated audit log.
-            let eventsByRow = Dictionary(grouping: auditEvents.filter { $0.hlc <= cutoff },
-                                          by: { $0.rowId })
-            candidates = rows.values.compactMap { row -> Row? in
-                guard !(eventsByRow[row.id]?.isEmpty ?? true) else { return nil }
-                return row
-            }
-        } else {
-            candidates = Array(rows.values)
-        }
-        let result = candidates.filter(predicate)
-
-        // Telemetry — off-path cost: single atomic load + branch.
-        // Emitted after filtering so result_count is accurate.
-        emitVerbRecallCount(resultCount: result.count, ts: ts)
-
-        return result
-    }
-
-    // ============================================================
-    // § 10.7 — propose
-    // ============================================================
-
-    @discardableResult
-    public mutating func propose(
-        adjectiveBitmap: Int64,
-        operationalBitmap: Int64,
-        provenanceBitmap: Int64,
-        latticeAnchor: LatticeAnchor,
-        fingerprint: Fingerprint256,
-        actor: String = "mcp_agent",
-        ts: Double = 0.0
-    ) -> Result<UUID, SubstrateError> {
-        // Thread ts through to capture so the telemetry timestamp is the
-        // caller-supplied wall time rather than always 0.0 (Rust already
-        // carries ts through all nine verb paths; this closes the parity gap).
-        return capture(nounType: .proposal,
-                        adjectiveBitmap: adjectiveBitmap,
-                        operationalBitmap: operationalBitmap,
-                        provenanceBitmap: provenanceBitmap,
-                        latticeAnchor: latticeAnchor,
-                        fingerprint: fingerprint,
-                        actor: actor,
-                        ts: ts)
-    }
-
-    // ============================================================
-    // § 10.8 — associate
-    // ============================================================
-
-    @discardableResult
-    public mutating func associate(
-        rowA: UUID, rowB: UUID,
-        signalSourcesBitset: UInt16,
-        weight: Float,
-        adjectiveBitmap: Int64,
-        operationalBitmap: Int64,
-        provenanceBitmap: Int64,
-        latticeAnchor: LatticeAnchor,
-        fingerprint: Fingerprint256,
-        actor: String = "dreaming_daemon",
-        ts: Double = 0.0
-    ) -> Result<UUID, SubstrateError> {
-        // Reference: an Association is just a noun-typed row.
-        // The signal_sources_seen bitset and the endpoint refs
-        // live in the operational + provenance bitmaps and the
-        // lattice anchor's representation, which in production
-        // would also include foreign-key columns to rowA/rowB.
-        // The reference encodes this as raw arguments; production
-        // adds the FK book-keeping.
-        //
-        // ADMIN — drop site for `weight`. It arrives computed (the vector
-        // similarity signal derives it free from the proximity-gate
-        // Hamming distance) but is VESTIGIAL past this gate: an
-        // association row carries no weight column, so the value is not
-        // persisted. The parameter stays on the signature on purpose — a
-        // pre-2.0 gauntlet experiment will test whether feeding weight
-        // into recall improves results. Until that runs it is accepted
-        // and discarded, never silently fabricated.
-        _ = rowA; _ = rowB; _ = signalSourcesBitset; _ = weight
-        // Thread ts through to capture so the telemetry timestamp is the
-        // caller-supplied wall time (Rust already carries ts through all nine
-        // verb paths; this closes the parity gap).
-        return capture(nounType: .association,
-                        adjectiveBitmap: adjectiveBitmap,
-                        operationalBitmap: operationalBitmap,
-                        provenanceBitmap: provenanceBitmap,
-                        latticeAnchor: latticeAnchor,
-                        fingerprint: fingerprint,
-                        actor: actor,
-                        ts: ts)
-    }
-
-    // ============================================================
-    // § 10.9 — learn
-    // ============================================================
-
-    @discardableResult
-    public mutating func learn(
-        adjectiveBitmap: Int64,
-        operationalBitmap: Int64,
-        provenanceBitmap: Int64,
-        latticeAnchor: LatticeAnchor,
-        fingerprint: Fingerprint256,
-        actor: String = "learn",
-        ts: Double = 0.0
-    ) -> Result<UUID, SubstrateError> {
-        // Thread ts through to capture so the telemetry timestamp is the
-        // caller-supplied wall time (Rust already carries ts through all nine
-        // verb paths; this closes the parity gap).
-        return capture(nounType: .learnedReference,
-                        adjectiveBitmap: adjectiveBitmap,
-                        operationalBitmap: operationalBitmap,
-                        provenanceBitmap: provenanceBitmap,
-                        latticeAnchor: latticeAnchor,
-                        fingerprint: fingerprint,
-                        actor: actor,
-                        ts: ts)
-    }
-
     // MARK: - Internals
+
+    /// Mints the next row id: the estate UUID's high 64 bits (bytes 0-7),
+    /// then the counter as a 64-bit big-endian integer (bytes 8-15).
+    ///
+    /// Why a counter and not `UUID()`: the same verb sequence on the same
+    /// estate must yield the same row ids in every port. The audit event id
+    /// is a content hash over the row id (AuditGate.contentID), so a random
+    /// row id would also make the audit log differ between two replicas
+    /// that saw identical verbs. The Rust port allocates the same way
+    /// (rust/src/verbs/substrate/substrate_impl.rs `alloc_row_id`), so the ids agree bit for bit.
+    ///
+    /// Why big-endian: the Rust `RowId(u128)` is big-endian, so the first
+    /// increment lands in byte 15 (`...-000000000001`). A little-endian
+    /// counter would put it in byte 8 and break parity.
+    ///
+    /// Why the estate's low 64 bits are dropped: the counter occupies that
+    /// half of the id. Estates whose UUIDs share their high 64 bits mint
+    /// identical row ids.
+    ///
+    /// Why `&+=`: Rust uses `wrapping_add`, so the counter wraps at 2^64
+    /// in both ports rather than trapping.
+    ///
+    /// The caller runs this only after every rejection check and the audit
+    /// stamp have passed, so a rejected or clock-refused capture consumes no id.
+    private mutating func allocRowId() -> UUID {
+        let seq = nextRowSeq
+        nextRowSeq &+= 1
+        var bytes = withUnsafeBytes(of: estateUuid.uuid) { Array($0) }
+        let counter = withUnsafeBytes(of: seq.bigEndian) { Array($0) }
+        bytes.replaceSubrange(8..<16, with: counter)
+        return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3],
+                           bytes[4], bytes[5], bytes[6], bytes[7],
+                           bytes[8], bytes[9], bytes[10], bytes[11],
+                           bytes[12], bytes[13], bytes[14], bytes[15]))
+    }
 
     private mutating func appendAudit(
         verb: String, rowId: UUID,
@@ -559,14 +474,14 @@ public struct Substrate {
         after: (Int64, Int64, Int64),
         beforeAnchor: LatticeAnchor?,
         afterAnchor: LatticeAnchor,
-        actor: String
+        actor: String,
+        stamp: HLC
     ) {
-        hlc = hlc.advanced()
-        // Deterministic event identity: SHA-256 over the same wire
-        // encoding as Rust's audit_gate::content_id and Swift's
-        // AuditGate.contentID. Replaces the random UUID() default so
-        // the same logical event computes the same ID across languages,
-        // enabling G-Set deduplication and federation convergence.
+        hlc = stamp
+        // Deterministic event identity: SHA-256 over the wire encoding
+        // used by AuditGate.contentID, so the same logical event gets the
+        // same ID on every replica, enabling G-Set deduplication and
+        // federation convergence.
         let eventID = AuditGate.contentID(
             estateUuid: estateUuid, rowId: rowId, hlc: hlc,
             verb: verb, after: after, afterAnchor: afterAnchor)
@@ -607,32 +522,25 @@ public struct Substrate {
         } catch RowStateError.violatesInvariant(let message) {
             return .forbiddenStateCombination(message)
         } catch {
-            // `.check` throws only `RowStateError.violatesInvariant`
-            // today; surface anything new rather than swallow it.
+            // `.check` throws only `RowStateError.violatesInvariant`. Any other
+            // error is surfaced as a refusal rather than swallowed.
             return .forbiddenStateCombination(String(describing: error))
         }
     }
 
-    private func rowHasBit(adj: Int64, op: Int64, prov: Int64,
-                            field: Int, bit: Int) -> Bool {
-        // Phase 5 (decision 2026-05-28 §6.5): thin wrapper around
-        // RowBitmaps.bit(field:bit:). The 36/6/12 literals live
-        // exactly once now, in RowBitmaps.
-        return RowBitmaps(adjective: adj, operational: op, provenance: prov)
-            .bit(field: field, bit: bit)
-    }
-
     private func extractFieldValues(adj: Int64, op: Int64, prov: Int64)
             -> [(field: UInt8, value: UInt8)] {
-        // Phase 5 (decision 2026-05-28 §6.5): thin wrapper around
-        // RowBitmaps.fieldValues().
+        // Thin wrapper around RowBitmaps.fieldValues().
         return RowBitmaps(adjective: adj, operational: op, provenance: prov)
             .fieldValues()
     }
 
-    private func extractState(adjective: Int64) -> RowState {
+    /// Decodes the state field (adjective bits 0-5) of a bitmap.
+    /// Returns nil when the raw names no declared RowState. Callers refuse
+    /// the write in that case; they never substitute a default state.
+    private func extractState(adjective: Int64) -> RowState? {
         let raw = UInt8(adjective & 0x3F)
-        return RowState(rawValue: raw) ?? .active
+        return RowState(rawValue: raw)
     }
 
     private func setStateField(_ bitmap: Int64, to raw: UInt8) -> Int64 {
@@ -654,9 +562,18 @@ public struct Substrate {
 //                   increments F by row's bit count, increments O
 //                   by row's field-pair count.
 //   mutate:         delta-symmetric on F (old subtracted, new added)
-//                   and O. Idempotent if new == old.
+//                   and O. Not idempotent: a mutate whose new state equals
+//                   the current state is refused with invalidStateTransition,
+//                   because the § 10 MutationKind/withdraw verb-edge table
+//                   (RowStateAutomaton.verbTable) has no self-entry. The § 9
+//                   RowVerb lifecycle table, used by AuditGate and estate verbs,
+//                   has a .mutate self-entry on .active, .pending, .contested and
+//                   .accepted; Substrate.mutate uses § 10 (SPEC § 5.2). A new
+//                   state raw that no RowState declares is refused with
+//                   forbiddenStateCombination before that check, and the row
+//                   is left unchanged.
 //   withdraw:       state → withdrawn; no other field changes.
-//   expunge:        state → tombstoned; content zeroized; matrices
+//   expunge:        state → tombstoned; content set to nil; matrices
 //                   decremented as if row never existed.
 //   recall:         pure function; no mutation; no audit row.
 //   propose:        capture with noun_type=proposal → state=pending.
@@ -666,3 +583,9 @@ public struct Substrate {
 //                   unchanged at this level (production recomputes
 //                   Block 1 of fingerprint and adjusts F/O for
 //                   lattice-derived fields).
+//   clock refusal:  capture, reanchor, mutate, withdraw and expunge (and
+//                   so propose, associate and learn) refuse with
+//                   counterExhausted when the HLC has no successor stamp.
+//                   A refused verb leaves the Substrate unchanged: no row,
+//                   matrix, counter, row id, audit event, HLC or telemetry
+//                   change. Precondition errors are reported first.

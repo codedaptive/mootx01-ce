@@ -13,19 +13,28 @@ a release asset.
 
 | Client traffic | Bridge behavior |
 |---|---|
-| `initialize` and other request methods | Forward to the current primary |
-| MCP notifications (valid envelope, no `id`) | Forward best-effort to both backends |
+| Client frame over 4 MiB | Reject with `-32700`, null `id`, `client frame exceeds 4 MiB`; forward to neither backend, discard through the newline without buffering the remainder, then continue with the next frame |
+| `initialize` and other request methods | Forward to the current primary; backend replies are limited to 16 MiB |
+| MCP notifications (valid envelope, no `id`) | Forward best-effort to both backends. A failed send writes `[bridge] notification to <backend> failed: <detail>` to stderr; no reply is sent and the session continues |
 | Unreadable frame (not valid JSON) | Reject at the bridge: return `parseError` (`-32700`) with a null `id`; forward to neither backend |
 | Valid JSON that is not a JSON-RPC envelope | Reject at the bridge: return `invalidRequest` (`-32600`) with a null `id`; forward to neither backend |
 | `tools/list` | Return the primary's tools plus `bridge_set_primary` and `bridge_status` |
 | Configured query tool | Call the primary only and return its response |
-| Configured write tool | Return the primary response, then translate and mirror the write to the secondary |
+| Configured write tool | In both ports, relay an in-bound primary response, then attempt to translate and mirror the write to the secondary; primary transport failures skip the mirror |
 | Unclassified primary tool | Call the primary only |
+
+The **4 MiB client-frame** and **16 MiB backend-reply** limits count bytes before
+LF: LF is excluded, CR is included, and an unterminated EOF tail is measured
+against the same cap. Exactly-cap line content is allowed, subject to the
+framing and parsing rules in INTERFACE § 4. Both ports discard an oversized
+line's remainder without buffering it. A primary reply over 16 MiB becomes a
+request-id `-32603` error; a write with that oversized primary reply is not
+mirrored. A secondary reply over the cap counts as a mirror failure.
 
 A frame the bridge cannot read is a frame the backends never see. Forwarding one
 as a notification would leave the backend's own parse-error response sitting
 unread on its stdout, and the next request would read that stale error instead of
-its own result — leaving the session skewed by one response until restart.
+its own result: leaving the session skewed by one response until restart.
 
 The bridge does not merge query results from both backends. “Union” means that
 classified writes can be maintained in both stores while one selected backend
@@ -60,21 +69,43 @@ responses come from it; classified writes continue to mirror to both.
 
 ## Build
 
+Build through `make` from the repository root. The Rust crate is a member of
+the root Cargo workspace, and `make` places every Rust build in one shared
+`cargo-target/` directory at the repository root.
+
 Swift:
 
 ```sh
-cd apps/moot-bridge
-swift build -c release
-.build/release/moot-bridge --config bridge-config.json
+make build-one DIR=apps/moot-bridge
+apps/moot-bridge/.build/debug/moot-bridge --config bridge-config.json
 ```
 
 Rust:
 
 ```sh
-cd apps/moot-bridge/rust
-cargo build --release
-target/release/moot-bridge --config ../bridge-config.json
+make build-one DIR=apps/moot-bridge/rust
+cargo-target/debug/moot-bridge --config bridge-config.json
 ```
+
+`make build-swift` and `make build-rust` build every package of one port,
+this one included. Run the tests with `make test-one DIR=apps/moot-bridge`
+(Swift) and `make test-one DIR=apps/moot-bridge/rust` (Rust).
+
+## Command line
+
+```sh
+moot-bridge --config <path> [--stats-store <path>] [--report-interval N]
+```
+
+| Option | Port | Meaning |
+|---|---|---|
+| `--config <path>` | Swift and Rust | Required. The JSON configuration described below. |
+| `--stats-store <path>` | Swift only | Emit per-backend latency series and the secondary-failure count into the ObserverSink stats store at `<path>`, for moot-mgr. |
+| `--report-interval N` | Swift only | Seconds between periodic stats flushes to stderr (and to the stats store when one is open). Must be a finite number above zero whose value in nanoseconds is below 2^64 (about 1.8447e10 seconds) and truncates to at least 1 whole nanosecond. Default 30. Any other value is an error and the bridge exits 1. |
+
+The Rust port accepts `--config` only. It has no stats store and no periodic
+flush; its statistics are available through `bridge_status` and the final
+stats block it writes to stderr on exit.
 
 ## Configure
 
@@ -99,6 +130,7 @@ into the secondary backend's vocabulary.
       },
       "resultFormat": {
         "kind": "jsonObjects",
+        "idKey": "drawer_id",
         "contentKey": "text"
       }
     }
@@ -124,6 +156,24 @@ into the secondary backend's vocabulary.
   "primary": "mempalace"
 }
 ```
+
+Each `command` is split into a program and its arguments with shell-style
+quoting: spaces separate words, single or double quotes group them, and a
+backslash outside quotes escapes the next character. For example,
+`"/Applications/My App/mootx01" serve` runs `mootx01` with the one argument
+`serve`. No shell runs, so globbing, variable expansion, pipes and redirection
+do not apply. Leading `NAME=value` words set environment variables for that
+backend's process only. A command with no program, or whose program begins with
+`-` or contains `=`, is a startup error. INTERFACE § 3 gives the full rules.
+
+The secondary's `resultFormat` decides whether a mirrored write counts as stored.
+The bridge reads the secondary's write reply in that form: a `mootText` reply's
+first text item must begin `filed memory <UUID>`, and a `jsonObjects` reply's
+first text item must parse as one JSON object, which with `idKey` set must hold a
+non-empty string under that key. A reply that does not confirm the write counts as
+a secondary failure. Query replies are relayed as the server sent them, and
+`contentKey` is never read. INTERFACE § 3 lists the forms, and SPEC § 5 B-6 gives
+the rule.
 
 `primary` must exactly match one backend name. Point the AI client's MCP
 configuration at `moot-bridge --config <path>` instead of either backend
@@ -163,16 +213,30 @@ not a remote deployment surface.
 
 | Failure | Effect |
 |---|---|
-| Primary unavailable | The client operation fails |
+| Client frame exceeds 4 MiB | `-32700`, null `id`, `client frame exceeds 4 MiB`; never forwarded. Drain through LF and continue; if EOF ends the drain, write the refusal and end the session |
+| Primary reply exceeds 16 MiB and is drained through LF | `-32603` with the request's `id`, `backend <name> reply exceeds 16 MiB`; continue with the next exchange in step. A write is not mirrored |
+| Secondary mirror reply exceeds 16 MiB | Primary result is preserved; secondary-failure count increases by one; no mirror latency is recorded |
+| Startup initialize reply exceeds 16 MiB | Backend start fails with `backend <name> initialize failed: backend <name> reply exceeds 16 MiB`; teardown and exit 1 as below |
+| Other primary transport failure during a request, including EOF while draining an oversized backend reply | Swift: the session ends; the bridge writes `moot-bridge error: …` to stderr and exits 1. Rust: the client receives a `-32000` error with a null `id`, and the bridge keeps serving |
+| A backend cannot be launched, or fails the startup handshake | The bridge stops any backend it started, writes `moot-bridge error: …` to stderr (for example `backend <name> initialize failed`), and exits 1. No ready line is written |
+| A notification cannot be sent to a backend | One `[bridge] notification to <backend> failed: …` line on stderr; the session continues |
 | Secondary unavailable during write | Primary result is preserved; failure counter increases |
+| Secondary's write reply does not confirm the write (SPEC § 5 B-6) | Primary result is preserved; failure counter increases; no mirror latency is recorded |
 | Write cannot be translated | Primary result is preserved; failure counter increases |
 | Query tool called | Secondary is not contacted |
 | Unknown tool called | Primary handles it; no mirroring |
-| Client closes stdin | Bridge exits and child processes are torn down |
+| Client closes stdin | Bridge attempts to kill (SIGKILL) and wait for each child, then exits; kill errors are ignored, so a failed kill can leave the wait pending (SPEC B-12) |
 
 ## Implementation
 
 - Swift: `Sources/moot-bridge`
 - Rust: `rust/`
-- Acceptance configuration: `Tests/Fixtures/acceptance-config.json`
 - Core tests: `Tests/moot-bridgeTests/` and `rust/tests/`
+
+## Reference
+
+- [`docs/reference/MOOT_BRIDGE_SPEC.md`](../../docs/reference/MOOT_BRIDGE_SPEC.md):
+  the behavioural contract.
+- [`docs/reference/MOOT_BRIDGE_INTERFACE.md`](../../docs/reference/MOOT_BRIDGE_INTERFACE.md):
+  command line, configuration schema, tool schemas, errors, and the
+  differences between the Swift and Rust ports.

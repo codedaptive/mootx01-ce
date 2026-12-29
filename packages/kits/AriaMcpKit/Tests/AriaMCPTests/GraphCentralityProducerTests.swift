@@ -3,11 +3,11 @@
 // Conformance + behaviour coverage for the graph-centrality PRODUCER
 // (AutonomicGovernor.graphCentralityScan + GraphCentralityCache +
 // GraphCentralityAdjacency). The producer is the cadence wrapper that takes the
-// recall `graph` score column from DARK to LIVE: nothing previously computed
-// per-drawer eigenvalue centrality and registered the GraphCache the
+// recall `graph` score column from DARK to LIVE: it computes
+// per-drawer eigenvalue centrality and registers the GraphCache the
 // matrixAware/unionBest recall reads.
 //
-// The proofs here mirror the Rust port's `graph_centrality_parity.rs`:
+// The proofs here (the Rust port proves the same set):
 //   - faithful-wrapper: the producer's adjacency + cache equal a DIRECT
 //     NeuronKit.keystones call on the same (nodeIDs, edges) graph;
 //   - structure sanity: the hub of a star outranks its spokes;
@@ -25,6 +25,9 @@ import PersistenceKit
 import PersistenceKitInMemory
 @testable import AriaMCP
 
+// Keep fixture captures newer than the 1970-era duty ticks, as wall-clock filing does.
+private let fixtureCaptureInstant = Date(timeIntervalSince1970: 1_700_000_000)
+
 @Suite("Graph-centrality producer", .serialized)
 struct GraphCentralityProducerTests {
 
@@ -35,8 +38,10 @@ struct GraphCentralityProducerTests {
         let owner = OwnerCredentials(ownerIdentifier: ownerID)
         let storage = InMemoryStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixtureCaptureInstant)
+        let handle = try await kit.open(
+            storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: fixtureCaptureInstant)
         return (kit, handle)
     }
 
@@ -47,7 +52,7 @@ struct GraphCentralityProducerTests {
             content: content, channel: .typed, room: "centrality",
             latticeAnchor: .udc("004"), addedBy: "centrality-tests",
             embeddingModelID: "test-model-v1")
-        return try await kit.capture(handle, frame).id
+        return try await kit.capture(handle, frame, now: fixtureCaptureInstant).id
     }
 
     /// Create a drawer-to-drawer tunnel between two REAL captured drawer IDs.
@@ -60,7 +65,7 @@ struct GraphCentralityProducerTests {
             targetWing: "centrality", targetRoom: "centrality",
             label: "relates", addedBy: "centrality-tests",
             sourceDrawerId: src, targetDrawerId: tgt, kind: .references)
-        _ = try await kit.captureTunnel(handle, frame)
+        _ = try await kit.captureTunnel(handle, frame, now: fixtureCaptureInstant)
     }
 
     /// Build a star: one hub drawer tunnelled to N spoke drawers. Returns the
@@ -88,7 +93,7 @@ struct GraphCentralityProducerTests {
         let graph = GraphCentralityAdjacency.build(
             drawers: drawers, tunnels: tunnels, facts: facts)
         // Estate threaded from the handle so telemetry carries the correct estate tag.
-        // Epoch-0 sentinel for now — this is a test helper, not production telemetry.
+        // Epoch-0 sentinel: this is a test helper, not production telemetry.
         let ranked = NeuronKit.keystones(
             nodeIDs: graph.nodeIDs, edges: graph.edges, topK: graph.nodeIDs.count,
             estate: handle.estateUUID.uuidString, now: Date(timeIntervalSince1970: 0))
@@ -204,7 +209,7 @@ struct GraphCentralityProducerTests {
     @Test("graph-centrality producer fires on the first tick")
     func firesOnFirstTick() async throws {
         let (kit, handle) = try await openEstate(owner: "ks-cadence-first")
-        // ce-fdcpool test isolation: nil pool paths skip the reduce path so a tick
+        // Test isolation: nil pool paths skip the reduce path so a tick
         // never reads or writes the real user pool.
         let governor = AutonomicGovernor(kit: kit, handle: handle, graphCentralityIntervalMs: 0, poolDirectory: nil, poolTableArtifactURL: nil)
         let report = await governor.tick(now: Date(timeIntervalSince1970: 6_000_000))
@@ -215,15 +220,16 @@ struct GraphCentralityProducerTests {
     @Test("graph-centrality producer respects its cadence")
     func respectsCadence() async throws {
         let (kit, handle) = try await openEstate(owner: "ks-cadence-interval")
-        // ce-fdcpool test isolation: nil pool paths skip the reduce path.
-        let governor = AutonomicGovernor(kit: kit, handle: handle, poolDirectory: nil, poolTableArtifactURL: nil)  // 10-min default
+        let governor = AutonomicGovernor(
+            kit: kit, handle: handle, graphCentralityIntervalMs: 600_000,
+            poolDirectory: nil, poolTableArtifactURL: nil)
         let t0 = Date(timeIntervalSince1970: 7_000_000)
         let first = await governor.tick(now: t0)
-        #expect(first.graphCentralityFired)                                   // nil → fires
-        let early = await governor.tick(now: t0.addingTimeInterval(1))
-        #expect(!early.graphCentralityFired)                                  // < 600 s → skip
+        #expect(first.graphCentralityFired)
+        let early = await governor.tick(now: t0.addingTimeInterval(599))
+        #expect(!early.graphCentralityFired)
         let due = await governor.tick(now: t0.addingTimeInterval(600))
-        #expect(due.graphCentralityFired)                                     // 600 s → fires
+        #expect(due.graphCentralityFired)
         try await kit.close(handle)
     }
 
@@ -247,10 +253,10 @@ struct GraphCentralityProducerTests {
             frame: RecallFrame(
                 filterChain: [.unconfirmed],
                 hydrationLevel: .structured,
-                ordering: .byCaptureTimeDesc),
+                ordering: .byEventTimeDesc),
             mode: .unionBest, scoring: .matrixAware, limit: 50,
             fallback: .failClosed, origin: .internal, recallShape: nil)
-        let result = try await kit.recall(handle, req)
+        let result = try await kit.recall(handle, req, now: fixtureCaptureInstant)
 
         let hubHit = try #require(result.hits.first { $0.id == hub },
             "the hub drawer must be recalled")

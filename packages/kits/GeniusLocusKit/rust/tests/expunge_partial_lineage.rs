@@ -1,10 +1,11 @@
+// codechi:test rit
 // expunge_partial_lineage.rs
 //
 // Honesty tests for a PARTIAL lineage expunge (MXE-FA). Rust mirror of
 // Swift's ExpungePartialLineageTests.swift.
 //
-// The audit gate refuses `Accepted → Tombstoned` (S-3), so a lineage
-// expunge that meets an accepted sibling scrubs only the admitted
+// The storage expunge refuses a drawer that was ever accepted (LocusKit S-3), so a
+// lineage expunge that meets an accepted sibling scrubs only the admitted
 // members. These tests pin the end-to-end consequences at the GLK layer:
 //
 //   P1 — The refused (accepted) sibling keeps BOTH its content and its
@@ -21,7 +22,9 @@
 
 use std::sync::Arc;
 
+use crate::attached_corpus::{attached_corpus, register_attached};
 use corpus_kit::{CorpusContentEngine, EmbeddingModelConfig};
+use genius_locus_kit::handle::EstateHandle;
 use genius_locus_kit::EstateCoordinator;
 use locus_kit::adjectives::{State, Trust};
 use locus_kit::drawer_operational::CaptureChannel;
@@ -29,16 +32,10 @@ use locus_kit::drawer_store::DrawerStore;
 use locus_kit::drawer_store_inmemory::InMemoryDrawerStore;
 use locus_kit::estate_types::{LatticeAnchor, OwnerCredentials};
 use locus_kit::frames::{CaptureFrame, MutationKind};
-use persistence_kit::{
-    inmemory::InMemoryStorage, BackendConfiguration, EstateConfiguration, Storage,
-};
 
-const NOW: i64 = 1_700_000_000;
-
-fn make_storage() -> Arc<dyn Storage> {
-    let config = EstateConfiguration::new(uuid::Uuid::new_v4(), BackendConfiguration::InMemory);
-    Arc::new(InMemoryStorage::new(config))
-}
+/// The suite's one instant, epoch milliseconds: the Swift twin's
+/// `writeInstant`, `Date(timeIntervalSince1970: 1_800_000_000)` (ExpungePartialLineageTests).
+const NOW: i64 = 1_800_000_000_000;
 
 fn open_one() -> (EstateCoordinator, genius_locus_kit::handle::EstateHandle) {
     let mut coord = EstateCoordinator::new();
@@ -60,20 +57,22 @@ fn cap_frame(content: &str) -> CaptureFrame {
     )
 }
 
-fn make_corpus() -> Arc<CorpusContentEngine> {
-    let storage = make_storage();
-    Arc::new(
-        CorpusContentEngine::standalone_on(storage, vec![EmbeddingModelConfig::Deterministic])
-            .expect("Corpus::open"),
-    )
+/// The estate's attached corpus with `drawer_ids` indexed from their stored
+/// content (deterministic embedding, no CoreML).
+fn make_corpus(coord: &EstateCoordinator, h: &EstateHandle, drawer_ids: [&str; 2]) -> Arc<CorpusContentEngine> {
+    let corpus = attached_corpus(coord, h, vec![EmbeddingModelConfig::Deterministic]);
+    for id in drawer_ids {
+        assert!(corpus.index_content(id, NOW).expect("index"), "captured drawer {id} must index");
+    }
+    corpus
 }
 
 /// Capture an accepted head (D1) and an active sibling (D2) in the SAME
 /// lineage. Order matters: D1 is promoted to Accepted BEFORE D2 is
 /// captured — an accepted row is not an active predecessor, so the D2
 /// capture does not supersede it (same recipe as the MXE-EZ
-/// DrawerStore-layer tests). Trust=Canonical (raw 3) satisfies the S-1
-/// accept guard.
+/// DrawerStore-layer tests). Trust=Canonical (raw 3) is inside the LocusKit S-1
+/// accept range (canonical, derived or proposed).
 fn seed_accepted_sibling_lineage(
     coord: &mut EstateCoordinator,
     h: &genius_locus_kit::handle::EstateHandle,
@@ -86,10 +85,10 @@ fn seed_accepted_sibling_lineage(
         )
         .expect("capture d1");
     coord
-        .mutate(h, &d1.id, MutationKind::CorrectTrust(Trust::Canonical), None)
+        .mutate_at(h, &d1.id, MutationKind::CorrectTrust(Trust::Canonical), None, NOW)
         .expect("correct trust to canonical");
     coord
-        .mutate(h, &d1.id, MutationKind::Accept, None)
+        .mutate_at(h, &d1.id, MutationKind::Accept, None, NOW)
         .expect("promote d1 to accepted");
 
     let mut d2_frame = cap_frame("active ruthenium draft note superseding nothing yet");
@@ -117,11 +116,9 @@ fn partial_expunge_preserves_accepted_sibling_content_and_vector() {
     let (mut coord, h) = open_one();
     let (d1, d2) = seed_accepted_sibling_lineage(&mut coord, &h);
 
-    // Wire corpus; ingest both lineage members (drawer id = source_id, G4).
-    let corpus = make_corpus();
-    corpus.ingest(&d1.content, &d1.id, NOW).expect("ingest d1");
-    corpus.ingest(&d2.content, &d2.id, NOW).expect("ingest d2");
-    coord.register_corpus(&h, corpus.clone());
+    // Wire the attached corpus; index both lineage members under their ids.
+    let corpus = make_corpus(&coord, &h, [&d1.id, &d2.id]);
+    register_attached(&mut coord, &h, corpus.clone());
 
     // Sanity: both members are corpus-recallable before the expunge.
     assert!(
@@ -140,11 +137,11 @@ fn partial_expunge_preserves_accepted_sibling_content_and_vector() {
         .expect("read d1")
         .expect("d1 exists");
 
-    // Expunge the head. The gate refuses the accepted sibling (S-3).
+    // Expunge the head. LocusKit S-3 refuses the accepted sibling.
     // P3 — the verb returns the refusal instead of summarising the
     // partial expunge as a plain success.
     let outcome = coord
-        .expunge(&h, &d2.id, "partial lineage expunge probe", true, NOW + 300)
+        .expunge(&h, &d2.id, "partial lineage expunge probe", true, NOW + 300, locus_kit::adjectives::AdjectiveSensitivity::Elevated, false)
         .expect("expunge");
     assert_eq!(
         outcome.refused_sibling_ids,
@@ -211,13 +208,11 @@ fn full_expunge_of_unprotected_lineage_scrubs_every_member() {
     v2_frame.lineage_id = Some(v1.lineage_id);
     let v2 = coord.capture(&h, v2_frame, NOW + 100).expect("capture v2");
 
-    let corpus = make_corpus();
-    corpus.ingest(&v1.content, &v1.id, NOW).expect("ingest v1");
-    corpus.ingest(&v2.content, &v2.id, NOW).expect("ingest v2");
-    coord.register_corpus(&h, corpus.clone());
+    let corpus = make_corpus(&coord, &h, [&v1.id, &v2.id]);
+    register_attached(&mut coord, &h, corpus.clone());
 
     let outcome = coord
-        .expunge(&h, &v2.id, "full lineage expunge control", true, NOW + 300)
+        .expunge(&h, &v2.id, "full lineage expunge control", true, NOW + 300, locus_kit::adjectives::AdjectiveSensitivity::Elevated, false)
         .expect("expunge");
     assert!(
         outcome.refused_sibling_ids.is_empty(),

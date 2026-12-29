@@ -4,13 +4,17 @@ import GeniusLocusKit
 import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
+import ServingLib
 @testable import AriaMCP
+
+// Pin fixture filing independently of wall-clock dispatch and trace reads.
+private let fixtureCaptureInstant = Date(timeIntervalSince1970: 1_700_000_000)
 
 /// `moot_memory_search` provenance gate: a drawer whose PROVENANCE
 /// `Sensitivity` (bits 30-35) is Restricted or Secret is excluded from
-/// `structuredContent.data.results` entirely. The verdict is computed by
-/// `AriaV2GeniusLocusMemoryBackend.provenanceVisible` (normal and elevated
-/// only) and applied by `AriaV2MemoryOperations.search(_:)`, which filters on
+/// `structuredContent.data.results` entirely. The estate backend admits a
+/// drawer whose `Sensitivity.failClosed(provenance:)` tier is normal or
+/// elevated, and `AriaV2MemoryOperations.search(_:)` applies it, filtering on
 /// `isAuthorized` before building `results`. Normal and elevated rows pass
 /// through with subject and excerpt intact.
 ///
@@ -35,8 +39,10 @@ struct SearchRedactionTests {
         let storage = InMemoryStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .inMemory
         ))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-        return try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: fixtureCaptureInstant)
+        return try await kit.open(
+            storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: fixtureCaptureInstant)
     }
 
     /// Seed content directly via `kit.capture`, with full control over the
@@ -65,7 +71,7 @@ struct SearchRedactionTests {
             // altogether — exactly what this suite pins.
             subject: String(content.prefix(120))
         )
-        return try await kit.capture(handle, frame)
+        return try await kit.capture(handle, frame, now: fixtureCaptureInstant)
     }
 
     private func text(of result: JSONValue) -> String {
@@ -121,7 +127,7 @@ struct SearchRedactionTests {
 
         let result = try await dispatcher.dispatch(name: "moot_memory_search", arguments: .object(searchArgs("search-redaction-restricted-marker")))
         let body = text(of: result)
-        // provenanceVisible admits normal and elevated only, so the restricted
+        // The backend admits normal and elevated only, so the restricted
         // row is dropped from `results` by the isAuthorized filter in
         // AriaV2MemoryOperations.search(_:). Positive half: results is empty.
         // Negative half: the raw content is absent from every field returned.
@@ -129,8 +135,8 @@ struct SearchRedactionTests {
                 "a restricted-provenance row must be excluded from results; got: \(body)")
         #expect(!body.contains("classified payload details"),
                 "raw content must never appear in results for a restricted-provenance row; got: \(body)")
-        // The count is taken after the exclusion, as in the Rust port, so the
-        // header cannot reveal that a hidden row matched.
+        // The count is taken after the exclusion, so the header cannot reveal that a
+        // hidden row matched.
         #expect(body.contains("found 0 candidate memories"),
                 "the count must not include the excluded row; got: \(body)")
     }
@@ -150,7 +156,7 @@ struct SearchRedactionTests {
 
         let result = try await dispatcher.dispatch(name: "moot_memory_search", arguments: .object(searchArgs("search-redaction-secret-marker")))
         let body = text(of: result)
-        // Same provenanceVisible verdict as the restricted case: secret is
+        // Same backend verdict as the restricted case: secret is
         // outside the admitted set, so the row never reaches `results`.
         #expect(resultRows(of: result).isEmpty,
                 "a secret-provenance row must be excluded from results; got: \(body)")

@@ -1,8 +1,8 @@
 # Fixing Slow, Token-Wasting Searches
 
 If your code searches sometimes spew tens of kilobytes of garbled, minified
-text — wasting time at the terminal and burning tokens and time in an AI
-coding session — this is the fix. It takes two minutes and it is worth it.
+text (wasting time at the terminal and burning tokens and time in an AI
+coding session) this is the fix. It takes two minutes and it is worth it.
 
 ## The symptom
 
@@ -16,13 +16,13 @@ latency and tokens on every search that hits it.
 It is **long lines**, not a slow disk or too many files:
 
 - The substrate ships a few **generated / minified files** whose content is
-  one very long line — embedded install bundles and generated artifacts can
+  one very long line: embedded install bundles and generated artifacts can
   be **50,000+ characters on a single line**.
 - `grep` (and `ugrep`) print the **entire matching line**. A single match
   inside one of those files dumps the whole 50KB line.
 - Only **ripgrep (`rg`)** can be told to truncate long lines. `grep` and
   `ugrep` cannot, and they ignore ripgrep's config file.
-- Some AI coding harnesses have **no separate search tool** — searches run
+- Some AI coding harnesses have **no separate search tool**: searches run
   through the shell, and a shell `grep` may be remapped to `ugrep`, which
   does not truncate. So `rg` is the only path that stays cheap.
 
@@ -58,7 +58,7 @@ whole thing, while ordinary code lines print in full.
 
 This is the step people miss. **An agent's shell usually does not read your
 interactive shell startup file**, so the `export` above never reaches the
-agent — its searches keep flooding. Set the variable in the agent's *own*
+agent: its searches keep flooding. Set the variable in the agent's *own*
 environment instead.
 
 For Claude Code, add it to the `env` block of the settings file in your home
@@ -80,7 +80,7 @@ dump ~55KB should now return only a couple hundred bytes.
 
 - Prefer **`rg`** over `grep` for content searches.
 - When you only need *where* or *how many*, use `rg -l` (list files),
-  `rg -c` (count per file), or `rg -o` (print only the match) — none of these
+  `rg -c` (count per file), or `rg -o` (print only the match): none of these
   can ever dump a whole long line.
 - One-off, without the config file: `rg -M2000 --max-columns-preview PATTERN`.
 - For a `grep` or `git grep` baked into a script that ignores the config,

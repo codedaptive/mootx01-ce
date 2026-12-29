@@ -27,11 +27,23 @@ let package = Package(
             name: "MootProductIdentity",
             path: "Sources/MootProductIdentity"
         ),
+        // The fixture-parity scanner, shared by the unit and integration test targets: a
+        // test target cannot depend on another test target, and two targets cannot share a
+        // source file.
+        .target(
+            name: "MootProductIdentityTestSupport",
+            path: "Tests/Support/MootProductIdentityTestSupport"
+        ),
         .testTarget(
             name: "MootProductIdentityTests",
-            dependencies: ["MootProductIdentity"],
+            dependencies: ["MootProductIdentity", "MootProductIdentityTestSupport"],
             path: "Tests/MootProductIdentityTests",
             resources: [.copy("../../Fixtures/product_identity.json")]
+        ),
+        .testTarget(
+            name: "MootProductIdentityIntegrationTests",
+            dependencies: ["MootProductIdentity", "MootProductIdentityTestSupport"],
+            path: "Tests/Integration/MootProductIdentityIntegrationTests"
         ),
     ]
 )

@@ -1,0 +1,74 @@
+{
+  "schema_version": 2,
+  "template": "issue",
+  "parent": "Work and Projects",
+  "shape": "fact",
+  "fields": [
+    "actor",
+    "action",
+    "object",
+    "when",
+    "where",
+    "outcome",
+    "workaround",
+    "cue",
+    "fix"
+  ],
+  "field_types": {
+    "actor": "string",
+    "action": "string",
+    "object": "string",
+    "when": "string",
+    "where": "string",
+    "outcome": "string",
+    "workaround": "string",
+    "cue": "string",
+    "fix": "string"
+  },
+  "required_fields": [
+    "action"
+  ],
+  "variants": {},
+  "model_field_aliases": {
+    "actor": "Actor",
+    "action": "Action",
+    "object": "Object",
+    "when": "When",
+    "where": "Where",
+    "outcome": "Outcome",
+    "workaround": "workaround",
+    "cue": "cue",
+    "fix": "fix"
+  },
+  "bit": 31,
+  "slot_map": {
+    "object": [
+      "affected"
+    ],
+    "action": [
+      "problem"
+    ],
+    "outcome": [
+      "cause"
+    ]
+  },
+  "fixed": {},
+  "extras": [
+    "workaround",
+    "cue",
+    "fix"
+  ],
+  "projection": {
+    "subject": [
+      "actor",
+      "object",
+      "action"
+    ],
+    "predicates": [
+      {
+        "predicate": "other_fact",
+        "object": "action"
+      }
+    ]
+  }
+}

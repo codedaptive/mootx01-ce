@@ -1,7 +1,7 @@
 // Fingerprint256.swift
 //
 // 256-bit epistemic fingerprint per
-// docs/specs/GENIUSLOCUS_ENGINEERING_COOKBOOK_v0.36_2026-05-16.md
+// docs/engineering/GENIUSLOCUS_ENGINEERING_COOKBOOK.md
 // § 3.1.
 //
 // The fingerprint is the substrate's universal coordinate system

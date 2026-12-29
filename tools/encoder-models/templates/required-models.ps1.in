@@ -1,0 +1,122 @@
+# The required model packages and their pins: the package rows of
+# distribution\required-models.tsv (model_id, platform, release_tag, asset,
+# tarball sha256, pins), carried inline because this script also runs alone,
+# downloaded without the checkout. Written by
+# `python3 tools/encoder-models/required_models.py ps1`; `make
+# check-required-models` fails when it differs from the list.
+$RequiredModelsTsv = @'
+@ROWS@
+'@
+
+# A list path is relative, with no empty, '.' or '..' part (split on / and \)
+# and no drive or root: a list row can never name a path outside the models dir.
+function Test-RequiredModelPath {
+    param([string]$Path)
+    if ($Path -eq "" -or $Path -match '^[\\/]' -or $Path.Contains(":")) { return $false }
+    foreach ($part in ($Path -split '[/\\]')) {
+        if ($part -eq "" -or $part -eq "." -or $part -eq "..") { return $false }
+    }
+    return $true
+}
+
+function Get-RequiredModels {
+    param([string]$Platform = "linux")
+    $models = @()
+    foreach ($line in ($RequiredModelsTsv -split "`r?`n")) {
+        if ($line.Trim() -eq "" -or $line.StartsWith("#")) { continue }
+        $c = $line -split "`t"
+        if ($c.Count -ne 6 -or -not (Test-RequiredModelPath $c[0])) {
+            Write-Error "mootx01: required-model row '$line' is malformed."
+            exit 1
+        }
+        if ($c[1] -ne $Platform) { continue }
+        $pins = @()
+        foreach ($pin in ($c[5] -split ",")) {
+            $kv = $pin -split "=", 2
+            if ($kv.Count -ne 2 -or -not (Test-RequiredModelPath $kv[0])) {
+                Write-Error "mootx01: required-model pin '$pin' is malformed."
+                exit 1
+            }
+            $isDir = $kv[1].StartsWith("dir:")
+            $pins += [pscustomobject]@{ Path = $kv[0]; Sha256 = $(if ($isDir) { $kv[1].Substring(4) } else { $kv[1] }); IsDirectory = $isDir }
+        }
+        $models += [pscustomobject]@{ Id = $c[0]; Tag = $c[2]; Asset = $c[3]; Sha256 = $c[4]; Pins = $pins }
+    }
+    if ($models.Count -eq 0) {
+        Write-Error "mootx01: the required-model list names no $Platform package."
+        exit 1
+    }
+    return $models
+}
+
+# Each pinned file present AND of its sha256 (presence alone catches a
+# truncated archive; the digest is what stops a swapped encoder or tokenizer
+# riding in beside legitimately signed executables), each pinned directory
+# present.
+function Test-RequiredModel {
+    param([string]$Directory, $Model)
+    if (-not (Test-Path -LiteralPath $Directory -PathType Container)) { return $false }
+    foreach ($pin in $Model.Pins) {
+        # Windows path APIs accept the list's forward slashes.
+        $path = Join-Path $Directory $pin.Path
+        if ($pin.IsDirectory) {
+            if (-not (Test-Path -LiteralPath $path -PathType Container)) { return $false }
+        } else {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant() -ne $pin.Sha256) { return $false }
+        }
+    }
+    return $true
+}
+
+function Install-RequiredModels {
+    param([string]$ModelsRoot, [string]$Repo, [string]$TmpDir)
+    foreach ($m in Get-RequiredModels) {
+        $dest = Join-Path $ModelsRoot $m.Id
+        if (-not (Test-RequiredModel -Directory $dest -Model $m)) {
+            # A copy that does not verify leaves the slot before the first exit
+            # point, so a failed fetch never leaves it beside the new binary.
+            if (Test-Path -LiteralPath $dest) { Remove-Item -Recurse -Force -LiteralPath $dest }
+            $modelUrl = "https://github.com/$Repo/releases/download/$($m.Tag)/$($m.Asset)"
+            $modelTar = Join-Path $TmpDir $m.Asset
+            Write-Host "  Fetching $modelUrl"
+            try { Invoke-WebRequest -Uri $modelUrl -OutFile $modelTar -UseBasicParsing }
+            catch {
+                $status = $null
+                if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
+                if ($status -eq 401 -or $status -eq 404) {
+                    Write-Error "mootx01: $($m.Id): release tag $($m.Tag) (asset $($m.Asset)) unauthorized or missing in $Repo (private repo? log in with gh or set GH_TOKEN); no other repository is tried"
+                    exit 1
+                }
+                throw
+            }
+            $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $modelTar).Hash.ToLowerInvariant()
+            if ($actual -ne $m.Sha256) {
+                Write-Error "mootx01: $($m.Id) release asset sha256 mismatch`n  expected: $($m.Sha256)`n  actual:   $actual"
+                exit 1
+            }
+            # Member check before extraction: no rooted path, no '..' component.
+            foreach ($name in (tar -tzf $modelTar)) {
+                if ($name -match '^([\\/]|[A-Za-z]:)' -or (($name -split '[/\\]') -contains '..')) {
+                    Write-Error "Archive rejected: unsafe member path '$name' (zip-slip prevention)."
+                    exit 1
+                }
+            }
+            $staging = Join-Path $TmpDir "model-$($m.Id)"
+            New-Item -ItemType Directory -Force -Path $staging | Out-Null
+            tar -xzf $modelTar -C $staging
+            if ($LASTEXITCODE -ne 0) { Write-Error "mootx01: could not extract $($m.Asset)"; exit 1 }
+            # The asset holds the package under a directory named by its id, or flat.
+            $root = Join-Path $staging $m.Id
+            if (-not (Test-Path -LiteralPath $root -PathType Container)) { $root = $staging }
+            New-Item -ItemType Directory -Force -Path $ModelsRoot | Out-Null
+            Copy-Item -Recurse -Force -LiteralPath $root -Destination $dest
+            if (-not (Test-RequiredModel -Directory $dest -Model $m)) {
+                Remove-Item -Recurse -Force -LiteralPath $dest -ErrorAction SilentlyContinue
+                Write-Error "mootx01: $($m.Id) does not verify against the required-model list after its fetch; refusing to install."
+                exit 1
+            }
+        }
+        Write-Host "  Verified $dest"
+    }
+}

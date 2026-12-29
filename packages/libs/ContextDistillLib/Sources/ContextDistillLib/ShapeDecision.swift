@@ -3,11 +3,9 @@ import Foundation
 /// Content-only structural classification with auditable evidence.
 ///
 /// A direct port of ``record_shape_classifier.ShapeDecision`` (Python frozen dataclass).
-/// All fields carry the same semantics and names as in the Python reference so that
-/// JSON-encoded output can be compared byte-for-byte against the oracle vectors.
-///
-/// ``Equatable`` conformance lets tests assert structure directly.
-/// ``Sendable`` is required for Swift 6 strict concurrency.
+/// Field names and semantics match the Python reference, so JSON output can be
+/// compared byte-for-byte against the oracle vectors. ``Equatable`` lets tests assert
+/// structure directly; ``Sendable`` is required under Swift 6 strict concurrency.
 public struct ShapeDecision: Sendable, Equatable {
 
     /// Primary shape label: one of "dialogue", "timeline", "outline",

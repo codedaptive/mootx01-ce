@@ -37,7 +37,6 @@ struct SpreadingActivationTests {
         #expect(act.allSatisfy { $0.activation >= 0 && $0.activation <= 1 }, "activation is a fraction")
     }
 
-    // Result is descending and capped to k.
     @Test("Spreading activation: result is descending and capped to k")
     func spreadingActivationRankedAndCapped() {
         let adj: [[(node: Int, weight: Double)]] = [

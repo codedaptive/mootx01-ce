@@ -1,0 +1,80 @@
+{
+  "schema_version": 2,
+  "template": "purchase",
+  "parent": "Transactions",
+  "shape": "fact",
+  "fields": [
+    "actor",
+    "action",
+    "object",
+    "when",
+    "where",
+    "outcome",
+    "price",
+    "seller",
+    "recipient"
+  ],
+  "field_types": {
+    "actor": "string",
+    "action": "string",
+    "object": "string",
+    "when": "string",
+    "where": "string",
+    "outcome": "string",
+    "price": "string",
+    "seller": "string",
+    "recipient": "string"
+  },
+  "required_fields": [
+    "action"
+  ],
+  "variants": {},
+  "model_field_aliases": {
+    "actor": "Actor",
+    "action": "Action",
+    "object": "Object",
+    "when": "When",
+    "where": "Where",
+    "outcome": "Outcome",
+    "price": "price",
+    "seller": "seller",
+    "recipient": "recipient"
+  },
+  "bit": 28,
+  "slot_map": {
+    "actor": [
+      "buyer"
+    ],
+    "object": [
+      "item"
+    ],
+    "when": [
+      "date_as_written"
+    ]
+  },
+  "fixed": {
+    "action": "bought"
+  },
+  "extras": [
+    "price",
+    "seller",
+    "recipient"
+  ],
+  "projection": {
+    "subject": [
+      "actor",
+      "object",
+      "action"
+    ],
+    "predicates": [
+      {
+        "predicate": "purchased",
+        "object": "object"
+      },
+      {
+        "predicate": "purchased",
+        "object": "action"
+      }
+    ]
+  }
+}

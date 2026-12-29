@@ -1,6 +1,6 @@
 // GLKResultsPackagerParityTests.swift
 //
-// Cross-port conformance test for GLKResultsPackager (Adams Finding 7).
+// Cross-port conformance test for GLKResultsPackager.
 //
 // Reads ONE shared JSON fixture at
 //   Tests/Conformance/packager_golden_pins.json

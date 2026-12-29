@@ -1,7 +1,7 @@
 // RecipeErrorTests.swift
 //
 // Peer to `Sources/CognitionKit/RecipeError.swift`: CognitionKit's
-// single typed error enum (COGNITIONKIT_SPEC § 5). Asserts each case's
+// single typed error enum (COGNITIONKIT_SPEC § 6). Asserts each case's
 // `description` names the case and carries its payload (so a failure
 // is diagnosable from the message alone), and that Equatable
 // distinguishes payloads (so tests can assert the exact failure).
@@ -71,9 +71,24 @@ struct RecipeErrorTests {
                 != RecipeError.tournamentNoWinner(disqualifiedCount: 1))
     }
 
+    /// The DoS-guard refusals read byte for byte as Rust `RecipeError::TooManyPlans`
+    /// displays them (SPEC § 6; twin `too_many_plans_description` in `error/tests.rs`).
+    @Test("tooManyPlans describes the count and the maximum")
+    func tooManyPlansDescription() {
+        #expect(RecipeError.tooManyPlans(count: 21, maximum: 20).description
+            == "RecipeError.tooManyPlans: 21 plans exceeds the maximum of 20.")
+    }
+
+    /// Twin `too_many_origin_entries_description` in `error/tests.rs`.
+    @Test("tooManyOriginEntries describes the count and the maximum")
+    func tooManyOriginEntriesDescription() {
+        #expect(RecipeError.tooManyOriginEntries(count: 5001, maximum: 5000).description
+            == "RecipeError.tooManyOriginEntries: 5001 origin entries exceeds the maximum of 5000.")
+    }
+
     /// C2 — `invalidCap` carries the invalid value and its description names
     /// the case. Mirrors Rust `RecipeError::InvalidCap` via the
-    /// `Display` implementation in `error.rs`.
+    /// `Display` implementation in `error/recipe_error_display.rs`.
     @Test("invalidCap describes the invalid cap value")
     func invalidCapDescription() {
         let errorNeg = RecipeError.invalidCap(value: -1)
@@ -90,5 +105,31 @@ struct RecipeErrorTests {
         #expect(RecipeError.invalidCap(value: -1) == RecipeError.invalidCap(value: -1))
         #expect(RecipeError.invalidCap(value: -1) != RecipeError.invalidCap(value: -2))
         #expect(RecipeError.invalidCap(value: 0) != RecipeError.tournamentNoWinner(disqualifiedCount: 0))
+    }
+
+    /// `invalidConfiguration` names the configuration path and the reason,
+    /// byte for byte as Rust `RecipeError::InvalidConfiguration` displays it.
+    @Test("invalidConfiguration describes the parameter and the reason")
+    func invalidConfigurationDescription() {
+        let error = RecipeError.invalidConfiguration(parameter: "gather", reason: "names no source")
+        #expect(error.description == "RecipeError.invalidConfiguration: gather names no source.")
+        #expect(error == .invalidConfiguration(parameter: "gather", reason: "names no source"))
+        #expect(error != .invalidConfiguration(parameter: "limit", reason: "names no source"))
+    }
+
+    /// Twin of Rust `anchor_not_recalled_equatable` (`error/tests.rs`): the same
+    /// anchor id compares equal, a different one does not.
+    @Test("AnchorNotInRecalledSetError equality follows the anchor id")
+    func anchorNotRecalledEquatable() {
+        #expect(AnchorNotInRecalledSetError(anchorID: "x") == AnchorNotInRecalledSetError(anchorID: "x"))
+        #expect(AnchorNotInRecalledSetError(anchorID: "x") != AnchorNotInRecalledSetError(anchorID: "y"))
+    }
+
+    /// Twin of Rust `anchor_not_recalled_display_mirrors_swift` (`error/tests.rs`):
+    /// the description is the Rust `Display` text byte for byte.
+    @Test("AnchorNotInRecalledSetError describes the absent anchor as Rust displays it")
+    func anchorNotRecalledDisplayMirrorsSwift() {
+        #expect(String(describing: AnchorNotInRecalledSetError(anchorID: "abc-123"))
+            == "AnchorNotInRecalledSetError: anchor drawer 'abc-123' not in recalled set")
     }
 }

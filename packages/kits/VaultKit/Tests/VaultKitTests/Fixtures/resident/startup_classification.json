@@ -1,0 +1,11 @@
+{
+  "source": "S-35 and VAULTKIT_SPEC § 6 Known divergence K-246 describe startup row classification; VaultResidentService.startupClassification filters tombstoned rows and checks believed matches before superseded matches.",
+  "cases": [
+    {"name": "believed body", "body": "current", "rows": [{"state": "believed", "content": "current", "tombstoned": false}], "classification": "importNormally"},
+    {"name": "superseded body", "body": "old", "rows": [{"state": "believed", "content": "current", "tombstoned": false}, {"state": "superseded", "content": "old", "tombstoned": false}], "classification": "awaitExport"},
+    {"name": "no matching body", "body": "new", "rows": [{"state": "believed", "content": "current", "tombstoned": false}, {"state": "superseded", "content": "old", "tombstoned": false}], "classification": "importNormally"},
+    {"name": "tombstoned superseded", "body": "old", "rows": [{"state": "superseded", "content": "old", "tombstoned": true}], "classification": "importNormally"},
+    {"name": "no rows", "body": "new", "rows": [], "classification": "importNormally"},
+    {"name": "believed and superseded", "body": "same", "rows": [{"state": "superseded", "content": "same", "tombstoned": false}, {"state": "believed", "content": "same", "tombstoned": false}], "classification": "importNormally"}
+  ]
+}

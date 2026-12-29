@@ -1,11 +1,9 @@
 // DistillationConformanceTests.swift
 //
-// Cross-language conformance gate for the SubstrateML distillation pipeline.
+// Conformance gate for the SubstrateML distillation pipeline.
 //
-// These tests assert FIXED numerical outputs for FIXED inputs. The identical
-// assertions appear in Rust (distillation_conformance.rs). Any divergence
-// between Swift and Rust is a parity failure — both sides must produce
-// bit-identical Float32 results.
+// These tests assert FIXED numerical outputs for FIXED inputs. Any divergence
+// from them is a conformance failure: results must be bit-identical Float32 values.
 //
 // Conformance vectors are sourced from the distillation conformance
 // specification (§9).
@@ -15,6 +13,7 @@
 
 import Testing
 import Foundation
+import ContextDistillLib
 @testable import SubstrateML
 @testable import SubstrateTypes
 
@@ -170,18 +169,11 @@ struct TypedDecayWeightingConformanceTests {
 @Suite("DistillationPipeline.featureHash conformance")
 struct FeatureHashConformanceTests {
 
-    // Fixture: featureHash("provenance") must be non-zero (deterministic hash)
-    @Test func provenanceNonZero() {
-        let h = DistillationPipeline.featureHash("provenance")
-        let isZero = h.block0 == 0 && h.block1 == 0 && h.block2 == 0 && h.block3 == 0
-        #expect(!isZero)
-    }
-
     // Fixture: exact 256-bit value of featureHash("provenance")
     // Computed by simulating the SplitMix64 mix+expand in Python against
     // featureSimHashSeed = 0x44495354494C4C41 ("DISTILLA" ASCII big-endian).
-    // This value is the cross-language conformance anchor — the Rust port
-    // must produce these exact 64-bit blocks from the same algorithm.
+    // This value is the conformance anchor: the algorithm must produce these
+    // exact 64-bit blocks.
     @Test func provenanceExactBits() {
         let h = DistillationPipeline.featureHash("provenance")
         #expect(h.block0 == 0xd06e3650b74eb209)
@@ -191,8 +183,8 @@ struct FeatureHashConformanceTests {
     }
 
     // Fixture: featureHash("A").union(featureHash("B")) exact bits
-    // OR-reduce of two independent hashes. Both Rust and Swift must
-    // compute the same per-block OR from the same individual hashes.
+    // OR-reduce of two independent hashes: each block is the per-block OR
+    // of the individual hashes.
     @Test func unionABExactBits() {
         let hA = DistillationPipeline.featureHash("A")
         let hB = DistillationPipeline.featureHash("B")
@@ -201,26 +193,6 @@ struct FeatureHashConformanceTests {
         #expect(union.block1 == 0xe33ff5f225916ff5)
         #expect(union.block2 == 0xfbfd77fabdbdaff7)
         #expect(union.block3 == 0xbbe273bf37e6fab4)
-    }
-
-    // Union is idempotent: h.union(h) == h (OR-reduce with self = self)
-    @Test func unionIdempotent() {
-        let h = DistillationPipeline.featureHash("provenance")
-        let unioned = h.union(h)
-        #expect(unioned.block0 == h.block0)
-        #expect(unioned.block1 == h.block1)
-        #expect(unioned.block2 == h.block2)
-        #expect(unioned.block3 == h.block3)
-    }
-
-    // Union with .zero = self (OR identity)
-    @Test func unionWithZeroIsIdentity() {
-        let h = DistillationPipeline.featureHash("provenance")
-        let unioned = h.union(.zero)
-        #expect(unioned.block0 == h.block0)
-        #expect(unioned.block1 == h.block1)
-        #expect(unioned.block2 == h.block2)
-        #expect(unioned.block3 == h.block3)
     }
 }
 
@@ -247,7 +219,7 @@ struct DistillationPipelineRunConformanceTests {
             clusterID: "cluster-5-fixture",
             sourceIDs: Array(0..<5).map { "src-\($0)" }
         )
-        let output = DistillationPipeline.run(input: input, extractFeatures: singleWordExtractor)
+        let output = DistillationPipeline.run(input: input, extractFeatures: singleWordExtractor, renderLimits: testRenderLimits)
         #expect(output.succeeded == true)
         #expect(output.confidence > 0.6)
         let isZero = output.featureFingerprint.block0 == 0
@@ -266,7 +238,7 @@ struct DistillationPipelineRunConformanceTests {
             clusterID: "cluster-5-fixture",
             sourceIDs: Array(0..<5).map { "src-\($0)" }
         )
-        let output = DistillationPipeline.run(input: input, extractFeatures: singleWordExtractor)
+        let output = DistillationPipeline.run(input: input, extractFeatures: singleWordExtractor, renderLimits: testRenderLimits)
         let expected = DistillationPipeline.featureHash("provenance")
         #expect(output.featureFingerprint.block0 == expected.block0)
         #expect(output.featureFingerprint.block1 == expected.block1)
@@ -290,7 +262,7 @@ struct DistillationPipelineRunConformanceTests {
             clusterID: "cluster-noise-fixture",
             sourceIDs: ["src-0", "src-1", "src-2"]
         )
-        let output = DistillationPipeline.run(input: input, extractFeatures: singleWordExtractor)
+        let output = DistillationPipeline.run(input: input, extractFeatures: singleWordExtractor, renderLimits: testRenderLimits)
         #expect(output.succeeded == false)
     }
 }

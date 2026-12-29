@@ -3,16 +3,16 @@
 **The engines are open. The intelligence is the product.**
 
 Twenty-four libraries and kits from the MOOTx01 Framework are open source
-under the Apache License 2.0 — published today, not on a timer. They are the
+under the Apache License 2.0: published today, not on a timer. They are the
 engines MOOTx01 itself runs on: memory storage, knowledge graph, vector
 search, RAG bundles, deterministic grounding, persistence, sync, the typed
-substrate underneath all of it, and — since the 1.1 line — the cognitive
+substrate underneath all of it, and (since the 1.1 line) the cognitive
 layer that reasons over what memory holds.
 
 If you want to build your own memory system, have at it. These are real,
 production-grade engines, not a teaser. If you want the system that already
 knows what to trust, when to recall, what to consolidate, and how to talk to
-your AI out of the box — that is MOOTx01, and it lives in this repository.
+your AI out of the box: that is MOOTx01, and it lives in this repository.
 
 This document is the detailed map. The short version is in the
 [README](TECHNICAL_OVERVIEW.md#developer-sdks).
@@ -37,27 +37,27 @@ Swift products, Rust crate names, tests, package guides, and source provenance.
 
 Each venue is generated from the canonical MOOTx01 source tree by the library
 publisher. Every release records its exact source commit in `SOURCE.md` and
-its load manifest in `docs/PUBLISH_REPORT.md` — full provenance, per release.
+its load manifest in `docs/PUBLISH_REPORT.md`: full provenance, per release.
 Both implementations ship in every venue: Swift and Rust, byte-identical,
 conformance-gated against shared test vectors.
 
-### [`moot-core`](https://github.com/codedaptive/moot-core) — the typed substrate
+### [`moot-core`](https://github.com/codedaptive/moot-core), the typed substrate
 
 | Package | What it is |
 |---|---|
-| `SubstrateTypes` | Pure substrate types — the shared vocabulary of the whole framework |
+| `SubstrateTypes` | Pure substrate types: the shared vocabulary of the whole framework |
 | `SubstrateKernel` | Hot-path bit operations, the write gate, the clock |
 | `SubstrateML` | Learning and graph algorithms |
 | `SubstrateLib` | Orchestration: verbs and the row-state automaton |
-| `EngramLib` | The typed 256-bit Engram API — the framework's core unit of memory math |
+| `EngramLib` | The typed 256-bit Engram API: the framework's core unit of memory math |
 | `ContextDistillLib` | Context distillation, which SubstrateML and the cognitive layer both resolve through |
 | `MootProductIdentity` | Product identity constants several venues resolve through |
 | `IntellectusLib` | The telemetry floor |
 
-**Use it when:** you want the deterministic, typed foundation — the same
-bit-level contracts MOOTx01 is built on — under your own system.
+**Use it when:** you want the deterministic, typed foundation (the same
+bit-level contracts MOOTx01 is built on) under your own system.
 
-### [`moot-system`](https://github.com/codedaptive/moot-system) — storage and services
+### [`moot-system`](https://github.com/codedaptive/moot-system), storage and services
 
 | Package | What it is |
 |---|---|
@@ -67,11 +67,12 @@ bit-level contracts MOOTx01 is built on — under your own system.
 | `EstateEncryption` | Estate-at-rest encryption |
 | `ObserverSink` | Telemetry sink plus SQLite stats store |
 | `LoopbackHTTP` | Minimal loopback HTTP transport |
+| `ServingLib` | Generic serving layer: JSON-RPC and MCP framing, Host and Origin guards, the shedding gate, the stdio-to-HTTP bridge core |
 
 **Use it when:** you need durable storage, background work, sync, or telemetry
 with the same determinism guarantees as the rest of the framework.
 
-### [`moot-memory`](https://github.com/codedaptive/moot-memory) — the memory engines
+### [`moot-memory`](https://github.com/codedaptive/moot-memory), the memory engines
 
 | Package | What it is |
 |---|---|
@@ -81,26 +82,25 @@ with the same determinism guarantees as the rest of the framework.
 | `FactExtractionKit` | Fact extraction from text |
 
 **Use it when:** you are building memory, search, or retrieval into your own
-application — this is the layer most builders want first.
+application, this is the layer most builders want first.
 
-On `develop/1.1.x`, the
+The
 [`CorpusKit development guide`](packages/kits/CorpusKit/README.md) explains
-the new standalone/attached content-source engine, canonical IDs, provider
-state, migration, and compatibility boundary. The public `moot-memory`
-repository remains the stable SDK release line until 1.1 is published.
+the standalone/attached content-source engine, canonical IDs, provider
+state, migration, and compatibility boundary.
 
-### [`moot-semantics`](https://github.com/codedaptive/moot-semantics) — vocabulary and grounding
+### [`moot-semantics`](https://github.com/codedaptive/moot-semantics), vocabulary and grounding
 
 | Package | What it is |
 |---|---|
-| `AriaLexiconLib` | The reified ARIA grammar — one noun, nine verbs, four adjectives |
+| `AriaLexiconLib` | The reified ARIA grammar: one noun, nine verbs, four adjectives |
 | `LatticeLib` | Frame Decimal Classification: assembler, canon, lookup |
 | `EideticLib` | Deterministic text-to-anchor (FDC code + Wikidata Q-ID) |
 
-**Use it when:** you want deterministic semantic grounding — the same text in,
+**Use it when:** you want deterministic semantic grounding, the same text in,
 the same anchor out, every time, no model in the loop.
 
-### [`moot-cognition`](https://github.com/codedaptive/moot-cognition) — the cognitive layer
+### [`moot-cognition`](https://github.com/codedaptive/moot-cognition), the cognitive layer
 
 | Package | What it is |
 |---|---|
@@ -115,13 +115,13 @@ than only storing and returning them.
 
 ## Installing
 
-SwiftPM — depend on a venue directly:
+SwiftPM: depend on a venue directly:
 
 ```swift
 .package(url: "https://github.com/codedaptive/moot-memory.git", from: "1.1.0")
 ```
 
-Cargo — git dependency; each repo's `docs/PACKAGE_MAP.md` lists the crate names:
+Cargo: git dependency; each repo's `docs/PACKAGE_MAP.md` lists the crate names:
 
 ```toml
 [dependencies]
@@ -136,13 +136,13 @@ No clone of this repository is required. The venues are self-contained.
 
 With the four venues you can build, on your own terms:
 
-- **Store and structure** — a spatial memory store with a knowledge graph,
+- **Store and structure**: a spatial memory store with a knowledge graph,
   persisted to SQLite or PostgreSQL, synced or standalone
-- **Find** — on-device embeddings, approximate-nearest-neighbour and hybrid
+- **Find**: on-device embeddings, approximate-nearest-neighbour and hybrid
   search, content-plus-vector retrieval bundles
-- **Ground** — deterministic anchoring of text to stable identifiers, with a
+- **Ground**: deterministic anchoring of text to stable identifiers, with a
   formal classification lattice
-- **Compute** — 256-bit typed memory math, graph and learning algorithms, a
+- **Compute**: 256-bit typed memory math, graph and learning algorithms, a
   deterministic kernel
 
 That is a complete engine room. Storage, retrieval, grounding, math. Apache
@@ -150,12 +150,12 @@ licensed, commercial use welcome, no use restriction, no timer.
 
 ## What MOOTx01 adds
 
-MOOTx01 — this repository — is what happens when those engines get a brain and
+MOOTx01 (this repository) is what happens when those engines get a brain and
 a voice.
 
 The cognitive layer itself is no longer the dividing line. `GeniusLocusKit`,
 `NeuronKit` and `CognitionKit` ship in `moot-cognition` under the same licence
-as everything else — composed recall across estates, hybrid recall fusion, the
+as everything else: composed recall across estates, hybrid recall fusion, the
 dreaming daemon that consolidates in the background, trust scoring,
 contradiction and drift detection, and the reasoning lenses. You can build all
 of that yourself from the venues.
@@ -163,11 +163,11 @@ of that yourself from the venues.
 What MOOTx01 adds is the assembly: those engines wired into one another,
 tuned, and given a voice and a place to live.
 
-**The voice — `AriaMcpKit`.** Sixty-plus `moot_*` tools over the Model Context
-Protocol. Any MCP client — Claude Code, Cursor, Codex, and the rest — speaks
+**The voice: `AriaMcpKit`.** Sixty-plus `moot_*` tools over the Model Context
+Protocol. Any MCP client (Claude Code, Cursor, Codex, and the rest) speaks
 to your memory with zero integration code.
 
-**Portability — `VaultKit`.** Portable, plaintext estate export and import.
+**Portability: `VaultKit`.** Portable, plaintext estate export and import.
 Your memory moves when you do.
 
 **The product experience.** The `mootx01` CLI and installer with three
@@ -191,10 +191,10 @@ AI to have one?*
 
 ## Licensing, in one paragraph
 
-Everything is Apache-2.0 — the venue repositories and this repository grant
+Everything is Apache-2.0: the venue repositories and this repository grant
 identical rights: everything that license permits, including commercial,
-embedded, and hosted use. The product core — VaultKit, `AriaMcpKit`, and the
-Community application — carries no use restriction and no timer, and the relicense is retroactive over every prior
+embedded, and hosted use. The product core (VaultKit, `AriaMcpKit`, and the
+Community application) carries no use restriction and no timer, and the relicense is retroactive over every prior
 release ([`RELICENSE.md`](RELICENSE.md)). The full plain-language model is in
 [`LICENSING.md`](LICENSING.md); the editions story is in
 [`EDITIONS.md`](EDITIONS.md).

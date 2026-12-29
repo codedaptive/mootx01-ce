@@ -1,0 +1,229 @@
+{
+  "identity": "memory_search",
+  "name": "moot_memory_search",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Search memories by a query or an anchor, returning compact authorized rows.",
+  "intents": [
+    "search memory",
+    "recall"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "oneOf": [
+      {
+        "not": {
+          "required": [
+            "near"
+          ]
+        },
+        "required": [
+          "query"
+        ]
+      },
+      {
+        "not": {
+          "required": [
+            "query"
+          ]
+        },
+        "required": [
+          "near"
+        ]
+      }
+    ],
+    "properties": {
+      "answer": {
+        "description": "Response shape adjective. \"never\" (default) returns dense rows only. \"always\" composes an answer block and rows (requires estate content). \"auto\" lets the server choose the response level by confidence gate (L0 answer-only, L1 answer+rows, or rowsOnly).",
+        "enum": [
+          "never",
+          "always",
+          "auto"
+        ],
+        "type": "string"
+      },
+      "door": {
+        "description": "Scoring strategy adjective. 'guess' reads the optimizer-provisioned A1 per-corpus config. Direct values (rrf, matrixAware, raw, discriminative) override it. Absent falls through to scoring, then A1 manifest, then matrixAware.",
+        "enum": [
+          "guess",
+          "raw",
+          "rrf",
+          "matrixAware",
+          "discriminative"
+        ],
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "explain": {
+        "description": "Opt-in flag. When true, appends a discrimination: control line when recall confidence is low or medium, surfacing how clearly the top result separates from the field. Absent or false suppresses the line.",
+        "type": "boolean"
+      },
+      "filter": {
+        "description": "Scope recall by confirmation state or feature flag. 'pinned' constrains to user-pinned memories. Composable with wing and media_type.",
+        "enum": [
+          "unconfirmed",
+          "userConfirmed",
+          "exportable",
+          "contained",
+          "pinned"
+        ],
+        "type": "string"
+      },
+      "formula": {
+        "type": "string"
+      },
+      "formula_params": {
+        "type": "object"
+      },
+      "frontier_k": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "limit": {
+        "maximum": 500,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "media_type": {
+        "enum": [
+          "voice",
+          "image"
+        ],
+        "type": "string"
+      },
+      "near": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "ordering": {
+        "description": "Result ordering. 'byRelevanceDesc' routes through the scored recall pipeline (results are relevance-ordered by score). 'byEventTimeDesc' (default), 'byEventTimeAsc', 'byRoomAsc' use the LocusKit ordering field.",
+        "enum": [
+          "byEventTimeDesc",
+          "byEventTimeAsc",
+          "byRoomAsc",
+          "byRelevanceDesc"
+        ],
+        "type": "string"
+      },
+      "query": {
+        "type": "string"
+      },
+      "scoring": {
+        "enum": [
+          "raw",
+          "rrf",
+          "matrixAware",
+          "discriminative"
+        ],
+        "type": "string"
+      },
+      "wing": {
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "additionalProperties": false,
+            "properties": {
+              "citations": {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "confidence": {
+                "enum": [
+                  "confident",
+                  "intermediate"
+                ],
+                "type": "string"
+              },
+              "signals": {
+                "additionalProperties": false,
+                "properties": {
+                  "containment": {
+                    "type": "boolean"
+                  },
+                  "dense_spread": {
+                    "type": "number"
+                  },
+                  "lane_agreement": {
+                    "type": "number"
+                  },
+                  "margin": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "margin",
+                  "lane_agreement",
+                  "dense_spread",
+                  "containment"
+                ],
+                "type": "object"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text",
+              "confidence",
+              "citations",
+              "signals"
+            ],
+            "type": "object"
+          },
+          "results": {
+            "items": {
+              "$fragment": "compact_memory_schema"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_memory_search"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

@@ -1,18 +1,20 @@
+// codechi:test rit
 // embedding_provider_consumption_tests.rs
 //
 // Rust conformance tests for the embedding_provider manifest key: the verb
-// pair (`provision_embedding_provider` / `provisioned_embedding_provider`), the
-// meta-key constant, and the provenance-recording helper
-// `apply_provisioned_embedding_provider`.
+// pair (`provision_embedding_provider` / `provisioned_embedding_provider`) and
+// the meta-key constant.
 //
 // ## What is under test
 //
-// The Rust port reads the `embedding_provider` manifest key. For the
-// Apple-platform ids it records provenance to stderr (one line per estate
-// open) and selects nothing — NaturalLanguage is unavailable on Linux/Windows
-// (parity ruling GENIUSLOCUSKIT_INTERFACE §1.53, EMBED-PROV-E2). The
-// `"encoder"` value activates the span encoder on both ports; that path is
-// covered in encoder_activation_tests.rs.
+// The Rust port reads the `embedding_provider` manifest key. For any value
+// other than `"encoder"` it records provenance to stderr (one line per estate
+// open) and selects nothing. The Swift port selects `apple-nl-v1` and
+// `neural-embed-v1` only on Apple platforms built with the `AppleEncoders`
+// trait (parity ruling EMBED-PROV-E2, GENIUSLOCUSKIT_SPEC § ExternalCorpus
+// hybrid recall (Embedding-provider selection)). The `"encoder"` value
+// activates the span encoder on both ports; that path is covered in
+// encoder_activation_tests.rs.
 //
 // ## Coverage
 //
@@ -22,12 +24,7 @@
 //   (c) Round-trip — `provision_embedding_provider("apple-nl-v1")` reads back
 //       unchanged.
 //   (d) Overwrite — second provision wins.
-//   (e) apply with absent key — no panic, no side-effect (early-return path).
-//   (f) apply with known key — no panic (records provenance to stderr; we do
-//       not capture stderr in tests, so we just verify the call completes).
-//   (g) apply with unknown key — no panic (Rust treats all model IDs the same:
-//       provenance only, no selection).
-//   (h) Empty string round-trip — stores and reads back as Some("").
+//   (e) Empty string round-trip — stores and reads back as Some("").
 //       Callers treat "" the same as None.
 
 use std::sync::Arc;
@@ -164,56 +161,7 @@ fn second_provision_overwrites_first() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// MARK: (e) apply with absent key — no panic
-// ─────────────────────────────────────────────────────────────────────────────
-
-#[test]
-fn apply_with_absent_key_does_not_panic() {
-    // No key written → early return path in apply_provisioned_embedding_provider.
-    // The function must not panic and must not emit anything meaningful to stderr
-    // (though we do not assert on stderr content here).
-    let (mut coord, handle) = open_one();
-    coord.apply_provisioned_embedding_provider(&handle);
-    // Reaching here without panicking is the assertion.
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// MARK: (f) apply with known key — records provenance, no panic
-// ─────────────────────────────────────────────────────────────────────────────
-
-#[test]
-fn apply_with_apple_nl_key_does_not_panic() {
-    // "apple-nl-v1" is the only key the Swift port selects to a concrete provider.
-    // Rust records it to stderr and returns. Must complete without panicking.
-    let (mut coord, handle) = open_one();
-    coord
-        .provision_embedding_provider(&handle, "apple-nl-v1")
-        .expect("provision");
-    // Emits "mootx01 embed-prov: estate … provisioned embedding_provider 'apple-nl-v1' …"
-    // to stderr. We do not capture or assert on stderr in unit tests; the provenance
-    // line is a diagnostic for log correlation, not a testable side-effect here.
-    coord.apply_provisioned_embedding_provider(&handle);
-    // Reaching here without panicking confirms the provenance path is alive.
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// MARK: (g) apply with unknown key — no panic
-// ─────────────────────────────────────────────────────────────────────────────
-
-#[test]
-fn apply_with_unknown_key_does_not_panic() {
-    // Rust treats every non-empty model_id as a provenance line — there is no
-    // switch statement and no "unknown" branch. Any model_id logs and returns.
-    let (mut coord, handle) = open_one();
-    coord
-        .provision_embedding_provider(&handle, "unknown-provider-v99")
-        .expect("provision");
-    coord.apply_provisioned_embedding_provider(&handle);
-    // No panic — provenance recorded, function returns normally.
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// MARK: (h) Empty string round-trip
+// MARK: (e) Empty string round-trip
 // ─────────────────────────────────────────────────────────────────────────────
 
 #[test]
@@ -232,17 +180,4 @@ fn empty_string_round_trip() {
         "empty string must read back as Some(\"\") or None, got {:?}",
         result
     );
-}
-
-#[test]
-fn apply_with_empty_string_does_not_panic() {
-    // Empty string is treated as absent by apply_provisioned_embedding_provider
-    // (the `model_id.is_empty()` guard fires before the eprintln).
-    // Verify that branch also completes without panicking.
-    let (mut coord, handle) = open_one();
-    coord
-        .provision_embedding_provider(&handle, "")
-        .expect("provision empty");
-    coord.apply_provisioned_embedding_provider(&handle);
-    // No panic — empty-string early-return path is alive.
 }

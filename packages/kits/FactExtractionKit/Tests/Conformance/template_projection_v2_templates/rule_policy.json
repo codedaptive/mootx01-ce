@@ -1,0 +1,72 @@
+{
+  "schema_version": 2,
+  "template": "rule_policy",
+  "parent": "Rules and Policies",
+  "shape": "fact",
+  "fields": [
+    "actor",
+    "action",
+    "object",
+    "when",
+    "where",
+    "outcome",
+    "limit_value"
+  ],
+  "field_types": {
+    "actor": "string",
+    "action": "string",
+    "object": "string",
+    "when": "string",
+    "where": "string",
+    "outcome": "string",
+    "limit_value": "string"
+  },
+  "required_fields": [
+    "action"
+  ],
+  "variants": {},
+  "model_field_aliases": {
+    "actor": "Actor",
+    "action": "Action",
+    "object": "Object",
+    "when": "When",
+    "where": "Where",
+    "outcome": "Outcome",
+    "limit_value": "limit value"
+  },
+  "bit": 21,
+  "slot_map": {
+    "actor": [
+      "authority"
+    ],
+    "action": [
+      "rule"
+    ],
+    "object": [
+      "scope"
+    ],
+    "outcome": [
+      "condition"
+    ],
+    "when": [
+      "period_as_written"
+    ]
+  },
+  "fixed": {},
+  "extras": [
+    "limit_value"
+  ],
+  "projection": {
+    "subject": [
+      "actor",
+      "object",
+      "action"
+    ],
+    "predicates": [
+      {
+        "predicate": "other_fact",
+        "object": "action"
+      }
+    ]
+  }
+}

@@ -1,5 +1,10 @@
 [package]
 name = "locus-kit"
+# tests/main.rs is the unit-group program; tests/integration/main.rs and
+# tests/validation/main.rs are the integration and validation programs. Each
+# declares its test files as modules; autotests is off so no file becomes its
+# own program.
+autotests = false
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.75"
@@ -7,9 +12,33 @@ description = "LocusKit — spatial memory for one estate. Wings, rooms, drawers
 license = "MIT OR Apache-2.0"
 publish = false
 
+# scripts/moot-test enables test-seams so tests/main.rs includes tunnel_audit_tests.
+[package.metadata.moot-test]
+test-features = ["test-seams"]
+
 [lib]
 name = "locus_kit"
 path = "src/lib.rs"
+
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# Integration-group program, run with GROUP=integration. Plain cargo test leaves it out;
+# moot-test exits 4 without test = false.
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
+
+# Validation-group program, run with GROUP=validation. Plain cargo test leaves it out;
+# moot-test exits 4 without test = false.
+[[test]]
+name = "validation"
+path = "tests/validation/main.rs"
+test = false
+
 
 [features]
 # test-seams exposes TEST-ONLY fault-injection hooks (e.g. the Estate
@@ -21,12 +50,14 @@ path = "src/lib.rs"
 # zero production footprint.
 test-seams = []
 
-# Standalone crate. There is no top-level Cargo workspace in this
-# repository; sibling kits (EngramLib/rust, SynapseKit/rust, etc.) are
-# each standalone crates. LP-1B added persistence-kit (schema declaration
-# primitives) and uuid (estate_uuid parsing). LP-1C adds substrate-lib
-# for the SimHash / HyperplaneFamily / Fingerprint256 primitives that
-# `drawer_fingerprint` derives drawer fingerprints from.
+# This crate is a member of the repository-root Cargo workspace (the root
+# Cargo.toml `members` list), so it shares that workspace's Cargo.lock and
+# [workspace.dependencies]. persistence-kit supplies the schema-declaration
+# primitives (SchemaDeclaration) that this crate's stores are opened with, and
+# the storage layer beneath them. uuid generates and parses estate and drawer
+# identifiers. substrate-lib supplies the audit vocabulary (AuditEvent, RowId,
+# NounType, LatticeAnchor) and the audit gate's content_id that the audit trail
+# is written with.
 [dependencies]
 persistence-kit = { path = "../../PersistenceKit/rust" }
 substrate-lib = { path = "../../../libs/SubstrateLib/rust" }
@@ -36,11 +67,9 @@ substrate-ml = { path = "../../../libs/SubstrateML/rust" }
 # The chest placement key (`chest_placement`, `MortonKey`; ADR-026, spec § 12).
 engram-lib = { path = "../../../libs/EngramLib/rust" }
 uuid = { version = "1", features = ["v4", "serde"] }  # serde feature required for DatasetHandleContent.dataset_id (MX-TAB-4)
-# Ed25519 keypair generation for the federation signing identity minted at
-# first open. Mirrors Swift's CryptoKit Curve25519.Signing.PrivateKey().
-# Authority: the ConvergenceKit replication surface.
-ed25519-dalek = { version = "2", features = ["rand_core"] }
-rand_core = { version = "0.6", features = ["std"] }
+ed25519-dalek = { version = "3", features = ["rand_core"] }
+rand_core = "0.10"
+getrandom = { version = "0.4", features = ["sys_rng"] }
 # Base64 encoding for the Ed25519 key material persisted to the manifest.
 base64 = "0.22"
 # IntellectusLib is the zero-dep telemetry floor. LocusKit emits
@@ -54,8 +83,7 @@ intellectus-lib = { path = "../../../libs/IntellectusLib/rust" }
 # the edge is strictly downstream→upstream (kit → lib), no cycle. Authority:
 # in-repository dependency direction (the #7 feature requires it).
 lattice-lib = { path = "../../../libs/LatticeLib/rust" }
-# unicode-normalization provides NFC normalization for lookup_name derivation
-#. Already a transitive dependency via the idna crate.
+# unicode-normalization provides NFC normalization for lookup_name derivation.
 unicode-normalization = "0.1"
 # serde + serde_json for DatasetHandleContent JSON encode/decode (MX-TAB-4).
 # DatasetHandleContent is stored as JSON in Drawer.content and must be decoded
@@ -63,17 +91,26 @@ unicode-normalization = "0.1"
 # enables #[derive(Serialize, Deserialize)] on DatasetHandleContent and
 # DatasetColumnSummary with #[serde(rename_all = "camelCase")] for Swift parity.
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { workspace = true }
 # unicode-segmentation supplies the grapheme-cluster count for the B-18
 # subject length contract. The unit is the grapheme cluster (same as
 # Swift's String.count), so the two ports agree on the same input.
 unicode-segmentation = "=1.13.3"
 
 [dev-dependencies]
+# test-support: BlockHandleOnlyStorage, which proves this kit's transaction
+# blocks write through the block's own handle (PERSISTENCEKIT_SPEC B-2a). A
+# dev-dependency feature: it is absent from the production dependency above.
+persistence-kit = { path = "../../PersistenceKit/rust", features = ["test-support"] }
 # serde_json for test-vector parsing (tests/lp0_vectors.rs) resolves from the
 # production dependency above — no separate dev-dependency entry needed.
-# rusqlite is used in corrupt_readback_tests.rs to corrupt stored values via
-# raw SQL (bypassing the kit's codec). Identical test strategy to
-# PersistenceKit/rust/tests/corrupt_readback_tests.rs. bundled = statically
-# links the SQLite amalgamation, matching PersistenceKit's approach.
-rusqlite = { version = "0.31", features = ["bundled"] }
+# rusqlite, dev-only: supplies the Connection and OpenFlags types and raw SQL for
+# tests/corrupt_readback_tests.rs, tests/integration/debt_index_fixture.rs,
+# tests/integration/debt_index_tests.rs,
+# tests/integration/kg_fact_vector_holder_index_tests.rs and
+# tests/linked_sqlite_engine_tests.rs.
+# Every open in those files goes through persistence_kit's sqlite_open_v2.
+# corrupt_readback_tests corrupts stored values through raw SQL, bypassing the
+# kit's codec.
+rusqlite = { workspace = true }
+sqlcipher = { path = "../../../libs/SQLCipher/rust", features = ["test-support"] }

@@ -1,6 +1,6 @@
 // AuditRecovery.swift
 //
-// Rebuild-from-audit across both storage tiers (mission GLK-03).
+// Rebuild-from-audit across both storage tiers.
 // Recovery is the inverse-of-corruption primitive: given only the
 // unified audit log, the substrate must be able to reproduce the
 // live projection bit-for-bit. The CRDT properties of the log
@@ -11,10 +11,10 @@
 // `AuditProjectionFold.project`; what `AuditRecovery` adds is:
 //
 //   • a verification helper that compares the rebuilt projection
-//     against a previously held one and reports divergence by row,
-//   • a streaming-recovery API that consumes entries incrementally
-//     (the on-disk audit log can be replayed without ever holding
-//     the full set in memory),
+//     against a held reference projection and reports divergence by row,
+//   • a streaming-recovery API that folds an entry sequence into a
+//     fresh log one entry at a time (the whole log is held in memory;
+//     this is not a bounded-memory replay of the on-disk log),
 //   • a recovery result type that summarises what was rebuilt.
 //
 // Cookbook references:
@@ -33,44 +33,10 @@ import Foundation
 // top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
 // NMF, FFT, eigenvalue centrality, or any other substrate primitive,
 // it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
-// Kernel,ML}/AGENTS.md.
+// Specs: SUBSTRATETYPES_SPEC, SUBSTRATEKERNEL_SPEC and SUBSTRATEML_SPEC.
+// Drift is caught by `make harness-validate-vectors`.
 // ─────────────────────────────────────────────────────────────────
 import SubstrateTypes
-
-// MARK: - Result
-
-/// Summary of a recovery pass. The substrate consumes the rebuilt
-/// projection; the counts are reported for diagnostics and the
-/// dispatch event log.
-public struct AuditRecoveryResult: Sendable, Equatable {
-    public let projection: UnifiedProjection
-    public let entriesReplayed: Int
-    public let rowsRebuilt: Int
-    public let locusRows: Int
-    public let ragRows: Int
-
-    public init(projection: UnifiedProjection,
-                entriesReplayed: Int) {
-        self.projection = projection
-        self.entriesReplayed = entriesReplayed
-        self.rowsRebuilt = projection.count
-        self.locusRows = projection.rows(in: .locus).count
-        self.ragRows = projection.rows(in: .rag).count
-    }
-}
-
-/// Divergence between a rebuilt projection and a previously held one.
-/// Empty means the two agree exactly; recovery succeeded.
-public struct AuditRecoveryDivergence: Sendable, Equatable {
-    public struct RowMismatch: Sendable, Equatable {
-        public let key: UnifiedProjection.Key
-        public let expected: UnifiedRowProjection?
-        public let rebuilt: UnifiedRowProjection?
-    }
-    public let mismatches: [RowMismatch]
-    public var isEmpty: Bool { mismatches.isEmpty }
-}
 
 // MARK: - Recovery
 
@@ -106,7 +72,6 @@ public enum AuditRecovery {
     /// Streaming rebuild. The caller hands entries one at a time and
     /// the recovery state machine folds them into the running G-Set.
     /// Re-emitting the same entry is idempotent (G-Set semantics).
-    /// Call `finish()` to obtain the result.
     public static func rebuildStreaming<S: Sequence>(
         from entries: S
     ) -> AuditRecoveryResult where S.Element == UnifiedAuditEntry {

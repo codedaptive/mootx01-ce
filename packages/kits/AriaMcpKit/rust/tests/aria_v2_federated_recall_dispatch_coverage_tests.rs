@@ -1,5 +1,5 @@
-//! Dispatch-level coverage for `moot_federated_recall` — the one Rust gap
-//! identified in Unit 2 of V2_COVERAGE_CLOSE.
+// codechi:test rit
+//! Dispatch-level coverage for `moot_federated_recall`.
 //!
 //! `moot_federated_recall` is a v2-surface operation decoded by
 //! `surface::SelectedSurface::decode` and executed by `execute_federated_recall`
@@ -18,7 +18,7 @@
 //! refusal. `Dispatcher::handle` wraps that as a JSON-RPC "result" response
 //! (not an "error" response) containing the tool-level refusal.
 //!
-//! # Gate discrimination
+//! # Discrimination
 //!
 //! `structuredContent.error.code == "orchestration_unavailable"` proves the
 //! `execute_federated_recall` handler ran. A stub that short-circuited before
@@ -29,7 +29,7 @@
 use aria_mcp::dispatcher::Dispatcher;
 use aria_mcp::estate_registry::EstateRegistry;
 use aria_mcp::estate_posture::EstatePosture;
-use aria_mcp::jsonrpc::JSONRPCRequest;
+use serving_lib::JSONRPCRequest;
 use serde_json::json;
 
 fn make_dispatcher() -> Dispatcher {
@@ -39,7 +39,7 @@ fn make_dispatcher() -> Dispatcher {
 }
 
 fn tools_call(name: &str, arguments: serde_json::Value) -> JSONRPCRequest {
-    JSONRPCRequest::decode(&json!({
+    JSONRPCRequest::decode(&serving_lib::JsonValue::try_from(json!({
         "jsonrpc": "2.0",
         "id": 1,
         "method": "tools/call",
@@ -47,7 +47,7 @@ fn tools_call(name: &str, arguments: serde_json::Value) -> JSONRPCRequest {
             "name": name,
             "arguments": arguments
         }
-    })).expect("tools/call request must decode")
+    })).unwrap()).expect("tools/call request must decode")
 }
 
 /// Dispatches `moot_federated_recall` against a single-estate dispatcher with
@@ -65,7 +65,7 @@ fn tools_call(name: &str, arguments: serde_json::Value) -> JSONRPCRequest {
 fn federated_recall_no_peer_estates_returns_orchestration_unavailable_refusal() {
     let dispatcher = make_dispatcher();
     let request = tools_call("moot_federated_recall", json!({}));
-    let response = serde_json::to_value(dispatcher.handle(&request))
+    let response = serde_json::from_slice::<serde_json::Value>(&dispatcher.handle(&request).encoded())
         .expect("response must serialize");
 
     // The response must be a successful JSON-RPC delivery (has "result", not "error").
@@ -103,7 +103,7 @@ fn federated_recall_no_peer_estates_returns_orchestration_unavailable_refusal() 
     );
 }
 
-/// Dispatches `moot_federated_recall` with a `requesterEstateID` that does
+/// Dispatches `moot_federated_recall` with a `requester_estate_id` that does
 /// not match the default estate. The lower gate returns `EstateUnavailable`,
 /// which `render_orchestration` maps to `code: "estate_unavailable"`. This
 /// confirms the requester-ID validation path is exercised separately from
@@ -114,11 +114,10 @@ fn federated_recall_spoofed_requester_estate_id_returns_estate_unavailable_refus
     let unknown_id = uuid::Uuid::new_v4().to_string();
     let request = tools_call(
         "moot_federated_recall",
-        // Rust decoder uses snake_case field names; Swift uses camelCase.
-        // The field is "requester_estate_id" in the Rust decoder.
+        // The Rust decoder reads snake_case field names: requester_estate_id.
         json!({ "requester_estate_id": unknown_id }),
     );
-    let response = serde_json::to_value(dispatcher.handle(&request))
+    let response = serde_json::from_slice::<serde_json::Value>(&dispatcher.handle(&request).encoded())
         .expect("response must serialize");
 
     assert!(

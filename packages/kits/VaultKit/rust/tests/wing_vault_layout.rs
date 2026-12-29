@@ -1,3 +1,4 @@
+// codechi:test rit
 //! wing vault-layout round-trip test.
 //!
 //! Verifies that:
@@ -12,10 +13,8 @@
 //!      is wired end-to-end through `make_capture_frame`.
 //!   5. Re-import is content-idempotent: second pass writes 0, skips
 //!      `drawers_skipped_unchanged` == initial count.
-//!
-//! Mirrors Swift `VaultBridgeTests.wingVaultLayoutRoundTrip`.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use genius_locus_kit::{coordinator::EstateCoordinator, handle::EstateHandle};
 use locus_kit::{
@@ -28,6 +27,9 @@ use locus_kit::{
 };
 use vault_kit::{DrawerMapping, ObsidianAdapter, VaultAdapter, VaultBridge, VaultExportScope};
 use vault_kit::drawer_mapping::resolve_drawer_node_names;
+
+use crate::common;
+use common::TempPath;
 
 /// Fixed instant (ms-since-epoch) so tests are deterministic.
 const NOW: i64 = 1_765_000_000_000;
@@ -43,8 +45,7 @@ fn open_one(owner: &str) -> (EstateCoordinator, EstateHandle) {
     (coord, handle)
 }
 
-/// Recall currently-believed drawers (cluster A: active). Mirrors `current_drawers`
-/// in sibling test files.
+/// Recall currently-believed drawers (cluster A: active).
 fn current_drawers(
     coord: &EstateCoordinator,
     handle: &EstateHandle,
@@ -61,19 +62,18 @@ fn current_drawers(
         ],
         hydration_level: HydrationLevel::Full,
         limit: Some(10_000_000),
-        ordering: Ordering::ByCaptureTimeDesc,
+        ordering: Ordering::ByEventTimeDesc,
         as_of: None,
         trace_limit: None,
     };
     coord.recall(handle, frame, NOW).expect("recall")
 }
 
-/// Build a VaultBridge over the given coordinator.
-fn bridge(coord: &mut EstateCoordinator) -> VaultBridge<'_> {
+fn bridge(coord: &Arc<Mutex<EstateCoordinator>>) -> VaultBridge {
     VaultBridge::new(
-        coord,
+        Arc::clone(coord),
         Box::new(ObsidianAdapter::new()),
-        DrawerMapping::new("wing-layout-test", "test-v1", false),
+        DrawerMapping::new("wing-layout-test", "test-v1"),
     )
 }
 
@@ -88,8 +88,6 @@ fn bridge(coord: &mut EstateCoordinator) -> VaultBridge<'_> {
 ///
 /// This test is the proof that CaptureFrame.wing is wired end-to-end through
 /// `DrawerMapping::make_capture_frame` (wing organization multi-wing round-trip).
-///
-/// Mirrors Swift `VaultBridgeTests.wingVaultLayoutRoundTrip`.
 #[test]
 fn wing_vault_layout_round_trip() {
     // --- Phase 1: build estate and capture two drawers in DIFFERENT wings. ---
@@ -141,7 +139,7 @@ fn wing_vault_layout_round_trip() {
     );
 
     // --- Phase 2: export → verify vault layout (two wing folders). ---
-    let mapping = DrawerMapping::new("wing-layout-test", "test-v1", false);
+    let mapping = DrawerMapping::new("wing-layout-test", "test-v1");
     let projection = mapping
         .export(&coord, &handle, NOW, VaultExportScope::Believed)
         .expect("export");
@@ -168,16 +166,14 @@ fn wing_vault_layout_round_trip() {
         );
     }
 
-    // Write vault to a temp directory via ObsidianAdapter to verify filesystem layout.
-    let vault_dir = std::env::temp_dir().join(format!(
-        "vaultkit-wing-layout-{}",
-        uuid::Uuid::new_v4()
-    ));
-    std::fs::create_dir_all(&vault_dir).expect("create vault dir");
+    // Write the vault into a temp directory through ObsidianAdapter to verify the
+    // filesystem layout. The guard removes the directory when the test ends.
+    let vault_guard = TempPath::dir("vaultkit-wing-layout");
+    let vault_dir = vault_guard.path();
 
     let adapter = ObsidianAdapter::new();
     adapter
-        .from_ir(&projection.notes, &vault_dir)
+        .from_ir(&projection.notes, vault_dir)
         .expect("from_ir must write note files");
 
     // Both wing folders must exist at vault root.
@@ -193,7 +189,7 @@ fn wing_vault_layout_round_trip() {
     );
 
     // No note files (.md) should exist directly at vault root.
-    let root_md_count = std::fs::read_dir(&vault_dir)
+    let root_md_count = std::fs::read_dir(vault_dir)
         .expect("read vault root")
         .filter_map(|e| e.ok())
         .filter(|e| e.path().extension().map(|x| x == "md").unwrap_or(false))
@@ -213,10 +209,10 @@ fn wing_vault_layout_round_trip() {
         "'roadmap' room must be a subdirectory under 'Personal'"
     );
 
-    // --- Phase 3: import vault into a FRESH estate. ---
-    let (mut coord2, handle2) = open_one("wing-layout-import");
-    let first_import = bridge(&mut coord2)
-        .import_vault(&vault_dir, &handle2, NOW, None, genius_locus_kit::EncodeSpeed::Foreground)
+    let (coord2, handle2) = open_one("wing-layout-import");
+    let coord2 = Arc::new(Mutex::new(coord2));
+    let first_import = bridge(&coord2)
+        .import_vault(vault_dir, &handle2, NOW, None, genius_locus_kit::EncodeSpeed::Foreground)
         .expect("first import");
 
     assert_eq!(
@@ -229,13 +225,10 @@ fn wing_vault_layout_round_trip() {
         "no skips on first import"
     );
 
-    // THE CRITICAL ASSERTION: verify each drawer lands in its ORIGINAL wing.
-    // Before CaptureFrame.wing was wired through make_capture_frame, both drawers
-    // would land in DEFAULT_WING_NAME ("Agentic Memory") regardless of vault folder.
-    let imported = current_drawers(&coord2, &handle2);
+    let imported = current_drawers(&coord2.lock().unwrap(), &handle2);
     assert_eq!(imported.len(), 2, "two drawers must be active after first import");
 
-    let imported_node_names = resolve_drawer_node_names(&coord2, &handle2, &imported);
+    let imported_node_names = resolve_drawer_node_names(&coord2.lock().unwrap(), &handle2, &imported);
     let imported_wings: std::collections::HashSet<String> =
         imported.iter().filter_map(|d| imported_node_names.get(&d.parent_node_id).map(|(w, _)| w.clone())).collect();
 
@@ -269,9 +262,8 @@ fn wing_vault_layout_round_trip() {
         rooms
     );
 
-    // --- Phase 4: re-import the SAME vault — idempotency. ---
-    let second_import = bridge(&mut coord2)
-        .import_vault(&vault_dir, &handle2, NOW, None, genius_locus_kit::EncodeSpeed::Foreground)
+    let second_import = bridge(&coord2)
+        .import_vault(vault_dir, &handle2, NOW, None, genius_locus_kit::EncodeSpeed::Foreground)
         .expect("second import (idempotency)");
 
     assert_eq!(
@@ -284,14 +276,10 @@ fn wing_vault_layout_round_trip() {
         "re-import must skip 2 unchanged drawers (content-idempotent)"
     );
 
-    // Estate still has exactly 2 believed drawers after re-import.
-    let after_reimport = current_drawers(&coord2, &handle2);
+    let after_reimport = current_drawers(&coord2.lock().unwrap(), &handle2);
     assert_eq!(
         after_reimport.len(),
         2,
         "estate must still have 2 believed drawers after content-idempotent re-import"
     );
-
-    // Cleanup.
-    let _ = std::fs::remove_dir_all(&vault_dir);
 }

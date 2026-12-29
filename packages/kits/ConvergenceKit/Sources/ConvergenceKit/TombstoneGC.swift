@@ -4,7 +4,7 @@
 //
 // Both sync backends use a side table to persist the HLC for deleted rows
 // so subsequent stale inserts for the same (table, rowKey) are gated by
-// the standard LWW comparison even after the application row is gone (A6).
+// the standard LWW comparison even after the application row is gone.
 //
 //   CloudKit:   `_ck_sync_meta` (schema version 2 adds `is_deleted`)
 //   Federation: `_fed_sync_meta` (same schema, version 1)
@@ -55,17 +55,11 @@ public enum TombstoneGC {
         // Compaction threshold: physical time (ms) below which tombstone
         // entries are eligible for deletion.
         //
-        // GAP 6 (2026-07, D38.1): the stored `sync_hlc_wire` field is now
-        // full-width (HLC.wireBytes, no bit-packing — see SyncMetaStore.swift
-        // and ColumnHLCStore.swift file headers for the truncation defect
-        // this replaces), so `nowMillis` is compared directly against the
-        // decoded physical time with NO masking. The 40-bit mask compensation
-        // this function used to apply (`& 0xFF_FFFF_FFFF` on the cutoff) is
-        // REMOVED: it existed only to keep both sides of the comparison
-        // wrapped into the same lossy 40-bit space as the legacy `sync_hlc`
-        // packed column. Re-applying it here now would ITself reintroduce
-        // truncation on data that is no longer truncated — the exact
-        // regression Kong flagged when auditing the gap-6 narrow fix.
+        // The stored `sync_hlc_wire` is full-width (HLC.wireBytes, no bit-packing;
+        // see SyncMetaStore.swift and ColumnHLCStore.swift). `nowMillis` is therefore
+        // compared directly with the decoded physical time, with no masking. Do not
+        // mask the cutoff to 40 bits: the decoded physical time is full-width, so a
+        // narrower mask would truncate the cutoff.
         let retentionMs = SyncTombstone.gcRetentionSeconds * 1_000
         let cutoffMs = nowMillis - retentionMs
 

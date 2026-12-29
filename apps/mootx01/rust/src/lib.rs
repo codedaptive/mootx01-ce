@@ -6,16 +6,16 @@
 //!
 //! Module map:
 //!   cli       — argv → typed Command, help text, exit-code policy (§2, §4, §5)
+//!   community — Community contract identity, estate-lifecycle, review, transfer and LAN tools
 //!   commands  — one module per subcommand (§4.1–§4.8)
 //!   core      — installer-core: paths, client registry, config merge,
 //!               backups, permissions, database manager, service backends
-//!               (ported from Swift MootInstallerCore against shared
-//!               conformance vectors)
-//!   review    — deterministic review session engine (Wave B2: CORE-05).
-//!               Pure SHA-256-based ID derivation; produces byte-identical
-//!               canonical JSON as the Swift CommunityReviewEngine for the
-//!               shared testdata/review-vectors/*.json parity vectors.
-//!   obsidian  — Obsidian sync-status state machine (Wave C2: CORE-06).
+//!               (checked against shared conformance vectors)
+//!   review    — deterministic review session engine.
+//!               Pure SHA-256-based ID derivation; its canonical JSON is
+//!               byte-identical to the shared testdata/review-vectors/*.json
+//!               parity vectors.
+//!   obsidian  — Obsidian sync-status state machine.
 //!               Parses ObsidianStatus from JSON, enforces contract invariants
 //!               (checkpointAt/recordCount pairing, pendingCount<=totalCount),
 //!               and produces byte-identical canonical JSON against the shared
@@ -23,42 +23,32 @@
 
 pub mod cli;
 pub mod commands;
+pub mod community;
 pub mod core;
-/// Deterministic review session engine (Wave B2: CORE-05 Rust parity).
+mod grapheme_prefix;
+/// Deterministic review session engine.
 ///
 /// Exported publicly so integration tests and future CLI commands can
 /// compose with the engine without duplicating the derivation logic.
 pub mod review;
-/// Obsidian sync-status state machine (Wave C2: CORE-06 Rust parity).
+/// Obsidian sync-status state machine.
 ///
 /// Implements the ObsidianStatus discriminated union, canonical JSON
-/// serialization, and transition helpers (disable, retry-guard). Produces
-/// byte-identical output to the Swift CommunityObsidianModels implementation
-/// for every entry in apps/mootx01/testdata/obsidian-vectors/*.json.
+/// serialization, and transition helpers (disable, retry-guard). Output is
+/// byte-identical to every entry in apps/mootx01/testdata/obsidian-vectors/*.json.
 pub mod obsidian;
 
-/// SemVer for the installed binary. Development builds carry the beta
-/// pre-release component; stable builds use a bare numeric version.
-/// `--version` prints it alongside `RELEASE_DATE`. The Swift equivalent is
-/// `Mootx01.currentVersion` in the Swift CLI entrypoint.
-///
-/// Derived from Cargo.toml at compile time — Cargo.toml is the single source
-/// (CI's candidate/release meta reads it too). A hand-bumped literal here once
-/// lagged a release bump and shipped a binary reporting the prior version.
-pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Test-only seam: the shared fakes and fixtures, the scratch-directory guard,
+/// and re-exports of the internals the integration group (tests/integration/*)
+/// reaches. Built for this crate's unit tests and with the `test-support`
+/// feature, which only scripts/moot-test's test runs turn on.
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 
-/// Release date stamp printed next to the version by `--version`. Must match
-/// the Swift port's `Mootx01.releaseDate` so both binaries print an identical
-/// `--version` line.
-pub const RELEASE_DATE: &str = "2026-09-19";
+mod current_version;
+pub use current_version::CURRENT_VERSION;
+mod release_date;
+pub use release_date::RELEASE_DATE;
 
 /// Exit codes per spec §5.
-pub mod exit {
-    /// Success (including "Already up to date").
-    pub const OK: u8 = 0;
-    /// Operational failure: bad estate name, daemon unreachable, checksum
-    /// mismatch, malformed config.
-    pub const FAILURE: u8 = 1;
-    /// Usage error: unknown subcommand, bad flag, missing argument.
-    pub const USAGE: u8 = 64;
-}
+pub mod exit;

@@ -6955,11 +6955,11 @@
   ],
   "cookbook_section": "§7.2",
   "format_version": "1",
-  "generated_at": "2026-05-28T20:35:47Z",
+  "generated_at": "2026-10-18T11:19:27Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "glref-swift-EigenvalueCentrality.swift"
+    "reference_file": "GeniusLocusReference/glref-swift-EigenvalueCentrality.swift"
   },
   "output_crc32": "0x1a9039ea",
   "primitive": "eigenvalue_centrality",

@@ -3,15 +3,14 @@ import Foundation
 extension Installer {
     /// Turns a permission failure on the PATH directory into an actionable message.
     ///
-    /// The .pkg postinstall runs as root and `mkdir -p ~/.local/bin` left both that
-    /// directory and `~/.local` root-owned until 2026-08-05; only the symlinks inside
-    /// were chowned back. Replacing a symlink needs write permission on the
+    /// Installs made by an earlier .pkg postinstall (which ran as root) left
+    /// `~/.local` and `~/.local/bin` root-owned; only the symlinks inside were
+    /// chowned back. Replacing a symlink needs write permission on the
     /// CONTAINING directory, so `mootx01 install` failed with EPERM surfaced as
     /// NSCocoaErrorDomain 513 — "couldn't be removed because you don't have
-    /// permission". The raw NSError told the user nothing; diagnosing a real report
-    /// on 2026-08-05 took a person reading directory ownership by hand.
+    /// permission". The raw NSError gave the user nothing to act on.
     ///
-    /// The postinstall no longer creates the problem, but installs made by an earlier
+    /// The current postinstall does not create the problem, but installs made by an earlier
     /// package are already broken on disk, so the message has to carry the repair.
     /// Returns nil when the failure is not this one — never guess at an unrelated error.
     public static func permissionRepairHint(for error: Error, homeDirectory: URL) -> String? {

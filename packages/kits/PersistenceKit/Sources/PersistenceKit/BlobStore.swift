@@ -1,11 +1,8 @@
 // BlobStore.swift
 //
-// Blob I/O protocol. Keys are arbitrary strings (typically
-// content-addressed hashes or row UUID + column name).
+// Blob I/O protocol. Keys are `BlobKey` strings (BlobKey.swift).
 
 import Foundation
-
-public typealias BlobKey = String
 
 public protocol BlobStore: Sendable {
     func put(key: BlobKey, bytes: Data) async throws

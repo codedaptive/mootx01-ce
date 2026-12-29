@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>review.outcome.partially.skipped %lld</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>1 record outside your current unlock was left unchanged.</string>
+			<key>other</key>
+			<string>%lld records outside your current unlock were left unchanged.</string>
+		</dict>
+	</dict>
+	<key>review.skipped.count %lld</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>1 record outside your current unlock is not shown in this review.</string>
+			<key>other</key>
+			<string>%lld records outside your current unlock are not shown in this review.</string>
+		</dict>
+	</dict>
+	<key>review.skipped.count.a11y %lld</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>1 record is hidden from this review because it is outside your current unlock.</string>
+			<key>other</key>
+			<string>%lld records are hidden from this review because they are outside your current unlock.</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

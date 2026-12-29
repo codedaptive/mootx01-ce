@@ -1,0 +1,96 @@
+{
+  "identity": "first_party_memory_search",
+  "name": "moot_memory_search",
+  "lanes": [
+    "first_party"
+  ],
+  "effect": "read",
+  "description": "Search authorized memories in the authenticated caller's selected estate.",
+  "intents": [],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "oneOf": [
+      {
+        "not": {
+          "required": [
+            "near"
+          ]
+        },
+        "required": [
+          "query"
+        ]
+      },
+      {
+        "not": {
+          "required": [
+            "query"
+          ]
+        },
+        "required": [
+          "near"
+        ]
+      }
+    ],
+    "properties": {
+      "filter": {
+        "enum": [
+          "exportable"
+        ],
+        "type": "string"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "near": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "query": {
+        "type": "string"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "meta": {
+        "additionalProperties": true,
+        "properties": {
+          "effect": {
+            "const": "read"
+          }
+        },
+        "required": [
+          "effect"
+        ],
+        "type": "object"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_memory_search"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

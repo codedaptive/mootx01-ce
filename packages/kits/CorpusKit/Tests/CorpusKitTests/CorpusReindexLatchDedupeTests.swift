@@ -1,13 +1,12 @@
 // CorpusReindexLatchDedupeTests.swift
 //
-// Discriminating tests for the manifest-flag dedupe fix in
+// Discriminating tests for the manifest-flag dedupe in
 // `reindexRequired(queue:storage:now:)`.
 //
-// Finding E (commit bc0e989): `pendingCount(stream:)` counts only
-// `status = 'new'` rows. Once the drainer claims the marker job
-// ('new' → 'cur'), the count returns 0 and the old code enqueued a
-// second rebuild job. The fix reads the durable manifest flag before
-// touching the queue — returning early when a rebuild is already owed.
+// `pendingCount(stream:)` counts only `status = 'new'` rows. Once the drainer
+// claims the marker job ('new' → 'cur'), the count returns 0. The dedupe reads
+// the durable manifest flag before touching the queue and returns early when a
+// rebuild is already owed. Without that read, a second rebuild job is enqueued.
 //
 // Covered windows:
 //   (i)  job is 'cur' (claimed, not yet completed) — pendingCount == 0
@@ -25,6 +24,7 @@ import PersistenceKitInMemory
 import PersistenceKitSQLite
 import QueueKit
 import SubstrateTypes
+import CorpusKitTestSupport
 
 // MARK: - Helpers (shared with CorpusReindexLatchTests, duplicated to keep
 // this file self-contained — no module-level shared state between test files)
@@ -32,7 +32,7 @@ import SubstrateTypes
 /// Minimal manifest-only SQLite storage. SQLite is required so the
 /// manifest row survives the read-back in `reindexRequired`.
 private func dedupeManifestScratch() async throws -> any Storage {
-    let url = FileManager.default.temporaryDirectory
+    let url = TestScratch.directory
         .appendingPathComponent("latch-dedupe-\(UUID().uuidString).sqlite3")
     let st = try SQLiteStorage(configuration: EstateConfiguration(
         estateID: UUID(),
@@ -68,7 +68,7 @@ private func dedupeInMemoryQueue() async throws -> QueueKit {
 
 // MARK: - Test suite
 
-@Suite("CorpusReindexLatchDedupe", .serialized)
+@Suite("CorpusReindexLatchDedupe", .serialized, .scratchDirectory)
 struct CorpusReindexLatchDedupeTests {
 
     /// Deterministic `now` — never `Date()`.
@@ -78,11 +78,11 @@ struct CorpusReindexLatchDedupeTests {
 
     /// Discriminating test for window (i).
     ///
-    /// Without the fix, calling `reindexRequired` after the marker job is
+    /// Without the flag check, calling `reindexRequired` after the marker job is
     /// drained ('new' → 'cur') enqueues a SECOND rebuild job because
     /// `pendingCount(stream:)` returns 0 for in-flight rows.
     ///
-    /// With the fix, the manifest flag check fires on the second call and
+    /// With the flag check, the manifest flag check fires on the second call and
     /// returns early — no second job is enqueued.
     @Test("window-i: second call after claim does not enqueue a second job")
     func secondCallAfterClaimProducesOneJob() async throws {
@@ -96,15 +96,15 @@ struct CorpusReindexLatchDedupeTests {
         #expect(afterFirst == 1, "exactly one pending job after the first latch call")
 
         // Drain the job — transitions 'new' → 'cur'. pendingCount now returns 0.
-        let claimed = try await queue.drain(stream: reindexStreamID)
+        let claimed = try await queue.drain(stream: reindexStreamID, limit: 100_000)
         #expect(claimed.count == 1, "the reindex marker job must be drainable")
 
         let pendingAfterDrain = try await queue.pendingCount(stream: reindexStreamID)
         #expect(pendingAfterDrain == 0,
             "pendingCount must be 0 after the job is claimed — this is the vulnerability window")
 
-        // Without the fix, this second call sees pendingCount == 0 and enqueues
-        // a new job. With the fix, it sees the manifest flag and returns early.
+        // Without the flag check, this second call sees pendingCount == 0 and enqueues
+        // a new job. With the flag check, it sees the manifest flag and returns early.
         try await reindexRequired(queue: queue, storage: storage, now: now)
 
         // Assert total outstanding work: the one in-flight job, no new pending job.
@@ -122,10 +122,10 @@ struct CorpusReindexLatchDedupeTests {
 
     /// Discriminating test for window (ii).
     ///
-    /// Without the fix, a second latch call after the marker job completes
+    /// Without the flag check, a second latch call after the marker job completes
     /// ('done') but BEFORE the flag is cleared enqueues a new job.
     ///
-    /// With the fix, the manifest flag check fires and returns early.
+    /// With the flag check, the manifest flag check fires and returns early.
     @Test("window-ii: second call after job completion does not enqueue a second job")
     func secondCallAfterJobCompletionProducesOneJob() async throws {
         let storage = try await dedupeManifestScratch()
@@ -138,7 +138,7 @@ struct CorpusReindexLatchDedupeTests {
         #expect(afterFirst == 1, "exactly one pending job after the first latch call")
 
         // Drain then complete the job: 'new' → 'cur' → 'done'.
-        let claimed = try await queue.drain(stream: reindexStreamID)
+        let claimed = try await queue.drain(stream: reindexStreamID, limit: 100_000)
         #expect(claimed.count == 1, "the reindex marker job must be drainable")
 
         let jobID = claimed[0].job.id
@@ -156,8 +156,8 @@ struct CorpusReindexLatchDedupeTests {
         #expect(reindexInflight.isEmpty,
             "no in-flight jobs after the marker job completes")
 
-        // Without the fix, this second call sees pendingCount == 0 and enqueues
-        // a new job. With the fix, it sees the manifest flag and returns early.
+        // Without the flag check, this second call sees pendingCount == 0 and enqueues
+        // a new job. With the flag check, it sees the manifest flag and returns early.
         try await reindexRequired(queue: queue, storage: storage, now: now)
 
         // Total jobs: one 'done' row, zero new pending.

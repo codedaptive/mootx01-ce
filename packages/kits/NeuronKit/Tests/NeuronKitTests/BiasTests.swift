@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import NeuronKit
 
@@ -8,6 +9,8 @@ import Testing
 // deterministic (B-5, I-18); representationBias is total, learnedPreference
 // forwards the fitter's typed error only on the baseline-sentinel name (C-16,
 // § 6).
+// Nonempty valid learned-preference fits hold the shared Intellectus lock for
+// Bradley-Terry metrics. Empty and sentinel-rejection paths emit nothing.
 
 @Suite("Bias lenses (SPEC § 7.3)")
 struct BiasTests {
@@ -61,69 +64,75 @@ struct BiasTests {
     // positive learned strength; one with more dismissals, negative; the
     // baseline re-centres to ~0. Strength is preference relative to neutral.
     @Test("learnedPreference: endorsed rooms outrank dismissed rooms")
-    func learnedPreferenceSign() throws {
-        let records = [
-            (label: "loved", endorsements: 8, dismissals: 1),
-            (label: "mixed", endorsements: 3, dismissals: 3),
-            (label: "disliked", endorsements: 1, dismissals: 8),
-        ]
-        let prefs = try NeuronKit.learnedPreference(records: records)
-        let loved = prefs.first { $0.label == "loved" }!
-        let mixed = prefs.first { $0.label == "mixed" }!
-        let disliked = prefs.first { $0.label == "disliked" }!
-        #expect(loved.strength > 0, "net-endorsed ⇒ positive")
-        #expect(disliked.strength < 0, "net-dismissed ⇒ negative")
-        #expect(abs(mixed.strength) < loved.strength, "balanced room sits near neutral")
-        // Returned strongest first.
-        #expect(prefs.first?.label == "loved")
-        // Each carries its endorsement/dismissal counts through.
-        #expect(loved.endorsements == 8 && loved.dismissals == 1)
+    func learnedPreferenceSign() async throws {
+        try await withSharedIntellectusLock {
+            let records = [
+                (label: "loved", endorsements: 8, dismissals: 1),
+                (label: "mixed", endorsements: 3, dismissals: 3),
+                (label: "disliked", endorsements: 1, dismissals: 8),
+            ]
+            let prefs = try NeuronKit.learnedPreference(records: records, now: Date(timeIntervalSince1970: 1_000_000))
+            let loved = prefs.first { $0.label == "loved" }!
+            let mixed = prefs.first { $0.label == "mixed" }!
+            let disliked = prefs.first { $0.label == "disliked" }!
+            #expect(loved.strength > 0, "net-endorsed ⇒ positive")
+            #expect(disliked.strength < 0, "net-dismissed ⇒ negative")
+            #expect(abs(mixed.strength) < loved.strength, "balanced room sits near neutral")
+            #expect(prefs.first?.label == "loved")
+            #expect(loved.endorsements == 8 && loved.dismissals == 1)
+        }
     }
 
     // The anchor reduction makes the graph strongly connected by construction,
     // so an only-endorsed or only-dismissed room still fits (no
     // disconnectedComparisonGraph). This is the spec's explicit guarantee.
     @Test("learnedPreference: only-endorsed and only-dismissed rooms still fit")
-    func learnedPreferenceOnlyOneSided() throws {
-        let records = [
-            (label: "alwaysKept", endorsements: 5, dismissals: 0),
-            (label: "alwaysTossed", endorsements: 0, dismissals: 5),
-        ]
-        let prefs = try NeuronKit.learnedPreference(records: records)
-        #expect(prefs.count == 2, "fit succeeds despite one-sided records")
-        #expect(prefs.first { $0.label == "alwaysKept" }!.strength
-                > prefs.first { $0.label == "alwaysTossed" }!.strength)
+    func learnedPreferenceOnlyOneSided() async throws {
+        try await withSharedIntellectusLock {
+            let records = [
+                (label: "alwaysKept", endorsements: 5, dismissals: 0),
+                (label: "alwaysTossed", endorsements: 0, dismissals: 5),
+            ]
+            let prefs = try NeuronKit.learnedPreference(records: records, now: Date(timeIntervalSince1970: 1_000_000))
+            #expect(prefs.count == 2, "fit succeeds despite one-sided records")
+            #expect(prefs.first { $0.label == "alwaysKept" }!.strength
+                    > prefs.first { $0.label == "alwaysTossed" }!.strength)
+        }
     }
 
     // A room with little curation signal shrinks toward the baseline (strength
     // ≈ 0 = "no learned preference yet").
     @Test("learnedPreference: sparse-signal room shrinks toward neutral")
-    func learnedPreferenceShrinksToNeutral() throws {
-        let records = [
-            (label: "barelyTouched", endorsements: 1, dismissals: 1),
-            (label: "stronglyLoved", endorsements: 20, dismissals: 0),
-        ]
-        let prefs = try NeuronKit.learnedPreference(records: records)
-        let barely = prefs.first { $0.label == "barelyTouched" }!
-        #expect(abs(barely.strength) < 0.5, "near neutral with little signal")
+    func learnedPreferenceShrinksToNeutral() async throws {
+        try await withSharedIntellectusLock {
+            let records = [
+                (label: "barelyTouched", endorsements: 1, dismissals: 1),
+                (label: "stronglyLoved", endorsements: 20, dismissals: 0),
+            ]
+            let prefs = try NeuronKit.learnedPreference(records: records, now: Date(timeIntervalSince1970: 1_000_000))
+            let barely = prefs.first { $0.label == "barelyTouched" }!
+            #expect(abs(barely.strength) < 0.5, "near neutral with little signal")
+        }
     }
 
     // Deterministic (B-5).
     @Test("learnedPreference: deterministic")
-    func learnedPreferenceDeterministic() throws {
-        let records = [
-            (label: "x", endorsements: 4, dismissals: 2),
-            (label: "y", endorsements: 2, dismissals: 4),
-        ]
-        let a = try NeuronKit.learnedPreference(records: records)
-        let b = try NeuronKit.learnedPreference(records: records)
-        #expect(a == b)
+    func learnedPreferenceDeterministic() async throws {
+        try await withSharedIntellectusLock {
+            let records = [
+                (label: "x", endorsements: 4, dismissals: 2),
+                (label: "y", endorsements: 2, dismissals: 4),
+            ]
+            let a = try NeuronKit.learnedPreference(records: records, now: Date(timeIntervalSince1970: 1_000_000))
+            let b = try NeuronKit.learnedPreference(records: records, now: Date(timeIntervalSince1970: 1_000_000))
+            #expect(a == b)
+        }
     }
 
     // Edge totality (C-16): empty input ⇒ empty output.
     @Test("learnedPreference: empty input is empty output")
     func learnedPreferenceEmpty() throws {
-        #expect(try NeuronKit.learnedPreference(records: []).isEmpty)
+        #expect(try NeuronKit.learnedPreference(records: [], now: Date(timeIntervalSince1970: 1_000_000)).isEmpty)
     }
 
     // § 6: selfPairing propagates only if a room is literally named the
@@ -132,37 +141,39 @@ struct BiasTests {
     func learnedPreferenceBaselineSentinelThrows() {
         let records = [(label: NeuronKit.preferenceBaselineSentinel, endorsements: 3, dismissals: 1)]
         #expect(throws: MOOTx01Error.self) {
-            try NeuronKit.learnedPreference(records: records)
+            try NeuronKit.learnedPreference(records: records, now: Date(timeIntervalSince1970: 1_000_000))
         }
     }
 
-    // Part 7 overflow guard: negative endorsements / dismissals must not produce
+    // Overflow guard: negative endorsements / dismissals must not produce
     // a non-positive PairwiseOutcome.count, which would defeat the neutral prior
-    // and could drive Bradley-Terry scores to ±Inf or NaN.
-    // The fix: clamp max(0, x) + 1 ensures count ≥ 1 even for corrupted records.
+    // and could drive Bradley-Terry scores to ±Inf or NaN. Clamping with
+    // max(0, x) + 1 keeps count ≥ 1 even for corrupted records.
     @Test("learnedPreference: negative endorsements/dismissals clamped to zero before adding prior")
-    func learnedPreferenceNegativeCountsClamped() throws {
-        // One room with negative counts; without the guard, count for the winner
-        // outcome would be (-5 + 1) = -4 and for the loser outcome (-10 + 1) = -9 —
-        // both non-positive, contributing no tally weight. With only the +1
-        // prior elided, the BT fitter may produce NaN/Inf for the corrupted room.
-        let records = [
-            (label: "corrupted", endorsements: -5, dismissals: -10),
-            (label: "normal", endorsements: 3, dismissals: 1),
-        ]
-        // Must not throw (no selfPairing), must not produce NaN/Inf scores.
-        let prefs = try NeuronKit.learnedPreference(records: records)
-        #expect(prefs.count == 2, "both rooms must appear in the result")
-        for pref in prefs {
-            #expect(pref.strength.isFinite,
-                "strength must be finite even with corrupted negative counts (label: \(pref.label))")
-            #expect(!pref.strength.isNaN,
-                "strength must not be NaN for corrupted negative counts (label: \(pref.label))")
+    func learnedPreferenceNegativeCountsClamped() async throws {
+        try await withSharedIntellectusLock {
+            // One room with negative counts; without the guard, count for the winner
+            // outcome would be (-5 + 1) = -4 and for the loser outcome (-10 + 1) = -9 —
+            // both non-positive, contributing no tally weight. With only the +1
+            // prior elided, the BT fitter may produce NaN/Inf for the corrupted room.
+            let records = [
+                (label: "corrupted", endorsements: -5, dismissals: -10),
+                (label: "normal", endorsements: 3, dismissals: 1),
+            ]
+            // Must not throw (no selfPairing), must not produce NaN/Inf scores.
+            let prefs = try NeuronKit.learnedPreference(records: records, now: Date(timeIntervalSince1970: 1_000_000))
+            #expect(prefs.count == 2, "both rooms must appear in the result")
+            for pref in prefs {
+                #expect(pref.strength.isFinite,
+                    "strength must be finite even with corrupted negative counts (label: \(pref.label))")
+                #expect(!pref.strength.isNaN,
+                    "strength must not be NaN for corrupted negative counts (label: \(pref.label))")
+            }
+            // The corrupted room's raw counts are preserved in PreferenceStrength as-is —
+            // clamping happens only inside the tally construction, not in the output.
+            let corrupted = prefs.first { $0.label == "corrupted" }
+            #expect(corrupted?.endorsements == -5, "raw endorsement count preserved in PreferenceStrength")
+            #expect(corrupted?.dismissals == -10, "raw dismissal count preserved in PreferenceStrength")
         }
-        // The corrupted room's raw counts are preserved in PreferenceStrength as-is —
-        // clamping happens only inside the tally construction, not in the output.
-        let corrupted = prefs.first { $0.label == "corrupted" }
-        #expect(corrupted?.endorsements == -5, "raw endorsement count preserved in PreferenceStrength")
-        #expect(corrupted?.dismissals == -10, "raw dismissal count preserved in PreferenceStrength")
     }
 }

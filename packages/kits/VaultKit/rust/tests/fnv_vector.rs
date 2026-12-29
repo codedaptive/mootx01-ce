@@ -1,24 +1,14 @@
+// codechi:test zit
 //! FNV-1a 128-bit lineage_id cross-language conformance vectors.
 //!
-//! Every UUID in this file was produced by the Swift
-//! `DrawerMapping.lineageID(forStableSourceKey:)` implementation, which is
-//! the reference of record per Vault import/export (f). The Rust
-//! `DrawerMapping::lineage_id` must produce bit-identical output for the
+//! The expected UUIDs are the reference values for
+//! `DrawerMapping::lineage_id`, which must produce bit-identical output for the
 //! same inputs — this is the cross-language conformance anchor.
-//!
-//! Seed inputs are taken from the Swift `DrawerMappingTests.swift` test suite.
-//! The expected UUIDs were captured by running the Swift test suite and
-//! printing `lineageID(forStableSourceKey:)` for each input.
-//!
-//! To regenerate the expected values: run
-//! `swift packages/kits/VaultKit/Tests/VaultKitTests/DrawerMappingTests.swift`
-//! or add a debug print to the Swift test and inspect the output.
 
 use vault_kit::DrawerMapping;
 
 /// Canonical cross-language vector table.
 /// Format: (stable_source_key, expected_uuid_lowercase_hyphenated).
-/// Values verified against Swift output (2026-06-05).
 const VECTORS: &[(&str, &str)] = &[
     // From DrawerMappingTests: lineageIDDeterminism
     ("Area/Note", "6536d7da-3d05-4dc5-624e-0bc079568151"),
@@ -29,7 +19,7 @@ const VECTORS: &[(&str, &str)] = &[
     ("k", "d228cb69-691a-8caf-7891-2b704e4a8202"),
     // Edge case: the empty string hashes to the raw offset basis.
     // FNV-1a with no bytes processed leaves h = offset_basis, which
-    // Swift packs as UUID(fromHigh: 0x6c62272e07bb0142, low: 0x62b821756295c58d).
+    // Packed as UUID(fromHigh: 0x6c62272e07bb0142, low: 0x62b821756295c58d).
     ("", "6c62272e-07bb-0142-62b8-21756295c58d"),
 ];
 

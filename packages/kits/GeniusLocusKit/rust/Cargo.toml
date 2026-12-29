@@ -1,5 +1,9 @@
 [package]
 name = "genius-locus-kit"
+# tests/main.rs holds the unit-group modules, tests/integration/main.rs the
+# integration group and tests/validation/main.rs the validation group;
+# autotests is off so no file becomes its own program.
+autotests = false
 version = "0.35.0"
 edition = "2021"
 rust-version = "1.75"
@@ -11,32 +15,50 @@ publish = false
 name = "genius_locus_kit"
 path = "src/lib.rs"
 
-# scripts/moot-test reads [package.metadata.moot-test] test-features and passes
-# --features <list> to cargo test for this crate. A bare `cargo test` silently
-# skips the seven [[test]] entries below because they carry
-# required-features = ["test-seams"] — cargo does not build those binaries when
-# the feature is inactive and emits no warning; all 117 tests live in those
-# seven integration targets. The #[cfg(any(test, feature = "test-seams"))]
-# items in src are the seam methods those targets call, not tests; the `test`
-# arm means the crate's own unit-test harness already sees them, but an
-# integration binary does not inherit the library's `test` cfg — hence
-# required-features. The list here mirrors the [features].test-seams line and
-# the required-features declarations below, so the next person editing either
-# is already looking at the relevant neighbour.
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+required-features = ["test-seams"]
+
+# Explicitly selected by GROUP=integration; absent from ordinary unit runs.
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
+required-features = ["test-seams"]
+
+# Explicitly selected by GROUP=validation; absent from ordinary unit runs.
+[[test]]
+name = "validation"
+path = "tests/validation/main.rs"
+test = false
+required-features = ["test-seams"]
+
+# scripts/moot-test reads test-features and passes them to this crate's test run.
+# Every test program requires only test-seams: their modules call seams gated by
+# #[cfg(any(test, feature = "test-seams"))], and a test program does not get
+# the library's own test cfg. test-features also passes developer so the
+# developer-gated signal-log blocks in span_rerank_stage_parity run in the kit's
+# own test run. In a root workspace check, feature unification enables test-seams
+# and the product's default encoder and cross-encoder features, with developer
+# off. The main program builds there, so its test code must compile in that mix.
 [package.metadata.moot-test]
-test-features = ["test-seams"]
+test-features = ["test-seams", "developer"]
+extra-test-features = [["test-seams", "developer", "harness-keyfile"]]
 
 [dependencies]
-# R10 (2026-06-20): EideticLib provides the canonical cross-leg sentence
-# segmenter (eidetic_lib::segmenter::sentences). The distill_items_sweep
-# in coordinator.rs previously used an ad-hoc split(". ") approximation;
-# replacing it with the real segmenter aligns Rust intra-item distillation
-# eligibility with Swift's EideticLib.sentencesByDelimiter path, fixing
-# the parity gap where identical content produced 0 factoids on Rust but 1
-# on Swift. Layering: genius-locus-kit (composition) → eidetic-lib
+# EideticLib provides the canonical cross-leg sentence segmenter
+# (eidetic_lib::segmenter::sentences). The compose_and_distill in
+# coordinator/compose_and_distill.rs segments through it, so Rust intra-item distillation
+# eligibility matches Swift's EideticLib.sentencesByDelimiter path and
+# identical content yields the same factoids on both ports. Layering: genius-locus-kit (composition) → eidetic-lib
 # (sentence utility lib) does NOT invert — eidetic-lib has no dependency
 # on GeniusLocusKit. eidetic-lib already depends on lattice-lib, which
 # GLK also depends on, so this adds no new transitive external crate.
+# The capture seam (capture_with_mode, capture_batch) also classifies the
+# lattice anchor through eidetic_lib::lookup_no_record_with_kind, which never
+# records novel tokens.
 # Per in-repository dependency direction (Rust no-inversion rule).
 eidetic-lib = { path = "../../../libs/EideticLib/rust" }
 # MootProductIdentity: the product's identity strings spelled once. The estate
@@ -44,18 +66,16 @@ eidetic-lib = { path = "../../../libs/EideticLib/rust" }
 # the Swift catalog imports MootProductIdentity. Foundation lib, no kit deps;
 # layering does not invert.
 moot-product-identity = { path = "../../../libs/MootProductIdentity/rust" }
-# F18.3 (2026-05-27): GLK now depends on SubstrateLib so the unified
-# audit log can consume the canonical SHA-256 content-hash and HLC
-# rather than hold byte-compatible local mirrors. The GLK-01/03 missions
-# deferred this dependency ("no new dependencies"); the local types were
-# always built byte-compatible anticipating exactly this wiring.
+# SubstrateKernel: the unified audit log consumes the canonical SHA-256
+# content-hash and HLC from it rather than holding local mirrors.
 substrate-kernel = { path = "../../../libs/SubstrateKernel/rust" }
-# CDL-02: the deterministic dense-context distiller. render_distillation
+# The deterministic dense-context distiller. render_distillation
 # produces the stored `distilled` text through context_distill_lib, and the
 # library's converter ID is what distill_item writes to
 # distilled_pipeline_version. Foundation tier (no kit deps); no inversion.
 context-distill-lib = { path = "../../../libs/ContextDistillLib/rust" }
 fact-extraction-kit = { path = "../../FactExtractionKit/rust" }
+model-runtime-kit = { path = "../../ModelRuntimeKit/rust" }
 substrate-types = { path = "../../../libs/SubstrateTypes/rust" }
 # substrate-lib: locus-kit's audit seam (Estate::audit_events, the C3/A6
 # timing-derivation paging surface) returns substrate_lib::verbs::AuditEvent,
@@ -64,14 +84,14 @@ substrate-types = { path = "../../../libs/SubstrateTypes/rust" }
 substrate-lib = { path = "../../../libs/SubstrateLib/rust" }
 # SubstrateML (Layer 3 algorithms) is required so `MatrixTier::rebuild_temporal`
 # can delegate to `temporal_causality_fold::fold` — the canonical T-matrix engine
-# (cookbook §6.4). Mirrors the Swift dependency added 2026-06-04 per
-# hourly temporal-matrix scheduling. Layering: GeniusLocusKit
+# (cookbook §6.4). Mirrors the Swift dependency, for hourly temporal-matrix
+# scheduling. Layering: GeniusLocusKit
 # (composition) → SubstrateML (algorithms) does NOT invert.
 substrate-ml = { path = "../../../libs/SubstrateML/rust" }
 # The coordinator, handle, and lattice-overlap fan-out logic remain pure
 # Rust; LocusKit-equivalent recall is mocked through a trait in those
-# surfaces. The COW branch surface (src/branches), by contrast, IS the
-# downstream mission that wires the real Rust LocusKit estate: a branch is
+# surfaces. The COW branch surface (src/branches), by contrast, wires the
+# real Rust LocusKit estate: a branch is
 # a fresh in-memory `locus_kit::Estate` and branching is pure capture/recall
 # over it, so it binds the real port directly (acyclic — LocusKit does not
 # depend on GLK). persistence-kit supplies the in-memory `Storage` backend.
@@ -83,24 +103,22 @@ persistence-kit = { path = "../../PersistenceKit/rust" }
 # Corpus.recall for hybrid BM25+vector retrieval.
 synapsekit = { path = "../../SynapseKit/rust" }
 corpus-kit = { path = "../../CorpusKit/rust" }
-# corpus-kit-providers: `apply_provisioned_embedding_provider` builds the span
-# encoder for the `"encoder"` manifest value through `SpanEncoderFactory`, and
-# the I4 test provisions with `default_ensemble()`. Layering: GLK →
-# corpus-kit-providers is acyclic (providers depend on corpus-kit core, not on
-# GLK). The candle runtime behind the factory is optional: see the `encoder`
-# feature below; without it the factory reports the model unavailable and
-# recall runs lexical-only. Per in-repository dependency direction.
-corpus-kit-providers = { path = "../../CorpusKit/rust-providers" }
+corpus-kit-providers = { path = "../../CorpusKit/rust/providers" }
 # Dual-Path Intake (G7): the per-estate encode queue is a real QueueKit
 # mounted on the in-memory PersistenceKit backend (D-B), so GLK depends on
 # queuekit with the persistencekit feature. Mirrors the Swift
-# `import QueueKit` in EncodeIntake.swift. Layering: genius-locus-kit
+# `import QueueKit` in Intake/awaitDrainRetryingTimeout.swift. Layering: genius-locus-kit
 # (composition) → queuekit (substrate) does NOT invert.
 # Per in-repository dependency direction (Rust no-inversion rule).
 queuekit = { path = "../../QueueKit/rust", features = ["persistencekit"] }
 uuid = { version = "1", features = ["v4"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["preserve_order"] }
+serde_json = { workspace = true, features = ["preserve_order"] }
+# unicode-segmentation (the crate and pin LocusKit already ships for the B-18
+# subject length contract) lets the subject backfill sweep cut an over-length
+# producer answer on grapheme clusters, the contract's unit, exactly where
+# Swift's String cuts it.
+unicode-segmentation = "=1.13.3"
 # Crypto hygiene: zeroize scope keys on drop and on revoke. This is the
 # companion crate to aes-gcm (already a transitive dep via PersistenceKit);
 # adding it as a direct dep makes the dependency explicit and enables the
@@ -113,7 +131,7 @@ zeroize = "1"
 # Version matches the base64 = "0.22" used by locus-kit (same transitive dep, made
 # explicit here per Rust best practice — don't rely on transitive deps in own code).
 base64 = "0.22"
-# IntellectusLib is the zero-dependency telemetry floor (GLK_ROLLUPS_001).
+# IntellectusLib is the zero-dependency telemetry floor (per-estate rollups).
 # GeniusLocusKit emits per-estate rollup metrics at open/close/provision/quiesce/drain
 # and at the verb-error boundary. Off-path cost: single AtomicBool::load(Acquire) +
 # branch — zero allocation, no lock. Results byte-identical when disabled.
@@ -135,41 +153,45 @@ convergence-kit = { path = "../../ConvergenceKit/rust" }
 # production signature. Layering: genius-locus-kit (composition) → engram-lib
 # (substrate primitive) does NOT invert. Per in-repository dependency direction.
 engram-lib = { path = "../../../libs/EngramLib/rust" }
-# One-door FDC classification seam (fix/fdc-capture-seam): capture_with_mode
-# now classifies the lattice anchor via Fdc::encode_anchor when the incoming
-# frame carries the unclassified sentinel "000" and content is non-empty — the
-# single place every capture path (file_memory, vault import, branch promotion)
-# runs FDC. Layering: genius-locus-kit (composition) → lattice-lib (algorithm
+# LatticeLib supplies the FDC content kind the capture seam passes to
+# eidetic_lib, plus the word-class, Q-ID and lattice-scoring surfaces the
+# Brain layer reads directly.
+# Layering: genius-locus-kit (composition) → lattice-lib (algorithm
 # substrate) does NOT invert (lattice-lib has no dependency on GLK).
 # Per in-repository dependency direction (Rust no-inversion rule).
 lattice-lib = { path = "../../../libs/LatticeLib/rust" }
-# writing to the drawer row. Layering: genius-locus-kit (composition) →
-# Per BRR Group 10. Per in-repository dependency direction.
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Threading", "Win32_UI_Shell"] }
 
 [features]
 # test-seams: exposes EstateCoordinator::inject_vector_hamming_error and
 # inject_embed_error for P1 degradation force-tests in the integration test suite
-# (tests/recall_scored_parity.rs GROUP E). Compiled out of the production binary.
+# (tests/recall_scored_parity/forced_stage_failures.rs GROUP E). Compiled out of the production binary.
 # Also enables locus-kit/test-seams so the LocusKit recall internal-read fault
 # seam (Estate::set_test_force_internal_read_error) is reachable from GLK
 # integration tests that drive recall through the RecallDirector (P0-5 sites
 # 1-5). Without this, the dependency crate's `test` cfg does NOT apply to GLK's
 # integration tests and the seam method would be absent.
 test-seams = ["locus-kit/test-seams", "corpus-kit/canonical-test-seams"]
-# encoder: compile the candle span-encoder runtime behind SpanEncoderFactory so
-# `embedding_provider = "encoder"` can load all-MiniLM-L6-v2 in-process. Off by
-# default (kit tests stay ML-free); the product crate (apps/mootx01/rust)
-# enables it in its default feature set.
-encoder = ["corpus-kit-providers/candle"]
-# cross-encoder: compile the candle pair-classifier runtime behind
-# PairScorerFactory so an `apply` rerank directive can load the packaged
-# ms-marco-MiniLM-L-6-v2 in-process. Off by default (kit tests stay ML-free);
-# the product crate enables it. With it off an apply degrades with reason
-# `capability_off`. Twin of the Swift package trait `CrossEncoder`
-# (MOOTX01_CROSS_ENCODER).
-cross-encoder = ["corpus-kit-providers/candle"]
+# DEVELOPER MODE emits the current "best" version of the search results and
+# dumps all the signals to a log file, so the math can be analysed for
+# improvements without re-running the data. Its answers may differ from
+# non-developer mode; that is EXPECTED BEHAVIOUR, because new algorithms are
+# tested in developer mode without breaking the main product behaviour.
+# developer: developer mode — the recall signal log (recall_signal_log.rs,
+# the Ranker's writer, the coordinator's configured path per estate) for the
+# formula research over the benchmark harness. On for this crate's own tests
+# (moot-test test-features); the benchmark harness's product build enables
+# it; no shipping build does. Twin of the Swift package trait `Developer`
+# (MOOTX01_DEVELOPER).
+developer = []
+encoder = ["corpus-kit-providers/onnx"]
+cross-encoder = ["corpus-kit-providers/onnx"]
 # harness-keyfile: the open posture consults the `db.key` file beside a
-# database before the record's kind, for every record, so the benchmark
+# database before the record's kind, for every record except a file form
+# whose given declaration meets an off estate.json, so the benchmark
 # harness can serve a scratch estate it converted (spec § ESTATE_OPEN_POSTURE,
 # "Harness builds"). Twin of the Swift compile condition
 # MOOTX01_HARNESS_KEYFILE (`-Xswiftc -D`). Off by default and enabled by no
@@ -178,11 +200,14 @@ cross-encoder = ["corpus-kit-providers/candle"]
 harness-keyfile = []
 
 [dev-dependencies]
-# P6 scale-qualification driver (tests/scale_qualification.rs, #[ignore],
-# env-gated): raw read-only metrics probe (page/freelist counts, dbstat
-# per-table bytes) on the qualification clone. Dev-dep only; rusqlite is
-# already in the tree via persistence-kit. Version matches persistence-kit's.
-rusqlite = { version = "0.31", features = ["bundled-sqlcipher-vendored-openssl"] }
+fact-extraction-kit-providers = { path = "../../FactExtractionKit/rust/providers" }
+# Twin of the Swift test target's PersistenceKitSchemaMigrations import. Duty-failure
+# fixtures drop a stored table through a fixture kit's admitted 1 -> 2 hop using
+# migrate_schema and mint_schema_upgrade_admission (the only admission constructor).
+# Dev-dep only; no layering inversion: its only kit dependency is persistence-kit.
+persistence-kit-schema-migrations = { path = "../../PersistenceKit/rust/schema-migrations" }
+rusqlite = { workspace = true }
+sqlcipher = { path = "../../../libs/SQLCipher/rust", features = ["test-support"] }
 # Test-only: engram-lib is needed to implement the EmbeddingProvider trait in
 # integration tests (D5: ThrowingFloatProvider for dense_lane_status parity tests).
 # engram-lib is already a transitive dependency via synapsekit → engram-lib;
@@ -197,17 +222,26 @@ engram-lib = { path = "../../../libs/EngramLib/rust" }
 # seams are absent from the shipped binary. Dev-dep only; no inversion.
 corpus-kit = { path = "../../CorpusKit/rust", features = ["test-seams"] }
 # test-seams exposes LocusKit's test-only orphan-seal failure hook used by
-# tests/expunge_vector_orphan.rs E8. The production dependency above carries
+# tests/expunge_vector_orphan/double_failure.rs E8. The production dependency above carries
 # no features, so this remains test-only wiring.
 locus-kit = { path = "../../LocusKit/rust", features = ["test-seams"] }
+# test-seams exposes CorpusKit's wing-lexicon counts-decode counter, read by
+# the cost guard in wing_lexicon_duty/capture_batch_wing_lexicon_tests/. The production dependency above carries
+# no such feature.
+corpus-kit-providers = { path = "../../CorpusKit/rust/providers", features = ["test-seams"] }
 # test-support enables FaultCell/FaultingStorage in persistence-kit, used by
-# coordinator.rs fail-closed pre-read tests (ERASE_CEILING Phase B). Cargo
+# coordinator/tests/pre_read_faults.rs fail-closed pre-read tests (ERASE_CEILING Phase B). Cargo
 # unifies features at test time: the `test-support` feature activates only
 # for test compilation because this is a dev-dependency. The production
 # [dependencies] entry above carries no features so the types are absent
 # from the shipped binary. No layering inversion (persistence-kit is a
 # substrate lib below GLK).
 persistence-kit = { path = "../../PersistenceKit/rust", features = ["test-support"] }
+# test-support: the direct VectorStore constructors (new, open and their
+# variants) that the unit tests in src/ and the integration tests in tests/
+# call. A dev-dependency feature: it is absent from the production dependency
+# above.
+synapsekit = { path = "../../SynapseKit/rust", features = ["test-support"] }
 # FED-SIG-01 grant-signature tests: LocalIdentity::from_secret / ::sign /
 # ::public_key_bytes to build and verify Ed25519-signed grants for D9 tests.
 # convergence-kit is already a production dep; the dev-dep makes it directly
@@ -217,56 +251,3 @@ convergence-kit = { path = "../../ConvergenceKit/rust" }
 # FED-SIG-01 tests: base64 decode in the test harness (matches production dep version).
 base64 = "0.22"
 
-# These integration-test binaries call EstateCoordinator seams gated behind
-# `#[cfg(any(test, feature = "test-seams"))]`: recall_scored_parity uses
-# inject_vector_hamming_error / inject_embed_error (GROUP E degradation), and
-# encode_intake_parity uses arm_transient_encode_ingest_failures (bounded-retry
-# path). For an integration test the dependency crate's `test` cfg does NOT
-# apply, so declare required-features so a default `cargo test` picks up the
-# flag for these binaries automatically — mirroring corpus-kit's corpus_tests.
-[[test]]
-name = "recall_scored_parity"
-required-features = ["test-seams"]
-
-[[test]]
-name = "encode_intake_parity"
-required-features = ["test-seams"]
-
-# These integration-test binaries use the test-only `NoopDispatcher` scheduler
-# stub (re-exported as `SchedulerNoopDispatcher`). It is gated behind
-# `#[cfg(any(test, feature = "test-seams"))]` so it is compiled out of the
-# production binary (kept off the public API). For an integration test the
-# library's own `test` cfg does NOT apply, so declare required-features so the
-# stub is reachable when these binaries are built.
-[[test]]
-name = "scheduler_parity"
-required-features = ["test-seams"]
-
-[[test]]
-name = "standing_signals_parity"
-required-features = ["test-seams"]
-
-[[test]]
-name = "rag_wiring_parity"
-required-features = ["test-seams"]
-
-[[test]]
-name = "coordinator_dispatcher_tests"
-required-features = ["test-seams"]
-
-# dreaming_queue_parity uses the test-seam accessors dreaming_queue_is_mounted,
-# dreaming_queue_pending_count, and dreaming_queue_drain — gated behind
-# `#[cfg(any(test, feature = "test-seams"))]`. The library's own `test` cfg does
-# NOT apply when compiling an integration test binary, so required-features is
-# needed so cargo test includes the seam methods (same pattern as recall_scored_parity).
-[[test]]
-name = "dreaming_queue_parity"
-required-features = ["test-seams"]
-
-# cross_encoder_stage_tests: most tests run under default features.
-# Only counting_factory_loads_once_on_empty_slot requires test-seams
-# (EstateCoordinator::set_test_pair_scorer_maker) and cross-encoder
-# (the code path the seam intercepts). Those tests are gated per-item
-# with #[cfg(all(feature = "test-seams", feature = "cross-encoder"))]
-# so the binary is included in every default cargo test run and the
-# capability_off assertion at line ~341 is always compiled in.

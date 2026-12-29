@@ -1,17 +1,14 @@
 // FederationTombstoneTests.swift
 //
-// Tombstone-specific tests for FederationStateActor (CVK-ICLOUD P1-M7).
-// Complements FederationLWWTests which covers the basic stale-delete and
-// newer-delete LWW matrix.
+// Tombstone-specific tests for FederationStateActor. Complements FederationLWWTests,
+// which covers the basic stale-delete and newer-delete LWW matrix.
 //
 // Focus:
-//   A6 adjudication: after a Federation delete, the delete HLC must persist
-//     in `_fed_sync_meta` with `is_deleted = 1` so subsequent stale inserts
-//     for the same (table, rowKey) are gated (stale-resurrect protection).
-//   Wire: SyncRecord with `sync_deleted = true` JSON round-trip via the
-//     standard serde_json wire format (C-8 parity test on the Swift side).
-//   Stale resurrect: explicit Federation path variant to complement the
-//     CloudKit-side test in TombstoneLWWTests.
+//   After a Federation delete, the delete HLC persists in `_fed_sync_meta` with
+//     `is_deleted = 1`, so later stale inserts for the same (table, rowKey) are
+//     gated (stale-resurrect protection).
+//   Wire: a SyncRecord with syncDeleted = true survives a JSON round-trip.
+//   Stale resurrect: an older insert after a delete is rejected on the Federation path.
 //
 // Tests drive FederationStateActor.applyInbound directly (@testable import)
 // with fully-controlled HLC values, no network stack.
@@ -29,8 +26,8 @@ struct FederationTombstoneTests {
 
     // MARK: - Helpers
 
-    /// Open InMemory storage with an `items` table and the `_fed_sync_meta`
-    /// side table required by the A6 LWW side-table path.
+    /// Opens InMemory storage with an `items` table and the `_fed_sync_meta` side
+    /// table that applyInbound reads and writes HLCs from.
     func makeStorage() async throws -> any Storage {
         let storage = InMemoryStorage(configuration: EstateConfiguration(
             estateID: UUID(),
@@ -49,9 +46,9 @@ struct FederationTombstoneTests {
             indices: [],
             migrations: []
         ))
-        // A6: ensure _fed_sync_meta exists so applyInbound can read/write HLCs.
-        // In production this is called from enable(). Tests call applyInbound
-        // directly so must create the table manually.
+        // Ensure _fed_sync_meta exists so applyInbound can read and write HLCs.
+        // enable() calls this in production; these tests call applyInbound directly,
+        // so they create the table here.
         try await FederationStateActor.ensureFedSyncMetaTable(storage: storage)
         return storage
     }
@@ -135,7 +132,7 @@ struct FederationTombstoneTests {
                 "syncDeleted must be omitted from JSON when nil (wire compactness, C-8 parity)")
     }
 
-    // MARK: - A6: tombstone HLC persists in _fed_sync_meta
+    // MARK: - Tombstone HLC persists in _fed_sync_meta
 
     @Test("tombstone HLC persists in _fed_sync_meta with is_deleted=1 after hard-delete (A6)")
     func tombstoneHLCPersistedAfterDelete() async throws {
@@ -151,7 +148,7 @@ struct FederationTombstoneTests {
             makeTombstone(id: rowID, hlcTime: 1000),
             syncedTable: syncedTable, storage: storage)
 
-        // Verify _fed_sync_meta entry exists with is_deleted = 1 (A6 adjudication).
+        // Verify the _fed_sync_meta entry exists with is_deleted = 1.
         let metaRows = try await storage.rowStore.query(
             table: "_fed_sync_meta",
             where: .and([
@@ -163,8 +160,7 @@ struct FederationTombstoneTests {
                 "tombstone HLC must persist in _fed_sync_meta after delete (A6)")
         #expect(metaRows[0]["is_deleted"] == .int(1),
                 "is_deleted must be 1 for tombstone entries")
-        // Gap 6 (D38.1): sync_hlc_wire is the authoritative full-width column;
-        // the legacy sync_hlc INT column is dead (retained, always 0).
+        // sync_hlc_wire holds the tombstone's full-width HLC.
         guard case .blob(let wire) = metaRows[0]["sync_hlc_wire"] else {
             Issue.record("sync_hlc_wire not found in _fed_sync_meta tombstone entry")
             return
@@ -192,7 +188,7 @@ struct FederationTombstoneTests {
             syncedTable: syncedTable, storage: storage)
 
         // Stale insert at T=400 arrives late (out-of-order delivery or slow peer).
-        // The tombstone HLC in _fed_sync_meta (T=1000) must block this insert (A6).
+        // The tombstone HLC in _fed_sync_meta (T=1000) must block this insert.
         try await actor.applyInbound(
             makeUpsert(id: rowID, note: "stale-resurrect", hlcTime: 400),
             syncedTable: syncedTable, storage: storage)

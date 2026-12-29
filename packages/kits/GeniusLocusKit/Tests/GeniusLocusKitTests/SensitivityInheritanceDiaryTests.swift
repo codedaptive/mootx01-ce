@@ -31,10 +31,12 @@ import Foundation
 import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
+import GeniusLocusKitTestSupport
 @testable import GeniusLocusKit
 
 @Suite("Dreaming diary counts-only invariant guard (§D.4)")
 struct SensitivityInheritanceDiaryTests {
+    private static let captureNow = Date(timeIntervalSince1970: 1_709_618_828)
 
     // MARK: - Format shape checks
 
@@ -122,11 +124,13 @@ struct SensitivityInheritanceDiaryTests {
             zoomWindowLow: 1,
             zoomWindowHigh: 10,
             frameworkProfile: "KnowledgeWork",
-            syncMode: .none
+            syncMode: .none,
+            lifetime: .ephemeral
         )
         let handle = try await kit.provision(
+            newDatabase: try await newEstateDatabase(storage),
             storage: storage, owner: owner, params: params,
-            embeddingModels: [.deterministic])
+            embeddingModels: [.deterministic], now: fixedReferenceTime)
 
         // Capture a drawer whose content contains the sentinel.
         let frame = CaptureFrame(
@@ -137,7 +141,7 @@ struct SensitivityInheritanceDiaryTests {
             addedBy: "diary-guard",
             embeddingModelID: "test-model-v1"
         )
-        _ = try await kit.capture(handle, frame)
+        _ = try await kit.capture(handle, frame, now: Self.captureNow)
 
         // Write a diary entry directly using the GLK verb surface —
         // simulating what DreamingDaemon does but without running the full daemon.
@@ -150,7 +154,7 @@ struct SensitivityInheritanceDiaryTests {
             filedAt: Date(timeIntervalSince1970: 1_700_000_000),
             embeddingModelID: "no-embedding"
         )
-        try await kit.addDiaryEntry(in: handle, diaryEntry)
+        try await kit.addDiaryEntry(in: handle, diaryEntry, now: fixedReferenceTime)
 
         // Read all diary entries and assert none contain the sentinel.
         let entries = try await kit.recallDiaryEntries(handle)

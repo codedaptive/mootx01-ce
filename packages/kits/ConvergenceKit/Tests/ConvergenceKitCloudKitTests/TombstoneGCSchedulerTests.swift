@@ -1,6 +1,6 @@
 // TombstoneGCSchedulerTests.swift
 //
-// Tests for the CloudKit-backend tombstone GC scheduling seam (CVK-WB7).
+// Tests for the CloudKit-backend tombstone GC scheduling seam.
 //
 // These tests exercise CloudKitStateActor.gcIfDue(storage:nowMs:) directly
 // with a fake clock so the "due / not due" decision is fully deterministic
@@ -14,12 +14,10 @@
 //   3. tombstonesInsideRetentionWindowSurvive: GC runs but entries whose
 //      physical time is within SyncTombstone.gcRetentionSeconds are kept.
 //
-// INVARIANT verified in test 3: the retention window (30 d) must exceed the
-// slot-eviction long window (P1-M3 constant, not yet shipped). An entry whose
-// physical time is close to the cutoff survives because TombstoneGC.compact
-// compares the full-width `sync_hlc_wire` (HLC.wireBytes, gap 6, D38.1)
-// directly against the (unmasked) retention cutoff — see that function's
-// current doc comment and insertTombstone's below for the full writeup.
+// INVARIANT checked in test 3: TombstoneGC.compact compares the full-width sync_hlc_wire
+// (HLC.wireBytes) with the unmasked retention cutoff, so an entry near the cutoff is kept
+// or removed by its real physical time. That the retention window exceeds the
+// slot-eviction long window is checked in TombstoneGCRetentionInvariantTests.swift.
 //
 // Setup: InMemoryStorage + CKSideSchema.ensure (creates _ck_sync_meta and
 // _ck_change_token). CloudKitStateActor is created without an active CloudKit
@@ -64,11 +62,8 @@ private func makeStorage() async throws -> any Storage {
 /// Insert a tombstone entry (_ck_sync_meta, is_deleted=1) for a given
 /// table/key with the specified physical time as the HLC.
 ///
-/// Gap 6 (D38.1): writes the full-width `sync_hlc_wire` BLOB (HLC.wireBytes)
-/// — the column `TombstoneGC.compact` now reads. No bit-packing, no 40-bit
-/// masking; `TombstoneGC.compact`'s cutoff comparison is now a plain,
-/// unmasked `physicalTime <= cutoffMs` (see that function's gap-6 doc
-/// comment) — test cutoff math below matches.
+/// Writes the full-width `sync_hlc_wire` BLOB (HLC.wireBytes), the column that
+/// `TombstoneGC.compact` reads. The cutoff comparison is unmasked.
 private func insertTombstone(
     storage: any Storage,
     table: String,
@@ -116,14 +111,10 @@ struct TombstoneGCSchedulerTests {
         // retention cutoff at this nowMs.
         let nowMs      = TombstoneGCSchedule.gcIntervalMs
         let retentionMs = SyncTombstone.gcRetentionSeconds * 1_000
-        // Make the entry old: physical time well below the cutoff.
-        // Gap 6 (D38.1): TombstoneGC.compact's cutoff (nowMs - retentionMs) is
-        // no longer 40-bit-masked, so with this test's deliberately-tiny
-        // synthetic `nowMs` (chosen only to satisfy the GC-interval check, not
-        // to be realistic wall-clock time) the cutoff is genuinely negative —
-        // do NOT clamp to 0 (the old mask's wraparound made a 0-clamped value
-        // "work" only by accident; clamping now would put oldMs ABOVE the
-        // negative cutoff and the tombstone would incorrectly survive).
+        // Make the entry old: physical time well below the cutoff. The cutoff (nowMs - retentionMs)
+        // is negative here, because nowMs is only large enough to pass the interval check. Do not
+        // clamp oldMs to 0: clamping would put it above the negative cutoff, and the tombstone
+        // would survive.
         let oldMs      = nowMs - retentionMs - 1_000  // 1 s before cutoff
 
         try await insertTombstone(storage: storage, table: "items",
@@ -182,9 +173,9 @@ struct TombstoneGCSchedulerTests {
         // Use nowMs = gcIntervalMs + retentionMs + 10_000 for clear separation.
         let nowMs   = TombstoneGCSchedule.gcIntervalMs + retentionMs + 10_000
 
-        // OLD entry: physical time 1 s before the retention cutoff → gets deleted.
-        // Gap 6 (D38.1): cutoff = nowMs - retentionMs, NO masking (TombstoneGC.compact
-        // no longer bit-masks — sync_hlc_wire is full-width). = gcIntervalMs + 10_000
+        // OLD entry: physical time 1 s before the retention cutoff, so it is deleted.
+        // The cutoff is nowMs - retentionMs, with no masking. For these inputs it equals
+        // gcIntervalMs + 10_000.
         let cutoffMs    = nowMs - retentionMs
         let oldMs       = max(0, cutoffMs - 1_000)
         let oldKey      = UUID().uuidString
@@ -219,21 +210,5 @@ struct TombstoneGCSchedulerTests {
         )
         #expect(!freshRows.isEmpty,
                 "entry inside retention window must survive GC")
-    }
-}
-
-// MARK: - Retention/eviction invariant (Adams Wave B W3)
-
-@Suite("TombstoneGC retention invariant")
-struct TombstoneGCRetentionInvariantTests {
-    /// The safety relationship itself, asserted as a test so a future
-    /// constant change cannot silently break it: tombstone retention must
-    /// STRICTLY exceed the slot-eviction long window, or a device evicted
-    /// at the boundary could return, re-enroll, and miss deletes GC'd at
-    /// the same boundary (stale-resurrect hazard).
-    @Test("gcRetentionSeconds strictly exceeds SlotLongInactivityWindow")
-    func retentionStrictlyExceedsEvictionWindow() {
-        #expect(SyncTombstone.gcRetentionSeconds > Int64(SlotLongInactivityWindow),
-                "tombstone retention must be strictly greater than the slot-eviction long window")
     }
 }

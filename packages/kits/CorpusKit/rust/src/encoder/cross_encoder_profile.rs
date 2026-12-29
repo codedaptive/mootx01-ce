@@ -5,13 +5,22 @@
 //! no vector geometry, no pooling and no span index, so it is a sibling of
 //! `EncoderModelSpec`, not a variant of it. Nothing about a profile is
 //! persisted per estate: the packaged profile is fixed, and the estate
-//! manifest may lower the three pool limits (GeniusLocusKit's
+//! manifest may replace the three pool limits (GeniusLocusKit's
 //! `cross_encoder_pool`, `cross_encoder_head`, `cross_encoder_spans`).
 //!
-//! Mirror of Swift `CrossEncoderProfile.swift`. Field names serialise
-//! column-style (`serde(rename)`), matching the lab's `profile.json`.
+//! `CrossEncoderEffort` is the server's recall effort level: the pool, head
+//! and spans each level runs the one profile under (the matched-passage-500
+//! depth-ceiling study). `Low` is the profile's own limits exactly;
+//! GeniusLocusKit reads the level from the server setting `recall.effort`.
+//!
+//! Field names serialise column-style (`serde(rename)`), matching the lab's `profile.json`.
+
+mod cross_encoder_effort;
+mod cross_encoder_profile_impl;
 
 use serde::{Deserialize, Serialize};
+
+pub use cross_encoder_effort::CrossEncoderEffort;
 
 /// One packaged cross encoder and the limits the rerank stage runs it under.
 ///
@@ -26,7 +35,7 @@ pub struct CrossEncoderProfile {
     /// model directory under `<configuration>/models/<model_id>/`.
     #[serde(rename = "model_id")]
     pub model_id: String,
-    /// Weights revision: HF revision short hash.
+    /// Weights revision: the full HF revision hash.
     #[serde(rename = "model_version")]
     pub model_version: String,
     /// SHA-256 hex digest of the vendored `vocab.txt`; the factory refuses a
@@ -37,63 +46,16 @@ pub struct CrossEncoderProfile {
     /// pair tokenizer truncates longest-first to this.
     #[serde(rename = "max_sequence")]
     pub max_sequence: usize,
-    /// Maximum candidates handed to the stage from the authorized final list.
+    /// Candidates the stage takes from the candidate buffer (the `Low`
+    /// effort level's pool).
     pub pool: usize,
     /// Maximum candidates, counted from the front of the pool, that are scored.
     pub head: usize,
     /// Maximum spans per scored candidate paired with the query.
     pub spans: usize,
-    /// The reciprocal-rank-fusion constant: `1/(rrf_k + rank)` per rank list.
+    /// The lab's reciprocal-rank-fusion constant. The stage blends nothing
+    /// (the cross logit is an atomic column); strict transcript recall copies
+    /// it into its receipt.
     #[serde(rename = "rrf_k")]
     pub rrf_k: usize,
-}
-
-impl CrossEncoderProfile {
-    /// Full source revision for the qualified MiniLM classifier. `model_version`
-    /// remains the established short display value; strict transcript recall
-    /// validates and reports this complete pin.
-    pub const MINILM_L6_REVISION: &'static str =
-        "233902d25c440f23af6f7d6e94d2946bac0bee0a";
-
-    /// Base name of the packaged model artifact: `<artifact_name>.mlmodelc`
-    /// on Apple platforms; the Rust runtime reads the fixed HF file triple
-    /// instead and does not use it. Derived from `model_id` so a second
-    /// packaged profile never collides with the first. Byte-identical to the
-    /// Swift `artifactName`; the packaging pipeline names the artifact by it.
-    pub fn artifact_name(&self) -> String {
-        // `ms-marco-minilm-l6-cross-v1` → `MsMarcoMinilmL6CrossV1`
-        self.model_id
-            .split('-')
-            .map(|part| {
-                let mut chars = part.chars();
-                match chars.next() {
-                    Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-                    None => String::new(),
-                }
-            })
-            .collect()
-    }
-
-    /// The one qualified profile: `cross-encoder/ms-marco-MiniLM-L-6-v2` at
-    /// HF revision `233902d25c440f23af6f7d6e94d2946bac0bee0a`, FP32, pair
-    /// limit 512 tokens, pool 50 / head 30 / spans 3, RRF k = 60. These are
-    /// the values the lab measured; they are not tuned here.
-    ///
-    /// `tokenizer_hash` is `sha256(vocab.txt)` of that revision, which is
-    /// the same 30 522-entry uncased BERT vocabulary the floor sentence
-    /// encoder ships (`EncoderModelSpec::floor().tokenizer_hash`).
-    /// Byte-identical to the Swift `CrossEncoderProfile.minilmL6`.
-    pub fn minilm_l6() -> Self {
-        Self {
-            model_id: "ms-marco-minilm-l6-cross-v1".to_string(),
-            model_version: "233902d25c440f23af6f7d6e94d2946bac0bee0a".to_string(),
-            tokenizer_hash: "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
-                .to_string(),
-            max_sequence: 512,
-            pool: 50,
-            head: 30,
-            spans: 3,
-            rrf_k: 60,
-        }
-    }
 }

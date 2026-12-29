@@ -2,14 +2,13 @@ import Foundation
 import Testing
 @testable import MootInstallerCore
 
-/// The 2026-08-05 install failure surfaced as a bare NSError and took a person
-/// reading directory ownership by hand to diagnose. These pin the message so the
-/// binary explains it instead, and pin the negative case so an unrelated failure
-/// never gets a misleading repair suggestion.
+/// Pins the repair hint for a permission failure so the binary explains the
+/// fault instead of surfacing a bare NSError. The negative case pins that an
+/// unrelated failure never gets a misleading repair suggestion.
 @Suite struct PermissionRepairHintTests {
     private let home = URL(fileURLWithPath: "/Users/testuser")
 
-    /// The exact error class the reporter hit: EPERM on removing the PATH symlink,
+    /// The error class under test: EPERM on removing the PATH symlink,
     /// surfaced by Foundation as NSCocoaErrorDomain 513.
     private func permissionError() -> NSError {
         NSError(domain: NSCocoaErrorDomain, code: 513,
@@ -24,8 +23,7 @@ import Testing
         // Checking hint.contains("~/.local") and hint.contains("~/.local/bin")
         // separately proves nothing — the second string contains the first, so the
         // pair passes even when only the longer path is present. A mutation that
-        // dropped the parent directory from the chown slipped through exactly that
-        // way before this was tightened.
+        // dropped the parent directory from the chown would also pass that check.
         let chownLine = try #require(
             hint.split(separator: "\n").first { $0.contains("sudo chown") }.map(String.init))
         #expect(chownLine.contains("\"/Users/testuser/.local\""))
@@ -55,10 +53,10 @@ import Testing
 
     @Test("the hint uses the supplied home, not the running user's")
     func hintUsesSuppliedHome() throws {
-        let other = URL(fileURLWithPath: "/Users/michaelmennenga")
+        let other = URL(fileURLWithPath: "/Users/someone-else")
         let hint = try #require(Installer.permissionRepairHint(for: permissionError(),
                                                               homeDirectory: other))
-        #expect(hint.contains("/Users/michaelmennenga/.local"))
+        #expect(hint.contains("/Users/someone-else/.local"))
         #expect(!hint.contains("/Users/testuser"))
     }
 }

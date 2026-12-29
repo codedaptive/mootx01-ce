@@ -1,0 +1,153 @@
+{
+  "identity": "lens_bias",
+  "name": "moot_lens_bias",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Compare representation against a reference distribution.",
+  "intents": [
+    "Compare representation against a reference distribution."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "reference": {
+        "type": "array"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "biasedAgainst": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "bias": {
+                  "type": "number"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "bias"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "biasedFor": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "bias": {
+                  "type": "number"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "bias"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "dismissal": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "nodeId": {
+                  "type": "string"
+                },
+                "rate": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "nodeId",
+                "rate"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "learned": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "dismissals": {
+                  "type": "integer"
+                },
+                "endorsements": {
+                  "type": "integer"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "strength": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "label",
+                "strength",
+                "endorsements",
+                "dismissals"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "biasedFor",
+          "biasedAgainst",
+          "dismissal",
+          "learned"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_lens_bias"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 19
+}

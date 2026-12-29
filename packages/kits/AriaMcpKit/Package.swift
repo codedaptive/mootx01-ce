@@ -1,139 +1,38 @@
 // swift-tools-version:6.2
 //
-// ARIA_MCP — the local MCP server (stdio + loopback HTTP transports).
+// AriaMcpKit: the MCP boundary of MOOTx01 (stdio + loopback HTTP transports).
 //
-// ARIA_MCP exposes a GeniusLocusKit estate to any MCP client over local
-// stdio or a resident loopback HTTP (Streamable-HTTP) transport. The wire is
-// hand-rolled JSON-RPC 2.0 on the MemPalace server pattern (no MCP SDK
-// dependency): a tool registry, a request dispatcher over initialize, ping,
-// notifications, tools/list, and tools/call, and a read-write loop. Over stdio,
-// stdout carries only JSON-RPC; all logging goes to stderr (ARIA_MCP_SPEC_v0.2
-// §5). The HTTP transport (HTTPServer.swift) consumes the shared LoopbackHTTP
-// lib and drives the same dispatcher.
+// Exposes a GeniusLocusKit estate to any MCP client over local stdio or a
+// resident loopback HTTP (Streamable-HTTP) transport. The wire is hand-rolled
+// JSON-RPC 2.0 (no MCP SDK dependency): a tool registry, a request dispatcher
+// over initialize, ping, notifications, tools/list, and tools/call, and a
+// read-write loop. Over stdio, stdout carries only JSON-RPC; all logging goes
+// to stderr (docs/reference/ARIA_MCP_SPEC.md §6.1). The HTTP transport
+// (HTTPServer.swift) consumes the shared LoopbackHTTP lib and drives the same
+// dispatcher.
 //
-// The tool surface is generated from AriaLexicon's verb-noun
-// acceptance matrix (ARIA_MCP_SPEC_v0.2 §2): caller-surfaced verbs
-// project as tools, action tools as verb_noun and the query tool
-// (recall) as noun_verb. propose and associate are substrate-driven
-// per AriaLexicon and surface as notifications, not tools (§4).
+// The projected tool surface is the v2 selected catalog
+// (Sources/AriaMCP/AriaV2SelectedCatalog.swift); its projection onto MCP is
+// docs/reference/ARIA_MCP_SPEC.md §3.3.
 //
-// Library + executable split: AriaMCP is the library so the test
-// target can import and exercise the JSON-RPC dispatcher, the transports,
-// and the estate-routing layer without spawning a process. aria-mcp is the
-// thin executable entry point that opens an estate and runs the selected
-// transport (stdio by default; HTTP when MOOTX01_HTTP_PORT is set).
-//
-// Platforms: macOS 15 / iOS 18 (Apple Silicon), per CLAUDE.md.
+// Library + executable split: AriaMCP is the library so the test target can
+// import and exercise the JSON-RPC dispatcher, the transports, and the
+// estate-routing layer without spawning a process. This package declares no
+// executable target: the aria-mcp executable lives in apps/aria-mcp-server and
+// links the library products below.
 
 import PackageDescription
+import Foundation
 
-let package = Package(
-    name: "AriaMcpKit",
-    platforms: [
-        .macOS("27.0"),
-        .iOS("27.0"),
-    ],
-    products: [
-        .library(name: "AriaMCPWire", targets: ["AriaMCPWire"]),
-        .library(name: "AriaMCP", targets: ["AriaMCP"]),
-        // AriaResident: the resident-daemon composition layer (telemetry + Brain
-        // pump + monitoring gate + HTTP transport), shared by both the product
-        // binary (mootx01 serve) and aria-mcp so the resident wiring exists once.
-        // Sits ABOVE the telemetry-free AriaMCP core.
-        .library(name: "AriaResident", targets: ["AriaResident"]),
-    ],
-    traits: [],
-    dependencies: [
-        .package(name: "MootProductIdentity", path: "../../libs/MootProductIdentity"),
-        .package(name: "AriaLexiconLib", path: "../../libs/AriaLexiconLib"),
-        .package(
-            name: "GeniusLocusKit",
-            path: "../GeniusLocusKit",
-            traits: [
-                "MigrationFloor1_0",
-            ]
-        ),
-        .package(name: "NeuronKit", path: "../NeuronKit"),
-        // SubstrateML provides ARM (MiningThresholds) and FCA (BoundedConceptMiner,
-        // FormalAttribute, FormalContext) types consumed by LensTools.swift.
-        // These engines were relocated from NeuronKit in MX-0a (ARM) and MX-0B (FCA).
-        .package(name: "SubstrateML", path: "../../libs/SubstrateML"),
-        .package(name: "CognitionKit", path: "../CognitionKit"),
-        .package(name: "LocusKit", path: "../LocusKit"),
-        // CorpusKit + SynapseKit: the aria-mcp executable wires semantic recall
-        // for the estate its catalog record names by constructing a
-        // Corpus + VectorStore after `kit.open` and registering both — the same
-        // composition EstateLifecycle.provision wires for a .glk estate. Without
-        // this, the BM25 + vector recall lanes stay dark on a bare open. App →
-        // kit layering (downstream→upstream), no inversion. Permitted per
-        // in-repository dependency direction.
-        .package(name: "CorpusKit", path: "../CorpusKit"),
-        .package(name: "SynapseKit", path: "../SynapseKit"),
-        // SubstrateTypes provides RowVerb, consumed by HTTPServer.swift's
-        // tombstone-instant resolution (audit-trail fallback) after the
-        // topology-analysis relocation to NeuronKit. App → lib layering, no
-        // inversion. Permitted per in-repository dependency direction.
-        .package(name: "SubstrateTypes", path: "../../libs/SubstrateTypes"),
-        .package(name: "PersistenceKit", path: "../PersistenceKit"),
-        // VaultKit: the moot_vault_* tool family consumes VaultBridge.
-        // In-repo dependency, permitted per in-repository dependency direction
-        // and recorded in Vault drift and candidate handling. Layering is downstream→upstream
-        // (ARIA_MCP app → VaultKit kit); no inversion.
-        .package(name: "VaultKit", path: "../VaultKit"),
-        // ObserverSink + IntellectusLib: the manager-telemetry pipeline. The
-        // aria-mcp executable (NOT the AriaMCP library) installs a
-        // PersistenceStatsSink against the manager's stats store and drives
-        // Intellectus.setEnabled from the store flag, so the headless ARIA
-        // deployment self-reports when the manager turns monitoring on. App →
-        // lib layering, no inversion. The telemetry pipeline is specified in
-        // docs/reference/MOOT_MGR_SPEC.md.
-        .package(name: "ObserverSink", path: "../../libs/ObserverSink"),
-        .package(name: "IntellectusLib", path: "../../libs/IntellectusLib"),
-        // LoopbackHTTP: the shared zero-dependency loopback HTTP/1.1 server that
-        // backs the resident HTTP MCP transport (HTTPServer.swift). App→lib
-        // (downstream→upstream), no inversion; LoopbackHTTP has zero deps.
-        // Permitted per CLAUDE.md "Package.swift / Cargo.toml edits — controlled,
-        // not forbidden"; bounded loopback HTTP.
-        .package(name: "LoopbackHTTP", path: "../../libs/LoopbackHTTP"),
-        // LatticeLib: the resident Autonomic Governor drives PoolReducer.reduce on
-        // a low cadence (novel-token merge-back — the second dormant learning
-        // loop). App→lib layering (downstream→upstream), no inversion; LatticeLib
-        // is a packages/libs package. Permitted per CLAUDE.md "Package.swift /
-        // Cargo.toml edits — controlled, not forbidden"
+let group = ProcessInfo.processInfo.environment["GROUP"]
 
-        .package(name: "LatticeLib", path: "../../libs/LatticeLib"),
-        // EideticLib: maintenance FDC reclassification uses the same deterministic
-        // text->anchor seam as GeniusLocusKit capture. Declared explicitly so
-        // AriaMCP does not rely on GeniusLocusKit's transitive dependency.
-        .package(name: "EideticLib", path: "../../libs/EideticLib"),
-        // ConvergenceKit: EstateStatusSyncTests import NoSyncEngine (ConvergenceKitNone)
-        // to force-test the OP-1 honest sync vocabulary. The AriaMCP library reaches
-        // sync state through GeniusLocusKit.syncStateToken — ConvergenceKit is a test-only
-        // dep here. App → kit layering (downstream→upstream), no inversion.
-        // Per in-repository dependency direction.
-        .package(name: "ConvergenceKit", path: "../ConvergenceKit"),
-        // QueueKit: DreamRunnerTests import DrainLease directly to test the stampede-
-        // prevention lease predicate (test 4). QueueKit is a transitive dep via
-        // GeniusLocusKit, but SPM requires explicit product declarations for test
-        // targets that import a product directly. Test-only dep; no layering inversion.
-        // Per in-repository dependency direction.
-        .package(name: "QueueKit", path: "../QueueKit"),
-        // were retired from the AriaMCP library (ENC-W6B). No longer imported
-        // by the AriaMCP library target; test-only dep. No layering inversion.
-        // ContextDistillLib: inline distillation for depth:distilled and moot_recall_distilled.
-        // Replaces reading the stored distilled column (removed in schema 19 by W1).
-        // AriaMCP calls ContextDistiller().distill(DistillationInput(original:), converter:)
-        // at read time. Lib→kit layering (upstream → downstream), no inversion.
-        .package(name: "ContextDistillLib", path: "../../libs/ContextDistillLib"),
-        // FactExtractionKit: AriaResident holds a (any FactExtractor)? in ResidentConfig
-        // and drives activateFactExtractor + runFactExtractionBatch at estate open.
-        // App → kit layering (downstream→upstream), no inversion.
-        .package(name: "FactExtractionKit", path: "../FactExtractionKit"),
-    ],
-    targets: [
+var targets: [Target] = [
         .target(
             name: "AriaMCPWire",
-            dependencies: [.product(name: "MootProductIdentity", package: "MootProductIdentity")],
+            dependencies: [
+                .product(name: "MootProductIdentity", package: "MootProductIdentity"),
+                .product(name: "ServingLib", package: "ServingLib"),
+            ],
             path: "Sources/AriaMCPWire"
         ),
         .target(
@@ -141,11 +40,11 @@ let package = Package(
             dependencies: [
                 .product(name: "MootProductIdentity", package: "MootProductIdentity"),
                 "AriaMCPWire",
-                .product(name: "AriaLexiconLib", package: "AriaLexiconLib"),
                 .product(name: "GeniusLocusKit", package: "GeniusLocusKit"),
-                .product(name: "GeniusLocusKitMigrations", package: "GeniusLocusKit"),
+                .product(name: "GeniusLocusKitSchemaMigrations", package: "GeniusLocusKit"),
                 .product(name: "NeuronKit", package: "NeuronKit"),
                 .product(name: "CognitionKit", package: "CognitionKit"),
+                .product(name: "FactExtractionKit", package: "FactExtractionKit"),
                 .product(name: "LocusKit", package: "LocusKit"),
                 .product(name: "PersistenceKit", package: "PersistenceKit"),
                 .product(name: "PersistenceKitInMemory", package: "PersistenceKit"),
@@ -155,16 +54,19 @@ let package = Package(
                 // LatticeLib backs the governor's PoolReducer.reduce trigger
                 // (AutonomicGovernor.swift): the low-cadence novel-token merge-back.
                 .product(name: "LatticeLib", package: "LatticeLib"),
+                // ModelRuntimeKit: ModelPlacements, the fact_models placements moot_estate_status reports.
+                .product(name: "ModelRuntimeKit", package: "ModelRuntimeKit"),
                 // EideticLib backs moot_reclassify_fdc, the estate FDC repair tool.
                 .product(name: "EideticLib", package: "EideticLib"),
                 // LoopbackHTTP backs HTTPServer.swift (the resident HTTP MCP transport).
                 .product(name: "LoopbackHTTP", package: "LoopbackHTTP"),
                 // ContextDistillLib: inline distillation at read time for depth:distilled
-                // and moot_recall_distilled (replaces stored distilled column, schema 19).
+                // and moot_recall_distilled.
                 .product(name: "ContextDistillLib", package: "ContextDistillLib"),
+                .product(name: "ServingLib", package: "ServingLib"),
             ],
             path: "Sources/AriaMCP",
-            // Privacy manifest (M-MXA-5): deriveBuildSerial reads the running
+            // Privacy manifest: deriveBuildSerial reads the running
             // executable's mtime (FileTimestamp C617.1); the manifest rides
             // the resource bundle so Xcode's privacy report aggregates it.
             resources: [.copy("PrivacyInfo.xcprivacy")]
@@ -174,11 +76,14 @@ let package = Package(
             dependencies: [
                 .product(name: "MootProductIdentity", package: "MootProductIdentity"),
                 "AriaMCP",
+                // LatticeLib: the governor pool locations that EstateHost and
+                // ResidentConfig default to are NovelPoolSubmitter's platform
+                // paths, which live in LatticeLib.
+                .product(name: "LatticeLib", package: "LatticeLib"),
                 .product(name: "GeniusLocusKit", package: "GeniusLocusKit"),
-                // NeuronKit: AriaResident constructs NeuronKit.AutonomicGovernor
-                // (the governor now lives in NeuronKit, not AriaMCP). App→kit
-                // layering (downstream→upstream), no inversion. The AriaMCP target
-                // itself still lists NeuronKit for its own direct uses (recall, lens
+                // NeuronKit: AriaResident constructs NeuronKit.AutonomicGovernor.
+                // App→kit layering (downstream→upstream), no inversion. The AriaMCP
+                // target also lists NeuronKit for its own direct uses (recall, lens
                 // tools, etc.); this dep is the AriaResident target's own declaration.
                 // SynapseKit: AriaResident owns EstateHNSWGraphMaintenance, the production
                 // adapter behind NeuronKit's pure HNSWGraphMaintenance seam. The adapter
@@ -198,32 +103,42 @@ let package = Package(
                 // keeping the JSON-RPC core free of ObserverSink/IntellectusLib.
                 .product(name: "ObserverSink", package: "ObserverSink"),
                 .product(name: "IntellectusLib", package: "IntellectusLib"),
-                // VaultKit: VaultResidentService — the continuous vault↔estate
-                // sync service wired here (FAB5-J1). AriaResident is the composition
-                // layer that starts/stops the service alongside the daemon lifecycle.
-                // VaultKit is already a package-level dep (AriaMCP target); this
-                // adds the direct product reference for the AriaResident target.
+                // VaultKit: VaultResidentService, the continuous vault↔estate sync,
+                // is started and stopped by AriaResident alongside the daemon lifecycle.
                 .product(name: "VaultKit", package: "VaultKit"),
                 // FactExtractionKit: ResidentConfig carries a (any FactExtractor)?
                 // and runResidentDaemon activates it at estate open when the estate's
                 // fact_extraction setting is on. App → kit layering, no inversion.
                 .product(name: "FactExtractionKit", package: "FactExtractionKit"),
+                .product(name: "PersistenceKit", package: "PersistenceKit"),
             ],
             path: "Sources/AriaResident"
+        ),
+        // Fixtures and helpers shared by AriaMCPTests and AriaMCPIntegrationTests (contradiction-propose estate, first-party signed requests, scalar-quoting vector, vault-tool and Autonomic Governor harness, dataset stored-row reader); not a product.
+        .target(
+            name: "AriaMCPTestSupport",
+            dependencies: [
+                "AriaMCP",
+                "AriaMCPWire",
+                .product(name: "GeniusLocusKit", package: "GeniusLocusKit"),
+                .product(name: "LocusKit", package: "LocusKit"),
+                .product(name: "PersistenceKit", package: "PersistenceKit"),
+                .product(name: "PersistenceKitInMemory", package: "PersistenceKit"),
+                .product(name: "SubstrateTypes", package: "SubstrateTypes"),
+                .product(name: "SynapseKit", package: "SynapseKit"),
+                .product(name: "ServingLib", package: "ServingLib"),
+                .product(name: "LoopbackHTTP", package: "LoopbackHTTP"),
+            ],
+            path: "Tests/AriaMCPTestSupport"
         ),
         .testTarget(
             name: "AriaMCPTests",
             dependencies: [
                 "AriaMCP",
-                .product(name: "AriaLexiconLib", package: "AriaLexiconLib"),
+                "AriaMCPTestSupport",
+                .product(name: "MootProductIdentity", package: "MootProductIdentity"),
                 .product(name: "GeniusLocusKit", package: "GeniusLocusKit"),
-                // GeniusLocusKitMigrations: test helpers that replicate the serve open
-                // path must call GLKMigrationCatalog.prepare between kit.open and
-                // kit.wireGLKSubstores, exactly as ServeCommand does. Fresh estates need
-                // prepare to stamp the GLK 1.1 format before the semantic substore gate
-                // (requireCurrent) will pass. This dep is test-only — production callers
-                // already go through prepare before wiring.
-                .product(name: "GeniusLocusKitMigrations", package: "GeniusLocusKit"),
+                .product(name: "GeniusLocusKitSchemaMigrations", package: "GeniusLocusKit"),
                 .product(name: "NeuronKit", package: "NeuronKit"),
                 .product(name: "CognitionKit", package: "CognitionKit"),
                 .product(name: "LocusKit", package: "LocusKit"),
@@ -233,55 +148,288 @@ let package = Package(
                 .product(name: "PersistenceKitSQLite", package: "PersistenceKit"),
                 // PostgreSQL backend: needed for the precedence-ladder config tests.
                 .product(name: "PersistenceKitPostgreSQL", package: "PersistenceKit"),
-                // CorpusKit + SynapseKit: DurableSemanticRecallTests builds the same
-                // Corpus + VectorStore the aria-mcp durable branch wires, to assert
-                // the BM25/vector lanes light up and survive a restart.
+                // CorpusKit + SynapseKit: DurableSemanticRecallTests and other tests here
+                // import them; the tests wire the estate through kit.wireGLKSubstores, as
+                // AriaMCPMain does, and assert the BM25/vector lanes light up and survive
+                // a restart.
                 .product(name: "CorpusKit", package: "CorpusKit"),
+                // The native RI provider is exercised through the public ARIA
+                // service and GLK authority in an in-memory estate.
+                .product(name: "CorpusKitProviders", package: "CorpusKit"),
                 .product(name: "SynapseKit", package: "SynapseKit"),
                 .product(name: "VaultKit", package: "VaultKit"),
-                // LoopbackHTTP: HTTPServerTests drive the HTTP transport directly.
+                // LoopbackHTTP: AriaSurfaceV2Tests and HTTPServerManagerLaneSurfacesTests import it.
                 .product(name: "LoopbackHTTP", package: "LoopbackHTTP"),
                 // ConvergenceKit + ConvergenceKitNone: EstateStatusSyncTests exercises
-                // the OP-1 honest sync vocabulary using NoSyncEngine (disabled / enabled)
-                // to assert the fabricated "status: connected" literal is gone and the
-                // canonical vocabulary is reported correctly.
+                // the sync vocabulary using NoSyncEngine (disabled / enabled)
+                // to assert the canonical vocabulary is reported correctly.
                 .product(name: "ConvergenceKit", package: "ConvergenceKit"),
                 .product(name: "ConvergenceKitNone", package: "ConvergenceKit"),
                 // SubstrateTypes: FactTimelineLifecycleTagTests assert the
                 // fact_timeline lifecycle tag against the canonical
                 // RowState.cluster classifier (the substrate primitive the
-                // runner now derives the active/retired partition from).
+                // runner derives the active/retired partition from).
                 .product(name: "SubstrateTypes", package: "SubstrateTypes"),
                 // QueueKit: DreamRunnerTests import DrainLease to test the stampede-
-                // prevention predicate (test 4 — second dreamer must stand down while
-                // first holds a fresh lease).  / recall-driven dreaming dream path.
+                // prevention predicate (second dreamer must stand down while
+                // first holds a fresh lease).
                 .product(name: "QueueKit", package: "QueueKit"),
-                // directly via the normalized store (ADORN-STORE-02 Part C).
+                // ModelRuntimeKit: AriaV2EstateDiagnosticsTests builds a ModelPlacement.
+                .product(name: "ModelRuntimeKit", package: "ModelRuntimeKit"),
+                .product(name: "ServingLib", package: "ServingLib"),
+                .product(name: "SubstrateKernel", package: "SubstrateKernel"),
             ],
             path: "Tests/AriaMCPTests"
+        ),
+        // EstateHost harness (estate open and host config) shared by AriaResidentTests, AriaResidentIntegrationTests and AriaResidentValidationTests; not a product.
+        .target(
+            name: "AriaResidentTestSupport",
+            dependencies: [
+                "AriaResident",
+                .product(name: "GeniusLocusKit", package: "GeniusLocusKit"),
+                .product(name: "LocusKit", package: "LocusKit"),
+                .product(name: "PersistenceKit", package: "PersistenceKit"),
+                .product(name: "PersistenceKitInMemory", package: "PersistenceKit"),
+            ],
+            path: "Tests/AriaResidentTestSupport"
         ),
         .testTarget(
             name: "AriaResidentTests",
             dependencies: [
                 "AriaResident",
+                "AriaResidentTestSupport",
                 .product(name: "ObserverSink", package: "ObserverSink"),
                 .product(name: "IntellectusLib", package: "IntellectusLib"),
-                // FactExtractionKitProviders: ClosureFactExtractor drives the
-                // decision function in FactExtractionActivationTests without
-                // a real model.
+                // FactExtractionKitProviders: testExtractor.swift's ClosureFactExtractor (used by
+                // FactExtractionDutyWorkerTests and FactExtractionOnEdgeActivationTests)
+                // stands in for a real model; FactExtractionLiveProofTests imports it.
                 .product(name: "FactExtractionKitProviders", package: "FactExtractionKit"),
-                // GeniusLocusKit + LocusKit + InMemory: FactExtractionActivationTests
-                // spins up an in-memory estate to exercise the live-activation
-                // path of resolveFactExtractionCycle (setting=.on, extractor present).
+                // GeniusLocusKit + LocusKit + InMemory: FactExtractionDutyWorkerTests,
+                // FactExtractionOnEdgeActivationTests and FactExtractionLiveProofTests spin up in-memory estates.
                 // LocusKit provides OwnerCredentials; PersistenceKit provides
                 // EstateConfiguration; PersistenceKitInMemory provides InMemoryStorage.
                 .product(name: "GeniusLocusKit", package: "GeniusLocusKit"),
-                .product(name: "GeniusLocusKitMigrations", package: "GeniusLocusKit"),
+                .product(name: "GeniusLocusKitSchemaMigrations", package: "GeniusLocusKit"),
                 .product(name: "LocusKit", package: "LocusKit"),
                 .product(name: "PersistenceKit", package: "PersistenceKit"),
+                .product(name: "PersistenceKitSQLite", package: "PersistenceKit"),
                 .product(name: "PersistenceKitInMemory", package: "PersistenceKit"),
+                // ModelRuntimeKit: FactExtractionLiveProofTests starts the extractor's MootAIChild.
+                .product(name: "ModelRuntimeKit", package: "ModelRuntimeKit"),
+                .product(name: "ServingLib", package: "ServingLib"),
             ],
             path: "Tests/AriaResidentTests"
         ),
-    ]
+]
+// Tests/Integration/ selects the integration group (scripts/moot-test, S-456).
+// Real clocks, loopback sockets, SQLite files and seed-file imports stay
+// out of unit runs.
+// moot-test exports GROUP for group runs and unsets it for unit, so a unit run never declares or compiles this target.
+if group == "integration" {
+    targets.append(.testTarget(
+        name: "AriaMCPIntegrationTests",
+        dependencies: [
+            "AriaMCP",
+            "AriaMCPWire",
+            "AriaMCPTestSupport",
+            // MootProductIdentity: the first-party fixtures name the descriptor's
+            // provider and service, and the loopback tests import it.
+            .product(name: "MootProductIdentity", package: "MootProductIdentity"),
+            .product(name: "GeniusLocusKit", package: "GeniusLocusKit"),
+            // Rendered-span twins provision the current layout and join real
+            // Synapse span rows to Cognition recall and the ARIA authority.
+            .product(name: "GeniusLocusKitSchemaMigrations", package: "GeniusLocusKit"),
+            // CorpusKit: AriaV2DrainStatusLaneTests imports it.
+            .product(name: "CorpusKit", package: "CorpusKit"),
+            .product(name: "SynapseKit", package: "SynapseKit"),
+            .product(name: "CognitionKit", package: "CognitionKit"),
+            .product(name: "ContextDistillLib", package: "ContextDistillLib"),
+            .product(name: "LocusKit", package: "LocusKit"),
+            // NeuronKit: AriaV2DreamReceiptTests build NeuronKit DreamTunnelPairs;
+            // AutonomicGovernorIntegrationTests construct AutonomicGovernor.
+            .product(name: "NeuronKit", package: "NeuronKit"),
+            .product(name: "PersistenceKit", package: "PersistenceKit"),
+            .product(name: "PersistenceKitInMemory", package: "PersistenceKit"),
+            // SQLite backend: the first-party lane tests reopen a SQLite estate.
+            .product(name: "PersistenceKitSQLite", package: "PersistenceKit"),
+            .product(name: "LoopbackHTTP", package: "LoopbackHTTP"),
+            // SubstrateTypes: contradiction batch fixtures construct Fingerprint256 values.
+            .product(name: "SubstrateTypes", package: "SubstrateTypes"),
+            // VaultKit: VaultToolsDiskIntegrationTests names VaultKitError and VaultExportManifest;
+            // VaultToolsJobIntegrationTests imports it.
+            .product(name: "VaultKit", package: "VaultKit"),
+            .product(name: "ServingLib", package: "ServingLib"),
+            .product(name: "SubstrateKernel", package: "SubstrateKernel"),
+        ],
+        path: "Tests/Integration/AriaMCPIntegrationTests"
+    ))
+    // AriaResidentIntegrationTests: the resident tests that open real estates or drive the
+    // process-wide Intellectus gate.
+    targets.append(.testTarget(
+        name: "AriaResidentIntegrationTests",
+        dependencies: [
+            "AriaResident",
+            "AriaResidentTestSupport",
+            // AriaMCP: DispatchNowPinTests, ShapedRecallCallerNowTests, EstateHostTests,
+            // ServerMetricsTelemetryIntegrationTests and FactExtractionWithoutPackageTests import it;
+            // AriaMCPWire: DispatchNowPinTests and ShapedRecallCallerNowTests.
+            "AriaMCP",
+            "AriaMCPWire",
+            .product(name: "ObserverSink", package: "ObserverSink"),
+            .product(name: "IntellectusLib", package: "IntellectusLib"),
+            .product(name: "GeniusLocusKit", package: "GeniusLocusKit"),
+            .product(name: "GeniusLocusKitSchemaMigrations", package: "GeniusLocusKit"),
+            .product(name: "LocusKit", package: "LocusKit"),
+            .product(name: "PersistenceKit", package: "PersistenceKit"),
+            // PersistenceKitSQLite: StatsStoreReadFailureIntegrationTests drops a
+            // table through a raw SQLite connection.
+            .product(name: "PersistenceKitSQLite", package: "PersistenceKit"),
+            .product(name: "PersistenceKitInMemory", package: "PersistenceKit"),
+            // CognitionKit: EstateHostTests derive each wing's expected
+            // Keystones and Constellation shape from the same recipes the host runs.
+            .product(name: "CognitionKit", package: "CognitionKit"),
+            // FactExtractionKit: FactExtractionWithoutPackageTests' EarlierExtractor conforms to FactExtractor.
+            .product(name: "FactExtractionKit", package: "FactExtractionKit"),
+            // FactExtractionKitProviders: FactExtractionActivationTests' ClosureFactExtractor.
+            .product(name: "FactExtractionKitProviders", package: "FactExtractionKit"),
+            .product(name: "ServingLib", package: "ServingLib"),
+        ],
+        path: "Tests/Integration/AriaResidentIntegrationTests"
+    ))
+    // Its own target: its one test installs the process-wide liveness reporter on
+    // globalConcurrencyGate, so no other test shares that state.
+    targets.append(.testTarget(
+        name: "AriaMCPGateLivenessWiringTests",
+        dependencies: ["AriaMCP", .product(name: "ServingLib", package: "ServingLib")],
+        path: "Tests/Integration/AriaMCPGateLivenessWiringTests"
+    ))
+}
+// Tests/Validation/ selects the validation group (scripts/moot-test, S-456).
+// A validation test compares a measurement with a target.
+// moot-test exports GROUP for group runs and unsets it for unit, so a unit run never declares or compiles this target.
+if group == "validation" {
+    targets.append(.testTarget(
+        name: "AriaMCPValidationTests",
+        dependencies: [
+            "AriaMCP",
+            "AriaMCPWire",
+            // MootProductIdentity: the raw-reader cancellation test checks the
+            // dedicated read thread's name.
+            .product(name: "MootProductIdentity", package: "MootProductIdentity"),
+            .product(name: "GeniusLocusKit", package: "GeniusLocusKit"),
+            .product(name: "LocusKit", package: "LocusKit"),
+            .product(name: "PersistenceKit", package: "PersistenceKit"),
+            .product(name: "PersistenceKitSQLite", package: "PersistenceKit"),
+            .product(name: "VaultKit", package: "VaultKit"),
+        ],
+        path: "Tests/Validation/AriaMCPValidationTests"
+    ))
+    // AriaResidentValidationTests: EstateHost's stop latency measured against its bound.
+    targets.append(.testTarget(
+        name: "AriaResidentValidationTests",
+        dependencies: [
+            "AriaResident",
+            "AriaResidentTestSupport",
+            .product(name: "GeniusLocusKit", package: "GeniusLocusKit"),
+        ],
+        path: "Tests/Validation/AriaResidentValidationTests"
+    ))
+}
+
+let package = Package(
+    name: "AriaMcpKit",
+    platforms: [
+        .macOS("27.0"),
+        .iOS("27.0"),
+    ],
+    products: [
+        .library(name: "AriaMCPWire", targets: ["AriaMCPWire"]),
+        .library(name: "AriaMCP", targets: ["AriaMCP"]),
+        // AriaResident: the resident-daemon composition layer (telemetry, the
+        // observer, the Autonomic Governor hookup, estate HNSW graph
+        // maintenance), shared by both the product binary (mootx01 serve) and
+        // aria-mcp so the resident wiring exists once. Sits ABOVE the
+        // telemetry-free AriaMCP core.
+        .library(name: "AriaResident", targets: ["AriaResident"]),
+    ],
+    traits: [],
+    dependencies: [
+        .package(name: "MootProductIdentity", path: "../../libs/MootProductIdentity"),
+        .package(
+            name: "GeniusLocusKit",
+            path: "../GeniusLocusKit",
+            traits: [
+                "MigrationFloor1_0",
+            ]
+        ),
+        .package(name: "NeuronKit", path: "../NeuronKit"),
+        // SubstrateML provides the ARM (MiningThresholds) and FCA
+        // (BoundedConceptMiner, FormalAttribute, FormalContext) types consumed
+        // by AriaV2LensLower.swift.
+        .package(name: "SubstrateML", path: "../../libs/SubstrateML"),
+        .package(name: "CognitionKit", path: "../CognitionKit"),
+        .package(name: "LocusKit", path: "../LocusKit"),
+        // CorpusKit + SynapseKit: the AriaMCPTests target uses CorpusKit (and
+        // CorpusKitProviders); SynapseKit is used by AriaResident
+        // (EstateHNSWGraphMaintenance) and by the tests. The aria-mcp executable
+        // does not construct a Corpus or VectorStore: it calls
+        // GeniusLocusKit's kit.wireGLKSubstores. App → kit layering
+        // (downstream→upstream), no inversion.
+        .package(name: "CorpusKit", path: "../CorpusKit"),
+        .package(name: "SynapseKit", path: "../SynapseKit"),
+        // SubstrateTypes provides the shared substrate primitives (EpochMillis,
+        // RowState) that the lens, tool and transport sources import. App → lib
+        // layering, no inversion.
+        .package(name: "SubstrateTypes", path: "../../libs/SubstrateTypes"),
+        .package(name: "PersistenceKit", path: "../PersistenceKit"),
+        // VaultKit: the moot_vault_* tool family consumes VaultBridge.
+        // Layering is downstream→upstream (AriaMcpKit → VaultKit); no inversion.
+        .package(name: "VaultKit", path: "../VaultKit"),
+        // ObserverSink + IntellectusLib: the manager-telemetry pipeline.
+        // AriaResident (not the AriaMCP library) installs a PersistenceStatsSink
+        // against the manager's stats store and drives Intellectus.setEnabled
+        // from the store flag, so the headless ARIA deployment self-reports when
+        // the manager turns monitoring on. App → lib layering, no inversion.
+        // The telemetry pipeline is specified in docs/reference/MOOT_MGR_SPEC.md.
+        .package(name: "ObserverSink", path: "../../libs/ObserverSink"),
+        .package(name: "IntellectusLib", path: "../../libs/IntellectusLib"),
+        // LoopbackHTTP: the shared zero-dependency loopback HTTP/1.1 server that
+        // backs the resident HTTP MCP transport (HTTPServer.swift). App→lib
+        // (downstream→upstream), no inversion; LoopbackHTTP has zero deps.
+        .package(name: "LoopbackHTTP", path: "../../libs/LoopbackHTTP"),
+        .package(name: "ServingLib", path: "../../libs/ServingLib"),
+        .package(name: "SubstrateKernel", path: "../../libs/SubstrateKernel"),
+        // LatticeLib: the resident Autonomic Governor drives PoolReducer.reduce on
+        // a low cadence (novel-token merge-back). App→lib layering
+        // (downstream→upstream), no inversion.
+
+        .package(name: "LatticeLib", path: "../../libs/LatticeLib"),
+        // EideticLib: maintenance FDC reclassification uses the same deterministic
+        // text->anchor seam as GeniusLocusKit capture. Declared explicitly so
+        // AriaMCP does not rely on GeniusLocusKit's transitive dependency.
+        .package(name: "EideticLib", path: "../../libs/EideticLib"),
+        // ConvergenceKit: EstateStatusSyncTests import NoSyncEngine (ConvergenceKitNone)
+        // to force-test the sync vocabulary. The AriaMCP library reaches
+        // sync state through GeniusLocusKit.syncStateToken — ConvergenceKit is a test-only
+        // dep here. App → kit layering (downstream→upstream), no inversion.
+        .package(name: "ConvergenceKit", path: "../ConvergenceKit"),
+        // QueueKit: DreamRunnerTests import DrainLease directly to test the stampede-
+        // prevention lease predicate. QueueKit is a transitive dep via
+        // GeniusLocusKit, but SPM requires explicit product declarations for test
+        // targets that import a product directly. Test-only dep; no layering inversion.
+        .package(name: "QueueKit", path: "../QueueKit"),
+        // ContextDistillLib: inline distillation for depth:distilled and moot_recall_distilled.
+        // AriaMCP builds ContextDistiller(referenceExpansionLimits:) and calls .distill(...)
+        // at read time instead of reading a stored distilled column.
+        // Lib→kit layering (upstream → downstream), no inversion.
+        .package(name: "ContextDistillLib", path: "../../libs/ContextDistillLib"),
+        // FactExtractionKit: AriaResident holds a (any FactExtractor)? in ResidentConfig
+        // and activates it at estate open; GeniusLocusKit's duty queue runs the batch.
+        // App → kit layering (downstream→upstream), no inversion.
+        .package(name: "FactExtractionKit", path: "../FactExtractionKit"),
+        // ModelRuntimeKit: the process's model placements (ModelPlacements) that
+        // moot_estate_status reports as fact_models. App → kit layering, no inversion.
+        .package(name: "ModelRuntimeKit", path: "../ModelRuntimeKit"),
+    ],
+    targets: targets
 )

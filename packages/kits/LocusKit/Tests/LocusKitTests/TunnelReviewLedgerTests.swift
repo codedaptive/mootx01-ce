@@ -1,18 +1,17 @@
 // TunnelReviewLedgerTests.swift
 //
-// MXE-CT3 P2.5 — codec tests for the tunnel ext review ledger.
-// The GOLDEN fixture below is duplicated VERBATIM in the Rust twin
-// (`tunnel_review_ledger.rs::tests::GOLDEN`); the pair of tests is the
-// cross-port byte-identity gate for canonical serialization.
+// Codec tests for the tunnel ext review ledger. The GOLDEN fixture below is
+// duplicated verbatim in the Rust twin (`tunnel_review_ledger/tests.rs`, `GOLDEN`);
+// the pair is the cross-port byte-identity gate for canonical serialization.
 
 import Foundation
 import Testing
 @testable import LocusKit
 
-@Suite("TunnelReviewLedgerTests")
+@Suite("TunnelReviewLedgerTests", .scratchDirectory)
 struct TunnelReviewLedgerTests {
 
-    /// MUST match Rust `tunnel_review_ledger::tests::GOLDEN` byte-for-byte.
+    /// Canonical bytes for the fixture; the Rust GOLDEN must be identical.
     static let golden = "{\"endorsements\":[{\"at\":\"2026-08-07T12:00:00Z\",\"by\":\"apple-onboard\",\"tier\":2},{\"at\":\"2026-08-07T12:05:00Z\",\"by\":\"claude\",\"tier\":3}],\"objections\":[{\"at\":\"2026-08-07T12:10:00Z\",\"by\":\"dream-adjudicator@1\",\"tier\":2}],\"reviewedBy\":\"owner\",\"zFuture\":{\"keep\":true}}"
 
     @Test("golden fixture bytes — canonical serialization is byte-identical to the Rust port")
@@ -78,6 +77,18 @@ struct TunnelReviewLedgerTests {
         // Date entry point floors sub-second instants.
         #expect(TunnelReviewLedger.isoTimestamp(
             Date(timeIntervalSince1970: 1_700_000_000.9)) == "2023-11-14T22:13:20Z")
+    }
+
+    /// Out-of-range instants clamp to the PersistenceKit bounds, as the Rust
+    /// codec does. NaN and infinite dates never trap.
+    @Test("ledger timestamps clamp to 0001..9999 like the Rust codec")
+    func isoClampsLikeTheRustCodec() {
+        #expect(TunnelReviewLedger.isoTimestamp(epochSeconds: .max) == "9999-12-31T23:59:59Z")
+        #expect(TunnelReviewLedger.isoTimestamp(epochSeconds: .min) == "0001-01-01T00:00:00Z")
+        #expect(TunnelReviewLedger.isoTimestamp(Date(timeIntervalSince1970: 1e15)) == "9999-12-31T23:59:59Z")
+        #expect(TunnelReviewLedger.isoTimestamp(Date(timeIntervalSince1970: -1e15)) == "0001-01-01T00:00:00Z")
+        #expect(TunnelReviewLedger.isoTimestamp(Date(timeIntervalSince1970: .infinity)) == "9999-12-31T23:59:59Z")
+        #expect(TunnelReviewLedger.isoTimestamp(Date(timeIntervalSince1970: .nan)) == "1970-01-01T00:00:00Z")
     }
 
     @Test("string escaping matches the cross-port contract")

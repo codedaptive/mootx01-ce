@@ -15,7 +15,10 @@
 //   V5 signal:graph = -1                     → graph −0.1, NO redistribution.
 //   V6 signal:bm25 = 2                       → bm25 0.6, NO redistribution.
 //   V7 every budgeted column excluded        → all 0, factor ρ 1 (no div-by-zero).
+//   V8 span 0.2 + cross 0.2 slices, cross ABSENT → factor ρ 1.6/1.4, cross 0.
 // ρ is `redistribution`, the factor step 10 scales the MMR similarity term by.
+// V1 to V7 carry span and cross slices of 0 so their literals are the COL-1
+// vectors unchanged; V8 is the vector for the two encoder columns.
 
 import Testing
 @testable import GeniusLocusKit
@@ -24,12 +27,13 @@ import Testing
 struct RecallSignalBudgetTests {
 
     private let weights = RecallWeights(
-        locus: 0.2, bm25: 0.3, vector: 0.3, matrix: 0.1,
+        locus: 0.2, bm25: 0.3, vector: 0.3, span: 0, cross: 0, matrix: 0.1,
         fieldFit: 0.1, diversity: 0.1, graph: 0.1)
 
     private func resolve(_ keys: [String: Float],
-                         absent: Set<RecallSignalBudget.Column> = []) -> RecallSignalBudget {
-        RecallSignalBudget.resolve(weights: weights,
+                         absent: Set<RecallSignalBudget.Column> = [],
+                         weights: RecallWeights? = nil) -> RecallSignalBudget {
+        RecallSignalBudget.resolve(weights: weights ?? self.weights,
                                    signalWeight: { keys[$0] ?? 1.0 },
                                    absentColumns: absent)
     }
@@ -117,7 +121,30 @@ struct RecallSignalBudgetTests {
         #expect(b.matrix == 0 && b.graph == 0 && b.preference == 0)
         #expect(b.agreement == 1.0)
         #expect(b.redistribution == 1.0)
-        #expect(b.excluded.count == 7)
+        #expect(b.excluded.count == 9)
+    }
+
+    @Test("V8 span and cross slices; an unscored cross column is absent and redistributes 1.6/1.4")
+    func v8EncoderColumns() {
+        let encoderWeights = RecallWeights(
+            locus: 0.2, bm25: 0.3, vector: 0.3, span: 0.2, cross: 0.2, matrix: 0.1,
+            fieldFit: 0.1, diversity: 0.1, graph: 0.1)
+        let b = resolve([:], absent: [.cross], weights: encoderWeights)
+        #expect(near(b.redistribution, 1.1428572))
+        #expect(near(b.locus, 0.22857144))
+        #expect(near(b.bm25, 0.34285718))
+        #expect(near(b.vector, 0.34285718))
+        #expect(near(b.span, 0.22857144))
+        #expect(b.cross == 0)
+        #expect(near(b.fieldFit, 0.11428572))
+        #expect(near(b.matrix, 0.11428572))
+        #expect(near(b.graph, 0.11428572))
+        #expect(near(b.preference, 0.11428572))
+        #expect(b.excluded == [.cross])
+        let neutral = resolve([:], weights: encoderWeights)
+        #expect(neutral.span == encoderWeights.span && neutral.cross == encoderWeights.cross && neutral.redistribution == 1.0)
+        let noSpan = resolve([RecallShape.SignalKey.span: 0], weights: encoderWeights)
+        #expect(noSpan.span == 0 && noSpan.excluded == [.span], "signal:span at 0 excludes the span column")
     }
 
     @Test("SignalKey.all spells every column key in step-9 order")

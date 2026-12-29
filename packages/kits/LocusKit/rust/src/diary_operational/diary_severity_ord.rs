@@ -1,0 +1,8 @@
+use super::DiarySeverity;
+use std::cmp::Ordering;
+
+impl Ord for DiarySeverity {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.raw_value().cmp(&other.raw_value())
+    }
+}

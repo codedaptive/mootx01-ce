@@ -1,0 +1,122 @@
+{
+  "schema_version": "1",
+  "vectors": [
+    {
+      "id": "empty",
+      "input": "",
+      "segments": []
+    },
+    {
+      "id": "no_terminator",
+      "input": "no terminator here",
+      "segments": [
+        "no terminator here"
+      ]
+    },
+    {
+      "id": "period_exclaim_question",
+      "input": "One. Two! Three?",
+      "segments": [
+        "One.",
+        " Two!",
+        " Three?"
+      ]
+    },
+    {
+      "id": "trailing_text_after_terminator",
+      "input": "One. Two",
+      "segments": [
+        "One.",
+        " Two"
+      ]
+    },
+    {
+      "id": "newline_terminator",
+      "input": "line one\nline two\nline three",
+      "segments": [
+        "line one\n",
+        "line two\n",
+        "line three"
+      ]
+    },
+    {
+      "id": "only_terminators",
+      "input": "...",
+      "segments": [
+        ".",
+        ".",
+        "."
+      ]
+    },
+    {
+      "id": "only_newlines",
+      "input": "\n\n",
+      "segments": [
+        "\n",
+        "\n"
+      ]
+    },
+    {
+      "id": "terminator_then_space",
+      "input": "A. B.",
+      "segments": [
+        "A.",
+        " B."
+      ]
+    },
+    {
+      "id": "multibyte_letters",
+      "input": "H\u00e9llo w\u00f6rld. \u00dcn\u00efc\u00f6d\u00e9! Emoji \ud83d\ude00",
+      "segments": [
+        "H\u00e9llo w\u00f6rld.",
+        " \u00dcn\u00efc\u00f6d\u00e9!",
+        " Emoji \ud83d\ude00"
+      ]
+    },
+    {
+      "id": "fullwidth_question_is_not_a_delimiter",
+      "input": "\u65e5\u672c\u8a9e\uff1fEmoji",
+      "segments": [
+        "\u65e5\u672c\u8a9e\uff1fEmoji"
+      ]
+    },
+    {
+      "id": "ideographic_full_stop_is_not_a_delimiter",
+      "input": "\u65e5\u672c\u3002\u8a9e",
+      "segments": [
+        "\u65e5\u672c\u3002\u8a9e"
+      ]
+    },
+    {
+      "id": "crlf",
+      "input": "one\r\ntwo\r\n",
+      "segments": [
+        "one\r\n",
+        "two\r\n"
+      ]
+    },
+    {
+      "id": "combining_mark_after_terminator",
+      "input": "a.\u0301b",
+      "segments": [
+        "a.",
+        "\u0301b"
+      ]
+    },
+    {
+      "id": "emoji_zwj_sequence_before_terminator",
+      "input": "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67.x",
+      "segments": [
+        "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67.",
+        "x"
+      ]
+    },
+    {
+      "id": "single_terminator",
+      "input": ".",
+      "segments": [
+        "."
+      ]
+    }
+  ]
+}

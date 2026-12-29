@@ -1,5 +1,6 @@
+// codechi:test rit
 // training_parity.rs — Rust-side conformance tests for the training
-// daemon. Mission GLK-07.
+// daemon.
 //
 // The Swift `TrainingDaemonTests` exercise the same vectors; the
 // shared expectations encoded here are:
@@ -29,8 +30,9 @@ use genius_locus_kit::matrix::{MatrixCalibrationRegistry, MatrixTier};
 // HammingNN top-K, HLC tick, AuditGate admit, MatrixDecay, audit-
 // log fold, Bradley-Terry update, NMF, FFT, eigenvalue centrality,
 // or any other substrate primitive, it's already in substrate-types,
-// substrate-kernel, or substrate-ml. CI catches drift four ways.
-// See packages/libs/Substrate{Types,Kernel,ML}/AGENTS.md.
+// substrate-kernel, or substrate-ml.
+// Specs: SUBSTRATETYPES_SPEC, SUBSTRATEKERNEL_SPEC and SUBSTRATEML_SPEC.
+// Drift is caught by `make harness-validate-vectors`.
 // ─────────────────────────────────────────────────────────────────
 use genius_locus_kit::training::{EnrichmentPipeline, TrainingDaemon, TrainingThresholdGate};
 use substrate_types::hlc::HLC;

@@ -1,0 +1,50 @@
+[package]
+name = "model-runtime-kit-providers"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.81"
+publish = false
+
+[lib]
+name = "model_runtime_kit_providers"
+path = "src/lib.rs"
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
+
+[[test]]
+name = "integration_no_cache_dir"
+path = "tests/integration/no_cache_dir/main.rs"
+test = false
+
+[[test]]
+name = "validation"
+path = "tests/validation/main.rs"
+test = false
+
+[dependencies]
+sha2 = "0.10"
+onig = { version = "6", default-features = false }
+base64 = "0.22"
+ort = { version = "=2.0.0-rc.10", default-features = false, features = ["std", "load-dynamic", "half"] }
+# onnx-runtime-lib: the one owner of ONNX Runtime initialization in the
+# process (RUST_ONNX_ENCODER_SPEC Part 1); half: the fp16 package's scalars.
+onnx-runtime-lib = { path = "../../../../libs/OnnxRuntimeLib/rust" }
+half = "2"
+model-runtime-kit = { path = ".." }
+context-distill-lib = { path = "../../../../libs/ContextDistillLib/rust" }
+tokenizers = { version = "=0.21.4", default-features = false, features = ["onig"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { workspace = true }
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+model-runtime-kit = { path = "..", features = ["test-seams"] }
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The Core ML execution provider for the fp16 LLMLingua package exists on
+# macOS only.
+ort = { version = "=2.0.0-rc.10", default-features = false, features = ["std", "load-dynamic", "half", "coreml"] }

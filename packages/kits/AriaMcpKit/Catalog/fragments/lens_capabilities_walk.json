@@ -1,0 +1,20 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "stage": {
+      "enum": [
+        "stage1_session_hybrid",
+        "stage2_precise_hamming"
+      ],
+      "type": "string"
+    },
+    "stoppedEarly": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "stage",
+    "stoppedEarly"
+  ],
+  "type": "object"
+}

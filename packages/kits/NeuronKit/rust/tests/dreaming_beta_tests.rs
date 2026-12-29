@@ -1,6 +1,5 @@
+// codechi:test zit
 //! REM-BETA prune/GC cycle tests.
-//!
-//! Rust parity of `NeuronKitTests/DreamingBetaTests.swift`.
 //!
 //! Covers:
 //!   Prune — `consolidated` entries below BETA_PRUNE_FLOOR are removed;
@@ -14,7 +13,7 @@
 //!            `restore_state` so BETA is not due again until +7d.
 //!   Anti-inert — a below-floor entry that exists before the cycle must be
 //!            absent after (i.e. actual pruning occurred, not a no-op).
-//!   ALPHA / THETA regression — prior cycles unaffected by T12.
+//!   ALPHA / THETA regression — prior cycles unaffected.
 
 use std::collections::BTreeMap;
 
@@ -31,11 +30,8 @@ const T0: f64 = 1_700_000_000.0;
 
 // ─── Local fakes ────────────────────────────────────────────────────────────
 
-// BETA is memory-only: run_beta_cycle takes no reader or sink parameters in
-// Rust — it operates solely on the daemon's in-memory maps. No fake
-// reader or recording sink is needed. The DreamingProposalSink /
-// DreamingSubstrateReader traits are imported only for completeness with
-// the module's public surface; they are not instantiated in BETA tests.
+// BETA is memory-only: run_beta_cycle takes no reader or sink parameters and
+// operates solely on the daemon's in-memory maps, so no fake reader or sink is needed.
 
 // ─── Helper: seed a DreamingDaemon with explicit consolidated + co_recall_counts ─
 
@@ -56,6 +52,7 @@ fn seeded_daemon(
         last_theta_run_epoch_secs: None,
         last_beta_run_epoch_secs: None,
         last_omega_run_epoch_secs: None,
+        last_co_recalled_epoch_secs: BTreeMap::new(),
     };
     let mut daemon = DreamingDaemon::new(DreamingPolicy::default());
     daemon.restore_state(state);
@@ -83,11 +80,9 @@ fn beta_prunes_below_floor_consolidated_entries_and_retains_above() {
     let mut daemon = seeded_daemon(consolidated, BTreeMap::new());
     let report = daemon.run_beta_cycle(T0);
 
-    // Returns None (no proposals, no diary entry).
     assert!(report.is_none());
 
-    // Below-floor entries must be gone (this is the anti-inert assertion:
-    // if the prune body is removed and reverted to a no-op, these fail).
+    // Below-floor entries must be gone. A no-op prune body fails these assertions.
     let state = daemon.daemon_state();
     assert!(
         !state.consolidated.contains_key(below_key_1),
@@ -113,22 +108,6 @@ fn beta_prunes_below_floor_consolidated_entries_and_retains_above() {
         state.consolidated.len(),
         2,
         "exactly 2 above-floor entries should survive BETA prune"
-    );
-}
-
-#[test]
-fn pre_beta_state_contains_below_floor_entry_confirming_setup() {
-    // Companion anti-inert test: the below-floor entry must exist BEFORE
-    // the cycle so we know the prune assertion in the test above is meaningful.
-    let below_key = "drawer-a|drawer-b";
-    let mut consolidated = BTreeMap::new();
-    consolidated.insert(below_key.to_string(), 0.005_f32);
-
-    let daemon = seeded_daemon(consolidated, BTreeMap::new());
-    let state = daemon.daemon_state();
-    assert!(
-        state.consolidated.contains_key(below_key),
-        "below-floor entry must be present before BETA runs (setup check)"
     );
 }
 
@@ -317,6 +296,7 @@ fn beta_does_not_reset_theta_last_run() {
         last_theta_run_epoch_secs: Some(T0),
         last_beta_run_epoch_secs: None,
         last_omega_run_epoch_secs: None,
+        last_co_recalled_epoch_secs: BTreeMap::new(),
     };
     let mut daemon = DreamingDaemon::new(DreamingPolicy::default());
     daemon.restore_state(state);

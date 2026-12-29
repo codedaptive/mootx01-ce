@@ -1,0 +1,64 @@
+{
+  "schema_version": 2,
+  "template": "event",
+  "parent": "Experience",
+  "shape": "fact",
+  "fields": [
+    "actor",
+    "action",
+    "object",
+    "when",
+    "where",
+    "outcome"
+  ],
+  "field_types": {
+    "actor": "string",
+    "action": "string",
+    "object": "string",
+    "when": "string",
+    "where": "string",
+    "outcome": "string"
+  },
+  "required_fields": [
+    "action"
+  ],
+  "variants": {},
+  "model_field_aliases": {
+    "actor": "Actor",
+    "action": "Action",
+    "object": "Object",
+    "when": "When",
+    "where": "Where",
+    "outcome": "Outcome"
+  },
+  "bit": 7,
+  "slot_map": {
+    "actor": [
+      "subject"
+    ],
+    "action": [
+      "event"
+    ],
+    "when": [
+      "date_as_written"
+    ],
+    "where": [
+      "place"
+    ]
+  },
+  "fixed": {},
+  "extras": [],
+  "projection": {
+    "subject": [
+      "actor",
+      "object",
+      "action"
+    ],
+    "predicates": [
+      {
+        "predicate": "attended_event",
+        "object": "action"
+      }
+    ]
+  }
+}

@@ -68,7 +68,7 @@ compute-bound in a way Hamming is not, which puts the
 methodology gate's per-axis investigation in a different regime
 than the prior decisions.
 
-### Baseline measurement before Phase 2.γ (apple-m5-max, 2026-05-18, commit `d70258a`)
+### Baseline measurement before Phase 2.γ (apple-m5-max, 2026-05-18)
 
 `simhash_block_batch`, batched mode:
 
@@ -206,7 +206,7 @@ not help, but the empirical answer is the answer."
 
 ---
 
-## Axis 2: The "1a" path — AMX/BNNS matrix multiply
+## Axis 2: The "1a" path, AMX/BNNS matrix multiply
 
 ### Theory
 
@@ -344,7 +344,7 @@ kernel layer.
 
 Candidates to be evaluated:
 
-- **ScalarKernel** — reference, always available.
+- **ScalarKernel**: reference, always available.
 - **SimdKernel-with-SimHash-override** (Phase 2.γ-1): explicit
   SIMD over hyperplanes via `SIMD4<UInt64>` packed mask layout.
   Replaces the current inherited-scalar `simhashCompute`.
@@ -466,7 +466,7 @@ Correctness preserved.
 
 ---
 
-## Phase 2.γ-1 addendum — SimdKernel SimHash measured win
+## Phase 2.γ-1 addendum: SimdKernel SimHash measured win
 
 Phase 2.γ-1 implements the Axis 1 "1" path: explicit vertical
 SIMD over packed hyperplane lanes, with a one-time packed
@@ -574,7 +574,7 @@ dispatcher policy: if SimdKernel is unconditionally chosen on
 aarch64, the per-row hot path regresses. Two resolutions:
 
    a. Keep `simhashCompute` (per-fingerprint, 4 families) on
-      scalar in SimdKernel — already done.
+      scalar in SimdKernel: already done.
    b. The harness measures `simhashBlockBatch` which is the
       bulk path; that's the path that gets the 6.5x. The hot
       single-row path is `simhashCompute` and stays scalar.
@@ -632,7 +632,7 @@ Filed as Phase 2.γ candidate #1.
 
 ---
 
-## Phase 2.γ-2 addendum — BnnsKernel SimHash measured rejection
+## Phase 2.γ-2 addendum: BnnsKernel SimHash measured rejection
 
 Phase 2.γ-2 implements the Axis 2 "1a" path: pre-encoded ±1/0
 Float32 hyperplane matrix cached on `family.canonicalHash()`,
@@ -737,7 +737,7 @@ wins at every batch size.
 
 The scoping doc's argument for BNNS was: "the hyperplane matrix
 is manifest-immutable; pre-encode once and amortize forever."
-That argument is empirically true — the cache works, the
+That argument is empirically true: the cache works, the
 encoded matrix lives across calls, the per-call cost has no
 matrix-encoding term. So why doesn't BNNS win?
 
@@ -799,12 +799,12 @@ Updated tally:
 - Phase 2.β-2(b) BnnsKernel Hamming: paper said "slow at
   typical batches"; measured 68x slower (encode cost)
 - Phase 2.β-2(c) MetalKernel: paper said "crossover 100K";
-  measured 87.5K (within 13%) — **paper right**
+  measured 87.5K (within 13%): **paper right**
 - Phase 2.γ-1 SimdKernel SimHash: paper said "might not help";
-  measured 6.5x faster — **paper wrong in useful direction**
+  measured 6.5x faster: **paper wrong in useful direction**
 - Phase 2.γ-2 BnnsKernel SimHash (this case): paper said
   "might genuinely win for bulk"; measured 3.7x slower at
-  bs=256, no positive crossover — **paper wrong in useful
+  bs=256, no positive crossover: **paper wrong in useful
   direction**
 
 The pattern remains consistent: paper analyses tend to
@@ -816,7 +816,7 @@ later operational surprise.
 ### Open questions resolved
 
 OQ #3 (BNNS matrix pre-encoding lifetime): resolved in favor
-of (b) — the kernel caches per-family-hash internally with
+of (b): the kernel caches per-family-hash internally with
 `SimhashMatrixCache`. The trait did not need to change; the
 cache is a kernel implementation detail. Concurrent access is
 guarded by `os_unfair_lock` with a build-outside-lock pattern.
@@ -856,7 +856,7 @@ or the dreaming-daemon batch index work.
 
 ---
 
-## Phase 2.γ-3 disposition — MetalKernel SimHash declined
+## Phase 2.γ-3 disposition: MetalKernel SimHash declined
 
 Phase 2.γ-3 (MetalKernel SimHash) was conditional per the
 scoping plan: implement only if Phase 2.γ-1 and 2.γ-2 do not
@@ -948,7 +948,7 @@ measurement**. The decision is defensible because:
   with measurement.
 
 The engineering-by-wallet protocol's principle is "measure
-before deciding" — not "measure everything regardless of
+before deciding": not "measure everything regardless of
 cost." Phase 2.γ-3 represents the case where the cost of
 measurement exceeds the expected value of the measurement, and
 the protocol explicitly accommodates that by allowing
@@ -997,7 +997,7 @@ record:
 
 ---
 
-## BNNSGraph disposal addendum — 2026-06-06
+## BNNSGraph disposal addendum (2026-06-06)
 
 **Hardware:** apple-m5-max. **OS:** macOS 26.5 (build 25F71).
 **Build:** release. **Methodology:** min-of-5 runs after 2 warmups.

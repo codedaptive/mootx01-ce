@@ -1,78 +1,63 @@
 // ScenarioProfile.swift
 //
-// Persisted preference signal carried alongside a tournament outcome,
-// per NEURONKIT_SPEC § 4.6.
+// Preference signal carried alongside a tournament outcome
+// (NEURONKIT_INTERFACE `ScenarioProfile`).
 //
 // `tournamentReport: TournamentReport?` is a runtime-only field.
 // `TournamentReport` carries `any BranchHandle`, which is not `Codable`,
 // so the field is excluded from JSON persistence via custom `CodingKeys`.
 // The JSON wire shape therefore never contains a `tournamentReport` key.
-// Callers that receive a `ScenarioProfile` via the NeuronKit verb layer
-// may inspect `tournamentReport` in memory; it is not reconstructed on
-// decode. This matches the spec § 4.6 intent: the report is advisory,
-// not part of the durable preference signal.
+// Callers may inspect `tournamentReport` in memory; it is not reconstructed
+// on decode (NEURONKIT_INTERFACE `ScenarioProfile`). The tournament winner
+// is advisory only (NEURONKIT_SPEC I-16).
 //
-// Bool-storage note (CLAUDE.md hard rule): the schema-invariants rule
-// forbids `public var x: Bool` *stored* properties on entities whose
-// boolean state lives in SQLite bitmap columns. ScenarioProfile is
-// not such an entity — NeuronKit never executes SQL (B-1), and
-// ScenarioProfile is a NeuronKit value type persisted through the
-// estate manifest's opaque storage path. `trainingEligible: Bool` is
-// the spec's own signature (§ 4.6) and is carried verbatim. If a
-// later mission wraps ScenarioProfile into a SQLite-backed bitmap
-// noun owned by LocusKit, the bitmap encoding lives there; the
-// NeuronKit-facing value type stays Bool to match the spec.
+// ScenarioProfile is a NeuronKit value type, not a LocusKit bitmap noun.
+// NeuronKit never executes SQL (NEURONKIT_SPEC B-1).
 
 import Foundation
 
-/// Persisted preference signal produced by `saveScenarioProfile` over
-/// a tournament outcome. Stored in the estate manifest under
-/// `scenario_profiles`; survives migration per spec § 4.6.
+/// Preference signal carried alongside a tournament outcome
+/// (NEURONKIT_INTERFACE `ScenarioProfile`).
 ///
 /// `tournamentReport` is a runtime-only field (not serialised to JSON):
 /// see the file header for the Codable exclusion rationale.
 public struct ScenarioProfile: Sendable, Equatable, Codable {
 
-    /// Stable identifier — caller-supplied or generated at save time.
+    /// Stable identifier — caller-supplied (NEURONKIT_SPEC § 2).
     public let profileID: UUID
 
     /// Human-readable name. Free-form.
     public let name: String
 
     /// Framing parameter snapshot. Stored as a stable JSON-shaped
-    /// dictionary of string-keyed string values; the spec's
+    /// dictionary of string-keyed string values; the interface's
     /// `[String: Any]` is narrowed to `[String: String]` here for
-    /// Codable conformance and bit-identical Rust round-trip. Callers
+    /// Codable conformance. Callers
     /// serialising structured data store the JSON-encoded payload as
     /// the value.
     public let framingParameters: [String: String]
 
-    /// Per-signal breakdown of the tournament's scoring. Keys are the
-    /// signal names (e.g., "averageReward"); values are the numeric
-    /// score the tournament observed.
+    /// Caller-supplied per-signal scoring breakdown. Keys are signal names;
+    /// values are their numeric scores.
     public let scoringBreakdown: [String: Double]
 
     /// User-tunable preference weights applied on top of the scoring
-    /// breakdown. Spec § 4.6 — saved here so future runs can replay
-    /// the preference signal without rebuilding it.
+    /// breakdown.
     public let preferenceWeights: [String: Double]
 
-    /// Wall-clock at which the profile was saved. Carried by the
-    /// caller; the substrate stores it as ISO8601 TEXT per the fleet
-    /// rule. Never derived from `Date()` inside this value type —
-    /// the caller passes `now`.
+    /// Caller-supplied instant; NeuronKit does not persist it. Its JSON form
+    /// follows the caller's encoder date strategy; conformance tests use
+    /// `.iso8601`.
     public let createdAt: Date
 
     /// Gates whether this profile's signals can be exported for
-    /// tiny-model training. Boolean per spec § 4.6 signature; see
-    /// the file header for the Bool-storage rule discussion.
+    /// tiny-model training.
     public let trainingEligible: Bool
 
-    /// Advisory tournament outcome attached at profile-save time
-    /// (NEURONKIT_SPEC § 4.6). Runtime-only: not serialised to JSON
-    /// (see the file header). `nil` on profiles decoded from persisted
-    /// storage; populated by `saveScenarioProfile` at the moment of
-    /// creation.
+    /// Tournament outcome attached at construction time. Runtime-only:
+    /// excluded from JSON; `nil` after decode
+    /// (NEURONKIT_INTERFACE `ScenarioProfile`). The winner is advisory
+    /// only (NEURONKIT_SPEC I-16).
     public let tournamentReport: TournamentReport?
 
     // MARK: - Codable
@@ -101,7 +86,6 @@ public struct ScenarioProfile: Sendable, Equatable, Codable {
         preferenceWeights = try c.decode([String: Double].self, forKey: .preferenceWeights)
         createdAt = try c.decode(Date.self, forKey: .createdAt)
         trainingEligible = try c.decode(Bool.self, forKey: .trainingEligible)
-        // Never decoded — runtime-only advisory value, not part of wire shape.
         tournamentReport = nil
     }
 
@@ -121,8 +105,9 @@ public struct ScenarioProfile: Sendable, Equatable, Codable {
             && lhs.trainingEligible == rhs.trainingEligible
     }
 
+    /// Construct a profile with caller-supplied identity and creation time.
     public init(
-        profileID: UUID = UUID(),
+        profileID: UUID,
         name: String,
         framingParameters: [String: String],
         scoringBreakdown: [String: Double],

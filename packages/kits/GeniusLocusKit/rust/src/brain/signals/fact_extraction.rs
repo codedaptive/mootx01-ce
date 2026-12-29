@@ -6,7 +6,7 @@ use crate::brain::scheduler::api::*;
 pub struct FactExtractionSignal;
 
 impl FactExtractionSignal {
-    pub const DEFAULT_CADENCE_SECONDS: u64 = 300;
+    pub const DEFAULT_CADENCE_SECONDS: u64 = 3_600;
     pub const SIGNAL_NAME: &'static str = "fact-extraction";
 
     pub fn spec<F>(cycle: Arc<F>) -> SignalSpec

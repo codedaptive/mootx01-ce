@@ -16,86 +16,447 @@
 
 [package]
 name = "mootx01-cli"
-version = "1.1.4"
+# Test programs are only the [[test]] targets listed below: tests/main.rs (its
+# modules are the ones it declares) and one program per [[test]] entry under
+# tests/integration/, a single file or a family folder's main.rs.
+autotests = false
+version = "1.1.8"
 edition = "2021"
-rust-version = "1.75"
-description = "mootx01 — ARIA MCP server and estate management CLI (Rust vertical for Linux/Windows). Conforms to CLI_SURFACE_SPEC_v1.0."
+rust-version = "1.85"
+description = "mootx01 — ARIA MCP server and estate management CLI (Rust vertical for Linux/Windows). Conforms to the mootx01 CLI contract (docs/reference/MOOTX01_CLI_SPEC.md)."
 
 [[bin]]
 name = "mootx01"
 path = "src/main.rs"
 
+# mootai, the model worker program (MODELRUNTIMEKIT_SPEC § The model worker
+# program): thin, on model-runtime-kit's ModelHost; mootx01 starts it as its
+# model child (`mootai serve`).
 [[bin]]
-name = "moot-nuextract-worker"
-path = "src/bin/moot_nuextract_worker.rs"
+name = "mootai"
+path = "src/bin/mootai.rs"
 
 [lib]
 name = "mootx01_cli"
 path = "src/lib.rs"
 
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# Integration group (scripts/moot-test reads the group from the source path under
+# tests/integration/); `test = false` keeps it out of a plain `cargo test`.
+[[test]]
+name = "upgrade_tableless_file_refusal"
+path = "tests/integration/upgrade_tableless_file_refusal.rs"
+test = false
+
+# Integration group, as above.
+[[test]]
+name = "serve_frozen_http_refusal"
+path = "tests/integration/serve_frozen_http_refusal.rs"
+test = false
+
+# Integration group, as above.
+[[test]]
+name = "serves_active_estate"
+path = "tests/integration/serves_active_estate.rs"
+test = false
+
+# Integration group, as above.
+[[test]]
+name = "serve_opening_record_units"
+path = "tests/integration/serve_opening_record_units.rs"
+test = false
+
+# Integration group, as above.
+[[test]]
+name = "gate_liveness_exit"
+path = "tests/integration/gate_liveness_exit.rs"
+test = false
+
+# dream and serve launch mootai from beside the executable, never argv[0].
+[[test]]
+name = "mootai_argv_zero"
+path = "tests/integration/mootai_argv_zero.rs"
+test = false
+
+# Dream and drain notice when no extractor is available.
+[[test]]
+name = "dream_drain_no_extractor_notice"
+path = "tests/integration/dream_drain_no_extractor_notice.rs"
+test = false
+
+[[test]]
+name = "requested_posture_refusal_tests"
+path = "tests/integration/requested_posture_refusal_tests.rs"
+test = false
+
+[[test]]
+name = "requested_posture_sites_tests"
+path = "tests/integration/requested_posture_sites_tests.rs"
+test = false
+
+[[test]]
+name = "drain_without_mootai"
+path = "tests/integration/drain_without_mootai.rs"
+test = false
+
+[[test]]
+name = "drain_manifest_refresh_failure"
+path = "tests/integration/drain_manifest_refresh_failure.rs"
+test = false
+required-features = ["test-support"]
+
+[[test]]
+name = "drain_root_rebuild"
+path = "tests/integration/drain_root_rebuild.rs"
+test = false
+required-features = ["test-support"]
+
+# Child process settings and ONNX Runtime path integration.
+[[test]]
+name = "mootai_onnx_runtime_path"
+path = "tests/integration/mootai_onnx_runtime_path.rs"
+test = false
+
+[[test]]
+name = "mootai_compile"
+path = "tests/integration/mootai_compile.rs"
+test = false
+
+[[test]]
+name = "mootai_compile_minilm"
+path = "tests/integration/mootai_compile_minilm.rs"
+test = false
+
+[[test]]
+name = "mootai_compile_finder"
+path = "tests/integration/mootai_compile_finder.rs"
+test = false
+
+# Integration group, as above.
+[[test]]
+name = "preference_fact_extraction"
+path = "tests/integration/preference_fact_extraction.rs"
+test = false
+
+[[test]]
+name = "models_onnx_install"
+path = "tests/integration/models_onnx_install.rs"
+test = false
+
+# Integration group, as above.
+[[test]]
+name = "models_install_base_adapter"
+path = "tests/integration/models_install_base_adapter.rs"
+test = false
+
+# Integration group, as above.
+[[test]]
+name = "create_owner_only"
+path = "tests/integration/create_owner_only.rs"
+test = false
+
+# Integration group, as above.
+[[test]]
+name = "sensitivity_hashes_save_file"
+path = "tests/integration/sensitivity_hashes_save_file.rs"
+test = false
+
+# Integration group, as above.
+[[test]]
+name = "sensitivity_hashes_load_file"
+path = "tests/integration/sensitivity_hashes_load_file.rs"
+test = false
+
+# Integration group, as above.
+[[test]]
+name = "adopt_reused_estate"
+path = "tests/integration/adopt_reused_estate.rs"
+test = false
+
+# Integration group, as above.
+[[test]]
+name = "provision_database_key_backup"
+path = "tests/integration/provision_database_key_backup.rs"
+test = false
+
+# Integration group, as above.
+[[test]]
+name = "unopenable_estate_key_custody"
+path = "tests/integration/unopenable_estate_key_custody.rs"
+test = false
+
+[[test]]
+name = "manager_lane_setup_files"
+path = "tests/integration/manager_lane_setup_files/main.rs"
+test = false
+required-features = ["test-support"]
+
+# Integration group, as above.
+[[test]]
+name = "served_community_handler_for"
+path = "tests/integration/served_community_handler_for/main.rs"
+test = false
+required-features = ["test-support"]
+
+# Integration group, as above.
+[[test]]
+name = "community_contract_dispatch"
+path = "tests/integration/community_contract_dispatch/main.rs"
+test = false
+required-features = ["test-support"]
+
+# Integration group, as above.
+[[test]]
+name = "community_estate_lifecycle"
+path = "tests/integration/community_estate_lifecycle/main.rs"
+test = false
+required-features = ["test-support"]
+
+# Integration group, as above.
+[[test]]
+name = "community_lan"
+path = "tests/integration/community_lan/main.rs"
+test = false
+required-features = ["test-support"]
+
+# Integration group, as above.
+[[test]]
+name = "community_manager_lane"
+path = "tests/integration/community_manager_lane/main.rs"
+test = false
+required-features = ["test-support"]
+
+# Integration group, as above.
+[[test]]
+name = "community_obsidian"
+path = "tests/integration/community_obsidian/main.rs"
+test = false
+required-features = ["test-support"]
+
+# Integration group, as above.
+[[test]]
+name = "community_review_state"
+path = "tests/integration/community_review_state/main.rs"
+test = false
+required-features = ["test-support"]
+
+# Integration group, as above.
+[[test]]
+name = "community_transfer"
+path = "tests/integration/community_transfer/main.rs"
+test = false
+required-features = ["test-support"]
+
+# Integration group, as above.
+[[test]]
+name = "test_support_scratch_dir"
+path = "tests/integration/test_support_scratch_dir/main.rs"
+test = false
+required-features = ["test-support"]
+
+# Integration group, as above.
+[[test]]
+name = "resident_marker_start_token"
+path = "tests/integration/resident_marker_start_token.rs"
+test = false
+required-features = ["test-support"]
+
+# Integration group, as above.
+[[test]]
+name = "upgrade_schema_step_order"
+path = "tests/integration/upgrade_schema_step_order.rs"
+test = false
+required-features = ["test-support"]
+
+[[test]]
+name = "flat_layout_adoption"
+path = "tests/integration/flat_layout_adoption/main.rs"
+test = false
+required-features = ["test-support"]
+
+[[test]]
+name = "upgrade_chain_steps"
+path = "tests/integration/upgrade_chain_steps.rs"
+test = false
+required-features = ["test-support"]
+
+[[test]]
+name = "upgrade_palace_reimport_after_backfill"
+path = "tests/integration/upgrade_palace_reimport_after_backfill.rs"
+test = false
+required-features = ["test-support"]
+
+[[test]]
+name = "reindex_historical_binary"
+path = "tests/integration/reindex_historical_binary.rs"
+test = false
+
+# Integration group, as above: the model notices file and the required-model step's placement of it.
+[[test]]
+name = "model_notices"
+path = "tests/integration/model_notices.rs"
+test = false
+required-features = ["test-support"]
+
+[[test]]
+name = "required_models_credentials"
+path = "tests/integration/required_models_credentials.rs"
+test = false
+required-features = ["test-support"]
+
+[[test]]
+name = "ort_library_set"
+path = "tests/integration/ort_library_set.rs"
+test = false
+required-features = ["test-support"]
+
+[[test]]
+name = "ort_library_placement"
+path = "tests/integration/ort_library_placement.rs"
+test = false
+required-features = ["test-support"]
+
+# Integration group, as above.
+[[test]]
+name = "place_binary_preplaced_links"
+path = "tests/integration/place_binary_preplaced_links.rs"
+test = false
+
+# Integration group, as above.
+[[test]]
+name = "upgrade_converge_honest"
+path = "tests/integration/upgrade_converge_honest/main.rs"
+test = false
+
+# Integration group, as above.
+[[test]]
+name = "serve_mounts_held"
+path = "tests/integration/serve_mounts_held/main.rs"
+test = false
+
+[[test]]
+name = "multi_estate_mount"
+path = "tests/integration/multi_estate_mount/main.rs"
+test = false
+
+[[test]]
+name = "proxy_loopback"
+path = "tests/integration/proxy_loopback/main.rs"
+test = false
+
+# Integration group, as above.
+[[test]]
+name = "estate_adoption"
+path = "tests/integration/estate_adoption/main.rs"
+test = false
+required-features = ["test-support"]
+
 [target.'cfg(windows)'.dependencies]
-# Native Application Event Log and best-effort source registration.
-windows-sys = { version = "0.61.2", features = ["Win32_System_EventLog", "Win32_System_Registry", "Win32_Security", "Win32_System_Threading", "Win32_Foundation"] }
+# Native Application Event Log and best-effort source registration
+# (core/platform_log.rs; Win32_Security gates its RegCreateKeyExW and
+# ReportEventW), process handles and times, and console echo control.
+# Win32_Storage_FileSystem: FILE_FLAG_OPEN_REPARSE_POINT, which the setup
+# command's challenge-file read opens with.
+windows-sys = { version = "0.61.2", features = ["Win32_System_EventLog", "Win32_System_Registry", "Win32_Security", "Win32_System_Threading", "Win32_Foundation", "Win32_System_Console", "Win32_System_ProcessStatus", "Win32_Storage_FileSystem"] }
 
 [dependencies]
+model-runtime-kit = { path = "../../../packages/kits/ModelRuntimeKit/rust" }
+onnx-runtime-lib = { path = "../../../packages/libs/OnnxRuntimeLib/rust" }
 serde      = { version = "1", features = ["derive"] }
-serde_json = { version = "1" }
+serde_json = { workspace = true }
 # SHA-256 verification of release downloads (upgrade); same version as aria-mcp.
 sha2       = { version = "0.10" }
-# libc: mlockall/setrlimit at daemon startup to keep the resident process's
-# memory (including decrypted estate content) out of the swap file. C-1 per-crate
-# exception (approved 2026-06-18) — the standard, minimal syscall crate; std has
-# no mlockall. Best-effort and non-fatal; the estate file is encrypted at rest
-# regardless.
+# hmac + sha2 0.11 (renamed): the manager lane's HMAC-SHA256, PBKDF2 and
+# SHA-256 (community/manager_lane). hmac 0.13 is built on digest 0.11, which
+# pairs with sha2 0.11, not the 0.10 above; only the manager lane names it.
+hmac       = { version = "0.13" }
+sha2_0_11  = { package = "sha2", version = "0.11" }
+# getrandom: the manager lane's random bytes (setup codes, nonces, exchange
+# ids, tokens) from the operating system's generator.
+getrandom  = { version = "0.3" }
+# libc: the per-crate exception to the C-1 doctrine constraint on external
+# dependencies: the standard, minimal syscall crate, because std has none of
+# these calls. Every call is Unix-only, except the EFBIG constant noted below.
+# What calls it:
+#   serve.rs            mlockall, setrlimit: keep the resident process's memory
+#                       (including decrypted estate content) out of the swap file;
+#                       best-effort and non-fatal, protects RAM only, and the
+#                       on-disk posture is the estate's own.
+#   drain.rs, dream.rs  setsid: run the finisher in its own session so a
+#                       process-group kill aimed at its script does not reach it.
+#   bin/mootai/peak_resident_bytes.rs  getrusage: the bench process's own peak resident memory;
+#   bin/mootai/bench.rs getppid: the bench holder exits when its parent is gone.
+#   commands/install/estate_file_can_be_read.rs  access: whether an estate file can be read.
+#   commands/models/system_fetch.rs  O_NOFOLLOW and O_NONBLOCK on the one checked open of a
+#                       model package file (a link or a FIFO is refused);
+#                       mkfifo in a test.
+#   core/create_owner_only.rs   O_NOFOLLOW on the exclusive create (a link is refused).
+#   commands/manager_lane_setup/owner_files.rs  getuid: the user id the daemon's
+#                       challenge file must be owned by.
+#   commands/manager_lane_setup/read_challenge_file_as.rs  O_NOFOLLOW and O_NONBLOCK
+#                       on the open of that file (a link is refused; a FIFO cannot
+#                       block the open).
+#   community/manager_lane/file_verifier_store.rs  EFBIG: the error code for a
+#                       verifier file over its size cap (a constant, used on every platform).
+#   commands/upgrade/is_live_mootx01.rs  kill (signal 0), proc_pidpath (macOS): is this pid a live
+#                       mootx01 process.
+#   core/resident_marker/process_start_token.rs  proc_pidinfo (macOS): a process's start time.
+#   core/platform_log.rs        openlog, syslog: the Unix system log.
+#   core/unlock_authority/read_password_line.rs  tcgetattr, tcsetattr: read a password with
+#                               terminal echo off.
+# Tests also call it (tests/kgf_acceptance/support.rs, tests/tty_password.rs).
 libc       = { version = "0.2" }
 
 # The complete Rust ARIA server (stdio + HTTP loops, backend selection,
 # Autonomic Governor). `serve` is a thin translation of spec flags onto
 # this library's ServerConfig.
-aria-mcp = { path = "../../../packages/kits/AriaMcpKit/rust" }
-# moot-product-identity: install.rs calls settings::seed_defaults_if_absent to
-# write the daemon.stats_store default to config.json (R6, 2026-09-09). Already
+aria-mcp = { path = "../../../packages/kits/AriaMcpKit/rust", features = ["native-classifier", "native-recall-compression", "arctic-selector"] }
+serving-lib = { path = "../../../packages/libs/ServingLib/rust" }
+# moot-product-identity: install_convergence/seed_settings_defaults.rs (reached from `run` in install.rs) calls settings::seed_defaults_if_absent to
+# write the daemon.stats_store default to config.json. Already
 # a transitive dep via aria-mcp; named directly so the install command can
 # reference the crate explicitly.
 moot-product-identity = { path = "../../../packages/libs/MootProductIdentity/rust" }
-# Reuse-estate installer repair: open the existing SQLCipher database with its
-# sibling install key, then retire the legacy Rust audit-column dialect before
-# the new binary serves it. Both crates are already in the product graph via
-# aria-mcp; naming them directly keeps the install code plain and removable.
+# Reuse-estate adoption: `adopt_reused_estate` opens the existing database
+# through persistence-kit with no encryption key; it refuses a store below the current
+# storage layout before the new binary serves it. The crate is in the product graph
+# via aria-mcp; naming it directly keeps the install code plain and removable.
 persistence-kit = { path = "../../../packages/kits/PersistenceKit/rust" }
-rusqlite = { version = "0.31", features = ["bundled-sqlcipher-vendored-openssl"] }
+rusqlite = { workspace = true }
+# sqlcipher: the vendored engine's path crate, named here by the convention that every
+# crate enabling rusqlite's `sqlcipher` feature names it (packages/libs/SQLCipher/AGENTS.md).
+# The linked-engine test module also names it with `extern crate sqlcipher;`.
+sqlcipher = { path = "../../../packages/libs/SQLCipher/rust" }
+estate-encryption = { path = "../../../packages/libs/EstateEncryption/rust" }
 # queuekit: dream command acquires the "dreaming" DrainLease to prevent
 # concurrent dreamers for the same estate. Already
-# a transitive dep via aria-mcp; named here so commands/dream.rs can
+# a transitive dep via aria-mcp; named here so commands/dream/run.rs can
 # import DrainLease explicitly. Per in-repository dependency direction.
 queuekit = { path = "../../../packages/kits/QueueKit/rust", features = ["persistencekit"] }
 # uuid: per-process instance token for the dreaming DrainLease — prevents
-# a reused PID after a crash from impersonating the prior lease holder.
+# a reused PID after a crash from impersonating the prior lease holder —
+# and the dream command's session id (`mint_dream_session_id`, commands/dream/mint_dream_session_id.rs).
 uuid = { version = "1", features = ["v4"] }
 # trash: data-retention on uninstall/reinstall — estate + moot-mgr databases
 # move to the platform trash (macOS Trash / Recycle Bin / XDG trash) instead
 # of hard deletion, so a destructive confirmation still leaves a recovery
 # window. Swift's macOS leg uses FileManager.trashItem for the same contract.
 trash = "5.2.3"
-# locus-kit + vault-kit: the `mootx01 upgrade` kg_facts identity backfill
-# (MXE-MI). locus-kit owns the backfill (kg_fact_identity_backfill) and the
-# schema ladder that adds the identity columns; vault-kit supplies the
-# DrawerMapping stable-source-key resolver, injected at this app layer
-# because locus-kit sits below vault-kit and must not depend on it. Both
-# crates are already in the product graph via aria-mcp; naming them directly
-# keeps the upgrade wiring plain and removable (same rationale as
-# persistence-kit above). locus-kit also serves the installer reuse
-# integration gate in this crate's tests.
 locus-kit = { path = "../../../packages/kits/LocusKit/rust" }
 vault-kit = { path = "../../../packages/kits/VaultKit/rust" }
 # genius-locus-kit + genius-locus-kit-migrations: `mootx01 upgrade`
-# shared-content reclaim (MXE_RC_01). EstateCoordinator::open is the
-# migration-host seam; SharedContentMigrationExt provides the P5 step.
+# shared-content reclaim. EstateCoordinator::open is the
+# migration-host seam; SharedContentMigrationExt provides the shared-content reclaim step.
 # Both are already in the product graph via aria-mcp; naming them directly
 # keeps the upgrade wiring plain and removable.
 genius-locus-kit = { path = "../../../packages/kits/GeniusLocusKit/rust" }
-genius-locus-kit-migrations = { path = "../../../packages/kits/GeniusLocusKit/rust-migrations" }
-# corpus-kit: `mootx01 upgrade` corpus-counts migration (CORPUS-COUNTS-01).
+genius-locus-kit-migrations = { path = "../../../packages/kits/GeniusLocusKit/rust/schema-migrations" }
+locus-kit-schema-migrations = { path = "../../../packages/kits/LocusKit/rust/schema-migrations" }
+persistence-kit-schema-migrations = { path = "../../../packages/kits/PersistenceKit/rust/schema-migrations" }
+# corpus-kit: `mootx01 upgrade` corpus-counts migration.
 # Owns the reindex latch (reindex_required) called at the tail of the
 # vocab-table clear + counts-blob zeroing step. Already in the product graph
 # via aria-mcp; naming it directly keeps the upgrade wiring plain and
@@ -104,37 +465,44 @@ corpus-kit = { path = "../../../packages/kits/CorpusKit/rust" }
 # synapsekit + substrate-kernel: the span-encode and vector-reclaim steps of
 # `mootx01 upgrade` write encoder span rows (VectorStore::write_span_vectors,
 # int8_vec::quantize) and reclaim the retired dense-family rows
-# (VectorStore::reclaim_retired_vector_rows). Both were resolving transitively
+# (VectorStore::reclaim_retired_vector_rows). Both also resolve transitively
 # through genius-locus-kit; naming them keeps the upgrade wiring explicit.
 synapsekit = { path = "../../../packages/kits/SynapseKit/rust" }
 substrate-kernel = { path = "../../../packages/libs/SubstrateKernel/rust" }
-fact-extraction-kit-providers = { path = "../../../packages/kits/FactExtractionKit/rust-providers", features = ["candle"] }
+# substrate-types: epoch_millis_from_secs, the one f64-seconds-to-milliseconds
+# narrowing (`mootx01 dream` / `drain` now_ms). It also resolves transitively
+# through the kits; naming it makes the dependency explicit.
+substrate-types = { path = "../../../packages/libs/SubstrateTypes/rust" }
+fact-extraction-kit-providers = { path = "../../../packages/kits/FactExtractionKit/rust/providers" }
+# fact-extraction-kit: `mootx01 upgrade` names the installed selector
+# package's FactTemplateLibrary when it re-projects stored template facts.
+# Already in the product graph via genius-locus-kit; named directly because a
+# crate cannot name a transitive dependency's types.
+fact-extraction-kit = { path = "../../../packages/kits/FactExtractionKit/rust" }
 # corpus-kit-providers: the span-encode backfill and the upgrade steps use
 # the encoder factory and BASIS_FORMAT_VERSION directly. Already in the
 # product graph via aria-mcp; naming it directly keeps the commands plain
 # and removable (same rationale as persistence-kit above).
-corpus-kit-providers = { path = "../../../packages/kits/CorpusKit/rust-providers" }
-# is upstream of locus-kit in the dependency graph.
+corpus-kit-providers = { path = "../../../packages/kits/CorpusKit/rust/providers" }
 
 # unicode-normalization: NFC normalization for the review engine's normalize_subject.
-# Required for F9 parity: Swift uses precomposedStringWithCanonicalMapping (NFC) to
-# normalize subject strings before duplicate-detection comparison. Without NFC, a
+# Swift uses precomposedStringWithCanonicalMapping (NFC) to normalize subject
+# strings before duplicate-detection comparison, and normalize_subject applies the
+# same NFC mapping so both ports compare the same normalized form. Without NFC, a
 # decomposed Unicode subject (e.g. "e" + U+0301 combining acute) would not match the
-# precomposed form ("é") in the Rust engine, causing divergence from Swift's output.
-# Authorized by the mission orchestrator as a correctness dependency (2026-08-24).
+# precomposed form ("é") and the two ports would diverge.
 unicode-normalization = "0.1"
+# unicode-segmentation: extended grapheme clusters for grapheme_prefix. Swift's
+# String.prefix(n) counts Characters (grapheme clusters), so the review previews
+# and harness subjects cut at the same boundary in both ports. Pinned to the
+# version the root lock and AriaMcpKit/GLK already use.
+unicode-segmentation = "=1.13.3"
+# tempfile: this crate's edge is off unless the test-support feature turns it on.
+tempfile = { version = "3", optional = true }
 
 [features]
-# The span-encoder runtime (candle, all-MiniLM-L6-v2) ships in the product
-# binary by default: `mootx01 serve` activates it for estates provisioned with
-# embedding_provider = "encoder" and a bundled model directory. Build with
-# `--no-default-features` for a lexical-only binary without the ML crates.
 default = ["encoder", "cross-encoder"]
 encoder = ["genius-locus-kit/encoder"]
-# The retrieval-time cross-encoder runtime (candle, ms-marco-MiniLM-L-6-v2)
-# ships in the product so an `apply` rerank directive can load the packaged
-# model directory; the kit default is off. Twin of the Swift product trait
-# `CrossEncoder` on GeniusLocusKit.
 cross-encoder = ["genius-locus-kit/cross-encoder"]
 # harness-keyfile: the benchmark harness serves scratch estates it converted
 # to ciphertext, so the open posture must consult the `db.key` file beside
@@ -142,13 +510,43 @@ cross-encoder = ["genius-locus-kit/cross-encoder"]
 # Makefile's `rust-moot-binary` target passes --features harness-keyfile so
 # the matrix lane can serve the encrypted cell.
 harness-keyfile = ["genius-locus-kit/harness-keyfile"]
+# developer: developer mode. It emits the current best version of the search
+# results and writes every ranking signal to a log file, so the formula can be
+# analysed without re-running the data. Its answers may differ from non-developer
+# mode, because new algorithms are tried here before they reach the product.
+# Off by default; the bench Makefile's `rust-moot-binary` target passes it.
+developer = ["aria-mcp/developer", "genius-locus-kit/developer"]
+# amk-community-hook: builds the code that names AriaMcpKit's Rust community
+# hook (CommunityToolHandler and its attach_estate, FirstPartyRecallPolicy,
+# runtime::run_mounted_with). Off in product builds; on in the zone's first
+# test set, through [package.metadata.moot-test] test-features.
+amk-community-hook = []
+# vault-resident-hook: builds the code that names VaultKit's Rust resident
+# service (VaultResidentService, VaultResidentConfig, ResidentClock):
+# `ResidentVaultSync` and the Obsidian coordinator that
+# `community_dispatch_for` sets over it (R-364, S-553). VaultKit provides
+# those names. Off in product builds; on in the zone's first test set, through
+# [package.metadata.moot-test] test-features.
+vault-resident-hook = []
+test-support = ["dep:tempfile"]
+
+[package.metadata.moot-test]
+test-features = ["test-support", "amk-community-hook", "vault-resident-hook"]
+extra-test-features = [["test-support"]]
 
 [dev-dependencies]
-# genius-locus-kit/test-seams: EstateCatalog::set_configuration_directory_override,
-# so the db command tests run on a scratch catalog instead of the machine's.
+# LoRA base and adapter fixture bytes (model_runtime_kit::lora_fixture::LoraFixture) are test-only in ModelRuntimeKit.
+model-runtime-kit = { path = "../../../packages/kits/ModelRuntimeKit/rust", features = ["test-seams"] }
 genius-locus-kit = { path = "../../../packages/kits/GeniusLocusKit/rust", features = ["test-seams"] }
-# tempfile: temporary directories for sensitivity_hashes unit tests.
+aria-mcp = { path = "../../../packages/kits/AriaMcpKit/rust", features = ["test-support"] }
+# tempfile: scratch directories for unit tests and the file-writing integration tests.
 tempfile = "3"
+# synapsekit/test-support: the direct VectorStore constructors (new, open and
+# their variants) are test-only in SynapseKit; the upgrade integration tests
+# (tests/upgrade/schema_and_reclaim.rs) and the upgrade unit tests build a store on a scratch
+# storage. Production code reaches the store through the shared per-storage
+# lookup and never constructs one directly.
+synapsekit = { path = "../../../packages/kits/SynapseKit/rust", features = ["test-support"] }
 # context-distill-lib: the upgrade convergence test stamps rows with the
 # library's source digest to prove regeneration under the currency rule.
 context-distill-lib = { path = "../../../packages/libs/ContextDistillLib/rust" }

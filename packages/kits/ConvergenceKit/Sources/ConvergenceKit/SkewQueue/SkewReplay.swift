@@ -1,6 +1,6 @@
 // SkewReplay.swift
 //
-// Replay helper for the schema-skew pending queue (R9, CVK-ICLOUD P3-M4).
+// Replay helper for the schema-skew pending queue.
 //
 // Called from enable() after the side schema is ensured. Drains records
 // from the pending-skew table whose schema_version equals the now-active
@@ -14,9 +14,11 @@
 // the observers are not yet listening.
 //
 // Applies and deletes are separate steps so the caller can log success
-// and failure counts before removing entries. deleteApplied removes only
-// the IDs of successfully replayed records; entries that failed to apply
-// are left in the table for the next enable() attempt.
+// and failure counts before removing entries. An entry leaves the table
+// after a successful apply, or when the storage refuses the write that
+// applies it (StorageError.constraintViolation); an entry that fails for any
+// other reason, a failed read during the apply included, stays in the table
+// for the next enable() attempt.
 
 import Foundation
 import PersistenceKit
@@ -30,10 +32,11 @@ public enum SkewReplay {
 
     /// Fetch all entries whose `schema_version` equals `currentVersion`.
     ///
-    /// Does NOT delete the entries — the caller must confirm successful apply
-    /// by passing IDs to `deleteApplied`. This read-without-consume pattern
-    /// means a process death during replay leaves entries intact for the
-    /// next enable().
+    /// Does NOT delete the entries: the caller passes to `deleteApplied` the
+    /// IDs of entries that applied successfully or whose applying write the
+    /// storage refused (`constraintViolation`); any other failure stays queued. This
+    /// read-without-consume pattern means a process death during replay
+    /// leaves entries intact for the next enable().
     ///
     /// - Parameters:
     ///   - currentVersion: The manifest's schemaVersion after the update.
@@ -55,12 +58,11 @@ public enum SkewReplay {
                 .int(Int64(currentVersion))
             )
         )
-        let decoder = JSONDecoder()
         var result: [(id: UUID, record: SyncRecord)] = []
         for row in rows {
             guard case .uuid(let id) = row["id"],
                   case .blob(let payload) = row["payload"],
-                  let record = try? decoder.decode(SyncRecord.self, from: payload)
+                  let record = try? SyncWireJSON.decode(SyncRecord.self, from: payload)
             else { continue }
             result.append((id: id, record: record))
         }
@@ -71,7 +73,9 @@ public enum SkewReplay {
 
     /// Delete the entries with the given IDs from the pending-skew table.
     ///
-    /// Called after successful `applyInbound` for each replayed entry.
+    /// Called with the IDs of replayed entries that applied successfully or
+    /// whose applying write the storage refused (`constraintViolation`); an
+    /// entry whose apply failed for any other reason is not passed and stays queued.
     /// Uses `deleteSync` so the removal does not produce outbox entries (I-10).
     ///
     /// - Parameters:
@@ -95,7 +99,7 @@ public enum SkewReplay {
     // MARK: - Count held entries
 
     /// Return the total number of entries in the pending-skew table,
-    /// regardless of schema_version. Used to emit
+    /// regardless of schema_version. Feeds
     /// `SyncEvent.recordsHeldForMigration(count:)` after replay when
     /// higher-version records remain.
     ///

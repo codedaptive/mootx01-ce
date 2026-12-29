@@ -1,0 +1,28 @@
+# timestamp_whole_seconds.tsv: shared fixture for the whole-second timestamp writer
+# (Swift ISO8601.wholeSecondString(epochMilliseconds:), Rust format_iso8601_whole_seconds).
+# Columns: epoch milliseconds, the exact text both ports write for it, a label.
+# The instant is clamped to 0001-01-01T00:00:00.000Z..9999-12-31T23:59:59.999Z, then floored to its
+# second (euclidean, so -1 ms is 1969-12-31T23:59:59Z). Four-digit years, no sign, trailing Z.
+# The calendar is proleptic Gregorian for every year 0001-9999 (no Julian dates before 1582-10-15).
+# Lines starting with # are comments. Values computed with Python datetime (proleptic Gregorian).
+0	1970-01-01T00:00:00Z	epoch
+1700000000000	2023-11-14T22:13:20Z	ordinary
+1700000000999	2023-11-14T22:13:20Z	ordinary-last-ms-floors
+1709164800000	2024-02-29T00:00:00Z	leap-day
+-1	1969-12-31T23:59:59Z	minus-1ms-floors
+-999	1969-12-31T23:59:59Z	minus-999ms-floors
+-1000	1969-12-31T23:59:59Z	minus-1s
+-1001	1969-12-31T23:59:58Z	minus-1001ms-floors
+-28502755200000	1066-10-14T00:00:00Z	hastings
+-28502755199999	1066-10-14T00:00:00Z	hastings-first-ms-floors
+-12219292801000	1582-10-14T23:59:59Z	last-second-before-gregorian-adoption
+-12219292800001	1582-10-14T23:59:59Z	last-ms-before-gregorian-adoption
+-12219292800000	1582-10-15T00:00:00Z	gregorian-adoption
+-62135596800000	0001-01-01T00:00:00Z	floor-bound
+-62135596800001	0001-01-01T00:00:00Z	below-floor-clamps
+-62167219200000	0001-01-01T00:00:00Z	year-zero-clamps
+-9223372036854775808	0001-01-01T00:00:00Z	i64-min-clamps
+253402300799000	9999-12-31T23:59:59Z	ceiling-second
+253402300799999	9999-12-31T23:59:59Z	ceiling-bound-floors
+253402300800000	9999-12-31T23:59:59Z	above-ceiling-clamps
+9223372036854775807	9999-12-31T23:59:59Z	i64-max-clamps

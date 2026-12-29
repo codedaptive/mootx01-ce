@@ -24,7 +24,7 @@ public enum BitwisePrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "bitwise",
         cookbookSection: "§8.6",
-        referenceFile: "glref-swift-BitwiseArithmetic.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-BitwiseArithmetic.swift",
         generate: generate,
         validate: validate
     )
@@ -71,7 +71,7 @@ public enum BitwisePrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-BitwiseArithmetic.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-BitwiseArithmetic.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

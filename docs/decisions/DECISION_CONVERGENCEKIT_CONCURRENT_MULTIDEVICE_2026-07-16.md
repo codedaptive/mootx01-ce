@@ -1,8 +1,9 @@
 ---
+version: 1.0.2
 status: accepted
 question: What architecture governs running one MOOTx01 estate on multiple Apple machines simultaneously via iCloud, and what transport and coordination hardening is required?
 authors: MOOTx01 maintainers
-date: 2026-07-16
+date: 2026-10-26
 relates_to:
   - docs/reference/CONVERGENCEKIT_SPEC.md
   - docs/reference/CONVERGENCEKIT_INTERFACE.md
@@ -88,17 +89,17 @@ architectural contract established by this decision.
 
 ## Requirements
 
-**N1 — Echo suppression.**
+**N1: Echo suppression.**
 `applyInbound` writes through the receiver's `rowStore` (invariant
 I-3), which fires `StorageObserver`. The engine's own observer task,
 registered at `enable` time, records the resulting change event into
-`pendingOutbound` and schedules a push — sending back to the remote
+`pendingOutbound` and schedules a push: sending back to the remote
 machine a record it just delivered. With two live machines, every
 record ping-pongs indefinitely; neither machine converges.
 
 Requirement: an inbound apply must never re-enter the outbox.
 
-**Accepted mechanism (per Kong Q2 REWORK adjudication):** PersistenceKit
+**Accepted mechanism (per the Q2 architecture review):** PersistenceKit
 stamps an `origin` field on `TableChange` at write time. The field takes
 one of two values: `local` (every caller-initiated write) or `syncApply`
 (writes issued by `applyInbound`). Inbound applies are issued through an
@@ -109,9 +110,9 @@ enter the outbox. A genuine local write that arrives concurrently with an
 inbound apply always carries `origin == local` and is never suppressed.
 
 **Why the keyed suppression window was rejected:** the straightforward
-alternative — a `Set<String>` keyed on `"table:rowKey"` held in the
-engine actor, set before `upsert` inside `applyInbound` and cleared after
-— is unsound on the SQLite production backend for two reasons. First,
+alternative (a `Set<String>` keyed on `"table:rowKey"` held in the
+engine actor, set before `upsert` inside `applyInbound` and cleared after)
+is unsound on the SQLite production backend for two reasons. First,
 SQLite observer delivery is fire-and-forget: `notifyObservers` spawns a
 `Task { await r.notify(change) }` per change with no ordering guarantee,
 so the echo notification can arrive at `recordOutbound` after `applyInbound`
@@ -124,14 +125,14 @@ suppress genuine local writes or fail to suppress echoes under the right
 scheduling order.
 
 **Accepted cost:** this mechanism requires adding an `origin` field to
-`TableChange` in PersistenceKit — a type extension with its own blast
+`TableChange` in PersistenceKit, a type extension with its own blast
 radius. The full specification is deferred to `PERSISTENCEKIT_SPEC.md`
-and the implementing mission (P1-M1). No PersistenceKit changes are in
-scope for P0 missions.
+and the implementing change. No PersistenceKit changes are in
+scope for P0 work.
 
-**N2 — Device slot registry with fenced eviction.**
-The HLC packs node identity in 4 bits (CKRecordMapping wire layout —
-physical 48b | logical 12b | node 4b — spec B-6),
+**N2, Device slot registry with fenced eviction.**
+The HLC packs node identity in 4 bits (CKRecordMapping wire layout,
+physical 48b | logical 12b | node 4b: spec B-6),
 yielding 16 addressable node values, of which node 0 is permanently
 reserved: earlier shipped code fabricated HLCs with node 0, so no
 registry-assigned identity may ever be ambiguous against those
@@ -140,16 +141,16 @@ current implementation draws
 `Int32.random(in: 1...0x0F)` per launch with no persistence and no
 coordination. Two machines collide with probability ≈1/15 per session
 pair, producing colliding HLCs whose LWW ties resolve differently on
-different replicas — silent, undetectable divergence.
+different replicas: silent, undetectable divergence.
 
 Requirement: a slot registry of 15 well-known CloudKit records
-(slots 1–15) in the manifest's own sync zone — one engine, one zone,
+(slots 1–15) in the manifest's own sync zone: one engine, one zone,
 one registry. A device claims a slot via a conditional CloudKit save on
 the record change tag (compare-and-swap, the only conflict-free
 reservation primitive the private database provides). A slot
 assignment is `(slot, epoch)`, not `slot` alone.
 
-On exhaustion — all slots occupied by recently-active devices — the
+On exhaustion (all slots occupied by recently-active devices) the
 engine evicts the oldest-inactive slot **and** bumps its epoch. A
 device that returns after being evicted holds a superseded
 `(slot, epoch)` pair. It must receive a distinct `reenrollRequired`
@@ -159,7 +160,7 @@ slot, then resumes normal operation.
 Rationale for fenced eviction: naive eviction without epoch fencing
 is worse than exhaustion. An evicted machine does not know it was
 evicted; two live devices sharing a node ID produce colliding HLCs
-whose LWW ties resolve differently on different replicas — the
+whose LWW ties resolve differently on different replicas: the
 definition of silent divergence. Fenced eviction fails loudly at the
 enrollment boundary; all records after re-enrollment carry an
 unambiguous node identity. Ordering is sound retroactively: eviction
@@ -169,17 +170,17 @@ everything the evicted identity ever wrote. The real limit is 15
 simultaneously active machines; hitting it raises `slotExhausted`,
 which is loud, not silent.
 
-Rejected alternative — widening the node field: the `CKRecordMapping`
+Rejected alternative: widening the node field: the `CKRecordMapping`
 CloudKit wire layout (physical 48b | logical 12b | node 4b, spec B-6)
 is a CloudKit-only format that limits nodes to 4 bits. Widening would
 break the CloudKit wire format with blast radius across all
 `_ck_sync_meta` and `_ck_outbox` side tables. (Note: `SubstrateTypes.HLC.packed`
-uses a distinct layout — node 8b | logical 16b | physical 40b — and is
+uses a distinct layout (node 8b | logical 16b | physical 40b) and is
 not the gating constraint here; the 4-bit limit is specific to
 CKRecordMapping.) The registry provides headroom for up to 15 concurrent
 machines via one side table without touching the wire format.
 
-**N3 — Convergence loop.**
+**N3: Convergence loop.**
 Outbound: debounce the outbox drain on local writes to prevent
 per-keystroke push storms.
 
@@ -197,10 +198,10 @@ cycle sooner than the idle cadence would. Silent push is an
 optimization; it is never required for correctness. All multi-device
 behaviour must be sound under polling alone.
 
-**N4 — Swift-leg exclusivity.**
+**N4: Swift-leg exclusivity.**
 CloudKit has no Rust API. The no-FFI rule between Swift and Rust legs
 is immutable. Therefore the CloudKit sync backend is Swift-vertical
-only — the same precedent as Metal compute kernels, which have no
+only: the same precedent as Metal compute kernels, which have no
 Rust path and none is planned. Vocabulary and wire-format changes
 (SyncRecord encoding, TypedValue discriminators) still carry
 byte-identical Rust twins per C-8 and B-4. The Rust vertical's
@@ -220,8 +221,8 @@ without eliminating the convergence problem.
 
 The fenced slot registry (N2) closes the node-collision failure mode
 without touching the wire format or the conformance harness.
-Alternative approaches — random re-roll on detected collision,
-widening the node field — either require detecting a collision after
+Alternative approaches (random re-roll on detected collision,
+widening the node field) either require detecting a collision after
 divergence has already occurred (too late for LWW correctness) or
 break the wire format across both legs (unacceptable blast radius).
 
@@ -245,7 +246,7 @@ Source: `packages/kits/ConvergenceKit/Sources/ConvergenceKitCloudKit/
 CloudKitSyncEngine.swift`. Each finding is keyed to the line(s)
 verified in the source file at time of audit.
 
-**D1 — Delete fan-out across all tables (lines 320–329).**
+**D1: Delete fan-out across all tables (lines 320–329).**
 Inbound deletions carry only a `CKRecord.ID`, which encodes row key
 and zone but not record type. The engine iterates every non-`pushOnly`
 manifest table and attempts deletion against each one. A deletion
@@ -253,32 +254,32 @@ intended for one table silently fires against every synced table that
 happens to share the same primary-key UUID value. Addressed by R7
 (route deletions by record type; carry deletion HLCs).
 
-**D2 — Deletions bypass HLC (line 328).**
+**D2: Deletions bypass HLC (line 328).**
 The delete loop calls `storage.rowStore.delete(...)` with no HLC
 comparison. A stale delete from a slow device beats a newer edit from
 a faster device, discarding the edit. Spec B-4 requires the same HLC
 gate on deletes as on updates. Addressed by R7.
 
-**D3 — `pendingOutbound` cleared before transport (lines 188–189).**
+**D3: `pendingOutbound` cleared before transport (lines 188–189).**
 `push()` captures the pending array and calls `removeAll()` before the
 `modifyRecords` call at line 240. A transport failure loses the entire
 pending batch permanently; the records are not re-queued. Addressed by
 R4 (durable outbox; clear entries only on per-record confirmation).
 
-**D4 — `serverChangeToken` not persisted (line 99).**
+**D4: `serverChangeToken` not persisted (line 99).**
 `serverChangeToken` is an actor variable. Every process launch
 re-pulls the full zone from the beginning rather than from the last
 known position. Addressed by R5 (persist the token per zone; handle
 `changeTokenExpired` by resetting and re-pulling).
 
-**D5 — `modifyRecords` per-record results discarded (lines 240–248).**
+**D5: `modifyRecords` per-record results discarded (lines 240–248).**
 `modifyRecords(atomically: false)` returns per-record results for
 partial-success handling. The result is assigned to `_`; records
 rejected by CloudKit (quota, size, server conflict) are counted as
 successfully pushed. Addressed by R6 (consume per-record results;
 return failed records to the outbox).
 
-**D6 — Synthetic `pushCompleted` start signal double-fires
+**D6: Synthetic `pushCompleted` start signal double-fires
 (lines 185 and 253).**
 `push()` emits `.pushCompleted(receipt: .empty)` at line 185 before
 any work begins, then emits `.pushCompleted(receipt: receipt)` at
@@ -294,3 +295,9 @@ Accepted (2026-07-16). Operational-store requirements R1–R10 are blocking
 scope for ConvergenceKit v1.1. N1–N4 above extend that scope for
 multi-device correctness. Their durable contract lives in
 `docs/engineering/SYSTEM_ENGINEERING_REFERENCE.md` § 4.3.
+
+## Changelog
+
+- 1.0.2 (2026-10-26): Team-process words reworded for publication (K-722).
+- 1.0.1 (2026-10-25): Wording: team agent name removed (machinery, R-137). No contract change.
+- 1.0.0 (2026-07-16): Decided.

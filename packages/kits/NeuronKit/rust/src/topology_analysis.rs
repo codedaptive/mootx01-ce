@@ -1,14 +1,11 @@
-//! TopologyAnalysis — the estate topology snapshot (VIZ_V2). Surfaces
+//! TopologyAnalysis — the estate topology snapshot. Surfaces
 //! SubstrateML's gated Louvain `CommunityDetection` and `EigenvalueCentrality`
 //! over a WEIGHTED graph assembled from drawer/tunnel/KGFact descriptors,
 //! then shapes the result for the /api/graph wire. Owns no math (I-17);
 //! pure and total (I-18) — no store access, no clocks.
 //!
-//! Peer of the Swift `NeuronKit.graphTopology(drawers:tunnels:facts:)` in
-//! `Lenses/TopologyAnalysis.swift` — relocated from the composition layer
-//! (Swift GLK / the Rust ARIA handler's inline assembly) because analysis is
-//! NeuronKit's lane. Callers perform the estate reads and hand plain
-//! descriptors here.
+//! Analysis lives in NeuronKit rather than the composition layer. Callers
+//! perform the estate reads and hand plain descriptors here.
 //!
 //! Unlike Keystones/Constellation (unit-weight per SPEC § 7.1), topology
 //! assembles a weighted graph: tunnel 1.0 (explicit structural link),
@@ -17,454 +14,39 @@
 //! non-"000" udc_code bonded in a star from the earliest-filed member).
 //! Lattice overlays are emitted on the wire but do not feed centrality or
 //! Louvain; default topology clusters on explicit/semantic structure.
+//
+// Over 150 lines only because the inline test module stays in the root so test IDs hold (S-540); the code above the tests is 47 lines.
 
-use std::collections::{BTreeMap, HashMap};
+mod topology_max_passes;
+mod topology_max_levels;
+mod topology_resolution;
+mod kgfact_clique_cap;
+mod topology_drawer_input;
+mod topology_tunnel_input;
+mod topology_fact_input;
+mod graph_topology_node;
+mod graph_topology_edge;
+mod graph_topology_community;
+mod graph_topology_type;
+mod epoch_to_iso8601;
+mod graph_topology;
 
-use substrate_ml::community_detection::CommunityDetection;
-use substrate_ml::eigenvalue_centrality::EigenvalueCentrality;
+pub use topology_max_passes::TOPOLOGY_MAX_PASSES;
+pub use topology_max_levels::TOPOLOGY_MAX_LEVELS;
+pub use topology_resolution::TOPOLOGY_RESOLUTION;
+pub use kgfact_clique_cap::KGFACT_CLIQUE_CAP;
+pub use topology_drawer_input::TopologyDrawerInput;
+pub use topology_tunnel_input::TopologyTunnelInput;
+pub use topology_fact_input::TopologyFactInput;
+pub use graph_topology_node::GraphTopologyNode;
+pub use graph_topology_edge::GraphTopologyEdge;
+pub use graph_topology_community::GraphTopologyCommunity;
+pub use graph_topology_type::GraphTopology;
+pub use epoch_to_iso8601::epoch_to_iso8601;
+pub use graph_topology::graph_topology;
 
-/// Louvain passes per level for the topology snapshot. Higher than the lens
-/// default (10) because the dashboard graph is read far less often than the
-/// lens surfaces and benefits from the extra convergence on larger estates.
-/// Mirrors Swift `NeuronKit.topologyMaxPasses`.
-pub const TOPOLOGY_MAX_PASSES: usize = 20;
-
-/// Maximum phase-2 aggregation levels for full Louvain. Typical convergence
-/// is 2-4 levels; 10 is generous headroom that still bounds the worst case.
-/// Mirrors Swift `NeuronKit.topologyMaxLevels`.
-pub const TOPOLOGY_MAX_LEVELS: usize = 10;
-
-/// Louvain resolution (Reichardt-Bornholdt gamma) for the community lenses.
-/// Chosen for the explicit/semantic graph (tunnels + KGFact). Lattice/FDC
-/// address overlays are deliberately excluded from Louvain so an address
-/// cluster cannot manufacture a fake topology continent. Mirrors Swift
-/// `NeuronKit.topologyResolution`.
-pub const TOPOLOGY_RESOLUTION: f64 = 0.05;
-
-/// Maximum number of drawers per KGFact subject group bonded into the
-/// shared-subject clique. Planned hardening: a subject shared by many drawers
-/// (generic label or data-quality issue) generates O(n²) adjacency edges;
-/// capping at KGFACT_CLIQUE_CAP limits one group to at most
-/// KGFACT_CLIQUE_CAP*(KGFACT_CLIQUE_CAP-1)/2 = 1 225 edges. Drawers beyond
-/// the cap are excluded from bonding for that subject — they still appear in
-/// the graph as isolated or tunnel-bonded nodes. Cap hit is printed once per
-/// group (no subject content — avoids logging user data).
-/// Parity-aligned with `NeuronKit.kgFactCliqueCap` in TopologyAnalysis.swift.
-pub const KGFACT_CLIQUE_CAP: usize = 50;
-
-// MARK: input descriptors
-
-/// One drawer, reduced to the fields topology analysis reads. The caller
-/// resolves store state (including the tombstone instant) before
-/// constructing descriptors — this module never touches a store.
-#[derive(Clone, Debug, PartialEq)]
-pub struct TopologyDrawerInput {
-    pub id: String,
-    /// Lattice address; "" = unanchored sentinel.
-    pub udc_code: String,
-    /// Ingest clock, epoch seconds — the alive(t) playback boundary.
-    pub filed_at: i64,
-    /// Event time, epoch seconds — the recency signal.
-    pub event_time: i64,
-    /// True when the drawer is dead. Dead drawers are excluded from all
-    /// math and appended with sentinel values.
-    pub tombstoned: bool,
-    /// The resolved tombstone instant; None when alive, and possibly None
-    /// for a dead drawer whose instant could not be resolved (the node
-    /// still carries the -1 sentinel in that case).
-    pub tombstoned_at: Option<i64>,
-}
-
-/// One tunnel, reduced to the fields topology analysis reads. Tunnels with
-/// either endpoint absent contribute nothing to the graph.
-#[derive(Clone, Debug, PartialEq)]
-pub struct TopologyTunnelInput {
-    pub source_drawer_id: Option<String>,
-    pub target_drawer_id: Option<String>,
-    pub filed_at: i64,
-    /// None = live. A dead tunnel appears as an edge with `tombstonedTs`
-    /// set but never enters the community adjacency.
-    pub tombstoned_at: Option<i64>,
-}
-
-/// One KGFact, reduced to the shared-subject bonding inputs.
-#[derive(Clone, Debug, PartialEq)]
-pub struct TopologyFactInput {
-    pub subject: String,
-    pub source_drawer_id: String,
-}
-
-// MARK: output types
-
-/// A node in the estate topology graph. `community_id: -1` is the
-/// "no community" sentinel carried by dead nodes.
-#[derive(Clone, Debug, PartialEq)]
-pub struct GraphTopologyNode {
-    pub id: String,
-    pub community_id: i64,
-    /// Eigenvalue centrality normalised to [0, 1].
-    pub centrality: f64,
-    /// ISO-8601 event time (recency signal).
-    pub last_active_ts: Option<String>,
-    /// ISO-8601 ingest timestamp (`filed_at`) — the alive(t) boundary.
-    pub created_ts: Option<String>,
-    /// ISO-8601 tombstone instant; None = alive now (or unresolved for a
-    /// dead node, which the -1 sentinel still marks dead).
-    pub tombstoned_ts: Option<String>,
-    /// FDC/UDC classification code of the drawer this node represents.
-    /// None when the drawer is unanchored (empty-string `udc_code` from the
-    /// input is normalised here to None — empty strings never cross this
-    /// boundary). Dead nodes (-1 sentinel) retain their code: the field is
-    /// informational and independent of alive/dead state.
-    pub udc_code: Option<String>,
-}
-
-/// An edge in the estate topology graph. edge_type "tunnel" = explicit
-/// LocusKit tunnel; "kgFact" = derived shared-subject bond (created_ts and
-/// tombstoned_ts always None — no single ingest instant, live facts only);
-/// "lattice" = derived classification overlay (star from earliest-filedAt hub,
-/// weight 0.2, all timestamps None — not Louvain input).
-#[derive(Clone, Debug, PartialEq)]
-pub struct GraphTopologyEdge {
-    pub source: String,
-    pub target: String,
-    pub edge_type: &'static str,
-    pub weight: f64,
-    pub created_ts: Option<String>,
-    pub tombstoned_ts: Option<String>,
-}
-
-/// One detected Louvain community summarised for constellation labelling.
-#[derive(Clone, Debug, PartialEq)]
-pub struct GraphTopologyCommunity {
-    /// The Louvain community label — matches member nodes' `community_id`.
-    pub id: i64,
-    /// Number of live drawers assigned to this community.
-    pub size: usize,
-    /// Most frequent classified `udc_code` among members; frequency ties
-    /// break lexicographically ascending; "" when every code is empty or "000".
-    pub dominant_udc_code: String,
-}
-
-/// Full topology snapshot for one estate.
-#[derive(Clone, Debug, PartialEq)]
-pub struct GraphTopology {
-    pub nodes: Vec<GraphTopologyNode>,
-    pub edges: Vec<GraphTopologyEdge>,
-    /// Number of distinct Louvain communities detected.
-    pub community_count: usize,
-    /// Per-community summaries, sorted by size descending then id ascending.
-    pub communities: Vec<GraphTopologyCommunity>,
-}
-
-// MARK: epoch → ISO-8601
-
-/// Format epoch MILLISECONDS as "YYYY-MM-DDTHH:MM:SSZ" (UTC, second
-/// precision — topology timestamps are display values). Hand-rolled
-/// civil-from-days (Howard Hinnant's algorithm) — no chrono, per the
-/// no-external-deps constraint. 400-year leap cycles are exact; negative
-/// (pre-1970) values split via Euclidean division so the time-of-day components
-/// are always in range. Relocated from the ARIA Rust handler — the formatter
-/// belongs with the analysis whose output it shapes.
-pub fn epoch_to_iso8601(epoch_ms: i64) -> String {
-    // The civil-from-days math is seconds-based; reduce ms → seconds here.
-    let secs = epoch_ms.div_euclid(1000);
-    let days = secs.div_euclid(86_400);
-    let rem = secs.rem_euclid(86_400);
-    let (hh, mm, ss) = (rem / 3600, (rem % 3600) / 60, rem % 60);
-
-    // Civil-from-days: shift epoch to 0000-03-01-based eras of 146,097 days.
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = if m <= 2 { y + 1 } else { y };
-
-    format!("{y:04}-{m:02}-{d:02}T{hh:02}:{mm:02}:{ss:02}Z")
-}
-
-// MARK: analysis
-
-/// Compute the estate topology snapshot from plain descriptors.
-///
-/// Live/dead partition comes from the descriptors. All math — adjacency,
-/// Louvain, centrality, community aggregation — runs over LIVE entities
-/// only. Dead entities appear in the output (nodes with `community_id: -1`,
-/// `centrality: 0.0`; edges with `tombstoned_ts` set) but never in the
-/// adjacency, so they cannot shift community structure.
-///
-/// The graph is WEIGHTED: tunnel edges 1.0, kgFact shared-subject bonds 0.3,
-/// lattice overlays 0.2. Lattice overlays group live drawers sharing a real,
-/// non-"000" `udc_code` in a star topology.
-///
-/// ADJACENCY SPLIT: EigenvalueCentrality and Louvain run on the tunnel+kgFact
-/// adjacency only. Lattice overlays remain visible but cannot mint
-/// topology-artifact keystones or continents.
-/// Mirrors the Swift implementation field-for-field.
-/// `estate` and `ts` thread into SubstrateML so VizGraph telemetry rows carry
-/// the correct estate tag and timestamp. Callers must inject the timestamp —
-/// never read a clock inside NeuronKit or SubstrateML.
-pub fn graph_topology(
-    drawers: &[TopologyDrawerInput],
-    tunnels: &[TopologyTunnelInput],
-    facts: &[TopologyFactInput],
-    estate: &str,
-    ts: f64,
-) -> GraphTopology {
-    let live: Vec<&TopologyDrawerInput> = drawers.iter().filter(|d| !d.tombstoned).collect();
-    let dead: Vec<&TopologyDrawerInput> = drawers.iter().filter(|d| d.tombstoned).collect();
-    let live_tunnels: Vec<&TopologyTunnelInput> = tunnels
-        .iter()
-        .filter(|t| t.tombstoned_at.is_none())
-        .collect();
-    let dead_tunnels: Vec<&TopologyTunnelInput> = tunnels
-        .iter()
-        .filter(|t| t.tombstoned_at.is_some())
-        .collect();
-
-    // The math universe is LIVE drawers only.
-    let node_ids: Vec<&str> = live.iter().map(|d| d.id.as_str()).collect();
-    let index_of: HashMap<&str, usize> =
-        node_ids.iter().enumerate().map(|(i, s)| (*s, i)).collect();
-
-    // Undirected WEIGHTED adjacency — SubstrateML's input shape.
-    let mut adjacency: Vec<Vec<(usize, f64)>> = vec![Vec::new(); node_ids.len()];
-
-    // Tunnel edges: explicit drawer-to-drawer structural links (weight 1.0).
-    for t in &live_tunnels {
-        let (Some(src), Some(tgt)) = (&t.source_drawer_id, &t.target_drawer_id) else {
-            continue;
-        };
-        let (Some(&i), Some(&j)) = (index_of.get(src.as_str()), index_of.get(tgt.as_str())) else {
-            continue;
-        };
-        if i == j {
-            continue;
-        }
-        adjacency[i].push((j, 1.0));
-        adjacency[j].push((i, 1.0));
-    }
-
-    // KGFact edges: group facts by subject; drawers sharing ≥1 identical
-    // subject are weakly connected (weight 0.3). BTreeMap keeps subject
-    // iteration deterministic.
-    let mut subject_index: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for f in facts {
-        subject_index
-            .entry(f.subject.as_str())
-            .or_default()
-            .push(f.source_drawer_id.as_str());
-    }
-    let mut kg_edges: Vec<GraphTopologyEdge> = Vec::new();
-    for (_, drawer_ids) in subject_index.iter().filter(|(_, v)| v.len() > 1) {
-        // Dedup while preserving deterministic order.
-        let mut unique: Vec<&str> = drawer_ids.clone();
-        unique.sort_unstable();
-        unique.dedup();
-        // Planned hardening: cap group size to prevent O(n²) edge explosion
-        // on pathological inputs (generic subject shared by many drawers).
-        // Drawers beyond KGFACT_CLIQUE_CAP receive no bond for this subject.
-        // Parity: mirrors NeuronKit.kgFactCliqueCap in TopologyAnalysis.swift.
-        if unique.len() > KGFACT_CLIQUE_CAP {
-            eprintln!(
-                "NeuronKit.graph_topology: KGFact group has {} drawers; capping at {} (planned hardening)",
-                unique.len(), KGFACT_CLIQUE_CAP
-            );
-            unique.truncate(KGFACT_CLIQUE_CAP);
-        }
-        for i in 0..unique.len() {
-            for j in (i + 1)..unique.len() {
-                // created_ts is None: a shared-subject bond aggregates facts
-                // filed at different instants — no single ingest instant.
-                kg_edges.push(GraphTopologyEdge {
-                    source: unique[i].to_string(),
-                    target: unique[j].to_string(),
-                    edge_type: "kgFact",
-                    weight: 0.3,
-                    created_ts: None,
-                    tombstoned_ts: None,
-                });
-                if let (Some(&ni), Some(&nj)) = (index_of.get(unique[i]), index_of.get(unique[j])) {
-                    if ni != nj {
-                        adjacency[ni].push((nj, 0.3));
-                        adjacency[nj].push((ni, 0.3));
-                    }
-                }
-            }
-        }
-    }
-
-    // Lattice edges: group live drawers by classified udc_code; for each group ≥2,
-    // star-bond from the hub (earliest filed_at; id ascending on tie — deterministic
-    // regardless of input permutation). Weight 0.2 — evidence hierarchy:
-    // tunnel 1.0 (explicit) > kgFact 0.3 (derived semantic) > lattice 0.2
-    // (derived classification). "000" is the unclassified sentinel, not a
-    // classification, and never produces topology force.
-    let mut lattice_edges: Vec<GraphTopologyEdge> = Vec::new();
-    let mut code_groups: BTreeMap<&str, Vec<&TopologyDrawerInput>> = BTreeMap::new();
-    for d in &live {
-        if !d.udc_code.is_empty() && d.udc_code != "000" {
-            code_groups.entry(d.udc_code.as_str()).or_default().push(d);
-        }
-    }
-    for (_, group) in code_groups.iter().filter(|(_, v)| v.len() > 1) {
-        // Hub = earliest filed_at; ties broken by id ascending (deterministic
-        // across permuted input orders — same snapshot on every call).
-        let hub = group
-            .iter()
-            .min_by(|a, b| a.filed_at.cmp(&b.filed_at).then(a.id.cmp(&b.id)))
-            .unwrap();
-        for member in group.iter().filter(|m| m.id != hub.id) {
-            // created_ts: None — derived bond, no single ingest instant (mirrors kgFact).
-            // tombstoned_ts: None — derived from live drawers only.
-            lattice_edges.push(GraphTopologyEdge {
-                source: hub.id.clone(),
-                target: member.id.clone(),
-                edge_type: "lattice",
-                weight: 0.2,
-                created_ts: None,
-                tombstoned_ts: None,
-            });
-        }
-    }
-
-    // ADJACENCY SPLIT — centrality and Louvain both run on tunnel+kgFact.
-    // Lattice edges are visual overlays, not default clustering evidence. A
-    // lattice star would otherwise create fake keystones and continents by
-    // address alone.
-    //
-    // Thread estate and ts so VizGraph telemetry carries the correct estate
-    // identifier and timestamp — not empty/0 defaults.
-    let centralities = EigenvalueCentrality::compute(
-        &adjacency,
-        EigenvalueCentrality::DEFAULT_MAX_ITERATIONS,
-        EigenvalueCentrality::DEFAULT_TOLERANCE,
-        estate,
-        ts,
-    );
-
-    // Full Louvain (phase 1 + aggregation) at the lens resolution over explicit
-    // and semantic structure only. Lattice overlays remain visible edges but do
-    // not decide community membership.
-    let labels = CommunityDetection::detect_full(
-        &adjacency,
-        TOPOLOGY_MAX_LEVELS,
-        TOPOLOGY_MAX_PASSES,
-        TOPOLOGY_RESOLUTION,
-        estate,
-        ts,
-    );
-
-    // Normalize centrality to [0, 1] against the max value.
-    let max_c = centralities.iter().cloned().fold(0.0_f64, f64::max);
-    let norm = if max_c > 0.0 { max_c } else { 1.0 };
-
-    let mut nodes: Vec<GraphTopologyNode> = live
-        .iter()
-        .enumerate()
-        .map(|(i, d)| GraphTopologyNode {
-            id: d.id.clone(),
-            community_id: labels.get(i).map(|&l| l as i64).unwrap_or(0),
-            centrality: centralities.get(i).map(|c| c / norm).unwrap_or(0.0),
-            last_active_ts: Some(epoch_to_iso8601(d.event_time)),
-            // Ingest clock, not event semantics: filed_at is when the drawer
-            // entered the estate — the alive(t) playback boundary.
-            created_ts: Some(epoch_to_iso8601(d.filed_at)),
-            tombstoned_ts: None,
-            // Empty-string udc_code ("" = unanchored sentinel) normalises to None
-            // here so downstream consumers never receive an empty classification.
-            udc_code: if d.udc_code.is_empty() { None } else { Some(d.udc_code.clone()) },
-        })
-        .collect();
-
-    // Dead drawers APPENDED after the live nodes: community_id -1 is the
-    // "no community" sentinel; centrality 0.0 — dead entities carry no
-    // structural prominence.
-    nodes.extend(dead.iter().map(|d| GraphTopologyNode {
-        id: d.id.clone(),
-        community_id: -1,
-        centrality: 0.0,
-        last_active_ts: Some(epoch_to_iso8601(d.event_time)),
-        created_ts: Some(epoch_to_iso8601(d.filed_at)),
-        tombstoned_ts: d.tombstoned_at.map(epoch_to_iso8601),
-        // Dead nodes retain their code — informational and alive/dead-independent.
-        udc_code: if d.udc_code.is_empty() { None } else { Some(d.udc_code.clone()) },
-    }));
-
-    let tunnel_edge = |t: &TopologyTunnelInput| -> Option<GraphTopologyEdge> {
-        let src = t.source_drawer_id.as_ref()?;
-        let tgt = t.target_drawer_id.as_ref()?;
-        Some(GraphTopologyEdge {
-            source: src.clone(),
-            target: tgt.clone(),
-            edge_type: "tunnel",
-            weight: 1.0,
-            created_ts: Some(epoch_to_iso8601(t.filed_at)),
-            tombstoned_ts: t.tombstoned_at.map(epoch_to_iso8601),
-        })
-    };
-    let mut edges: Vec<GraphTopologyEdge> =
-        live_tunnels.iter().filter_map(|t| tunnel_edge(t)).collect();
-    edges.extend(kg_edges);
-    edges.extend(lattice_edges);
-    // Dead tunnels appended last with the tombstone instant; they were
-    // excluded from the adjacency above. Order mirrors Swift:
-    // tunnels + kgFacts + lattice + dead tunnels.
-    edges.extend(dead_tunnels.iter().filter_map(|t| tunnel_edge(t)));
-
-    // Count distinct community labels to report the discovered partition.
-    let mut distinct: Vec<usize> = labels.clone();
-    distinct.sort_unstable();
-    distinct.dedup();
-    let community_count = distinct.len();
-
-    // Per-community summaries: group live drawers by Louvain label, then
-    // pick the dominant UDC code. BTreeMap keeps ids ordered so the final
-    // sort's id-ascending tie-break is stable.
-    let mut members_by_community: BTreeMap<i64, Vec<&TopologyDrawerInput>> = BTreeMap::new();
-    for (i, d) in live.iter().enumerate() {
-        let label = labels.get(i).map(|&l| l as i64).unwrap_or(0);
-        members_by_community.entry(label).or_default().push(d);
-    }
-    let mut communities: Vec<GraphTopologyCommunity> = members_by_community
-        .iter()
-        .map(|(id, members)| {
-            // Most frequent classified udc_code; frequency ties break
-            // lexicographically ascending; "" when all codes are empty or "000".
-            let mut counts: HashMap<&str, usize> = HashMap::new();
-            for m in members {
-                if !m.udc_code.is_empty() && m.udc_code != "000" {
-                    *counts.entry(m.udc_code.as_str()).or_insert(0) += 1;
-                }
-            }
-            let dominant = counts
-                .iter()
-                // On equal counts the lexicographically smaller code compares
-                // greater here, so max_by selects it.
-                .max_by(|a, b| a.1.cmp(b.1).then(b.0.cmp(a.0)))
-                .map(|(code, _)| (*code).to_string())
-                .unwrap_or_default();
-            GraphTopologyCommunity {
-                id: *id,
-                size: members.len(),
-                dominant_udc_code: dominant,
-            }
-        })
-        .collect();
-    communities.sort_by(|a, b| b.size.cmp(&a.size).then(a.id.cmp(&b.id)));
-
-    GraphTopology {
-        nodes,
-        edges,
-        community_count,
-        communities,
-    }
-}
+#[cfg(test)]
+use std::collections::BTreeMap;
 
 #[cfg(test)]
 mod tests {
@@ -480,6 +62,7 @@ mod tests {
             event_time: T0,
             tombstoned: false,
             tombstoned_at: None,
+            sensitivity: None,
         }
     }
 
@@ -491,6 +74,7 @@ mod tests {
             event_time: T0,
             tombstoned: true,
             tombstoned_at: at,
+            sensitivity: None,
         }
     }
 
@@ -500,16 +84,18 @@ mod tests {
             target_drawer_id: Some(tgt.to_string()),
             filed_at: T0,
             tombstoned_at: None,
+            kind: None,
+            lifecycle: None,
+            strength: None,
+            contested: false,
+            retired: false,
+            endorsed: false,
+            sensitivity: None,
         }
     }
 
     fn dead_tunnel(src: &str, tgt: &str, at: i64) -> TopologyTunnelInput {
-        TopologyTunnelInput {
-            source_drawer_id: Some(src.to_string()),
-            target_drawer_id: Some(tgt.to_string()),
-            filed_at: T0,
-            tombstoned_at: Some(at),
-        }
+        TopologyTunnelInput { tombstoned_at: Some(at), ..tunnel(src, tgt) }
     }
 
     /// Three drawers tunnel-linked into a triangle. Phase-1 Louvain cannot
@@ -596,7 +182,7 @@ mod tests {
 
     #[test]
     fn bridged_triangles_merge_into_one_community_at_lens_resolution() {
-        // Mirrors Swift communitiesSmallFixture. At gamma 0.05 the
+        // At gamma 0.05 the
         // full-weight tunnel bridge merges the condensed triangle
         // supernodes (gain = 1.0/7.8 - 0.05*7.8*15.6/(2*7.8^2) = +0.078).
         // Correct lens behavior: the bridge is an EXPLICIT tunnel — the
@@ -656,6 +242,7 @@ mod tests {
                 event_time: T0,
                 tombstoned: false,
                 tombstoned_at: None,
+                sensitivity: None,
             });
             drawers.push(TopologyDrawerInput {
                 id: b.clone(),
@@ -664,6 +251,7 @@ mod tests {
                 event_time: T0,
                 tombstoned: false,
                 tombstoned_at: None,
+                sensitivity: None,
             });
             tunnels.push(tunnel(&a, &b));
         }
@@ -781,6 +369,7 @@ mod tests {
             event_time: T0,
             tombstoned: false,
             tombstoned_at: None,
+            sensitivity: None,
         }
     }
 
@@ -937,6 +526,7 @@ mod tests {
             event_time: T0,
             tombstoned: true,
             tombstoned_at: Some(T0 + 100),
+            sensitivity: None,
         };
         let topo = graph_topology(&[live1, live2, dead], &[], &[], "", 0.0);
         let lat: Vec<_> = topo
@@ -950,7 +540,7 @@ mod tests {
         assert!(!lat.iter().any(|e| e.source == "dead" || e.target == "dead"));
     }
 
-    // ── udc_code carry-through (V2-P1a) ──────────────────────────────────────
+    // ── udc_code carry-through ──────────────────────────────────────
 
     /// Non-empty udc_code propagates from input to GraphTopologyNode on both
     /// live and dead nodes.
@@ -959,10 +549,12 @@ mod tests {
         let live = TopologyDrawerInput {
             id: "anchor".to_string(), udc_code: "615.85".to_string(),
             filed_at: T0, event_time: T0, tombstoned: false, tombstoned_at: None,
+            sensitivity: None,
         };
         let dead = TopologyDrawerInput {
             id: "gone".to_string(), udc_code: "657".to_string(),
             filed_at: T0, event_time: T0, tombstoned: true, tombstoned_at: Some(T0 + 60),
+            sensitivity: None,
         };
         let topo = graph_topology(&[live, dead], &[], &[], "", 0.0);
 
@@ -982,6 +574,7 @@ mod tests {
         let unanchored = TopologyDrawerInput {
             id: "x".to_string(), udc_code: String::new(),
             filed_at: T0, event_time: T0, tombstoned: false, tombstoned_at: None,
+            sensitivity: None,
         };
         let topo = graph_topology(&[unanchored], &[], &[], "", 0.0);
         assert_eq!(topo.nodes[0].udc_code, None,

@@ -1,26 +1,43 @@
+// codechi:test zit
 //! IntellectusLib conformance tests.
 //!
-//! Mirrors the Swift suite in Tests/IntellectusLibTests/IntellectusLibTests.swift.
-//! Section numbers correspond to the Swift suites:
-//!
-//!   §1 Gating: disabled → closure never evaluated
+//!   §1 Gating: disabled → argument expression never evaluated
 //!   §2 Gating: enabled → sink receives exact sample
-//!   §3 NoOpSink discard is safe
+//!   §3 Fresh-holder default state
 //!   §4 Thread safety — concurrent install and set_enabled
 //!   §5 StatSample accessors
-//!   §6 EventKind as_str values and equality
+//!   §6 EventKind as_str values, equality, and case count
 //!   §7 Performance gate — off-path cost
 //!   §8 RecentWindowSink — bounded recent window, eviction, downstream forwarding
+//!   §9 StatSample PartialEq — field-by-field equality for Metric and Event
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use intellectus_lib::{
     EventKind, IntellectusHolder, NoOpSink, StatSample, StatsSink, report,
     Intellectus,
 };
 
-// MARK: - Helper: counting sink
+/// Intellectus is process-global, while libtest runs tests in parallel.
+static GLOBAL_INTELLECTUS: Mutex<()> = Mutex::new(());
+
+/// Serialize tests that touch the process-global Intellectus, even after a panic.
+fn lock_global() -> MutexGuard<'static, ()> {
+    GLOBAL_INTELLECTUS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Restore global defaults before releasing the test lock, including on panic.
+struct RestoreGlobalDefaults;
+
+impl Drop for RestoreGlobalDefaults {
+    fn drop(&mut self) {
+        Intellectus::set_enabled(false);
+        Intellectus::install(Arc::new(NoOpSink));
+    }
+}
+
+// --- Helper: counting sink ---
 
 /// Records every sample received. Thread-safe via Mutex.
 struct CountingSink {
@@ -49,21 +66,7 @@ impl StatsSink for CountingSink {
     }
 }
 
-// MARK: - §1 Gating: disabled → closure never evaluated
-
-#[test]
-fn closure_not_evaluated_when_disabled() {
-    let holder = IntellectusHolder::new();
-    assert!(!holder.is_enabled(), "must start disabled");
-
-    let mut closure_call_count = 0usize;
-    holder.report(|| {
-        closure_call_count += 1;
-        StatSample::metric("test.counter".into(), 1.0, Default::default(), 0.0)
-    });
-    assert_eq!(closure_call_count, 0,
-        "payload closure must NOT be evaluated when disabled");
-}
+// --- §1 Gating: disabled → closure never evaluated ---
 
 #[test]
 fn side_effect_counter_stays_zero_after_many_disabled_reports() {
@@ -82,28 +85,42 @@ fn side_effect_counter_stays_zero_after_many_disabled_reports() {
 }
 
 #[test]
-fn report_macro_does_not_evaluate_closure_when_disabled() {
+fn report_macro_does_not_evaluate_expression_when_disabled() {
+    let _lock = lock_global();
+    let _restore = RestoreGlobalDefaults;
     let sink = Arc::new(CountingSink::new());
     // Use the global Intellectus singleton — reset its enabled flag first.
     Intellectus::set_enabled(false);
     // Install counting sink on the global for this test.
     Intellectus::install(Arc::clone(&sink) as Arc<dyn StatsSink>);
 
-    let mut closure_hits = 0usize;
+    let mut expr_hits = 0usize;
     report!({
-        closure_hits += 1;
+        expr_hits += 1;
         StatSample::metric("test.macro.disabled".into(), 1.0,
             Default::default(), 0.0)
     });
 
-    assert_eq!(closure_hits, 0);
+    assert_eq!(expr_hits, 0);
     assert_eq!(sink.count(), 0);
-
-    // Restore default no-op sink so other tests are not polluted.
-    Intellectus::install(Arc::new(NoOpSink) as Arc<dyn StatsSink>);
 }
 
-// MARK: - §2 Gating: enabled → sink receives exact sample
+#[test]
+fn report_sample_is_noop_when_disabled() {
+    let _lock = lock_global();
+    let _restore = RestoreGlobalDefaults;
+    Intellectus::set_enabled(false);
+    let sink = Arc::new(CountingSink::new());
+    Intellectus::install(sink.clone());
+
+    Intellectus::report_sample(StatSample::metric(
+        "test.direct.disabled".into(), 1.0, Default::default(), 0.0,
+    ));
+
+    assert_eq!(sink.count(), 0);
+}
+
+// --- §2 Gating: enabled → sink receives exact sample ---
 
 #[test]
 fn sink_receives_exact_metric_when_enabled() {
@@ -200,29 +217,30 @@ fn toggle_disabled_after_enabled_stops_emission() {
     assert_eq!(sink.count(), 1, "sink count must not increment after disable");
 }
 
-// MARK: - §3 NoOpSink discard is safe
+// --- §3 Fresh-holder default state ---
 
 #[test]
-fn noop_sink_is_callable() {
-    let sink = NoOpSink;
-    let sample = StatSample::metric(
-        "noop.test".into(), 0.0, Default::default(), 0.0);
-    // Must not panic or do anything observable.
-    sink.receive(sample);
-}
-
-#[test]
-fn default_installed_sink_is_noop() {
-    // Fresh holder — the default must be NoOpSink-equivalent.
+fn fresh_holder_is_disabled_and_skips_evaluation() {
+    // A fresh holder starts disabled, and a report on it must not evaluate
+    // its closure.
     let holder = IntellectusHolder::new();
-    holder.set_enabled(true);
-    // Enabled + no counting sink = report must not panic.
-    holder.report(|| StatSample::metric(
-        "default.noop".into(), 1.0, Default::default(), 0.0));
-    // Reaching here without panic is the assertion.
+    assert!(!holder.is_enabled(), "fresh holder must start disabled");
+    let mut evaluated = 0usize;
+    holder.report(|| {
+        evaluated += 1;
+        StatSample::metric("default.noop".into(), 1.0, Default::default(), 0.0)
+    });
+    assert_eq!(evaluated, 0, "report on a fresh holder must not evaluate its closure");
 }
 
-// MARK: - §4 Thread safety
+// --- §4 Thread safety ---
+
+#[test]
+fn intellectus_holder_is_send_and_sync() {
+    // Compile-time Send + Sync guarantee: fails to build if a field is not thread-safe.
+    fn assert_send_sync<T: Send + Sync>() {}
+    assert_send_sync::<IntellectusHolder>();
+}
 
 #[test]
 fn concurrent_install_and_set_enabled_do_not_crash_or_race() {
@@ -255,13 +273,13 @@ fn concurrent_install_and_set_enabled_do_not_crash_or_race() {
     for h in handles {
         h.join().expect("thread panicked");
     }
-    // No assertion on specific count — the test is "did not panic or deadlock."
-    // count() returns usize so it is always non-negative; the _ binding
-    // suppresses the unused-comparisons lint while documenting intent.
-    let _ = sink.count();
+    // No assertion on an exact count — the test is "did not panic or deadlock."
+    // The count is only bounded: a racing set_enabled(false) can drop reports,
+    // and 16 threads x 100 reports can deliver at most 1600 samples.
+    assert!(sink.count() <= 1600, "16 threads x 100 reports can deliver at most 1600 samples");
 }
 
-// MARK: - §5 StatSample accessors
+// --- §5 StatSample accessors ---
 
 #[test]
 fn metric_ts_accessor_returns_correct_value() {
@@ -302,11 +320,12 @@ fn metric_with_populated_tags_is_valid() {
     }
 }
 
-// MARK: - §6 EventKind
+// --- §6 EventKind ---
 
 #[test]
 fn event_kind_as_str_matches_swift_raw_values() {
-    // Parity: Swift rawValue "capture" / "think" must match Rust as_str().
+    // These tags are the values ObserverSink persists (SPEC §4.3), so the Swift
+    // rawValue and the Rust as_str() must both stay exactly "capture" / "think".
     assert_eq!(EventKind::Capture.as_str(), "capture");
     assert_eq!(EventKind::Think.as_str(), "think");
 }
@@ -318,7 +337,32 @@ fn event_kind_equality() {
     assert_ne!(EventKind::Capture, EventKind::Think);
 }
 
-// MARK: - §7 Performance gate
+#[test]
+fn event_kind_case_count() {
+    // Parity with the Swift eventKindCaseCount test (IntellectusLibTests.swift),
+    // which asserts EventKind.allCases.count == 2. Guards:
+    // - variant_index has NO wildcard arm, so adding a variant to EventKind is a
+    //   compile error (E0004 non-exhaustive match).
+    // - Removing a variant is a compile error: its name is gone from variant_index
+    //   and ALL.
+    // - ALL is an unsized slice, so the len assertion checks the list at runtime.
+    //   Adding a variant to ALL without editing the 2 fails it; the 2 is the one
+    //   place the count is edited, as in Swift's allCases.count == 2.
+    // - A duplicated or reordered entry in ALL fails the index loop.
+    fn variant_index(kind: &EventKind) -> usize {
+        match kind {
+            EventKind::Capture => 0,
+            EventKind::Think => 1,
+        }
+    }
+    const ALL: &[EventKind] = &[EventKind::Capture, EventKind::Think];
+    assert_eq!(ALL.len(), 2, "EventKind must have exactly 2 cases");
+    for (expected, kind) in ALL.iter().enumerate() {
+        assert_eq!(variant_index(kind), expected);
+    }
+}
+
+// --- §7 Performance gate ---
 
 #[test]
 fn disabled_report_throughput() {
@@ -345,9 +389,9 @@ fn disabled_report_throughput() {
     );
 }
 
-// MARK: - §8 RecentWindowSink — bounded recent window
+// --- §8 RecentWindowSink — bounded recent window ---
 //
-// Mirrors the Swift §8 RecentWindowSink suite.
+// SPEC §8: RecentWindowSink.
 
 use intellectus_lib::RecentWindowSink;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -432,20 +476,22 @@ fn empty_window_is_empty() {
 
 #[test]
 fn window_via_gate_enabled_records_disabled_does_not() {
-    // Use a fresh holder for deterministic gate state (the global singleton is
-    // shared across tests; the per-instance holder isolates this assertion).
-    let holder = IntellectusHolder::new();
+    let _lock = lock_global();
+    let _restore = RestoreGlobalDefaults;
+    // Drive the process-global Intellectus under the lock to isolate gate state.
     let window = Arc::new(RecentWindowSink::new(16, None));
-    holder.install(window.clone());
+    Intellectus::install(window.clone());
 
-    // FORCE: disabled → no sample recorded.
-    holder.set_enabled(false);
-    holder.report(|| StatSample::metric("off".into(), 1.0, HashMap::new(), 0.0));
+    // Gate off: no sample recorded.
+    Intellectus::set_enabled(false);
+    assert!(!Intellectus::is_enabled());
+    report!(StatSample::metric("off".into(), 1.0, HashMap::new(), 0.0));
     assert_eq!(window.count(), 0);
 
-    // FORCE: enabled → sample recorded.
-    holder.set_enabled(true);
-    holder.report(|| StatSample::metric("on".into(), 1.0, HashMap::new(), 1.0));
+    // Gate on: sample recorded.
+    Intellectus::set_enabled(true);
+    assert!(Intellectus::is_enabled());
+    report!(StatSample::metric("on".into(), 1.0, HashMap::new(), 1.0));
     assert_eq!(window.count(), 1);
     assert_eq!(window.snapshot().first().unwrap().ts(), 1.0);
 }
@@ -468,4 +514,125 @@ fn concurrent_receive_is_bounded() {
     }
     assert_eq!(window.count(), 32);          // bound holds under concurrency
     assert_eq!(window.total_received(), 800);
+}
+
+// --- §9 StatSample PartialEq (SPEC § 7, StatSample value-equality rows) ---
+//
+// StatSample derives PartialEq but not Eq: the f64 fields (value, ts) would
+// make reflexive equality unsound for NaN. Every vector below uses finite
+// values only. Equality is field-by-field: a difference in any single field
+// must make two samples unequal, and variants never compare equal to each
+// other.
+
+/// A one-entry tag map, so each test varies exactly one field at a time.
+fn single_tag(k: &str, v: &str) -> HashMap<String, String> {
+    let mut tags = HashMap::new();
+    tags.insert(k.to_string(), v.to_string());
+    tags
+}
+
+#[test]
+fn stat_sample_metric_equal_when_all_fields_match() {
+    let a = StatSample::metric("a.b".into(), 1.5, single_tag("k", "v"), 10.0);
+    let b = StatSample::metric("a.b".into(), 1.5, single_tag("k", "v"), 10.0);
+    assert_eq!(a, b);
+}
+
+#[test]
+fn stat_sample_metric_ne_when_only_value_differs() {
+    let a = StatSample::metric("a.b".into(), 1.5, single_tag("k", "v"), 10.0);
+    let b = StatSample::metric("a.b".into(), 2.5, single_tag("k", "v"), 10.0);
+    assert_ne!(a, b);
+}
+
+#[test]
+fn stat_sample_metric_ne_when_only_tags_differ() {
+    let a = StatSample::metric("a.b".into(), 1.5, single_tag("k", "v"), 10.0);
+    let b = StatSample::metric("a.b".into(), 1.5, single_tag("k", "w"), 10.0);
+    assert_ne!(a, b);
+}
+
+#[test]
+fn stat_sample_metric_ne_when_only_name_differs() {
+    let a = StatSample::metric("a.b".into(), 1.5, single_tag("k", "v"), 10.0);
+    let b = StatSample::metric("a.c".into(), 1.5, single_tag("k", "v"), 10.0);
+    assert_ne!(a, b);
+}
+
+#[test]
+fn stat_sample_metric_ne_when_only_ts_differs() {
+    let a = StatSample::metric("a.b".into(), 1.5, single_tag("k", "v"), 10.0);
+    let b = StatSample::metric("a.b".into(), 1.5, single_tag("k", "v"), 11.0);
+    assert_ne!(a, b);
+}
+
+#[test]
+fn stat_sample_metric_tag_insertion_order_does_not_affect_equality() {
+    // The same three pairs inserted in two different orders. Tag maps are
+    // compared by content, so the iteration order of the HashMap must not
+    // leak into StatSample equality.
+    let mut tags_abc = HashMap::new();
+    tags_abc.insert("a".to_string(), "1".to_string());
+    tags_abc.insert("b".to_string(), "2".to_string());
+    tags_abc.insert("c".to_string(), "3".to_string());
+
+    let mut tags_cab = HashMap::new();
+    tags_cab.insert("c".to_string(), "3".to_string());
+    tags_cab.insert("a".to_string(), "1".to_string());
+    tags_cab.insert("b".to_string(), "2".to_string());
+
+    let a = StatSample::metric("ord.test".into(), 1.0, tags_abc, 1.0);
+    let b = StatSample::metric("ord.test".into(), 1.0, tags_cab, 1.0);
+    assert_eq!(a, b);
+}
+
+#[test]
+fn stat_sample_event_equal_when_all_fields_match() {
+    let a = StatSample::event(EventKind::Capture, 3, "row-1".into(), "est".into(), 10.0);
+    let b = StatSample::event(EventKind::Capture, 3, "row-1".into(), "est".into(), 10.0);
+    assert_eq!(a, b);
+}
+
+#[test]
+fn stat_sample_event_ne_when_only_kind_differs() {
+    let a = StatSample::event(EventKind::Capture, 3, "row-1".into(), "est".into(), 10.0);
+    let b = StatSample::event(EventKind::Think, 3, "row-1".into(), "est".into(), 10.0);
+    assert_ne!(a, b);
+}
+
+#[test]
+fn stat_sample_event_ne_when_only_noun_type_differs() {
+    let a = StatSample::event(EventKind::Capture, 3, "row-1".into(), "est".into(), 10.0);
+    let b = StatSample::event(EventKind::Capture, 4, "row-1".into(), "est".into(), 10.0);
+    assert_ne!(a, b);
+}
+
+#[test]
+fn stat_sample_event_ne_when_only_row_id_differs() {
+    let a = StatSample::event(EventKind::Capture, 3, "row-1".into(), "est".into(), 10.0);
+    let b = StatSample::event(EventKind::Capture, 3, "row-2".into(), "est".into(), 10.0);
+    assert_ne!(a, b);
+}
+
+#[test]
+fn stat_sample_event_ne_when_only_estate_differs() {
+    let a = StatSample::event(EventKind::Capture, 3, "row-1".into(), "est".into(), 10.0);
+    let b = StatSample::event(EventKind::Capture, 3, "row-1".into(), "est-b".into(), 10.0);
+    assert_ne!(a, b);
+}
+
+#[test]
+fn stat_sample_event_ne_when_only_ts_differs() {
+    let a = StatSample::event(EventKind::Capture, 3, "row-1".into(), "est".into(), 10.0);
+    let b = StatSample::event(EventKind::Capture, 3, "row-1".into(), "est".into(), 10.5);
+    assert_ne!(a, b);
+}
+
+#[test]
+fn stat_sample_metric_ne_event_with_same_ts() {
+    // Different variants never compare equal, even when every shared
+    // timestamp matches.
+    let metric = StatSample::metric("a.b".into(), 1.5, single_tag("k", "v"), 10.0);
+    let event = StatSample::event(EventKind::Capture, 3, "row-1".into(), "est".into(), 10.0);
+    assert_ne!(metric, event);
 }

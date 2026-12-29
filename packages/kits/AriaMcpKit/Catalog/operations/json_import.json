@@ -1,0 +1,127 @@
+{
+  "identity": "json_import",
+  "name": "moot_json_import",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Import a local JSON source into the selected estate.",
+  "intents": [
+    "Import a local JSON source into the selected estate."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "path": {
+        "type": "string"
+      },
+      "return_id_map": {
+        "type": "boolean"
+      },
+      "topics": {
+        "enum": [
+          "cycle",
+          "now"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "path"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "drawers_written": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "enqueued_for_encode": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "facts_written": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id_map": {
+            "additionalProperties": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "maintenance": {
+            "$fragment": "import_maintenance"
+          },
+          "seed_name": {
+            "type": "string"
+          },
+          "seed_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "subjects_debt": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "subjects_provided": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tunnels_created": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seed_name",
+          "drawers_written",
+          "facts_written",
+          "tunnels_created",
+          "enqueued_for_encode",
+          "subjects_provided",
+          "subjects_debt",
+          "seed_sha256"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_json_import"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [
+    "vault"
+  ],
+  "read_only": false,
+  "destructive": true,
+  "open_world": true
+}

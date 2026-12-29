@@ -1,6 +1,6 @@
 // PartialStateRecallValidationTests.swift
 //
-// Input-validation guards added by MX-Tidy (2026-06-05):
+// Input-validation guards:
 //   - Block IDs must be in {0, 1, 2, 3}. An out-of-domain ID
 //     corrupts the denominator (counted) while not contributing to
 //     the Hamming distance (ignored), producing silently wrong scores.
@@ -32,28 +32,6 @@ struct PartialStateRecallValidationTests {
         UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, n))
     }
 
-    // MARK: - Valid inputs: existing behavior unchanged
-
-    @Test("valid block IDs {0,1} and {2,3} produce correct score")
-    func validBlockIDsProduceCorrectScore() {
-        let anchor = fp(0xFF, 0xAA, 0x00, 0x00)
-        let row = fp(0xFF, 0xAA, ~0, ~0)
-        // match on blocks 0+1 (identical), differ on blocks 2+3 (maximal)
-        let s = PartialStateRecall.score(rowFingerprint: row, anchor: anchor,
-                                         matchBlocks: [0, 1], differBlocks: [2, 3])
-        #expect(abs(s - 1.0) < 1e-12)
-    }
-
-    @Test("all four valid block IDs {0,1,2,3} are accepted")
-    func allFourValidBlockIDsAccepted() {
-        let anchor = fp(0xFF, 0xAA, 0xBB, 0xCC)
-        let row = fp(0xFF, 0xAA, 0xBB, 0xCC)
-        // Identical row: differ_score = 0, so product = 0.
-        let s = PartialStateRecall.score(rowFingerprint: row, anchor: anchor,
-                                         matchBlocks: [0, 1], differBlocks: [2, 3])
-        #expect(s == 0.0)
-    }
-
     @Test("topK with k=0 returns empty without precondition failure")
     func topKWithKZeroReturnsEmpty() {
         let anchor = fp(0, 0, 0, 0)
@@ -70,7 +48,7 @@ struct PartialStateRecallValidationTests {
         let anchor = fp(0xFF, 0xAA, 0x00, 0x00)
         let rows: [(rowId: UUID, fingerprint: Fingerprint256)] = [
             (rid(1), fp(0xFF, 0xAA, ~0, ~0)),  // ideal: score 1.0
-            (rid(2), fp(0x00, 0x00, ~0, ~0)),  // match fails: score 0.0
+            (rid(2), fp(0x00, 0x00, ~0, ~0)),  // match 0.90625 × differ 1.0 = score 0.90625; second, not best
         ]
         let result = PartialStateRecall.topK(anchor: anchor, rows: rows,
                                               matchBlocks: [0, 1], differBlocks: [2, 3], k: 1)

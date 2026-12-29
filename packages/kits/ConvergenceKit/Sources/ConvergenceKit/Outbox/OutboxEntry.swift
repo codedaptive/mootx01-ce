@@ -11,11 +11,9 @@
 // push path can re-encode to any transport format (CKRecord today, other
 // formats in the future) without coupling the outbox schema to CloudKit.
 //
-// GAP 6 (2026-07, D38.1): `hlcWireBytes: Data` (16-byte `HLC.wireBytes`)
-// replaces the legacy `packedHLC: Int64` (`HLC.packed`, 40-bit-truncated).
-// `_ck_outbox` is develop/1.1.x-only (confirmed absent from the shipped
-// v1.0.33 tag) — clean regenerate, no backfill needed. See
-// ColumnHLCStore.swift's file header for the full defect writeup this fixes.
+// `hlcWireBytes` holds the full-width 16-byte `HLC.wireBytes`, not the 40-bit
+// packed HLC, so no physicalTime is truncated. The file header of
+// ColumnHLCStore.swift explains why packed HLCs truncate.
 
 import Foundation
 
@@ -25,8 +23,8 @@ import Foundation
 ///
 /// Stored in the `_ck_outbox` side table managed by `CKSideSchema`. Fields
 /// map one-to-one to the table columns declared there. The `retry_count` and
-/// `is_parked` columns were added in CKSideSchema v3 (CVK-ICLOUD P1-M6) to
-/// support per-record error handling and permanent-failure parking.
+/// `is_parked` columns were added in CKSideSchema v3 to support per-record
+/// error handling and permanent-failure parking.
 public struct OutboxEntry: Sendable {
     /// Stable row identity used for per-record confirmation. Generated at
     /// append time; never reused even if the same (table, rowKey) is
@@ -53,21 +51,20 @@ public struct OutboxEntry: Sendable {
     /// non-fieldLevelLWW tables or delete events.
     ///
     /// Populated by `CloudKitStateActor.recordOutbound` when the synced table
-    /// uses `conflictPolicy == .fieldLevelLWW`. The push path (PushCycle)
-    /// decodes this and passes it to `CKRecordMapping.record(...)` so the
-    /// `moot_sync_column_hlcs` field is present in the CKRecord on the wire.
+    /// uses `conflictPolicy == .fieldLevelLWW`. The push path decodes this and
+    /// passes it to `CKRecordMapping`, so the `moot_sync_column_hlcs` field is
+    /// present in the CKRecord on the wire.
     ///
     /// WHY pre-encoded (not a live ColumnHLCMap):
-    /// Mirrors `valuesData` — the outbox stores opaque JSON blobs so the push
+    /// Mirrors `valuesData`. The outbox stores opaque JSON blobs so the push
     /// path can re-encode to any transport format without schema coupling.
-    /// Decoding only happens in PushCycle when building the CKRecord.
+    /// Decoding only happens in the push path, when building the CKRecord.
     public let columnHLCsData: Data?
 
-    /// Full-width wire-format HLC for this change (`HLC.wireBytes` — 16
-    /// bytes: 8 bytes physicalTime LE + 4 bytes logicalCount LE + 4 bytes
-    /// nodeID LE; gap 6, D38.1). Used by the coalescing logic: when two
-    /// entries for the same (tableName, rowKey) exist, the one decoding to
-    /// the lower HLC is discarded.
+    /// Full-width wire-format HLC for this change (`HLC.wireBytes`: 16 bytes,
+    /// 8 bytes physicalTime LE + 4 bytes logicalCount LE + 4 bytes nodeID LE).
+    /// Used by the coalescing logic: when two entries for the same
+    /// (tableName, rowKey) exist, the one decoding to the lower HLC is discarded.
     public let hlcWireBytes: Data
 
     /// ISO8601 wall-clock timestamp recorded at append time. Used for

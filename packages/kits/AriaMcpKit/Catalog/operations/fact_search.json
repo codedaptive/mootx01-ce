@@ -1,0 +1,123 @@
+{
+  "identity": "fact_search",
+  "name": "moot_fact_search",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Search authorized facts by text or typed fact fields.",
+  "intents": [
+    "Search authorized facts by text or typed fact fields."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "assertion_kinds": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "catalog_id": {
+        "type": "string"
+      },
+      "cursor": {
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "filter": {
+        "enum": [
+          "provisional",
+          "accepted"
+        ],
+        "type": "string"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "modalities": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "object": {
+        "type": "string"
+      },
+      "polarities": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "predicate": {
+        "type": "string"
+      },
+      "predicates": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "query": {
+        "type": "string"
+      },
+      "shape_id": {
+        "type": "string"
+      },
+      "source_ids": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "source_states": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "subject": {
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "$fragment": "facts_data_schema"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_fact_search"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

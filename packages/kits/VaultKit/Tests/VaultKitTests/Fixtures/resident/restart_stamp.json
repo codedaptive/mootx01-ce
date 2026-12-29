@@ -1,0 +1,186 @@
+{
+  "source": "S-36 defines restart stamp comparisons and S-545 records unmatched imports without a usable stamp.",
+  "cases": [
+    {
+      "name": "both changed",
+      "stamp": {
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "drawerID": "12345678-1234-1234-1234-123456789abc"
+      },
+      "manifestVersion": 2,
+      "vaultText": "abc",
+      "believedRowID": "87654321-1234-1234-1234-123456789abc",
+      "s35": "importNormally",
+      "bodyMatchesNoRow": true,
+      "expected": "conflict",
+      "source": "S-36: differing file hash and believed row id record a conflict."
+    },
+    {
+      "name": "vault only",
+      "stamp": {
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "drawerID": "12345678-1234-1234-1234-123456789abc"
+      },
+      "manifestVersion": 2,
+      "vaultText": "abc",
+      "believedRowID": "12345678-1234-1234-1234-123456789abc",
+      "s35": "importNormally",
+      "bodyMatchesNoRow": true,
+      "expected": "importNote",
+      "source": "S-36: only a changed vault imports."
+    },
+    {
+      "name": "estate only",
+      "stamp": {
+        "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        "drawerID": "12345678-1234-1234-1234-123456789abc"
+      },
+      "manifestVersion": 2,
+      "vaultText": "abc",
+      "believedRowID": "87654321-1234-1234-1234-123456789abc",
+      "s35": "awaitExport",
+      "bodyMatchesNoRow": false,
+      "expected": "awaitExport",
+      "source": "S-36: only a changed estate awaits export."
+    },
+    {
+      "name": "neither",
+      "stamp": {
+        "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        "drawerID": "12345678-1234-1234-1234-123456789abc"
+      },
+      "manifestVersion": 2,
+      "vaultText": "abc",
+      "believedRowID": "12345678-1234-1234-1234-123456789abc",
+      "s35": "importNormally",
+      "bodyMatchesNoRow": false,
+      "expected": "unchanged",
+      "source": "S-36: when neither side changed nothing is done."
+    },
+    {
+      "name": "UUID case equivalent",
+      "stamp": {
+        "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        "drawerID": "12345678-1234-1234-1234-123456789ABC"
+      },
+      "manifestVersion": 2,
+      "vaultText": "abc",
+      "believedRowID": "12345678-1234-1234-1234-123456789abc",
+      "s35": "importNormally",
+      "bodyMatchesNoRow": false,
+      "expected": "unchanged",
+      "source": "S-36: the estate changed when the row id differs; ids that parse as UUIDs are equal whatever their letter case."
+    },
+    {
+      "name": "no manifest",
+      "stamp": null,
+      "manifestVersion": null,
+      "vaultText": "abc",
+      "believedRowID": "12345678-1234-1234-1234-123456789abc",
+      "s35": "importNormally",
+      "bodyMatchesNoRow": true,
+      "expected": "importWithoutStamp",
+      "source": "S-36 and S-545: a body matching no row imports with a reason when no usable stamp exists."
+    },
+    {
+      "name": "missing entry",
+      "stamp": null,
+      "manifestVersion": 2,
+      "vaultText": "abc",
+      "believedRowID": "12345678-1234-1234-1234-123456789abc",
+      "s35": "importNormally",
+      "bodyMatchesNoRow": true,
+      "expected": "importWithoutStamp",
+      "source": "S-36: a missing path has no usable stamp; a body matching no row imports and is recorded."
+    },
+    {
+      "name": "missing row ID",
+      "stamp": {
+        "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        "drawerID": null
+      },
+      "manifestVersion": 2,
+      "vaultText": "abc",
+      "believedRowID": "12345678-1234-1234-1234-123456789abc",
+      "s35": "importNormally",
+      "bodyMatchesNoRow": true,
+      "expected": "importWithoutStamp",
+      "source": "S-36: an entry without a row id has no usable stamp."
+    },
+    {
+      "name": "no believed row",
+      "stamp": {
+        "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        "drawerID": "12345678-1234-1234-1234-123456789abc"
+      },
+      "manifestVersion": 2,
+      "vaultText": "abc",
+      "believedRowID": null,
+      "s35": "importNormally",
+      "bodyMatchesNoRow": true,
+      "expected": "importWithoutStamp",
+      "source": "A stamp with no believed row to compare is not usable; S-35's row rules apply and S-545 records an unmatched import."
+    },
+    {
+      "name": "future version",
+      "stamp": {
+        "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        "drawerID": "12345678-1234-1234-1234-123456789abc"
+      },
+      "manifestVersion": 3,
+      "vaultText": "abc",
+      "believedRowID": "12345678-1234-1234-1234-123456789abc",
+      "s35": "importNormally",
+      "bodyMatchesNoRow": true,
+      "expected": "importWithoutStamp",
+      "source": "A manifest version other than 2 carries no usable stamp; S-36 falls back to S-35 and S-545 records an unmatched import."
+    },
+    {
+      "name": "legacy version",
+      "stamp": {
+        "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        "drawerID": "12345678-1234-1234-1234-123456789abc"
+      },
+      "manifestVersion": null,
+      "vaultText": "abc",
+      "believedRowID": "12345678-1234-1234-1234-123456789abc",
+      "s35": "importNormally",
+      "bodyMatchesNoRow": true,
+      "expected": "importWithoutStamp",
+      "source": "A legacy manifest (no version) carries no usable stamp; S-36 falls back to S-35 and S-545 records an unmatched import."
+    },
+    {
+      "name": "superseded no stamp",
+      "stamp": null,
+      "manifestVersion": null,
+      "vaultText": "abc",
+      "believedRowID": "12345678-1234-1234-1234-123456789abc",
+      "s35": "awaitExport",
+      "bodyMatchesNoRow": false,
+      "expected": "awaitExport",
+      "source": "S-35: a superseded-row match awaits export."
+    },
+    {
+      "name": "matched no stamp",
+      "stamp": null,
+      "manifestVersion": null,
+      "vaultText": "abc",
+      "believedRowID": "12345678-1234-1234-1234-123456789abc",
+      "s35": "importNormally",
+      "bodyMatchesNoRow": false,
+      "expected": "importNote",
+      "source": "S-35: a believed-row match follows ordinary import classification; S-545 records only the unmatched case."
+    },
+    {
+      "name": "new lineage no stamp",
+      "stamp": null,
+      "manifestVersion": null,
+      "vaultText": "abc",
+      "believedRowID": null,
+      "s35": "importNormally",
+      "bodyMatchesNoRow": false,
+      "expected": "importNote",
+      "source": "S-35: without matching lineage rows the note imports normally."
+    }
+  ]
+}

@@ -2,11 +2,11 @@ import Foundation
 
 /// A record of one row returned by a recall operation.
 ///
-/// RecallTraceItem is the "later two-source reward" hook from
-/// NEURONKIT_SPEC §3.1: when a recall returns a drawer, the substrate
-/// records a trace row so the reward signal can later distinguish rows
-/// the user acted on (used=true) from rows returned but ignored
-/// (used=false). Bradley-Terry (cookbook §8.12) consumes this
+/// RecallTraceItem is the persisted `recall_trace` row (NEURONKIT_SPEC
+/// § 12.2): when a recall returns a drawer, the substrate records a trace
+/// row, and the reward source reads its `used` flag (NEURONKIT_SPEC § 9
+/// C-15) to tell rows the user acted on (used=true) from rows returned but
+/// ignored (used=false). Bradley-Terry (cookbook §8.12) consumes this
 /// distinction when computing tournament weights.
 ///
 /// The `used` flag is carried as bit 0 of `operationalBitmap` so no
@@ -17,15 +17,15 @@ import Foundation
 /// ## Bitmap reservation for RecallTraceItem.operationalBitmap
 ///
 ///   bit 0   used          ASSIGNED — true when the recalled row was
-///                         subsequently acted on by the reward path.
+///                         marked used by `markRecallTraceUsed(id:now:)` or
+///                         `markRecallTracesUsed(target:since:now:)`.
 ///   bits 1–63  FREE (63 bits headroom).
 public struct RecallTraceItem: Equatable, Hashable, Codable, Sendable {
 
     // MARK: - Bitmap constants
 
-    /// Bit 0 of operationalBitmap: the row was consumed by the two-source
-    /// reward path. NEURONKIT_SPEC §3.1 tick-sequence note:
-    /// "RecallTraceItem rows where used == true".
+    /// Bit 0 of operationalBitmap: the row was marked used; the reward source
+    /// reads it (NEURONKIT_SPEC § 9 C-15: used → 1.0, unused → 0.0).
     public static let flagUsed: Int64 = 1 << 0   // bit 0
 
     // MARK: - Fields
@@ -51,18 +51,18 @@ public struct RecallTraceItem: Equatable, Hashable, Codable, Sendable {
     /// Defaults to 0 (unused).
     public let operationalBitmap: Int64
 
-    // MARK: - Lane attribution (W2.5 Track R(a), schema v15)
+    // MARK: - Lane attribution
     //
     // The three columns that make trace rows attributable to the recall
     // machinery that produced them. All nullable TEXT: rows written before
-    // v15, and rows written by callers below the RecallDirector (the plain
-    // LocusKit recall verb has no door identity), carry NULL. No query
-    // text is ever stored (privacy ruling, 2026-08-20).
+    // the columns existed, and rows written by callers below the
+    // RecallDirector (the plain LocusKit recall verb has no door identity),
+    // carry NULL. No query text is ever stored (privacy ruling).
 
     /// Door identity — the tool or recipe that issued the recall
     /// (e.g. "memory_search", "recall_precise", "recall_temporal").
-    /// `nil` when the writer has no door identity (pre-v15 rows, plain
-    /// locus-verb traces).
+    /// `nil` when the writer has no door identity (rows that predate the
+    /// columns, plain locus-verb traces).
     public let door: String?
 
     /// Composition identity — the lane composition active at trace time
@@ -80,7 +80,7 @@ public struct RecallTraceItem: Equatable, Hashable, Codable, Sendable {
 
     // MARK: - Computed Bool accessor (bitmap-backed, never stored)
 
-    /// True when the two-source reward path has consumed this trace row.
+    /// True when this trace row has been marked used (bit 0 set).
     /// Backed by bit 0 of operationalBitmap; there is no stored Bool
     /// property on this struct.
     public var used: Bool {
@@ -90,8 +90,8 @@ public struct RecallTraceItem: Equatable, Hashable, Codable, Sendable {
     // MARK: - Initializer
 
     /// Designated initializer. The three attribution fields default to
-    /// `nil` so pre-v15 construction sites are source-compatible; the
-    /// RecallDirector is the writer that fills them.
+    /// `nil`, so callers that omit them compile unchanged; the RecallDirector
+    /// is the writer that fills them.
     public init(
         id: String = UUID().uuidString,
         target: String,
@@ -116,9 +116,9 @@ public struct RecallTraceItem: Equatable, Hashable, Codable, Sendable {
 
     /// The fixed lane-key emission order for `laneRanks`. Packing iterates
     /// this order (skipping absent lanes) so the JSON string is
-    /// deterministic and byte-identical across ports — the Rust twin
-    /// carries the same array. Order is the union-pipeline lane order:
-    /// locus scan, BM25 lexical, binary Hamming, dense float.
+    /// deterministic and byte-identical across ports. Order is the
+    /// union-pipeline lane order: locus scan, BM25 lexical, binary Hamming,
+    /// dense float.
     public static let laneRankOrder = ["locus", "bm25", "hamming", "dense"]
 
     /// Pack per-lane 1-based ranks into the canonical `laneRanks` JSON

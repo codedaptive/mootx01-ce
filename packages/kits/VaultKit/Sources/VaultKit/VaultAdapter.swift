@@ -2,10 +2,10 @@ import Foundation
 
 /// The modular adapter seam: vault files ⇄ `NoteIR`.
 ///
-/// `VaultAdapter` is the one place where a concrete vault format
-/// (Obsidian today; Joplin / Bear / Logseq / plain-Markdown later) is
-/// taught how to read itself into the canonical `NoteIR` and write
-/// `NoteIR` back out. Everything above this seam — `DrawerMapping` and
+/// `VaultAdapter` is the one place where a concrete vault format is taught
+/// how to read itself into the canonical `NoteIR` and write `NoteIR` back out.
+/// The implementors are `ObsidianAdapter`, `ExchangeAdapter` and
+/// `MemPalaceChromaAdapter`. Everything above this seam — `DrawerMapping` and
 /// `VaultBridge` — is format-agnostic and never names a concrete
 /// adapter, so a new format adds one `VaultAdapter` conformer with no
 /// change to the core (Vault import/export (c)).
@@ -27,12 +27,10 @@ public protocol VaultAdapter: Sendable {
     /// Read a vault directory into canonical notes, restricted to a selected
     /// set of vault-relative paths.
     ///
-    /// This is a protocol requirement rather than only an extension default so
-    /// a concrete adapter can skip the per-note read and parse for unselected
-    /// notes, and so the override is reached through a `VaultAdapter`
-    /// existential. Conformers that cannot narrow their read do NOT need to
-    /// implement it — the default extension below reads everything and filters,
-    /// which is correct but pays full source cost.
+    /// A protocol requirement, so an adapter can skip the per-note read and
+    /// parse for unselected notes, and the override is reached through a
+    /// `VaultAdapter` existential. Conformers that cannot narrow their read need
+    /// not implement it: the default extension below reads everything and filters.
     ///
     /// - Parameters:
     ///   - vaultURL: the root directory of the vault.
@@ -54,12 +52,10 @@ public protocol VaultAdapter: Sendable {
 
     /// Write canonical notes with optional per-item progress reporting.
     ///
-    /// This is a protocol requirement (not merely an extension default) so
-    /// that concrete adapters can override it for real per-item firing and
-    /// the override is reached through a `VaultAdapter` existential.
-    /// Conformers that do not support per-item progress do NOT need to
-    /// implement this method — the default extension below delegates to
-    /// `fromIR(_:to:)` and ignores the closure.
+    /// A protocol requirement, so an adapter can report real per-item progress
+    /// through a `VaultAdapter` existential. Conformers without per-item progress
+    /// need not implement it: the default extension delegates to `fromIR(_:to:)`
+    /// and ignores the closure.
     ///
     /// - Parameters:
     ///   - notes: the notes to emit.

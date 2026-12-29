@@ -1,9 +1,10 @@
+// codechi:test rit
 use std::{
     collections::{BTreeMap, VecDeque},
     sync::Mutex,
 };
 
-use aria_mcp::jsonrpc::JsonValue;
+use serving_lib::JsonValue;
 use aria_mcp::monitoring_control::MonitoringControl;
 use aria_mcp::v2::monitoring_set::{execute, V2MonitoringSetRequest, MONITORING_SET_TOOL};
 use aria_mcp::v2::operation::V2OperationEffect;
@@ -55,12 +56,12 @@ fn request_accepts_exactly_one_boolean_enabled_argument() {
 
     let missing = V2MonitoringSetRequest::decode(&arguments([])).expect_err("enabled is required");
     assert_eq!(missing.path, "$.enabled");
-    assert_eq!(missing.message, "is required");
+    assert_eq!(missing.message, "Missing required argument 'enabled'.");
 
     let wrong_type = V2MonitoringSetRequest::decode(&arguments([("enabled", JsonValue::String("true".to_owned()))]))
         .expect_err("enabled must be boolean");
     assert_eq!(wrong_type.path, "$.enabled");
-    assert_eq!(wrong_type.message, "must be a boolean");
+    assert_eq!(wrong_type.message, "Argument 'enabled' must be a boolean.");
 
     let unknown = V2MonitoringSetRequest::decode(&arguments([
         ("enabled", JsonValue::Bool(true)),
@@ -73,12 +74,14 @@ fn request_accepts_exactly_one_boolean_enabled_argument() {
     let non_object = V2MonitoringSetRequest::decode(&JsonValue::Bool(true))
         .expect_err("arguments must be an object");
     assert_eq!(non_object.path, "$");
-    assert_eq!(non_object.message, "must be an object");
+    assert_eq!(non_object.message, "arguments must be a JSON object");
 }
 
+/// A write the reread confirms, for both states, replies `{}` and "Monitoring
+/// saved." in a write envelope, after one write. Twin of Swift `confirmedWrite`.
 #[test]
-fn confirmed_write_projects_the_actual_enabled_and_disabled_states() {
-    for (requested, expected) in [(true, "enabled"), (false, "disabled")] {
+fn confirmed_write() {
+    for requested in [true, false] {
         let probe = Probe::new([Some(requested)]);
         let result = execute(
             V2MonitoringSetRequest { enabled: requested },
@@ -89,7 +92,8 @@ fn confirmed_write_projects_the_actual_enabled_and_disabled_states() {
 
         assert_eq!(result["isError"], false);
         assert_eq!(result["structuredContent"]["tool"], MONITORING_SET_TOOL);
-        assert_eq!(result["structuredContent"]["data"]["monitoring"], expected);
+        assert_eq!(result["structuredContent"]["data"], serde_json::json!({}));
+        assert_eq!(result["content"][0]["text"], "Monitoring saved.");
         assert_eq!(result["structuredContent"]["meta"]["effect"], "write");
         assert_eq!(*probe.writes.lock().expect("write lock"), vec![requested]);
     }

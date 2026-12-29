@@ -66,7 +66,7 @@ impl QIDAdjacencyPrimitive {
         PrimitiveDescriptor {
             name: "qid_adjacency",
             cookbook_section: "§8.3",
-            reference_file: "lattice_distance.rs",
+            reference_file: "SubstrateML/rust/src/lattice_distance.rs",
             generate: Self::generate,
             validate: Self::validate,
         }
@@ -153,7 +153,7 @@ impl QIDAdjacencyPrimitive {
             generator: Generator {
                 language: "rust".to_string(),
                 harness_version: HARNESS_VERSION.to_string(),
-                reference_file: "lattice_distance.rs".to_string(),
+                reference_file: "SubstrateML/rust/src/lattice_distance.rs".to_string(),
             },
             seed,
             generated_at: chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),

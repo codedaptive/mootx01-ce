@@ -1,0 +1,22 @@
+[package]
+name = "loopback-http"
+autotests = false
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "Rust twin of the Swift LoopbackHTTP library: the loopback-pinned HTTP/1.1 server primitive (POSIXSocket, HTTPRequest, HTTPResponse, SSEStream) on std and the platform socket calls, with no third-party crate. The socket code is Unix only; the plain HTTP types build on every platform."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+name = "loopback_http"
+path = "src/lib.rs"
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false

@@ -1,0 +1,185 @@
+{
+  "identity": "vault_reconcile",
+  "name": "moot_vault_reconcile",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Compare a local vault with the estate and optionally apply reconciliation.",
+  "intents": [
+    "Compare a local vault with the estate and optionally apply reconciliation."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "apply": {
+        "type": "boolean"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "vaultPath": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "vaultPath"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "candidate_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "candidates": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "sha256": {
+                  "type": "string"
+                },
+                "stable_source_key": {
+                  "type": "string"
+                },
+                "vault_path": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "stable_source_key",
+                "vault_path",
+                "sha256"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "deleted": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "import_report": {
+            "additionalProperties": false,
+            "properties": {
+              "drawers_skipped_tombstoned": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "drawers_skipped_unchanged": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "drawers_updated": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "drawers_written": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "fdc_classified": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "fdc_unclassified": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "items_skipped": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "tunnels_created": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "drawers_written",
+              "drawers_updated",
+              "items_skipped",
+              "tunnels_created",
+              "fdc_classified",
+              "fdc_unclassified",
+              "drawers_skipped_unchanged",
+              "drawers_skipped_tombstoned"
+            ],
+            "type": "object"
+          },
+          "import_set_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "missing_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "modified": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "added",
+          "modified",
+          "deleted",
+          "missing",
+          "import_set_count",
+          "candidate_count",
+          "missing_count"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_vault_reconcile"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [
+    "vault"
+  ],
+  "read_only": false,
+  "destructive": true,
+  "open_world": true
+}

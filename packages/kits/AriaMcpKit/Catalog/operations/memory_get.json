@@ -1,0 +1,232 @@
+{
+  "identity": "memory_get",
+  "name": "moot_memory_get",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Fetch one or a bounded batch of authorized memories by UUID.",
+  "intents": [
+    "get memory",
+    "fetch memory"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "oneOf": [
+      {
+        "not": {
+          "required": [
+            "memory_ids"
+          ]
+        },
+        "required": [
+          "memory_id"
+        ]
+      },
+      {
+        "not": {
+          "required": [
+            "memory_id"
+          ]
+        },
+        "required": [
+          "memory_ids"
+        ]
+      }
+    ],
+    "properties": {
+      "depth": {
+        "description": "skim returns a source-order distilled preview with a 512 UTF-8 byte target; intact groups may exceed it. Fetch distilled or full for the remainder.",
+        "enum": [
+          "subject",
+          "distilled",
+          "skim",
+          "full"
+        ],
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "memory_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "memory_ids": {
+        "items": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "maxItems": 50,
+        "minItems": 1,
+        "type": "array",
+        "uniqueItems": true
+      }
+    },
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "memories": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "confirmation": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "distilled": {
+                  "type": "string"
+                },
+                "event_time": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "exportability": {
+                  "type": "string"
+                },
+                "fetch": {
+                  "$fragment": "fetch_schema"
+                },
+                "filed_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "lineage_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "memory_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "placement": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "room": {
+                      "type": "string"
+                    },
+                    "wing": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "wing",
+                    "room"
+                  ],
+                  "type": "object"
+                },
+                "sensitivity": {
+                  "type": "string"
+                },
+                "skim": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "budgetHonored": {
+                      "type": "boolean"
+                    },
+                    "complete": {
+                      "type": "boolean"
+                    },
+                    "savings": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text",
+                    "complete",
+                    "budgetHonored",
+                    "savings"
+                  ],
+                  "type": "object"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "trust": {
+                  "type": "string"
+                },
+                "tunnels": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "far_endpoint_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "lifecycle": {
+                        "type": "string"
+                      },
+                      "tunnel_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "tunnel_id",
+                      "kind",
+                      "lifecycle"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "memory_id",
+                "fetch"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "memories"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_memory_get"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

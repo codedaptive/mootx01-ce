@@ -1,0 +1,76 @@
+{
+  "identity": "recall_scoped",
+  "name": "moot_recall_scoped",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Recall inside a neighbourhood named by a cue: an ordinary search for `cue` (a short lead such as a person, place or thing) takes its top hits; the facts nearest the cue, by fact vector and by keyword, add the memories they came from; the memories whose text states one of those facts join as fact matches, even when they share no word with the cue; and every memory a tunnel links to a hit or a fact's source joins too. That set is the scope, and the full `query` is then searched inside it alone, with the same lexical and span ranking every search uses. A row must belong to the cue's neighbourhood and answer the question; each row says whether it entered the scope as a cue hit, as the source of a fact, as a memory stating a fact, or through a tunnel. `wing` confines both stages.",
+  "intents": [
+    "Search a question inside the memories a cue names, the memories its facts came from or are stated in, and the memories tunnelled to them."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "cue": {
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "filter": {
+        "type": "string"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "query": {
+        "type": "string"
+      },
+      "wing": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cue",
+      "query"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "$fragment": "recall_data_schema"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_recall_scoped"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 7
+}

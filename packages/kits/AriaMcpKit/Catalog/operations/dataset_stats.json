@@ -1,0 +1,129 @@
+{
+  "identity": "dataset_stats",
+  "name": "moot_dataset_stats",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Read summary statistics for one dataset.",
+  "intents": [
+    "Read summary statistics for one dataset."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "column": {
+        "type": "string"
+      },
+      "dataset_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "required": [
+      "dataset_id"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "handle_memory_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "stats": {
+            "additionalProperties": {
+              "additionalProperties": false,
+              "properties": {
+                "count": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "distinct_count": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "max": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "number",
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "min": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "number",
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "null_count": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "count",
+                "distinct_count",
+                "null_count",
+                "min",
+                "max"
+              ],
+              "type": "object"
+            },
+            "properties": {},
+            "required": [],
+            "type": "object"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "handle_memory_id",
+          "stats"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_dataset_stats"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

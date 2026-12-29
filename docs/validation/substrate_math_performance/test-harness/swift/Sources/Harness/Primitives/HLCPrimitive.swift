@@ -24,7 +24,7 @@ public enum HLCPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "hlc",
         cookbookSection: "§5.2",
-        referenceFile: "glref-swift-HLC.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-HLC.swift",
         generate: generate,
         validate: validate
     )
@@ -84,7 +84,7 @@ public enum HLCPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-HLC.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-HLC.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

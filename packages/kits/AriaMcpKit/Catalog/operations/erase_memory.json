@@ -1,0 +1,92 @@
+{
+  "identity": "erase_memory",
+  "name": "moot_erase_memory",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Permanently erase one memory after explicit confirmation.",
+  "intents": [
+    "permanently erase one memory after explicit confirmation"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "confirmation": {
+        "const": true,
+        "type": "boolean"
+      },
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "memory_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "reason": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "memory_id",
+      "confirmation"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "outcome": {
+            "enum": [
+              "tombstoned",
+              "tombstoned_partially",
+              "nothing_tombstoned"
+            ],
+            "type": "string"
+          },
+          "refused_sibling_memory_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "outcome",
+          "refused_sibling_memory_ids"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_erase_memory"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": false,
+  "destructive": true,
+  "open_world": false
+}

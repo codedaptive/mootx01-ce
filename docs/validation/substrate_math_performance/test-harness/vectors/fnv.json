@@ -356,11 +356,11 @@
   ],
   "cookbook_section": "§3.3",
   "format_version": "1",
-  "generated_at": "2026-05-29T00:59:06Z",
+  "generated_at": "2026-10-18T11:19:39Z",
   "generator": {
     "harness_version": "1.0.0",
     "language": "swift",
-    "reference_file": "glref-swift-FNV.swift"
+    "reference_file": "GeniusLocusReference/glref-swift-FNV.swift"
   },
   "output_crc32": "0x275fd2bf",
   "primitive": "fnv",

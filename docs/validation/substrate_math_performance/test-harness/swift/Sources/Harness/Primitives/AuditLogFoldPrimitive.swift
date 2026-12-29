@@ -54,7 +54,7 @@ public enum AuditLogFoldPrimitive {
     public static let descriptor = PrimitiveDescriptor(
         name: "audit_log_fold",
         cookbookSection: "§5.3+§8.15",
-        referenceFile: "glref-swift-AuditLogFold.swift",
+        referenceFile: "GeniusLocusReference/glref-swift-AuditLogFold.swift",
         generate: generate,
         validate: validate
     )
@@ -178,7 +178,7 @@ public enum AuditLogFoldPrimitive {
             generator: VectorFile.Generator(
                 language: "swift",
                 harnessVersion: VectorFile.harnessVersion,
-                referenceFile: "glref-swift-AuditLogFold.swift"),
+                referenceFile: "GeniusLocusReference/glref-swift-AuditLogFold.swift"),
             seed: seed,
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             outputCrc32: crc,

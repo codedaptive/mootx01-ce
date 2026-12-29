@@ -1,0 +1,92 @@
+{
+  "identity": "fact_quality_level_status",
+  "name": "moot_fact_quality_level_status",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Show every fact kind's quality level (a Jev confidence level from 95 to 75; unset means 90) and where it came from.",
+  "intents": [
+    "show fact quality levels",
+    "fact quality level status"
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "levels": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "$fragment": "fact_quality_level_kinds"
+                },
+                "level": {
+                  "enum": [
+                    "95",
+                    "90",
+                    "85",
+                    "80",
+                    "75"
+                  ],
+                  "type": "string"
+                },
+                "origin": {
+                  "enum": [
+                    "setting",
+                    "default",
+                    "refused"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "level",
+                "origin"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "levels"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_fact_quality_level_status"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false
+}

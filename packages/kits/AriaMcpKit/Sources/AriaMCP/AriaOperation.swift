@@ -1,0 +1,69 @@
+import AriaMCPWire
+
+/// A stable public-operation identity, independent of the spelling by which a
+/// surface reaches an implementation. Frozen-posture policy is not derived
+/// from it: the dispatcher reads `ToolMutationInventory` by tool name.
+enum AriaOperation: String, Sendable {
+    case help
+    case fileMemory
+    case memorySearch
+    case memoryList
+    case memoryGet
+    case transcriptRecall
+    case similarRecall
+    case typedRecall
+    case synthesize
+    case dream
+    case migrationRun
+    case migrationConfirm
+    case federatedRecall
+    case huntContradictions
+    case proposeContradictions
+    case connectionSearch
+    case connectionMap
+    case connectionProposals
+    case fileFact
+    case factSearch
+    case retireFact
+    case reviewFact
+    case factTimeline
+    case writeJournal
+    case readJournal
+    case monitoringSet
+    case monitoringStatus
+    case recallEffortStatus
+    case recallEffortSet
+    case recallCandidatePickStatus
+    case recallCandidatePickSet
+    case jevJudgeStatus
+    case jevJudgeSet
+    case factQualityLevelStatus
+    case factQualityLevelSet
+    case estatePing
+    case estateStatus
+    case estateMap
+    case drainStatus
+    case rebuildStatus
+    case timingReport
+    case listLenses
+    case listRecipes
+    case updateMemory
+    case withdrawMemory
+    case eraseMemory
+    case confirmMemory
+    case moveMemory
+    case linkMemories
+    case reviewTunnel
+    case vaultExport
+    case vaultImport
+    case vaultJob
+    case reindex
+    case reclassifyFDC
+    case palaceImport
+    case jsonImport
+    case fileDataset
+    case datasetQuery
+    case datasetStats
+    case vaultStatus
+    case vaultReconcile
+}

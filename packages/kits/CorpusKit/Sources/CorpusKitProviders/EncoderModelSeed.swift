@@ -7,7 +7,7 @@
 // The registry row (`EncoderModelRow`) and CorpusKit's `EncoderModelSpec`
 // carry the same fields; both are constructed from these constants.
 //
-// To swap the winner (a different model ID from the audition):
+// To swap the model (a new model ID):
 //   1. Update all constants below to match the new model's manifest.
 //   2. Re-run tools/encoder-models/build-all.sh.
 //   3. Replace the model directory in app resources and installer package.
@@ -16,8 +16,9 @@
 
 /// Static seed values for the bundled snowflake-arctic-embed-s encoder model.
 ///
-/// `GeniusLocusKit.seedDefaultEncoderModel(in:)` (called at every encoder
-/// activation) and the upgrade backfill call `EncoderModelStore.upsert(_:)`
+/// `GeniusLocusKit.seedDefaultEncoderModel(in:)` (called by the encoder
+/// activation at estate open, provision and serve, never by the duty's
+/// activation retries) and the upgrade backfill call `EncoderModelStore.upsert(_:)`
 /// with a row constructed from these constants. `is_active` is set to 1 only
 /// when no active row exists in `encoder_models`.
 public enum EncoderModelSeed {
@@ -59,7 +60,7 @@ public enum EncoderModelSeed {
     /// step = windowWords / overlapDivisor = 30 words of stride.
     public static let overlapDivisor: Int = 2
 
-    /// Hard ceiling on spans per drawer: 32 spans × 384 bytes = 12 KB.
+    /// Hard ceiling on spans per drawer: at most 32 span vectors of `dim` floats.
     public static let maxSpans: Int = 32
 
     /// Model max-sequence in tokens (snowflake-arctic-embed-s max_position_embeddings).

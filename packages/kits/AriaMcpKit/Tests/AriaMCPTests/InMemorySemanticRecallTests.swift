@@ -4,11 +4,9 @@
 // and that the default beta embedding model (`.deterministic`) has a live Lane D
 // (dense float lane).
 //
-// Before the fix in AriaMCPMain.swift, the in-memory backend was deliberately
-// left row-only: `wireSemanticRecall = false` was the only path that set the
-// flag to true (SQLite only). After the fix, ALL three backends set
-// `wireSemanticRecall = true`, so the BM25 + vector lanes are live on every
-// backend from the first capture.
+// All three backends (in-memory, SQLite, PostgreSQL) reach `kit.wireGLKSubstores`
+// in AriaMCPMain+Run.swift, so the BM25 + vector lanes are live on every backend
+// from the first capture.
 //
 // # What these tests prove
 //
@@ -37,7 +35,7 @@
 import Testing
 import Foundation
 import GeniusLocusKit
-import GeniusLocusKitMigrations
+import GeniusLocusKitSchemaMigrations
 import LocusKit
 import CorpusKit
 import SynapseKit
@@ -45,6 +43,7 @@ import PersistenceKit
 import PersistenceKitInMemory
 import PersistenceKitSQLite
 import PersistenceKitPostgreSQL
+import ServingLib
 @testable import AriaMCP
 
 // MARK: - Helpers
@@ -72,35 +71,43 @@ private func text(of result: JSONValue) -> String {
     return parts.joined(separator: "\n")
 }
 
-/// Replicate AriaMCPMain's in-memory estate wiring: Estate.create + kit.open,
-/// then Corpus + VectorStore registered on the same InMemoryStorage handle.
-/// This is the exact production code path (AriaMCPMain.swift in-memory branch
-/// with wireSemanticRecall = true).
+/// A fresh storage did not classify as new, so there is no token to create its
+/// estate's current layout with.
+private struct NotANewEstateDatabase: Error {
+    let state: EstateDatabaseState
+}
+
+/// A new in-memory estate wired for semantic recall: the new-database token
+/// minted before Estate.create, kit.open, the current GLK layout from that
+/// token, then Corpus + VectorStore registered on the same InMemoryStorage
+/// handle through `wireGLKSubstores`, the seam AriaMCPMain+Run.swift's `--in-memory`
+/// serve wires through.
 private func openInMemoryEstateWithSemanticRecall()
     async throws -> (ToolDispatcher, GeniusLocusKit, EstateHandle)
 {
     let kit = GeniusLocusKit()
     let owner = OwnerCredentials(ownerIdentifier: "aria-mcp-owner")
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
     let storage = InMemoryStorage(
         configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
+    let state = try await EstateDatabaseClassifier.classify(storage: storage)
+    guard case .new(let newDatabase) = state else { throw NotANewEstateDatabase(state: state) }
 
     // Idempotent estate create + open — mirrors AriaMCPMain's create/open pattern.
-    _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-    let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+    _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: now)
+    let handle = try await kit.open(
+        storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(), now: now)
 
-    // Stamp the GLK 1.1 estate format, mirroring ServeCommand's GLKMigrationCatalog.prepare
-    // call that sits between kit.open and kit.wireGLKSubstores in production. On a fresh
-    // estate this is a fast path: no legacy chunks table detected, .current stamped
-    // immediately. Without this call, wireGLKSubstores throws "estate migration required
-    // before GLK 1.1 can open semantic substores".
-    _ = try await GLKMigrationCatalog.prepare(kit: kit, handle: handle)
+    // Create the new estate's current GLK layout and stamp it, with the token minted
+    // before Estate.create: wireGLKSubstores refuses an estate without a current stamp.
+    _ = try await GLKMigrationCatalog.createCurrentLayout(
+        kit: kit, handle: handle, newDatabase: newDatabase, now: now)
 
-    // Shared-content 1.1: the canonical wiring seam constructs the
-    // ATTACHED-mode CorpusContentEngine over the LocusKit-backed adapter on
-    // the same storage instance (the production path for in-memory —
-    // InMemoryStorage holds all table namespaces in one instance) and
-    // registers engine + shared VectorStore.
-    try await kit.wireGLKSubstores(for: handle, backingStorage: storage)
+    // The canonical wiring seam constructs the ATTACHED-mode CorpusContentEngine
+    // over the LocusKit-backed adapter on the same storage instance (the production
+    // path for in-memory: InMemoryStorage holds all table namespaces in one
+    // instance) and registers engine + shared VectorStore.
+    try await kit.wireGLKSubstores(for: handle, backingStorage: storage, now: now)
 
     let dispatcher = ToolDispatcher(kit: kit, handle: handle)
     return (dispatcher, kit, handle)
@@ -127,7 +134,7 @@ struct InMemorySemanticRecallTests {
             "subject": .string(String(content.prefix(120))),
             "location": .string("birds/swallows"),
             "impatient": .bool(true),
-        ])
+        ], now: Date(timeIntervalSince1970: 1_700_000_000))
 
         // Impatient ingest is inline — BM25 + vector lane must surface it immediately.
         // Without Corpus registered this returns 0 hits.
@@ -154,8 +161,7 @@ struct InMemorySemanticRecallTests {
             "content": .string(content),
             "subject": .string(String(content.prefix(120))),
             "location": .string("birds/terns"),
-            // Non-impatient: enqueues to the encode queue.
-        ])
+        ], now: Date(timeIntervalSince1970: 1_700_000_000))
 
         // Drain the encode queue before searching. awaitEncodeDrain(for:) pumps
         // the encode queue synchronously so the BM25 index is populated before recall.
@@ -191,20 +197,19 @@ struct InMemorySemanticRecallTests {
     /// full capture → search e2e when the test harness names a live server.
     ///
     /// Even when skipped, the proof is: the PG and in-memory wiring call
-    /// the same `kit.wireGLKSubstores(for:backingStorage:)` seam
+    /// the same `kit.wireGLKSubstores(for:backingStorage:now:)` seam
     /// + `kit.registerVectorStore` — the same API surface, the same code shape.
     /// The in-memory tests (A, B, C) above cover the shared logic.
-    @Test func postgresCaptureThenSearchWhenEnvSet() async throws {
+    @Test(.enabled(
+        if: !(ProcessInfo.processInfo.environment["PERSISTENCEKIT_PG_URL"] ?? "").isEmpty,
+        "Requires PERSISTENCEKIT_PG_URL to name a live PostgreSQL server."))
+    func postgresCaptureThenSearchWhenEnvSet() async throws {
         // Skip when no live PG server is available — this test requires
         // PERSISTENCEKIT_PG_URL to name a connectable PostgreSQL server. A test
         // harness opt-in, not a product setting: the product selects its
         // PostgreSQL estate through the catalog record's connection string.
         let pgURL = ProcessInfo.processInfo.environment["PERSISTENCEKIT_PG_URL"] ?? ""
-        guard !pgURL.isEmpty else {
-            // PG integration test skipped — not a failure.
-            return
-        }
-
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
         let kit = GeniusLocusKit()
         let owner = OwnerCredentials(ownerIdentifier: "aria-mcp-owner")
         let configuration = EstateConfiguration(
@@ -215,15 +220,28 @@ struct InMemorySemanticRecallTests {
         let storage = PostgreSQLStorage(configuration: configuration)
 
         do {
-            _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
-            let handle = try await kit.open(storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+            // The database PERSISTENCEKIT_PG_URL names may already hold an estate
+            // from an earlier run: only a database with no tables yields a token.
+            let newDatabase: NewEstateDatabase?
+            if case .new(let token) = try await EstateDatabaseClassifier.classify(storage: storage) {
+                newDatabase = token
+            } else {
+                newDatabase = nil
+            }
+            _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: now)
+            let handle = try await kit.open(
+                storage: storage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(), now: now)
             defer { Task { try? await kit.close(handle) } }
 
-            // Stamp the GLK 1.1 estate format before wiring. Fresh-estate fast path.
-            _ = try await GLKMigrationCatalog.prepare(kit: kit, handle: handle)
-            // Shared-content 1.1: canonical wiring seam on the same PG
-            // storage handle — storage-agnostic, same as in-memory and SQLite.
-            try await kit.wireGLKSubstores(for: handle, backingStorage: storage)
+            if let newDatabase {
+                _ = try await GLKMigrationCatalog.createCurrentLayout(
+                    kit: kit, handle: handle, newDatabase: newDatabase, now: now)
+            } else {
+                _ = try await GLKMigrationCatalog.prepare(kit: kit, handle: handle, now: now)
+            }
+            // Canonical wiring seam on the same PG storage handle: storage-agnostic, same
+            // as in-memory and SQLite.
+            try await kit.wireGLKSubstores(for: handle, backingStorage: storage, now: now)
 
             let dispatcher = ToolDispatcher(kit: kit, handle: handle)
 
@@ -233,7 +251,7 @@ struct InMemorySemanticRecallTests {
                 "subject": .string(String(content.prefix(120))),
                 "location": .string("birds/kites"),
                 "impatient": .bool(true),
-            ])
+            ], now: now)
 
             let result = try await dispatcher.dispatch(name: "moot_memory_search", arguments: .object([
                 "query": .string("red kite reintroduction conservation"),

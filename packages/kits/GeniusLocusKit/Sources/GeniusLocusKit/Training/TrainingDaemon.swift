@@ -1,19 +1,18 @@
 // TrainingDaemon.swift
 //
-// Mission GLK-07 — The training daemon.
+// The training daemon.
 //
-// The training daemon enriches captured content and trains the GLK-06
-// matrices, but only once the estate crosses the transition-count
-// threshold defined by the training transition threshold.
+// The training daemon enriches captured content and trains the matrices,
+// but only once the estate crosses the transition-count threshold defined
+// by the training transition threshold.
 // Below the threshold the daemon is dormant — every tick still
 // surfaces a diagnostic emission, but no enrichment work runs and no
 // matrix cells move.
 //
 // Composition. The daemon is a Sendable engine — not an actor —
 // because its only mutable state is the high-water mark, and the
-// daemon is run from inside the GLK-04 scheduler's per-estate actor.
-// The scheduler already serialises every tick against one estate
-//; adding an actor
+// daemon is run from inside the scheduler's per-estate actor.
+// The scheduler already serialises every tick against one estate; adding an actor
 // here would double-isolate without buying anything.
 //
 // Registration. A consumer wires the daemon into the scheduler by
@@ -27,12 +26,9 @@
 //
 // Determinism. `runOnce` takes the matrices `inout` and the audit
 // log by value; no `Date()` calls; the watermark is held inside the
-// daemon. Two daemons fed the same inputs produce the same outputs,
-// which is what the Rust conformance harness asserts.
+// daemon. Two daemons fed the same inputs produce the same outputs.
 
 import Foundation
-import MootProductIdentity
-import OSLog
 // ─────────────────────────────────────────────────────────────────
 // DO NOT REIMPLEMENT SUBSTRATE MATH.
 //
@@ -43,119 +39,18 @@ import OSLog
 // top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
 // NMF, FFT, eigenvalue centrality, or any other substrate primitive,
 // it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
-// Kernel,ML}/AGENTS.md.
+// Specs: SUBSTRATETYPES_SPEC, SUBSTRATEKERNEL_SPEC and SUBSTRATEML_SPEC.
+// Drift is caught by `make harness-validate-vectors`.
 // ─────────────────────────────────────────────────────────────────
 import SubstrateTypes
-
-// MARK: - Tick report
-
-/// One tick's outcome. The daemon's diagnostic emission carries a
-/// summary derived from this report, and the test harness asserts
-/// against it directly.
-public struct TrainingDaemonTick: Sendable, Equatable, Codable {
-    /// The gate's verdict at the start of the tick. Carries both the
-    /// transition count and the configured threshold so callers can
-    /// surface progress toward activation.
-    public let decision: TrainingThresholdDecision
-
-    /// What the enrichment pass did. `EnrichmentPassResult.empty`
-    /// when the gate was closed.
-    public let passResult: EnrichmentPassResult
-
-    /// Captured for diagnostic logging — the watermark the daemon
-    /// will use on the next tick. Equals `passResult.highWaterMark`
-    /// when the gate was open; carries the prior watermark unchanged
-    /// when it was closed.
-    public let watermarkAfter: HLC
-
-    public init(decision: TrainingThresholdDecision,
-                passResult: EnrichmentPassResult,
-                watermarkAfter: HLC) {
-        self.decision = decision
-        self.passResult = passResult
-        self.watermarkAfter = watermarkAfter
-    }
-}
-
-/// Manual `Codable` for `TrainingThresholdDecision` so
-/// `TrainingDaemonTick` is wholly Codable. Kept here (not on the gate
-/// file) so the gate type stays minimal; the conformance gate only
-/// needs the Codable shape from the tick report onward.
-extension TrainingThresholdDecision: Codable {
-    private enum CodingKeys: String, CodingKey {
-        case state, transitionCount, threshold
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        let state = try c.decode(String.self, forKey: .state)
-        let n = try c.decode(Int.self, forKey: .transitionCount)
-        let t = try c.decode(Int.self, forKey: .threshold)
-        switch state {
-        case "active":
-            self = .active(transitionCount: n, threshold: t)
-        default:
-            self = .dormant(transitionCount: n, threshold: t)
-        }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        switch self {
-        case .dormant(let n, let t):
-            try c.encode("dormant", forKey: .state)
-            try c.encode(n, forKey: .transitionCount)
-            try c.encode(t, forKey: .threshold)
-        case .active(let n, let t):
-            try c.encode("active", forKey: .state)
-            try c.encode(n, forKey: .transitionCount)
-            try c.encode(t, forKey: .threshold)
-        }
-    }
-}
-
-// MARK: - Diagnostic report shape
-
-/// Convenience for consumers building the daemon's per-tick
-/// diagnostic emission. Keeps the title / detail format consistent
-/// across estates so log scrapers can rely on a single shape.
-public struct TrainingDaemonReport: Sendable, Equatable, Codable {
-    public let estateUUID: UUID
-    public let tick: TrainingDaemonTick
-
-    public init(estateUUID: UUID, tick: TrainingDaemonTick) {
-        self.estateUUID = estateUUID
-        self.tick = tick
-    }
-
-    public var diagnosticTitle: String {
-        tick.decision.isActive
-            ? "training.daemon.active"
-            : "training.daemon.dormant"
-    }
-
-    public var diagnosticDetail: String {
-        "estate=\(estateUUID.uuidString.lowercased()) " +
-        "transitions=\(tick.decision.transitionCount)/" +
-        "\(tick.decision.threshold) " +
-        "considered=\(tick.passResult.transitionsConsidered) " +
-        "f=\(tick.passResult.fCellsTouched) " +
-        "o=\(tick.passResult.oKeysTouched)"
-    }
-}
 
 // MARK: - Daemon
 
 /// The training daemon engine. Final class so the high-water mark is
 /// shared across ticks without copying; `@unchecked Sendable` because
-/// the only mutation point (`watermark`) is serialised by the GLK-04
+/// the only mutation point (`watermark`) is serialised by the
 /// scheduler's per-estate actor that owns the registered signal.
 public final class TrainingDaemon: @unchecked Sendable {
-
-    private static let logger = Logger(
-        subsystem: MootProductIdentity.Logging.subsystem,
-        category: "TrainingDaemon")
 
     /// The admission gate. Manifest-set at construction; reused across
     /// every tick. Immutable so two daemons sharing the same gate
@@ -210,7 +105,7 @@ public final class TrainingDaemon: @unchecked Sendable {
             // Dormant tick. No enrichment work. Watermark untouched
             // so the next tick that finds the gate open will fold in
             // the full backlog.
-            Self.logger.debug("training daemon dormant: \(count)/\(self.gate.transitionThreshold)")
+            GLKLog.trainingDaemon.debug("training daemon dormant: \(count)/\(self.gate.transitionThreshold)")
             return TrainingDaemonTick(
                 decision: decision,
                 passResult: .empty,
@@ -222,7 +117,7 @@ public final class TrainingDaemon: @unchecked Sendable {
             calibration: &calibration,
             highWaterMark: watermark)
         watermark = pass.highWaterMark
-        Self.logger.debug("training daemon active: folded \(pass.transitionsConsidered) entries")
+        GLKLog.trainingDaemon.debug("training daemon active: folded \(pass.transitionsConsidered) entries")
         return TrainingDaemonTick(
             decision: decision,
             passResult: pass,

@@ -40,7 +40,7 @@ public struct CohesionRoster: Equatable, Sendable, Codable {
     }
 
     /// Quantise a similarity in 0...1 to fixed point. Out-of-range input is
-    /// clamped; NaN reads as 0.
+    /// clamped; any non-finite input (NaN, +inf, -inf) reads as 0.
     @inlinable
     public static func quantise(_ similarity: Float32) -> Int32 {
         guard similarity.isFinite else { return 0 }

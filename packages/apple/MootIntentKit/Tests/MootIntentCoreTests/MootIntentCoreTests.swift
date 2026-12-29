@@ -1,9 +1,9 @@
-import AriaMCP
+import ServingLib
 import Foundation
 import Testing
 @testable import MootIntentCore
 
-@Suite("Community intent core")
+@Suite("Core caller surface")
 struct MootIntentCoreTests {
     @Test("capture subjects normalize caller text and derive a bounded fallback")
     func captureSubjectPolicy() {
@@ -57,10 +57,10 @@ struct MootIntentCoreTests {
         #expect(drawers.map(\.excerpt) == ["the best span of the body", "Public content", "[restricted]"])
     }
 
-    @Test("widget snapshots persist through the Community projection store")
+    @Test("widget snapshots persist through the core projection store")
     func widgetSnapshotRoundTrip() throws {
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("moot-intent-core-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("moot-core-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let store = try WidgetSnapshotStore(directory: directory)

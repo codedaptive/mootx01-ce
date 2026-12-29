@@ -1,6 +1,7 @@
+// codechi:test zit
 
 use aria_mcp::v2::estate_diagnostics::{
-    DiagnosticsFact, DiagnosticsLifecycle, DiagnosticsMemory, EstateDiagnosticsAuthority,
+    DiagnosticsLifecycle, DiagnosticsMemory, EstateDiagnosticsAuthority,
     EstateDiagnosticsContext, EstateDiagnosticsFailure, EstateDiagnosticsGrant,
     EstateDiagnosticsOperation, EstateDiagnosticsRequest, EstateDiagnosticsService,
     EstateDiagnosticsSnapshot, EstateRebuildState, EstateTiming,
@@ -27,13 +28,11 @@ fn snapshot() -> EstateDiagnosticsSnapshot {
             lifecycle: DiagnosticsLifecycle::CurrentClusterA,
             bulk_exportable: true,
         }],
-        facts: vec![DiagnosticsFact {
-            lifecycle: DiagnosticsLifecycle::CurrentClusterA,
-            bulk_exportable: true,
-        }],
+        memory_count: 1,
+        fact_count: 1,
         drains: vec![],
         rebuild: EstateRebuildState::Idle,
-        matrix: None,
+        matrix: None, last_maintenance: None, rebuild_progress: None,
         timing: EstateTiming { watermark_ms: 0, truncated: false },
         recall_trace_count: None,
         sync_state: "local-only".to_owned(),
@@ -42,6 +41,9 @@ fn snapshot() -> EstateDiagnosticsSnapshot {
         subjects_eligible: 0,
         shared_content_migration: None,
         fdc_floor: None,
+        fact_confidence_floor: 0.0,
+        encoders: Vec::new(),
+        fact_models: Vec::new(),
     }
 }
 

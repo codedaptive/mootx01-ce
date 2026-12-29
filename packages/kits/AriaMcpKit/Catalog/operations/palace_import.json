@@ -1,0 +1,143 @@
+{
+  "identity": "palace_import",
+  "name": "moot_palace_import",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "write",
+  "description": "Import a MemPalace root containing palace/chroma.sqlite3 into the selected estate.",
+  "intents": [
+    "Import a MemPalace root containing palace/chroma.sqlite3 into the selected estate."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "mode": {
+        "enum": [
+          "foreground",
+          "background"
+        ],
+        "type": "string"
+      },
+      "palace_path": {
+        "type": "string"
+      },
+      "topics": {
+        "enum": [
+          "cycle",
+          "now"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "palace_path"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "additionalProperties": false,
+        "properties": {
+          "drawers_skipped_partial_write": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "drawers_skipped_tombstoned": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "drawers_skipped_unchanged": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "drawers_updated": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "drawers_written": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "enqueued_for_encode": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fdc_classified": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fdc_unclassified": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fields_dropped": {
+            "additionalProperties": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "items_skipped": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maintenance": {
+            "$fragment": "import_maintenance"
+          },
+          "tunnels_created": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "drawers_written",
+          "drawers_updated",
+          "drawers_skipped_unchanged",
+          "drawers_skipped_tombstoned",
+          "drawers_skipped_partial_write",
+          "tunnels_created",
+          "items_skipped",
+          "fdc_classified",
+          "fdc_unclassified",
+          "fields_dropped",
+          "enqueued_for_encode"
+        ],
+        "type": "object"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_write"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_palace_import"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [
+    "vault"
+  ],
+  "read_only": false,
+  "destructive": true,
+  "open_world": true
+}

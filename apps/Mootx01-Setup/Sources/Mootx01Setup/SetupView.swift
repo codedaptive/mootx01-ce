@@ -3,6 +3,9 @@
 // The main view for the setup assistant. Shows detected MCP clients
 // with checkboxes, a connect button, and transitions to a completion
 // screen. Designed to feel native and minimal — one screen, one action.
+//
+// Over 150 lines: every subview is a private member of the view, and several read
+// the private `@State viewModel`, so splitting it would need widened access.
 
 import SwiftUI
 import MootInstallerCore
@@ -12,15 +15,14 @@ struct SetupView: View {
 
     private var depthHint: String {
         switch viewModel.depth {
-        case .server: return "MCP server only — tools available to clients."
-        case .skills: return "Server + the mootx01-memory skill."
-        case .plugin: return "Server + native plugin (skill + commands) — fullest integration."
+        case .server: return SetupText.hintServer.resolve()
+        case .skills: return SetupText.hintSkills.resolve()
+        case .plugin: return SetupText.hintPlugin.resolve()
         }
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            // Header
             header
                 .padding(.top, 32)
                 .padding(.bottom, 20)
@@ -28,7 +30,6 @@ struct SetupView: View {
 
             Divider()
 
-            // Content area
             switch viewModel.phase {
             case .detecting:
                 detectingView
@@ -57,10 +58,10 @@ struct SetupView: View {
                 .font(.system(size: 40))
                 .foregroundStyle(Color.accentColor)
 
-            Text("MOOTx01 Setup")
+            Text(SetupText.headerTitle.resolve())
                 .font(.title.bold())
 
-            Text("Connect your AI clients to MOOTx01")
+            Text(SetupText.headerSubtitle.resolve())
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
@@ -71,7 +72,7 @@ struct SetupView: View {
     private var detectingView: some View {
         VStack {
             Spacer()
-            ProgressView("Scanning for AI clients…")
+            ProgressView(SetupText.detectingProgress.resolve())
             Spacer()
         }
         .frame(maxWidth: .infinity)
@@ -81,7 +82,6 @@ struct SetupView: View {
 
     private var selectingView: some View {
         VStack(spacing: 0) {
-            // Client list
             ScrollView {
                 VStack(spacing: 2) {
                     ForEach(viewModel.clients) { item in
@@ -98,13 +98,13 @@ struct SetupView: View {
 
             // Integration depth — the user chooses; don't silently force one.
             VStack(alignment: .leading, spacing: 6) {
-                Text("Integration")
+                Text(SetupText.selectingIntegration.resolve())
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Picker("Integration", selection: $viewModel.depth) {
-                    Text("Server only").tag(InstallDepth.server)
-                    Text("Skills").tag(InstallDepth.skills)
-                    Text("Full plugin").tag(InstallDepth.plugin)
+                Picker(SetupText.selectingIntegration.resolve(), selection: $viewModel.depth) {
+                    Text(SetupText.depthServer.resolve()).tag(InstallDepth.server)
+                    Text(SetupText.depthSkills.resolve()).tag(InstallDepth.skills)
+                    Text(SetupText.depthPlugin.resolve()).tag(InstallDepth.plugin)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -115,28 +115,32 @@ struct SetupView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 12)
 
+            if !viewModel.convergenceMessage.isEmpty {
+                convergenceMessageView
+                    .padding(.bottom, 12)
+            }
+
             Divider()
 
-            // Footer with action buttons
             HStack {
                 if viewModel.detectedCount > 0 {
-                    Text("\(viewModel.detectedCount) client\(viewModel.detectedCount == 1 ? "" : "s") detected")
+                    Text(SetupText.detectedClients(viewModel.detectedCount))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("No AI clients detected")
+                    Text(SetupText.noneDetected.resolve())
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
 
                 Spacer()
 
-                Button("Skip") {
+                Button(SetupText.skip.resolve()) {
                     NSApplication.shared.terminate(nil)
                 }
                 .keyboardShortcut(.cancelAction)
 
-                Button("Connect") {
+                Button(SetupText.connect.resolve()) {
                     viewModel.install()
                 }
                 .keyboardShortcut(.defaultAction)
@@ -152,7 +156,7 @@ struct SetupView: View {
     private var installingView: some View {
         VStack {
             Spacer()
-            ProgressView("Connecting clients…")
+            ProgressView(SetupText.installingProgress.resolve())
             Spacer()
         }
         .frame(maxWidth: .infinity)
@@ -168,7 +172,7 @@ struct SetupView: View {
                 .font(.system(size: 48))
                 .foregroundStyle(.green)
 
-            Text("Setup Complete")
+            Text(SetupText.completeTitle.resolve())
                 .font(.title2.bold())
 
             if !viewModel.results.isEmpty {
@@ -191,7 +195,11 @@ struct SetupView: View {
                 }
             }
 
-            Text("Restart your AI clients to start using MOOTx01.")
+            if !viewModel.convergenceMessage.isEmpty {
+                convergenceMessageView
+            }
+
+            Text(SetupText.completeRestart.resolve())
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .padding(.top, 8)
@@ -202,7 +210,7 @@ struct SetupView: View {
 
             HStack {
                 Spacer()
-                Button("Done") {
+                Button(SetupText.done.resolve()) {
                     NSApplication.shared.terminate(nil)
                 }
                 .keyboardShortcut(.defaultAction)
@@ -210,6 +218,19 @@ struct SetupView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 16)
         }
+    }
+
+    /// Background convergence stays visible independently of Connect's result.
+    private var convergenceMessageView: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(viewModel.convergenceMessage.enumerated()), id: \.offset) { _, line in
+                Text(line)
+            }
+        }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 24)
     }
 
     // MARK: - Error
@@ -222,7 +243,7 @@ struct SetupView: View {
                 .font(.system(size: 48))
                 .foregroundStyle(.red)
 
-            Text("Something went wrong")
+            Text(SetupText.errorTitle.resolve())
                 .font(.title2.bold())
 
             Text(message)
@@ -237,7 +258,7 @@ struct SetupView: View {
 
             HStack {
                 Spacer()
-                Button("Close") {
+                Button(SetupText.close.resolve()) {
                     NSApplication.shared.terminate(nil)
                 }
                 .keyboardShortcut(.defaultAction)

@@ -13,7 +13,7 @@ import Testing
 /// pure value types — enum raw values, bit-extraction accessors,
 /// OptionSet membership, and Codable equality — without touching
 /// DrawerStore.
-@Suite("DrawerOperationalTests")
+@Suite("DrawerOperationalTests", .scratchDirectory)
 struct DrawerOperationalTests {
 
     // MARK: - CaptureChannel raw values (spec § 5.6)
@@ -51,8 +51,8 @@ struct DrawerOperationalTests {
         #expect(DrawerFeatureFlags.hasImage.rawValue       == 0x4000)   // bit 14
         #expect(DrawerFeatureFlags.hasLinks.rawValue       == 0x8000)   // bit 15
         #expect(DrawerFeatureFlags.isPinned.rawValue       == 0x10000)  // bit 16
-        #expect(DrawerFeatureFlags.isKeystone.rawValue     == 0x20000)  // bit 17 NEW
-        #expect(DrawerFeatureFlags.isLockedZone.rawValue   == 0x40000)  // bit 18 NEW
+        #expect(DrawerFeatureFlags.isKeystone.rawValue     == 0x20000)  // bit 17
+        #expect(DrawerFeatureFlags.isLockedZone.rawValue   == 0x40000)  // bit 18
     }
 
     // MARK: - Composite bitmap encoding (spec § 5.6)
@@ -136,9 +136,9 @@ struct DrawerOperationalTests {
         #expect(!drawer.lineageClusteringActive)
     }
 
-    // MARK: - isAnomalous flag (bit 26, cookbook §2.4, §11.18)
+    // MARK: - isAnomalous flag (bit 26, cookbook §2.4)
 
-    @Test("isAnomalous is true when bit 26 is set (cookbook §2.4 §11.18)")
+    @Test("isAnomalous is true when bit 26 is set (cookbook §2.4)")
     func isAnomalousFlagTrue() {
         // Wire value for bit 26: 1 << 26 = 67108864 (0x4000000).
         let drawer = makeDrawer(operationalBitmap: 1 << 26)
@@ -153,12 +153,10 @@ struct DrawerOperationalTests {
 
     @Test("isAnomalous does not alias bits 24 or 25")
     func isAnomalousBitIsolation() {
-        // Bit 24 (stateExtension) and bit 25 (lineageClustering) must NOT trigger isAnomalous.
         let drawer24 = makeDrawer(operationalBitmap: 1 << 24)
         let drawer25 = makeDrawer(operationalBitmap: 1 << 25)
         #expect(!drawer24.isAnomalous)
         #expect(!drawer25.isAnomalous)
-        // Bit 26 must NOT trigger stateExtensionActive or lineageClusteringActive.
         let drawer26 = makeDrawer(operationalBitmap: 1 << 26)
         #expect(!drawer26.stateExtensionActive)
         #expect(!drawer26.lineageClusteringActive)

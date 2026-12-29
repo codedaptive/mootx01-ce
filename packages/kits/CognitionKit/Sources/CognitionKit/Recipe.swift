@@ -1,23 +1,17 @@
 // Recipe.swift
 //
 // The conformance contract every CognitionKit recipe implements. Per
-// COGNITIONKIT_SPEC § 2, a recipe is a named, reusable workflow that
-// SEQUENCES NeuronKit reasoning calls and GeniusLocusKit estate verbs —
-// it implements no algorithm and owns no substrate state (B-1 / B-2).
+// COGNITIONKIT_SPEC § 4, a recipe is a named, reusable workflow that
+// sequences NeuronKit reasoning calls and GeniusLocusKit estate verbs.
+// It implements no algorithm and owns no substrate state (B-1 / B-2).
 //
-// Signature reconciliation against shipped reality: the v0.1 spec's
-// `run(input:estate:neuronKit:)` named a `NeuronKitHandle` parameter.
-// NO SUCH TYPE EXISTS — NeuronKit's surface is free functions / static
-// members on the `NeuronKit` enum namespace, reached by `import
-// NeuronKit`. The estate boundary is the `GeniusLocusKit` actor plus the
-// value-type `EstateHandle` it issues. So the run signature is
-// `run(input:estate:kit:)` where `estate: EstateHandle` addresses the
-// estate and `kit: GeniusLocusKit` is the actor verbs dispatch through.
-// Recipes call NeuronKit functions directly (this module is NeuronKit's
-// first in-tree consumer).
+// The run signature is `run(input:estate:kit:)`. `estate` is the
+// `EstateHandle` that addresses the estate. `kit` is the GeniusLocusKit actor
+// that verbs dispatch through. NeuronKit has no handle type. Its functions and
+// static members sit on the `NeuronKit` namespace, reached by `import NeuronKit`.
 //
-// Recipes are stateless between calls (spec B-4): state between steps
-// lives in local variables or in NeuronKit/GLK nouns (BranchHandle,
+// Recipes are stateless between calls (spec B-4). State between steps lives
+// in local variables or in NeuronKit/GLK nouns (BranchHandle,
 // TournamentReport). No recipe persists state outside the estate.
 
 import Foundation
@@ -27,7 +21,7 @@ import GeniusLocusKit
 ///
 /// A recipe declares the NeuronKit capabilities it sequences
 /// (`requiredCapabilities`) so the host can verify support before
-/// execution (spec § 2, B-5); the recipe's `run` should call
+/// execution (spec § 4, B-5 (§ 7)); the recipe's `run` should call
 /// `verifyCapabilities(required:...)` as its first step. `Input` and
 /// `Output` are the recipe's typed boundary — plain value types, never
 /// substrate handles the recipe would own.
@@ -53,7 +47,7 @@ public protocol Recipe: Sendable {
     var description: String { get }
 
     /// The NeuronKit capabilities this recipe will call. Verified
-    /// against the host's available set before `run` executes (spec § 2).
+    /// against the host's available set before `run` executes (spec § 4).
     /// The declaration is complete — no undeclared capability calls
     /// (spec C-2).
     var requiredCapabilities: [NeuronKitCapability] { get }
@@ -63,7 +57,7 @@ public protocol Recipe: Sendable {
     /// - Parameters:
     ///   - input: the recipe's typed parameters.
     ///   - estate: the estate handle to operate against. The recipe does
-    ///     not own or open estates — it is passed in (spec § 2).
+    ///     not own or open estates — it is passed in (spec § 9 I-2).
     ///   - kit: the GeniusLocusKit actor verbs and branch operations
     ///     dispatch through. The recipe does not instantiate it.
     /// - Returns: the recipe's typed output.

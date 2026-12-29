@@ -18,11 +18,11 @@ import PersistenceKitPostgreSQL
 /// `EstateCatalogTests`.
 ///
 /// Live round-trips: skipped without PERSISTENCEKIT_PG_URL (see
-/// InMemorySemanticRecallTests part D). Construction tests run unconditionally.
+/// InMemorySemanticRecallTests). Construction tests run unconditionally.
 ///
-/// `.serialized`: serialized to match PersistenceTests convention; these
-/// tests are cheap (no filesystem I/O) so ordering is not critical.
-@Suite("Persistence backend construction", .serialized)
+/// `.serialized` matches the PersistenceTests convention; the tests are cheap,
+/// so ordering is not critical.
+@Suite("Persistence backend construction", .serialized, .scratchDirectory)
 struct PersistenceBackendConstructionTests {
 
     // MARK: - BackendConfiguration construction
@@ -37,14 +37,12 @@ struct PersistenceBackendConstructionTests {
             backend: .postgresql(connectionString: url)
         )
 
-        // Verify the backend case is .postgresql with the expected fields.
         guard case let .postgresql(connStr, poolSize, connectionTimeout, idleTimeout) = configuration.backend else {
             Issue.record("Expected .postgresql backend, got something else")
             return
         }
         #expect(connStr == url)
-        // Verify defaults match PersistenceKit's BackendConfiguration.postgresql defaults:
-        // poolSize: 10, connectionTimeout: 5.0s, idleTimeout: 300.0s
+        // Pinned to PersistenceKit's BackendConfiguration.postgresql defaults.
         #expect(poolSize == 10, "default poolSize must be 10 (PersistenceKit default)")
         #expect(connectionTimeout == 5.0, "default connectionTimeout must be 5.0s (PersistenceKit default)")
         #expect(idleTimeout == 300.0, "default idleTimeout must be 300.0s (PersistenceKit default)")
@@ -59,10 +57,8 @@ struct PersistenceBackendConstructionTests {
             estateID: UUID(),
             backend: .postgresql(connectionString: "postgresql://localhost:5432/aria_mcp_test")
         )
-        // PostgreSQLStorage.init is non-throwing by design — the pool is lazy.
-        // If this test fails to compile, the init signature changed.
+        // A compile failure here means the PostgreSQLStorage init signature changed.
         let storage = PostgreSQLStorage(configuration: configuration)
-        // Verify the configuration round-trips correctly through the storage.
         if case let .postgresql(connStr, _, _, _) = storage.configuration.backend {
             #expect(connStr == "postgresql://localhost:5432/aria_mcp_test")
         } else {
@@ -84,7 +80,7 @@ struct PersistenceBackendConstructionTests {
 
     /// SQLite backend construction from a record's database URL.
     @Test func testSQLiteBackendConfigurationUsesPath() throws {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = ScratchDirectory.active
             .appendingPathComponent("PersistenceBackendConstructionTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let dbURL = dir.appendingPathComponent("test.sqlite")

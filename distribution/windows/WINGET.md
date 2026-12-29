@@ -1,4 +1,4 @@
-# Winget — how a release reaches the Windows Package Manager
+# Winget: how a release reaches the Windows Package Manager
 
 MOOTx01 is distributed on Windows as a standalone setup EXE (download and
 double-click) and through the [Windows Package Manager][winget]
@@ -16,6 +16,12 @@ signs nothing) runs on a `vX.Y.Z` tag:
    (see [`SIGNING.md`](SIGNING.md)), builds the Inno Setup EXE for each
    architecture, signs that, and publishes the four assets with
    `checksums.txt` and its minisign signature.
+
+   `mootai.exe`, the model worker program, must also be built, signed and
+   packaged there: `mootx01-setup.iss` [Files] requires it (no
+   `skipifsourcedoesntexist`), so once this script reaches the public
+   repository its Inno build stops without it. The public workflow must also
+   sign and zip `mootai.exe`; see [`SIGNING.md`](SIGNING.md) § 4.
 2. `update-winget` rewrites the three manifests in [`winget/`](./winget/)
    with the new version, the two `InstallerUrl` values, and the SHA-256 of
    the published EXEs, and commits them back to the release branch. The
@@ -34,14 +40,17 @@ The three manifests are:
 | `Codedaptive.MOOTx01.locale.en-US.yaml` | Publisher, license, name, description |
 
 `PackageVersion` is identical across the three, and `License` in the locale
-manifest must match the repository `LICENSE`.
+manifest must match the Community Edition's `LICENSE` (Apache-2.0), since
+winget ships the Community Edition.
 
 ## When a maintainer has to step in
 
 - **The winget-pkgs PR fails validation.** The winget-pkgs CI installs and
   uninstalls the package in a clean VM under `/VERYSILENT`. The installer's
-  post-install client-wiring step is `skipifsilent` and the uninstall notice
-  is gated on `not UninstallSilent`, so neither blocks the VM. A Defender
+  post-install client-wiring step is `skipifsilent`. The uninstall completion
+  box is gated on `not UninstallSilent`. The missing-mootx01.exe notice and the
+  uninstall failure message are `SuppressibleMsgBox` calls, which
+  `/SUPPRESSMSGBOXES` hides. A Defender
   `validationDefender` failure means the EXE was not signed; check the
   release run's signing step.
 - **Re-submitting without rebuilding.** Run `release.yml` manually with the

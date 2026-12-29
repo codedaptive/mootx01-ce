@@ -5,8 +5,7 @@ import Testing
 /// Cookbook §2.8 verification-table conformance gate for the
 /// adjective-bitmap constants LocusKit owns: AdjectiveSensitivity,
 /// AdjectiveExportability, Trust, and State (which LocusKit holds in
-/// addition to SubstrateLib's RowState — the two are kept in sync as
-/// part of F14's RowStateAutomaton consumption).
+/// addition to SubstrateLib's RowState; the two are kept in sync).
 ///
 /// Cookbook §2.8: "Implementations MUST surface this table as an
 /// automated conformance test that fails when a source constant
@@ -15,10 +14,8 @@ import Testing
 /// substrate-owned RowState side; this file covers everything else in
 /// §2.8 that LocusKit declares.
 ///
-/// F11 cascade (2026-05-27): added after the v0.6 raw-value migration
-/// to lock the new constants in place. Any drift from cookbook §2.8
-/// MUST fail this test before it ships.
-@Suite("AdjectiveBitmapConformanceTests")
+/// Any drift from cookbook §2.8 must fail this test.
+@Suite("AdjectiveBitmapConformanceTests", .scratchDirectory)
 struct AdjectiveBitmapConformanceTests {
 
     // MARK: - State (cookbook §2.3 / §2.8 rows 1-10)
@@ -145,7 +142,7 @@ struct AdjectiveBitmapConformanceTests {
         (.canonical, 3, 20),
         (.derived,   4, 21),
         (.proposed,  5, 22),
-        (.ambient,   6, 23),   // NEW in v0.6
+        (.ambient,   6, 23),
     ]
 
     @Test("Trust raw values match cookbook §2.8 verification table")
@@ -229,7 +226,7 @@ struct AdjectiveBitmapConformanceTests {
         )
         #expect(flaggedDrawer.dreamingRecalcRequired == true)
 
-        // High bits don't leak in (bit 27, 28 etc. set without bit 26 ⇒ flag false).
+        // Neighbouring high bits don't leak in: bit 27 set without bit 26 ⇒ flag false.
         let neighborBitsDrawer = Drawer(
             content: "c", parentNodeId: "test-parent", addedBy: "test",
             filedAt: Date(timeIntervalSince1970: 0),

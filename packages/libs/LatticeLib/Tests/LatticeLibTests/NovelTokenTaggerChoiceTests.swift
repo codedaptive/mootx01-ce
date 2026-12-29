@@ -5,37 +5,40 @@
 //
 // Verifies:
 //   (a) .hmm choice → HMM novel-token tagging (platform-independent)
-//   (b) .nlTagger choice on Apple → NLTagger path (or .other when gate disabled)
-//   (c) BagBuilder.bag with taggerChoice threads choice correctly
-//   (d) same input through .hmm produces identical output on repeated calls (deterministic)
-//   (e) Table-resident tokens are unaffected by tagger choice
+//   (b) BagBuilder.bag accepts both choices and includes a novel HMM noun
+//   (c) same input through .hmm produces identical output on repeated calls (deterministic)
+//   (d) Table-resident tokens are unaffected by tagger choice
 
 import Testing
 @testable import LatticeLib
 
 @Suite("NovelTokenTaggerChoice — wordClass and BagBuilder dispatch (Layer-2a)")
 struct NovelTokenTaggerChoiceTests {
+    init() throws {
+        try LatticeTestEnvironment.prepare()
+    }
 
     // MARK: - wordClass(_:tagger:) overload
 
     // (a) .hmm choice always uses HMM for novel tokens. The HMM is deterministic
-    // and byte-identical Swift↔Rust — a novel word with a clear suffix should
+    // and byte-identical across ports — a novel word with a clear suffix should
     // resolve the same way regardless of platform.
     @Test(".hmm choice classifies novel -tion token as noun via HMM")
     func hmmChoiceNounSuffix() {
-        // "xylophonation" — not a real word; novel token, strong noun suffix.
-        // Trained model (hmm-viterbi-3) emission for "-tion" (obs 5): noun -3103, verb -6317.
-        // With trained priors noun -643, verb -1562: totals noun -3746, verb -7879.
-        // Expected: .noun
+        // "xylophonation" is not a real word: a novel token with a strong noun suffix.
+        // With the bundled hmm-viterbi-3 model, "-tion" (obs 5) scores
+        // noun -643 + -3103 = -3746, verb -1562 + -6317 = -7879,
+        // and other -1329 + -6548 = -7877; noun wins.
         let result = LatticeLib.wordClass("xylophonation", tagger: .hmm)
         #expect(result == .noun)
     }
 
     @Test(".hmm choice classifies novel -ing token as verb via HMM")
     func hmmChoiceVerbSuffix() {
-        // "zorbifying" — novel token, strong verb suffix "-ing".
-        // Trained model: noun -3504, verb -2317. With priors: noun -4984, verb -4201.
-        // Expected: .verb
+        // "zorbifying" is a novel token with a strong verb suffix "-ing".
+        // With the bundled hmm-viterbi-3 model, "-ing" (obs 1) scores
+        // noun -643 + -3606 = -4249, verb -1562 + -1473 = -3035,
+        // and other -1329 + -3874 = -5203; verb wins.
         let result = LatticeLib.wordClass("zorbifying", tagger: .hmm)
         #expect(result == .verb)
     }
@@ -48,30 +51,16 @@ struct NovelTokenTaggerChoiceTests {
         #expect(r1 == r2)
     }
 
-    // (b) .nlTagger choice on Apple uses NLTagger (or gate-disabled → .other).
-    // We can't know precisely what NLTagger returns for a novel word in a test,
-    // but we can verify the path is taken (output is a valid WordClass) and that
-    // it differs from .hmm for tokens where NLTagger is known to classify differently.
-    // We test with a known real word that both NLTagger and HMM handle.
-    @Test(".nlTagger choice returns a valid WordClass for a real English word")
-    func nlTaggerChoiceReturnsValidClass() {
-        // "running" is a table-resident token on most builds; but if not, it has
-        // an -ing suffix that both HMM and NLTagger tag as verb.
-        let result = LatticeLib.wordClass("running", tagger: .nlTagger)
-        let validClasses: Set<WordClass> = [.noun, .verb, .other]
-        #expect(validClasses.contains(result))
-    }
-
-    // (c) Table-resident tokens are unaffected by tagger choice — they resolve
+    // (d) Table-resident tokens are unaffected by tagger choice — they resolve
     // on the fast path before the tagger is ever invoked.
     @Test("table-resident noun is unaffected by tagger choice")
     func tableResidentUnaffected() {
-        // Pick a word likely to be in the table. Both choices must agree
+        // "albatross" is a bundled noun. Both choices must agree
         // because the table fast-path fires before either tagger is invoked.
-        let hmm = LatticeLib.wordClass("knowledge", tagger: .hmm)
-        let nlt = LatticeLib.wordClass("knowledge", tagger: .nlTagger)
-        // Both must return the same class (the table result), whatever it is.
+        let hmm = LatticeLib.wordClass("albatross", tagger: .hmm)
+        let nlt = LatticeLib.wordClass("albatross", tagger: .nlTagger)
         #expect(hmm == nlt)
+        #expect(hmm == .noun)
     }
 
     @Test("empty token is .other regardless of tagger choice")
@@ -84,9 +73,10 @@ struct NovelTokenTaggerChoiceTests {
 
     @Test("tagNovelToken with .hmm uses HMM — -ness suffix is noun")
     func tagNovelTokenHMMNess() {
-        // "xylophoneness" — novel, "-ness" suffix.
-        // Trained model: noun -5804, verb -9663. Priors: noun -1480, verb -1884.
-        // Totals: noun -7284, verb -11547. Noun wins.
+        // "xylophoneness" is a novel token with a "-ness" suffix.
+        // With the bundled hmm-viterbi-3 model, "-ness" (obs 6) scores
+        // noun -643 + -4746 = -5389, verb -1562 + -7010 = -8572,
+        // and other -1329 + -7241 = -8570; noun wins.
         let result = LatticeLib.tagNovelToken("xylophoneness", tagger: .hmm)
         #expect(result == .noun)
     }
@@ -136,7 +126,7 @@ struct NovelTokenTaggerChoiceTests {
     }
 
     // MARK: - Cross-port HMM conformance (regression guard)
-    // The tagNovelToken(_:tagger:.hmm) result must match the Rust hmm_tag output
+    // The tagNovelToken(_:tagger:.hmm) result must match the cross-port output
     // on the shared test vectors. This is guarded by the existing
     // LatticeLanguageConformanceTests (tag_conformance.json). We add a smoke
     // check here with known-good cases to catch any accidental breakage.

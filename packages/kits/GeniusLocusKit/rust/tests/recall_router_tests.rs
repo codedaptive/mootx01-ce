@@ -1,3 +1,4 @@
+// codechi:test rit
 // recall_router_tests.rs
 //
 // Two gates for the recall router (recall_router.rs), driven from the shared
@@ -122,11 +123,12 @@ fn router_on_dialogue_query_fires_route() {
 fn router_off_dialogue_query_no_route() {
     let vectors = load_vectors();
     let (coord, handle) = open_estate("router-off-test");
-    // Write the "off" preference to the estate manifest.
-    let estate = coord.estate_for(&handle).expect("estate");
-    estate
-        .set_meta(EstateCoordinator::CROSS_ENCODER_ROUTING_META_KEY, "off")
-        .expect("set_meta");
+    // Write the "off" preference to the preferences table.
+    coord
+        .preference_table(&handle)
+        .expect("preference table")
+        .set_setting(EstateCoordinator::CROSS_ENCODER_ROUTING_KEY, "off", 0)
+        .expect("set_setting");
 
     let result = coord
         .recall_scored(&handle, request(vectors.dialogue), NOW)

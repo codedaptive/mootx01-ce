@@ -1,4 +1,4 @@
-# MOOTx01 Community 1.1 frozen contract
+# MOOTx01 Community frozen contract
 
 This directory is the frozen wire contract between the Community macOS
 application and the resident daemon. It defines only what crosses the
@@ -11,7 +11,7 @@ packaging.
 ## Identity
 
 - Contract identifier: `com.simple-machines.mootx01.community`
-- Contract version: `1.1.0`
+- Contract version: `1.4.0`
 - Transport: authenticated first-party MCP `tools/call`
 - Payload: JSON arguments and structured JSON result
 - Fixture digest: SHA-256 over the canonical contract and fixture sources
@@ -60,9 +60,9 @@ The type grammar validates shape; these invariants define semantic validity:
 - An estate or daemon identity in a result must match the authenticated descriptor and the request where an identity was supplied.
 - Migration `completedUnits` is between zero and `totalUnits`, inclusive, and both values refer to the same plan and operation across refreshes.
 - Capture choices contain the default destination and sensitivity. A capture receipt contains the daemon's full effective destination and policy. Exact retry of a request ID returns the original receipt; a different payload with that ID is refused as `request-conflict`.
-- Review dashboards contain each of `morning`, `endOfDay`, and `weekly` exactly once. Session kind matches the request. Session, action, duplicate-group, and receipt identities are stable. Section and item arrays retain daemon order. Reversal is accepted only while `reversalAvailable` is true.
+- Review dashboards contain each of `morning`, `endOfDay`, and `weekly` exactly once. Session kind matches the request. Session, action, duplicate-group, and receipt identities are stable. Section and item arrays retain daemon order. Reversal is accepted only while `reversalAvailable` is true. The session outcome reports `skippedCount`, the number of records above the caller's unlock that the session hides (counted, never listed).
 - Obsidian `pendingCount` and `totalCount` either both appear or both do not. `pendingCount <= totalCount`. Checkpoint fields may accompany every state and remain independently queryable; absence is not converted to a zero checkpoint. Retry succeeds only when the prior state was retryable.
-- Transfer plan and count fields are non-negative. `estimatedTransferCount + policyExclusionCount <= candidateCount`. Returned job ID equals the queried ID. Progress satisfies `processed <= total`. A completed job has a non-empty receipt. Cancellation counts describe committed work and are never presented as complete success.
+- Transfer plan and count fields are non-negative. `estimatedTransferCount + policyExclusionCount <= candidateCount`. Returned job ID equals the queried ID. Progress satisfies `processed <= total`. A completed job has a non-empty receipt. Cancellation counts describe committed work and are never presented as complete success. An export destination or plan whose folder already holds an entry at the file name is denied `destination-exists`; a job that finds an entry at its target when it runs, or whose write meets an entry of any kind there (a symbolic link included), ends failed `destination-exists`; the daemon never replaces or removes that entry.
 - LAN counts are non-negative. An active state and a successful start contain the actual endpoint and authentication state. `stopped` is returned only after serving has ceased. Ineligible material is absent from every serving response path, not merely hidden from counts.
 
 ## Ownership

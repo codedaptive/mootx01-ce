@@ -1,16 +1,14 @@
 // EncoderModelStoreTests.swift
 //
-// The span-encoder registry (ENCODER_RERANK_CONTRACT §2). Twin of Rust
-// `encoder_model_store_tests.rs`.
+// The span-encoder registry (ENCODER_RERANK_CONTRACT §2).
 //
 // Failure modes pinned:
 //   1. `active()` is nil on a fresh estate and returns the one row with
-//      is_active = 1 after activation; activating a second model demotes
+//      bit 0 of is_active set after activation; activating a second model demotes
 //      the first (never two active rows).
 //   2. `activate` clears bit 27 on every drawer that carried it, in the
-//      same call, so the duty re-encodes under the new model. A port that
-//      flips is_active without touching drawers leaves stale span rows
-//      described as current.
+//      same call, so the duty re-encodes under the new model. Flipping
+//      is_active alone would leave stale span rows described as current.
 //   3. Activating an unregistered id throws.
 
 import Testing
@@ -18,7 +16,7 @@ import Foundation
 import PersistenceKit
 @testable import LocusKit
 
-@Suite("EncoderModelStore")
+@Suite("EncoderModelStore", .scratchDirectory)
 struct EncoderModelStoreTests {
 
     private func spec(_ modelID: String, window: Int) -> EncoderModelRow {
@@ -31,9 +29,8 @@ struct EncoderModelStoreTests {
     @Test("upsert, activate, and read back the single active row")
     func upsertActivateReadBack() async throws {
         let url = TestStorage.tempURL()
-        defer { TestStorage.cleanup(url) }
         let storage = TestStorage.sqlite(url)
-        _ = try await DrawerStore(storage: storage)
+        _ = try await DrawerStore(storage: storage, now: TestInstant.now)
         let registry = EncoderModelStore(storage: storage)
         #expect(try await registry.active() == nil, "fresh estate: no active encoder")
 
@@ -70,9 +67,8 @@ struct EncoderModelStoreTests {
     @Test("activation clears bit 27 estate-wide")
     func activationClearsSpanIndex() async throws {
         let url = TestStorage.tempURL()
-        defer { TestStorage.cleanup(url) }
         let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
         let registry = EncoderModelStore(storage: storage)
         try await registry.upsert(spec("minilm-l6-v2-w60", window: 60))
         try await registry.upsert(spec("bge-small-en-v15-w60", window: 60))
@@ -80,9 +76,9 @@ struct EncoderModelStoreTests {
 
         let ids = [TestStorage.tid("span-a"), TestStorage.tid("span-b")]
         for id in ids {
-            try await store.addDrawer(sampleDrawer(id: id))
+            try await store.addDrawer(sampleDrawer(id: id), now: TestInstant.now)
         }
-        _ = try await store.setSpanIndexed(drawerId: ids[0])
+        _ = try await store.setSpanIndexed(drawerId: ids[0], now: TestInstant.now)
         #expect(try await store.countSpanIndexDebt() == 1, "one indexed, one still owed")
 
         let cleared = try await registry.activate(modelID: "bge-small-en-v15-w60")

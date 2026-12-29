@@ -2,9 +2,9 @@
 //
 // Conformance fixtures for the deterministic decision core. These exact
 // inputs and expected outputs are mirrored by the Rust version's
-// `migration_ranking` tests (CognitionKit/rust/src/migration_ranking.rs)
+// `migration_ranking` tests (CognitionKit/rust/src/migration_ranking/tests.rs)
 // — both versions must agree. Per CLAUDE.md neither leads; this file
-// and the Rust `#[cfg(test)]` block are the shared gate.
+// and the Rust `#[cfg(test)]` module are the shared gate.
 //
 // FIXTURES (keep in lockstep with the Rust tests):
 //   F1 firstDuplicate(["a","b","c"]) == nil

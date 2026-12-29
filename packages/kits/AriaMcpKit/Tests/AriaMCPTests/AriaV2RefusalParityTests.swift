@@ -4,22 +4,23 @@ import LocusKit
 import PersistenceKit
 import PersistenceKitInMemory
 import Testing
+import AriaMCPTestSupport
+import ServingLib
 @testable import AriaMCP
 
 /// Verifies that selected v2 refusal sites that reject a closed-set value or
 /// retired argument emit BOTH data.allowed and data.correction in the
 /// JSONRPCError payload,
-/// and, for the six cases that carry expectedAllowed, that the allowed list
+/// and, for the seven cases that carry expectedAllowed, that the allowed list
 /// is byte-identical to the Rust port's sorted emission.
 ///
 /// Covers two groups of closed-set enum refusal sites:
-/// - Group A: four sites that emit allowed from an explicit literal. Three
+/// - Group A: four sites that emit allowed from an explicit literal. All four
 ///   carry expectedAllowed to lock the cross-port value set and its order.
 /// - Group C: six sites that emit allowed through the generic enumValue
 ///   helpers in AriaV2MemoryOperations and AriaV2MemoryMutations. Three of
-///   these — moot_file_memory kind, sensitivity and exportability — also
-///   carry expectedAllowed, each the twin of a literal pinned in
-///   rust/tests/dispatch_tests.rs.
+///   carry expectedAllowed, each pinned by a literal in the Rust port's
+///   dispatch tests.
 ///
 /// Every case routes through ToolDispatcher.dispatch(name:arguments:) — the
 /// production tool surface — and expects a thrown JSONRPCError whose data
@@ -36,11 +37,11 @@ struct AriaV2RefusalParityTests {
         let owner = OwnerCredentials(ownerIdentifier: "refusal-parity-tests")
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        _ = try await LocusKit.Estate.create(storage: storage, owner: owner)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: pinnedCaptureInstant)
         let handle = try await kit.open(
             storage: storage,
             owner: owner,
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: pinnedCaptureInstant)
         return (ToolDispatcher(kit: kit, handle: handle, serverIdentity: "refusal-parity-test"), kit, handle)
     }
 
@@ -65,19 +66,20 @@ struct AriaV2RefusalParityTests {
         }
     }
 
-    /// All closed-set enum refusals in this unit's scope. Every entry must
+    /// All closed-set enum refusals covered here. Every entry must
     /// reach a JSONRPCError whose data carries non-empty allowed and correction.
     static let refusalCases: [RefusalCase] = {
         let uuid1 = UUID().uuidString
         let uuid2 = UUID().uuidString
         return [
-            // Group A — had allowed, missing correction before this fix.
-            // moot_memory_list/filter has no expectedAllowed; its value set is
-            // not pinned by a twinned Rust literal, so only presence is gated.
+            // Group A — closed-set sites with an explicit allowed literal.
+            // moot_memory_list/filter's value set is pinned by a twinned Rust
+            // literal in the dispatch tests, so its order is locked too.
             RefusalCase(
                 tool: "moot_memory_list",
                 arguments: ["wing": .string("test-wing"), "filter": .string("bogus_filter")],
-                description: "moot_memory_list/filter"),
+                description: "moot_memory_list/filter",
+                expectedAllowed: ["exportable", "missing_subject"]),
             RefusalCase(
                 tool: "moot_update_memory",
                 arguments: ["memory_id": .string(uuid1), "mutation": .string("bogus_mutation")],
@@ -107,7 +109,7 @@ struct AriaV2RefusalParityTests {
                 ],
                 description: "moot_review_tunnel/reviewed_by",
                 expectedAllowed: ["decision", "estate_id", "note", "tunnel_id"]),
-            // Group C — had neither field before this fix (generic enumValue helpers).
+            // Group C — closed-set sites that emit allowed through the generic enumValue helpers.
             RefusalCase(
                 tool: "moot_file_memory",
                 arguments: [

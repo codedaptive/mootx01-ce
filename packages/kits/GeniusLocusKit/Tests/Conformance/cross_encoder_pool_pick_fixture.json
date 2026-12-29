@@ -1,0 +1,18 @@
+{
+  "description": "Cross-port fixture for the cross-encoder pool pick (CrossEncoderStage.poolOrder / cross_encoder_stage::pool_order). Each row is a frame-admissible buffer row: its 1-based rank in each lane that listed it (bm25 is the depth-1000 lexical rank, so r7 carries bm25 rank 91 although the BM25 list cut at 64 dropped it; span is the span column's order) and its raw score (final before normalisation; null is NaN). legacy orders by best lane rank, ties by id; score by raw descending, NaN last, ties by id. Both ports must return expected_legacy and expected_score verbatim, and their first `pool` entries are the pool.",
+  "pool": 5,
+  "rows": [
+    {"id": "r1", "ranks": {"bm25": 1, "dense": 4}, "raw": 0.91},
+    {"id": "r2", "ranks": {"bm25": 2}, "raw": 0.88},
+    {"id": "r3", "ranks": {"dense": 1, "hamming": 3}, "raw": 0.52},
+    {"id": "r4", "ranks": {"span": 1}, "raw": 0.31},
+    {"id": "r5", "ranks": {"bm25": 3, "span": 2}, "raw": 0.88},
+    {"id": "r6", "ranks": {"graph": 2}, "raw": 0.5},
+    {"id": "r7", "ranks": {"bm25": 91, "span": 3}, "raw": 0.12},
+    {"id": "r8", "ranks": {}, "raw": 0.95},
+    {"id": "r9", "ranks": {"hamming": 1}, "raw": null},
+    {"id": "r10", "ranks": {"locus": 2, "bm25": 5}, "raw": 0.7}
+  ],
+  "expected_legacy": ["r1", "r3", "r4", "r9", "r10", "r2", "r5", "r6", "r7", "r8"],
+  "expected_score": ["r8", "r1", "r2", "r5", "r10", "r3", "r6", "r4", "r7", "r9"]
+}

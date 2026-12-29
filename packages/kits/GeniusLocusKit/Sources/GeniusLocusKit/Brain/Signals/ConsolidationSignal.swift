@@ -1,9 +1,7 @@
 import Foundation
 
-/// Consolidation sweep standing signal — Wave-2 D9: true consolidation runs
-/// ONLY in dream/maintenance windows, never inline with capture. Mirrors
-/// TemporalCausalitySignal in structure: fixed cadence, .single
-/// concurrency, diagnostic emission, injected closure for the live cycle.
+/// Consolidation sweep standing signal. Consolidation runs ONLY in
+/// dream/maintenance windows, never inline with capture.
 ///
 /// Cadence: daily (86 400 seconds) — the THETA-window cadence class. Every
 /// fire runs ONE bounded sweep (the D9 candidate cap inside
@@ -11,7 +9,7 @@ import Foundation
 /// its cursor next fire, so a large aged estate consolidates across cycles
 /// without ever starving the other dream-cycle work).
 ///
-/// Usage pattern (mirrors TemporalCausalitySignal):
+/// Usage pattern:
 ///
 ///     let spec = ConsolidationSignal.spec { now in
 ///         try await kit.consolidationSweepReport(
@@ -24,7 +22,7 @@ import Foundation
 /// recentDiagnostics without a separate metrics channel.
 public enum ConsolidationSignal {
 
-    /// Daily cadence in seconds — Wave-2 D9/D11 maintenance-window class.
+    /// Daily cadence in seconds — maintenance-window class.
     public static let defaultCadenceSeconds: TimeInterval = 86_400
 
     /// Stable name surfaced in `SignalReport.name`.

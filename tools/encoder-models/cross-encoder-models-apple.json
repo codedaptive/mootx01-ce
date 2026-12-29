@@ -10,13 +10,18 @@
   "tokenizer_hash": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
   "files": [
     {
-      "path": "MsMarcoMinilmL6CrossV1.aimodel",
-      "sha256": "778b65eff17c3b1e42231609b890960161b8c008d52a998a8071b1497faefaff",
+      "path": "vocab.txt",
+      "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+    },
+    {
+      "path": "MsMarcoMinilmL6CrossV1-embed.aimodel",
+      "sha256": "b62a527793b5fe0e3d2f6cde90d2e052a1f1e9e502f4680b932b72dfdc692df5",
       "type": "aimodel_dir"
     },
     {
-      "path": "vocab.txt",
-      "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+      "path": "MsMarcoMinilmL6CrossV1-encode.aimodel",
+      "sha256": "523425090e37d30158e3ce3dc283ee5e37c3684827e818013d56174dac1b3704",
+      "type": "aimodel_dir"
     }
   ],
   "ext": {
@@ -31,51 +36,20 @@
       "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
     },
     "directory_hash_algorithm": "mootx01-directory-sha256-v1",
-    "artifacts": {
-      "mlpackage": {
-        "path": "MsMarcoMinilmL6CrossV1.mlpackage",
-        "sha256": "e7f83da885669b0113259160f7a733718d6098669d0beb74c78ea3b8cc0cdced",
-        "size_bytes": 90929908,
-        "role": "conversion_intermediate_not_shipped"
-      },
-      "mlmodelc": {
-        "path": "MsMarcoMinilmL6CrossV1.mlmodelc",
-        "size_bytes": 90937318,
-        "role": "shipped"
-      }
-    },
-    "converter_script_sha256": "b4b974c13705aa215e68e786e4da723740d6cbd37cc3f507320f75209d398302",
-    "tools": {
-      "python": "3.11.15",
-      "coremltools": "9.0",
-      "numpy": "1.26.4",
-      "torch": "2.7.0",
-      "transformers": "4.51.3",
-      "xcode": {
-        "version": "Xcode 27.0",
-        "build_version": "Build version 27A5218g",
-        "developer_dir": "/Applications/Xcode-beta.app/Contents/Developer",
-        "warnings": []
-      },
-      "coremlcompiler": {
-        "path": "/Applications/Xcode-beta.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/coremlcompiler",
-        "sha256": "946fca15b0ea36e51d675a50fc1d846fa338d8241cd3944e3d3e203762e40d81",
-        "discovery_warnings": [],
-        "compile_warnings": []
-      }
-    },
     "coreai_export": {
-      "dtype": "float32",
-      "batch": [
-        1,
-        64
-      ],
-      "sequence": [
-        1,
-        512
+      "dtype": "float16",
+      "shapes": [
+        "r1_l32",
+        "r1_l64",
+        "r16_l128",
+        "r64_l128",
+        "r16_l256",
+        "r1_l512"
       ],
       "output": "logits",
-      "coreai_torch": "0.4.2"
+      "max_abs_diff": 0.006366729736328125,
+      "coreai_torch": "0.4.3",
+      "coreai_core": "1.0.0b3"
     }
   }
 }

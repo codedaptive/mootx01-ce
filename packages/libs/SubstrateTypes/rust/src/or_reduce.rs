@@ -1,5 +1,3 @@
-// or_reduce.rs
-//
 // OR-reduction over Fingerprint256 collections per cookbook § 8.5.
 //
 // OR-reduction is the substrate's universal aggregation primitive.
@@ -12,19 +10,17 @@
 //   4. Moment-summary fingerprints across noun types (§ 8.7)
 //   5. Cross-replica conflict-free merge (CRDT semantics, § 5)
 //
-// The idempotence property is the privacy mechanism: an
-// aggregation of many fingerprints loses attribution (you cannot
-// tell which contributor set which bit) while preserving
-// structural pattern (bits set in many contributors stay set).
+// The idempotence property limits attribution: an aggregation of
+// many fingerprints hides which contributor set which bit, while
+// preserving structural pattern (bits set in many contributors stay
+// set). It is not a privacy guarantee on its own.
 
 use crate::fingerprint256::Fingerprint256;
 
 /// OR-reduction over a fingerprint iterator. Returns
 /// `Fingerprint256::ZERO` for empty input (the identity).
 ///
-/// Phase 2 (decision 2026-05-28 §6.2): delegates to the
-/// `Fingerprint256::reduce4` combinator. Bit-identical to the
-/// inline four-block fold it replaces.
+/// Delegates to the `Fingerprint256::reduce4` combinator.
 #[inline]
 pub fn reduce<I>(fingerprints: I) -> Fingerprint256
 where
@@ -33,9 +29,7 @@ where
     Fingerprint256::reduce4(fingerprints, |x, y| x | y)
 }
 
-// Phase 2 deletion: `or_reduce::merge`. Streaming callers now do
-// `accumulator = accumulator.zip4(incoming, |x, y| x | y)`. No
-// call sites in the repository depended on the in-place form.
+// No in-place merge exists; stream with `zip4(..., |x, y| x | y)`.
 
 /// OR-reduction restricted to specific blocks (bitmask from
 /// `hamming::*BLOCK*` constants). Blocks NOT in `blocks_mask`
@@ -109,6 +103,20 @@ mod tests {
         let lhs = reduce(vec![reduce(vec![a, b]), c]);
         let rhs = reduce(vec![a, reduce(vec![b, c])]);
         assert_eq!(lhs, rhs);
+    }
+
+    #[test]
+    fn block_restricted_reduce() {
+        use crate::hamming::{BLOCK_0, BLOCK_2};
+
+        let a = fp(0x1, 0x2, 0x4, 0x8);
+        let b = fp(0x10, 0x20, 0x40, 0x80);
+        let full = reduce([a, b]);
+        let only0and2 = reduce_blocks([a, b], BLOCK_0 | BLOCK_2, Fingerprint256::ZERO);
+        assert_eq!(only0and2.block0, full.block0);
+        assert_eq!(only0and2.block1, 0);
+        assert_eq!(only0and2.block2, full.block2);
+        assert_eq!(only0and2.block3, 0);
     }
 
     #[test]

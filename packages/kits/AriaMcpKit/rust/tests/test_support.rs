@@ -1,8 +1,8 @@
 //! Test-local selected-v2 request adapter.
 //!
-//! Integration tests that predate the selected surface keep their compact
-//! `Result<serde_json::Value, JSONRPCError>` assertions, while every call is
-//! now admitted and executed by the public `Dispatcher::handle` path.
+//! Integration tests keep compact `Result<serde_json::Value, JSONRPCError>`
+//! assertions, while every call is admitted and executed by the public
+//! `Dispatcher::handle` path.
 
 use std::{
     collections::BTreeMap,
@@ -15,8 +15,8 @@ use aria_mcp::{
     dispatcher::{Dispatcher, UpdateAdvisoryProvider},
     estate_registry::{EstateRegistry, OpenEstate},
     http_server::{bind_loopback, serve_once},
-    jsonrpc::{JSONRPCError, JSONRPCRequest, JsonValue, ResponsePayload},
 };
+use serving_lib::{JSONRPCError, JSONRPCRequest, JsonValue, ResponsePayload};
 
 pub struct SelectedV2Session {
     pub dispatcher: Dispatcher,
@@ -71,30 +71,30 @@ impl SelectedV2Session {
         name: &str,
         args: &BTreeMap<String, JsonValue>,
     ) -> Result<serde_json::Value, JSONRPCError> {
-        let request = JSONRPCRequest::decode(&serde_json::json!({
+        let request = JSONRPCRequest::decode(&serving_lib::JsonValue::try_from(serde_json::json!({
             "jsonrpc": "2.0",
             "id": 1,
             "method": "tools/call",
             "params": {
                 "name": name,
-                "arguments": serde_json::to_value(args).expect("test arguments must serialize"),
+                "arguments": serving_lib::to_sj(JsonValue::Object(args.clone())),
             },
-        }))
+        })).unwrap())
         .expect("tools/call request must decode");
 
         match self.dispatcher.handle(&request).payload {
-            ResponsePayload::Result(result) => Ok(result),
+            ResponsePayload::Result(result) => Ok(serving_lib::to_sj(result)),
             ResponsePayload::Error(error) => Err(error),
         }
     }
 
-    pub fn unlock(&self, tier: &str) {
+    pub fn unlock(&self, tier: &str) -> i64 {
         let listener = bind_loopback(0).expect("bind loopback unlock listener");
         let port = listener.local_addr().expect("unlock listener address").port();
-        let proof_ts = SystemTime::now()
+        let proof_ts = i64::try_from(SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .expect("system clock after unix epoch")
-            .as_millis();
+            .as_millis()).expect("system clock milliseconds fit in i64");
         let body = serde_json::json!({ "tier": tier, "proof": { "ts": proof_ts } }).to_string();
         let mut client = TcpStream::connect(("127.0.0.1", port)).expect("connect unlock client");
         let request = format!(
@@ -107,5 +107,6 @@ impl SelectedV2Session {
         let mut response = String::new();
         client.read_to_string(&mut response).expect("read unlock response");
         assert!(response.starts_with("HTTP/1.1 200"), "unlock must succeed: {response}");
+        proof_ts
     }
 }

@@ -1,11 +1,7 @@
-//! Corpus projection for migration verification. Rust twin of Swift
-//! `CorpusProjection.swift` (VK-ADAPT-01).
-//!
-//! data-movement privacy tiers retired GLK's flat import verb but kept the
-//! substrate's recall-based migration verification and the in-product
-//! fidelity benchmark, both of which consume the reference-corpus type
-//! `ExternalCorpus`. This projection feeds them from the adapter
-//! pipeline: adapter → `Vec<NoteIR>` → projection → `ExternalCorpus`.
+//! Corpus projection for migration verification. The substrate's recall-based
+//! migration verification and the in-product fidelity benchmark both consume
+//! the reference-corpus type `ExternalCorpus`. This projection feeds them from
+//! the adapter pipeline: adapter → `Vec<NoteIR>` → projection → `ExternalCorpus`.
 //! vault-kit already depends on genius-locus-kit, so the dependency
 //! direction is legal (no inversion).
 
@@ -19,7 +15,7 @@ use crate::note_ir::NoteIR;
 /// mapping: `stable_source_key` → `id`, `flattened_body()` → `content`,
 /// `tags` → `tags`. Entry order follows `notes` order (the adapter emits
 /// stable-source-key-sorted notes, so the projection is deterministic
-/// end to end). Mirrors Swift `CorpusProjection.externalCorpus(name:notes:)`.
+/// end to end).
 pub fn external_corpus(name: &str, notes: &[NoteIR]) -> ExternalCorpus {
     ExternalCorpus::new(
         name,

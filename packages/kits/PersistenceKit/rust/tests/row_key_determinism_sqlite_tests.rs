@@ -1,17 +1,13 @@
+// codechi:test zit
 // row_key_determinism_sqlite_tests.rs
 //
-// Gap 5 fix verification — sqlite.rs::extract_row_key.
+// Single-column text primary-key resolution: sqlite/extract_row_key.rs::extract_row_key.
 //
-// Rust twin of PersistenceKitSQLiteTests/RowKeyDeterminismMoneyTests.swift.
-// See that file's header for the full gap-5 writeup. THE MONEY TEST: two
+// THE MONEY TEST: two
 // INDEPENDENT SQLite databases (two separate temp files — the direct model
 // of two federation spokes) writing a row with the SAME single-column
 // `.text` primary-key VALUE must resolve to the SAME internal `RowKey`.
 //
-// Before gap 5, Rust's `sqlite.rs::extract_row_key` had NO `.text` handling
-// at all (unlike Swift's SQLiteStorage.extractRowKey, which already parsed
-// UUID-shaped strings) — so BOTH the UUID-shaped and non-UUID cases were
-// broken on this backend pre-fix, unlike the Swift/InMemory asymmetry.
 
 use persistence_kit::{
     BackendConfiguration, ColumnDeclaration, EstateConfiguration, SchemaDeclaration,
@@ -20,8 +16,13 @@ use persistence_kit::{
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
-fn make_widgets_storage() -> SqliteStorage {
-    let path = std::env::temp_dir().join(format!("pk_gap5_rowkey_{}.sqlite", Uuid::new_v4()));
+use crate::common;
+
+use common::{ScratchDir, Scratched};
+
+fn make_widgets_storage() -> Scratched<SqliteStorage> {
+    let scratch = ScratchDir::new("pk_rowkey_text");
+    let path = scratch.path().join("estate.sqlite");
     let config = EstateConfiguration::new(
         Uuid::new_v4(),
         BackendConfiguration::Sqlite {
@@ -43,7 +44,7 @@ fn make_widgets_storage() -> SqliteStorage {
         )],
     );
     storage.open(&schema).expect("open widgets schema");
-    storage
+    Scratched::new(storage, scratch)
 }
 
 #[test]
@@ -99,7 +100,7 @@ fn same_non_uuid_text_pk_resolves_same_key_across_databases() {
 
     assert_eq!(
         handle_a.key, handle_b.key,
-        "gap 5 money test: two independent SQLite databases must resolve the SAME RowKey for the same non-UUID .text PK value"
+        "two independent SQLite databases must resolve the SAME RowKey for the same non-UUID .text PK value"
     );
     assert_eq!(
         handle_a.key.to_string(),
@@ -109,7 +110,8 @@ fn same_non_uuid_text_pk_resolves_same_key_across_databases() {
 
 #[test]
 fn uuid_typed_pk_is_unaffected() {
-    let path = std::env::temp_dir().join(format!("pk_gap5_rowkey_uuid_{}.sqlite", Uuid::new_v4()));
+    let scratch = ScratchDir::new("pk_rowkey_uuid");
+    let path = scratch.path().join("estate.sqlite");
     let config = EstateConfiguration::new(
         Uuid::new_v4(),
         BackendConfiguration::Sqlite {
@@ -141,5 +143,5 @@ fn uuid_typed_pk_is_unaffected() {
         .upsert("items", values, &["id".to_string()])
         .expect("upsert");
 
-    assert_eq!(handle.key, id, "a .uuid PK's value IS the RowKey — unchanged by gap 5");
+    assert_eq!(handle.key, id, "a .uuid PK's value IS the RowKey");
 }

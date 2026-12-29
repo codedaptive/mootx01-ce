@@ -1,0 +1,15 @@
+{
+  "format": "chunk_hlc_backfill_vectors_v1",
+  "ruling": "R-322 items 2, 3, 5",
+  "rule": "physical_time = the p + k*2^40 nearest created_at_ms (tie: lower), capped at now_ms; now_ms is the upgrade instant floored to whole ms, and now_fraction_us (default 0) is the sub-ms part the Swift leg adds back; p = packed & (2^40-1); logical_count = (packed >> 40) & 0xFFFF; node_id = top byte sign-extended",
+  "vectors": [
+    {"name": "V1_typical", "packed": "72065953408494592", "packed_i64": 72065953408494592, "created_at_ms": 1762300800250, "now_ms": 1762300900000, "physical_time": 1762300800000, "logical_count": 7, "node_id": 1},
+    {"name": "V2_stamp_ahead_of_write", "packed": "72058256827100165", "packed_i64": 72058256827100165, "created_at_ms": 1762300800000, "now_ms": 1762300900000, "physical_time": 1762300800005, "logical_count": 0, "node_id": 1},
+    {"name": "V2_cap_at_now", "packed": "72058256827100165", "packed_i64": 72058256827100165, "created_at_ms": 1762300800000, "now_ms": 1762300800000, "physical_time": 1762300800000, "logical_count": 0, "node_id": 1},
+    {"name": "V2_fractional_now_floors", "packed": "72058256827100165", "packed_i64": 72058256827100165, "created_at_ms": 1762300800000, "now_ms": 1762300800000, "now_fraction_us": 750, "physical_time": 1762300800000, "logical_count": 0, "node_id": 1},
+    {"name": "V3_2039_boundary", "packed": "72057594037927946", "packed_i64": 72057594037927946, "created_at_ms": 2199023255547, "now_ms": 2199023256562, "physical_time": 2199023255562, "logical_count": 0, "node_id": 1},
+    {"name": "V4_caller_physical_1_capped", "packed": "72057594037927937", "packed_i64": 72057594037927937, "created_at_ms": 1762300800000, "now_ms": 1762300900000, "physical_time": 1762300900000, "logical_count": 0, "node_id": 1},
+    {"name": "V5_caller_node_200_logical_70000", "packed": "14416427690281151488", "packed_i64": -4030316383428400128, "created_at_ms": 1762300800000, "now_ms": 1762300900000, "physical_time": 1762300800000, "logical_count": 4464, "node_id": -56},
+    {"name": "tie_takes_lower", "packed": "72065953408494592", "packed_i64": 72065953408494592, "created_at_ms": 2312056613888, "now_ms": 2312056613888, "physical_time": 1762300800000, "logical_count": 7, "node_id": 1}
+  ]
+}

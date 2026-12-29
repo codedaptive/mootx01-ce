@@ -1,0 +1,29 @@
+# Job wire-format payload decode cases (QUEUEKIT_SPEC §6, Payload), shared by
+# the Swift, Rust and Python ports. Columns, tab-separated: name, input,
+# expected. input is the job file's "payload" string as stored; expected is
+# the decoded bytes in lowercase hex, empty for no bytes, or REFUSED when the
+# decode must fail (DecodingFailed): the job is never read with an empty or
+# guessed payload. The rule: every character before the padding is in the
+# base64url alphabet (the standard "+" and "/" are read as "-" and "_"); "="
+# appears only at the end and never beyond what completes the final 4-character
+# group; and the unpadded length is not 1 more than a multiple of 4. Unused
+# low bits of the last character are ignored, as every port already reads them.
+empty		
+one_byte	cA	70
+word	cGF5bG9hZA	7061796c6f6164
+url_alphabet	-_8	fbff
+standard_alphabet	+/8	fbff
+explicit_padding	cA==	70
+partial_padding	cA=	70
+three_char_group_padded	cAA=	7000
+lone_char	A	REFUSED
+padding_mid	cA=A	REFUSED
+padding_lead	=cA	REFUSED
+excess_padding	cA===	REFUSED
+padding_past_group	cAA==	REFUSED
+padding_after_full_group	cAAA=	REFUSED
+only_padding	==	REFUSED
+bad_char	c$A	REFUSED
+inner_space	c A	REFUSED
+non_ascii	cé	REFUSED
+nonzero_trailing_bits	cB	70

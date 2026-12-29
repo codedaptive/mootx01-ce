@@ -1,0 +1,1 @@
+pub const SUPPORTED_UPGRADE_FLOOR: i32 = 10;

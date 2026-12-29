@@ -13,6 +13,8 @@ import PersistenceKit
 import PersistenceKitInMemory
 import AriaMCPWire
 @testable import AriaMCP
+import AriaMCPTestSupport
+import ServingLib
 
 @Suite("v2 results carry the serialized structured payload as the last text block")
 struct StructuredTextBlockTests {
@@ -39,7 +41,7 @@ struct StructuredTextBlockTests {
         #expect(texts.first == "moot_estate_ping completed for estate abc.")
         let structured = try #require(out.objectValue?["structuredContent"])
         #expect(try parsed(texts[1]) == structured)
-        // Sorted keys, no escaped slashes: the byte shape the Rust twin produces.
+        // Sorted keys, no escaped slashes: the byte shape both ports produce.
         #expect(texts[1].hasPrefix("{\"data\":{\"estate_id\":\"abc\""))
     }
 
@@ -75,11 +77,11 @@ struct StructuredTextBlockTests {
         let storage = InMemoryStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .inMemory))
         _ = try await LocusKit.Estate.create(
-            storage: storage, owner: OwnerCredentials(ownerIdentifier: "structured-text"))
+            storage: storage, owner: OwnerCredentials(ownerIdentifier: "structured-text"), now: pinnedCaptureInstant)
         let handle = try await kit.open(
             storage: storage,
             owner: OwnerCredentials(ownerIdentifier: "structured-text"),
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: pinnedCaptureInstant)
         defer { Task { try? await kit.close(handle) } }
         let dispatcher = ToolDispatcher(kit: kit, handle: handle)
         let result = try await dispatcher.dispatch(name: "moot_estate_status", arguments: .object([:]))

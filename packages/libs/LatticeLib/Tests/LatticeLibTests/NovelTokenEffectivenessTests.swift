@@ -1,7 +1,7 @@
 // NovelTokenEffectivenessTests.swift
 //
 // Force-tests proving the novel-token learning loop is EFFECTIVE end-to-end
-// (cookbook §1.3/§2.2/§10, mission specification).
+// (cookbook §1.3/§2.2/§10).
 //
 // The loop has two edges:
 //
@@ -16,11 +16,11 @@
 //
 // These tests cover the CROSS-RELOAD read edge by loading the writable
 // artifact into a fresh WordClassTable and asserting membership. Live
-// in-session swap is a separate, shipped path (WordClassTable.swap),
+// in-session swap is a separate, shipped path (WordClassTableCache.swap),
 // covered by LiveTableSwapTests; the cross-reload read tested here is its
 // own still-valid path, not a substitute for it.
 //
-// Force-test contract (mission spec):
+// Force-test contract:
 //   - begin from bundled table → novel token absent.
 //   - write PoolSubmission JSON directly → pool file on disk.
 //   - run reduce → seeds-if-absent + merges + writes writable artifact.
@@ -28,6 +28,8 @@
 //   - writable artifact seeded when absent (no tableReadFailed).
 //   - bundled fallback when no writable artifact exists.
 //   - idempotent re-reduce.
+//   - S-25 load path: a writable artifact stamped with another table version is
+//     quarantined and the bundled table is seeded; an absent artifact is not written.
 
 import Foundation
 import Testing
@@ -48,16 +50,80 @@ private func removeTempLatticeDir(_ url: URL) {
     try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
 }
 
+/// A version that differs from the bundled one. Stands in for the version an
+/// older bundled table left on a writable artifact (S-25). Each S-25 test asserts
+/// that it differs from the bundled version before relying on it.
+private let staleVersion = "0.9.0"
+
+/// Writes a writable artifact at `url` stamped with `version`, the shape an
+/// older bundled table left behind (S-25).
+private func plantArtifact(at url: URL, version: String, nouns: [String], verbs: [String]) throws {
+    let table = WordClassTable(
+        tableVersion: version,
+        minOSVersion: "17.0",
+        snapshotDate: "2026-01-01",
+        nouns: nouns,
+        verbs: verbs
+    )
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+    try encoder.encode(table).write(to: url, options: .atomic)
+}
+
 /// Loads a WordClassTable from an arbitrary URL, returning nil if absent or malformed.
 private func loadTable(at url: URL) -> WordClassTable? {
     guard let data = try? Data(contentsOf: url) else { return nil }
     return try? JSONDecoder().decode(WordClassTable.self, from: data)
 }
 
+/// Exercises the environment-only `loadWithPrecedence()` seam against a fresh
+/// writable artifact, never the developer's per-user lattice folder. The
+/// process-wide setup first pins the shared cache to its no-op submitter and
+/// seeds the table under the process temp base, so neither lazy singleton can
+/// initialize during this per-call redirect.
+///
+/// Callers belong to one `.serialized` suite because the environment variable
+/// is process-wide. The prior temp redirect is restored before this helper's
+/// directory is removed, on return or throw; the variable is never unset here.
+private func withIsolatedLatticeDir(_ body: (URL) throws -> Void) throws {
+    try LatticeTestEnvironment.prepare()
+
+    let base = FileManager.default.temporaryDirectory
+        .appendingPathComponent("lattice_effectiveness_env_\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+    let pool = base.appendingPathComponent("pool", isDirectory: true)
+
+    let key = "LATTICE_POOL_DIR"
+    let previous = try #require(
+        ProcessInfo.processInfo.environment[key],
+        "the process-wide setup must leave a temp pool redirect set"
+    )
+    try #require(setenv(key, pool.path, 1) == 0, "must redirect the per-call writable artifact")
+    defer {
+        setenv(key, previous, 1)
+        try? FileManager.default.removeItem(at: base)
+    }
+
+    // Guard the redirect before anything is written: the artifact must resolve
+    // to the temp base, never to the per-user lattice folder.
+    let artifactURL = NovelPoolSubmitter.tableArtifactURL()
+    try #require(
+        artifactURL.standardizedFileURL
+            == base.appendingPathComponent("WordClassTable.json").standardizedFileURL,
+        "tableArtifactURL must resolve inside the temp dir, got \(artifactURL.path)"
+    )
+    try body(artifactURL)
+}
+
 // ─── Suite ────────────────────────────────────────────────────────────────────
 
-@Suite("Novel token effectiveness (end-to-end loop, cookbook §1.3/§2.2/§10)")
+// `.serialized`: the load-precedence tests set the process-wide
+// LATTICE_POOL_DIR (see `withIsolatedLatticeDir`); they must not overlap.
+@Suite("Novel token effectiveness (end-to-end loop, cookbook §1.3/§2.2/§10)", .serialized)
 struct NovelTokenEffectivenessTests {
+    init() throws {
+        try LatticeTestEnvironment.prepare()
+    }
 
     // MARK: - 1. End-to-end: novel token learned across reload boundary
 
@@ -118,7 +184,7 @@ struct NovelTokenEffectivenessTests {
         // RELOAD TAGGER: load the writable artifact as a fresh WordClassTable,
         // simulating a new-process load where loadWithPrecedence() would return
         // the merged table. This exercises the cross-reload read edge; live
-        // in-session swap (WordClassTable.swap) is a separate shipped path
+        // in-session swap (WordClassTableCache.swap) is a separate shipped path
         // covered by LiveTableSwapTests.
         let merged = try #require(
             loadTable(at: artifactURL),
@@ -200,75 +266,53 @@ struct NovelTokenEffectivenessTests {
         #expect(!bundled.nouns.contains("xenolith"),
                 "precondition: xenolith absent from bundled table")
 
-        // Write a mock "merged" artifact to the real writable artifact path so
-        // loadWithPrecedence picks it up. We save and restore the original file
-        // to leave the production path clean after this test.
-        let artifactURL = NovelPoolSubmitter.tableArtifactURL()
-        let parentDir = artifactURL.deletingLastPathComponent()
-        let existed = FileManager.default.fileExists(atPath: artifactURL.path)
-        let backup = artifactURL.appendingPathExtension("bak_test")
+        // Write a mock "merged" artifact at the redirected writable artifact
+        // path (a fresh temp dir) so loadWithPrecedence picks it up.
+        try withIsolatedLatticeDir { artifactURL in
+            let modified = WordClassTable(
+                tableVersion: bundled.tableVersion,
+                minOSVersion: bundled.minOSVersion,
+                snapshotDate: "2099-01-01",
+                nouns: bundled.nouns + ["xenolith"],
+                verbs: bundled.verbs
+            )
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let modData = try encoder.encode(modified)
+            try modData.write(to: artifactURL, options: .atomic)
 
-        if existed {
-            try FileManager.default.copyItem(at: artifactURL, to: backup)
+            // loadWithPrecedence must return the writable (modified) artifact.
+            let loaded = try #require(
+                WordClassTable.loadWithPrecedence(),
+                "loadWithPrecedence must return a table"
+            )
+            #expect(loaded.snapshotDate == "2099-01-01",
+                    "loadWithPrecedence must prefer the writable artifact (snapshot_date mismatch)")
+            #expect(loaded.nouns.contains("xenolith"),
+                    "writable artifact's novel token must be present in loaded table")
         }
-        defer {
-            // Restore original state.
-            try? FileManager.default.removeItem(at: artifactURL)
-            if existed {
-                try? FileManager.default.moveItem(at: backup, to: artifactURL)
-            } else {
-                // Ensure parent dir exists (it may have been created by this test).
-                // Removing the test file is sufficient; we leave the dir intact
-                // because it may be used by the real production path.
-                try? FileManager.default.removeItem(at: artifactURL)
-            }
-        }
-
-        // Create parent directory and write the modified artifact.
-        try FileManager.default.createDirectory(at: parentDir, withIntermediateDirectories: true)
-        let modified = WordClassTable(
-            tableVersion: bundled.tableVersion,
-            minOSVersion: bundled.minOSVersion,
-            snapshotDate: "2099-01-01",
-            nouns: bundled.nouns + ["xenolith"],
-            verbs: bundled.verbs
-        )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let modData = try encoder.encode(modified)
-        try modData.write(to: artifactURL, options: .atomic)
-
-        // loadWithPrecedence must return the writable (modified) artifact.
-        let loaded = try #require(
-            WordClassTable.loadWithPrecedence(),
-            "loadWithPrecedence must return a table"
-        )
-        #expect(loaded.snapshotDate == "2099-01-01",
-                "loadWithPrecedence must prefer the writable artifact (snapshot_date mismatch)")
-        #expect(loaded.nouns.contains("xenolith"),
-                "writable artifact's novel token must be present in loaded table")
     }
 
     // MARK: - 4. Bundled fallback when no writable artifact
 
     @Test("bundled fallback: loadWithPrecedence falls back to bundled when no writable artifact")
     func loadPrecedenceFallsBackToBundled() throws {
-        let artifactURL = NovelPoolSubmitter.tableArtifactURL()
-        // Only run this test when the writable artifact does not exist —
-        // otherwise we cannot guarantee the production artifact state.
-        guard !FileManager.default.fileExists(atPath: artifactURL.path) else {
-            return
-        }
+        // The redirected artifact path is in a fresh temp dir, so no writable
+        // artifact exists there and the fallback is exercised on every run.
+        try withIsolatedLatticeDir { artifactURL in
+            #expect(!FileManager.default.fileExists(atPath: artifactURL.path),
+                    "precondition: no writable artifact at the redirected path")
 
-        let loaded = try #require(
-            WordClassTable.loadWithPrecedence(),
-            "loadWithPrecedence must return bundled table when no writable artifact"
-        )
-        let bundled = try #require(WordClassTable.loadBundled())
-        #expect(loaded.tableVersion == bundled.tableVersion,
-                "fallback must return bundled table version")
-        #expect(loaded.snapshotDate == bundled.snapshotDate,
-                "fallback must return bundled snapshot_date")
+            let loaded = try #require(
+                WordClassTable.loadWithPrecedence(),
+                "loadWithPrecedence must return bundled table when no writable artifact"
+            )
+            let bundled = try #require(WordClassTable.loadBundled())
+            #expect(loaded.tableVersion == bundled.tableVersion,
+                    "fallback must return bundled table version")
+            #expect(loaded.snapshotDate == bundled.snapshotDate,
+                    "fallback must return bundled snapshot_date")
+        }
     }
 
     // MARK: - 5. Idempotent re-reduce on drained pool
@@ -355,7 +399,7 @@ struct NovelTokenEffectivenessTests {
         // writable artifact (this is what loadWithPrecedence returns when the
         // artifact exists at the real production path). Check membership directly
         // on the freshly loaded table — this is the cross-reload read edge;
-        // live in-session swap (WordClassTable.swap) is covered by
+        // live in-session swap (WordClassTableCache.swap) is covered by
         // LiveTableSwapTests.
         let merged = try #require(loadTable(at: artifactURL))
         let nounSet = Set(merged.nouns)
@@ -368,5 +412,162 @@ struct NovelTokenEffectivenessTests {
 
         #expect(resolved == .noun,
                 "brachiosaurus must resolve to .noun from the merged table on reload (learned, not novel)")
+    }
+
+    // MARK: - 7. S-25 load path: a stale writable artifact is quarantined and reseeded (T1)
+
+    @Test("S-25 load path: a stale artifact on the load path is quarantined and the bundled table goes live")
+    func staleArtifactOnLoadPathIsQuarantinedAndBundledTableGoesLive() throws {
+        // S-25: loadWithPrecedence checks the writable artifact's version at process
+        // start. A stale artifact moves to <pool>/quarantine/, a fresh copy of the
+        // bundled table becomes the artifact (I-6), and the stale learned token is
+        // not carried forward.
+        try withIsolatedLatticeDir { artifactURL in
+            let bundled = try #require(WordClassTable.loadBundled(), "bundled WordClassTable must load")
+            #expect(bundled.tableVersion != staleVersion,
+                    "precondition: the stale version differs from the bundled one")
+            #expect(!bundled.nouns.contains("zorblaxnoun"), "precondition: zorblaxnoun absent from bundled table")
+
+            // PLANT: an artifact stamped with an older version, holding one learned token.
+            try plantArtifact(
+                at: artifactURL,
+                version: staleVersion,
+                nouns: bundled.nouns + ["zorblaxnoun"],
+                verbs: bundled.verbs
+            )
+
+            // The pool directory the reconcile quarantines into. It comes from the
+            // LATTICE_POOL_DIR that withIsolatedLatticeDir set; it must sit inside the temp dir.
+            let pool = NovelPoolSubmitter.poolDirectory()
+            let tempBase = artifactURL.deletingLastPathComponent().standardizedFileURL.path
+            try #require(pool.standardizedFileURL.path.hasPrefix(tempBase),
+                         "pool directory must resolve inside the temp dir, got \(pool.path)")
+
+            // LOAD: process-start precedence.
+            let loaded = try #require(WordClassTable.loadWithPrecedence(), "loadWithPrecedence must return a table")
+            #expect(loaded.tableVersion == bundled.tableVersion,
+                    "the loaded table carries the bundled version")
+            #expect(!loaded.nouns.contains("zorblaxnoun"),
+                    "the stale artifact's learned token is not loaded")
+
+            // The artifact on disk is now a fresh bundled copy.
+            let onDisk = try #require(loadTable(at: artifactURL), "the artifact must be a valid WordClassTable after load")
+            #expect(onDisk.tableVersion == bundled.tableVersion, "the artifact on disk carries the bundled version")
+            #expect(!onDisk.nouns.contains("zorblaxnoun"), "the artifact on disk lacks the stale learned token")
+
+            // The stale file is kept in quarantine under its own name.
+            let quarantined = try #require(
+                loadTable(at: pool.appendingPathComponent("quarantine/WordClassTable.json")),
+                "the stale artifact must be moved to <pool>/quarantine/WordClassTable.json"
+            )
+            #expect(quarantined.tableVersion == staleVersion, "the quarantined copy keeps its stale version")
+            #expect(quarantined.nouns.contains("zorblaxnoun"), "the quarantined copy keeps the stale learned token")
+        }
+    }
+
+    @Test("stale artifact in the process-isolated pool is quarantined under LATTICE_POOL_DIR")
+    func staleArtifactInIsolatedPoolIsQuarantinedUnderPoolDir() throws {
+        let fm = FileManager.default
+        let configuredPool = try #require(ProcessInfo.processInfo.environment["LATTICE_POOL_DIR"])
+        let pool = NovelPoolSubmitter.poolDirectory().standardizedFileURL
+        let tempRoot = pool.deletingLastPathComponent()
+        let artifact = NovelPoolSubmitter.tableArtifactURL().standardizedFileURL
+        let quarantine = pool.appendingPathComponent("quarantine", isDirectory: true)
+        let quarantinedArtifact = quarantine.appendingPathComponent("WordClassTable.json")
+
+        // Require the once-only process redirect, not a per-call environment
+        // override, before planting anything on the production default path.
+        try #require(pool == URL(fileURLWithPath: configuredPool, isDirectory: true).standardizedFileURL)
+        try #require(tempRoot.deletingLastPathComponent() == fm.temporaryDirectory.standardizedFileURL)
+        try #require(tempRoot.lastPathComponent.hasPrefix("lattice_tests_\(ProcessInfo.processInfo.processIdentifier)_"))
+        try #require(artifact == tempRoot.appendingPathComponent("WordClassTable.json"))
+        try #require(quarantine.standardizedFileURL.path.hasPrefix(tempRoot.path + "/"))
+        try #require(!fm.fileExists(atPath: artifact.path), "the process artifact starts absent")
+        try #require(!fm.fileExists(atPath: quarantine.path), "the process quarantine starts absent")
+        defer {
+            try? fm.removeItem(at: artifact)
+            try? fm.removeItem(at: quarantine)
+        }
+
+        // Read-only witnesses at the unredirected user location detect an
+        // accidental fallback without planting or deleting anything there.
+        #if canImport(AppKit) || canImport(UIKit)
+        let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        let userPool = NovelPoolSubmitter.applePoolDirectory(applicationSupport: appSupport)
+        #else
+        let dataHome = ProcessInfo.processInfo.environment["XDG_DATA_HOME"].flatMap { $0.isEmpty ? nil : $0 }
+            ?? "\(NSHomeDirectory())/.local/share"
+        let userPool = NovelPoolSubmitter.configuredPoolDirectory(
+            configurationDirectory: NovelPoolSubmitter.unixConfigurationDirectory(
+                dataHome: URL(fileURLWithPath: dataHome, isDirectory: true)))
+        #endif
+        let userRoot = userPool.deletingLastPathComponent()
+        let userArtifact = userRoot.appendingPathComponent("WordClassTable.json")
+        let userQuarantine = userPool.appendingPathComponent("quarantine", isDirectory: true)
+        let userQuarantinedArtifact = userQuarantine.appendingPathComponent("WordClassTable.json")
+        let userArtifactBefore = try? Data(contentsOf: userArtifact)
+        let userQuarantinedBefore = try? Data(contentsOf: userQuarantinedArtifact)
+        let userRootEntriesBefore = try? fm.contentsOfDirectory(atPath: userRoot.path).sorted()
+        let userPoolEntriesBefore = try? fm.contentsOfDirectory(atPath: userPool.path).sorted()
+        let userQuarantineEntriesBefore = try? fm.contentsOfDirectory(atPath: userQuarantine.path).sorted()
+
+        let bundled = try #require(WordClassTable.loadBundled())
+        let marker = "isolatedquarantinemarker"
+        try #require(bundled.tableVersion != staleVersion)
+        try #require(!bundled.nouns.contains(marker))
+        try plantArtifact(
+            at: artifact,
+            version: staleVersion,
+            nouns: bundled.nouns + [marker],
+            verbs: bundled.verbs
+        )
+        let staleBytes = try Data(contentsOf: artifact)
+
+        // This loader resolves the artifact and quarantine itself and returns
+        // a value; it does not publish a snapshot to WordClassTableCache.
+        let loaded = try #require(WordClassTable.loadWithPrecedence())
+        #expect(loaded.tableVersion == bundled.tableVersion)
+        #expect(!loaded.nouns.contains(marker))
+        let reseeded = try #require(loadTable(at: artifact))
+        #expect(reseeded.tableVersion == bundled.tableVersion)
+        #expect(reseeded.nouns == bundled.nouns)
+        #expect(reseeded.verbs == bundled.verbs)
+        let quarantined = try #require(loadTable(at: quarantinedArtifact))
+        #expect(quarantined.tableVersion == staleVersion)
+        #expect(quarantined.nouns.contains(marker))
+        #expect(try Data(contentsOf: quarantinedArtifact) == staleBytes)
+        #expect(try fm.contentsOfDirectory(atPath: quarantine.path) == ["WordClassTable.json"])
+
+        #expect((try? Data(contentsOf: userArtifact)) == userArtifactBefore)
+        #expect((try? Data(contentsOf: userQuarantinedArtifact)) == userQuarantinedBefore)
+        #expect((try? fm.contentsOfDirectory(atPath: userRoot.path).sorted()) == userRootEntriesBefore)
+        #expect((try? fm.contentsOfDirectory(atPath: userPool.path).sorted()) == userPoolEntriesBefore)
+        #expect((try? fm.contentsOfDirectory(atPath: userQuarantine.path).sorted()) == userQuarantineEntriesBefore)
+        #expect(ProcessInfo.processInfo.environment["LATTICE_POOL_DIR"] == configuredPool)
+    }
+
+    // MARK: - 8. S-25 load path: an absent artifact writes nothing (T5)
+
+    @Test("S-25 load path: an absent artifact on the load path writes nothing and creates no quarantine")
+    func absentArtifactOnLoadPathWritesNothing() throws {
+        // S-25 no-op: the reconcile does nothing when the artifact is absent. The
+        // load falls back to the bundled table and leaves the artifact directory
+        // untouched: no artifact file, no pool directory, no quarantine directory.
+        try withIsolatedLatticeDir { artifactURL in
+            let artifactDir = artifactURL.deletingLastPathComponent()
+            let quarantine = NovelPoolSubmitter.poolDirectory().appendingPathComponent("quarantine")
+            #expect(!FileManager.default.fileExists(atPath: artifactURL.path),
+                    "precondition: no writable artifact at the redirected path")
+
+            let bundled = try #require(WordClassTable.loadBundled(), "bundled WordClassTable must load")
+            let loaded = try #require(WordClassTable.loadWithPrecedence(), "loadWithPrecedence must return a table")
+            #expect(loaded.tableVersion == bundled.tableVersion, "the load falls back to the bundled table")
+
+            #expect(!FileManager.default.fileExists(atPath: artifactURL.path), "no artifact is written")
+            #expect(!FileManager.default.fileExists(atPath: quarantine.path), "no quarantine directory is created")
+            let entries = try FileManager.default.contentsOfDirectory(atPath: artifactDir.path)
+            #expect(entries.isEmpty, "the load writes nothing into the temp directory, found \(entries)")
+        }
     }
 }

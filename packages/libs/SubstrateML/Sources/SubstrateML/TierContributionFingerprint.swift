@@ -23,14 +23,10 @@
 //   bytes 56..63     HLC of the contribution (8 bytes BE)
 //
 // Total: 64 bytes per contribution. This layer emits the bare
-// 64-byte payload — it neither checksums nor signs. Authenticity
-// is a federation-egress concern, not a substrate one: the
-// originating estate signs the outbound payload and encrypts it
-// to the recipient scope at the share point (sign-then-encrypt-
-// to-scope, federation disclosure controls). That signature is
-// ECDSA P-256 (P-256 federation signatures, EE FIPS requirement) and is built with
-// the federation transport in v1.1; nothing signs this payload
-// before then.
+// 64-byte payload. Authenticity is a federation-egress concern, not a
+// substrate one: this layer neither checksums nor signs, and the signing
+// and encryption of the outbound payload are the responsibility of the
+// federation egress layer, not this module.
 //
 // Used by:
 //   § 12.3    Tier contribution definition (this file)
@@ -41,29 +37,6 @@
 import Foundation
 import SubstrateTypes
 import SubstrateKernel
-
-public enum FederationCase: UInt32, Sendable {
-    case household = 1
-    case fleet     = 2
-    case industry  = 3
-}
-
-public struct TierContribution: Sendable, Equatable {
-    public let estateUUID: UUID
-    public let federationCase: FederationCase
-    public let rowCount: UInt32
-    public let aggregate: Fingerprint256
-    public let hlc: HLC
-
-    public init(estateUUID: UUID, federationCase: FederationCase,
-                rowCount: UInt32, aggregate: Fingerprint256, hlc: HLC) {
-        self.estateUUID = estateUUID
-        self.federationCase = federationCase
-        self.rowCount = rowCount
-        self.aggregate = aggregate
-        self.hlc = hlc
-    }
-}
 
 public enum TierContributionFingerprint {
 
@@ -99,12 +72,8 @@ public enum TierContributionFingerprint {
         out.append(uuidBytes)
         out.append(UInt32BE(contrib.federationCase.rawValue))
         out.append(UInt32BE(contrib.rowCount))
-        // Aggregate fingerprint as 4 BE u64s, matching the Rust
-        // mirror. The 64-byte wire format is BE-uniform; an
-        // earlier draft mistakenly used the LE Fingerprint256
-        // wire-bytes here, which diverged from Rust by 32 bytes
-        // (the aggregate field). Cross-language conformance gates
-        // catch this; we use BE consistently throughout encode.
+        // Aggregate fingerprint as 4 BE u64s. The 64-byte wire format is
+        // BE-uniform; do not use the LE Fingerprint256 wire bytes here.
         out.append(UInt64BE(contrib.aggregate.block0))
         out.append(UInt64BE(contrib.aggregate.block1))
         out.append(UInt64BE(contrib.aggregate.block2))

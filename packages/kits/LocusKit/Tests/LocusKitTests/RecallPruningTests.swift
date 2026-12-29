@@ -2,15 +2,14 @@
 //
 // Tests for fingerprint pruning (spec section 7.9.4 step 1): the prune
 // predicates on BitmapEvaluator and the container-aware recall path.
-// The integration test proves the prune is sound and equivalent, it
-// drops a container that cannot match yet returns exactly the rows a
-// full scan would.
+// The integration test proves the prune is sound: it drops a container that
+// cannot match, and returns exactly the rows a full scan would.
 
 import Foundation
 import Testing
 @testable import LocusKit
 
-@Suite("RecallPruningTests")
+@Suite("RecallPruningTests", .scratchDirectory)
 struct RecallPruningTests {
 
     // MARK: - Prune predicates
@@ -68,22 +67,21 @@ struct RecallPruningTests {
     @Test("Recall prunes a non-matching container and returns the equivalent rows")
     func recallPrunesAndStaysEquivalent() async throws {
         let url = TestStorage.tempURL()
-        defer { TestStorage.cleanup(url) }
         let storage = TestStorage.sqlite(url)
 
         // Seed the manifest, then add rows through a bare store so the
         // operational flag bits are set directly.
         _ = try await Estate.create(storage: storage,
-                                    owner: OwnerCredentials(ownerIdentifier: "o"))
+                                    owner: OwnerCredentials(ownerIdentifier: "o"), now: TestInstant.now)
         // Seed node tree: root → wing "w" → rooms "r1", "r2"
         let nodeStore = NodeStore(storage: storage)
         let root = try await nodeStore.createRoot(displayName: "Estate", now: Date())
         let wing = try await nodeStore.createNode(displayName: "w", parentId: root.id, now: Date())
         let room1 = try await nodeStore.createNode(displayName: "r1", parentId: wing.id, now: Date())
         let room2 = try await nodeStore.createNode(displayName: "r2", parentId: wing.id, now: Date())
-        let drawerStore = try await DrawerStore(storage: storage)
-        try await drawerStore.addDrawer(drawer(id: "d1", parentNodeId: room1.id.uuidString, op: 1 << 13))   // hasVoice
-        try await drawerStore.addDrawer(drawer(id: "d2", parentNodeId: room2.id.uuidString, op: 1 << 14))  // hasImage only
+        let drawerStore = try await DrawerStore(storage: storage, now: TestInstant.now)
+        try await drawerStore.addDrawer(drawer(id: "d1", parentNodeId: room1.id.uuidString, op: 1 << 13), now: TestInstant.now)   // hasVoice
+        try await drawerStore.addDrawer(drawer(id: "d2", parentNodeId: room2.id.uuidString, op: 1 << 14), now: TestInstant.now)  // hasImage only
 
         // Reopen so the backfill covers both containers.
         let estate = try await Estate.open(
@@ -93,12 +91,12 @@ struct RecallPruningTests {
             // would mint into the real login keychain — keep test identities
             // in memory. (These tests assert pruning behavior, not signing,
             // so a fresh store per open is fine.)
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: TestInstant.now)
 
         // Room r2's OR lacks the hasVoice bit, so it is pruned whole;
         // d1 is the only match.
         let frame = RecallFrame(filterChain: [.hasFeatureFlag(.hasVoice)])
-        let stream = await estate.recall(frame)
+        let stream = await estate.recall(frame, now: TestInstant.now)
         var ids: [String] = []
         for await page in stream { ids.append(contentsOf: page.rows.map(\.id)) }
 

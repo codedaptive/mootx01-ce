@@ -1,10 +1,27 @@
+// AriaV2DreamTests.swift: the direct dream lower lane: strict request, receipts, dreamed tunnel pairs, scheduler status and lower refusal.
 import AriaMCPWire
 import Foundation
 import GeniusLocusKit
+import GeniusLocusKitSchemaMigrations
+// LocusKit declares a ProposeFrame too; the dream report carries this one.
+import struct GeniusLocusKit.ProposeFrame
+import LocusKit
+import NeuronKit
 import PersistenceKit
 import PersistenceKitInMemory
+import ServingLib
 import Testing
 @testable import AriaMCP
+
+/// A cycle report with fixed values, standing in for NeuronKit's
+/// `DreamingCycleReport`, which has no public initializer.
+private struct FakeDreamCycleReport: DreamCycleReportFields {
+    let candidatesConsidered: Int
+    let proposalsEmitted: [ProposeFrame]
+    let dreamedTunnelPairs: [DreamTunnelPair]
+    let suppressedDuplicates: Int
+    let belowThreshold: Int
+}
 
 @Suite("ARIA v2 direct dream lower lane")
 struct AriaV2DreamTests {
@@ -16,7 +33,7 @@ struct AriaV2DreamTests {
         ]))
         #expect(request.estateID == estateID)
 
-        // now and associates are now admitted; verify they are accepted
+        // now and associates are admitted; verify they are accepted
         let withNow = try AriaV2Dream.Request(arguments: .object([
             "now": .string("2026-01-01T00:00:00Z"),
         ]))
@@ -67,6 +84,45 @@ struct AriaV2DreamTests {
         #expect(data["associationsNonUniqueProbes"] == .integer(8))
     }
 
+    @Test("dreamed tunnel pair copies both NeuronKit drawer ids")
+    func dreamedTunnelPairConvertsNeuronKitPair() {
+        let first = AriaV2Dream.DreamedTunnelPair(
+            DreamTunnelPair(sourceDrawerID: "drawer-a", targetDrawerID: "drawer-b"))
+        let second = AriaV2Dream.DreamedTunnelPair(
+            DreamTunnelPair(sourceDrawerID: "drawer-c", targetDrawerID: "drawer-d"))
+        #expect(first.sourceDrawerID == "drawer-a")
+        #expect(first.targetDrawerID == "drawer-b")
+        #expect(second.sourceDrawerID == "drawer-c")
+        #expect(second.targetDrawerID == "drawer-d")
+    }
+
+    @Test("receipt lowered from a cycle report carries its dreamed tunnel pairs in order")
+    func receiptFromReportCarriesDreamedTunnelPairs() {
+        let receipt = AriaV2Dream.CycleReceipt.receipt(
+            from: FakeDreamCycleReport(
+                candidatesConsidered: 7, proposalsEmitted: [],
+                dreamedTunnelPairs: [
+                    DreamTunnelPair(sourceDrawerID: "a", targetDrawerID: "b"),
+                    DreamTunnelPair(sourceDrawerID: "c", targetDrawerID: "d"),
+                ],
+                suppressedDuplicates: 3, belowThreshold: 1),
+            contradictionsProposed: 4, contradictionCandidatesBorderline: 5,
+            subjectsBackfilled: 6, associationsWritten: 7, associationsNonUniqueProbes: 8)
+        #expect(receipt.dreamedTunnelPairs == [
+            .init(sourceDrawerID: "a", targetDrawerID: "b"),
+            .init(sourceDrawerID: "c", targetDrawerID: "d"),
+        ])
+        #expect(receipt.proposalsEmitted == [])
+        #expect(receipt.candidatesConsidered == 7)
+        #expect(receipt.suppressedDuplicates == 3)
+        #expect(receipt.belowThreshold == 1)
+        #expect(receipt.contradictionsProposed == 4)
+        #expect(receipt.contradictionCandidatesBorderline == 5)
+        #expect(receipt.subjectsBackfilled == 6)
+        #expect(receipt.associationsWritten == 7)
+        #expect(receipt.associationsNonUniqueProbes == 8)
+    }
+
     @Test("scheduler source status is not replaced by a completed result")
     func schedulerStatus() async throws {
         let service = AriaV2Dream.Service(authority: try await dreamAuthority(), lower: DreamLower(outcome: .alreadyRunning))
@@ -82,164 +138,5 @@ struct AriaV2DreamTests {
         let result = try await service.execute(arguments: .object([:]))
         #expect(result.objectValue?["isError"] == .bool(true))
         #expect(result.objectValue?["structuredContent"]?.objectValue?["error"]?.objectValue?["code"] == .string("dream_unavailable"))
-    }
-
-    private struct DreamAuthority: AriaV2Dream.Authority {
-        let admission: AriaV2Dream.Admission
-
-        func admit(
-            requestedEstateID: UUID?,
-            requestedNow: Date?
-        ) async -> Result<AriaV2Dream.Admission, AriaV2Dream.Failure> {
-            guard requestedEstateID == nil || requestedEstateID == admission.estateID else {
-                return .failure(.refusal(.init(code: "estate_unavailable", message: "Estate unavailable.", retryable: false)))
-            }
-            // Propagate caller now when provided — allows tests to verify the
-            // now propagates through to the admission and lower engine.
-            if let requestedNow {
-                let updated = AriaV2Dream.Admission(
-                    estateID: admission.estateID,
-                    handle: admission.handle,
-                    callerBinding: admission.callerBinding,
-                    authorizationGeneration: admission.authorizationGeneration,
-                    now: requestedNow)
-                return .success(updated)
-            }
-            return .success(admission)
-        }
-
-        func revalidate(_ admission: AriaV2Dream.Admission) async -> Result<Void, AriaV2Dream.Failure> {
-            .success(())
-        }
-    }
-
-    /// Authority that enforces the 24-hour future ceiling on a caller-proposed
-    /// `now`, exactly as `DispatcherV2DreamAuthority` does in production.
-    private struct CeilingAuthority: AriaV2Dream.Authority {
-        let admission: AriaV2Dream.Admission
-        let wallNow: Date
-
-        func admit(
-            requestedEstateID: UUID?,
-            requestedNow: Date?
-        ) async -> Result<AriaV2Dream.Admission, AriaV2Dream.Failure> {
-            if let proposed = requestedNow {
-                let ceiling = wallNow.addingTimeInterval(24 * 3600)
-                guard proposed <= ceiling else {
-                    return .failure(.invalidArgument(
-                        "Argument 'now' must not be more than 24 hours in the future."))
-                }
-                let updated = AriaV2Dream.Admission(
-                    estateID: admission.estateID,
-                    handle: admission.handle,
-                    callerBinding: admission.callerBinding,
-                    authorizationGeneration: admission.authorizationGeneration,
-                    now: proposed)
-                return .success(updated)
-            }
-            return .success(admission)
-        }
-
-        func revalidate(_ admission: AriaV2Dream.Admission) async -> Result<Void, AriaV2Dream.Failure> {
-            .success(())
-        }
-    }
-
-    private struct DreamLower: AriaV2Dream.Lower {
-        let result: Result<AriaV2Dream.SourceOutcome, AriaV2Dream.Failure>
-
-        init(outcome: AriaV2Dream.SourceOutcome) { result = .success(outcome) }
-        init(refusal: AriaV2OperationalRefusal) { result = .failure(.refusal(refusal)) }
-
-        func run(
-            _ admission: AriaV2Dream.Admission,
-            request: AriaV2Dream.Request
-        ) async -> Result<AriaV2Dream.SourceOutcome, AriaV2Dream.Failure> {
-            result
-        }
-    }
-
-    @Test("now more than 24 hours in the future is refused as -32602 and never reaches lower engine")
-    func nowFarFutureRefused() async throws {
-        let wallNow = Date(timeIntervalSince1970: 1_700_000_000)
-        let auth = try await dreamCeilingAuthority(wallNow: wallNow)
-        // DreamLower counts how many times it is called; zero calls proves the
-        // destructive path was never reached.
-        let lower = CountingLower()
-        let service = AriaV2Dream.Service(authority: auth, lower: lower)
-        let farFuture = wallNow.addingTimeInterval(25 * 3600)
-        let fmt = ISO8601DateFormatter()
-        await #expect(throws: JSONRPCError.self) {
-            _ = try await service.execute(arguments: .object([
-                "now": .string(fmt.string(from: farFuture)),
-            ]))
-        }
-        await #expect(lower.callCount == 0, "lower must not run when now is out of range")
-    }
-
-    @Test("now within the 24-hour window is accepted and propagates to the admission clock")
-    func nowPropagatesInsideAdmission() async throws {
-        let wallNow = Date(timeIntervalSince1970: 1_700_000_000)
-        let auth = try await dreamCeilingAuthority(wallNow: wallNow)
-        // Use a lower that records the admission.now it receives.
-        let lower = NowCaptureLower()
-        let service = AriaV2Dream.Service(authority: auth, lower: lower)
-        let callerNow = wallNow.addingTimeInterval(2 * 3600) // 2 hours ahead — within ceiling
-        let fmt = ISO8601DateFormatter()
-        _ = try await service.execute(arguments: .object([
-            "now": .string(fmt.string(from: callerNow)),
-        ]))
-        let captured = await lower.capturedNow
-        // ISO8601DateFormatter round-trips with 1-second precision; allow ±1 s.
-        let diff = abs((captured ?? .distantPast).timeIntervalSince(callerNow))
-        #expect(diff <= 1, "admission.now must match the provided caller now; got diff=\(diff)s")
-    }
-
-    private func dreamAuthority() async throws -> DreamAuthority {
-        let storage = InMemoryStorage(configuration: .init(estateID: UUID(), backend: .inMemory))
-        let kit = GeniusLocusKit()
-        let handle = try await kit.open(storage: storage, owner: .init(ownerIdentifier: "dream-test"))
-        return DreamAuthority(admission: .init(
-            estateID: handle.estateUUID, handle: handle, callerBinding: "test-caller",
-            authorizationGeneration: "test-generation", now: Date(timeIntervalSince1970: 1_700_000_000)))
-    }
-
-    private func dreamCeilingAuthority(wallNow: Date) async throws -> CeilingAuthority {
-        let storage = InMemoryStorage(configuration: .init(estateID: UUID(), backend: .inMemory))
-        let kit = GeniusLocusKit()
-        let handle = try await kit.open(storage: storage, owner: .init(ownerIdentifier: "dream-ceiling-test"))
-        return CeilingAuthority(
-            admission: .init(
-                estateID: handle.estateUUID, handle: handle, callerBinding: "test-caller",
-                authorizationGeneration: "test-generation", now: wallNow),
-            wallNow: wallNow)
-    }
-
-    private actor CountingLower: AriaV2Dream.Lower {
-        var callCount: Int = 0
-        func run(
-            _ admission: AriaV2Dream.Admission,
-            request: AriaV2Dream.Request
-        ) async -> Result<AriaV2Dream.SourceOutcome, AriaV2Dream.Failure> {
-            callCount += 1
-            return .success(.completed(.init(
-                candidatesConsidered: 0, proposalsEmitted: [],
-                suppressedDuplicates: 0, belowThreshold: 0,
-                contradictionsProposed: 0, contradictionCandidatesBorderline: 0)))
-        }
-    }
-
-    private actor NowCaptureLower: AriaV2Dream.Lower {
-        var capturedNow: Date?
-        func run(
-            _ admission: AriaV2Dream.Admission,
-            request: AriaV2Dream.Request
-        ) async -> Result<AriaV2Dream.SourceOutcome, AriaV2Dream.Failure> {
-            capturedNow = admission.now
-            return .success(.completed(.init(
-                candidatesConsidered: 0, proposalsEmitted: [],
-                suppressedDuplicates: 0, belowThreshold: 0,
-                contradictionsProposed: 0, contradictionCandidatesBorderline: 0)))
-        }
     }
 }

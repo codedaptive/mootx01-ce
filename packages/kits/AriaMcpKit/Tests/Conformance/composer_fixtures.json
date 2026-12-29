@@ -264,6 +264,53 @@
       "expectedText": "dataset DSET-0001-0000-0000-000000000001 \"test_dataset\": returned 3 of 10 matching rows (limit 50, ordered by id asc)\nid \u00b7 note \u00b7 flag \u00b7 amount\n1 \u00b7 plain text \u00b7 true \u00b7 3.14\n2 \u00b7 \"text with \u00b7 sep\" \u00b7 false \u00b7 \n3 \u00b7 \"line one\\nline two\" \u00b7  \u00b7 0"
     },
     {
+      "name": "s6_tabular_query_grapheme_quoting",
+      "description": "S6 dataset query: quoting is decided per Unicode scalar, not per Character \u2014 a quote before U+0301 or U+FE0F is doubled, the separator whose last space carries U+0301 and a leading space that carries U+0301 still quote, CRLF renders as one escaped newline; compared as UTF-8 bytes in both ports (\u00a711.9)",
+      "shape": "s6_query",
+      "datasetID": "DSET-0001-0000-0000-000000000001",
+      "datasetName": "test_dataset",
+      "returned": 7,
+      "total": 7,
+      "limit": 50,
+      "orderCol": "id",
+      "orderDir": "asc",
+      "columns": [
+        "id",
+        "note"
+      ],
+      "rows": [
+        [
+          1,
+          "a\"\u0301b"
+        ],
+        [
+          2,
+          "a\"\ufe0fb"
+        ],
+        [
+          3,
+          "x \u00b7 \u0301y"
+        ],
+        [
+          4,
+          "l1\r\nl2"
+        ],
+        [
+          5,
+          " \u0301x"
+        ],
+        [
+          6,
+          "say \"hi\""
+        ],
+        [
+          7,
+          "a,\u0301b"
+        ]
+      ],
+      "expectedText": "dataset DSET-0001-0000-0000-000000000001 \"test_dataset\": returned 7 of 7 matching rows (limit 50, ordered by id asc)\nid \u00b7 note\n1 \u00b7 \"a\"\"\u0301b\"\n2 \u00b7 \"a\"\"\ufe0fb\"\n3 \u00b7 \"x \u00b7 \u0301y\"\n4 \u00b7 \"l1\\nl2\"\n5 \u00b7 \" \u0301x\"\n6 \u00b7 \"say \"\"hi\"\"\"\n7 \u00b7 a,\u0301b"
+    },
+    {
       "name": "s6_tabular_stats",
       "description": "S6 dataset stats: per-column aggregate statistics format (\u00a711.9)",
       "shape": "s6_stats",
@@ -325,9 +372,9 @@
         "temporalNarration": null,
         "walkStage": null,
         "walkStoppedEarly": null,
-        "degraded": false,
         "tieNote": false,
-        "hint": null
+        "hint": null,
+        "degradedStages": []
       },
       "expectedText": "grounded_synthesis: 2 drawers\nquery: entelo, recruitment, techfest\nThe user encountered Entelo at TechFest and plans to evaluate it as a recruitment tool.\nfound 2 candidate memories, one per line\n30B1B3B0-945D-4C07-AE57-53D9FFC9B543 \u00b7 Entelo follow-up decided at TechFest \u00b7 user: I'll definitely look into Entelo further. \u00b7 kind: decision, entity: Entelo \u00b7 2026-01-01T00:07:52Z \u00b7 0.5687\nE70A5761-152D-4ABB-B16A-964B06A09404 \u00b7 AI recruitment tool exploration for company \u00b7 user: I'm looking to explore AI-powered recruitment tools for my company. \u00b7 kind: plan, entity: recruitment tools \u00b7 2026-01-01T00:07:48Z \u00b7 0.5562",
       "expectedStructuredTopLevel": {
@@ -378,9 +425,9 @@
         "temporalNarration": null,
         "walkStage": null,
         "walkStoppedEarly": null,
-        "degraded": false,
         "tieNote": false,
-        "hint": null
+        "hint": null,
+        "degradedStages": []
       },
       "expectedText": "found 1 vague summary, one per line\n30B1B3B0-945D-4C07-AE57-53D9FFC9B543 \u00b7 Entelo follow-up decided at TechFest \u00b7 - \u00b7 - \u00b7 2026-01-01T00:07:52Z \u00b7 0.5687\nfound 1 hydrated original, one per line\nE70A5761-152D-4ABB-B16A-964B06A09404 \u00b7 AI recruitment tool exploration for company \u00b7 user: I'm looking to explore AI-powered recruitment tools for my company. \u00b7 - \u00b7 2026-01-01T00:07:48Z \u00b7 0.5562"
     },
@@ -415,9 +462,9 @@
         "temporalNarration": null,
         "walkStage": null,
         "walkStoppedEarly": null,
-        "degraded": false,
         "tieNote": false,
-        "hint": null
+        "hint": null,
+        "degradedStages": []
       },
       "expectedText": "found 2 candidate memories, one per line\n30B1B3B0-945D-4C07-AE57-53D9FFC9B543 \u00b7 Entelo follow-up decided at TechFest \u00b7 user: I'll definitely look into Entelo further. \u00b7 kind: decision, entity: Entelo \u00b7 2026-01-01T00:07:52Z \u00b7 0.5687\n    Decided at TechFest to evaluate Entelo as the recruitment tool; user owns the follow-up.\nE70A5761-152D-4ABB-B16A-964B06A09404 \u00b7 AI recruitment tool exploration for company \u00b7 user: I'm looking to explore AI-powered recruitment tools for my company. \u00b7 kind: plan, entity: recruitment tools \u00b7 2026-01-01T00:07:48Z \u00b7 0.5562\n    I'm looking to explore AI-powered recruitment tools for my company. Sarah from Google suggested several options at TechFest three weeks ago."
     },
@@ -444,9 +491,9 @@
             "temporalNarration": null,
             "walkStage": null,
             "walkStoppedEarly": null,
-            "degraded": false,
             "tieNote": false,
-            "hint": null
+            "hint": null,
+            "degradedStages": []
           }
         },
         {
@@ -458,9 +505,9 @@
             "temporalNarration": null,
             "walkStage": null,
             "walkStoppedEarly": null,
-            "degraded": false,
             "tieNote": false,
-            "hint": null
+            "hint": null,
+            "degradedStages": []
           }
         }
       ],

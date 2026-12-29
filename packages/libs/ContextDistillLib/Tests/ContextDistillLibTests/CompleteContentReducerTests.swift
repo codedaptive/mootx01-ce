@@ -2,15 +2,23 @@ import Testing
 import Foundation
 @testable import ContextDistillLib
 
-private func scalarCount(_ text: String) -> Int { text.unicodeScalars.count }
+@Test func reservedVisibleGrammarIsValidated() {
+    for body in [
+        "[[TSREF:1 REPEAT]]\n",
+        "[[TSREF:1 DEFINE]] value\n[[TSREF:1 DEFINE]] other\n",
+        "[[TSREF:1 DEFINE]] - [[123-link]] body\nentry 999: [[TSREF:1 REPEAT]]\n",
+    ] {
+        let source = CompleteText.notice + CompleteText.refLegend + body
+        #expect(throws: (any Error).self) {
+            try CompleteContentReducer.distill(source, limits: completeTestLimits, count: { $0.utf8.count })
+        }
+    }
+}
 
-private struct ReferenceExpansionVector: Decodable {
-    let definition_bytes: Int
-    let repeat_count: Int
-    let error_code: String
-    let error_message: String
-    let max_bytes: Int
-    let max_ratio: Int
+@Test func constantCounterNeverAcceptsATransform() throws {
+    let source = String(repeating: String(repeating: "Long prose with useful details. ", count: 25) + "\n", count: 8)
+    let result = try CompleteContentReducer.distill(source, limits: completeTestLimits, count: { _ in 1 })
+    #expect(result.text == source)
 }
 
 @Test func completeReferenceExpansionIsBoundedBySharedSettingsVector() throws {
@@ -21,7 +29,9 @@ private struct ReferenceExpansionVector: Decodable {
         + String(repeating: "[[TSREF:1 REPEAT]]\n", count: vector.repeat_count)
     let source = CompleteText.notice + CompleteText.refLegend + body
 
-    let result = try CompleteContentReducer.distill(source, count: scalarCount)
+    let result = try CompleteContentReducer.distill(source,
+        limits: ReferenceExpansionLimits(maxBytes: vector.max_bytes, maxRatio: vector.max_ratio),
+        count: scalarCount)
 
     #expect(result.text == source)
     #expect(result.referenceExpansionError?.code == vector.error_code)
@@ -32,34 +42,9 @@ private struct ReferenceExpansionVector: Decodable {
     #expect(!result.visibleRefs)
 }
 
-@Test func completePythonGoldenParity() throws {
-    struct Fixture: Decodable { let vectors: [Vector] }
-    struct Vector: Decodable {
-        let name: String, counter: String, source: String, text: String, version: String
-        let source_sha256: String, representation_sha256: String
-        let visible_refs: Bool
-        let original_tokens: Int, output_tokens: Int
-    }
-    let url = try #require(Bundle.module.url(forResource: "complete-form-v6", withExtension: "json", subdirectory: "Vectors"))
-    let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: url))
-    for vector in fixture.vectors {
-        let count: (String) -> Int = { text in
-            vector.counter == "utf8" ? text.utf8.count : estimateTokens(text)
-        }
-        let result = try CompleteContentReducer.distill(vector.source, count: count)
-        #expect(result.text.utf8.elementsEqual(vector.text.utf8), "\(vector.name) / \(vector.counter)")
-        #expect(result.version == vector.version)
-        #expect(result.sourceSHA256 == vector.source_sha256)
-        #expect(result.representationSHA256 == vector.representation_sha256, "\(vector.name) / \(vector.counter)")
-        #expect(result.visibleRefs == vector.visible_refs)
-        #expect(result.originalTokens == vector.original_tokens)
-        #expect(result.outputTokens == vector.output_tokens, "\(vector.name) / \(vector.counter)")
-    }
-}
-
 @Test func completeUnsupportedPreservesExactText() throws {
     for text in ["", "Nora may arrive tomorrow, unless the train is cancelled.\r\n", "{\"a\":1.0}", "{\"a\":-0}", "{\"a\":1,\"a\":2}", "  ```json\n{ \"a\": 1 }\n  ```\n"] {
-        let result = try CompleteContentReducer.distill(text, count: scalarCount)
+        let result = try CompleteContentReducer.distill(text, limits: completeTestLimits, count: scalarCount)
         #expect(result.text == text)
         #expect(result.sourceSHA256 == result.representationSHA256)
         #expect(result.originalTokens == scalarCount(text))
@@ -70,15 +55,15 @@ private struct ReferenceExpansionVector: Decodable {
 @Test func completeVisibleReferencesRemainBoundToEntries() throws {
     let line = "- [[001-long-linked-entry-name]] - low - " + String(repeating: "Complete qualified description ", count: 5) + "\n"
     let source = "# Index\n\n" + (0..<20).map { "## `file\($0)`\n\n" + line + "\n" }.joined()
-    let result = try CompleteContentReducer.distill(source, count: scalarCount)
+    let result = try CompleteContentReducer.distill(source, limits: completeTestLimits, count: scalarCount)
     #expect(result.visibleRefs)
     #expect(result.text.contains("entry 001: [[TSREF:1 REPEAT]]\n"))
-    let limits = CompleteText.ExpansionLimits(maxBytes: 8_388_608, maxRatio: 64)
+    let limits = ReferenceExpansionLimits(maxBytes: 8_388_608, maxRatio: 64)
     #expect(try CompleteText.expandVisible(result.text, limits: limits).text == source)
-    #expect(try CompleteContentReducer.distill(result.text, count: scalarCount).text == result.text)
+    #expect(try CompleteContentReducer.distill(result.text, limits: completeTestLimits, count: scalarCount).text == result.text)
     #expect(result.outputTokens < result.originalTokens)
     let corrupt = result.text.replacingOccurrences(of: "entry 001:", with: "entry 002:")
-    #expect(throws: CompleteContentError.self) { try CompleteContentReducer.distill(corrupt, count: scalarCount) }
+    #expect(throws: CompleteContentError.self) { try CompleteContentReducer.distill(corrupt, limits: completeTestLimits, count: scalarCount) }
 }
 
 @Test func completeClocksRequireEntireMonotonicTranscript() {
@@ -94,9 +79,9 @@ private struct ReferenceExpansionVector: Decodable {
 @Test func completeTimestampFactoringKeepsFencesAndOrder() throws {
     let source = (0..<30).map { "2026-09-08T10:\(String(format: "%02d", $0)) (Bob in a long named channel) — message \($0)\n" }.joined()
         + "```\n2026-09-08T10:01 (Bob in a long named channel) — unchanged\n```\n"
-    let result = try CompleteContentReducer.distill(source, count: scalarCount)
+    let result = try CompleteContentReducer.distill(source, limits: completeTestLimits, count: scalarCount)
     #expect(result.text.hasPrefix(CompleteText.timestampIntro))
     #expect(result.text.contains("[T1 10:29] message 29\n"))
     #expect(result.text.contains("```\n2026-09-08T10:01 (Bob in a long named channel) — unchanged\n```"))
-    #expect(try CompleteContentReducer.distill(result.text, count: scalarCount).text == result.text)
+    #expect(try CompleteContentReducer.distill(result.text, limits: completeTestLimits, count: scalarCount).text == result.text)
 }

@@ -6,6 +6,7 @@ import NeuronKit
 import PersistenceKit
 import PersistenceKitInMemory
 @testable import CognitionKit
+import CognitionKitTestSupport
 
 /// RhythmTests — fingerprint bit-activity periodicity recipe (Lens 2,
 /// Prediction+Time).
@@ -14,53 +15,27 @@ import PersistenceKitInMemory
 @Suite("RhythmTests")
 struct RhythmTests {
 
-    private func openEstate() async throws -> (GeniusLocusKit, EstateHandle) {
-        let kit = GeniusLocusKit()
-        let storage = InMemoryStorage(
-            configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        let handle = try await kit.open(
-            storage: storage,
-            owner: OwnerCredentials(ownerIdentifier: "rhythm-test"))
-        return (kit, handle)
-    }
-
-    private func capture(
-        _ kit: GeniusLocusKit, _ handle: EstateHandle, content: String
-    ) async throws {
-        let frame = CaptureFrame(
-            content: content,
-            channel: .typed,
-            room: "study",
-            latticeAnchor: .udc("0"),
-            addedBy: "test",
-            embeddingModelID: "test-v1")
-        _ = try await kit.capture(handle, frame)
-    }
+    /// Shared capture and window anchor keeps temporal comparisons independent of the wall clock.
+    private let fixedNow = Date(timeIntervalSince1970: 1_700_000_000)
 
     // CK-RH-1: recipe result equals the lens result on the same shaped input.
-    // Reads the bit series through the GLK surface, calls the lens directly,
-    // and asserts the recipe produces the same output.
+    // Feeds the same scripted bit series to the lens and the recipe.
     @Test("recipe result matches direct lens call on same shaped input")
     func recipeResultMatchesDirectLensCall() async throws {
-        let (kit, handle) = try await openEstate()
-        let now = Date()
-        for i in 0..<4 {
-            _ = try await capture(kit, handle, content: "rhythm-fixture-\(i)")
-        }
-
-        // Parameters — bit 0, 64-second buckets, 16 buckets.
+        let handle = makeTestHandle()
+        let now = fixedNow
         let bit = 0
         let bucketSeconds = 64
         let bucketCount = 16
         let topK = 3
-
-        // Read the bit series directly — same as the recipe's GLK read.
-        let buckets = try await kit.glkFingerprintBitSeries(
-            in: handle,
-            bit: bit,
-            bucketSeconds: bucketSeconds,
-            bucketCount: bucketCount,
-            endingAt: now)
+        let buckets = Array(repeating: false, count: 15) + [true]
+        let fake = RecipeEstateReadsFake()
+        await fake.scriptGlkFingerprintBitSeries { _, requestedBit, seconds, count, end in
+            guard requestedBit == bit, seconds == bucketSeconds, count == bucketCount, end == now else {
+                throw FakeUnscripted(verb: "glkFingerprintBitSeries arguments")
+            }
+            return buckets
+        }
 
         let expected = NeuronKit.rhythm(
             buckets: buckets,
@@ -69,7 +44,7 @@ struct RhythmTests {
 
         // Run the recipe.
         let out = try await Rhythm.run(
-            kit: kit, handle: handle,
+            reads: fake, handle: handle,
             bit: bit,
             bucketSeconds: bucketSeconds,
             bucketCount: bucketCount,
@@ -85,11 +60,15 @@ struct RhythmTests {
     // CK-RH-2: empty estate, all-false bit series → empty period list (B-8).
     @Test("all-false bit series is guarded")
     func allFalseBitSeriesIsGuarded() async throws {
-        let (kit, handle) = try await openEstate()
-        let now = Date()
+        let handle = makeTestHandle()
+        let fake = RecipeEstateReadsFake()
+        await fake.scriptGlkFingerprintBitSeries { _, _, _, count, _ in
+            Array(repeating: false, count: count)
+        }
+        let now = fixedNow
         // No captures → all buckets are false.
         let out = try await Rhythm.run(
-            kit: kit, handle: handle,
+            reads: fake, handle: handle,
             bit: 0,
             bucketSeconds: 3600,
             bucketCount: 8,
@@ -105,11 +84,14 @@ struct RhythmTests {
     // CK-RH-3: topK = 0 → empty period list (B-8).
     @Test("topK zero is guarded")
     func topKZeroIsGuarded() async throws {
-        let (kit, handle) = try await openEstate()
-        let now = Date()
-        _ = try await capture(kit, handle, content: "data")
+        let handle = makeTestHandle()
+        let now = fixedNow
+        let fake = RecipeEstateReadsFake()
+        await fake.scriptGlkFingerprintBitSeries { _, _, _, count, _ in
+            Array(repeating: false, count: count - 1) + [true]
+        }
         let out = try await Rhythm.run(
-            kit: kit, handle: handle,
+            reads: fake, handle: handle,
             bit: 0,
             bucketSeconds: 60,
             bucketCount: 8,

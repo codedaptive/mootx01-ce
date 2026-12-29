@@ -7,32 +7,26 @@ Model binaries and build environments must stay outside Git.
 
 | Profile | Registry role | HF revision | Pooling | Prefix | Maximum sequence |
 |---|---|---|---|---|---:|
-| `arctic` | active WP-H seed | `Snowflake/snowflake-arctic-embed-s@e596f507467533e48a2e17c007f0e1dacc837b33` | CLS | queries only: `Represent this sentence for searching relevant passages: ` | 512 |
+| `arctic` | seed | `Snowflake/snowflake-arctic-embed-s@e596f507467533e48a2e17c007f0e1dacc837b33` | CLS | queries only: `Represent this sentence for searching relevant passages: ` | 512 |
 | `minilm` | retained audition floor | `sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41` | attention-masked mean | none | 256 |
 | `minilm-cross` | retrieval-time cross encoder | `cross-encoder/ms-marco-MiniLM-L-6-v2@233902d25c440f23af6f7d6e94d2946bac0bee0a` | classifier head (pooler tanh, one logit) | none | 512 (pair) |
 
-`encoder-models-apple.json` and `encoder-models-linux.json` describe Arctic.
-`encoder-models-minilm-apple.json` and `encoder-models-minilm-linux.json` are the
-original historical floor records and should remain byte-for-byte unchanged.
-`cross-encoder-models-apple.json` and `cross-encoder-models-linux.json` describe
-the cross encoder; their record carries the `CrossEncoderProfile` fields
-(`max_sequence`, `pool`, `head`, `spans`, `rrf_k`) under `kind: cross_encoder`
-instead of the encoder geometry, and `manifest_tools.py verify-cross` /
-`record-linux-cross` are their verifier and bootstrap.
+`encoder-models-arctic-v2-apple.json` describes Arctic's shipped Apple pair
+(`ArcticEmbedS-embed.aimodel`, `ArcticEmbedS-encode.aimodel`);
+`encoder-models-apple.json` is the earlier single-asset record, still read by
+CorpusKit's seed tests.
+`encoder-models-minilm-apple.json` is the original historical floor record and
+should remain byte-for-byte unchanged. `encoder-models-minilm-onnx.json`
+describes the MiniLM ONNX package.
+`cross-encoder-models-apple.json` describes the cross encoder; its record
+carries the `CrossEncoderProfile` fields (`max_sequence`, `pool`, `head`,
+`spans`, `rrf_k`) under `kind: cross_encoder` instead of the encoder geometry,
+and `manifest_tools.py verify-cross` is its verifier.
 
-## Fact-extraction model release
-
-`nuextract-models-apple.json` and `nuextract-models-linux.json` describe the
-NuExtract-1.5-tiny fact extractor (`numind/NuExtract-1.5-tiny@63e2e80c804d9c97f3f19a4aa25613e7beca83c9`).
-Its assets are published the same way as the encoder model, as the pre-release
-`models-nuextract-tiny-v1.5` on the product repository: `nuextract-tiny-v1.5-apple.tar.gz`
-(the CoreAI `.aimodel` directory plus `tokenizer.json`), `nuextract-tiny-v1.5-linux.tar.gz`
-(`model.gguf` plus `tokenizer.json`, also used by Windows), and `SHA256SUMS`.
-`fetch-release.sh <apple|linux> <dest-dir> nuextract-tiny-v1.5` downloads, checks
-the tarball digest, and verifies the layout with `manifest_tools.py verify-nuextract`.
-The release workflow and the harness stage the result at
-`share/mootx01/models/nuextract-tiny-v1.5/` beside the product binary, which is
-where both ports' fact-extractor builders look when no path is configured.
+`arctic` is the default profile. It builds the Apple pair only, recorded in
+`encoder-models-arctic-v2-apple.json`, and needs `--two-asset-export PREFIX
+--two-asset-record FILE`: without `--two-asset-export`, `build-all.sh` exits 2
+before it writes anything, and without the record the pack exits 3.
 
 ## External paths
 
@@ -48,56 +42,58 @@ ENCODER_PYTHON="$ENCODER_WORK_ROOT/venv/bin/python"
 ARCTIC_SOURCE="$HOME/.cache/huggingface/hub/models--Snowflake--snowflake-arctic-embed-s/snapshots/e596f507467533e48a2e17c007f0e1dacc837b33"
 ```
 
-The successful Arctic conversion used Python 3.11.16, coremltools 9.0, torch
-2.7.0, transformers 4.51.3, tokenizers 0.21.4, numpy 1.26.4, safetensors 0.8.0,
-and Xcode 27.0 build 27A5218g. The compiler was
-`/Applications/Xcode-beta.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/coremlcompiler`
-with SHA-256
-`946fca15b0ea36e51d675a50fc1d846fa338d8241cd3944e3d3e203762e40d81`.
-The complete Python freeze is at
-`$ENCODER_EVIDENCE_ROOT/conversion-runtime-freeze.txt`.
+The Apple export (`export-coreai.py`) runs under the Core AI PyTorch
+environment named by `COREAI_PYTHON`: it imports `coreai_torch`,
+`coreai.runtime`, `torch`, `transformers` and `numpy`. Its export record
+(`<artifact>.export.json`) records the `coreai_torch`, `coreai-core`,
+`torch` and `transformers` versions of the run that produced the asset.
 
-## Build Arctic from the pinned local snapshot
+## Build Arctic from its two-asset export
 
 ```bash
+COREAI_PYTHON=/path/to/coreai-torch/.venv/bin/python \
 PYTHON_BIN="$ENCODER_PYTHON" \
 bash "$ENCODER_REPO_ROOT/tools/encoder-models/build-all.sh" \
   --profile arctic \
   --output-root "$ENCODER_OUTPUT_ROOT" \
   --source-dir "$ARCTIC_SOURCE" \
+  --two-asset-export <prefix> \
+  --two-asset-record <record.json> \
   --force
 ```
 
-This creates `apple/` and `linux/` under the external output root. `--force`
-replaces only the three exact Apple outputs for the selected profile. Before
-loading model code or weights, the converter requires the Linux source manifest,
-checks its complete registry identity and pinned HF repository and revision, and
-verifies `config.json`, `tokenizer.json`, `model.safetensors`, and `vocab.txt` in
-the selected source directory. A newly generated Apple manifest records the
-source-manifest digest and those verified input digests.
+This creates `apple/` under the external output root: `vocab.txt`,
+`ArcticEmbedS-embed.aimodel` and `ArcticEmbedS-encode.aimodel`, packed from the
+halves under `<prefix>` and checked against `<record.json>` (see the next
+section). `--force` replaces only those three exact Apple outputs. The arctic
+profile runs no Core AI export, so the pack does not read `--source-dir`;
+`build-all.sh` still requires `--source-dir` or `--allow-network`.
+`build-all.sh` checks that the sha256 of the vocab.txt it passes to the pack
+equals the Apple manifest's `tokenizer_hash`
+(`manifest_tools.py check-apple-vocab`), and stops on a mismatch.
 
-Network resolution is disabled unless `--allow-network` is explicit:
-
-```bash
-PYTHON_BIN="$ENCODER_PYTHON" \
-bash "$ENCODER_REPO_ROOT/tools/encoder-models/build-all.sh" \
-  --profile arctic \
-  --output-root "$ENCODER_OUTPUT_ROOT" \
-  --allow-network \
-  --force
-```
-
-Network mode resolves the exact 40-character revision into a local HF snapshot
-and applies the same source-manifest identity and digest checks before loading
-the model.
+`--allow-network` and `--source-dir` are mutually exclusive, and one of them is
+required unless `--onnx-only` is given. The Core AI export needs a verified
+local snapshot, so the `minilm` and `minilm-cross` profiles take
+`--source-dir` whenever they run it; the `arctic` profile never runs it. `--allow-network` without `--source-dir`
+builds only with `--two-asset-export`, which packs an export already on disk.
+The `minilm` profile's ONNX package is never downloaded: it is imported from
+`--onnx-source`.
 
 ## The Apple asset is Core AI (ADR-028 E4, ADR-029)
 
-Every Apple profile ships one asset, `<artifact>.aimodel`, exported from the
-pinned snapshot by `export-coreai.py` through coreai-torch: dynamic batch
-(1...64) and sequence (1...512), float32. Sentence encoders return `pooled`
-`[B, 384]` (CLS); the cross encoder (`--kind cross-encoder`) returns `logits`
-`[B]`. `build-all.sh` runs the export for the Apple side and needs the Core
+Every Apple profile ships either one asset, `<artifact>.aimodel` (export-coreai.py), or a two-asset pair, `<artifact>-embed.aimodel` and `<artifact>-encode.aimodel`. `build-all.sh --two-asset-export PREFIX --two-asset-record FILE` lays the pair out through `manifest_tools.py pack-two-asset`, run under the Core AI Python (`COREAI_PYTHON`). It takes each half from `PREFIX-embed.aimodel` or `PREFIX-embed/model.aimodel`, and the same for encode.
+
+`export-coreai.py` exports the one asset from the pinned snapshot through
+coreai-torch, in the form the Neural Engine runs: fp16 weights and activations, Int16 `input_ids` (and
+`token_type_ids`), a Float16 `attention_mask`, the pad positions masked with a
+finite `-1e4` so an all-pad row stays finite, and one static entrypoint per
+product shape, `r<rows>_l<length>` for the six shapes of `SHAPE_LADDER`
+(`encoder_manifest/constants.py`; the script's `SHAPES` reads them from it) (1×32, 1×64, 16×128, 64×128, 16×256, 1×512; sharing one copy of the
+weights; no `main`). The seams read the shapes back from the asset's
+entrypoint names.
+Sentence encoders return `pooled` `[B, 384]` fp16 (CLS for arctic; mean for minilm, per the profile's pooling); the cross encoder
+(`--kind cross-encoder`) returns `logits` `[B]` fp16. `build-all.sh` runs the export for the Apple side unless it is given `--two-asset-export` (always the case for `arctic`), and needs the Core
 AI PyTorch environment named by `COREAI_PYTHON` (coreai-torch with its
 runtime); there is no CoreML converter any more.
 
@@ -108,78 +104,161 @@ bash "$ENCODER_REPO_ROOT/tools/encoder-models/build-all.sh" \
   --profile arctic \
   --output-root "$ENCODER_OUTPUT_ROOT" \
   --source-dir "$ARCTIC_SOURCE" \
+  --two-asset-export <prefix> \
+  --two-asset-record <record.json> \
   --force
 ```
 
 The export writes `<artifact>.aimodel`, `<artifact>.export.json` (source
-digests, shapes, the fixture's float32 reference vectors or logits, the
-exported-program vs HF max abs difference, and the all-pad-row finiteness
-check that stands in for the earlier FP16 NaN regression) and `vocab.txt`
-under `apple/`, and records the asset as the apple manifest's one
-`aimodel_dir` entry.
+digests, the entrypoints, the fixture's float32 reference vectors or logits,
+and per entrypoint the saved asset's max abs difference against the float32
+HF model, whether every row including the all-pad rows stayed finite, and the
+bar: the encoder's minimum cosine at least 0.9997, the cross encoder's same
+top-1 pair) and `vocab.txt` under `apple/`. A missed bar fails the export
+(exit 3) and leaves the manifest alone; otherwise the asset is recorded as
+the apple manifest's `aimodel_dir` entry, with `ext.coreai_export`
+naming `dtype: float16` and the six `shapes`. A pair is packed only when all of these hold, and every check runs before anything is written: its export record (export-coreai's `.export.json` shape) holds kind cross-encoder, dtype float16, and exactly one check row for each of the six shapes, each recorded `passed`, with top-level `passed` true; its `asset_sha256` embed and encode digests are the pair's directory digests; Core AI reads exactly `embed_<shape>` functions in the embed asset and `encode_<shape>` in the encode asset, for the six shapes, each with the tensor signature CROSSENCODER_SPEC 5.11 gives (embed: float16 `input_hi`, `input_lo`, `token_type_ids` `[B, L]` in, `embeddings` `[B, 384, 1, L]` out; encode: `embeddings` and `attention_mask` in, `logits` `[B]` out). No pack target (`vocab.txt`, the two asset folders) may be, hold or sit inside a source (the halves, `vocab.txt` or the record), compared by file identity (device and inode, symlinks followed) and by resolved path, even with `--force`. A missing or failing record exits 3; a wrong function set or signature, an overlapping target, a tokenizer mismatch or a coverage failure exits 1. A packed pair is recorded as two `aimodel_dir` entries beside `vocab.txt`, with `ext.coreai_export` taken from the record.
 
-## Verify and record Linux artifacts
+## The Rust asset is ONNX Runtime (RUST_ONNX_ENCODER_SPEC)
 
-Normal operation verifies the authoritative manifest. It requires exact model
-metadata, exact four-file coverage, every file digest, and equality between
-`tokenizer_hash` and `sha256(vocab.txt)`. To verify already prepared Arctic
-files without copying or downloading:
+The Rust build runs the same two encoders through ONNX Runtime on every
+platform (on Apple hardware its Core ML provider runs them on the Neural
+Engine). `export-onnx.py` exports the pinned snapshot in the same form as the
+Core AI export: fp16, the pad masked inside the graph with a finite `-1e4`,
+one fixed-shape graph per product shape, `<artifact>-r<rows>_l<length>.onnx`,
+over one shared `<artifact>.weights` file; int32 `input_ids` (and
+`token_type_ids`) because ONNX's lookup takes int32 or int64 indices, a
+float16 `attention_mask`, `pooled` `[B, 384]` or `logits` `[B]` fp16 out. The
+seams (`corpus-kit-providers` `onnx_span_inference.rs`, `onnx_pair_inference.rs`)
+read the shapes from the graph file names and plan each chunk onto the
+smallest shape that holds it, the same `ShapeLadder` rule as the Swift seams.
 
-```bash
-PYTHON_BIN="$ENCODER_PYTHON" \
-bash "$ENCODER_REPO_ROOT/tools/encoder-models/fetch-rust-triple.sh" \
-  --model-id arctic-embed-s-w60 \
-  --hf-repo Snowflake/snowflake-arctic-embed-s \
-  --revision e596f507467533e48a2e17c007f0e1dacc837b33 \
-  --output-dir "$ENCODER_OUTPUT_ROOT/linux" \
-  --manifest "$ENCODER_REPO_ROOT/tools/encoder-models/encoder-models-linux.json" \
-  --dim 384 --pooling cls \
-  --query-prefix 'Represent this sentence for searching relevant passages: ' \
-  --doc-prefix '' --window-words 60 --overlap-divisor 2 \
-  --max-spans 32 --max-sequence 512 --verify-only
-```
+`export-onnx.py --kind token-classifier` is a user export tool for LLMLingua-2. It must produce exactly the
+`token-classifier-hilo` form that ships: Float16 weights, one 1 x 512 graph, Float16 `input_high`, `input_mid` and
+`input_low` (each id split by ModelRuntimeKit's token-id split, id = (high*64 + mid)*64 + low) plus a Float16
+`attention_mask`, and an fp16 `keep_logit` out. The Core AI export (`export-llmlingua-coreai.py`) takes each id as
+two Float16 digits, `input_hi` and `input_lo` (id = hi*256 + lo).
 
-`--record-manifest` is a controlled bootstrap operation. Use it only after
-copying from a trusted local snapshot or downloading the full pinned revision.
-It atomically replaces the selected Linux manifest and immediately verifies the
-result. Without that flag, incomplete coverage, invalid digests, digest
-mismatches, and identity disagreements fail closed.
+The onnx manifests (`encoder-models-onnx.json`, `encoder-models-minilm-onnx.json`,
+`cross-encoder-models-onnx.json`) cover exactly `vocab.txt` and the one `onnx_dir` entry (the graph directory,
+digested as a directory like `aimodel_dir`), with `ext.onnx_export` naming the
+dtype, the shapes, the inputs and the output. `manifest_tools.py verify
+--platform onnx` checks a staged directory against them;
+`fetch-release.sh onnx <dest> <model-id>` pulls the published asset named by
+the list's linux row; `fetch-release.sh --required linux` installs the three onnx
+packages (the Arctic and MiniLM span encoders and the cross encoder), which is
+what every Linux and Windows install carries.
+
+`fetch-release.sh` downloads with `gh` only when
+`gh auth token --hostname github.com` exits 0 and prints a token (gh's own
+login, or `GH_TOKEN`, which gh reads); a `gh` on PATH that is not logged in is
+skipped, and the download goes through curl or wget. With `GH_TOKEN` set, curl
+or wget go through the GitHub REST API: the release JSON from
+`releases/tags/<tag>`, the asset's id from
+`manifest_tools.py release-asset-id`, then `releases/assets/<id>` without
+following its redirect, and the signed storage URL it redirects to fetched with
+no token; the token is read from 0600 files, never from the argument list.
+A redirect on the `releases/tags/<tag>` request is not followed: the download
+fails and names the tag, the asset and the repository.
+Without `GH_TOKEN` they fetch the asset's browser download URL; a 401 or 404
+there fails with `release tag <tag> (asset <asset>) unauthorized or missing in
+<repo> (private repo? log in with gh or set GH_TOKEN); no other repository is
+tried`. Any other failed download, and every failed download made through `gh`
+or with `GH_TOKEN`, names the tag, the asset and the repository as not found.
+`manifest_tools.py release-asset-id --release FILE --name NAME` reads a release
+JSON and prints the id of the asset named exactly NAME; it fails when the
+release has no asset of that name.
+
+`make publish-encoder-assets LINES=<lines file> DIR=<tarball folder>` publishes
+the extractor's base and adapter archives, as listed in the lines file's
+`packages`, as release assets. The tag is `models-<family>` (the row id without
+`-coreai` or `-onnx`) and the asset is the row's `archive`, and every row's
+`expected_url` must equal
+`https://github.com/<repo>/releases/download/<tag>/<asset>`. Before it changes
+anything, it checks every tarball's size and sha256 against its row, refuses an
+asset over 2 GiB (GitHub's cap), and reads every release the rows name. A missing
+release is created as a prerelease (not latest, titled with its tag, targeting
+`develop/1.1.x`), and a missing asset is uploaded. An existing asset is kept when
+its size and `sha256:` digest match, and refused, by tag and name, when they
+differ or when it has no digest: nothing is downloaded, deleted or replaced. A
+refusal says which of size, digest or a missing digest caused it. Each `create`,
+`upload` and `keep` line prints as its action completes, so after a failed upload
+the earlier lines show what was already created or uploaded. `DRY_RUN=1` prints
+the `create`, `upload` and `keep` lines, each prefixed `dry-run: `, and changes
+nothing. `REPO` defaults to `codedaptive/mootx01-ee`.
+
+## The MiniLM ONNX package
+
+`minilm-l6-v2-w60` has an ONNX package and no published Apple package:
+`vocab.txt` and the `MiniLM-L6-v2/` directory (`MiniLM-L6-v2-r1_l256.onnx` over
+`MiniLM-L6-v2.weights`), described by `encoder-models-minilm-onnx.json`. The
+graph is the lab's three-plane pooled form (Float16 `input_high`, `input_mid`,
+`input_low` and `attention_mask` in, `pooled` out), which `export-onnx.py`
+cannot make, so the package is imported from a pinned lab artifact.
+
+`build-all.sh --profile minilm` requires `--onnx-source DIR`, the lab artifact
+directory, and `ONNX_PYTHON`, a python with the `onnx` package.
+`import-onnx-source.py` checks the graph and weights in DIR against the
+manifest's `ext.onnx_source` sha256 values and `vocab.txt` against
+`tokenizer_hash`, copies the weights byte for byte, rewrites only the graph's
+external-data locations to `ext.onnx_export.weights_file`, and refuses a graph
+whose sha256 differs from `ext.onnx_export.graph_sha256`. Every check runs
+before anything is written. `manifest_tools.py verify --platform onnx` then
+checks `onnx/` under the output root, and the `manifest_tools.py pack-onnx`
+subcommand packs it as the byte-reproducible
+`<output-root>/minilm-l6-v2-w60-onnx.tar.gz`. `--onnx-only` builds this package
+without the Core AI leg.
+`manifest_tools.py pack-files --tarball TARBALL [--top TOP] FILE...` packs the
+named plain files into a reproducible gzip'd tar, flat or under the one folder
+TOP, with the same rules as `pack-onnx`: sorted members, owner 0/0 and a fixed
+mtime. It refuses a tarball that already exists, a symlink and two files with
+the same name.
+
+`fetch-release.sh onnx <dest> minilm-l6-v2-w60` fetches the published package
+named by the list's linux row, and `fetch-release.sh --required linux` installs
+it with the other linux packages. `fetch-release.sh apple` refuses this model.
 
 ## Rebuild the retained MiniLM floor
 
-The checked-in MiniLM manifests preserve their original short revision and
-three-file historical form. A generalized rebuild needs a normalized four-file
-Linux manifest with the full revision, so direct both generated manifests to an
-external location:
+The checked-in MiniLM Apple manifest preserves its original short revision and
+historical form. The Core AI leg of a rebuild records its asset in the Apple
+manifest it is given, so copy the checked-in manifest to an external location
+first and direct the rebuild there; the export reads that file before it
+replaces its `aimodel_dir` entry. The ONNX manifest is only read.
 
 ```bash
 MINILM_OUTPUT_ROOT=/Volumes/llm_models/benchmark/work/encoder-models/minilm-l6-v2-w60
 MINILM_MANIFEST_ROOT="$MINILM_OUTPUT_ROOT/manifests"
 MINILM_SOURCE="$HOME/.cache/huggingface/hub/models--sentence-transformers--all-MiniLM-L6-v2/snapshots/1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+MINILM_ONNX_SOURCE=<pinned lab artifact directory holding VEM-all-minilm-l6-onnx-fp16-mean-r1_l256.onnx and its .weights>
 
+mkdir -p "$MINILM_MANIFEST_ROOT"
+cp "$ENCODER_REPO_ROOT/tools/encoder-models/encoder-models-minilm-apple.json" \
+  "$MINILM_MANIFEST_ROOT/encoder-models-apple.json"
+
+COREAI_PYTHON=/path/to/coreai-torch/.venv/bin/python \
+ONNX_PYTHON=/path/to/onnx/venv/bin/python \
 PYTHON_BIN="$ENCODER_PYTHON" \
 bash "$ENCODER_REPO_ROOT/tools/encoder-models/build-all.sh" \
   --profile minilm \
   --output-root "$MINILM_OUTPUT_ROOT" \
   --source-dir "$MINILM_SOURCE" \
+  --onnx-source "$MINILM_ONNX_SOURCE" \
   --apple-manifest "$MINILM_MANIFEST_ROOT/encoder-models-apple.json" \
-  --linux-manifest "$MINILM_MANIFEST_ROOT/encoder-models-linux.json" \
-  --record-linux-manifest \
   --force
 ```
 
-The manifest writer creates the external manifest directory when needed. These
-overrides prevent the rebuild from changing either checked-in floor record.
+The override keeps the rebuild from changing the checked-in Apple floor record.
 
 ## Build the cross encoder
 
 The cross encoder is a BERT sequence classifier. `--profile minilm-cross`
-exports it with `--kind cross-encoder`: three Int32 inputs (`input_ids`,
-`attention_mask`, `token_type_ids`) of shape `[B, L]`, B in 1...64 and L in
-1...512, and one Float32 `logits` output of shape `[B]`. The pooler and
+exports it with `--kind cross-encoder`: Int16 `input_ids` and
+`token_type_ids` and a Float16 `attention_mask` of shape `[B, L]`, one static
+entrypoint per shape as above, and one fp16 `logits` output of shape `[B]`. The pooler and
 classifier stay inside the graph; the Rust runtime reads them from the same
 safetensors (`bert.pooler.dense`, `classifier`). Model id
-`ms-marco-minilm-l6-cross-v1`, artifact `MsMarcoMinilmL6CrossV1.aimodel`.
+`ms-marco-minilm-l6-cross-v1`, artifacts `MsMarcoMinilmL6CrossV1-embed.aimodel` and `MsMarcoMinilmL6CrossV1-encode.aimodel` (the two-asset fp16 pair).
 
 ```bash
 CROSS_OUTPUT_ROOT=/Volumes/llm_models/benchmark/work/encoder-models/ms-marco-minilm-l6-cross-v1
@@ -193,35 +272,22 @@ bash "$ENCODER_REPO_ROOT/tools/encoder-models/build-all.sh" \
   --force
 ```
 
-The kit tests that load the built classifier read `MOOT_CROSS_ENCODER_ASSETS`
-set to that output root (`apple/` for Swift, `linux/` for Rust) and skip when
-it is unset. The runtime resolves the model through the same three slots as
+The Swift kit tests that load the built classifier read
+`MOOT_CROSS_ENCODER_ASSETS` set to that output root (its `apple/`) and skip
+when it is unset. The runtime resolves the model through the same three slots as
 the encoders under `<configuration>/models/ms-marco-minilm-l6-cross-v1/`.
 
-## Required Core ML precision
+## The Apple export form
 
-Both the sentence encoder (`arctic`, `minilm`) and the cross encoder
-(`minilm-cross`) are converted with `compute_precision=ct.precision.FLOAT32`.
-`convert-coreml.py` applies `FLOAT32` to both branches at line 349.
+The Apple asset is a Core AI export (`export-coreai.py`, or a two-asset export
+packed by `manifest_tools.py pack-two-asset`). Both the sentence encoders and
+the cross encoder export in fp16, with the pad masked by a finite `-1e4`
+(`MASK_NEGATIVE` in `export-coreai.py`) so a masked score never overflows to
+`-inf`.
 
-For the sentence encoder, the requirement is well-established: a default FP16
-conversion overflowed BERT's finite attention-mask sentinel to `-inf`. The
-resulting MIL graph multiplied `0 * -inf` for valid tokens and returned
-non-finite vectors on both `.all` and CPU-only execution. The explicit FP32
-conversion preserves the finite sentinel while retaining `.all` compute units
-and fixed `[1,512]` Int32 inputs. The recorded FP32 preflight matched all six
-ONNX reference vectors at cosine `>= 0.9999999999996002`; its log is
-`$ENCODER_EVIDENCE_ROOT/coreml-preflight-fp32.log`.
-
-The cross encoder shares the same BERT attention mechanism and the same
-arithmetic hazard: a classifier head logit derived from an overflowed sentinel
-produces a non-finite or arbitrarily large value, making the rerank order
-meaningless. The pipeline applies `FLOAT32` to the classifier output
-(`logits`, shape `[1,1]`) for the same reason it does for `last_hidden_state`.
-No separate preflight evidence was collected for the cross encoder; the
-sentence-encoder root cause applies directly.
-
-Run the offline structural tests with:
+The build-all two-asset guard is an integration test in
+`tests/integration/test_build_all_two_asset_gate.py`, run by `make test-tools`.
+Run the offline structural tests (the unit cases are in `manifest_tool_tests/`, the code they test in `encoder_manifest/`) with:
 
 ```bash
 cd "$ENCODER_REPO_ROOT/tools/encoder-models"

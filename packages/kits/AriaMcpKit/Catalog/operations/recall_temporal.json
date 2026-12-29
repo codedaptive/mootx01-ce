@@ -1,0 +1,97 @@
+{
+  "identity": "recall_temporal",
+  "name": "moot_recall_temporal",
+  "lanes": [
+    "mcp"
+  ],
+  "effect": "read",
+  "description": "Recall memories using an explicit or parsed temporal window.",
+  "intents": [
+    "Recall memories using an explicit or parsed temporal window."
+  ],
+  "example": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "estate_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "filter": {
+        "type": "string"
+      },
+      "from": {
+        "type": "string"
+      },
+      "grab": {
+        "enum": [
+          "pool",
+          "dated"
+        ],
+        "type": "string"
+      },
+      "limit": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "pool": {
+        "maximum": 500,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "query": {
+        "type": "string"
+      },
+      "to": {
+        "type": "string"
+      },
+      "window": {
+        "enum": [
+          "loose",
+          "tight"
+        ],
+        "type": "string"
+      },
+      "wing": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "data": {
+        "$fragment": "recall_data_schema"
+      },
+      "hint": {
+        "type": "string"
+      },
+      "meta": {
+        "$fragment": "output_schema_meta_read"
+      },
+      "surface_version": {
+        "const": "v2"
+      },
+      "tool": {
+        "const": "moot_recall_temporal"
+      }
+    },
+    "required": [
+      "surface_version",
+      "tool",
+      "data",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "provenance": "interface",
+  "requires": [],
+  "read_only": true,
+  "destructive": false,
+  "open_world": false,
+  "lens_lane_order": 4
+}

@@ -1,126 +1,65 @@
-//! ScenarioProfile Rust version. Persisted preference signal alongside a
-//! tournament outcome per NEURONKIT_SPEC § 4.6.
+//! ScenarioProfile. Preference signal carried alongside a
+//! tournament outcome (NEURONKIT_INTERFACE `ScenarioProfile`).
 //!
 //! `tournament_report` is a runtime-only field: it is excluded from
 //! JSON serialisation via `#[serde(skip)]`. The wire shape therefore
-//! never contains the key, matching the Swift CodingKeys exclusion.
+//! never contains the key.
 //! The field is always `None` after deserialisation; callers that build
 //! a ScenarioProfile from a live tournament populate it at construction
-//! time.
+//! time (NEURONKIT_INTERFACE `ScenarioProfile`). The tournament winner
+//! is advisory only (NEURONKIT_SPEC I-16).
 //!
-//! Wire parity with the Swift version: the JSON keys are the Swift
-//! Codable camelCase vocabulary (serde rename_all + an explicit
-//! "profileID" rename — the house rule set by the catalog descriptors:
-//! Swift Codable camelCase is the wire vocabulary, Rust conforms via
-//! serde renames). Sorted-keys encodings of the same field values are
-//! byte-identical across the versions, asserted by the shared-artifact
-//! conformance gate (scenario_profile section, canonicalJson).
+//! ScenarioProfile is a NeuronKit value type, not a LocusKit bitmap noun.
+//! NeuronKit never executes SQL (NEURONKIT_SPEC B-1).
+//!
+//! JSON keys use the camelCase wire vocabulary: serde `rename_all` plus an
+//! explicit "profileID" rename, since the catalog descriptors define Codable
+//! camelCase as the wire vocabulary. Sorted-key encodings of the same field
+//! values are pinned by the shared-artifact conformance gate
+//! (scenario_profile section, canonicalJson).
+//
+// Over 150 lines: the inline tests, which stay in the module root so their test IDs hold.
+
+mod partial_eq_for_scenario_profile;
+mod scenario_profile_impl;
 
 use crate::tournament_live::TournamentReport;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// Mirror of Swift `ScenarioProfile`. `tournament_report` is a
+/// Scenario profile. `tournament_report` is a
 /// runtime-only advisory field excluded from JSON (see module doc).
 ///
 /// Custom `PartialEq` excludes `tournament_report`: the field is always
 /// `None` after deserialisation (see `#[serde(skip)]`), so two profiles
 /// that differ only in their advisory runtime report should compare equal
-/// when checking logical identity. Matching the Swift `Equatable`
-/// conformance which also excludes the CodingKeys-excluded field.
-/// (NK-5 planned hardening)
+/// when checking logical identity.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScenarioProfile {
-    /// Swift's property is `profileID` (capital ID) — rename_all would
+    /// The wire key is `profileID` (capital ID) — rename_all would
     /// emit `profileId`, so the key is pinned explicitly.
     #[serde(rename = "profileID")]
     pub profile_id: String,
     pub name: String,
-    /// Spec `[String: Any]` narrowed to `[String: String]` for
+    /// Interface `[String: Any]` narrowed to `[String: String]` for
     /// Codable round-trip. Callers serialise structured data as
     /// JSON-encoded strings.
     pub framing_parameters: BTreeMap<String, String>,
+    /// Caller-supplied per-signal scoring breakdown. Keys are signal names;
+    /// values are their numeric scores.
     pub scoring_breakdown: BTreeMap<String, f64>,
     pub preference_weights: BTreeMap<String, f64>,
-    /// ISO8601 wall-clock; the caller supplies it (deterministic
-    /// time discipline — engines do not call clocks).
+    /// Caller-supplied ISO8601 instant; NeuronKit does not persist it.
+    /// JSON serialization preserves the supplied string without reading a clock.
     pub created_at: String,
     pub training_eligible: bool,
-    /// Advisory tournament outcome attached at profile-save time
-    /// (NEURONKIT_SPEC § 4.6). Excluded from JSON serialisation via
-    /// `#[serde(skip)]` — `TournamentReport` is not Serialize-able in
-    /// a stable cross-version form and is advisory only. Always `None`
-    /// after deserialisation; populated by `saveScenarioProfile` at
-    /// the moment of creation.
+    /// Tournament outcome attached at construction time. Runtime-only:
+    /// excluded from JSON; `None` after deserialisation
+    /// (NEURONKIT_INTERFACE `ScenarioProfile`). The winner is advisory
+    /// only (NEURONKIT_SPEC I-16).
     #[serde(skip)]
     pub tournament_report: Option<TournamentReport>,
-}
-
-/// Custom `PartialEq` that excludes `tournament_report`. Two profiles with the
-/// same persisted fields are logically equal regardless of any runtime-only
-/// advisory report attached to one of them. Mirrors Swift's `Equatable`
-/// conformance which excludes the CodingKeys-excluded field. (NK-5 planned hardening)
-impl PartialEq for ScenarioProfile {
-    fn eq(&self, other: &Self) -> bool {
-        self.profile_id == other.profile_id
-            && self.name == other.name
-            && self.framing_parameters == other.framing_parameters
-            && self.scoring_breakdown == other.scoring_breakdown
-            && self.preference_weights == other.preference_weights
-            && self.created_at == other.created_at
-            && self.training_eligible == other.training_eligible
-        // tournament_report intentionally excluded: runtime-only, not persisted.
-    }
-}
-
-impl ScenarioProfile {
-    pub fn new(
-        profile_id: String,
-        name: String,
-        framing_parameters: BTreeMap<String, String>,
-        scoring_breakdown: BTreeMap<String, f64>,
-        preference_weights: BTreeMap<String, f64>,
-        created_at: String,
-        training_eligible: bool,
-    ) -> Self {
-        Self {
-            profile_id,
-            name,
-            framing_parameters,
-            scoring_breakdown,
-            preference_weights,
-            created_at,
-            training_eligible,
-            tournament_report: None,
-        }
-    }
-
-    /// Construct a ScenarioProfile with an attached `TournamentReport`.
-    /// Used by `saveScenarioProfile` when a live tournament result is
-    /// available. The report is runtime-only and is not persisted.
-    #[allow(clippy::too_many_arguments)]
-    pub fn with_report(
-        profile_id: String,
-        name: String,
-        framing_parameters: BTreeMap<String, String>,
-        scoring_breakdown: BTreeMap<String, f64>,
-        preference_weights: BTreeMap<String, f64>,
-        created_at: String,
-        training_eligible: bool,
-        tournament_report: TournamentReport,
-    ) -> Self {
-        Self {
-            profile_id,
-            name,
-            framing_parameters,
-            scoring_breakdown,
-            preference_weights,
-            created_at,
-            training_eligible,
-            tournament_report: Some(tournament_report),
-        }
-    }
 }
 
 #[cfg(test)]
@@ -157,7 +96,7 @@ mod tests {
     #[test]
     fn tournament_report_runtime_only_not_in_json() {
         // `tournament_report` is `#[serde(skip)]` — it must never appear
-        // in the JSON wire shape, matching the Swift CodingKeys exclusion.
+        // in the JSON wire shape.
         let p = ScenarioProfile::new(
             "00000000-0000-0000-0000-000000000000".to_string(),
             "y".to_string(),
@@ -199,7 +138,7 @@ mod tests {
         assert!(!json.contains("tournament_report"), "serde(skip) must hide field: {json}");
     }
 
-    // The wire keys are the Swift Codable camelCase vocabulary (with the
+    // The wire keys are the camelCase vocabulary (with the
     // explicit profileID spelling) — never the Rust field names.
     #[test]
     fn wire_keys_are_swift_codable_camel_case() {

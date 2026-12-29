@@ -4,10 +4,11 @@
 //
 // The bulk rebuild path (compact(), and VectorStore.rebuildHNSWIndex which
 // applies the same ordering before insertion) sorts rows by
-// (fnv1a64(payload bytes) ASC, itemID ASC) before inserting, so building
+// (fnv1a64(payload bytes) ASC, then itemID ASC; the store uses the full key)
+// before inserting, so building
 // from the SAME row set in ANY arrival order yields the IDENTICAL graph.
 // Incremental single-row inserts keep arrival order — only bulk rebuilds
-// guarantee cross-run identity (SPEC 1.10.0).
+// guarantee cross-run identity (SPEC B-13b).
 //
 // The test builds the same 60-row corpus twice in two different arrival
 // orders, runs the bulk path (compact), and asserts the two graphs are
@@ -19,7 +20,7 @@ import Foundation
 @testable import SynapseKit
 
 /// SplitMix64 (same algorithm as HNSWIndex's RNG) — local copy; the one in
-/// HNSWIndexTests.swift is fileprivate to that file.
+/// HNSWIndexTests+Fixtures.swift is a member of HNSWIndexTests.
 private struct DetSplitMix64 {
     var state: UInt64
     mutating func next() -> UInt64 {

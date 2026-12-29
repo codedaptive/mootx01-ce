@@ -1,0 +1,88 @@
+{
+  "description": "Fact review conformance (contract 2.0.0 C17). Both ports read this file: Swift Tests/GeniusLocusKitTests/FactReviewConformanceTests.swift, Rust rust/tests/fact_review_conformance_tests.rs (and the duty unit test for `operational_bitmap`). `operational_bitmap`: the operational bitmap the extraction duty stores for a candidate of that extractor kind, assertion kind and confidence; bit 15 (provisional) is always set. `accept`: the operational bitmap before and after an accept, which clears bit 15 and nothing else (bit 14 is reserved and kept). `floor_text`: the text a confidence floor is stored and shown as (the estate meta key `fact_confidence_floor` and `mootx01 facts floor`).",
+  "version": 1,
+  "operational_bitmap": [
+    {
+      "extractor_kind": "specialized_model",
+      "assertion": "asserted",
+      "confidence": 0.97,
+      "bitmap": 38914
+    },
+    {
+      "extractor_kind": "foundation_model",
+      "assertion": "inferred",
+      "confidence": 0.5,
+      "bitmap": 33809
+    },
+    {
+      "extractor_kind": "specialized_model",
+      "assertion": "hypothesized",
+      "confidence": 0.85,
+      "bitmap": 36898
+    },
+    {
+      "extractor_kind": "foundation_model",
+      "assertion": "asserted",
+      "confidence": 0.6,
+      "bitmap": 34817
+    },
+    {
+      "extractor_kind": "specialized_model",
+      "assertion": "asserted",
+      "confidence": 0.0,
+      "bitmap": 33794
+    }
+  ],
+  "accept": [
+    {
+      "before": 38914,
+      "after": 6146
+    },
+    {
+      "before": 65535,
+      "after": 32767
+    },
+    {
+      "before": 49152,
+      "after": 16384
+    },
+    {
+      "before": 32768,
+      "after": 0
+    }
+  ],
+  "floor_text": [
+    {
+      "value": 0,
+      "text": "0.0"
+    },
+    {
+      "value": 0.5,
+      "text": "0.5"
+    },
+    {
+      "value": 1,
+      "text": "1.0"
+    },
+    {
+      "value": 0.35,
+      "text": "0.35"
+    },
+    {
+      "value": 0.0001,
+      "text": "0.0001"
+    },
+    {
+      "value": 1e-05,
+      "text": "1e-05"
+    },
+    {
+      "value": 1.5e-05,
+      "text": "1.5e-05"
+    },
+    {
+      "value": 0.999,
+      "text": "0.999"
+    }
+  ]
+}

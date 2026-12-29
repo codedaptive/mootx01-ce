@@ -5,9 +5,8 @@
 // These types are the wire vocabulary that recall primitives,
 // federation queries (TierAscendingQuery), and downstream
 // cognition recipes share. They live in SubstrateTypes because
-// federation needs them (paper § 9: federation responses are
-// RecallResult-shaped wire objects) and because keeping them
-// in one place across kits avoids redefinition drift.
+// federation responses are RecallResult-shaped wire objects, and
+// keeping these types in one place across kits avoids redefinition drift.
 //
 // RecallScore: a single (RowId, score) pair. The score's meaning
 // is per-primitive: cosine for vector recall, Hamming-distance
@@ -21,7 +20,8 @@
 //
 // DistanceBreakdown: per-component distance contribution for a
 // recall result. Components are lattice, fingerprint, temporal,
-// and bitmap; each contribution is in [0, 1] after normalization.
+// and bitmap; each contribution is meant to be in [0, 1] after
+// normalization (the type does not clamp).
 // Used to surface "why this row matched" to downstream consumers
 // and to drive Reciprocal Rank Fusion weights.
 //
@@ -33,19 +33,8 @@
 // is fetched separately by consumers that need it (typically
 // after ranking is settled).
 //
-// PROMOTED 2026-05-19 from glref-swift-CognitionKit.swift, then
-// relocated 2026-05-29 from SubstrateLib to SubstrateTypes per the
-// four-package split (the four-package substrate layout
-// addendum 2026-05-29). TierAscendingQuery (federation, SubstrateML)
-// and CognitionKit (upstream) both consume these types from this
-// single source.
-//
-// SWIFT/RUST: packages/libs/SubstrateTypes/rust/src/recall_types.rs
-// now mirrors these four types. RecallScoreLite / RecallResultLite
-// in SubstrateML/rust/src/tier_query.rs are the lean federation
-// shapes; recall_types.rs carries the full vocabulary including
-// DistanceBreakdown and RowProjection that Swift surfaces for
-// "why this matched" and RRF ranking input.
+// TierAscendingQuery (federation, SubstrateML) and CognitionKit both
+// consume these types from this single source.
 
 import Foundation
 
@@ -54,9 +43,12 @@ import Foundation
 /// The score's meaning is per-primitive. Composition primitives
 /// (RRF, MMR) normalize across scoring scales.
 public struct RecallScore: Equatable, Sendable {
+    /// Row identifier for this result.
     public let rowId: RowId
+    /// Score on the producing primitive's own scale.
     public let score: Float32
 
+    /// Creates a scored row.
     public init(rowId: RowId, score: Float32) {
         self.rowId = rowId
         self.score = score
@@ -65,14 +57,20 @@ public struct RecallScore: Equatable, Sendable {
 
 /// Per-component distance contributions for a recall result.
 ///
-/// Each contribution is in [0, 1] after normalization.
-/// Used to surface match attribution and to drive RRF weights.
+/// Each contribution is meant to be in [0, 1] after normalization.
+/// The type does not clamp: values outside that range are stored as
+/// given. Used to surface match attribution and to drive RRF weights.
 public struct DistanceBreakdown: Equatable, Sendable {
+    /// Lattice (topic) contribution.
     public var latticeContribution: Float32
+    /// Fingerprint (structure) contribution.
     public var fingerprintContribution: Float32
+    /// Temporal contribution.
     public var temporalContribution: Float32
+    /// Bitmap predicate contribution.
     public var bitmapContribution: Float32
 
+    /// Creates a breakdown. Every component defaults to zero.
     public init(lattice: Float32 = 0, fingerprint: Float32 = 0,
                 temporal: Float32 = 0, bitmap: Float32 = 0) {
         self.latticeContribution = lattice
@@ -88,11 +86,16 @@ public struct DistanceBreakdown: Equatable, Sendable {
 /// distance breakdown, confidence interval, and the primitive's
 /// name for composition tracking.
 public struct RecallResult: Sendable {
+    /// Ranked (RowId, score) pairs.
     public let rows: [RecallScore]
+    /// Per-component attribution for the result.
     public let breakdown: DistanceBreakdown
+    /// Confidence bounds, nil when the primitive does not compute them.
     public let confidenceInterval: (lower: Float32, upper: Float32)?
+    /// Name of the primitive that produced the result.
     public let primitiveName: String
 
+    /// Creates a result. The breakdown defaults to all zero.
     public init(rows: [RecallScore],
                 breakdown: DistanceBreakdown = DistanceBreakdown(),
                 confidenceInterval: (Float32, Float32)? = nil,
@@ -111,13 +114,20 @@ public struct RecallResult: Sendable {
 /// and bitmap predicates; verbatim content is fetched separately
 /// after ranking is settled.
 public struct RowProjection: Sendable {
+    /// Row identifier.
     public let rowId: RowId
+    /// Capture time of the row.
     public let captureHLC: HLC
+    /// Structural fingerprint.
     public let fingerprint: Fingerprint256
+    /// Topic coordinate.
     public let lattice: LatticeAnchor
+    /// The three bitmap columns as raw UInt64 values.
     public let bitmaps: (adjective: UInt64, operational: UInt64, provenance: UInt64)
+    /// Raw row state value.
     public let rowState: UInt8
 
+    /// Creates a projection from the fields above.
     public init(rowId: RowId, captureHLC: HLC,
                 fingerprint: Fingerprint256, lattice: LatticeAnchor,
                 bitmaps: (UInt64, UInt64, UInt64),

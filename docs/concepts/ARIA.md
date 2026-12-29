@@ -4,7 +4,7 @@ status: canon
 authors: MOOTx01 maintainers
 date: 2026-06-14
 version: 1.0.0
-description: Overview of ARIA — the interface specification (Augmented Recall and Inference Architecture) every consumer uses to reach a MOOTx01 estate.
+description: "Overview of ARIA: the interface specification (Augmented Recall and Inference Architecture) every consumer uses to reach a MOOTx01 estate."
 ---
 
 # ARIA
@@ -35,11 +35,11 @@ This is the architectural commitment that makes everything else work. If ARIA we
 
 ARIA is reached three ways.
 
-**aria-mcp** — an MCP server that wraps a MOOTx01 estate and exposes the ARIA surface over the Model Context Protocol. Any AI client that speaks MCP — Claude, ChatGPT, Claude Code, a local model with an MCP runtime — can reach the estate through this server. The MCP wrapper does not add or change semantics; it carries ARIA over the wire.
+**aria-mcp**: an MCP server that wraps a MOOTx01 estate and exposes the ARIA surface over the Model Context Protocol. Any AI client that speaks MCP (Claude, ChatGPT, Claude Code, a local model with an MCP runtime) can reach the estate through this server. The MCP wrapper does not add or change semantics; it carries ARIA over the wire.
 
-**Native API** — a callable library API that exposes the ARIA surface for compiled applications. A Swift application calls the Swift implementation directly. A Rust application calls the Rust implementation directly. Same ARIA, same operations, same semantics. No protocol overhead, no server, no wire.
+**Native API**: a callable library API that exposes the ARIA surface for compiled applications. A Swift application calls the Swift implementation directly. A Rust application calls the Rust implementation directly. Same ARIA, same operations, same semantics. No protocol overhead, no server, no wire.
 
-**Embedded library** — an application can compile MOOTx01 directly into itself and call ARIA in-process. The application gets its own MOOT in its own domain. The user authorizes what crosses between the application's MOOT and the user's personal MOOT.
+**Embedded library**: an application can compile MOOTx01 directly into itself and call ARIA in-process. The application gets its own MOOT in its own domain. The user authorizes what crosses between the application's MOOT and the user's personal MOOT.
 
 These are three ways to reach the same contract, not three different contracts. An AI agent calling ARIA through MCP and a compiled application calling ARIA through the native API are calling the same operations. They get the same answers. They honor the same semantics.
 
@@ -51,7 +51,7 @@ ARIA is consistent across implementations or MOOTx01 does not hold together. Thi
 
 The Swift implementation and the Rust implementation are conformance-gated against shared test vectors. Any operation that ARIA defines must produce identical results in both implementations against the same input. The test harness in `docs/validation/substrate_math_performance/test-harness/` is the enforcement mechanism.
 
-Future ports — to other languages, to other platforms — will be conformance-gated the same way. A port that does not pass the ARIA conformance suite is not a port. It is a different system that happens to share some vocabulary.
+Future ports (to other languages, to other platforms) will be conformance-gated the same way. A port that does not pass the ARIA conformance suite is not a port. It is a different system that happens to share some vocabulary.
 
 This is what lets a user move from a Mac to a Linux server to an iOS device and have their MOOT behave the same way everywhere. It is what lets an application developer write against ARIA and know their application will work against any conforming MOOTx01 implementation. It is what lets the ecosystem grow without fragmenting.
 
@@ -61,13 +61,13 @@ This is what lets a user move from a Mac to a Linux server to an iOS device and 
 
 ARIA defines:
 
-- **Capture** — how content enters a MOOT and what is preserved (verbatim, with provenance, with lineage).
-- **State** — how a memory's status is queried and changed (active, retired, contested, superseded).
-- **Recall** — how the estate is queried, ranked, filtered, and returned to the consumer.
-- **Convening** — how two MOOTs gather, exchange what each was authorized to share, and separate without merging.
-- **Provenance** — how the origin of each memory is recorded and how consumers filter on it.
-- **Audit** — how structural changes are recorded and how historical state is reconstructed.
-- **Verbs** — the nine substrate verbs (capture, reanchor, mutate, withdraw, expunge, recall, propose, associate, learn) and their semantics.
+- **Capture**: how content enters a MOOT and what is preserved (verbatim, with provenance, with lineage).
+- **State**: how a memory's status is queried and changed (active, retired, contested, superseded).
+- **Recall**: how the estate is queried, ranked, filtered, and returned to the consumer.
+- **Convening**: how two MOOTs gather, exchange what each was authorized to share, and separate without merging.
+- **Provenance**: how the origin of each memory is recorded and how consumers filter on it.
+- **Audit**: how structural changes are recorded and how historical state is reconstructed.
+- **Verbs**: the nine substrate verbs (capture, reanchor, mutate, withdraw, expunge, recall, propose, associate, learn) and their semantics.
 
 ARIA does not define:
 

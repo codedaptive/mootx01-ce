@@ -1,0 +1,142 @@
+{
+  "format": "mcp-number-tokens-v1",
+  "description": "The number token an MCP reply carries for a double, in both ports. Swift is primary: its replies are JSONSerialization output (AriaMCPWire JSONValue.encoded() for the JSON-RPC frame, AriaV2Envelope.appendStructuredText for the trailing text block), which writes a double as C printf %.17g does: 17 significant digits correctly rounded, trailing zeros and a bare point dropped, exponent form (sign and at least two digits) when the decimal exponent is below -4 or at least 17. The Rust reply writers (aria_mcp::wire_json) write the same token. Each row is a JSON number literal, kept as a string so reading this file cannot round it, and the token written for the double it parses to. The literals include 17-digit values the default serde_json parse reads one unit off, and exact 18-digit expansions ending in a 5, so the 17-digit cut is a tie: 2^-25 (even 17th digit, kept), and 3 x 2^-25 and 0.00100231170654296875 (odd 17th digit, rounded up to even), which together pin ties to even. Swift's JSONSerialization output is the source of every wire token.",
+  "rows": [
+    {
+      "literal": "0",
+      "wire": "0"
+    },
+    {
+      "literal": "1",
+      "wire": "1"
+    },
+    {
+      "literal": "-0.0",
+      "wire": "-0"
+    },
+    {
+      "literal": "0.5",
+      "wire": "0.5"
+    },
+    {
+      "literal": "0.875",
+      "wire": "0.875"
+    },
+    {
+      "literal": "0.1",
+      "wire": "0.10000000000000001"
+    },
+    {
+      "literal": "0.0001",
+      "wire": "0.0001"
+    },
+    {
+      "literal": "0.00001",
+      "wire": "1.0000000000000001e-05"
+    },
+    {
+      "literal": "0.00009999",
+      "wire": "9.9989999999999996e-05"
+    },
+    {
+      "literal": "1.5e-7",
+      "wire": "1.4999999999999999e-07"
+    },
+    {
+      "literal": "2.5e-5",
+      "wire": "2.5000000000000001e-05"
+    },
+    {
+      "literal": "0.48256706998837917",
+      "wire": "0.48256706998837917"
+    },
+    {
+      "literal": "0.11231444561640225",
+      "wire": "0.11231444561640225"
+    },
+    {
+      "literal": "0.10038991221549355",
+      "wire": "0.10038991221549355"
+    },
+    {
+      "literal": "0.3333333333333333",
+      "wire": "0.33333333333333331"
+    },
+    {
+      "literal": "1.0000000000000002",
+      "wire": "1.0000000000000002"
+    },
+    {
+      "literal": "123.456",
+      "wire": "123.456"
+    },
+    {
+      "literal": "-2.5",
+      "wire": "-2.5"
+    },
+    {
+      "literal": "34",
+      "wire": "34"
+    },
+    {
+      "literal": "1e15",
+      "wire": "1000000000000000"
+    },
+    {
+      "literal": "9007199254740992",
+      "wire": "9007199254740992"
+    },
+    {
+      "literal": "9007199254740994",
+      "wire": "9007199254740994"
+    },
+    {
+      "literal": "1e16",
+      "wire": "10000000000000000"
+    },
+    {
+      "literal": "1.5e16",
+      "wire": "15000000000000000"
+    },
+    {
+      "literal": "1e17",
+      "wire": "1e+17"
+    },
+    {
+      "literal": "123456789012345680",
+      "wire": "1.2345678901234568e+17"
+    },
+    {
+      "literal": "1e21",
+      "wire": "1e+21"
+    },
+    {
+      "literal": "1e308",
+      "wire": "1e+308"
+    },
+    {
+      "literal": "-1e308",
+      "wire": "-1e+308"
+    },
+    {
+      "literal": "5e-324",
+      "wire": "4.9406564584124654e-324"
+    },
+    {
+      "literal": "1.7976931348623157e308",
+      "wire": "1.7976931348623157e+308"
+    },
+    {
+      "literal": "2.98023223876953125e-8",
+      "wire": "2.9802322387695312e-08"
+    },
+    {
+      "literal": "8.94069671630859375e-8",
+      "wire": "8.9406967163085938e-08"
+    },
+    {
+      "literal": "0.00100231170654296875",
+      "wire": "0.0010023117065429688"
+    }
+  ]
+}

@@ -1,11 +1,10 @@
 // IntegrityHookTests.swift
 //
-// Four required tests for the post-apply integrity hook (R3, CVK-ICLOUD P2-M3).
+// Four tests for the post-apply integrity hook (R3).
 //
-// All tests use a two-engine, shared-relay rig identical to the pattern in
-// FederationObserverOutboxTests — InMemoryStorage, FederationRelay, standard
-// SyncManifest with the "items" table. The hook is installed on the RECEIVING
-// engine's manifest; the sending engine uses a plain manifest without a hook.
+// Each test uses a two-engine rig with a shared relay, InMemoryStorage, and a
+// SyncManifest with the "items" table. The hook is installed on the receiving
+// engine's manifest; the sending engine has no hook.
 //
 // Behavioral contract verified:
 //   R3-1  hook invoked once per pull batch with correct AppliedBatch contents
@@ -23,9 +22,7 @@ import PersistenceKitInMemory
 
 // MARK: - Thread-safe invocation tracker
 
-/// Actor used to count hook calls and capture the last batch from the closure.
-/// Storing AppliedBatch is safe: Storage is Sendable by protocol constraint and
-/// the struct is @unchecked Sendable.
+/// Counts hook calls and captures the last batch's applied and deleted keys.
 private actor HookTracker: Sendable {
     private(set) var invocationCount = 0
     private(set) var capturedAppliedByTable: [String: [UUID]] = [:]
@@ -79,17 +76,6 @@ struct IntegrityHookTests {
         return m
     }
 
-    /// Push until a non-zero pushed count or the 2 s deadline passes.
-    /// The observer Task populates the outbox asynchronously; the retry loop
-    /// mirrors the Rust test's bounded poll.
-    func pushUntilNonzero(_ engine: FederationSyncEngine) async throws -> Int {
-        let deadline = Date().addingTimeInterval(2.0)
-        while true {
-            let pushed = try await engine.push().pushed
-            if pushed > 0 || Date() >= deadline { return pushed }
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
-    }
 
     // MARK: - R3-1: hook invoked once per batch with correct AppliedBatch contents
 
@@ -138,9 +124,8 @@ struct IntegrityHookTests {
 
     // MARK: - R3-2: hook writes carry origin == .local and ship on next push
 
-    /// Kong Q2 adjudication (hook-writes-must-ship): writes made through
-    /// AppliedBatch.storage use the non-sync-tagged paths and carry origin
-    /// == .local. The storage observer fires, populates the outbox, and a
+    /// Writes made through AppliedBatch.storage use the non-sync-tagged paths and carry
+    /// origin == .local. The storage observer fires, populates the outbox, and a
     /// subsequent push delivers the repair record to the peer.
     @Test("R3-2: hook writes carry origin == .local and flow into the outbox")
     func hookWritesShipOnNextPush() async throws {
@@ -187,13 +172,7 @@ struct IntegrityHookTests {
         )
         #expect(repairRows.count == 1, "hook must have written the repair row to storageB")
 
-        // Give the storage observer Task time to enqueue the repair write into B's
-        // outbox. The observer fires asynchronously; under parallel test load the
-        // cooperative thread pool needs an explicit yield window before the push
-        // attempt (mirrors the 100ms sleep in FederationStubTests push regression).
-        try await Task.sleep(nanoseconds: 200_000_000)
-
-        // Push B → A: the repair row must propagate (hook-writes-must-ship).
+        // Push B → A: the repair row must propagate.
         let repairPushed = try await pushUntilNonzero(engineB)
         #expect(repairPushed >= 1, "repair row must flow into B's outbox and ship to A")
         _ = try await engineA.pull()

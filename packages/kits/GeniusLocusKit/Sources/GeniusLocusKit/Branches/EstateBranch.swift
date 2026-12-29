@@ -1,5 +1,5 @@
+// Over 150 lines: the stored properties, the designated init and the methods that use the private status lock or set the private(set) estates (setStatus, discard, disqualify, releaseRows) stay in the class body; moving them would mean widening that access.
 import Foundation
-import MootProductIdentity
 import SubstrateTypes
 import OSLog
 import LocusKit
@@ -12,7 +12,7 @@ import PersistenceKitInMemory
 /// into this branch estate; those branch-estate IDs are recorded in
 /// `snapshotIDs`. Rows captured after derivation are "new in branch"
 /// (IDs absent from `snapshotIDs`). The parent estate is never written
-/// to from this class — invariant I-15.
+/// to from this class — GLK SPEC invariant I-7.
 ///
 /// ## Concurrency design
 ///
@@ -24,8 +24,8 @@ import PersistenceKitInMemory
 ///   (available macOS 13+, target 15+).
 /// - `branchEstate` and `parentEstate` are `LocusKit.Estate` actors
 ///   and are intrinsically thread-safe.
-/// - `snapshotIDs` is written once in `init` and is never mutated
-///   afterwards; safe to read concurrently without a lock.
+/// - `snapshotIDs` is written in `init` and cleared on a terminal transition.
+///   No lock guards it: the coordinator serializes terminal transitions against reads.
 final class EstateBranch: BranchHandle, @unchecked Sendable {
 
     // MARK: - BranchHandle
@@ -35,31 +35,38 @@ final class EstateBranch: BranchHandle, @unchecked Sendable {
 
     /// Synchronous status read — backed by a lock so any concurrency
     /// domain can read this without `await`.
-    var status: BranchStatus { _statusLock.withLock { $0 } }
+    var status: BranchStatus { _statusLock.withLock { $0.status } }
+
+    /// The reason recorded by `disqualify(reason:)`, or nil. Read under the
+    /// same lock as `status`, so the pair never comes from different moments.
+    var disqualificationReason: String? { _statusLock.withLock { $0.disqualificationReason } }
+
+    /// True while a disqualification reason is recorded. Derived, not stored.
+    var isDisqualified: Bool { disqualificationReason != nil }
 
     let lineageDepth: Int
 
     // MARK: - Internal (accessible within GeniusLocusKit module)
 
     /// The in-memory estate that owns this branch's rows. Exposed
-    /// internally so `glkDeriveBranch(name:fromBranch:)` can derive a
+    /// internally so `glkDeriveBranch(name:fromBranch:now:)` can derive a
     /// child branch by reading rows from this estate.
     ///
     /// `private(set) var` (not `let`) so a terminal transition can release
-    /// the heavy copied rows via `releaseRows()` — swapping in a fresh empty
+    /// the heavy copied rows via `releaseRows(now:)` — swapping in a fresh empty
     /// estate to free the O(rows) content while the O(1) status shell is
     /// retained in the coordinator registry. Only mutated on terminal
     /// transition (discard / promote / merge), which the coordinator
     /// serializes and which never races an in-flight read of a still-active
-    /// branch (terminal branches are not recalled). DoS fix (memory growth).
+    /// branch (terminal branches are not recalled).
     private(set) var branchEstate: LocusKit.Estate
 
     /// The parent estate this branch was derived from. Used by
     /// `compareToParent` and the E-2 promotion/merge-target check. Never
-    /// written to (I-15 invariant).
+    /// written to (GLK SPEC I-7).
     ///
     /// `private(set) var` (not `let`) so a terminal transition can release it
-    /// via `releaseRows()`. A branch-of-branch's `parentEstate` references its
+    /// via `releaseRows(now:)`. A branch-of-branch's `parentEstate` references its
     /// parent branch's `branchEstate` actor; without releasing it, a terminal
     /// child keeps that whole parent estate alive — the derive→discard
     /// memory-exhaustion vector the active-branch quota is meant to close. Only
@@ -69,19 +76,32 @@ final class EstateBranch: BranchHandle, @unchecked Sendable {
 
     /// Branch-estate IDs of rows copied from the parent at derivation.
     /// Any ID NOT in this set was captured after derivation and is
-    /// therefore "new in branch." Cleared by `releaseRows()` on a terminal
+    /// therefore "new in branch." Cleared by `releaseRows(now:)` on a terminal
     /// transition (the snapshot is only meaningful while the branch can be
     /// promoted/merged, which terminal branches cannot).
     private(set) var snapshotIDs: Set<DrawerID>
 
     // MARK: - Private
 
-    private let log = Logger(subsystem: MootProductIdentity.Logging.subsystem, category: "GeniusLocusKit")
+    /// The lifecycle state guarded by `_statusLock`. Callers reach it through
+    /// `status` and `disqualificationReason`, never directly.
+    private struct LifecycleState: Sendable {
+        var status: BranchStatus
+        var disqualificationReason: String?
+    }
 
-    /// Lock protecting the `status` field. `OSAllocatedUnfairLock`
-    /// stores the protected value inside itself, avoiding a separate
-    /// property that could be read without acquiring the lock.
-    private let _statusLock = OSAllocatedUnfairLock<BranchStatus>(initialState: .active)
+    /// Lock protecting the lifecycle state: `status` and the disqualification
+    /// marker. Both sit under one lock so a reader never sees a status and a
+    /// reason from different moments, such as `.discarded` with a reason still
+    /// set. `OSAllocatedUnfairLock` stores the protected value inside itself,
+    /// avoiding a separate property that could be read without acquiring the lock.
+    ///
+    /// The marker is the reason string itself. It is not a Bool and not a
+    /// `BranchStatus` case: a new case would break every exhaustive switch over
+    /// `BranchStatus`. A bitmap bit beside a reason string would be two fields
+    /// that can disagree. EstateBranch is not persisted, so no bitmap is needed.
+    private let _statusLock = OSAllocatedUnfairLock<LifecycleState>(
+        initialState: LifecycleState(status: .active, disqualificationReason: nil))
 
     // MARK: - Init
 
@@ -96,11 +116,13 @@ final class EstateBranch: BranchHandle, @unchecked Sendable {
     ///   - parentEstate: The estate this branch was derived from.
     ///   - snapshotRows: Rows recalled from the parent at derivation time.
     ///   - lineageDepth: Generation depth (1 = direct child of an estate).
+    ///   - now: The snapshot filing instant; each copy keeps its source `eventTime`.
     init(
         name: String,
         parentEstate: LocusKit.Estate,
         snapshotRows: [Drawer],
-        lineageDepth: Int
+        lineageDepth: Int,
+        now: Date
     ) async throws {
         self.branchID = UUID()
         self.name = name
@@ -115,15 +137,16 @@ final class EstateBranch: BranchHandle, @unchecked Sendable {
         // `issueGrant` throws `invalidManifest` for the estate's lifetime.
         // A branch is ephemeral scratch that never issues a federation
         // grant, so the identity step would only spend a keypair per
-        // derive/discard cycle; `federate: false` is stated rather than
-        // inherited from the parameter's default so the posture is visible
-        // here (the 2026-09-08 catalog landing flipped that default).
+        // derive/discard cycle; `federate: false` is passed explicitly
+        // rather than inherited from the parameter's default, so the
+        // posture is visible here.
         let branchID = self.branchID
         let config = EstateConfiguration(estateID: UUID(), backend: .inMemory)
         let storage = InMemoryStorage(configuration: config)
         let credentials = OwnerCredentials(ownerIdentifier: "branch-\(branchID.uuidString)")
-        _ = try await LocusKit.Estate.create(storage: storage, owner: credentials)
-        let estate = try await LocusKit.Estate.open(storage: storage, owner: credentials, federate: false)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: credentials, now: now)
+        let estate = try await LocusKit.Estate.open(storage: storage, owner: credentials, federate: false, now: now)
+        await estate.installFactDerivationAcceptanceSource(GLKFactDerivationAcceptanceSource(storage: storage))
         self.branchEstate = estate
 
         // Copy each parent row into the branch estate. The branch-estate
@@ -133,9 +156,8 @@ final class EstateBranch: BranchHandle, @unchecked Sendable {
         // IDs against snapshotIDs to detect "new in branch" rows.
         //
         // Resolve parentNodeId → (wing, room) display names once for
-        // the whole batch. Drawer no longer carries wing/room stored
-        // properties (node-tree migration); wing and room are both
-        // recovered from the node tree via resolveNodeNames.
+        // the whole batch. Wing and room are not stored on Drawer; both
+        // are recovered from the node tree via resolveNodeNames.
         //
         // Wing integrity: wing is a grant/federation boundary.
         // All security/placement/lifecycle fields are preserved so a
@@ -166,11 +188,13 @@ final class EstateBranch: BranchHandle, @unchecked Sendable {
                 kind: row.contentKind,
                 provenanceChannel: row.channel,
                 sourceType: row.sourceType,
-                provenanceSensitivity: row.sensitivity,
+                provenanceSensitivity: Sensitivity.failClosed(provenance: row.provenance),
                 confirmation: row.confirmation,
                 confidence: row.confidence,
                 eventTime: row.eventTime,
-                featureFlags: row.featureFlags,
+                // The feature region plus the vault-class bit 30: a copy of a
+                // vault drawer stays vault-class (LOCUSKIT_SPEC § bit 30).
+                featureFlags: row.captureFeatureFlags,
                 exportability: row.exportability,
                 wing: wingName,
                 // Subject carries over: promotion copies identical content,
@@ -179,7 +203,7 @@ final class EstateBranch: BranchHandle, @unchecked Sendable {
                 // a fresh assertion); a source without one stays debt.
                 subject: row.subject
             )
-            let stored = try await estate.capture(frame)
+            let stored = try await estate.capture(frame, now: now)
             ids.insert(stored.id)
         }
         self.snapshotIDs = ids
@@ -194,50 +218,68 @@ final class EstateBranch: BranchHandle, @unchecked Sendable {
     /// dedicated method keeps `_statusLock` private while allowing
     /// module-level callers to drive the lifecycle.
     func setStatus(_ newStatus: BranchStatus) {
-        _statusLock.withLock { $0 = newStatus }
+        _statusLock.withLock { $0.status = newStatus }
     }
 
     // MARK: - BranchHandle conformance
 
-    /// Capture a drawer into this branch estate. The parent is untouched.
-    func capture(_ frame: CaptureFrame) async throws -> Drawer {
-        try await branchEstate.capture(frame)
-    }
-
-    /// Recall drawers from this branch estate, draining the stream fully.
-    func recall(_ frame: RecallFrame) async throws -> [Drawer] {
-        let stream = await branchEstate.recall(frame)
-        var rows: [Drawer] = []
-        for await page in stream {
-            rows.append(contentsOf: page.rows)
+    /// Transition the branch to `.discarded`, clear any disqualification
+    /// marker, and release its heavy row store. Status and marker change in
+    /// one critical section, so no reader sees a discarded branch that still
+    /// reports a reason. The coordinator keeps the status shell so a promote
+    /// or merge aimed at a discarded branch is still refused as
+    /// `branchNotActive` (CognitionKit C-5). The O(rows) copied content is
+    /// freed; no caller reads a discarded branch's rows. The sentinel estates
+    /// that replace the released rows are stamped with the caller's `now`.
+    func discard(now: Date) async throws {
+        _statusLock.withLock {
+            $0.status = .discarded
+            $0.disqualificationReason = nil
         }
-        return rows
+        try await releaseRows(now: now)
+        GLKLog.kit.debug("EstateBranch '\(self.name, privacy: .public)' discarded")
     }
 
-    /// Transition the branch to `.discarded` and release its heavy row store.
-    /// The coordinator keeps the status shell so C-5 can still refuse a
-    /// disqualified branch as unpromotable, but the O(rows) copied content is
-    /// freed — a derive→discard loop no longer accumulates row copies (DoS
-    /// fix). No caller reads a discarded branch's rows.
-    func discard() async throws {
-        _statusLock.withLock { $0 = .discarded }
-        try await releaseRows()
-        log.debug("EstateBranch '\(self.name, privacy: .public)' discarded")
+    /// Record a disqualification marker on an active branch.
+    ///
+    /// All four preconditions are checked inside one lock acquisition, in the
+    /// order the protocol documents. A concurrent `discard(now:)` therefore cannot
+    /// slip between the status check and the write. A refused call leaves the
+    /// branch unchanged.
+    func disqualify(reason: String) async throws {
+        try _statusLock.withLock { state in
+            guard state.status == .active else {
+                throw GeniusLocusKitError.branchNotActive(branchID: branchID, status: state.status)
+            }
+            // The stored value is the caller's text, verbatim. Trimming is only
+            // for this emptiness test: a whitespace-only reason says nothing.
+            guard !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw GeniusLocusKitError.emptyDisqualificationReason(branchID: branchID)
+            }
+            // Keep the first reason. It records why the branch was refused, so a
+            // later call must not replace it with a different explanation.
+            if let existing = state.disqualificationReason {
+                throw GeniusLocusKitError.branchDisqualified(branchID: branchID, reason: existing)
+            }
+            state.disqualificationReason = reason
+        }
     }
 
     /// Drop the branch estate's copied rows, replacing it with a fresh empty
     /// estate and clearing the snapshot set. Called on every terminal
     /// transition (discard / promote / merge) after any work that needs the
     /// rows has completed. Reduces a terminal branch to an O(1) status shell.
-    func releaseRows() async throws {
+    /// `now` is the instant both sentinel estates are created and opened at.
+    func releaseRows(now: Date) async throws {
         let config = EstateConfiguration(estateID: UUID(), backend: .inMemory)
         let storage = InMemoryStorage(configuration: config)
         let credentials = OwnerCredentials(
             ownerIdentifier: "branch-\(branchID.uuidString)-released")
-        _ = try await LocusKit.Estate.create(storage: storage, owner: credentials)
+        _ = try await LocusKit.Estate.create(storage: storage, owner: credentials, now: now)
         // Non-federating, like the branch estate it replaces: a released
         // shell never issues a grant.
-        let empty = try await LocusKit.Estate.open(storage: storage, owner: credentials, federate: false)
+        let empty = try await LocusKit.Estate.open(storage: storage, owner: credentials, federate: false, now: now)
+        await empty.installFactDerivationAcceptanceSource(GLKFactDerivationAcceptanceSource(storage: storage))
         self.branchEstate = empty
         self.snapshotIDs = []
         // Also drop the reference to the parent estate. A branch-of-branch's
@@ -245,46 +287,15 @@ final class EstateBranch: BranchHandle, @unchecked Sendable {
         // a terminal child keeps that whole parent estate alive (the
         // derive→discard memory-exhaustion vector). parentEstate is only read on
         // Active branches, strictly before this terminal transition, so an empty
-        // sentinel is safe. Mirrors the Rust release_rows parent-estate release.
+        // sentinel is safe.
         let parentConfig = EstateConfiguration(estateID: UUID(), backend: .inMemory)
         let parentStorage = InMemoryStorage(configuration: parentConfig)
         let parentCredentials = OwnerCredentials(
             ownerIdentifier: "branch-\(branchID.uuidString)-parent-released")
-        _ = try await LocusKit.Estate.create(storage: parentStorage, owner: parentCredentials)
-        self.parentEstate = try await LocusKit.Estate.open(
-            storage: parentStorage, owner: parentCredentials, federate: false)
-    }
-
-    /// Compare the current branch state to the parent.
-    ///
-    /// `newInBranch` = current branch IDs not in `snapshotIDs` (added
-    /// after derivation). `withdrawnInBranch` = `snapshotIDs` no longer
-    /// in the current branch set (removed after derivation).
-    /// `modifiedInBranch` is always empty — content-hash comparison
-    /// ships in a later sub-mission.
-    func compareToParent(over interval: DateInterval) async throws -> DifferentialReport {
-        // `interval` is stored as metadata in the report (period field)
-        // and is not used to filter the recall results. Row filtering by
-        // capture date requires RecallFrame date-range support, which
-        // ships in a later sub-mission. Callers receive the full diff
-        // regardless of interval width; the period label allows consumers
-        // to correlate which window the report describes.
-        let frame = RecallFrame(
-            filterChain: [.unconfirmed],
-            hydrationLevel: .structured,
-            ordering: .byCaptureTimeDesc
-        )
-        let currentRows = try await recall(frame)
-        let currentIDs = Set(currentRows.map(\.id))
-
-        let newIDs = currentIDs.subtracting(snapshotIDs)
-        let withdrawnIDs = snapshotIDs.subtracting(currentIDs)
-
-        return DifferentialReport(
-            newInBranch: Array(newIDs),
-            modifiedInBranch: [],
-            withdrawnInBranch: Array(withdrawnIDs),
-            period: interval
-        )
+        _ = try await LocusKit.Estate.create(storage: parentStorage, owner: parentCredentials, now: now)
+        let parent = try await LocusKit.Estate.open(
+            storage: parentStorage, owner: parentCredentials, federate: false, now: now)
+        await parent.installFactDerivationAcceptanceSource(GLKFactDerivationAcceptanceSource(storage: parentStorage))
+        self.parentEstate = parent
     }
 }

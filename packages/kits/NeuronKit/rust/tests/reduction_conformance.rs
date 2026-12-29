@@ -1,16 +1,16 @@
-//! CROSS-LANGUAGE REDUCTION CONFORMANCE (Rust leg). Reads the SHARED fixture
+// codechi:test rit
+//! REDUCTION CONFORMANCE. Reads the fixture
 //!
 //!   packages/kits/NeuronKit/Tests/NeuronKitTests/Fixtures/reduction_vectors.json
 //!
 //! and asserts that `neuron_kit::reduce` produces the RANK-IDENTICAL ordered id
-//! list for each composition case. The Swift `ReductionConformanceTests` reads
-//! the SAME file and asserts the SAME ordering — so a divergence in the
-//! reduction fold (signal math, weighting, tie-breaks) fails in BOTH languages.
+//! list for each composition case. This test is the fixture's only reader and
+//! pins the fold against the recorded orderings.
 //!
 //! The reduction fold is deterministic. For content/structural compositions
-//! (`text`, `text+temporal`) the per-candidate scores are bit-identical across
-//! languages; for `dense-fused` the float `dense` column participates but the
-//! emitted ORDER is what is asserted (rank-identical, the mission's bar where a
+//! (`text`, `text+temporal`) the per-candidate scores are exact; for
+//! `dense-fused` the float `dense` column participates but the
+//! emitted ORDER is what is asserted (rank-identical, the bar where a
 //! float lane participates).
 
 use std::path::PathBuf;
@@ -62,8 +62,7 @@ fn load_fixture() -> Fixture {
         .unwrap_or_else(|e| panic!("reduction_vectors.json malformed at {}: {e}", path.display()))
 }
 
-/// Build a `ReductionCandidate` directly from the fixture spec — the same
-/// fields the Swift test sets on its candidate. The `vector` column carries the
+/// Build a `ReductionCandidate` directly from the fixture spec. The `vector` column carries the
 /// normalized Hamming similarity `(256 - distance) / 256`, from which the
 /// integer-distance `hamming` signal is recovered exactly.
 fn candidate(spec: &CandidateSpec) -> ReductionCandidate {
@@ -79,6 +78,10 @@ fn candidate(spec: &CandidateSpec) -> ReductionCandidate {
         redundancy_penalty: 0.0,
         final_score: spec.vector,
         dense: spec.dense,
+        // NaN is "not scored"; reduction_vectors.json carries no
+        // span or cross column for any candidate.
+        span: f32::NAN,
+        cross: f32::NAN,
     };
     ReductionCandidate {
         qid: String::new(),

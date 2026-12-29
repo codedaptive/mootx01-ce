@@ -1,0 +1,86 @@
+// training/gate/training_threshold_gate.rs — the transition-count gate and
+// its transition counter over the audit log.
+
+use super::TrainingThresholdDecision;
+use crate::audit::{UnifiedAuditLog, UnifiedAuditVerb};
+
+// MARK: - Gate
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TrainingThresholdGate {
+    pub transition_threshold: i64,
+}
+
+impl TrainingThresholdGate {
+    /// Provisional default per the training transition threshold.
+    pub const PROVISIONAL_DEFAULT: i64 = 500;
+
+    pub fn new(transition_threshold: i64) -> Self {
+        // Negative inputs clamp to zero — a zero-threshold gate always admits.
+        Self {
+            transition_threshold: transition_threshold.max(0),
+        }
+    }
+
+    pub fn default_gate() -> Self {
+        Self::new(Self::PROVISIONAL_DEFAULT)
+    }
+
+    /// Decide based on a pre-counted transition total.
+    pub fn decide(&self, transition_count: i64) -> TrainingThresholdDecision {
+        if transition_count >= self.transition_threshold {
+            TrainingThresholdDecision::Active {
+                transition_count,
+                threshold: self.transition_threshold,
+            }
+        } else {
+            TrainingThresholdDecision::Dormant {
+                transition_count,
+                threshold: self.transition_threshold,
+            }
+        }
+    }
+
+    /// Decide directly from a `UnifiedAuditLog` by counting its transitions.
+    pub fn decide_from_log(&self, log: &UnifiedAuditLog) -> TrainingThresholdDecision {
+        self.decide(Self::transition_count(log))
+    }
+
+    /// Count transitions in an audit log. The five state-changing
+    /// verbs are inlined so a grep for "transition verb" lands here.
+    pub fn transition_count(log: &UnifiedAuditLog) -> i64 {
+        let mut count: i64 = 0;
+        for entry in log.ordered_entries() {
+            match entry.verb {
+                UnifiedAuditVerb::Capture
+                | UnifiedAuditVerb::Mutate
+                | UnifiedAuditVerb::Withdraw
+                | UnifiedAuditVerb::Expunge
+                | UnifiedAuditVerb::Reanchor => count += 1,
+                UnifiedAuditVerb::Recall
+                | UnifiedAuditVerb::Propose
+                | UnifiedAuditVerb::Associate
+                | UnifiedAuditVerb::Learn
+                | UnifiedAuditVerb::DreamCompact
+                | UnifiedAuditVerb::Migrate
+                // Grant-lifecycle verbs record grant issue/revoke events, not drawer
+                // state transitions, so they do not count toward the training threshold.
+                | UnifiedAuditVerb::GrantIssued
+                | UnifiedAuditVerb::GrantRevoked
+                // Sensitivity-unlock verbs record grant/deny/revoke/read-under-grant
+                // events, not drawer state transitions, so they do not count either.
+                | UnifiedAuditVerb::SensitivityGrantIssued
+                | UnifiedAuditVerb::SensitivityGrantDenied
+                | UnifiedAuditVerb::SensitivityGrantRevoked
+                | UnifiedAuditVerb::SensitivityReadUnderGrant => continue,
+            }
+        }
+        count
+    }
+}
+
+impl Default for TrainingThresholdGate {
+    fn default() -> Self {
+        Self::default_gate()
+    }
+}

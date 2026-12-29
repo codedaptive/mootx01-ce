@@ -1,8 +1,8 @@
 // ObservationStatus.swift
 //
-// Per QUEUEKIT_SPEC §7. Owned by QueueKit; AgentHarness imports it
-// from here. Raw string values match the signal file `status` field
-// exactly (spec §6).
+// QUEUEKIT_SPEC I-7 (terminal statuses); shape in QUEUEKIT_INTERFACE § 2.
+// Owned by QueueKit. Raw string values match the signal file `status` field
+// exactly (QUEUEKIT_INTERFACE § 2 `SignalFile`).
 
 import Foundation
 

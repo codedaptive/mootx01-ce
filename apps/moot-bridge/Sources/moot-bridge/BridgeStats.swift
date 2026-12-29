@@ -3,18 +3,17 @@ import Foundation
 // BridgeStats.swift — standing/rolling statistics held over the lifetime of a bridge
 // session.
 //
-// Adapted (our code) from the benchmarker RollingStats.swift, trimmed for the
-// bridge: the bridge has no divergence/Jaccard/Kendall axis (that was benchmark-only
-// machinery), but it DOES track a secondary-failure count — the number of times
-// a write fan-out to the non-primary backend failed and was swallowed so the
-// client never saw an error. Per Bob: the bridge tracks stats. These flush to the
-// ObserverSink stats store (so moot-mgr can dashboard a live session) and to
-// stderr (never stdout — stdout is the client's JSON-RPC channel).
+// Tracks a secondary-failure count: the number of times a write fan-out to the
+// non-primary backend failed and was swallowed so the client never saw an error.
+// Stats flush to the ObserverSink stats store (so moot-mgr can dashboard a live
+// session) and to stderr (never stdout, which is the client's JSON-RPC channel).
 //
-// Concurrency: the bridge reads client lines serially on one loop, but a write
-// fan-out sends to both backends concurrently, so the accumulator is an `actor`.
-// Each update is a cheap append/increment; lock granularity is one sample, well
-// below the IPC latency the samples measure, so contention is not a concern.
+// Concurrency: the bridge reads client lines serially on one loop and awaits each
+// write's secondary mirror inline after the primary has answered, but the periodic
+// flush task in runBridge.swift reads the accumulator from another task, so the
+// accumulator is an `actor`. Each update is a cheap append or increment, so the
+// actor is held for one sample at a time, well below the IPC latency the samples
+// measure.
 
 /// A single named latency series accumulated over time, with running mean/p95.
 /// Keeps a bounded sample buffer so a multi-hour session does not grow unbounded.
@@ -89,8 +88,8 @@ actor BridgeStats {
         series[label, default: BridgeSeries()].record(seconds)
     }
 
-    /// Records one swallowed secondary-write failure (the fan-out to the
-    /// non-primary backend threw or its backend closed its stream).
+    /// Records one swallowed secondary-write failure: translation failed, transport failed
+    /// (including a reply over the cap), or the reply did not confirm a successful write.
     func recordSecondaryFailure() {
         secondaryFailureCount += 1
     }
@@ -117,8 +116,7 @@ extension BridgeStatsSnapshot {
     func rendered(title: String) -> String {
         var out = "\(title)\n"
         for s in series {
-            // Manual label padding — %@ does not honor a width flag on Darwin
-            // Foundation, matching the benchmarker's Report.swift approach.
+            // Manual label padding: %@ does not honor a width flag on Darwin Foundation.
             let label = s.label.padding(toLength: 30, withPad: " ", startingAt: 0)
             out += String(format: "  %@ mean %8.2f ms   p95 %8.2f ms   n=%d\n",
                           label as NSString, s.mean * 1000, s.p95 * 1000, s.totalCount)

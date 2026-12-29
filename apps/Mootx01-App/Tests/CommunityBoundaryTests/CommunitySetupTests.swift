@@ -140,28 +140,3 @@ struct CommunitySetupTests {
         #expect(model.state == .ready(receipt))
     }
 }
-
-private actor SetupFixture: CommunityEstateLifecycleServicing {
-    private var states: [CommunityEstateLifecycleState]
-    private(set) var recoveryCalls = 0
-    private(set) var openedEstateIDs: [UUID] = []
-
-    init(states: [CommunityEstateLifecycleState]) { self.states = states }
-
-    private func next() -> CommunityEstateLifecycleState {
-        states.isEmpty ? .blocked(reason: "fixture-exhausted") : states.removeFirst()
-    }
-
-    func inspect() async -> CommunityEstateLifecycleState { next() }
-    func createEstate(named name: String) async -> CommunityEstateLifecycleState { next() }
-    func openEstate(id: UUID) async -> CommunityEstateLifecycleState {
-        openedEstateIDs.append(id)
-        return next()
-    }
-    func beginMigration(planID: UUID) async -> CommunityEstateLifecycleState { next() }
-    func recover(choiceID: String) async -> CommunityEstateLifecycleState {
-        recoveryCalls += 1
-        return next()
-    }
-    func cancel(operationID: UUID) async -> CommunityEstateLifecycleState { next() }
-}

@@ -12,9 +12,9 @@
 //! ## Backend-identity rule
 //!
 //! `PostgresDrawerStore` constructs a `PostgresStorage` and hands it directly to
-//! `DrawerStoreCore::new`. It does NOT wrap `InMemoryDrawerStore` or
-//! `SqliteDrawerStore` — those newtypes allocate their own backends internally
-//! and wrapping them would be semantically wrong (wrong estate type inside a
+//! `DrawerStoreCore::open_over`. It does NOT wrap `InMemoryDrawerStore` or
+//! `SqliteDrawerStore` — those newtypes allocate their own backends internally and
+//! wrapping them would be semantically wrong (wrong estate type inside a
 //! different backend). Backend identity is visible at the construction site:
 //!
 //! - `InMemoryDrawerStore` = ephemeral, in-process `InMemoryStorage`
@@ -33,15 +33,9 @@
 //!
 //! ## Connection pooling and defaults
 //!
-//! `from_connection_string` applies the Swift leg's parity defaults:
-//!
-//! - `pool_size = 10`                 — matches Swift's `BackendConfiguration.postgresql` defaults
-//! - `connection_timeout_secs = 5.0`  — same
-//! - `idle_timeout_secs = 300.0`      — same (5 minutes)
-//!
-//! These values match `BackendConfiguration::Postgresql`'s Swift language
-//! defaults so both legs open identical pool configurations from the same
-//! connection string.
+//! `from_connection_string` opens the pool with `pool_size = 10`,
+//! `connection_timeout_secs = 5.0`, and `idle_timeout_secs = 300.0` (5 minutes).
+//! Must stay identical to the other port's declaration.
 //!
 //! ## Lazy connection
 //!
@@ -62,6 +56,8 @@
 //!   by the write gate (`audit_gate::admit`) before any projection commits;
 //!   enforced identically across all backends since the gate is substrate-level.
 
+// Stays whole: one trait impl (`impl DrawerStore for PostgresDrawerStore`) plus its constructor; tools/temperare/tao.toml's postgres-drawer-store-no-estate-id rule scans this path, so the constructor must stay here for that rule to see it.
+
 use crate::drawer_store::DrawerStore;
 use crate::drawer_store_inmemory::DrawerStoreCore;
 use crate::error::LocusKitError;
@@ -72,8 +68,7 @@ use substrate_types::fingerprint256::Fingerprint256;
 use substrate_types::hlc::HLCGenerator;
 use uuid::Uuid;
 
-// Swift parity defaults — these match Swift's BackendConfiguration.postgresql
-// language defaults so both legs open identical pool configurations.
+// Pool defaults. Must stay identical to the other port's declaration.
 const POOL_SIZE: usize = 10;
 const CONNECTION_TIMEOUT_SECS: f64 = 5.0;
 const IDLE_TIMEOUT_SECS: f64 = 300.0;
@@ -96,12 +91,12 @@ impl PostgresDrawerStore {
     /// `now` seeds the `created_at` / `last_modified` manifest rows on
     /// first open; subsequent opens leave those values unchanged.
     ///
-    /// `hlc` follows the clock-triangle convention: `None` = top mode
-    /// (this store is the HLC maker, node-id derived from estate uuid);
-    /// `Some(gen)` = holder mode (GLK's estate-wide clock is injected).
+    /// `hlc`: `None` = the estate's shared clock (`estate_clock`), seeded
+    /// with `now` at open; `Some(gen)` = installed into that shared clock,
+    /// which takes `gen`'s node and advances to at least its state.
     ///
-    /// Pool defaults match the Swift leg (`pool_size=10`,
-    /// `connection_timeout_secs=5.0`, `idle_timeout_secs=300.0`).
+    /// Pool defaults: `pool_size=10`, `connection_timeout_secs=5.0`,
+    /// `idle_timeout_secs=300.0`.
     ///
     /// Construction is lazy — `PostgresStorage::new` does not open a
     /// network connection; the pool acquires connections on first use.
@@ -110,13 +105,16 @@ impl PostgresDrawerStore {
         now: i64,
         hlc: Option<HLCGenerator>,
     ) -> Result<Self, LocusKitError> {
-        // A fresh estate_id is minted here; the manifest stores the canonical
-        // estate uuid (written once on first open by DrawerStoreCore) so this
-        // transient id is used only to satisfy the EstateConfiguration
-        // constructor — the core reads the canonical uuid from the manifest
-        // after population.
+        // PersistenceKit's PostgreSQL backend does not read
+        // `config.estate_id` (it is still returned by
+        // `Storage::configuration`, as nil here): one database is one
+        // estate, its tables in PersistenceKit's fixed schema (R-10). The
+        // estate identity is the manifest `estate_uuid`, written once on first
+        // open by DrawerStoreCore and read back on every later open.
+        // `Uuid::nil()` fills the constructor's required field and states
+        // "no id" rather than minting one the backend never reads.
         let config = EstateConfiguration::new(
-            Uuid::new_v4(),
+            Uuid::nil(),
             BackendConfiguration::Postgresql {
                 connection_string: conn.to_string(),
                 pool_size: POOL_SIZE,
@@ -125,12 +123,12 @@ impl PostgresDrawerStore {
             },
         );
         let storage = PostgresStorage::new(config)
-            .map_err(|e| LocusKitError::DatabaseUnavailable(e.to_string()))?;
-        // DrawerStoreCore::new is pub(crate) — accessible here because
+            .map_err(LocusKitError::Storage)?;
+        // DrawerStoreCore::open_over is pub(crate) — accessible here because
         // drawer_store_postgres is in the same LocusKit crate. External crates
         // must use PostgresDrawerStore::from_connection_string so the backend
         // is always named at the construction site.
-        let core = DrawerStoreCore::new(Arc::new(storage), now, hlc)?;
+        let core = DrawerStoreCore::open_over(Arc::new(storage), now, hlc, false)?;
         Ok(PostgresDrawerStore(core))
     }
 }
@@ -139,21 +137,26 @@ impl PostgresDrawerStore {
 // DrawerStore delegation — all methods forward to DrawerStoreCore.
 // The `DrawerStoreCore` type implements `DrawerStore` directly, so this
 // delegation is a zero-overhead forward through the newtype wrapper.
-// Method set mirrors drawer_store_sqlite.rs exactly — any addition to that
+// Method set mirrors drawer_store_sqlite/sqlite_drawer_store_drawer_store.rs exactly — any addition to that
 // file must be mirrored here and vice-versa.
 // ---------------------------------------------------------------------------
 
 impl DrawerStore for PostgresDrawerStore {
+    fn set_source_mutation_observer(&self, observer: Option<Arc<dyn crate::source_mutation::SourceMutationObserver>>) -> bool { self.0.set_source_mutation_observer(observer) }
+    fn has_source_mutation_observer(&self) -> bool { self.0.has_source_mutation_observer() }
+    fn install_fact_derivation_acceptance_source(&self, source: Option<Arc<dyn crate::fact_derivation_acceptance_source::FactDerivationAcceptanceSource>>) -> bool { self.0.install_fact_derivation_acceptance_source(source) }
+    fn fact_derivation_acceptance_source(&self) -> Option<Arc<dyn crate::fact_derivation_acceptance_source::FactDerivationAcceptanceSource>> { self.0.fact_derivation_acceptance_source() }
+
     fn storage(&self) -> Option<std::sync::Arc<dyn persistence_kit::storage::Storage>> {
         self.0.storage()
     }
 
-    fn atomic_file_conflict_proposal(
+    fn atomic_file_conflict_proposals(
         &self,
-        request: &crate::drawer_store::AtomicConflictProposalRequest,
+        requests: &[crate::drawer_store::AtomicConflictProposalRequest],
         now: i64,
-    ) -> Result<crate::drawer_store::AtomicConflictProposalOutcome, LocusKitError> {
-        self.0.atomic_file_conflict_proposal(request, now)
+    ) -> Result<crate::drawer_store::AtomicConflictProposalBatchOutcome, LocusKitError> {
+        self.0.atomic_file_conflict_proposals(requests, now)
     }
 
     fn read_manifest(&self) -> Result<crate::manifest::ManifestValues, LocusKitError> {
@@ -171,9 +174,44 @@ impl DrawerStore for PostgresDrawerStore {
     fn add_drawer(&self, drawer: &crate::drawer::Drawer, now: i64) -> Result<(), LocusKitError> {
         self.0.add_drawer(drawer, now)
     }
+    fn insert_capture_batch(&self, drawers: &[crate::drawer::Drawer], now: i64) -> Result<(), LocusKitError> {
+        self.0.insert_capture_batch(drawers, now)
+    }
+    fn add_drawer_with_metadata(&self, request: &crate::drawer_store::CaptureRequest, now: i64) -> Result<crate::drawer::Drawer, LocusKitError> {
+        self.0.add_drawer_with_metadata(request, now)
+    }
+    fn insert_capture_batch_with_metadata(&self, requests: &[crate::drawer_store::CaptureRequest], now: i64) -> Result<Vec<crate::drawer::Drawer>, LocusKitError> {
+        self.0.insert_capture_batch_with_metadata(requests, now)
+    }
 
     fn get_drawer(&self, id: &str) -> Result<Option<crate::drawer::Drawer>, LocusKitError> {
         self.0.get_drawer(id)
+    }
+
+    fn get_drawers(&self, ids: &[&str]) -> Result<Vec<crate::drawer::Drawer>, LocusKitError> {
+        self.0.get_drawers(ids)
+    }
+
+    fn get_drawers_at(
+        &self,
+        ids: &[String],
+        hydration_level: crate::filter::HydrationLevel,
+    ) -> Result<Vec<crate::drawer::Drawer>, LocusKitError> {
+        self.0.get_drawers_at(ids, hydration_level)
+    }
+
+    fn occupied_lineage_ids(
+        &self,
+        lineage_ids: &[uuid::Uuid],
+    ) -> Result<crate::drawer_store::LineageOccupancy, LocusKitError> {
+        self.0.occupied_lineage_ids(lineage_ids)
+    }
+
+    fn drawers_carrying_lineages(
+        &self,
+        lineage_ids: &[uuid::Uuid],
+    ) -> Result<Vec<crate::drawer::Drawer>, LocusKitError> {
+        self.0.drawers_carrying_lineages(lineage_ids)
     }
 
     fn living_successor_in_lineage(
@@ -243,9 +281,9 @@ impl DrawerStore for PostgresDrawerStore {
     // Forwarding overrides for the DESC bounded scan methods. Without these,
     // trait-object dispatch (Arc<dyn DrawerStore>) hits the O(estate) default
     // (load all_drawers, reverse, truncate) instead of the efficient
-    // (filed_at DESC, id DESC, LIMIT) query in DrawerStoreCore. Forwarding
-    // here ensures PostgreSQL estates also take the O(cap) bounded path
-    // (c-recall-portable fix).
+    // (eventTime DESC, content DESC, id DESC, LIMIT) query in DrawerStoreCore.
+    // Forwarding here ensures PostgreSQL estates also take the O(cap) bounded
+    // path.
 
     fn all_drawers_bounded_desc(
         &self,
@@ -326,14 +364,18 @@ impl DrawerStore for PostgresDrawerStore {
         now: i64,
         seal_audit: bool,
         sensitivity_ceiling: crate::adjectives::AdjectiveSensitivity,
+        exportable_only: bool,
     ) -> Result<crate::drawer_store::ExpungeOutcome, LocusKitError> {
-        self.0.expunge_gated(drawer_id, changed_by, reason, now, seal_audit, sensitivity_ceiling)
+        self.0.expunge_gated(drawer_id, changed_by, reason, now, seal_audit, sensitivity_ceiling, exportable_only)
     }
-    fn set_ssc_facts(&self, drawer_id: &str, facts: Option<&str>) -> Result<usize, LocusKitError> {
-        self.0.set_ssc_facts(drawer_id, facts)
+    fn set_ssc_facts(&self, drawer_id: &str, facts: Option<&str>, now: i64) -> Result<usize, LocusKitError> {
+        self.0.set_ssc_facts(drawer_id, facts, now)
     }
-    fn set_span_indexed(&self, drawer_id: &str) -> Result<usize, LocusKitError> {
-        self.0.set_span_indexed(drawer_id)
+    fn update_dataset_content(&self, drawer_id: &str, content: &str, now: i64) -> Result<usize, LocusKitError> {
+        self.0.update_dataset_content(drawer_id, content, now)
+    }
+    fn set_span_indexed_at(&self, drawer_id: &str, now: i64) -> Result<usize, LocusKitError> {
+        self.0.set_span_indexed_at(drawer_id, now)
     }
     fn span_index_debt_batch(
         &self,
@@ -345,17 +387,54 @@ impl DrawerStore for PostgresDrawerStore {
     fn count_span_index_debt(&self) -> Result<usize, LocusKitError> {
         self.0.count_span_index_debt()
     }
-    fn set_facts_extracted(&self, drawer_id: &str) -> Result<usize, LocusKitError> {
-        self.0.set_facts_extracted(drawer_id)
+    fn set_fact_vectors_indexed(&self, fact_id: &str, indexed: bool) -> Result<usize, LocusKitError> {
+        self.0.set_fact_vectors_indexed(fact_id, indexed)
+    }
+    fn fact_vector_debt_batch(
+        &self,
+        limit: usize,
+        after_fact_id: Option<&str>,
+    ) -> Result<Vec<crate::kg_fact::KGFact>, LocusKitError> {
+        self.0.fact_vector_debt_batch(limit, after_fact_id)
+    }
+    fn count_fact_vector_debt(&self) -> Result<usize, LocusKitError> {
+        self.0.count_fact_vector_debt()
+    }
+    fn retired_fact_vector_holders(&self, limit: usize, after_fact_id: Option<&str>) -> Result<Vec<String>, LocusKitError> {
+        self.0.retired_fact_vector_holders(limit, after_fact_id)
+    }
+    fn count_retired_fact_vector_holders(&self) -> Result<usize, LocusKitError> {
+        self.0.count_retired_fact_vector_holders()
+    }
+    fn set_facts_extracted_at(&self, drawer_id: &str, now: i64) -> Result<usize, LocusKitError> {
+        self.0.set_facts_extracted_at(drawer_id, now)
     }
     fn set_facts_extracted_if_content_matches(
-        &self, drawer_id: &str, expected_content: &str
+        &self, drawer_id: &str, expected_content: &str, now: i64
     ) -> Result<usize, LocusKitError> {
-        self.0.set_facts_extracted_if_content_matches(drawer_id, expected_content)
+        self.0.set_facts_extracted_if_content_matches(drawer_id, expected_content, now)
     }
     fn publish_extracted_facts(&self, source_id: &str, expected_content: &str,
         recipe_id: &str, facts: &[crate::kg_fact::KGFact], now: i64) -> Result<Option<usize>, LocusKitError> {
         self.0.publish_extracted_facts(source_id, expected_content, recipe_id, facts, now)
+    }
+    fn publish_extracted_facts_with_derivation(&self, source_id: &str, expected_content: &str,
+        recipe_id: &str, facts: &[crate::kg_fact::KGFact], now: i64,
+        context: &crate::fact_derivation_binding::FactDerivationPublicationContext,
+        accept_derivation: &mut crate::fact_derivation_binding::FactDerivationAcceptanceWriter<'_>
+    ) -> Result<Option<usize>, LocusKitError> {
+        self.0.publish_extracted_facts_with_derivation(source_id, expected_content, recipe_id,
+            facts, now, context, accept_derivation)
+    }
+    fn inherit_stored_fact_identities(&self, source_id: &str, work_key_digest: &str, facts: &[crate::kg_fact::KGFact])
+        -> Result<Vec<crate::kg_fact::KGFact>, LocusKitError> {
+        self.0.inherit_stored_fact_identities(source_id, work_key_digest, facts)
+    }
+    fn refresh_transferred_facts(&self, source_id: &str, facts: &[crate::kg_fact::KGFact], now: i64,
+        context: &crate::fact_derivation_binding::FactDerivationPublicationContext,
+        accept_derivation: &mut crate::fact_derivation_binding::FactDerivationAcceptanceWriter<'_>
+    ) -> Result<Option<usize>, LocusKitError> {
+        self.0.refresh_transferred_facts(source_id, facts, now, context, accept_derivation)
     }
     fn fact_extraction_debt_batch(
         &self,
@@ -368,11 +447,21 @@ impl DrawerStore for PostgresDrawerStore {
         self.0.count_fact_extraction_debt()
     }
     fn mark_fact_extraction_rejected(&self, source_id: &str, expected_content: &str,
-        recipe_id: &str) -> Result<Option<usize>, LocusKitError> {
-        self.0.mark_fact_extraction_rejected(source_id, expected_content, recipe_id)
+        recipe_id: &str, now: i64) -> Result<Option<usize>, LocusKitError> {
+        self.0.mark_fact_extraction_rejected(source_id, expected_content, recipe_id, now)
+    }
+    fn mark_fact_extraction_settled(&self, source_id: &str, expected_content: &str,
+        recipe_id: &str, now: i64) -> Result<Option<usize>, LocusKitError> {
+        self.0.mark_fact_extraction_settled(source_id, expected_content, recipe_id, now)
     }
     fn count_fact_extraction_rejected(&self) -> Result<usize, LocusKitError> {
         self.0.count_fact_extraction_rejected()
+    }
+    fn resolve_node_names(
+        &self,
+        parent_node_ids: &[String],
+    ) -> Result<std::collections::BTreeMap<String, (String, String)>, LocusKitError> {
+        self.0.resolve_node_names(parent_node_ids)
     }
     fn set_subject_representation(
         &self,
@@ -439,8 +528,8 @@ impl DrawerStore for PostgresDrawerStore {
     ) -> Result<Vec<crate::drawer::Drawer>, LocusKitError> {
         self.0.subject_debt_batch_including(limit, pipelines)
     }
-    fn set_anomalous_flag(&self, drawer_id: &str, anomalous: bool) -> Result<usize, LocusKitError> {
-        self.0.set_anomalous_flag(drawer_id, anomalous)
+    fn set_anomalous_flag(&self, drawer_id: &str, anomalous: bool, now: i64) -> Result<usize, LocusKitError> {
+        self.0.set_anomalous_flag(drawer_id, anomalous, now)
     }
     fn seal_expunge_audit(
         &self,
@@ -472,8 +561,22 @@ impl DrawerStore for PostgresDrawerStore {
             .reanchor_gated(drawer_id, to_room, to_wing, to_lattice, changed_by, reason, now)
     }
 
+    fn reanchor_lattice_if(&self, drawer_id: &str,
+        to_lattice: crate::estate_types::LatticeAnchor, changed_by: &str,
+        reason: &str, now: i64, validation: &dyn Fn(&persistence_kit::StorageRow, &dyn persistence_kit::RowStore) -> Result<bool, persistence_kit::StorageError>) -> Result<(), LocusKitError> {
+        self.0.reanchor_lattice_if(drawer_id, to_lattice, changed_by, reason, now, validation)
+    }
+
     fn add_tunnel(&self, tunnel: &crate::tunnel::Tunnel) -> Result<(), LocusKitError> {
         self.0.add_tunnel(tunnel)
+    }
+
+    fn add_tunnel_audited(&self, tunnel: &crate::tunnel::Tunnel, changed_by: &str, now: i64) -> Result<crate::tunnel::Tunnel, LocusKitError> {
+        self.0.add_tunnel_audited(tunnel, changed_by, now)
+    }
+
+    fn draw_audit_stamp(&self, now_millis: i64) -> Result<substrate_types::hlc::HLC, LocusKitError> {
+        self.0.draw_audit_stamp(now_millis)
     }
 
     fn get_tunnel(&self, id: &str) -> Result<Option<crate::tunnel::Tunnel>, LocusKitError> {
@@ -499,19 +602,41 @@ impl DrawerStore for PostgresDrawerStore {
     fn all_tunnels(&self) -> Result<Vec<crate::tunnel::Tunnel>, LocusKitError> {
         // Must forward: the trait default for all_tunnels is fail-loud
         // (DatabaseUnavailable). Omitting this forward would make the durable
-        // Postgres backend hard-error on the dreaming-reader B-1 path
+        // Postgres backend hard-error on the dreaming-reader path
         // (Estate::all_tunnels), so the read is delegated to DrawerStoreCore's
         // real backend implementation.
         self.0.all_tunnels()
     }
 
-    // Retirement methods forward to DrawerStoreCore —  / recall-driven dreaming
+    // The anchored active-tunnel read forwards for the same reason as
+    // all_tunnels: the trait default is fail-loud, and a missing forward
+    // degrades the unionBest graph lane on every recall.
+    fn active_tunnels_from_sources(&self, source_ids: &[String]) -> Result<Vec<crate::tunnel::Tunnel>, LocusKitError> {
+        self.0.active_tunnels_from_sources(source_ids)
+    }
+
+    // The batched by-kind read forwards for the same reason: without it the
+    // newtype inherits the fail-loud default.
+    fn active_tunnels_touching(
+        &self,
+        kinds: &[crate::tunnel_operational::TunnelKind],
+        drawer_ids: &[String],
+        direction: crate::tunnel::TunnelReadDirection,
+    ) -> Result<Vec<crate::tunnel::Tunnel>, LocusKitError> {
+        self.0.active_tunnels_touching(kinds, drawer_ids, direction)
+    }
+
+    // Retirement methods forward to DrawerStoreCore for the recall-driven dreaming path.
     fn retire_tunnel(&self, tunnel_id: &str, changed_by: &str, now: i64) -> Result<(), LocusKitError> {
         self.0.retire_tunnel(tunnel_id, changed_by, now)
     }
 
     fn unretire_tunnel(&self, tunnel_id: &str, changed_by: &str, now: i64) -> Result<(), LocusKitError> {
         self.0.unretire_tunnel(tunnel_id, changed_by, now)
+    }
+
+    fn unretire_tunnel_audited(&self, tunnel_id: &str, changed_by: &str, now: i64) -> Result<crate::tunnel::Tunnel, LocusKitError> {
+        self.0.unretire_tunnel_audited(tunnel_id, changed_by, now)
     }
 
     fn respond_to_tunnel(
@@ -575,6 +700,9 @@ impl DrawerStore for PostgresDrawerStore {
         now: i64,
     ) -> Result<(), LocusKitError> {
         self.0.withdraw_kg_fact(id, changed_by, reason, now)
+    }
+    fn accept_kg_fact(&self, id: &str, changed_by: &str, now: i64) -> Result<(), LocusKitError> {
+        self.0.accept_kg_fact(id, changed_by, now)
     }
 
     fn get_kg_fact(&self, id: &str) -> Result<Option<crate::kg_fact::KGFact>, LocusKitError> {
@@ -713,8 +841,9 @@ impl DrawerStore for PostgresDrawerStore {
     fn insert_recall_traces(
         &self,
         items: &[crate::recall_trace_item::RecallTraceItem],
+        now: i64,
     ) -> Result<(), LocusKitError> {
-        self.0.insert_recall_traces(items)
+        self.0.insert_recall_traces(items, now)
     }
 
     fn get_recall_trace(
@@ -777,13 +906,60 @@ impl DrawerStore for PostgresDrawerStore {
     fn count_drawer_rows(&self) -> Result<usize, LocusKitError> {
         self.0.count_drawer_rows()
     }
+    fn count_status_drawers(&self) -> Result<crate::status_counts::DrawerStatusCounts, LocusKitError> {
+        self.0.count_status_drawers()
+    }
+    fn count_status_kg_facts(&self) -> Result<crate::status_counts::KGFactStatusCounts, LocusKitError> {
+        self.0.count_status_kg_facts()
+    }
 
     fn count_tunnel_rows(&self) -> Result<usize, LocusKitError> {
         self.0.count_tunnel_rows()
     }
 
+    fn count_tunnel_states(&self) -> Result<crate::status_counts::TunnelStateCounts, LocusKitError> {
+        self.0.count_tunnel_states()
+    }
+
     fn count_kg_fact_rows(&self) -> Result<usize, LocusKitError> {
         self.0.count_kg_fact_rows()
+    }
+
+    fn count_node_rows(&self) -> Result<usize, LocusKitError> {
+        self.0.count_node_rows()
+    }
+
+    fn count_tombstoned_node_rows(&self) -> Result<usize, LocusKitError> {
+        self.0.count_tombstoned_node_rows()
+    }
+
+    fn count_subject_debt_for_producer(
+        &self,
+        pipelines: &[String],
+        refused_by: Option<&str>,
+    ) -> Result<usize, LocusKitError> {
+        self.0.count_subject_debt_for_producer(pipelines, refused_by)
+    }
+    fn subject_debt_batch_for_producer(
+        &self,
+        limit: usize,
+        pipelines: &[String],
+        refused_by: Option<&str>,
+    ) -> Result<Vec<crate::drawer::Drawer>, LocusKitError> {
+        self.0.subject_debt_batch_for_producer(limit, pipelines, refused_by)
+    }
+    fn count_subject_refused(&self, pipeline_version: &str) -> Result<usize, LocusKitError> {
+        self.0.count_subject_refused(pipeline_version)
+    }
+    fn mark_subject_refused(
+        &self,
+        drawer_id: &str,
+        pipeline_version: &str,
+        reason: &str,
+        generated_at: i64,
+        changed_by: &str,
+    ) -> Result<usize, LocusKitError> {
+        self.0.mark_subject_refused(drawer_id, pipeline_version, reason, generated_at, changed_by)
     }
 
     fn audit_events(
@@ -819,7 +995,8 @@ impl DrawerStore for PostgresDrawerStore {
         //   WHERE "row_id" IN (?) AND "verb" IN ('tombstone','expungeOrphan')
         //
         // via AuditLog::row_ids_with_audit_verbs, which PgAuditLog implements
-        // as a single SQL query covered by the _storagekit_audit_row_hlc index.
+        // as a single SQL query; the _storagekit_audit_row_chrono index serves
+        // the row_id filter and the verb filter is applied after the scan.
         // Two queries total, not N+1. No schema change is needed.
         self.0.tombstoned_rows_without_expunge_audit()
     }
@@ -831,13 +1008,6 @@ impl DrawerStore for PostgresDrawerStore {
         now: i64,
     ) -> Result<(), LocusKitError> {
         self.0.seal_expunge_orphan_for_sweep(drawer_id, changed_by, now)
-    }
-
-    fn wipe_all_content(&self) -> Result<(), LocusKitError> {
-        // DrawerStoreCore::wipe_all_content runs UPDATE drawers SET content=''
-        // WHERE 1=1 via the shared Arc<dyn Storage>. Forwards to the core
-        // rather than duplicating the UPDATE logic here.
-        self.0.wipe_all_content()
     }
 
     fn list_wings(&self) -> Result<Vec<crate::summaries::WingSummary>, LocusKitError> {
@@ -914,6 +1084,15 @@ impl DrawerStore for PostgresDrawerStore {
         self.0
             .or_in_container_fingerprint(wing, room, adjective, operational, provenance, now)
     }
+    fn and_in_container_fingerprint(
+        &self,
+        wing: &str,
+        room: &str,
+        operational: i64,
+        now: i64,
+    ) -> Result<(), LocusKitError> {
+        self.0.and_in_container_fingerprint(wing, room, operational, now)
+    }
     fn rebuild_container_fingerprints(&self, now: i64) -> Result<(), LocusKitError> {
         self.0.rebuild_container_fingerprints(now)
     }
@@ -926,14 +1105,14 @@ impl DrawerStore for PostgresDrawerStore {
         self.0.get_container_fingerprint(wing, room)
     }
 
-    // Wave-2 vague-tier delegation — forward to DrawerStoreCore.
+    // Vague-tier delegation — forward to DrawerStoreCore.
     //
     // These four methods ARE implemented in DrawerStoreCore (which serves all
     // three backends through the shared Arc<dyn Storage> handle). The trait
     // defaults return DatabaseUnavailable so every newtype wrapper MUST override
     // them explicitly — omitting a forward silently routes callers to the error
     // path. PostgresDrawerStore is a durable store; consolidation and vague_recall
-    // hop-2 MUST work on it. Method set mirrors drawer_store_sqlite.rs exactly.
+    // hop-2 MUST work on it. Method set mirrors drawer_store_sqlite/sqlite_drawer_store_drawer_store.rs exactly.
     fn consolidate_transactionally(
         &self,
         vague_drawer: &crate::drawer::Drawer,
@@ -971,3 +1150,7 @@ impl DrawerStore for PostgresDrawerStore {
             .fold_in_transactionally(vague_v2, prior_vague_id, enlarged_constituent_ids, added_by, now)
     }
 }
+
+#[cfg(test)]
+#[path = "drawer_store_postgres_forwarding_tests.rs"]
+mod forwarding_tests;

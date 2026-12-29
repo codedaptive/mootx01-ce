@@ -1,6 +1,6 @@
 # MOOTx01 Documentation
 
-> **Channel:** this documentation is from `develop/1.1.x`, currently
+> **Channel:** this documentation is from the 1.1 development line, currently
 > `1.1.0-beta-10`. Stable installers and the public plugin continue to track the
 > supported 1.0 line. Pin the beta version and commit when evaluating behavior.
 
@@ -25,7 +25,7 @@ paper draft. Read here when you need durable definitions.
 **You need the public API surface of a specific package.**
 [`reference/`](reference/) holds one specification per kit/lib plus
 the cross-cutting protocol and encoder specs. This is the contract
-surface — what each package exposes and what it promises.
+surface: what each package exposes and what it promises.
 
 **You want the standalone open-source SDK repositories.**
 [`../SDK.MD`](../SDK.MD) maps all 17 Apache-2.0 packages to
@@ -76,22 +76,9 @@ The
 [`Obsidian vault guide`](start-here/OBSIDIAN_VAULT.md) covers user-facing
 export, import, drift detection, and resync.
 
-**You want the lessons behind the product work.**
-[`articles/`](articles/) holds the reviewed learning series. Choose the
-**You want the lessons behind the product work.**
-[`articles/`](articles/) holds the reviewed repository editions of an ongoing
-series published on LinkedIn and Off-Axis Labs on Substack. As each article
-pair is written, reviewed, and released, it is added here. Choose the
-[`business/`](articles/business/) editions for product decisions, operating
-consequences, and team lessons. Choose the
-[`technical/`](articles/technical/) editions for implementation evidence,
-source trails, and diagrams. The article index keeps each business and
-technical edition together as a pair.
-
 **You are looking for history.**
-Use the [`archive/`](archive/) for preserved superseded documents, plus Git
-history and dated validation records. Archive documents are historical records,
-not authoritative current guidance.
+Use Git history and the dated records under [`validation/`](validation/).
+They are historical records, not authoritative current guidance.
 
 ## Conventions
 
