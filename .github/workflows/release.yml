@@ -8,7 +8,7 @@ on:
       # guard on the release step below — so it never becomes
       # /releases/latest and never reaches winget or the Homebrew tap, which
       # are stable-only channels that auto-upgrade every installed user.
-      # Ordinary betas still ship via candidate.yml from candidate/1.1.x; a
+      # Candidate pushes only build validation artifacts. A
       # release candidate comes through here so the signed, notarized path is
       # the one being proved. The exclusion that used to sit on the next line,
       # '!v*-*', is what the guard replaces: it kept qualifier tags out by
@@ -106,6 +106,7 @@ jobs:
           # SPM dependencies are public github.com packages and build without
           # auth injection (verified: candidate.yml omits this step and builds fine).
           swift build -c release --package-path apps/mootx01 --product mootx01
+          swift build -c release --package-path apps/mootx01 --product mootai
           # mootx01-daemon is wrapped as Mootx01DaemonProvider.app by the pkg step.
           swift build -c release --package-path apps/mootx01 --product mootx01-daemon
           swift build -c release --package-path apps/moot-mgr --product moot-mgr
@@ -142,7 +143,8 @@ jobs:
           # triple finds nothing on the xcode-27 toolchain.
           MOOT_BIN="apps/mootx01/.build/release/mootx01"
           MGR_BIN="apps/moot-mgr/.build/release/moot-mgr"
-          for bin in "$MOOT_BIN" "$MGR_BIN"; do
+          AI_BIN="apps/mootx01/.build/release/mootai"
+          for bin in "$MOOT_BIN" "$MGR_BIN" "$AI_BIN"; do
             test -f "$bin"
             test -x "$bin"
             file "$bin" | grep -E 'Mach-O.*arm64'
@@ -152,6 +154,9 @@ jobs:
           bash distribution/macos/sign-retry.sh codesign --options runtime --timestamp --sign "$IDENTITY" "$MGR_BIN"
           codesign --verify --deep --strict --verbose=2 "$MOOT_BIN"
           codesign --verify --deep --strict --verbose=2 "$MGR_BIN"
+          bash distribution/macos/sign-retry.sh codesign --options runtime --timestamp --sign "$IDENTITY" "$AI_BIN"
+          codesign --verify --deep --strict --verbose=2 "$AI_BIN"
+          echo "AI_BIN=$AI_BIN" >> "$GITHUB_ENV"
           echo "MOOT_BIN=$MOOT_BIN" >> "$GITHUB_ENV"
           echo "MGR_BIN=$MGR_BIN"  >> "$GITHUB_ENV"
           echo "DAEMON_BIN=apps/mootx01/.build/release/mootx01-daemon" >> "$GITHUB_ENV"
@@ -164,7 +169,7 @@ jobs:
           mkdir -p ~/.private_keys
           echo "$APPLE_API_KEY_P8" | base64 --decode > \
             ~/.private_keys/AuthKey_${{ secrets.APPLE_API_KEY_ID }}.p8
-          zip -j "$RUNNER_TEMP/binaries.zip" "$MOOT_BIN" "$MGR_BIN"
+          zip -j "$RUNNER_TEMP/binaries.zip" "$MOOT_BIN" "$MGR_BIN" "$AI_BIN"
           xcrun notarytool submit "$RUNNER_TEMP/binaries.zip" \
             --key ~/.private_keys/AuthKey_${{ secrets.APPLE_API_KEY_ID }}.p8 \
             --key-id "${{ secrets.APPLE_API_KEY_ID }}" \
@@ -190,6 +195,7 @@ jobs:
           fi
           ASSET="mootx01-${VERSION}-macos-arm64.tar.gz"
           cp "$MOOT_BIN" mootx01
+          cp "$AI_BIN" mootai
           cp "$MGR_BIN" moot-mgr
           # SPM resource bundles MUST ship beside the Swift binaries — each
           # Bundle.module target fatalErrors on first resource touch without
@@ -214,7 +220,7 @@ jobs:
             share/mootx01/models/arctic-embed-s-w60
           bash tools/encoder-models/fetch-release.sh apple \
             share/mootx01/models/nuextract-tiny-v1.5 nuextract-tiny-v1.5
-          tar -czf "${ASSET}" mootx01 moot-mgr ./*.bundle share
+          tar -czf "${ASSET}" mootx01 moot-mgr mootai ./*.bundle share
           echo "ASSET=${ASSET}" >> "${GITHUB_ENV}"
           echo "VERSION=${VERSION}" >> "${GITHUB_ENV}"
 
@@ -381,7 +387,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            apps/mootx01/rust/target
+            target
           key: release-rust-linux-x86_64-${{ hashFiles('apps/mootx01/rust/Cargo.toml') }}
           restore-keys: release-rust-linux-x86_64-
 
@@ -406,10 +412,10 @@ jobs:
             exit 1
           fi
           ASSET="mootx01-${VERSION}-linux-x86_64.tar.gz"
-          cp apps/mootx01/rust/target/release/mootx01 mootx01
-          cp apps/moot-mgr/rust/target/release/moot-mgr moot-mgr
+          cp target/release/mootx01 mootx01
+          cp target/release/moot-mgr moot-mgr
           # The fact-extraction worker is a sibling binary the daemon spawns.
-          cp apps/mootx01/rust/target/release/moot-nuextract-worker moot-nuextract-worker
+          cp target/release/mootai mootai
           # The span encoder and the fact extractor ship inside the artifact.
           # fetch-release.sh verifies each tarball's sha256 and then every
           # extracted file against the platform manifest, so a truncated or
@@ -420,7 +426,7 @@ jobs:
             share/mootx01/models/arctic-embed-s-w60
           bash tools/encoder-models/fetch-release.sh linux \
             share/mootx01/models/nuextract-tiny-v1.5 nuextract-tiny-v1.5
-          tar -czf "${ASSET}" mootx01 moot-mgr moot-nuextract-worker share
+          tar -czf "${ASSET}" mootx01 moot-mgr mootai share
           echo "ASSET=${ASSET}" >> "${GITHUB_ENV}"
 
       - name: Upload asset
@@ -451,7 +457,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            apps/mootx01/rust/target
+            target
           key: release-rust-linux-arm64-${{ hashFiles('apps/mootx01/rust/Cargo.toml') }}
           restore-keys: release-rust-linux-arm64-
 
@@ -476,10 +482,10 @@ jobs:
             exit 1
           fi
           ASSET="mootx01-${VERSION}-linux-arm64.tar.gz"
-          cp apps/mootx01/rust/target/release/mootx01 mootx01
-          cp apps/moot-mgr/rust/target/release/moot-mgr moot-mgr
+          cp target/release/mootx01 mootx01
+          cp target/release/moot-mgr moot-mgr
           # The fact-extraction worker is a sibling binary the daemon spawns.
-          cp apps/mootx01/rust/target/release/moot-nuextract-worker moot-nuextract-worker
+          cp target/release/mootai mootai
           # The span encoder and the fact extractor ship inside the artifact.
           # fetch-release.sh verifies each tarball's sha256 and then every
           # extracted file against the platform manifest, so a truncated or
@@ -490,7 +496,7 @@ jobs:
             share/mootx01/models/arctic-embed-s-w60
           bash tools/encoder-models/fetch-release.sh linux \
             share/mootx01/models/nuextract-tiny-v1.5 nuextract-tiny-v1.5
-          tar -czf "${ASSET}" mootx01 moot-mgr moot-nuextract-worker share
+          tar -czf "${ASSET}" mootx01 moot-mgr mootai share
           echo "ASSET=${ASSET}" >> "${GITHUB_ENV}"
 
       - name: Upload asset
@@ -535,8 +541,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            apps/mootx01/rust/target
-            apps/moot-mgr/rust/target
+            target
           key: release-rust-windows-x86_64-${{ hashFiles('apps/mootx01/rust/Cargo.toml', 'apps/moot-mgr/rust/Cargo.toml') }}
           restore-keys: release-rust-windows-x86_64-
 
@@ -569,10 +574,10 @@ jobs:
           # Copy both exes to the workspace root so they upload as a flat artifact.
           # sign-windows-x86_64 downloads them, signs them (when creds present),
           # and embeds the signed exes in the zip and the installer.
-          Copy-Item "apps/mootx01/rust/target/x86_64-pc-windows-msvc/release/mootx01.exe" "mootx01.exe"
+          Copy-Item "target/x86_64-pc-windows-msvc/release/mootx01.exe" "mootx01.exe"
           # The fact-extraction worker is a sibling binary the daemon spawns.
-          Copy-Item "apps/mootx01/rust/target/x86_64-pc-windows-msvc/release/moot-nuextract-worker.exe" "moot-nuextract-worker.exe"
-          Copy-Item "apps/moot-mgr/rust/target/x86_64-pc-windows-msvc/release/moot-mgr.exe" "moot-mgr.exe"
+          Copy-Item "target/x86_64-pc-windows-msvc/release/mootai.exe" "mootai.exe"
+          Copy-Item "target/x86_64-pc-windows-msvc/release/moot-mgr.exe" "moot-mgr.exe"
 
       - name: Smoke test
         shell: pwsh
@@ -589,7 +594,7 @@ jobs:
           path: |
             mootx01.exe
             moot-mgr.exe
-            moot-nuextract-worker.exe
+            mootai.exe
 
   # ── Windows code signing + installer (x86_64) ─────────────────────────────
   # Trusted, cargo-free sign job. Holds the OIDC id-token capability for Azure
@@ -687,7 +692,7 @@ jobs:
           files: |
             ${{ github.workspace }}\mootx01.exe
             ${{ github.workspace }}\moot-mgr.exe
-            ${{ github.workspace }}\moot-nuextract-worker.exe
+            ${{ github.workspace }}\mootai.exe
 
       - name: Fetch encoder and fact-extraction models (linux/windows)
         # Windows ships the Rust binary, so the Linux model files are the
@@ -770,7 +775,7 @@ jobs:
           # Zips the (now-signed when creds present) exes. RELEASE_TAG was validated
           # in Derive version above; the job would have failed there if malformed.
           $asset = "mootx01-$($env:RELEASE_TAG)-windows-x86_64.zip"
-          Compress-Archive -Path "mootx01.exe", "moot-mgr.exe", "moot-nuextract-worker.exe", "share" -DestinationPath $asset
+          Compress-Archive -Path "mootx01.exe", "moot-mgr.exe", "mootai.exe", "share" -DestinationPath $asset
           "ASSET=$asset" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Upload asset
@@ -867,8 +872,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            apps/mootx01/rust/target
-            apps/moot-mgr/rust/target
+            target
           key: release-rust-windows-arm64-${{ hashFiles('apps/mootx01/rust/Cargo.toml', 'apps/moot-mgr/rust/Cargo.toml') }}
           restore-keys: release-rust-windows-arm64-
 
@@ -901,10 +905,10 @@ jobs:
           # Copy both exes to the workspace root so they upload as a flat artifact.
           # sign-windows-arm64 downloads them, signs them (when creds present),
           # and embeds the signed exes in the zip and the installer.
-          Copy-Item "apps/mootx01/rust/target/aarch64-pc-windows-msvc/release/mootx01.exe" "mootx01.exe"
+          Copy-Item "target/aarch64-pc-windows-msvc/release/mootx01.exe" "mootx01.exe"
           # The fact-extraction worker is a sibling binary the daemon spawns.
-          Copy-Item "apps/mootx01/rust/target/aarch64-pc-windows-msvc/release/moot-nuextract-worker.exe" "moot-nuextract-worker.exe"
-          Copy-Item "apps/moot-mgr/rust/target/aarch64-pc-windows-msvc/release/moot-mgr.exe" "moot-mgr.exe"
+          Copy-Item "target/aarch64-pc-windows-msvc/release/mootai.exe" "mootai.exe"
+          Copy-Item "target/aarch64-pc-windows-msvc/release/moot-mgr.exe" "moot-mgr.exe"
 
       - name: Smoke test
         shell: pwsh
@@ -921,7 +925,7 @@ jobs:
           path: |
             mootx01.exe
             moot-mgr.exe
-            moot-nuextract-worker.exe
+            mootai.exe
 
   # ── Windows code signing + installer (arm64) ──────────────────────────────
   # Trusted, cargo-free sign job (see sign-windows-x86_64 for the full rationale).
@@ -1010,7 +1014,7 @@ jobs:
           files: |
             ${{ github.workspace }}\mootx01.exe
             ${{ github.workspace }}\moot-mgr.exe
-            ${{ github.workspace }}\moot-nuextract-worker.exe
+            ${{ github.workspace }}\mootai.exe
 
       - name: Fetch encoder and fact-extraction models (linux/windows)
         # Windows ships the Rust binary, so the Linux model files are the
@@ -1093,7 +1097,7 @@ jobs:
           # Zips the (now-signed when creds present) exes. RELEASE_TAG was validated
           # in Derive version above; the job would have failed there if malformed.
           $asset = "mootx01-$($env:RELEASE_TAG)-windows-arm64.zip"
-          Compress-Archive -Path "mootx01.exe", "moot-mgr.exe", "moot-nuextract-worker.exe", "share" -DestinationPath $asset
+          Compress-Archive -Path "mootx01.exe", "moot-mgr.exe", "mootai.exe", "share" -DestinationPath $asset
           "ASSET=$asset" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Upload asset
@@ -1381,7 +1385,7 @@ jobs:
     if: ${{ startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-') }}
     needs: [release]
     runs-on: ubuntu-latest
-    # Writes the updated manifests back to develop/1.1.x, the line releases
+    # Writes the updated manifests back to develop/1.2.x, the line releases
     # are cut from. Declared explicitly
     # because the workflow-wide default is now contents: read. NOTE: the actual
     # git push authenticates with the WINGET_PUSH_PAT persisted by the checkout
@@ -1392,7 +1396,7 @@ jobs:
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
-          ref: develop/1.1.x
+          ref: develop/1.2.x
           # persist-credentials intentionally left at its default (true): the
           # git push below relies on this PAT being written to .git/config.
           token: ${{ secrets.WINGET_PUSH_PAT }}

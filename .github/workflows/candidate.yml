@@ -1,766 +1,94 @@
-# Candidate — test builds from candidate/1.1.x, published as GitHub pre-releases.
-#
-# Branch model: develop (default, active work) → candidate (this: test builds /
-# pre-release) → stable (last-known-good; release tags cut from there).
-#
-# What this proves (and ONLY this): we have working binaries, and those binaries
-# have installers that work. It does NOT run the unit/kit suite — regression
-# testing is `make test`, which runs as a daily job on develop
-# (develop-daily-test.yml), not here.
-#
-# Flow: build artifacts for every platform (each with a binary smoke), sign macOS
-# artifacts best-effort (same certs + notarization as release.yml when secrets
-# are available — so the .pkg installer path is tested exactly as shipped),
-# publish as a GitHub *pre-release* (kept: last 4), then install that
-# pre-release via the repo's own install.sh on Linux + macOS and confirm it
-# runs. Windows install verification is the operator's VM harness
-# (tools/ce-installer-harness) run against the pre-release before promotion.
-# Checksums are minisign-signed best-effort (a candidate must not fail just
-# because the key is absent).
-#
-# Testers install a candidate with the pre-release tag:
-#   MOOTX01_VERSION=1.1.0-beta-03 sh install.sh
-# (the normal `releases/latest` path deliberately skips pre-releases).
-
-name: candidate
-
+# Build-only CE candidates. The candidate branch push is the sole trigger.
+# Unsigned binary artifacts are for validation, never distributed as installers.
+name: CE candidate build
 on:
   push:
-    branches: ["candidate/1.1.x"]
-  schedule:
-    # Weekly build, Monday 09:00 UTC. Scheduled runs fire from the DEFAULT
-    # branch (develop), so every job pins `ref: candidate/1.1.x` to build the
-    # candidate line regardless of what triggered the run.
-    - cron: "0 9 * * 1"
-  workflow_dispatch:
+    branches: [candidate/1.2.x]
 
 permissions:
   contents: read
 
 concurrency:
-  group: candidate-build
+  group: ce-candidate-1.2
   cancel-in-progress: true
 
 jobs:
-  # ── Derive the candidate version/tag ────────────────────────────────────────
-  meta:
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.v.outputs.version }}
-      tag: ${{ steps.v.outputs.tag }}
-      commit: ${{ steps.v.outputs.commit }}
-    steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
-        with:
-          ref: candidate/1.1.x
-          persist-credentials: false
-      - id: v
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Source version constant (matches Swift Mootx01.currentVersion).
-          version="$(grep -m1 '^version = ' apps/mootx01/rust/Cargo.toml | sed 's/.*"\(.*\)".*/\1/')"
-          commit="$(git rev-parse HEAD)"
-          # The 1.1 candidate train uses the source pre-release version
-          # verbatim. beta-01 was the branch-creation push; every later beta
-          # push increments the zero-padded sequence before promotion. A
-          # release candidate rides the same train under its own spelling —
-          # 1.1.0-rc1 is the tree's version once the line is candidate-grade,
-          # and rejecting it turned every candidate push red for a reason that
-          # had nothing to do with the build.
-          if ! echo "$version" | grep -qE '^1\.1\.0-(beta-[0-9]{2,}|rc[0-9]+)$'; then
-            echo "ERROR: version '$version' is neither 1.1.0-beta-YY nor 1.1.0-rcN — aborting" >&2
-            exit 1
-          fi
-          # No leading v: v* is reserved for the signed production pipeline.
-          # Keeping tag and source version identical lets installer verification
-          # prove the exact beta value printed by both binaries.
-          tag="$version"
-          # A repeated run for the same candidate commit is allowed. Reusing a
-          # beta tag for a different commit means YY was not incremented before
-          # the next candidate push, so fail before building or signing.
-          if release="$(gh api "repos/${{ github.repository }}/releases/tags/${tag}" 2>/dev/null)"; then
-            target="$(echo "$release" | jq -r '.target_commitish')"
-            if [ "$target" != "$commit" ]; then
-              echo "ERROR: candidate tag '$tag' already targets '$target'; increment beta-YY before another candidate push" >&2
-              exit 1
-            fi
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "Candidate build: $tag (source version $version, commit $commit)"
-
-  # ── macOS builds (arm64 + x86_64) — signed best-effort ───────────────────────
-  # Mirrors release.yml's signing pipeline when Apple Developer ID secrets are
-  # available. Falls back to unsigned when they aren't (forks, first-time setup).
-  # This ensures the .pkg installer path is tested in the SAME signed+notarized
-  # form that release.yml ships to users.
-  macos:
-    needs: meta
+  build:
     strategy:
       fail-fast: false
       matrix:
-        arch: [arm64, x86_64]
-    runs-on: xcode-27
-    env:
-      # GitHub's newest runner Xcode is 26.6; the Apple-app surface needs the
-      # macOS 27 SDK. Those roots are local-compile-only and the shipped
-      # server does not depend on them. See scripts/moot-test.
-      MOOT_SKIP_APPLE_BETA: '1'
+        include:
+          - {runner: macos-26, platform: macos-arm64}
+          - {runner: ubuntu-24.04, platform: linux-x86_64, target: x86_64-unknown-linux-gnu}
+          - {runner: ubuntu-24.04-arm, platform: linux-arm64, target: aarch64-unknown-linux-gnu}
+          - {runner: windows-latest, platform: windows-x86_64, target: x86_64-pc-windows-msvc}
+          - {runner: windows-11-arm, platform: windows-arm64, target: aarch64-pc-windows-msvc}
+    runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
         with:
-          ref: candidate/1.1.x
+          ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
-        with:
-          xcode-version: latest-stable
-
-      - name: Build release binaries
+      - name: Verify candidate stamps
+        shell: bash
         run: |
-          archflag=""
-          [ "${{ matrix.arch }}" = "x86_64" ] && archflag="--arch x86_64"
-          swift build -c release --package-path apps/mootx01  --product mootx01  $archflag
-          swift build -c release --package-path apps/moot-mgr --product moot-mgr $archflag
-          MOOT_BIN="$(find apps/mootx01/.build  -name mootx01  -path '*/release/mootx01'  | head -1)"
-          MGR_BIN="$(find apps/moot-mgr/.build  -name moot-mgr -path '*/release/moot-mgr' | head -1)"
-          echo "MOOT_BIN=$MOOT_BIN" >> "$GITHUB_ENV"
-          echo "MGR_BIN=$MGR_BIN"   >> "$GITHUB_ENV"
-
-      - name: Import Developer ID Application Certificate
-        env:
-          CERT_P12_BASE64: ${{ secrets.APPLE_SIGNING_CERT_P12 }}
-          CERT_P12_PASSWORD: ${{ secrets.APPLE_SIGNING_CERT_PASSWORD }}
-        run: |
-          if [ -z "$CERT_P12_BASE64" ]; then
-            echo "::warning::APPLE_SIGNING_CERT_P12 not set — skipping code signing"
-            exit 0
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python scripts/release/verify_version.py 1.2.0
+          else
+            python3 scripts/release/verify_version.py 1.2.0
           fi
-          KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain"
-          KEYCHAIN_PASS="$(openssl rand -base64 32)"
-          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
-          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
-          echo "$CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
-          security import "$RUNNER_TEMP/cert.p12" \
-            -k "$KEYCHAIN_PATH" \
-            -P "$CERT_P12_PASSWORD" \
-            -T /usr/bin/codesign
-          security set-key-partition-list \
-            -S apple-tool:,apple: \
-            -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
-          security list-keychain -d user -s "$KEYCHAIN_PATH"
-          rm "$RUNNER_TEMP/cert.p12"
-          echo "SIGNING_READY=1" >> "$GITHUB_ENV"
-
-      - name: Sign binaries (best-effort)
-        if: ${{ env.SIGNING_READY == '1' }}
-        run: |
-          IDENTITY="Developer ID Application: Codedaptive, LLC (${{ secrets.APPLE_TEAM_ID }})"
-          # sign-retry.sh: --timestamp contacts Apple's TSA; retry transient outages.
-          bash distribution/macos/sign-retry.sh codesign --options runtime --timestamp --sign "$IDENTITY" "$MOOT_BIN"
-          bash distribution/macos/sign-retry.sh codesign --options runtime --timestamp --sign "$IDENTITY" "$MGR_BIN"
-          codesign --verify --deep --strict --verbose=2 "$MOOT_BIN"
-          codesign --verify --deep --strict --verbose=2 "$MGR_BIN"
-
-      - name: Notarize binaries (best-effort)
-        if: ${{ env.SIGNING_READY == '1' }}
+      - name: Build native Swift products
+        if: runner.os == 'macOS'
         env:
-          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          MOOT_SKIP_APPLE_BETA: '1'
         run: |
-          if [ -z "$APPLE_API_KEY_P8" ] || [ -z "${{ secrets.APPLE_API_KEY_ID }}" ] || [ -z "${{ secrets.APPLE_API_KEY_ISSUER }}" ]; then
-            echo "::warning::Notarization secrets missing — skipping binary notarization"
-            exit 0
-          fi
-          mkdir -p ~/.private_keys
-          echo "$APPLE_API_KEY_P8" | base64 --decode > \
-            ~/.private_keys/AuthKey_${{ secrets.APPLE_API_KEY_ID }}.p8
-          zip -j "$RUNNER_TEMP/binaries.zip" "$MOOT_BIN" "$MGR_BIN"
-          xcrun notarytool submit "$RUNNER_TEMP/binaries.zip" \
-            --key ~/.private_keys/AuthKey_${{ secrets.APPLE_API_KEY_ID }}.p8 \
-            --key-id "${{ secrets.APPLE_API_KEY_ID }}" \
-            --issuer "${{ secrets.APPLE_API_KEY_ISSUER }}" \
-            --wait
-          rm -f ~/.private_keys/AuthKey_${{ secrets.APPLE_API_KEY_ID }}.p8
-
-      - name: Package tarball
-        # The model fetch reads release assets through the GitHub API.
-        # Anonymous calls share one per-IP hourly budget with every other
-        # runner on the host, which is how a build died on HTTP 403 while
-        # downloading the span encoder.
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          cp "$MOOT_BIN" mootx01
-          cp "$MGR_BIN"  moot-mgr
-          rm -rf ./*.bundle
-          cp -R "$(dirname "$MOOT_BIN")"/*.bundle .
-          for b in "$(dirname "$MGR_BIN")"/*.bundle; do
-            bn="$(basename "$b")"
-            [ -e "./$bn" ] || cp -R "$b" .
+          set -euo pipefail
+          mkdir staging
+          for product in mootx01 mootai mootx01-daemon moot-mgr; do
+            package=apps/mootx01
+            if [[ "$product" == moot-mgr ]]; then package=apps/moot-mgr; fi
+            swift build --package-path "$package" -c release --product "$product"
+            cp "$package/.build/release/$product" staging/
           done
-          asset="mootx01-${{ needs.meta.outputs.tag }}-macos-${{ matrix.arch }}.tar.gz"
-          # The span encoder and the fact extractor ship inside the artifact.
-          # fetch-release.sh verifies each tarball's sha256 and then every
-          # extracted file against the platform manifest, so a truncated or
-          # substituted asset fails the job here and not on a user's machine.
-          # The repository is resolved from GITHUB_REPOSITORY, so each edition
-          # fetches its own model releases.
-          bash tools/encoder-models/fetch-release.sh apple \
-            share/mootx01/models/arctic-embed-s-w60
-          bash tools/encoder-models/fetch-release.sh apple \
-            share/mootx01/models/nuextract-tiny-v1.5 nuextract-tiny-v1.5
-          tar -czf "$asset" mootx01 moot-mgr ./*.bundle share
-          echo "ASSET=$asset" >> "$GITHUB_ENV"
-          tar -tzf "$asset" | grep -qx 'mootx01' || { echo "no mootx01 in archive"; exit 1; }
-          [ "${{ matrix.arch }}" = "arm64" ] && ./mootx01 --version || true
-
-      - name: Build setup assistant
-        run: |
-          archflag=""
-          [ "${{ matrix.arch }}" = "x86_64" ] && archflag="--arch x86_64"
-          swift build -c release --package-path apps/Mootx01-Setup --product Mootx01Setup $archflag
-          SETUP_BIN="$(find apps/Mootx01-Setup/.build -name Mootx01Setup -path '*/release/Mootx01Setup' | head -1)"
-          echo "SETUP_BIN=$SETUP_BIN" >> "$GITHUB_ENV"
-
-      - name: Sign setup assistant (best-effort)
-        if: ${{ env.SIGNING_READY == '1' }}
-        run: |
-          IDENTITY="Developer ID Application: Codedaptive, LLC (${{ secrets.APPLE_TEAM_ID }})"
-          # sign-retry.sh: --timestamp contacts Apple's TSA; retry transient outages.
-          bash distribution/macos/sign-retry.sh codesign --options runtime --timestamp --sign "$IDENTITY" "$SETUP_BIN"
-          codesign --verify --deep --strict --verbose=2 "$SETUP_BIN"
-
-      - name: Import Developer ID Installer Certificate (best-effort)
-        env:
-          CERT_P12_BASE64: ${{ secrets.APPLE_INSTALLER_CERT_P12 }}
-          CERT_P12_PASSWORD: ${{ secrets.APPLE_INSTALLER_CERT_PASSWORD }}
-        run: |
-          if [ -z "$CERT_P12_BASE64" ]; then
-            echo "::warning::APPLE_INSTALLER_CERT_P12 not set — skipping installer cert"
-            exit 0
-          fi
-          INST_KEYCHAIN="$RUNNER_TEMP/installer.keychain"
-          INST_KEYCHAIN_PASS="$(openssl rand -base64 32)"
-          security create-keychain -p "$INST_KEYCHAIN_PASS" "$INST_KEYCHAIN"
-          security set-keychain-settings -lut 21600 "$INST_KEYCHAIN"
-          security unlock-keychain -p "$INST_KEYCHAIN_PASS" "$INST_KEYCHAIN"
-          echo "$CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/installer-cert.p12"
-          security import "$RUNNER_TEMP/installer-cert.p12" \
-            -k "$INST_KEYCHAIN" \
-            -P "$CERT_P12_PASSWORD" \
-            -T /usr/bin/productsign
-          security set-key-partition-list \
-            -S apple-tool:,apple: \
-            -k "$INST_KEYCHAIN_PASS" "$INST_KEYCHAIN"
-          security list-keychain -d user -s "$RUNNER_TEMP/build.keychain" "$INST_KEYCHAIN"
-          rm "$RUNNER_TEMP/installer-cert.p12"
-          echo "INSTALLER_CERT_READY=1" >> "$GITHUB_ENV"
-
-      - name: Build macOS .pkg installer (signed when certs available)
-        run: |
-          # Pass signing identities via env when certs were imported; build-pkg.sh
-          # reads INSTALLER_IDENTITY, APP_IDENTITY, and warns-and-proceeds without.
-          if [ "${SIGNING_READY:-}" = "1" ]; then
-            export APP_IDENTITY="Developer ID Application: Codedaptive, LLC (${{ secrets.APPLE_TEAM_ID }})"
-          fi
-          if [ "${INSTALLER_CERT_READY:-}" = "1" ]; then
-            export INSTALLER_IDENTITY="Developer ID Installer: Codedaptive, LLC (${{ secrets.APPLE_TEAM_ID }})"
-          fi
-          bash distribution/macos/build-pkg.sh \
-            "${{ needs.meta.outputs.tag }}" "${{ matrix.arch }}" "$MOOT_BIN" "$MGR_BIN" "$SETUP_BIN"
-          pkg="mootx01-${{ needs.meta.outputs.tag }}-macos-${{ matrix.arch }}.pkg"
-          [ -f "$pkg" ] || { echo "✗ .pkg not produced"; exit 1; }
-          echo "PKG=$pkg" >> "$GITHUB_ENV"
-
-      - name: Notarize macOS .pkg (best-effort)
-        if: ${{ env.INSTALLER_CERT_READY == '1' }}
-        env:
-          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_KEY_ISSUER: ${{ secrets.APPLE_API_KEY_ISSUER }}
-        run: |
-          if [ -z "$APPLE_API_KEY_P8" ] || [ -z "$APPLE_API_KEY_ID" ] || [ -z "$APPLE_API_KEY_ISSUER" ]; then
-            echo "::warning::Notarization secrets missing — skipping pkg notarization"
-            exit 0
-          fi
-          mkdir -p ~/.private_keys
-          KEYFILE=~/.private_keys/AuthKey_${APPLE_API_KEY_ID}.p8
-          echo "$APPLE_API_KEY_P8" | base64 --decode > "$KEYFILE"
-          SUBMIT_JSON="$(xcrun notarytool submit "${PKG}" \
-            --key "$KEYFILE" \
-            --key-id "$APPLE_API_KEY_ID" \
-            --issuer "$APPLE_API_KEY_ISSUER" \
-            --output-format json --wait)"
-          echo "$SUBMIT_JSON"
-          STATUS="$(printf '%s' "$SUBMIT_JSON" | python3 -c 'import sys,json;print(json.load(sys.stdin)["status"])')"
-          if [ "$STATUS" != "Accepted" ]; then
-            SUBMIT_ID="$(printf '%s' "$SUBMIT_JSON" | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])')"
-            echo "::warning::pkg notarization $STATUS — Apple notary log follows:"
-            xcrun notarytool log "$SUBMIT_ID" \
-              --key "$KEYFILE" \
-              --key-id "$APPLE_API_KEY_ID" \
-              --issuer "$APPLE_API_KEY_ISSUER" || true
-            rm -f "$KEYFILE"
-            # Best-effort: warn but do not fail the candidate build.
-            echo "::warning::macOS .pkg notarization failed ($STATUS) — candidate .pkg is signed but not notarized"
-          else
-            xcrun stapler staple "${PKG}"
-            rm -f "$KEYFILE"
-          fi
-
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+          for bundle in apps/{mootx01,moot-mgr}/.build/release/*.bundle; do
+            [[ -d "$bundle" ]] || continue
+            [[ -e "staging/$(basename "$bundle")" ]] || cp -R "$bundle" staging/
+          done
+          compgen -G 'staging/*.bundle' >/dev/null
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8
+        if: runner.os != 'macOS'
         with:
-          name: macos-${{ matrix.arch }}
-          path: |
-            ${{ env.ASSET }}
-            ${{ env.PKG }}
-
-  # ── Unsigned Linux builds (x86_64 + arm64) ──────────────────────────────────
-  linux:
-    needs: meta
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x86_64
-            runner: ubuntu-22.04
-          - arch: arm64
-            runner: ubuntu-22.04-arm
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
-        with:
-          ref: candidate/1.1.x
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
-      - name: Build
-        # The model fetch reads release assets through the GitHub API.
-        # Anonymous calls share one per-IP hourly budget with every other
-        # runner on the host, which is how a build died on HTTP 403 while
-        # downloading the span encoder.
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          cargo build --release --locked --manifest-path apps/mootx01/rust/Cargo.toml
-          cargo build --release --locked --manifest-path apps/moot-mgr/rust/Cargo.toml
-          cp apps/mootx01/rust/target/release/mootx01  mootx01
-          cp apps/moot-mgr/rust/target/release/moot-mgr moot-mgr
-          # The fact-extraction worker is a sibling binary the daemon spawns.
-          cp apps/mootx01/rust/target/release/moot-nuextract-worker moot-nuextract-worker
-          asset="mootx01-${{ needs.meta.outputs.tag }}-linux-${{ matrix.arch }}.tar.gz"
-          # The span encoder and the fact extractor ship inside the artifact.
-          # fetch-release.sh verifies each tarball's sha256 and then every
-          # extracted file against the platform manifest, so a truncated or
-          # substituted asset fails the job here and not on a user's machine.
-          # The repository is resolved from GITHUB_REPOSITORY, so each edition
-          # fetches its own model releases.
-          bash tools/encoder-models/fetch-release.sh linux \
-            share/mootx01/models/arctic-embed-s-w60
-          bash tools/encoder-models/fetch-release.sh linux \
-            share/mootx01/models/nuextract-tiny-v1.5 nuextract-tiny-v1.5
-          tar -czf "$asset" mootx01 moot-mgr moot-nuextract-worker share
-          echo "ASSET=$asset" >> "$GITHUB_ENV"
-          # Smoke: both arches are native on their runners.
-          ./mootx01 --version
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: linux-${{ matrix.arch }}
-          path: ${{ env.ASSET }}
-
-  # ── Unsigned Windows builds (x86_64 + arm64) — untrusted cargo, no OIDC ──────
-  # Split from the sign job (below) for supply-chain isolation: cargo build runs
-  # arbitrary Rust build code, so this job holds NO id-token capability. It builds
-  # the exes and hands them to windows-sign as an artifact. (SECURITY: keep the
-  # signing OIDC token out of any job that executes untrusted build code.)
-  windows-build:
-    needs: meta
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x86_64
-            runner: windows-latest
-            target: x86_64-pc-windows-msvc
-          - arch: arm64
-            runner: windows-11-arm
-            target: aarch64-pc-windows-msvc
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
-        with:
-          ref: candidate/1.1.x
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
-        with:
+          toolchain: stable
           targets: ${{ matrix.target }}
-      - name: Build binaries
-        shell: pwsh
-        run: |
-          cargo build --release --locked --manifest-path apps/mootx01/rust/Cargo.toml --target ${{ matrix.target }}
-          cargo build --release --locked --manifest-path apps/moot-mgr/rust/Cargo.toml --target ${{ matrix.target }}
-          # Copy both exes to the workspace root so they upload as a flat artifact.
-          # windows-sign downloads them, signs them (when creds present), and
-          # embeds the signed exes in both the zip and the Inno installer.
-          Copy-Item "apps/mootx01/rust/target/${{ matrix.target }}/release/mootx01.exe"  "mootx01.exe"
-          Copy-Item "apps/moot-mgr/rust/target/${{ matrix.target }}/release/moot-mgr.exe" "moot-mgr.exe"
-          # The fact-extraction worker is a sibling binary the daemon spawns.
-          Copy-Item "apps/mootx01/rust/target/${{ matrix.target }}/release/moot-nuextract-worker.exe" "moot-nuextract-worker.exe"
-          # Smoke: both arches run natively on their runners.
-          .\mootx01.exe --version
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: windows-${{ matrix.arch }}-unsigned
-          path: |
-            mootx01.exe
-            moot-mgr.exe
-            moot-nuextract-worker.exe
-
-  # ── Windows code signing + installer (x86_64 + arm64) — trusted, cargo-free ──
-  # Holds the OIDC id-token capability for Azure code signing and runs NO cargo.
-  # Downloads the unsigned exes from windows-build, signs them (best-effort — a
-  # candidate must not fail when creds are absent), builds the Inno setup.exe,
-  # signs it, and uploads the final zip + setup.exe. Isolating OIDC here — away
-  # from build code — keeps the signing credential unreachable from cargo.
-  windows-sign:
-    needs: [meta, windows-build]
-    permissions:
-      id-token: write   # Azure OIDC login for code signing
-      contents: read    # checkout the .iss installer script
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x86_64
-            runner: windows-latest
-          - arch: arm64
-            runner: windows-11-arm
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
-        with:
-          ref: candidate/1.1.x
-          persist-credentials: false
-      - name: Download unsigned binaries
-        # Places mootx01.exe + moot-mgr.exe at the workspace root (where the zip
-        # and ISCC's /DBinDir expect them).
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: windows-${{ matrix.arch }}-unsigned
-          path: .
-
-      # ── Windows code signing (Azure Artifact Signing) — best-effort ──────────
-      # A candidate must not fail when signing creds are absent (forks, first-time
-      # setup), so this mirrors the macOS best-effort gate: detect the OIDC creds,
-      # skip with a warning when unset, otherwise sign the two exes here and the
-      # Inno setup.exe after it is built. A stable release (release.yml) fails
-      # closed instead. Provisioning: distribution/windows/SIGNING.md.
-      - name: Azure signing preflight (best-effort)
-        shell: pwsh
+      - name: Build native Rust products from the workspace
+        if: runner.os != 'macOS'
+        shell: bash
         env:
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          TARGET: ${{ matrix.target }}
         run: |
-          if ([string]::IsNullOrEmpty($env:AZURE_CLIENT_ID)) {
-            Write-Output "::warning::AZURE_CLIENT_ID not set — skipping Windows code signing (candidate ships unsigned)."
-          } else {
-            "SIGNING_READY=1" | Out-File -FilePath $env:GITHUB_ENV -Append
-          }
-      - name: Azure login (best-effort)
-        if: ${{ env.SIGNING_READY == '1' }}
-        uses: azure/login@532459ea530d8321f2fb9bb10d1e0bcf23869a43 # v3.0.0
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-      - name: Sign binaries (best-effort)
-        if: ${{ env.SIGNING_READY == '1' }}
-        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
-        with:
-          # A cache hit makes the action skip its own Install-Module step, and
-          # Invoke-ArtifactSigning is then not a recognised cmdlet. Restoring
-          # the module directory is not the same as installing it.
-          cache-dependencies: false
-          endpoint: ${{ secrets.AZURE_CODESIGN_ENDPOINT }}
-          signing-account-name: ${{ secrets.AZURE_CODESIGN_ACCOUNT }}
-          certificate-profile-name: ${{ secrets.AZURE_CODESIGN_PROFILE }}
-          file-digest: SHA256
-          # Explicit paths (not a folder filter) so only these two exes sign here.
-          files: |
-            ${{ github.workspace }}\mootx01.exe
-            ${{ github.workspace }}\moot-mgr.exe
-            ${{ github.workspace }}\moot-nuextract-worker.exe
-
-      - name: Fetch encoder and fact-extraction models (linux/windows)
-        # Windows ships the Rust binary, so the Linux model files are the
-        # correct ones. gh resolves the release from the repository the
-        # workflow is running in, so each edition fetches its own.
-        # A sha256 mismatch or incomplete extraction fails the job here
-        # rather than on a user's machine.
-        # No step guard: a candidate build always publishes artifacts.
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
+          set -euo pipefail
+          cargo build --locked --release --target "$TARGET" -p mootx01-cli -p moot-mgr --bins
+          mkdir staging
+          ext=
+          if [[ "$RUNNER_OS" == Windows ]]; then ext=.exe; fi
+          for product in mootx01 mootai moot-mgr; do
+            cp "target/$TARGET/release/$product$ext" staging/
+          done
+      - name: Check CLI and archive sibling binaries
+        shell: bash
         run: |
-          $modelDir = "share\mootx01\models\arctic-embed-s-w60"
-          New-Item -ItemType Directory -Force -Path $modelDir | Out-Null
-          gh release download models-arctic-embed-s-w60 `
-            -R "${{ github.repository }}" `
-            -p "arctic-embed-s-w60-linux.tar.gz" `
-            -O arctic-embed-s-w60-linux.tar.gz
-          # Verify tarball sha256 against the pinned value.
-          $actual = (Get-FileHash -Algorithm SHA256 "arctic-embed-s-w60-linux.tar.gz").Hash.ToLowerInvariant()
-          $expected = "5f71131f1452c15da4f94481b7b1e3fbf7d9ad9b67289e39a3e8b964f100533c"
-          if ($actual -ne $expected) {
-            Write-Error "Encoder model tarball sha256 mismatch: expected $expected got $actual"
-            exit 1
-          }
-          # Extract into a staging directory, then move files into the share slot.
-          $staging = "arctic-embed-s-w60-staging"
-          New-Item -ItemType Directory -Force -Path $staging | Out-Null
-          tar -xzf "arctic-embed-s-w60-linux.tar.gz" -C $staging
-          # The tarball root may be the model directory itself or a bare flat layout.
-          $extractedModel = Join-Path $staging "arctic-embed-s-w60"
-          if (Test-Path $extractedModel) {
-            Copy-Item -Recurse -Path "$extractedModel\*" -Destination $modelDir -Force
-          } else {
-            Copy-Item -Recurse -Path "$staging\*" -Destination $modelDir -Force
-          }
-          # Verify expected linux files are present.
-          $required = @("config.json", "tokenizer.json", "model.safetensors", "vocab.txt")
-          foreach ($f in $required) {
-            if (-not (Test-Path (Join-Path $modelDir $f))) {
-              Write-Error "Encoder model missing required file: $f"
-              exit 1
-            }
-          }
-          Write-Host "Encoder model fetched and verified at $modelDir"
-
-          # Fact-extraction model: the Linux asset (GGUF + tokenizer) serves Windows too.
-          $factDir = "share\mootx01\models\nuextract-tiny-v1.5"
-          New-Item -ItemType Directory -Force -Path $factDir | Out-Null
-          gh release download models-nuextract-tiny-v1.5 `
-            -R "${{ github.repository }}" `
-            -p "nuextract-tiny-v1.5-linux.tar.gz" `
-            -O nuextract-tiny-v1.5-linux.tar.gz
-          $factActual = (Get-FileHash -Algorithm SHA256 "nuextract-tiny-v1.5-linux.tar.gz").Hash.ToLowerInvariant()
-          $factExpected = "249523f61aa36a3fbef9ce9fcb38b30f88b4a16b9728cbb3bb990a2c48892030"
-          if ($factActual -ne $factExpected) {
-            Write-Error "Fact-extraction model tarball sha256 mismatch: expected $factExpected got $factActual"
-            exit 1
-          }
-          $factStaging = "nuextract-tiny-v1.5-staging"
-          New-Item -ItemType Directory -Force -Path $factStaging | Out-Null
-          tar -xzf "nuextract-tiny-v1.5-linux.tar.gz" -C $factStaging
-          $factExtracted = Join-Path $factStaging "nuextract-tiny-v1.5"
-          if (Test-Path $factExtracted) {
-            Copy-Item -Recurse -Path "$factExtracted\*" -Destination $factDir -Force
-          } else {
-            Copy-Item -Recurse -Path "$factStaging\*" -Destination $factDir -Force
-          }
-          foreach ($f in @("model.gguf", "tokenizer.json")) {
-            if (-not (Test-Path (Join-Path $factDir $f))) {
-              Write-Error "Fact-extraction model missing required file: $f"
-              exit 1
-            }
-          }
-          Write-Host "Fact-extraction model fetched and verified at $factDir"
-
-      - name: Package zip
-        shell: pwsh
-        run: |
-          # Zips the (now-signed when creds present) exes.
-          $asset = "mootx01-${{ needs.meta.outputs.tag }}-windows-${{ matrix.arch }}.zip"
-          Compress-Archive -Path "mootx01.exe","moot-mgr.exe","moot-nuextract-worker.exe","share" -DestinationPath $asset
-          "ARCHIVE=$asset" | Out-File -FilePath $env:GITHUB_ENV -Append
-      - name: Install Inno Setup
-        # windows-11-arm ships Chocolatey; Inno 6 is x86 and runs under emulation.
-        run: choco install innosetup -y --no-progress
-      - name: Build setup.exe
-        shell: pwsh
-        run: |
-          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-          # BinDir must be absolute — ISCC resolves /DBinDir relative to the .iss
-          # SourceDir (distribution\windows\), not the caller's CWD. The exes it
-          # embeds were downloaded to the workspace root above and signed when
-          # signing creds are configured.
-          & $iscc `
-            "/DMyAppVersion=${{ needs.meta.outputs.tag }}" `
-            "/DArch=${{ matrix.arch }}" `
-            "/DBinDir=$($PWD.Path)" `
-            "/O." `
-            "distribution/windows/mootx01-setup.iss"
-          "SETUP=mootx01-${{ needs.meta.outputs.tag }}-windows-${{ matrix.arch }}-setup.exe" | Out-File -FilePath $env:GITHUB_ENV -Append
-      - name: Sign setup.exe (best-effort)
-        if: ${{ env.SIGNING_READY == '1' }}
-        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
-        with:
-          # A cache hit makes the action skip its own Install-Module step, and
-          # Invoke-ArtifactSigning is then not a recognised cmdlet. Restoring
-          # the module directory is not the same as installing it.
-          cache-dependencies: false
-          endpoint: ${{ secrets.AZURE_CODESIGN_ENDPOINT }}
-          signing-account-name: ${{ secrets.AZURE_CODESIGN_ACCOUNT }}
-          certificate-profile-name: ${{ secrets.AZURE_CODESIGN_PROFILE }}
-          file-digest: SHA256
-          files: ${{ github.workspace }}\${{ env.SETUP }}
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: windows-${{ matrix.arch }}
-          path: |
-            ${{ env.ARCHIVE }}
-            ${{ env.SETUP }}
-
-  # ── Publish the pre-release + prune to the last 4 ───────────────────────────
-  prerelease:
-    needs: [meta, macos, linux, windows-sign]
-    permissions:
-      contents: write   # create the pre-release + prune old ones
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
-        with:
-          ref: candidate/1.1.x
-          persist-credentials: false
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          path: artifacts
-      - name: Assemble checksums (+ best-effort minisign)
-        env:
-          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
-          MINISIGN_SECRET_KEY_PASSWORD: ${{ secrets.MINISIGN_SECRET_KEY_PASSWORD }}
-        run: |
-          mkdir -p flat
-          # windows-*-unsigned is the raw-exe handoff from the Windows build
-          # job to the signing job (downloaded there by exact name), not a
-          # candidate asset — exclude it so the bare *.exe glob cannot publish
-          # or checksum the unsigned intermediates, whose identical filenames
-          # across arches would also clobber each other in flat/.
-          # (Codex finding 43badd43067481918899a5fbe77f42df)
-          find artifacts -type f -not -path 'artifacts/windows-*-unsigned/*' \
-            \( -name '*.tar.gz' -o -name '*.zip' -o -name '*.exe' -o -name '*.pkg' \) \
-            -exec cp {} flat/ \;
-          ( cd flat && sha256sum * > ../checksums.txt )
-          cp checksums.txt flat/
-          # Best-effort minisign (stable release fails closed; a candidate does
-          # not). Without it, install.sh on Linux fail-closes for this candidate.
-          if [ -n "${MINISIGN_SECRET_KEY}" ]; then
-            sudo apt-get update && sudo apt-get install -y minisign
-            keyfile="$(mktemp)"; chmod 600 "$keyfile"
-            printf '%s' "${MINISIGN_SECRET_KEY}" > "$keyfile"
-            echo "${MINISIGN_SECRET_KEY_PASSWORD}" | minisign -S -s "$keyfile" -m flat/checksums.txt
-            rm -f "$keyfile"
+          set -euo pipefail
+          cd staging
+          ./mootx01 --version
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            powershell.exe -NoProfile -Command 'Compress-Archive -Path *.exe -DestinationPath ../candidate.zip -ErrorAction Stop'
           else
-            echo "::warning::MINISIGN_SECRET_KEY not set — candidate checksums unsigned; install.sh on Linux will fail-closed for this candidate."
+            tar -czf ../candidate.tar.gz .
           fi
-      - name: Publish pre-release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.meta.outputs.tag }}
-        run: |
-          notes="Automated **candidate/test build** from \`candidate/1.1.x\` at \`${{ needs.meta.outputs.commit }}\`.
-
-          NOT a release. macOS binaries and .pkg are Apple Developer ID signed and notarized when secrets are available. Linux and Windows binaries are unsigned. For testing only.
-
-          Install this build:
-          \`\`\`
-          MOOTX01_VERSION=${TAG} sh install.sh
-          \`\`\`"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" \
-              --prerelease \
-              --title "Candidate ${TAG}" \
-              --notes "$notes"
-            gh release upload "$TAG" flat/* --clobber
-          else
-            gh release create "$TAG" \
-              --target "${{ needs.meta.outputs.commit }}" \
-              --prerelease \
-              --title "Candidate ${TAG}" \
-              --notes "$notes" \
-              flat/*
-          fi
-      - name: Prune to the last 4 candidate pre-releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Select this train's candidate pre-releases by its `-beta-YY` tag.
-          # Stable v* releases and the older `-prerelease.N` train are untouched.
-          gh release list --limit 100 --json tagName,isPrerelease,createdAt \
-            --jq '[.[] | select(.isPrerelease and (.tagName|test("^1\\.1\\.0-beta-[0-9]+$")))]
-                  | sort_by(.createdAt) | reverse | .[4:] | .[].tagName' \
-          | while read -r old; do
-              [ -n "$old" ] || continue
-              echo "pruning old candidate: $old"
-              gh release delete "$old" --cleanup-tag --yes
-            done
-
-  # ── Verify the installer works: install the published pre-release via the ───
-  # repo's own install.sh, in a sandbox HOME, on Linux + macOS. This is the
-  # "the binaries have installers that work" gate. Windows installer verification
-  # is the operator VM harness (tools/ce-installer-harness) against this tag.
-  install-verify:
-    needs: [meta, prerelease]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: linux
-            runner: ubuntu-latest
-          - os: macos
-            # The installed binary requires macOS 27 (ADR-029), which is
-            # published only under the xcode-27 label; macos-26 would install
-            # a binary it cannot then run.
-            runner: xcode-27
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          ref: candidate/1.1.x
-          persist-credentials: false
-      - name: install.sh against the published pre-release (sandbox HOME)
-        env:
-          TAG: ${{ needs.meta.outputs.tag }}
-          VERSION: ${{ needs.meta.outputs.version }}
-        run: |
-          set -eu
-          # Sandbox: install.sh honours $HOME for ~/.mootx01/bin + ~/.local/bin.
-          HOME="$(mktemp -d)"; export HOME
-          # Linux install.sh fail-closes without minisign present; macOS skips it.
-          [ "${{ matrix.os }}" = "linux" ] && { sudo apt-get update; sudo apt-get install -y minisign; }
-          MOOTX01_VERSION="$TAG" sh install.sh
-          out="$("$HOME/.mootx01/bin/mootx01" --version)"
-          echo "installed --version: $out"
-          case "$out" in
-            "$VERSION"*) echo "✓ installer works (version matches)";;
-            *) echo "✗ unexpected --version: $out (want $VERSION*)"; exit 1;;
-          esac
-
-          # A binary that runs is not a working install. On macOS, run the wiring
-          # step (mootx01 install) and assert — from its OUTPUT, which is
-          # home-agnostic (the CLI resolves the real user home, not $HOME) — that
-          # it produces a REAL install: moot-mgr PLACES (no self-copy crash), and
-          # both the resident daemon and the management console are registered.
-          # This is the check that catches the moot-mgr self-copy crash and a
-          # regression where the daemon is never registered (the .pkg symptom).
-          # (launchctl bootstrap fails on a headless runner, so we assert the
-          # registration was ATTEMPTED, not that the service is live — daemon
-          # liveness needs a login session, i.e. the operator VM/machine.)
-          if [ "${{ matrix.os }}" = "macos" ]; then
-            # --target claude-code: a bare runner detects no clients, and
-            # install exits at "No clients selected" BEFORE the daemon/console
-            # registration this gate exists to verify. Pin one client so the
-            # run is deterministic.
-            out="$("$HOME/.mootx01/bin/mootx01" install --target claude-code --yes 2>&1)"; echo "$out"
-            echo "$out" | grep -qi 'could not place moot-mgr' && { echo "✗ moot-mgr placement crashed"; exit 1; }
-            echo "$out" | grep -qi 'resident.*daemon'   || { echo "✗ install never registered the resident daemon"; exit 1; }
-            echo "$out" | grep -qi 'management console'  || { echo "✗ install never registered the moot-mgr console"; exit 1; }
-            echo "✓ macOS: moot-mgr places; daemon + console registered"
-            "$HOME/.mootx01/bin/mootx01" uninstall --yes >/dev/null 2>&1 || true
-          fi
-
-          sh install.sh --uninstall
-          [ ! -e "$HOME/.mootx01" ] || { echo "✗ uninstall left ~/.mootx01"; exit 1; }
-          echo "✓ ${{ matrix.os }} install → wire → run → uninstall clean"
+          name: mootx01-1.2.0-${{ matrix.platform }}-${{ github.sha }}
+          path: |
+            candidate.tar.gz
+            candidate.zip
+          if-no-files-found: error

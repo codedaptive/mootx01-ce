@@ -20,10 +20,10 @@ struct Mootx01: AsyncParsableCommand {
     /// SemVer for the installed binary. Development builds carry the beta
     /// pre-release component; stable builds use a bare numeric version.
     /// The human-facing --version string adds the date via `versionDisplay`.
-    static let currentVersion = "1.1.8"
+    static let currentVersion = "1.2.0"
 
     /// Release date stamp shown alongside the version by --version.
-    static let releaseDate = "2026-10-03"
+    static let releaseDate = "2026-12-29"
 
     /// The first line printed by --version. Its text is a shared output
     /// contract; do not alter it.

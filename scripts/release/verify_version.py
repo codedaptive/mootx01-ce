@@ -89,15 +89,17 @@ def main() -> None:
         errs.append(f"MootMain.currentVersion {m.group(1) if m else '?'!r} != {expected!r}")
     m_swift_date = re.search(r'releaseDate\s*=\s*"([^"]+)"', mm)
 
-    lock = read("apps/mootx01/rust/Cargo.lock")
+    lock = read("Cargo.lock")
     m = re.search(r'name\s*=\s*"mootx01-cli"\s*\nversion\s*=\s*"([^"]+)"', lock)
     if not m or m.group(1) != expected:
         errs.append(f"Cargo.lock mootx01-cli version {m.group(1) if m else '?'!r} != {expected!r}")
 
-    librs = read("apps/mootx01/rust/src/lib.rs")
+    librs = read("apps/mootx01/rust/src/release_date.rs")
     m_rust_date = re.search(r'RELEASE_DATE:\s*&str\s*=\s*"([^"]+)"', librs)
     # Dates need not equal the version, but the two legs MUST agree on the date.
-    if m_swift_date and m_rust_date and m_swift_date.group(1) != m_rust_date.group(1):
+    if not m_swift_date or not m_rust_date:
+        errs.append("missing Swift or Rust release date")
+    elif m_swift_date.group(1) != m_rust_date.group(1):
         errs.append(
             f"release date disagrees: Swift {m_swift_date.group(1)!r} "
             f"vs Rust {m_rust_date.group(1)!r}"
@@ -132,14 +134,17 @@ def main() -> None:
     # --- Group 3: embedded installer copies ---
     ij = read(INSTALL_BUNDLE)
     try:
-        json.loads(ij)
+        packages = json.loads(ij)["packages"]
     except Exception as e:  # noqa: BLE001
-        errs.append(f"{INSTALL_BUNDLE}: not valid JSON ({e})")
-    # Every 3-part version token in the bundle must be the product version.
-    # (2-part tokens like roadmap "1.0" don't match SEMVER, so they're ignored.)
-    bad = sorted({v for v in SEMVER.findall(ij) if v != expected})
-    if bad:
-        errs.append(f"{INSTALL_BUNDLE}: stray version tokens {bad} (expected only {expected})")
+        fail([f"{INSTALL_BUNDLE}: invalid bundle ({e})"])
+    # Installer hooks contain independent version examples. Only package stamps
+    # describe this release, including the Hermes YAML manifest.
+    if not packages:
+        errs.append("empty embedded packages")
+    for name, text in packages.items():
+        if Path(name).name in {"plugin.json", "plugin.yaml", "gemini-extension.json", "README.md", "CHANGELOG.md"}:
+            if SEMVER.findall(text) != [expected]:
+                errs.append(f"{name}: expected single version {expected}")
 
     # The Swift copy is the escaped byte-image of install-bundle.json; it must
     # unescape to EXACTLY the same bytes, or the two installers disagree.

@@ -34,9 +34,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 CARGO_TOML = "apps/mootx01/rust/Cargo.toml"
-CARGO_LOCK = "apps/mootx01/rust/Cargo.lock"
+CARGO_LOCK = "Cargo.lock"
 MOOTMAIN = "apps/mootx01/Sources/mootx01/MootMain.swift"
-LIBRS = "apps/mootx01/rust/src/lib.rs"
+LIBRS = "apps/mootx01/rust/src/release_date.rs"
 README = "distribution/plugin/README.md"
 PLUGIN_CHANGELOG = "distribution/plugin/CHANGELOG.md"
 # The v2 bundle replaced the original pair; the name carries the bundle
@@ -161,9 +161,7 @@ def main() -> None:
     sub_once(MOOTMAIN, f'currentVersion = "{cur}"', f'currentVersion = "{new}"')
     sub_once(MOOTMAIN, f'releaseDate = "{cur_date}"', f'releaseDate = "{new_date}"')
     sub_once(LIBRS, f'RELEASE_DATE: &str = "{cur_date}";', f'RELEASE_DATE: &str = "{new_date}";')
-    sub_once(CARGO_TOML,
-             f'name = "mootx01-cli"\nversion = "{cur}"',
-             f'name = "mootx01-cli"\nversion = "{new}"')
+    sub_once_re(CARGO_TOML, r'(?m)^version = "' + re.escape(cur) + r'"$', f'version = "{new}"')
     sub_once(CARGO_LOCK,
              f'name = "mootx01-cli"\nversion = "{cur}"',
              f'name = "mootx01-cli"\nversion = "{new}"')
