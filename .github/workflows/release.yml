@@ -317,6 +317,7 @@ jobs:
             "${MOOT_BIN}" \
             "${MGR_BIN}" \
             "${SETUP_BIN}" \
+            "${AI_BIN}" \
             "${DAEMON_BIN}"
           PKG_ASSET="mootx01-${VERSION_NUM}-macos-arm64.pkg"
           echo "PKG_ASSET=${PKG_ASSET}" >> "${GITHUB_ENV}"
