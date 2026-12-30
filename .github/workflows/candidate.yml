@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: macos-26, platform: macos-arm64}
+          - {runner: xcode-27, platform: macos-arm64}
           - {runner: ubuntu-24.04, platform: linux-x86_64, target: x86_64-unknown-linux-gnu}
           - {runner: ubuntu-24.04-arm, platform: linux-arm64, target: aarch64-unknown-linux-gnu}
           - {runner: windows-latest, platform: windows-x86_64, target: x86_64-pc-windows-msvc}
@@ -37,6 +37,27 @@ jobs:
           else
             python3 scripts/release/verify_version.py 1.2.0
           fi
+      - name: Select stable Xcode
+        if: runner.os == 'macOS'
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90
+        with:
+          xcode-version: latest-stable
+      - name: Verify Swift compiler and macOS SDK
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          swift --version
+          xcrun --sdk macosx --show-sdk-path
+          sdk=$(xcrun --sdk macosx --show-sdk-version)
+          printf 'macOS SDK %s\n' "$sdk"
+          [[ "${sdk%%.*}" -ge 27 ]]
+          # ResidentBase requires noncopyable associated types (SE-0503).
+          swift - <<'SWIFT'
+          #if compiler(<6.4)
+          #error("Swift 6.4 or later is required")
+          #endif
+          SWIFT
       - name: Build native Swift products
         if: runner.os == 'macOS'
         env:
