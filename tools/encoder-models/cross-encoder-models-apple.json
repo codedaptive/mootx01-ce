@@ -15,12 +15,12 @@
     },
     {
       "path": "MsMarcoMinilmL6CrossV1-embed.aimodel",
-      "sha256": "b62a527793b5fe0e3d2f6cde90d2e052a1f1e9e502f4680b932b72dfdc692df5",
+      "sha256": "c76a518f910a95920802050a7d438f27aaeee801b8f692514eb08ab35de11cf0",
       "type": "aimodel_dir"
     },
     {
       "path": "MsMarcoMinilmL6CrossV1-encode.aimodel",
-      "sha256": "523425090e37d30158e3ce3dc283ee5e37c3684827e818013d56174dac1b3704",
+      "sha256": "2b22a689ec32c09be33d6ce980564996db38ea3fb7e7fc0d5b5df0fde3a2783e",
       "type": "aimodel_dir"
     }
   ],

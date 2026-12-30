@@ -20,7 +20,7 @@ name = "mootx01-cli"
 # modules are the ones it declares) and one program per [[test]] entry under
 # tests/integration/, a single file or a family folder's main.rs.
 autotests = false
-version = "1.2.0"
+version = "1.2.0-rc1"
 edition = "2021"
 rust-version = "1.85"
 description = "mootx01 — ARIA MCP server and estate management CLI (Rust vertical for Linux/Windows). Conforms to the mootx01 CLI contract (docs/reference/MOOTX01_CLI_SPEC.md)."

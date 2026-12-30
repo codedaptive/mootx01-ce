@@ -3,18 +3,11 @@ name: Release
 on:
   push:
     tags:
-      # Every 'v*' tag builds here, qualifier or not. A tag carrying one
-      # (v1.1.0-rc1) publishes as a GitHub pre-release — see the prerelease
-      # guard on the release step below — so it never becomes
-      # /releases/latest and never reaches winget or the Homebrew tap, which
-      # are stable-only channels that auto-upgrade every installed user.
-      # Candidate pushes only build validation artifacts. A
-      # release candidate comes through here so the signed, notarized path is
-      # the one being proved. The exclusion that used to sit on the next line,
-      # '!v*-*', is what the guard replaces: it kept qualifier tags out by
-      # never building them, at the cost of never proving this path before a
-      # stable tag ran it for the first time.
+      # This candidate tree cannot produce a stable 1.2 payload. Only the
+      # protected prerelease path in candidate.yml packages the 1.2 runtime
+      # and signed model manifest. Keep the whole train out of stable channels.
       - 'v*'
+      - '!v1.2.*'
   # Manual debug trigger: COMPILE-ONLY. Builds a chosen platform from a branch
   # to catch build breaks fast, without tagging or the slow legs. It NEVER
   # signs, notarizes, uploads artifacts, or publishes: every Apple Developer ID

@@ -1,29 +1,601 @@
-# Build-only CE candidates. The candidate branch push is the sole trigger.
-# Unsigned binary artifacts are for validation, never distributed as installers.
+# Branch pushes validate binaries only. A protected beta or RC tag on the
+# exact candidate tip authorizes the signed, five-platform pre-release.
+# Keep signing on GitHub runners and never invoke stable distribution channels.
 name: CE candidate build
-on:
+'on':
   push:
-    branches: [candidate/1.2.x]
-
+    branches:
+      - candidate/1.2.x
+    tags:
+      - v1.2.*-*
 permissions:
   contents: read
-
 concurrency:
   group: ce-candidate-1.2
-  cancel-in-progress: true
-
+  cancel-in-progress: false
 jobs:
+  meta:
+    if: github.repository == 'codedaptive/mootx01-ce' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v1.2.') && !github.event.deleted
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify source stamps, public model pins and protected candidate tag
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_REF_PROTECTED" = true || { echo "::error::Protect the candidate tag before signing"; exit 1; }
+          python3 -I scripts/release/candidate_assets.py preflight
+    permissions:
+      contents: read
+      deployments: read
+      actions: read
+  build-macos:
+    needs:
+      - meta
+    runs-on: blacksmith-12vcpu-macos-27
+    env:
+      RELEASE_TAG: ${{ needs.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Select stable Xcode
+        if: runner.os == 'macOS'
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90
+        with:
+          xcode-version: latest-stable
+      - name: Verify Swift compiler and macOS SDK
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          swift --version
+          xcrun --sdk macosx --show-sdk-path
+          sdk=$(xcrun --sdk macosx --show-sdk-version)
+          printf 'macOS SDK %s\n' "$sdk"
+          [[ "${sdk%%.*}" -ge 27 ]]
+          # ResidentBase requires noncopyable associated types (SE-0503).
+          swift - <<'SWIFT'
+          #if compiler(<6.4)
+          #error("Swift 6.4 or later is required")
+          #endif
+          SWIFT
+      - name: Build native Swift products
+        if: runner.os == 'macOS'
+        env:
+          MOOT_SKIP_APPLE_BETA: '1'
+        run: |
+          set -euo pipefail
+          mkdir staging
+          for product in mootx01 mootai mootx01-daemon moot-mgr; do
+            package=apps/mootx01
+            if [[ "$product" == moot-mgr ]]; then package=apps/moot-mgr; fi
+            swift build --package-path "$package" -c release --product "$product"
+            cp "$package/.build/release/$product" staging/
+          done
+          for bundle in apps/{mootx01,moot-mgr}/.build/release/*.bundle; do
+            [[ -d "$bundle" ]] || continue
+            [[ -e "staging/$(basename "$bundle")" ]] || cp -R "$bundle" staging/
+          done
+          compgen -G 'staging/*.bundle' >/dev/null
+          ./staging/mootx01 --version
+          swift build -c release --package-path apps/Mootx01-Setup --product Mootx01Setup
+          mkdir assistant
+          cp apps/Mootx01-Setup/.build/release/Mootx01Setup assistant/
+          for bundle in apps/Mootx01-Setup/.build/release/*.bundle; do
+            [[ ! -d "$bundle" ]] || cp -R "$bundle" assistant/
+          done
+          for product in staging/{mootx01,mootai,mootx01-daemon,moot-mgr} assistant/Mootx01Setup; do
+            [[ -x "$product" && "$(lipo -archs "$product")" == arm64 ]]
+          done
+          COPYFILE_DISABLE=1 tar -czf mac-input.tar.gz staging assistant
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: macos-unsigned
+          path: mac-input.tar.gz
+          if-no-files-found: error
+  sign-macos:
+    needs:
+      - meta
+      - build-macos
+    # The signing host handles files only. Swift compilation and execution require macOS 27.
+    runs-on: macos-26
+    env:
+      RELEASE_TAG: ${{ needs.meta.outputs.tag }}
+    environment: release
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: macos-unsigned
+          path: handoff
+      - name: Restore only regular product files in an isolated directory
+        run: |
+          python3 -I - <<'PY'
+          import pathlib, tarfile
+          with tarfile.open('handoff/mac-input.tar.gz') as archive:
+              for entry in archive:
+                  parts = pathlib.PurePosixPath(entry.name).parts
+                  if not parts or parts[0] not in ('staging', 'assistant') or '..' in parts or not (entry.isfile() or entry.isdir()):
+                      raise SystemExit('Invalid handoff path or type')
+              archive.extractall('handoff', filter='data')
+          PY
+          echo 'SETUP_BIN=handoff/assistant/Mootx01Setup' >> "$GITHUB_ENV"
+      - name: Recheck effective tag and environment protection before signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/release/candidate_assets.py protections
+      - name: Import Developer ID Certificate
+        env:
+          CERT_P12_BASE64: ${{ secrets.APPLE_SIGNING_CERT_P12 }}
+          CERT_P12_PASSWORD: ${{ secrets.APPLE_SIGNING_CERT_PASSWORD }}
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain"
+          KEYCHAIN_PASS="$(openssl rand -base64 32)"
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          echo "$CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" \
+            -k "$KEYCHAIN_PATH" \
+            -P "$CERT_P12_PASSWORD" \
+            -T /usr/bin/codesign
+          security set-key-partition-list \
+            -S apple-tool:,apple: \
+            -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+          rm "$RUNNER_TEMP/cert.p12"
+      - name: Sign binaries
+        run: |
+          IDENTITY="Developer ID Application: Codedaptive, LLC (${{ secrets.APPLE_TEAM_ID }})"
+          MOOT_BIN="handoff/staging/mootx01"
+          MGR_BIN="handoff/staging/moot-mgr"
+          AI_BIN="handoff/staging/mootai"
+          for bin in "$MOOT_BIN" "$MGR_BIN" "$AI_BIN"; do
+            test -f "$bin"
+            test -x "$bin"
+            file "$bin" | grep -E 'Mach-O.*arm64'
+          done
+          bash distribution/macos/sign-retry.sh codesign --options runtime --timestamp --sign "$IDENTITY" "$MOOT_BIN"
+          bash distribution/macos/sign-retry.sh codesign --options runtime --timestamp --sign "$IDENTITY" "$MGR_BIN"
+          codesign --verify --deep --strict --verbose=2 "$MOOT_BIN"
+          codesign --verify --deep --strict --verbose=2 "$MGR_BIN"
+          bash distribution/macos/sign-retry.sh codesign --options runtime --timestamp --sign "$IDENTITY" "$AI_BIN"
+          codesign --verify --deep --strict --verbose=2 "$AI_BIN"
+          {
+            echo "AI_BIN=$AI_BIN"
+            echo "MOOT_BIN=$MOOT_BIN"
+            echo "MGR_BIN=$MGR_BIN"
+            echo "DAEMON_BIN=handoff/staging/mootx01-daemon"
+          } >> "$GITHUB_ENV"
+      - name: Notarize binaries
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          mkdir -p ~/.private_keys
+          echo "$APPLE_API_KEY_P8" | base64 --decode > \
+            ~/.private_keys/AuthKey_${{ secrets.APPLE_API_KEY_ID }}.p8
+          zip -j "$RUNNER_TEMP/binaries.zip" "$MOOT_BIN" "$MGR_BIN" "$AI_BIN"
+          xcrun notarytool submit "$RUNNER_TEMP/binaries.zip" \
+            --key ~/.private_keys/AuthKey_${{ secrets.APPLE_API_KEY_ID }}.p8 \
+            --key-id "${{ secrets.APPLE_API_KEY_ID }}" \
+            --issuer "${{ secrets.APPLE_API_KEY_ISSUER }}" \
+            --wait --output-format json > "$RUNNER_TEMP/notary.json"
+          python3 -c 'import json,sys;sys.exit(json.load(open(sys.argv[1]))["status"] != "Accepted")' "$RUNNER_TEMP/notary.json"
+          rm -f ~/.private_keys/AuthKey_${{ secrets.APPLE_API_KEY_ID }}.p8
+      - name: Package binaries
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION="$RELEASE_TAG"
+          ASSET="mootx01-${VERSION}-macos-arm64.tar.gz"
+          cp "$MOOT_BIN" "$AI_BIN" "$MGR_BIN" .
+          cp -R handoff/staging/*.bundle .
+          bash tools/encoder-models/fetch-release.sh --required apple share/mootx01/models
+          cp distribution/models.json share/mootx01/models.json
+          python3 -I scripts/release/candidate_assets.py model-checksums
+          tar -czf "$ASSET" mootx01 moot-mgr mootai ./*.bundle share
+          echo "ASSET=$ASSET" >> "$GITHUB_ENV"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: Upload asset
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: macos-arm64
+          path: ${{ env.ASSET }}
+          if-no-files-found: error
+      - name: Sign setup assistant (arm64)
+        run: |
+          # Codesign the bare executable before build-pkg.sh wraps it in the .app
+          # bundle. Application cert (already loaded from prior keychain import step)
+          # with runtime hardening so the bundle passes Gatekeeper.
+          IDENTITY="Developer ID Application: Codedaptive, LLC (${{ secrets.APPLE_TEAM_ID }})"
+          # sign-retry.sh: --timestamp contacts Apple's TSA; retry transient outages.
+          bash distribution/macos/sign-retry.sh codesign --options runtime --timestamp --sign "$IDENTITY" "$SETUP_BIN"
+          codesign --verify --deep --strict --verbose=2 "$SETUP_BIN"
+      - name: Import Developer ID Installer Certificate (arm64)
+        env:
+          CERT_P12_BASE64: ${{ secrets.APPLE_INSTALLER_CERT_P12 }}
+          CERT_P12_PASSWORD: ${{ secrets.APPLE_INSTALLER_CERT_PASSWORD }}
+        run: |
+          INST_KEYCHAIN="$RUNNER_TEMP/installer.keychain"
+          INST_KEYCHAIN_PASS="$(openssl rand -base64 32)"
+          security create-keychain -p "$INST_KEYCHAIN_PASS" "$INST_KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$INST_KEYCHAIN"
+          security unlock-keychain -p "$INST_KEYCHAIN_PASS" "$INST_KEYCHAIN"
+          echo "$CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/installer-cert.p12"
+          security import "$RUNNER_TEMP/installer-cert.p12" \
+            -k "$INST_KEYCHAIN" \
+            -P "$CERT_P12_PASSWORD" \
+            -T /usr/bin/productsign
+          security set-key-partition-list \
+            -S apple-tool:,apple: \
+            -k "$INST_KEYCHAIN_PASS" "$INST_KEYCHAIN"
+          # Add the installer keychain to the user search list so productsign finds it.
+          security list-keychain -d user -s "$RUNNER_TEMP/build.keychain" "$INST_KEYCHAIN"
+          rm "$RUNNER_TEMP/installer-cert.p12"
+      - name: Build macOS .pkg installer (arm64)
+        env:
+          INSTALLER_IDENTITY: 'Developer ID Installer: Codedaptive, LLC (${{ secrets.APPLE_TEAM_ID }})'
+          APP_IDENTITY: 'Developer ID Application: Codedaptive, LLC (${{ secrets.APPLE_TEAM_ID }})'
+          DAEMON_PROFILE_BASE64: ${{ secrets.APPLE_DAEMON_PROVISIONING_PROFILE }}
+          REQUIRE_SIGNING: '1'
+        run: |
+          # Strip leading 'v' from tag (build-pkg.sh uses version in filename).
+          VERSION_NUM="${VERSION#v}"
+          if [ -z "$DAEMON_PROFILE_BASE64" ]; then
+            echo "Daemon provider provisioning profile secret is missing" >&2
+            exit 1
+          fi
+          export DAEMON_PROVISIONING_PROFILE="$RUNNER_TEMP/daemon-provider.provisionprofile"
+          echo "$DAEMON_PROFILE_BASE64" | base64 --decode > "$DAEMON_PROVISIONING_PROFILE"
+          bash distribution/macos/build-pkg.sh \
+            "${VERSION_NUM}" \
+            arm64 \
+            "${MOOT_BIN}" \
+            "${MGR_BIN}" \
+            "${SETUP_BIN}" \
+            "${AI_BIN}" \
+            "${DAEMON_BIN}"
+          PKG_ASSET="mootx01-${VERSION_NUM}-macos-arm64.pkg"
+          echo "PKG_ASSET=${PKG_ASSET}" >> "${GITHUB_ENV}"
+      - name: Notarize macOS .pkg (arm64)
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_KEY_ISSUER: ${{ secrets.APPLE_API_KEY_ISSUER }}
+        run: |
+          mkdir -p ~/.private_keys
+          KEYFILE=~/.private_keys/AuthKey_${APPLE_API_KEY_ID}.p8
+          echo "$APPLE_API_KEY_P8" | base64 --decode > "$KEYFILE"
+          # Submit and wait; capture the JSON so that on a non-Accepted verdict
+          # we can fetch Apple's notary log, which names the exact rejected
+          # component (otherwise the failure is an opaque "status: Invalid").
+          SUBMIT_JSON="$(xcrun notarytool submit "${PKG_ASSET}" \
+            --key "$KEYFILE" \
+            --key-id "$APPLE_API_KEY_ID" \
+            --issuer "$APPLE_API_KEY_ISSUER" \
+            --output-format json --wait)"
+          echo "$SUBMIT_JSON"
+          SUBMIT_ID="$(printf '%s' "$SUBMIT_JSON" | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])')"
+          STATUS="$(printf '%s' "$SUBMIT_JSON" | python3 -c 'import sys,json;print(json.load(sys.stdin)["status"])')"
+          if [ "$STATUS" != "Accepted" ]; then
+            echo "::error::pkg notarization $STATUS — Apple notary log follows:"
+            xcrun notarytool log "$SUBMIT_ID" \
+              --key "$KEYFILE" \
+              --key-id "$APPLE_API_KEY_ID" \
+              --issuer "$APPLE_API_KEY_ISSUER" || true
+            rm -f "$KEYFILE"
+            exit 1
+          fi
+          xcrun stapler staple "${PKG_ASSET}"
+          rm -f "$KEYFILE"
+          pkgutil --check-signature "$PKG_ASSET"
+          xcrun stapler validate "$PKG_ASSET"
+      - name: Upload macOS .pkg installer (arm64)
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: macos-arm64-pkg
+          path: ${{ env.PKG_ASSET }}
+          if-no-files-found: error
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v1.2.') && github.ref_protected && !github.event.deleted
+  rust-models:
+    needs:
+      - meta
+    runs-on: ubuntu-24.04
+    env:
+      RELEASE_TAG: ${{ needs.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fetch manifest-pinned ONNX models
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash tools/encoder-models/fetch-release.sh --required linux share/mootx01/models
+          cp distribution/models.json share/mootx01/models.json
+          python3 -I scripts/release/candidate_assets.py model-checksums
+          tar -czf models.tar.gz share
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: rust-models
+          path: models.tar.gz
+          if-no-files-found: error
+  linux:
+    needs:
+      - meta
+      - rust-models
+    runs-on: ${{ matrix.runner }}
+    env:
+      RELEASE_TAG: ${{ needs.meta.outputs.tag }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: blacksmith-16vcpu-ubuntu-2404
+            target: x86_64-unknown-linux-gnu
+          - arch: arm64
+            runner: blacksmith-16vcpu-ubuntu-2404-arm
+            target: aarch64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+      - name: Compile and smoke-test native Linux products
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          cargo build --locked --release --target "$TARGET" -p mootx01-cli -p moot-mgr --bins
+          cp "target/$TARGET/release/"{mootx01,mootai,moot-mgr} .
+          ./mootx01 --version
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: rust-models
+          path: models-input
+      - name: Package Linux candidate with models and native runtime
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          tar -xzf models-input/models.tar.gz
+          python3 -I scripts/release/candidate_runtime.py linux "$ARCH"
+          asset="mootx01-${RELEASE_TAG}-linux-${ARCH}.tar.gz"
+          tar -czf "$asset" mootx01 moot-mgr mootai lib share
+          echo "ASSET=$asset" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: linux-${{ matrix.arch }}
+          path: ${{ env.ASSET }}
+          if-no-files-found: error
+  build-windows:
+    needs:
+      - meta
+    runs-on: ${{ matrix.runner }}
+    env:
+      RELEASE_TAG: ${{ needs.meta.outputs.tag }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: blacksmith-16vcpu-windows-2025
+            target: x86_64-pc-windows-msvc
+          - arch: arm64
+            runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+      - name: Compile and smoke-test native Windows products
+        shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          perl -MLocale::Maketext::Simple -MIPC::Cmd -e 1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --locked --release --target $env:TARGET -p mootx01-cli -p moot-mgr --bins
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Path staging | Out-Null
+          foreach ($product in 'mootx01','mootai','moot-mgr') {
+            Copy-Item "target/$env:TARGET/release/$product.exe" staging/
+          }
+          & ./staging/mootx01.exe --version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: windows-${{ matrix.arch }}-unsigned
+          path: staging/*.exe
+          if-no-files-found: error
+  sign-windows:
+    needs:
+      - meta
+      - build-windows
+      - rust-models
+    runs-on: ${{ matrix.runner }}
+    env:
+      RELEASE_TAG: ${{ needs.meta.outputs.tag }}
+      ARCH: ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: windows-latest
+          - arch: arm64
+            runner: windows-11-arm
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+      deployments: read
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: windows-${{ matrix.arch }}-unsigned
+          path: native
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: rust-models
+          path: models-input
+      - name: Verify the native runtime package and restore model payload
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Copy only the three expected files. Never overlay the signing checkout.
+          foreach ($file in 'mootx01.exe','mootai.exe','moot-mgr.exe') {
+            Copy-Item -LiteralPath (Join-Path native $file) -Destination $file -ErrorAction Stop
+          }
+          tar -xzf models-input/models.tar.gz
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -I scripts/release/candidate_runtime.py windows $env:ARCH
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Recheck effective tag and environment protection before signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -I scripts/release/candidate_assets.py protections
+      - name: Azure signing preflight
+        shell: pwsh
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+        run: |
+          if ([string]::IsNullOrEmpty($env:AZURE_CLIENT_ID)) {
+            Write-Output "::error::AZURE_CLIENT_ID not set — refusing to ship an UNSIGNED Windows release. SECURITY.md promises Authenticode-signed binaries; restore the Azure secrets (distribution/windows/SIGNING.md) before re-running."
+            exit 1
+          }
+          "SIGNING_READY=1" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Azure login
+        if: ${{ env.SIGNING_READY == '1' }}
+        uses: azure/login@532459ea530d8321f2fb9bb10d1e0bcf23869a43
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign binaries
+        if: ${{ env.SIGNING_READY == '1' }}
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82
+        with:
+          cache-dependencies: false
+          endpoint: ${{ secrets.AZURE_CODESIGN_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZURE_CODESIGN_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_CODESIGN_PROFILE }}
+          file-digest: SHA256
+          files: |
+            ${{ github.workspace }}\mootx01.exe
+            ${{ github.workspace }}\moot-mgr.exe
+            ${{ github.workspace }}\mootai.exe
+      - name: Verify signed binaries and package Windows archive
+        shell: pwsh
+        run: |
+          function Assert-Publisher($file) {
+            $sig = Get-AuthenticodeSignature -LiteralPath $file -ErrorAction Stop
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.GetNameInfo('SimpleName', $false) -ne 'Codedaptive LLC') {
+              throw "Signature or publisher mismatch: $file"
+            }
+          }
+          $ErrorActionPreference = 'Stop'
+          foreach ($file in 'mootx01.exe','mootai.exe','moot-mgr.exe') {
+            Assert-Publisher $file
+          }
+          $asset = "mootx01-$env:RELEASE_TAG-windows-$env:ARCH.zip"
+          Compress-Archive -Path mootx01.exe,mootai.exe,moot-mgr.exe,DirectML.dll,share,lib -DestinationPath $asset
+          "ASSET=$asset" >> $env:GITHUB_ENV
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: windows-${{ matrix.arch }}
+          path: ${{ env.ASSET }}
+          if-no-files-found: error
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+      - name: Build native installer
+        shell: pwsh
+        run: |
+          $version = $env:RELEASE_TAG.Substring(1)
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          & $iscc "/DMyAppVersion=$version" "/DArch=$env:ARCH" "/DBinDir=$($PWD.Path)" "/O." "distribution/windows/mootx01-setup.iss"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "SETUP_ASSET=mootx01-$version-windows-$env:ARCH-setup.exe" >> $env:GITHUB_ENV
+      - name: Sign setup installer
+        if: ${{ env.SIGNING_READY == '1' }}
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82
+        with:
+          cache-dependencies: false
+          endpoint: ${{ secrets.AZURE_CODESIGN_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZURE_CODESIGN_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_CODESIGN_PROFILE }}
+          file-digest: SHA256
+          files: ${{ github.workspace }}\${{ env.SETUP_ASSET }}
+      - name: Verify installer signature
+        shell: pwsh
+        run: |
+          function Assert-Publisher($file) {
+            $sig = Get-AuthenticodeSignature -LiteralPath $file -ErrorAction Stop
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.GetNameInfo('SimpleName', $false) -ne 'Codedaptive LLC') {
+              throw "Signature or publisher mismatch: $file"
+            }
+          }
+          Assert-Publisher $env:SETUP_ASSET
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: windows-${{ matrix.arch }}-setup
+          path: ${{ env.SETUP_ASSET }}
+          if-no-files-found: error
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v1.2.') && github.ref_protected && !github.event.deleted
   build:
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Pin macOS 27 for Swift 6.4; Windows ARM64 requires a native GitHub runner.
-          - {runner: blacksmith-12vcpu-macos-27, platform: macos-arm64}
-          - {runner: blacksmith-16vcpu-ubuntu-2404, platform: linux-x86_64, target: x86_64-unknown-linux-gnu}
-          - {runner: blacksmith-16vcpu-ubuntu-2404-arm, platform: linux-arm64, target: aarch64-unknown-linux-gnu}
-          - {runner: blacksmith-16vcpu-windows-2025, platform: windows-x86_64, target: x86_64-pc-windows-msvc}
-          - {runner: windows-11-arm, platform: windows-arm64, target: aarch64-pc-windows-msvc}
+          - runner: blacksmith-12vcpu-macos-27
+            platform: macos-arm64
+          - runner: blacksmith-16vcpu-ubuntu-2404
+            platform: linux-x86_64
+            target: x86_64-unknown-linux-gnu
+          - runner: blacksmith-16vcpu-ubuntu-2404-arm
+            platform: linux-arm64
+            target: aarch64-unknown-linux-gnu
+          - runner: blacksmith-16vcpu-windows-2025
+            platform: windows-x86_64
+            target: x86_64-pc-windows-msvc
+          - runner: windows-11-arm
+            platform: windows-arm64
+            target: aarch64-pc-windows-msvc
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
@@ -34,9 +606,9 @@ jobs:
         shell: bash
         run: |
           if [[ "$RUNNER_OS" == Windows ]]; then
-            python scripts/release/verify_version.py 1.2.0
+            python scripts/release/verify_version.py
           else
-            python3 scripts/release/verify_version.py 1.2.0
+            python3 scripts/release/verify_version.py
           fi
       - name: Select stable Xcode
         if: runner.os == 'macOS'
@@ -91,8 +663,6 @@ jobs:
           cargo build --locked --release --target "$TARGET" -p mootx01-cli -p moot-mgr --bins
           mkdir staging
           cp "target/$TARGET/release/"{mootx01,mootai,moot-mgr} staging/
-      # Git Bash shadows Strawberry Perl with an incomplete Perl installation.
-      # Keep the entire Windows build in PowerShell, as in release.yml.
       - name: Build and archive native Windows products
         if: runner.os == 'Windows'
         shell: pwsh
@@ -121,8 +691,379 @@ jobs:
           tar -czf ../candidate.tar.gz .
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: mootx01-1.2.0-${{ matrix.platform }}-${{ github.sha }}
+          name: mootx01-validation-${{ matrix.platform }}-${{ github.sha }}
           path: |
             candidate.tar.gz
             candidate.zip
           if-no-files-found: error
+    if: github.ref == 'refs/heads/candidate/1.2.x' && !github.event.deleted
+  stage:
+    needs:
+      - meta
+      - sign-macos
+      - linux
+      - sign-windows
+    outputs:
+      artifact: ${{ steps.snapshot.outputs.artifact-id }}
+      manifest: ${{ steps.digest.outputs.manifest }}
+    runs-on: ubuntu-24.04
+    env:
+      RELEASE_TAG: ${{ needs.meta.outputs.tag }}
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v1.2.') && github.ref_protected && !github.event.deleted
+    environment: release
+    permissions:
+      contents: read
+      deployments: read
+      actions: read
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Recheck source and deployment policy before publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I scripts/release/candidate_assets.py preflight
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: linux-arm64
+          path: assets/linux-arm64
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: linux-x86_64
+          path: assets/linux-x86_64
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: macos-arm64
+          path: assets/macos-arm64
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: macos-arm64-pkg
+          path: assets/macos-arm64-pkg
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: windows-arm64
+          path: assets/windows-arm64
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: windows-arm64-setup
+          path: assets/windows-arm64-setup
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: windows-x86_64
+          path: assets/windows-x86_64
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: windows-x86_64-setup
+          path: assets/windows-x86_64-setup
+      - name: Require every archive and installer before signing checksums
+        run: |
+          python3 -I scripts/release/candidate_assets.py collect
+      - name: Install minisign
+        run: |
+          sudo apt-get update && sudo apt-get install -y minisign
+      - name: Sign and verify the checksum manifest
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          MINISIGN_SECRET_KEY_PASSWORD: ${{ secrets.MINISIGN_SECRET_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${MINISIGN_SECRET_KEY:?Missing checksum signing key}"
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$MINISIGN_SECRET_KEY" > "$key"
+          printf '%s\n' "$MINISIGN_SECRET_KEY_PASSWORD" | minisign -S -s "$key" -m flat/checksums.txt
+          minisign -V -p distribution/minisign.pub -m flat/checksums.txt
+          (cd flat && sha256sum -c checksums.txt)
+      # Pin one immutable Actions artifact, not a public release or a mutable name.
+      - name: Bind the native checks to the signed manifest
+        id: digest
+        run: echo "manifest=$(sha256sum flat/checksums.txt | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        id: snapshot
+        with:
+          name: signed-candidate-${{ github.run_attempt }}
+          path: flat/*
+          compression-level: 0
+          if-no-files-found: error
+  validate-stage:
+    needs: [meta, stage]
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, platform: linux-x86_64}
+          - {runner: ubuntu-24.04-arm, platform: linux-arm64}
+          - {runner: blacksmith-12vcpu-macos-27, platform: macos-arm64}
+          - {runner: windows-latest, platform: windows-x86_64}
+          - {runner: windows-11-arm, platform: windows-arm64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      RELEASE_TAG: ${{ needs.meta.outputs.tag }}
+      STAGED_MANIFEST: ${{ needs.stage.outputs.manifest }}
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          artifact-ids: ${{ needs.stage.outputs.artifact }}
+          merge-multiple: true
+          path: flat
+      - name: Check the staged archive and native CLI before publication
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I scripts/release/candidate_assets.py verify-stage
+          work=$(mktemp -d)
+          tar -xzf "flat/mootx01-$RELEASE_TAG-$PLATFORM.tar.gz" -C "$work"
+          for product in mootx01 mootai moot-mgr; do
+            test -x "$work/$product"
+            if [[ "$RUNNER_OS" == macOS ]]; then
+              codesign --verify --strict --deep --test-requirement='=anchor apple generic and certificate leaf[subject.OU] = "G94X5T5GK7"' "$work/$product"
+            fi
+          done
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            pkg="flat/mootx01-${RELEASE_TAG#v}-$PLATFORM.pkg"
+            pkgutil --check-signature "$pkg"
+            xcrun stapler validate "$pkg"
+            (cd "$work/share/mootx01/models" && shasum -a 256 -c SHA256SUMS)
+          else
+            (cd "$work/share/mootx01/models" && sha256sum -c SHA256SUMS)
+          fi
+          version=$("$work/mootx01" --version)
+          [[ "${version%% *}" == "${RELEASE_TAG#v}" ]]
+      - name: Verify native ZIP and exercise signed setup and uninstall on a disposable runner
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -I scripts/release/candidate_assets.py verify-stage
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $version = $env:RELEASE_TAG.Substring(1)
+          $native = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+          $expected = @{ 'windows-arm64' = 'Arm64'; 'windows-x86_64' = 'X64' }
+          if ($native -ne $expected[$env:PLATFORM]) { throw 'Wrong Windows architecture' }
+          function Assert-Publisher($file) {
+            $sig = Get-AuthenticodeSignature -LiteralPath $file -ErrorAction Stop
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.GetNameInfo('SimpleName', $false) -ne 'Codedaptive LLC') {
+              throw "Invalid publisher: $file"
+            }
+          }
+          function Assert-Products($bin) {
+            foreach ($name in 'mootx01.exe','mootai.exe','moot-mgr.exe') {
+              Assert-Publisher (Join-Path $bin $name)
+            }
+            $reported = & (Join-Path $bin 'mootx01.exe') --version
+            if ($LASTEXITCODE -or (($reported -join ' ').Split(' ')[0] -ne $version)) { throw 'Wrong RC version' }
+          }
+          $zip = Join-Path $env:RUNNER_TEMP 'expanded-zip'
+          Expand-Archive -LiteralPath "flat/mootx01-$env:RELEASE_TAG-$env:PLATFORM.zip" -DestinationPath $zip
+          foreach ($rel in 'DirectML.dll','lib/onnxruntime.dll','lib/Microsoft.Windows.AI.MachineLearning.dll','lib/license.txt','lib/ThirdPartyNotices.txt') {
+            if (-not (Test-Path -LiteralPath (Join-Path $zip $rel) -PathType Leaf)) { throw "Missing ZIP file: $rel" }
+          }
+          $models = Join-Path $zip 'share/mootx01/models'
+          $rows = @(Get-Content -LiteralPath (Join-Path $models 'SHA256SUMS') -Encoding UTF8)
+          if (-not $rows.Count) { throw 'Missing model digests' }
+          foreach ($row in $rows) {
+            if ($row.IndexOf('  ') -ne 64) { throw 'Malformed model digest' }
+            $relative = $row.Substring(66)
+            if (-not $relative -or $relative.Contains(':') -or $relative.Contains('\') -or
+                $relative.StartsWith('/') -or $relative.Split('/') -contains '..') { throw 'Invalid model path' }
+            if ((Get-FileHash -LiteralPath (Join-Path $models $relative)).Hash -ne $row.Substring(0,64)) { throw "Model mismatch: $relative" }
+          }
+          Assert-Products $zip
+          $setup = (Resolve-Path "flat/mootx01-$version-$env:PLATFORM-setup.exe").Path
+          Assert-Publisher $setup
+          # Setup owns the default profile tree even with a custom bin directory.
+          # Do not exercise its uninstaller against an existing installation.
+          $root = Join-Path $env:RUNNER_TEMP 'native-setup'
+          foreach ($path in $root, "$env:USERPROFILE\.mootx01", "$env:APPDATA\.mootx01") {
+            if (Test-Path -LiteralPath $path) { throw "Expected a clean runner: $path" }
+          }
+          $env:MOOTX01_INSTALL_DIR = Join-Path $root 'bin'
+          $silent = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
+          $result = Start-Process -FilePath $setup -ArgumentList $silent -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Setup failed: $($result.ExitCode)" }
+          Assert-Products $env:MOOTX01_INSTALL_DIR
+          # Compare the setup payload with the ZIP, including runtime notices and model files.
+          $installed = foreach ($file in Get-ChildItem -LiteralPath $zip -Recurse -File) {
+            $rel = [IO.Path]::GetRelativePath($zip, $file.FullName)
+            $dest = if ($rel -match '^(lib|share)[\\/]') { Join-Path $root $rel } else { Join-Path $env:MOOTX01_INSTALL_DIR $rel }
+            if ((Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) { throw "Setup mismatch: $rel" }
+            $dest
+          }
+          $uninstaller = Join-Path $env:MOOTX01_INSTALL_DIR 'unins000.exe'
+          $result = Start-Process -FilePath $uninstaller -ArgumentList $silent -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Uninstall failed: $($result.ExitCode)" }
+          foreach ($file in $installed) {
+            if (Test-Path -LiteralPath $file) { throw "Uninstall left $file" }
+          }
+  prerelease:
+    needs: [meta, stage, validate-stage]
+    runs-on: ubuntu-24.04
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v1.2.') && github.ref_protected && !github.event.deleted
+    environment: release
+    permissions:
+      contents: write
+      deployments: read
+      actions: read
+    env:
+      RELEASE_TAG: ${{ needs.meta.outputs.tag }}
+      STAGED_MANIFEST: ${{ needs.stage.outputs.manifest }}
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          artifact-ids: ${{ needs.stage.outputs.artifact }}
+          merge-multiple: true
+          path: flat
+      - name: Verify exact tested bytes and recheck source and policy before publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y minisign
+          python3 -I scripts/release/candidate_assets.py verify-stage
+          minisign -V -p distribution/minisign.pub -m flat/checksums.txt
+          python3 -I scripts/release/candidate_assets.py preflight
+      - name: Publish an immutable-by-policy candidate, never latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Never edit, clobber or retarget an existing candidate, even on a rerun.
+          notes="Candidate from candidate/1.2.x at ${GITHUB_SHA}. For testing only.
+
+          Use the installer from this tag, not the default branch: MOOTX01_VERSION=${RELEASE_TAG} sh install.sh
+          Check checksums.txt.minisig against distribution/minisign.pub."
+          gh release create "$RELEASE_TAG" --verify-tag --prerelease --latest=false \
+            --title "Candidate $RELEASE_TAG" --notes "$notes" flat/*
+          gh release view "$RELEASE_TAG" --json isPrerelease,isDraft,assets \
+            --jq '(.isPrerelease and (.isDraft | not) and (.assets | length == 10))' | grep -Fx true
+  install-verify:
+    needs:
+      - meta
+      - prerelease
+    runs-on: ${{ matrix.runner }}
+    env:
+      RELEASE_TAG: ${{ needs.meta.outputs.tag }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - ubuntu-24.04
+          - ubuntu-24.04-arm
+          - blacksmith-12vcpu-macos-27
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install from the published tag, verify, then uninstall
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            command -v minisign >/dev/null || brew install minisign
+          else
+            sudo apt-get update && sudo apt-get install -y minisign
+          fi
+          HOME="$(mktemp -d)"
+          export HOME
+          MOOTX01_VERSION="$RELEASE_TAG" sh install.sh
+          bin="$HOME/.mootx01/bin"
+          for product in mootx01 mootai moot-mgr; do test -x "$bin/$product"; done
+          version=$("$bin/mootx01" --version)
+          [[ "${version%% *}" == "${RELEASE_TAG#v}" ]]
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            # A headless agent may reject bootstrap; require the CLI to attempt both registrations.
+            out=$("$bin/mootx01" install --target claude-code --yes 2>&1) || { printf '%s\n' "$out"; exit 1; }
+            if grep -qi 'could not place moot-mgr' <<<"$out"; then exit 1; fi
+            grep -qi 'resident.*daemon' <<<"$out"
+            grep -qi 'management console' <<<"$out"
+            "$bin/mootx01" uninstall --yes
+          fi
+          sh install.sh --uninstall
+          test ! -e "$HOME/.mootx01"
+  install-windows:
+    needs: [meta, prerelease]
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [blacksmith-16vcpu-windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install and verify the Windows candidate on its native architecture
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ needs.meta.outputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:MOOTX01_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'candidate/bin'
+          & ./install.ps1 -Version $env:RELEASE_TAG
+          if (-not $?) { throw 'Candidate installation failed' }
+          foreach ($file in 'mootx01.exe','mootai.exe','moot-mgr.exe','DirectML.dll','../lib/onnxruntime.dll') {
+            if (-not (Test-Path -LiteralPath (Join-Path $env:MOOTX01_INSTALL_DIR $file))) { throw "Missing $file" }
+          }
+          $reported = & (Join-Path $env:MOOTX01_INSTALL_DIR 'mootx01.exe') --version
+          if ($LASTEXITCODE -or (($reported -join ' ').Split(' ')[0] -ne $env:RELEASE_TAG.Substring(1))) {
+            throw 'Candidate version mismatch'
+          }
+  retention:
+    needs:
+      - meta
+      - install-verify
+      - install-windows
+    runs-on: ubuntu-24.04
+    env:
+      RELEASE_TAG: ${{ needs.meta.outputs.tag }}
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v1.2.') && github.ref_protected && !github.event.deleted
+    permissions:
+      contents: write
+    environment: release
+    steps:
+      - name: Keep the newest four verified train pre-releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Match our title, tag family and source marker. Never delete a tag, a stable
+          # release, a draft, a model package or a pre-release owned by another train.
+          python3 -I - <<'PY'
+          import json, os, re, subprocess
+          repo = os.environ['GITHUB_REPOSITORY']
+          endpoint = 'repos/' + repo + '/releases'
+          def read(*args):
+              return json.loads(subprocess.check_output(['gh', 'api', *args]))
+          def owned(r):
+              tag = r['tag_name']
+              return (r['prerelease'] and not r['draft'] and r['name'] == 'Candidate ' + tag
+                      and re.fullmatch(r'v1\.2\.[0-9]+-(beta-[0-9]{2,}|rc[1-9][0-9]*)', tag)
+                      and (r['body'] or '').startswith('Candidate from candidate/1.2.x at '))
+          pages = read('--paginate', '--slurp', endpoint + '?per_page=100')
+          train = sorted((r for page in pages for r in page if owned(r)), key=lambda r: r['published_at'], reverse=True)
+          if not train or train[0]['tag_name'] != os.environ['RELEASE_TAG']:
+              raise SystemExit('Current candidate is not the newest publication; refusing cleanup')
+          for item in train[4:]:
+              path = endpoint + '/' + str(item['id'])
+              current = read(path)
+              if not owned(current) or current['tag_name'] != item['tag_name']:
+                  raise SystemExit('Release changed; refusing cleanup')
+              subprocess.run(['gh','api','--method','DELETE',path], check=True)
+          PY

@@ -53,13 +53,10 @@ $INSTALL_DIR = if ($env:MOOTX01_INSTALL_DIR) { $env:MOOTX01_INSTALL_DIR } else {
 $BINARY      = Join-Path $INSTALL_DIR "mootx01.exe"
 $MGR_BINARY  = Join-Path $INSTALL_DIR "moot-mgr.exe"
 
-# SECURITY: Pinned SHA-256 digests for the model files carried in every
-# Windows release archive. Authenticode covers the executables; nothing signs
-# a data file, and PowerShell has no practical Ed25519 verifier, so the model
-# tree is authenticated by pinned digest instead of by archive signature.
-# Sourced from tools/encoder-models/encoder-models-linux.json and
-# nuextract-models-linux.json (files[].sha256). Update these whenever a model
-# is bumped, the same way scripts/install.ps1's pins are maintained.
+$AI_BINARY = Join-Path $INSTALL_DIR "mootai.exe"
+$DML_BINARY = Join-Path $INSTALL_DIR "DirectML.dll"
+
+# 1.0 and 1.1 archives predate the signed per-file model manifest.
 $ModelDigests = @{
     "arctic-embed-s-w60\config.json"       = "4e519aa92ec40943356032afe458c8829d70c5766b109e4a57490b82f72dcfb7"
     "arctic-embed-s-w60\tokenizer.json"    = "91f1def9b9391fdabe028cd3f3fcc4efd34e5d1f08c3bf2de513ebb5911a1854"
@@ -169,7 +166,7 @@ if ($Uninstall) {
     # Remove the binaries we installed. NEVER blindly delete the install dir's
     # parent — with a custom MOOTX01_INSTALL_DIR (e.g. C:\Tools or C:\Users\bob\bin)
     # that would take an unrelated user directory with it.
-    foreach ($exe in @($BINARY, $MGR_BINARY)) {
+    foreach ($exe in @($BINARY, $MGR_BINARY, $AI_BINARY, $DML_BINARY)) {
         if (Test-Path $exe) {
             Remove-Item -Force $exe
             Write-Host "  Removed $exe"
@@ -395,11 +392,12 @@ if (-not $Version) {
         exit 1
     }
 }
-# Normalize a bare release version to its v-prefixed tag (1.0.10 -> v1.0.10),
-# but leave tag-shaped inputs untouched: already v-prefixed, and pre-release
-# tags carrying a `-` suffix (e.g. 1.0.10-prerelease.4 from the candidate
-# pipeline, whose real tag has no leading v).
-if (-not $Version.StartsWith("v") -and $Version -notmatch '-') { $Version = "v$Version" }
+# Stable versions and 1.2 beta/RC versions use v-prefixed tags. Keep other
+# qualified inputs literal: some release tags have no leading v.
+if (-not $Version.StartsWith('v') -and (-not $Version.Contains('-') -or
+    $Version -clike '1.2.*-beta-*' -or $Version -clike '1.2.*-rc*')) {
+    $Version = "v$Version"
+}
 
 # 2. Download (arch-aware: a real arm64 artifact ships alongside x86_64).
 #    PROCESSOR_ARCHITEW6432 catches an x86-emulated shell on an ARM64 machine.
@@ -469,52 +467,42 @@ if (-not (Test-Path (Join-Path $tmpDir "mootx01.exe"))) {
     exit 1
 }
 
-# 3d. Authenticode check: belt-and-suspenders over the minisign + SHA-256
-#     verification above (which is the trust root on Windows). Three outcomes,
-#     handled distinctly so a tampered signature is never downgraded to a warning:
-#       - Valid     → a trusted signature is present and intact: OK.
-#       - NotSigned → EXPECTED. mootx01 Windows binaries are not (yet)
-#                     Authenticode-signed; integrity is already established by the
-#                     verified minisign signature + checksum. Quiet, non-fatal.
-#       - anything else (HashMismatch, NotTrusted, …) → a signature IS present but
-#                     INVALID: the binary was tampered with or re-signed. FATAL.
-#     The Get-AuthenticodeSignature call has its OWN narrow try/catch that only
-#     handles the cmdlet being unavailable (ancient PowerShell) — it must NOT wrap
-#     the fatal branch, or a terminating Write-Error would be swallowed and the
-#     abort silently skipped (the prior bug: NotSigned/HashMismatch alike were
-#     caught and downgraded to a non-fatal "could not check" warning).
-foreach ($exeName in @("mootx01.exe", "moot-mgr.exe")) {
-    $exePath = Join-Path $tmpDir $exeName
-    if (-not (Test-Path $exePath)) { continue }
-    $sig = $null
-    try {
-        $sig = Get-AuthenticodeSignature $exePath -ErrorAction Stop
-    } catch {
-        # Get-AuthenticodeSignature genuinely unavailable — the minisign + SHA-256
-        # checks above already verified the archive, so this is advisory only.
-        Write-Warning "mootx01: Authenticode check unavailable for $exeName — relying on the verified minisign signature."
-        $sig = $null
+# A valid archive signature is necessary but not a substitute for verifying
+# each executable's Authenticode publisher. Even a legacy ZIP must pass the
+# CLI and manager checks. A worker is optional only for 1.0 and 1.1.
+$requiresWorker = -not ($Version.TrimStart('v').StartsWith('1.0.') -or $Version.TrimStart('v').StartsWith('1.1.'))
+$workerSrc = Join-Path $tmpDir 'mootai.exe'
+$hasWorker = Test-Path -LiteralPath $workerSrc
+if ($requiresWorker -and -not $hasWorker) { throw 'Missing mootai.exe' }
+$products = @('mootx01.exe', 'moot-mgr.exe')
+if ($hasWorker) { $products += 'mootai.exe' }
+if ($requiresWorker) {
+    foreach ($required in @('DirectML.dll', 'lib\onnxruntime.dll', 'share\mootx01\models\SHA256SUMS')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $tmpDir $required) -PathType Leaf)) { throw "Missing $required" }
     }
-    if ($null -eq $sig) { continue }
-    switch ($sig.Status) {
-        "Valid" {
-            Write-Host "  Authenticode OK ($exeName — $($sig.SignerCertificate.Subject))"
-        }
-        "NotSigned" {
-            Write-Host "  $exeName is not Authenticode-signed (expected; integrity verified via minisign + SHA-256)."
-        }
-        default {
-            Write-Error "mootx01: Authenticode signature INVALID for $exeName (status: $($sig.Status))."
-            Write-Error "mootx01: the binary may have been tampered with — do not proceed."
-            Remove-Item -Recurse -Force $tmpDir
-            exit 1
-        }
+    # Use the signed archive's manifest rather than hard-coding a second model list.
+    $ModelDigests = @{}
+    foreach ($row in Get-Content -LiteralPath (Join-Path $tmpDir 'share\mootx01\models\SHA256SUMS') -Encoding UTF8) {
+        $split = $row.IndexOf('  ')
+        if ($split -ne 64) { throw 'Malformed model digest' }
+        $relative = $row.Substring(66)
+        if (-not $relative -or $relative.Contains(':') -or $relative.Contains('\') -or
+            $relative.StartsWith('/') -or $relative.Split('/') -contains '..') { throw 'Invalid model path' }
+        $ModelDigests.Add($relative, $row.Substring(0, 64))
+    }
+    if ($ModelDigests.Count -eq 0) { throw 'Empty model manifest' }
+}
+foreach ($exeName in $products) {
+    $exePath = Join-Path $tmpDir $exeName
+    $sig = Get-AuthenticodeSignature -LiteralPath $exePath -ErrorAction Stop
+    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.GetNameInfo('SimpleName', $false) -ne 'Codedaptive LLC') {
+        throw "Invalid Authenticode signature or publisher: $exeName"
     }
 }
 
 New-Item -ItemType Directory -Force $INSTALL_DIR | Out-Null
 
-# Stop any running mootx01 / moot-mgr before overwriting their binaries. Windows
+# Stop the CLI, manager and worker before replacing their binaries. Windows
 # locks a running .exe, so reinstalling over a live install — or after an
 # uninstall that left a detached/orphaned moot-mgr running — would fail the
 # Copy-Item below with a sharing violation. Stop the scheduled tasks first (the
@@ -523,7 +511,7 @@ New-Item -ItemType Directory -Force $INSTALL_DIR | Out-Null
 foreach ($task in @("mootx01", "mootx01-mgr")) {
     Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue | Out-Null
 }
-foreach ($proc in @("mootx01", "moot-mgr")) {
+foreach ($proc in @("mootx01", "moot-mgr", "mootai")) {
     Get-Process -Name $proc -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 }
 Start-Sleep -Milliseconds 400
@@ -531,14 +519,14 @@ Start-Sleep -Milliseconds 400
 Copy-Item -Force (Join-Path $tmpDir "mootx01.exe") $BINARY
 Write-Host "  Installed $BINARY"
 
-# moot-mgr.exe (the management & monitoring console) ships in the Windows
-# archive alongside mootx01.exe. Place it beside mootx01.exe so the
-# `mootx01 install` follow-up registers the mgr Task Scheduler task (it keys
-# off moot-mgr.exe sitting next to mootx01.exe — see commands/install.rs).
-$mgrSrc = Join-Path $tmpDir "moot-mgr.exe"
-if (Test-Path $mgrSrc) {
-    Copy-Item -Force $mgrSrc $MGR_BINARY
-    Write-Host "  Installed $MGR_BINARY"
+# Install the manager and worker together. A verified legacy ZIP without a
+# worker supplies only the CLI executable, even when it contains a manager.
+if ($hasWorker) {
+    Copy-Item -LiteralPath $workerSrc -Destination $AI_BINARY -Force
+    Copy-Item -LiteralPath (Join-Path $tmpDir 'moot-mgr.exe') -Destination $MGR_BINARY -Force
+    Write-Host "  Installed $AI_BINARY and $MGR_BINARY"
+} else {
+    Write-Warning 'This legacy ZIP has no mootai.exe. Installing the CLI only; no manager or worker will be copied.'
 }
 
 # Every release archive carries share/mootx01/models/ — the recall encoder and
@@ -549,15 +537,21 @@ if (Test-Path $mgrSrc) {
 # not a degraded mode: recall would come up with no encoder at all.
 $shareSrc  = Join-Path $tmpDir "share"
 $shareRoot = Split-Path -Parent $INSTALL_DIR
+# Only the 1.2 layout requires the bundled runtime and file manifest.
+if ($requiresWorker) {
+    Copy-Item -Force (Join-Path $tmpDir 'DirectML.dll') $DML_BINARY
+    $runtimeDir = Join-Path $shareRoot 'lib'
+    New-Item -ItemType Directory -Force $runtimeDir | Out-Null
+    Copy-Item -Force (Join-Path $tmpDir 'lib\*') $runtimeDir
+}
 if (Test-Path $shareSrc) {
     $shareDest = Join-Path $shareRoot "share"
     New-Item -ItemType Directory -Force -Path $shareDest | Out-Null
     Copy-Item -Recurse -Force (Join-Path $shareSrc "*") $shareDest
     Write-Host "  Installed $shareDest\mootx01\models"
 
-    # Every pinned model file must be present AND match its digest. Presence
-    # alone catches a truncated archive; the digest is what stops a swapped
-    # encoder or tokenizer riding in beside legitimately signed executables.
+    # Verify the installed copy against the signed archive's file list for
+    # 1.2, or the installer pins for 1.0 and 1.1.
     $modelsRoot = Join-Path $shareDest "mootx01\models"
     foreach ($rel in $ModelDigests.Keys) {
         $path = Join-Path $modelsRoot $rel
@@ -565,9 +559,8 @@ if (Test-Path $shareSrc) {
             Write-Error "mootx01: model install incomplete: missing $rel"
             exit 1
         }
-        $actual = (Get-FileHash -Algorithm SHA256 -Path $path).Hash.ToLowerInvariant()
+        $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
         if ($actual -ne $ModelDigests[$rel]) {
-            Remove-Item -Recurse -Force $modelsRoot -ErrorAction SilentlyContinue
             Write-Error "mootx01: model digest mismatch for $rel`n  expected: $($ModelDigests[$rel])`n  actual:   $actual"
             exit 1
         }
@@ -577,6 +570,10 @@ if (Test-Path $shareSrc) {
     exit 1
 }
 
+if ($requiresWorker) {
+    & $BINARY models ort-library (Join-Path $runtimeDir 'onnxruntime.dll')
+    if ($LASTEXITCODE -ne 0) { throw 'Could not register the ONNX Runtime library' }
+}
 Remove-Item -Recurse -Force $tmpDir
 
 # 4. Add the install dir (which holds mootx01.exe) to the user PATH so `mootx01`
@@ -598,9 +595,11 @@ Write-Host ""
 Write-Host "Vault (import/export to disk) is ON by default. For a more secure position:"
 Write-Host "  mootx01 install --vault-off   # disables import/export"
 Write-Host ""
-Write-Host "That step also registers moot-mgr, the management console, as a Task"
-Write-Host "Scheduler service (starts now, restarts at login) — dashboard at"
-Write-Host "http://127.0.0.1:4200. Or run it yourself any time with 'moot-mgr serve'."
+if ($hasWorker) {
+    Write-Host "That step also registers moot-mgr, the management console, as a Task"
+    Write-Host "Scheduler service (starts now, restarts at login) — dashboard at"
+    Write-Host "http://127.0.0.1:4200. Or run it yourself any time with 'moot-mgr serve'."
+}
 
 # mootx01 is on the persisted user PATH (every new terminal) and on THIS
 # session's PATH (Add-ToUserPath mirrored it into $env:PATH), so `mootx01`
@@ -623,6 +622,6 @@ if (Get-Command mootx01 -ErrorAction SilentlyContinue) {
 # script just installed. Walk $env:Path for the true winner and warn when a
 # different copy shadows the fresh install.
 Warn-IfShadowed "mootx01.exe" $BINARY
-if (Test-Path -LiteralPath $MGR_BINARY) {
+if ($hasWorker -and (Test-Path -LiteralPath $MGR_BINARY)) {
     Warn-IfShadowed "moot-mgr.exe" $MGR_BINARY
 }

@@ -20,20 +20,13 @@
 #   MOOTX01_INSTALL_DIR  binary location   (default: ~/.mootx01/bin)
 #   MOOTX01_BIN_DIR      PATH symlink dir   (default: ~/.local/bin)
 #
-# NOTE on distribution: this points at the PUBLIC open-core repo
-# `codedaptive/mootx01-ce`, which publishes the release assets. The private
-# `codedaptive/mootx01-ee` repo is the development source; it is cloned to the
-# CE repo for public distribution and is never installed from directly.
+# Resolve tagged assets only from the public distribution repository.
 set -eu
 
 REPO="${MOOTX01_REPO:-codedaptive/mootx01-ce}"
 
-# Pinned codesign designated requirement for macOS: the certificate must be
-# issued to Codedaptive's Developer ID Application identity. A validly-signed
-# binary from any other identity is rejected. Gatekeeper alone accepts any
-# notarized publisher; this pins the publisher. Override only when rotating
-# the release signing identity.
-MACOS_CODESIGN_REQUIREMENT="${MOOTX01_MACOS_CODESIGN_REQUIREMENT:-certificate leaf[subject.CN] = \"Developer ID Application: Codedaptive\"}"
+# Pin the Apple trust chain and team, not a partial certificate display name.
+MACOS_CODESIGN_REQUIREMENT="${MOOTX01_MACOS_CODESIGN_REQUIREMENT:-anchor apple generic and certificate leaf[subject.OU] = \"G94X5T5GK7\"}"
 INSTALL_DIR="${MOOTX01_INSTALL_DIR:-$HOME/.mootx01/bin}"
 BIN_DIR="${MOOTX01_BIN_DIR:-$HOME/.local/bin}"
 
@@ -128,7 +121,7 @@ verify_checksum() {
 #      installation instructions. Do NOT skip verification — omitting it
 #      would silently remove the independent trust root.
 #
-# Linux/POSIX-only. macOS uses Developer ID / Gatekeeper (not called there).
+# Both platforms verify the archive; Apple also verifies each executable.
 verify_minisign() {
   checksums_file="$1"
   sig_file="$2"
@@ -175,11 +168,10 @@ if [ -z "$version" ]; then
     | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n1)"
 fi
 [ -n "$version" ] || { echo "mootx01: could not resolve latest version; set MOOTX01_VERSION (e.g. MOOTX01_VERSION=v1.0.0)." >&2; exit 1; }
-# Normalize a bare release version to its v-prefixed tag (1.0.10 -> v1.0.10),
-# but leave anything already tag-shaped untouched: v-prefixed tags, and
-# pre-release tags carrying a `-` suffix (e.g. 1.0.10-prerelease.4 from the
-# candidate pipeline, whose real tag has no leading v).
+# Stable versions and 1.2 beta/RC versions use v-prefixed tags. Keep other
+# qualified inputs literal: some release tags have no leading v.
 case "$version" in
+  1.2.*-beta-* | 1.2.*-rc*) version="v$version" ;;
   v* | *-*) ;;
   *) version="v$version" ;;
 esac
@@ -188,13 +180,8 @@ esac
 #    Verification order (fail closed at each step before proceeding to the next):
 #      1. SHA-256 checksum — verifies asset integrity against checksums.txt.
 #      2. minisign Ed25519 signature — verifies checksums.txt against the
-#         project's signing key (Linux/POSIX independent trust root). macOS uses
-#         Developer ID / Gatekeeper instead; this step is applied on Linux only.
+#         project's signing key. macOS also verifies Developer ID signatures.
 #      3. Extraction.
-#
-#    Every archive carries two bare binaries at the root — `mootx01` and
-#    `moot-mgr` (the management console). This script handles the macOS/Linux
-#    tarballs; the Windows .zip is the PowerShell installer's domain (release.yml).
 asset="mootx01-${version}-${target}.tar.gz"
 url="https://github.com/$REPO/releases/download/$version/$asset"
 checksums_url="https://github.com/$REPO/releases/download/$version/checksums.txt"
@@ -274,8 +261,8 @@ validate_archive_members() {
   fi
 }
 
-# Step 3: Archive member containment, then extract. Archives carry `mootx01`
-# (required), `moot-mgr` (optional) and share/mootx01/models/.
+# Check archive paths before extraction. Version-specific product and model
+# requirements are checked below before installing the corresponding files.
 validate_archive_members "$tmp/mootx01.tar.gz"
 tar -xzf "$tmp/mootx01.tar.gz" -C "$tmp"
 [ -f "$tmp/mootx01" ] || { echo "mootx01: archive did not contain the expected binary." >&2; exit 1; }
@@ -314,13 +301,44 @@ WRAP
 verify_macos_binary() {
   binary="$1"
   name="$2"
-  codesign --verify --deep --strict --requirement "$MACOS_CODESIGN_REQUIREMENT" "$binary" \
+  codesign --verify --deep --strict --test-requirement="=$MACOS_CODESIGN_REQUIREMENT" "$binary" \
     || { echo "mootx01: codesign verification failed for $name binary or signer identity." >&2; exit 1; }
-  spctl --assess --type execute "$binary" \
+  # A bare Mach-O is not an app bundle; assess its notarized primary signature.
+  spctl --assess --type open --context context:primary-signature "$binary" \
     || { echo "mootx01: Gatekeeper assessment failed for $name binary." >&2; exit 1; }
 }
 
+# The worker and runtime are mandatory from 1.2. Earlier releases remain
+# installable by explicit tag while the default stable channel is still 1.1.
+case "$version" in v1.0.*|v1.1.*|1.0.*|1.1.*) worker=0 ;; *) worker=1 ;; esac
+if [ "$worker" -eq 1 ]; then
+  for product in mootai moot-mgr; do
+    [ -f "$tmp/$product" ] && [ ! -L "$tmp/$product" ] || { echo "Missing $product" >&2; exit 1; }
+  done
+  [ -s "$tmp/share/mootx01/models/SHA256SUMS" ] || { echo 'Missing model checksums' >&2; exit 1; }
+  if [ "$os" = linux ]; then
+    [ ! -L "$tmp/lib" ] && [ -f "$tmp/lib/libonnxruntime.so" ] || { echo 'Missing runtime' >&2; exit 1; }
+    # The loader and SONAME must resolve to the same versioned sibling.
+    [ -L "$tmp/lib/libonnxruntime.so" ] && [ -L "$tmp/lib/libonnxruntime.so.1" ] &&
+      [ "$(readlink "$tmp/lib/libonnxruntime.so")" = "$(readlink "$tmp/lib/libonnxruntime.so.1")" ] || {
+        echo 'Invalid runtime aliases' >&2; exit 1;
+      }
+    # Only the two SONAME aliases may be links, and only to a sibling file.
+    for entry in "$tmp/lib/"*; do
+      if [ -L "$entry" ]; then
+        case "${entry##*/}" in libonnxruntime.so|libonnxruntime.so.1) ;; *) exit 1 ;; esac
+        target_name=$(readlink "$entry")
+        case "$target_name" in */*) exit 1 ;; libonnxruntime.so.1.*) ;; *) exit 1 ;; esac
+        [ ! -L "$tmp/lib/$target_name" ] && [ -f "$tmp/lib/$target_name" ] || exit 1
+      else
+        [ -f "$entry" ] || exit 1
+      fi
+    done
+  fi
+fi
+
 if [ "$os" = "macos" ]; then
+  if [ "$worker" -eq 1 ]; then verify_macos_binary "$tmp/mootai" mootai; fi
   verify_macos_binary "$tmp/mootx01" "mootx01"
   if [ -f "$tmp/moot-mgr" ]; then
     verify_macos_binary "$tmp/moot-mgr" "moot-mgr"
@@ -329,6 +347,7 @@ fi
 
 mkdir -p "$INSTALL_DIR"
 install -m 0755 "$tmp/mootx01" "$INSTALL_DIR/mootx01"
+if [ "$worker" -eq 1 ]; then install -m 0755 "$tmp/mootai" "$INSTALL_DIR/mootai"; fi
 mkdir -p "$BIN_DIR"
 write_path_wrapper "$INSTALL_DIR/mootx01" "$BIN_DIR/mootx01"
 echo "Installed  $INSTALL_DIR/mootx01"
@@ -364,21 +383,28 @@ else
   exit 1
 fi
 
-# The macOS archives carry the Core AI artifact; the Linux archives carry the
-# Candle files. Name them so a truncated or mis-built archive fails here rather
-# than at the first recall.
-_model_dest="$_share_root/share/mootx01/models/arctic-embed-s-w60"
-if [ "$os" = "macos" ]; then
-  _required="ArcticEmbedS.aimodel vocab.txt"
-else
-  _required="config.json tokenizer.json model.safetensors vocab.txt"
-fi
-for _entry in $_required; do
-  if [ ! -e "$_model_dest/$_entry" ]; then
-    echo "mootx01: encoder model install incomplete: missing $_entry" >&2
-    exit 1
+if [ "$worker" -eq 1 ]; then
+  # Verify installed files against the list inside the minisigned archive.
+  model_root="$_share_root/share/mootx01/models"
+  while IFS=' ' read -r digest relative; do
+    case "/$relative/" in *'/../'*|//*) exit 1 ;; esac
+    [ -f "$model_root/$relative" ] && [ "$(sha256_file "$model_root/$relative")" = "$digest" ] || {
+      echo "mootx01: invalid model file $relative" >&2; exit 1;
+    }
+  done < "$tmp/share/mootx01/models/SHA256SUMS"
+  if [ "$os" = linux ]; then
+    mkdir -p "$_share_root/lib"
+    cp -RPf "$tmp/lib/"* "$_share_root/lib/"
+    "$INSTALL_DIR/mootx01" models ort-library "$(cd "$_share_root/lib" && pwd)/libonnxruntime.so"
   fi
-done
+else
+  # 1.0/1.1 archives use the original encoder layout.
+  _model_dest="$_share_root/share/mootx01/models/arctic-embed-s-w60"
+  if [ "$os" = macos ]; then _required="ArcticEmbedS.aimodel vocab.txt"; else _required="config.json tokenizer.json model.safetensors vocab.txt"; fi
+  for _entry in $_required; do
+    [ -e "$_model_dest/$_entry" ] || { echo "Missing $_entry" >&2; exit 1; }
+  done
+fi
 
 # moot-mgr (the management & monitoring console) ships in the macOS and Linux
 # archives; place it the same way whenever the extracted tree carries it.
@@ -394,22 +420,7 @@ fi
 # macOS Gatekeeper quarantine — set the com.apple.quarantine extended attribute
 # on each installed binary so that Gatekeeper assesses the binary on first run.
 #
-# WHY quarantine-xattr rather than minisign on macOS:
-#   The trust root split is deliberate. macOS binaries are signed with an Apple
-#   Developer ID certificate and notarized through Apple's notary service — a
-#   hardware-backed, certificate-revocable chain of custody that is tighter
-#   than any software-only signature scheme. Gatekeeper enforces this on first
-#   execution and blocks unsigned or revoked binaries automatically.
-#
-#   curl+tar does NOT set com.apple.quarantine, so Gatekeeper would never see
-#   the binary as "downloaded from the internet" and would not assess it on
-#   first run. Setting the quarantine xattr explicitly restores that assessment,
-#   ensuring that a substituted or revoked binary is caught before execution.
-#
-#   Linux uses minisign (an independent Ed25519 trust root, no OS PKI available).
-#   macOS uses Developer ID + Gatekeeper (OS PKI). The two approaches are
-#   complementary, not redundant: minisign on macOS would add complexity for
-#   zero additional security benefit given Gatekeeper's stronger guarantee.
+# Archive authentication covers data; Gatekeeper separately checks the publisher.
 if [ "$os" = "macos" ]; then
   # Quarantine flags field: 0083 = downloaded from internet + should require
   # Gatekeeper assessment. The timestamp is the current time in hex seconds
@@ -421,7 +432,7 @@ if [ "$os" = "macos" ]; then
   _qts="$(printf '%x' "$(date +%s)" 2>/dev/null || echo "00000000")"
   _qval="0083;${_qts};mootx01-installer;"
   if command -v xattr >/dev/null 2>&1; then
-    for _bin in "$INSTALL_DIR/mootx01" "$INSTALL_DIR/moot-mgr"; do
+    for _bin in "$INSTALL_DIR/mootx01" "$INSTALL_DIR/moot-mgr" "$INSTALL_DIR/mootai"; do
       if [ -f "$_bin" ]; then
         xattr -w com.apple.quarantine "$_qval" "$_bin" 2>/dev/null \
           && echo "Quarantine xattr set on $_bin (Gatekeeper will assess on first run)" \
