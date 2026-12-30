@@ -71,11 +71,12 @@ env:
   RELEASE_TAG: ${{ github.ref_name }}
 
 jobs:
-  # ── macOS builds (arm64 + x86_64) ─────────────────────────────────────────
+  # ── macOS build (arm64) ─────────────────────────────────────────
   build-macos-arm64:
     name: Build macOS arm64
     if: ${{ startsWith(github.ref, 'refs/tags/') || github.event.inputs.platform == 'all' || github.event.inputs.platform == 'macos' }}
-    runs-on: xcode-27
+    # Only manual builds are unsigned. Keep Apple signing and notarization on GitHub.
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && 'blacksmith-12vcpu-macos-27' || 'xcode-27' }}
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
@@ -84,11 +85,8 @@ jobs:
           # contents: read, so no write token exists for a build step to abuse.
           persist-credentials: false
 
-      - name: Select Swift 6.2 toolchain (latest stable Xcode)
-        # The xcode-27 image (macOS 27, arm64 only) carries the Swift 6.2 OS
-        # runtime and the CoreAI framework the packages require; pair it with
-        # the latest stable Xcode so build toolchain and runtime match. There
-        # is no macos-27 runner label — asking for one queues forever.
+      - name: Select latest stable Xcode
+        # Both providers use macOS 27 ARM64; select the stable toolchain, not an RC.
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
           xcode-version: latest-stable
@@ -100,7 +98,7 @@ jobs:
         run: |
           # mootx01 = MCP server + management CLI; moot-mgr = the management
           # console (resident host + loopback dashboard). The macOS moot-mgr is a
-          # SwiftUI app (built here and on x86_64); Linux and Windows ship the
+          # SwiftUI app (built here for arm64); Linux and Windows ship the
           # headless Rust moot-mgr (built in their respective jobs) — its control
           # channel is a Unix-domain socket on Unix and a named pipe on Windows.
           # SPM dependencies are public github.com packages and build without
@@ -140,7 +138,7 @@ jobs:
           # .build/release is SwiftPM's stable symlink to the products dir.
           # Swift 6.2 moved the real output to .build/out/Products/Release and
           # no longer creates a <triple>/release directory at all, so naming the
-          # triple finds nothing on the xcode-27 toolchain.
+          # triple finds nothing on the Xcode 27 toolchain.
           MOOT_BIN="apps/mootx01/.build/release/mootx01"
           MGR_BIN="apps/moot-mgr/.build/release/moot-mgr"
           AI_BIN="apps/mootx01/.build/release/mootai"
@@ -370,7 +368,7 @@ jobs:
   build-linux-x86_64:
     name: Build Linux x86_64
     if: ${{ startsWith(github.ref, 'refs/tags/') || github.event.inputs.platform == 'all' || github.event.inputs.platform == 'linux' }}
-    runs-on: ubuntu-22.04
+    runs-on: blacksmith-16vcpu-ubuntu-2204
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
@@ -438,9 +436,8 @@ jobs:
   build-linux-arm64:
     name: Build Linux arm64
     if: ${{ startsWith(github.ref, 'refs/tags/') || github.event.inputs.platform == 'all' || github.event.inputs.platform == 'linux' }}
-    # GitHub-hosted arm64 Linux label is `ubuntu-22.04-arm` (no `-arm64` suffix);
-    # the old `ubuntu-22.04-arm64` matched no runner and queued forever.
-    runs-on: ubuntu-22.04-arm
+    # Keep both Linux release architectures on the Ubuntu 22.04 compatibility baseline.
+    runs-on: blacksmith-16vcpu-ubuntu-2204-arm
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
@@ -514,7 +511,7 @@ jobs:
   build-windows-x86_64:
     name: Build Windows x86_64
     if: ${{ startsWith(github.ref, 'refs/tags/') || github.event.inputs.platform == 'all' || github.event.inputs.platform == 'windows-x64' }}
-    runs-on: windows-latest
+    runs-on: blacksmith-16vcpu-windows-2025
     # Untrusted build job: cargo build runs Rust build-scripts, proc-macros, and
     # dependency code — arbitrary code — so this job holds NO OIDC capability.
     # contents: read only; NO id-token. The signing credential (OIDC → Azure) is
@@ -582,7 +579,7 @@ jobs:
       - name: Smoke test
         shell: pwsh
         run: |
-          # windows-latest is native x86_64, so the freshly built exe runs here.
+          # The Windows build runner is native x86_64, so the freshly built exe runs here.
           .\mootx01.exe --version
 
       - name: Upload unsigned binaries
