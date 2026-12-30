@@ -1,127 +1,88 @@
-# Build-only CE candidates. The candidate branch push is the sole trigger.
-# Unsigned binary artifacts are for validation, never distributed as installers.
-name: CE candidate build
-on:
-  push:
-    branches: [candidate/1.2.x]
-
+# Manual build only. The workflow revision is not the candidate source revision.
+name: CE macOS candidate recovery
+'on':
+  workflow_dispatch: null
 permissions:
   contents: read
-
-concurrency:
-  group: ce-candidate-1.2
-  cancel-in-progress: true
-
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {runner: xcode-27, platform: macos-arm64}
-          - {runner: ubuntu-24.04, platform: linux-x86_64, target: x86_64-unknown-linux-gnu}
-          - {runner: ubuntu-24.04-arm, platform: linux-arm64, target: aarch64-unknown-linux-gnu}
-          - {runner: windows-latest, platform: windows-x86_64, target: x86_64-pc-windows-msvc}
-          - {runner: windows-11-arm, platform: windows-arm64, target: aarch64-pc-windows-msvc}
-    runs-on: ${{ matrix.runner }}
+    if: github.ref == 'refs/heads/recovery/ce-1.2.0-macos-d1ce0fe10b56' && github.run_attempt == 1
+    runs-on: blacksmith-6vcpu-macos-27
+    timeout-minutes: 30
+    env:
+      SOURCE_SHA: d1ce0fe10b567f7c13e86fae50f6d17ab056c10b
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Verify candidate stamps
-        shell: bash
-        run: |
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            python scripts/release/verify_version.py 1.2.0
-          else
-            python3 scripts/release/verify_version.py 1.2.0
-          fi
-      - name: Select stable Xcode
-        if: runner.os == 'macOS'
-        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90
-        with:
-          xcode-version: latest-stable
-      - name: Verify Swift compiler and macOS SDK
-        if: runner.os == 'macOS'
-        run: |
-          set -euo pipefail
-          xcodebuild -version
-          swift --version
-          xcrun --sdk macosx --show-sdk-path
-          sdk=$(xcrun --sdk macosx --show-sdk-version)
-          printf 'macOS SDK %s\n' "$sdk"
-          [[ "${sdk%%.*}" -ge 27 ]]
-          # ResidentBase requires noncopyable associated types (SE-0503).
-          swift - <<'SWIFT'
-          #if compiler(<6.4)
-          #error("Swift 6.4 or later is required")
-          #endif
-          SWIFT
-      - name: Build native Swift products
-        if: runner.os == 'macOS'
-        env:
-          MOOT_SKIP_APPLE_BETA: '1'
-        run: |
-          set -euo pipefail
-          mkdir staging
-          for product in mootx01 mootai mootx01-daemon moot-mgr; do
-            package=apps/mootx01
-            if [[ "$product" == moot-mgr ]]; then package=apps/moot-mgr; fi
-            swift build --package-path "$package" -c release --product "$product"
-            cp "$package/.build/release/$product" staging/
-          done
-          for bundle in apps/{mootx01,moot-mgr}/.build/release/*.bundle; do
-            [[ -d "$bundle" ]] || continue
-            [[ -e "staging/$(basename "$bundle")" ]] || cp -R "$bundle" staging/
-          done
-          compgen -G 'staging/*.bundle' >/dev/null
-      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8
-        if: runner.os != 'macOS'
-        with:
-          toolchain: stable
-          targets: ${{ matrix.target }}
-      - name: Build native Linux products from the workspace
-        if: runner.os == 'Linux'
-        env:
-          TARGET: ${{ matrix.target }}
-        run: |
-          set -euo pipefail
-          cargo build --locked --release --target "$TARGET" -p mootx01-cli -p moot-mgr --bins
-          mkdir staging
-          cp "target/$TARGET/release/"{mootx01,mootai,moot-mgr} staging/
-      # Git Bash shadows Strawberry Perl with an incomplete Perl installation.
-      # Keep the entire Windows build in PowerShell, as in release.yml.
-      - name: Build and archive native Windows products
-        if: runner.os == 'Windows'
-        shell: pwsh
-        env:
-          TARGET: ${{ matrix.target }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          perl -MLocale::Maketext::Simple -MIPC::Cmd -e 1
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo build --locked --release --target $env:TARGET -p mootx01-cli -p moot-mgr --bins
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          New-Item -ItemType Directory -Path staging | Out-Null
-          foreach ($product in 'mootx01','mootai','moot-mgr') {
-            Copy-Item "target/$env:TARGET/release/$product.exe" staging/
-          }
-          & ./staging/mootx01.exe --version
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Compress-Archive -Path staging/*.exe -DestinationPath candidate.zip
-      - name: Check CLI and archive sibling binaries
-        if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd staging
-          ./mootx01 --version
-          tar -czf ../candidate.tar.gz .
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: mootx01-1.2.0-${{ matrix.platform }}-${{ github.sha }}
-          path: |
-            candidate.tar.gz
-            candidate.zip
-          if-no-files-found: error
+    - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+      with:
+        ref: ${{ env.SOURCE_SHA }}
+        persist-credentials: false
+    - name: Verify candidate source and host
+      shell: bash
+      run: |
+        set -euo pipefail
+        actual=$(git rev-parse HEAD)
+        printf 'Workflow %s; candidate source %s; host %s\n' "$GITHUB_SHA" "$actual" "$(uname -m)"
+        [[ "$actual" == "$SOURCE_SHA" && "$RUNNER_OS" == macOS && "$(uname -m)" == arm64 ]]
+    - name: Verify candidate stamps
+      shell: bash
+      run: |
+        if [[ "$RUNNER_OS" == Windows ]]; then
+          python scripts/release/verify_version.py 1.2.0
+        else
+          python3 scripts/release/verify_version.py 1.2.0
+        fi
+    - name: Select stable Xcode
+      if: runner.os == 'macOS'
+      uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90
+      with:
+        xcode-version: latest-stable
+    - name: Verify Swift compiler and macOS SDK
+      if: runner.os == 'macOS'
+      run: |
+        set -euo pipefail
+        xcodebuild -version
+        swift --version
+        xcrun --sdk macosx --show-sdk-path
+        sdk=$(xcrun --sdk macosx --show-sdk-version)
+        printf 'macOS SDK %s\n' "$sdk"
+        [[ "${sdk%%.*}" -ge 27 ]]
+        # ResidentBase requires noncopyable associated types (SE-0503).
+        swift - <<'SWIFT'
+        #if compiler(<6.4)
+        #error("Swift 6.4 or later is required")
+        #endif
+        SWIFT
+    - name: Build native Swift products
+      if: runner.os == 'macOS'
+      env:
+        MOOT_SKIP_APPLE_BETA: '1'
+      run: |
+        set -euo pipefail
+        mkdir staging
+        for product in mootx01 mootai mootx01-daemon moot-mgr; do
+          package=apps/mootx01
+          if [[ "$product" == moot-mgr ]]; then package=apps/moot-mgr; fi
+          swift build --package-path "$package" -c release --product "$product"
+          cp "$package/.build/release/$product" staging/
+        done
+        for bundle in apps/{mootx01,moot-mgr}/.build/release/*.bundle; do
+          [[ -d "$bundle" ]] || continue
+          [[ -e "staging/$(basename "$bundle")" ]] || cp -R "$bundle" staging/
+        done
+        compgen -G 'staging/*.bundle' >/dev/null
+    - name: Check CLI and archive sibling binaries
+      if: runner.os != 'Windows'
+      shell: bash
+      run: |
+        set -euo pipefail
+        cd staging
+        for product in mootx01 mootai mootx01-daemon moot-mgr; do
+          [[ -x "$product" && "$(lipo -archs "$product")" == arm64 ]]
+        done
+        ./mootx01 --version
+        tar -czf ../candidate.tar.gz .
+    - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+      with:
+        name: mootx01-1.2.0-macos-arm64-${{ env.SOURCE_SHA }}
+        path: candidate.tar.gz
+        if-no-files-found: error
