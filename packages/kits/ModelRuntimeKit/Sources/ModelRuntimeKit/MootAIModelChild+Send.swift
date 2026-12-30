@@ -7,7 +7,7 @@ extension MootAIModelChild {
         guard let child else { return .died("no child", movedDown: nil) }
         let id = requestIDs.next()
         useGeneration &+= 1
-        let unit = model.flatMap { unit(of: $0) }
+        let unit = model.flatMap { self.unit(of: $0) }
         if let unit { free[unit] = (free[unit] ?? Self.slotsPerChip) - 1 }
         let request = build(id)
         let watchdogSeconds = watchdogSeconds(for: request, timeoutSeconds: timeoutSeconds)

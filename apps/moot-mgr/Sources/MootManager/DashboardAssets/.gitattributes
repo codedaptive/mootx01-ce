@@ -4,3 +4,6 @@
 app.parts text eol=lf
 app.js text eol=lf
 modules/*.js text eol=lf
+atlas.list text eol=lf
+atlas/*.mjs text eol=lf
+area/*.mjs text eol=lf
