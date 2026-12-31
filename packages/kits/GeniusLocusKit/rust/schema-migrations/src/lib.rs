@@ -22,12 +22,6 @@
 #[path = "../tests/scratch/mod.rs"]
 mod test_scratch;
 
-#[cfg(any(
-    feature = "migration-v1-0-to-v1-1",
-    feature = "migration-v1-5-to-v1-6",
-    feature = "migration-v1-9-to-v1-10",
-    feature = "migration-v1-17-to-v1-18",
-))]
 mod migrate_unrecorded_schema;
 #[cfg(any(
     feature = "migration-v1-10-to-v1-11",

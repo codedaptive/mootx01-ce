@@ -49,6 +49,7 @@ mod grant_wire_form_migration_tests;
 mod index_composition_column_drop_migration_tests;
 mod linked_sqlite_engine_tests;
 mod matrix_record_migration_tests;
+mod matrix_component_upgrade_tests;
 mod manifest_preference_fold_tests;
 mod migration_chain_error_tests;
 // The chain's entry gate (stamp read, floor and ceiling refusals, dispatch from the detected

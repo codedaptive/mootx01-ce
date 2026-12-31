@@ -88,7 +88,8 @@ extension GLKMigrationCatalog {
         var grantUnreadableIDs: [String] = []
         #if GLK_MIGRATION_V1_16_TO_V1_17
         if found < .v1_17 {
-            grantUnreadableIDs = try await kit.runGrantWireFormMigration(handle: handle, now: now).unreadableIDs
+            grantUnreadableIDs = try await kit.runGrantWireFormMigration(
+                handle: handle, admission: admission, now: now).unreadableIDs
         }
         #endif
         #if GLK_MIGRATION_V1_17_TO_V1_18

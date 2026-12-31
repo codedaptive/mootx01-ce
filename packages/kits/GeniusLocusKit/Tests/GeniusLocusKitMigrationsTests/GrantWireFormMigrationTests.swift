@@ -2,8 +2,10 @@ import CryptoKit
 import Foundation
 @testable import GeniusLocusKit
 import GeniusLocusKitSchemaMigrations
+import GeniusLocusKitTestSupport
 import LocusKit
 import PersistenceKit
+import PersistenceKitSchemaMigrations
 import PersistenceKitSQLite
 import Testing
 
@@ -78,7 +80,7 @@ struct GrantWireFormMigrationTests {
         try await Self.setColumns(storage, stuck.id, scope: #"{"singleRow":{"_0":"not-a-uuid"}}"#,
                                   lifetime: #"{"type":"permanent"}"#)
 
-        let report = try await GrantWireFormMigration.run(storage: storage, now: now)
+        let report = try await GrantWireFormMigration.run(storage: storage, admission: mintSchemaUpgradeAdmission(), now: now)
         #expect(report.converted == legacy.count)
         #expect(Set(report.unreadableIDs) == [corrupt.id.uuidString, stuck.id.uuidString],
                 "every row the hop cannot convert is named by id")
@@ -105,9 +107,72 @@ struct GrantWireFormMigrationTests {
             _ = try await reader.get(id: stuck.id)
         }
         #expect(refusal?.errorDescription == GrantWireForm.unconvertedFixIt(id: stuck.id, column: "scope_json"))
-        let again = try await GrantWireFormMigration.run(storage: reopened, now: now.addingTimeInterval(1))
+        let again = try await GrantWireFormMigration.run(
+            storage: reopened, admission: mintSchemaUpgradeAdmission(), now: now.addingTimeInterval(1))
         #expect(again.converted == 0 && again.unreadableIDs.isEmpty, "a 1.17 stamp is a no-op")
         await reopened.close()
+    }
+
+    @Test("admitted upgrade preserves populated historical grants", arguments: [21, 0])
+    func upgradePopulatedHistoricalGrants(storedVersion: Int) async throws {
+        let (directory, url) = try temporaryURL()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let storage = try sqlite(url)
+        let owner = OwnerCredentials(ownerIdentifier: "owner-grant-historical-fixture")
+        _ = try await LocusKit.Estate.create(storage: storage, owner: owner, now: now)
+        try await storage.open(schema: SchemaDeclaration(
+            kitID: storedVersion == 0 ? "GeniusLocusKit" : "GeniusLocusKit.grants",
+            version: storedVersion == 0 ? 60 : storedVersion, tables: [GrantStore.grantsTable]))
+        let id = UUID()
+        _ = try await storage.rowStore.upsert(table: "grants", values: [
+            "id": .text(id.uuidString), "grantee_id": .text(UUID().uuidString),
+            "scope_json": .text(#"{"wing":{"_0":"study"}}"#),
+            "content_level": .int(2), "custody_mode": .text("handedOver"),
+            "lifetime_json": .text(#"{"permanent":{}}"#), "reshare": .text("none"),
+            "inference_budget": .float(0.75), "issued_at": .timestamp(now),
+            "signature": .blob(Data([1, 2, 3]))
+        ], conflictColumns: ["id"])
+        if storedVersion == 0 {
+            #expect(try await storage.currentSchemaVersion(for: "GeniusLocusKit") == 60)
+        }
+        try await EstateFormatStore(storage: storage).stamp(.v1_16, now: now)
+        #expect(try await storage.currentSchemaVersion(for: "GeniusLocusKit.grants") == storedVersion)
+        var expected = try #require(try await storage.rowStore.query(table: "grants").first).values
+        await #expect(throws: StorageError.frozenSchemaRequiresMigration(
+            kitID: "GeniusLocusKit.grants", storedVersion: storedVersion, declaredVersion: 26)) {
+            _ = try await GrantStore(storage: storage)
+        }
+        #expect(try await EstateFormatStore(storage: storage).readIfPresent() == .v1_16)
+        #expect(try await storage.rowStore.query(table: "grants").first?.values == expected)
+        let kit = GeniusLocusKit()
+        let handle = try await kit.open(storage: storage, owner: owner,
+                                        identityKeyStore: InMemoryEstateIdentityKeyStore(), now: now)
+        await #expect(throws: Never.self) {
+            let result = try await GLKMigrationCatalog.upgrade(
+                kit: kit, handle: handle, admission: mintSchemaUpgradeAdmission(), queue: makeInMemoryQueue(), now: now)
+            #expect(result.format == .current)
+            #expect(result.grantUnreadableIDs.isEmpty)
+            #expect(try await storage.currentSchemaVersion(for: "GeniusLocusKit.grants") == 26)
+            if storedVersion == 0 {
+                #expect(try await storage.currentSchemaVersion(for: "GeniusLocusKit") == GeniusLocusKitSchema.version)
+            }
+            expected["scope_json"] = .text(#"{"type":"wing","name":"study"}"#)
+            expected["lifetime_json"] = .text(#"{"type":"permanent"}"#)
+            #expect(try await storage.rowStore.query(table: "grants").count == 1)
+            #expect(try await storage.rowStore.query(table: "grants").first?.values == expected)
+            let again = try await GLKMigrationCatalog.upgrade(
+                kit: kit, handle: handle, admission: mintSchemaUpgradeAdmission(), queue: makeInMemoryQueue(), now: now)
+            #expect(again.format == .current)
+            #expect(again.grantUnreadableIDs.isEmpty)
+            #expect(try await storage.currentSchemaVersion(for: "GeniusLocusKit.grants") == 26)
+            if storedVersion == 0 {
+                #expect(try await storage.currentSchemaVersion(for: "GeniusLocusKit") == GeniusLocusKitSchema.version)
+            }
+            #expect(try await storage.rowStore.query(table: "grants").count == 1)
+            #expect(try await storage.rowStore.query(table: "grants").first?.values == expected)
+        }
+        try await kit.close(handle)
+        await storage.close()
     }
 
     @Test("any other stamp is refused without change")
@@ -121,7 +186,7 @@ struct GrantWireFormMigrationTests {
         try await store.insert(g)
         try await Self.setColumns(storage, g.id, scope: #"{"wholeEstate":{}}"#, lifetime: #"{"permanent":{}}"#)
         await #expect(throws: GrantWireFormMigration.Error.unsupportedFormat(.v1_15)) {
-            try await GrantWireFormMigration.run(storage: storage, now: now)
+            try await GrantWireFormMigration.run(storage: storage, admission: mintSchemaUpgradeAdmission(), now: now)
         }
         let columns = try await Self.columns(storage, g.id)
         #expect(columns == [#"{"wholeEstate":{}}"#, #"{"permanent":{}}"#])

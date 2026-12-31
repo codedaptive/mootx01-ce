@@ -4,6 +4,7 @@ import Foundation
 import GeniusLocusKitSchemaMigrations
 import LocusKit
 import PersistenceKit
+import PersistenceKitSchemaMigrations
 import PersistenceKitSQLite
 import Testing
 
@@ -44,7 +45,8 @@ extension GrantWireFormMigrationTests {
         try await Self.setColumns(raw, issued.grant.id, scope: try Self.oldJSON(OldScope.wholeEstate),
                                   lifetime: try Self.oldJSON(OldLifetime.until(signedDeadline)))
         try await EstateFormatStore(storage: raw).stamp(.v1_16, now: now)
-        #expect(try await GrantWireFormMigration.run(storage: raw, now: now).converted == 1)
+        #expect(try await GrantWireFormMigration.run(
+            storage: raw, admission: mintSchemaUpgradeAdmission(), now: now).converted == 1)
         await raw.close()
 
         let reopened = try sqlite(sourceURL)

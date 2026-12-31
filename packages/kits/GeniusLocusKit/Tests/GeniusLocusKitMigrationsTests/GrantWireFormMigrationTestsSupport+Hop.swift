@@ -4,6 +4,7 @@ import Foundation
 import GeniusLocusKitSchemaMigrations
 import LocusKit
 import PersistenceKit
+import PersistenceKitSchemaMigrations
 import PersistenceKitSQLite
 import Testing
 
@@ -52,7 +53,8 @@ extension GrantWireFormMigrationTests {
         try await store.insert(grant)
         try await Self.setColumns(storage, grant.id, scope: scope, lifetime: lifetime)
         await #expect(throws: GrantError.self, "refused before the hop") { _ = try await store.get(id: grant.id) }
-        let report = try await GrantWireFormMigration.run(storage: storage, now: now)
+        let report = try await GrantWireFormMigration.run(
+            storage: storage, admission: mintSchemaUpgradeAdmission(), now: now)
         #expect(report.converted == 1 && report.unreadableIDs.isEmpty)
         await storage.close()
         let reopened = try sqlite(url)

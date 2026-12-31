@@ -2,6 +2,7 @@
 import Foundation
 import GeniusLocusKit
 import PersistenceKit
+import PersistenceKitSchemaMigrations
 
 /// Offline 1.16→1.17, the grant wire-form hop: rewrites every row of
 /// the grants table whose `scope_json` or `lifetime_json` holds a pre-1.17
@@ -52,14 +53,18 @@ public enum GrantWireFormMigration {
     }
 
     @discardableResult
-    package static func run(storage: any Storage, now: Date) async throws -> Report {
+    package static func run(
+        storage: any Storage, admission: SchemaUpgradeAdmission?, now: Date
+    ) async throws -> Report {
+        let token = try requireSchemaUpgradeAdmission(admission)
         let format = EstateFormatStore(storage: storage)
         let found = try await format.readIfPresent()
         if found == .v1_17 { return Report(converted: 0, unreadableIDs: []) }
         guard found == .v1_16 else { throw Error.unsupportedFormat(found) }
-        // The grant store declares the grants table (CREATE TABLE IF NOT
-        // EXISTS), so an estate that never issued a grant has an empty table
-        // rather than a missing one.
+        for grants in GeniusLocusKitSchema.componentDeclarations where grants.kitID == "GeniusLocusKit.grants" {
+            try await migrateUnrecordedSchema(
+                of: storage, to: grants, heldAt: grants.version - 1, admission: token)
+        }
         _ = try await GrantStore(storage: storage)
         let table = "grants"
         var converted = 0

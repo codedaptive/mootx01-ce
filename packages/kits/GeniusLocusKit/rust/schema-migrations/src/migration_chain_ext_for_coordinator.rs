@@ -12,7 +12,7 @@ use crate::require_schema_upgrade_admission;
 use persistence_kit_schema_migrations::{SchemaMigrationError, SchemaUpgradeAdmission};
 use crate::attach_sources::attach_sources;
 use crate::run_compiled_chain::run_compiled_chain;
-use crate::upgrade_components::upgrade_components;
+use crate::upgrade_components::{upgrade_components, validate_unrecorded_matrix};
 use crate::{
     admit_migration_chain, upgrade_storage, AdmittedEstate, MigrationChainError,
     MigrationChainExt, MigrationChainReport, StampAdmission,
@@ -39,13 +39,15 @@ impl MigrationChainExt for EstateCoordinator {
     ) -> Result<MigrationChainReport, MigrationChainError> {
         require_schema_upgrade_admission(admission)?;
         let storage = storage_for(self, handle)?;
+        let adopt_matrix = admitted.format() >= EstateFormatVersion::V1_10
+            && validate_unrecorded_matrix(storage.as_ref())?;
         let report = match admitted.admission {
             StampAdmission::Current => MigrationChainReport::default(),
             StampAdmission::Historical { found } => {
                 run_compiled_chain(self, handle, admission, now_millis, models, found)?
             }
         };
-        upgrade_components(storage.as_ref(), admission)?;
+        upgrade_components(storage.as_ref(), admission, adopt_matrix)?;
         upgrade_corpus_schema(Arc::clone(&storage), admission, queue, &default_ensemble(), now_millis)
             .map_err(|error| MigrationChainError::Storage(format!("CorpusKit migration: {error}")))?;
         upgrade_convergence_kit_schema(storage.as_ref(), admission).map_err(|error| match error {

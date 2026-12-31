@@ -1,6 +1,7 @@
 // codechi:test rit
 //! The hop on a stored estate: legacy rows converted, the rest left, the stamp, and refused stamps.
 use std::sync::Arc;
+use persistence_kit::{BackendConfiguration, SchemaDeclaration, StorageError, TypedValue};
 use genius_locus_kit::{
     estate_format::{EstateFormatStore, EstateFormatVersion},
     legacy_wire_form_fix_it, unconverted_wire_form_fix_it, GrantLifetime, GrantScope, GrantStore, GrantStoreError,
@@ -72,6 +73,70 @@ fn a_format_1_16_estate_converts_every_legacy_row_leaves_the_rest_and_stamps_1_1
     // A second run is a no-op on a 1.17 stamp.
     assert_eq!(migrate_grant_wire_form(Arc::clone(&reopened), Some(&persistence_kit_schema_migrations::mint_schema_upgrade_admission()), NOW + 1).unwrap(), GrantWireFormMigrationReport::default());
 }
+
+macro_rules! populated_historical_grants {
+    ($name:ident, $stored:expr, $composite:expr, $ledger_sql:expr) => {
+        #[test]
+        fn $name() {
+            let (db, storage) = estate(EstateFormatVersion::V1_16);
+            let store = GrantStore::new(Arc::clone(&storage)).unwrap();
+            let g = grant(GrantScope::Wing("study".into()), GrantLifetime::Permanent, 1_780_272_000.0);
+            store.insert(&g).unwrap();
+            set_columns(storage.as_ref(), g.id, r#"{"wing":{"_0":"study"}}"#, r#"{"permanent":{}}"#);
+            let mut expected = storage.row_store().query("grants", None, &[], None, None).unwrap().remove(0).values;
+            expected.insert("scope_json".into(), TypedValue::Text(r#"{"type":"wing","name":"study"}"#.into()));
+            expected.insert("lifetime_json".into(), TypedValue::Text(r#"{"type":"permanent"}"#.into()));
+            let path = match &storage.configuration().backend {
+                BackendConfiguration::Sqlite { path, .. } => path.clone(),
+                _ => panic!("expected SQLite fixture"),
+            };
+            drop(store);
+            drop(storage);
+            let connection = rusqlite::Connection::open(path).unwrap();
+            assert_eq!(connection.execute($ledger_sql, []).unwrap(), 1);
+
+            let reopened = db.storage();
+            assert_eq!(reopened.current_schema_version_for("GeniusLocusKit.grants").unwrap(), $stored);
+            assert_eq!(reopened.current_schema_version_for("GeniusLocusKit").unwrap(), $composite);
+            let schema = SchemaDeclaration::new("GeniusLocusKit.grants", 26, vec![GrantStore::grants_table()]);
+            assert_eq!(reopened.open_existing(&schema), Err(StorageError::FrozenSchemaRequiresMigration {
+                kit_id: "GeniusLocusKit.grants".into(), stored_version: $stored, declared_version: 26,
+            }));
+            assert_eq!(EstateFormatStore::new(Arc::clone(&reopened)).read_if_present().unwrap(), Some(EstateFormatVersion::V1_16));
+            let before: (String, String) = connection.query_row(
+                "SELECT scope_json, lifetime_json FROM grants WHERE id = ?1", [g.id.to_string()],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            ).unwrap();
+            assert_eq!(before, (r#"{"wing":{"_0":"study"}}"#.into(), r#"{"permanent":{}}"#.into()));
+            drop(connection);
+
+            let admission = persistence_kit_schema_migrations::mint_schema_upgrade_admission();
+            let result = migrate_grant_wire_form(Arc::clone(&reopened), Some(&admission), NOW);
+            assert!(result.is_ok(), "admitted migration failed: {result:?}");
+            let report = result.unwrap();
+            assert_eq!(report.converted, 1);
+            assert!(report.unreadable_ids.is_empty());
+            assert_eq!(reopened.current_schema_version_for("GeniusLocusKit.grants").unwrap(), 26);
+            assert_eq!(reopened.current_schema_version_for("GeniusLocusKit").unwrap(), $composite);
+            assert_eq!(EstateFormatStore::new(Arc::clone(&reopened)).read_if_present().unwrap(), Some(EstateFormatVersion::V1_17));
+            let rows = reopened.row_store().query("grants", None, &[], None, None).unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].values, expected);
+            assert_eq!(migrate_grant_wire_form(Arc::clone(&reopened), Some(&admission), NOW + 1).unwrap(), GrantWireFormMigrationReport::default());
+            assert_eq!(reopened.current_schema_version_for("GeniusLocusKit").unwrap(), $composite);
+            assert_eq!(reopened.current_schema_version_for("GeniusLocusKit.grants").unwrap(), 26);
+            assert_eq!(EstateFormatStore::new(Arc::clone(&reopened)).read_if_present().unwrap(), Some(EstateFormatVersion::V1_17));
+            let rows = reopened.row_store().query("grants", None, &[], None, None).unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].values, expected);
+        }
+    };
+}
+
+populated_historical_grants!(populated_grants_at_21_upgrade_preserves_rows, 21, 0,
+    "UPDATE _storagekit_migrations SET version = 21 WHERE kit_id = 'GeniusLocusKit.grants'");
+populated_historical_grants!(populated_grants_without_ledger_upgrade_preserves_rows, 0, 60,
+    "UPDATE _storagekit_migrations SET kit_id = 'GeniusLocusKit', version = 60 WHERE kit_id = 'GeniusLocusKit.grants'");
 
 #[test]
 fn any_other_stamp_is_refused_without_change() {

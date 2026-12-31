@@ -4,9 +4,11 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use genius_locus_kit::{
     estate_format::{EstateFormatStore, EstateFormatVersion},
+    hydration::component_schemas,
     GrantStore, GrantStoreError,
 };
 use persistence_kit::{Column, Storage, StoragePredicate, TypedValue};
+use crate::migrate_unrecorded_schema::migrate_unrecorded_schema;
 use crate::require_schema_upgrade_admission;
 use persistence_kit_schema_migrations::SchemaUpgradeAdmission;
 
@@ -14,6 +16,15 @@ use super::{converted_lifetime, converted_scope, GrantWireFormMigrationError, Gr
 
 fn failure(e: impl std::fmt::Display) -> GrantWireFormMigrationError {
     GrantWireFormMigrationError::Storage(e.to_string())
+}
+
+fn upgrade_grants_schema(storage: &dyn Storage, admission: Option<&SchemaUpgradeAdmission>)
+    -> Result<(), GrantWireFormMigrationError> {
+    let grants = component_schemas()
+        .into_iter()
+        .find(|schema| schema.kit_id == "GeniusLocusKit.grants")
+        .ok_or_else(|| failure("no component schema for GeniusLocusKit.grants"))?;
+    migrate_unrecorded_schema(storage, &grants, locus_kit::schema::SCHEMA_VERSION, admission).map_err(failure)
 }
 
 pub fn migrate_grant_wire_form(storage: Arc<dyn Storage>, admission: Option<&SchemaUpgradeAdmission>, now_millis: i64)
@@ -25,6 +36,7 @@ pub fn migrate_grant_wire_form(storage: Arc<dyn Storage>, admission: Option<&Sch
         Some(EstateFormatVersion::V1_16) => {},
         other => return Err(GrantWireFormMigrationError::UnsupportedFormat(other)),
     }
+    upgrade_grants_schema(storage.as_ref(), admission)?;
     GrantStore::new(Arc::clone(&storage)).map_err(|error| match error {
         GrantStoreError::CorruptRow(reason) | GrantStoreError::StorageFailure(reason) => failure(reason),
         GrantStoreError::CorruptIssuedAt { stored_text } => failure(stored_text),
