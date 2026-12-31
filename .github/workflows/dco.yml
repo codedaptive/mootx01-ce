@@ -18,7 +18,8 @@ permissions:
 
 jobs:
   dco:
-    runs-on: ubuntu-latest
+    # External pull requests must not consume the private runner allowance.
+    runs-on: ${{ github.event.pull_request.head.repo.full_name == github.repository && 'blacksmith-16vcpu-ubuntu-2404' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
         with:

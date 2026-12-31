@@ -11,12 +11,13 @@ name: CE candidate build
 permissions:
   contents: read
 concurrency:
-  group: ce-candidate-1.2
+  # Serialize signing runs separately: unsigned pushes cannot queue ahead of a tag.
+  group: ce-candidate-1.2-${{ github.ref_type }}
   cancel-in-progress: false
 jobs:
   meta:
     if: github.repository == 'codedaptive/mootx01-ce' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v1.2.') && !github.event.deleted
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-16vcpu-ubuntu-2404
     outputs:
       tag: ${{ steps.version.outputs.tag }}
     steps:
@@ -316,7 +317,7 @@ jobs:
   rust-models:
     needs:
       - meta
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-16vcpu-ubuntu-2404
     env:
       RELEASE_TAG: ${{ needs.meta.outputs.tag }}
     steps:
@@ -577,7 +578,38 @@ jobs:
           path: ${{ env.SETUP_ASSET }}
           if-no-files-found: error
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v1.2.') && github.ref_protected && !github.event.deleted
+  # Push the candidate branch and its annotated tag with git push --atomic.
+  # Both events see the tag, even when GitHub schedules the branch event first.
+  # A branch-only push still runs the entire unsigned matrix. This read-only
+  # routing decision never grants signing authority or supplies release bytes.
+  branch-route:
+    if: github.ref == 'refs/heads/candidate/1.2.x' && !github.event.deleted
+    runs-on: blacksmith-16vcpu-ubuntu-2404
+    permissions:
+      contents: read
+    outputs:
+      tagged: ${{ steps.route.outputs.tagged }}
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check for a matching candidate tag on this exact commit
+        id: route
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Unknown or inaccessible refs must not suppress branch validation.
+          if [[ "$GITHUB_REPOSITORY" == codedaptive/mootx01-ce ]] &&
+             tag=$(python3 -I scripts/release/candidate_assets.py version) &&
+             refs=$(git ls-remote --tags https://github.com/codedaptive/mootx01-ce.git "refs/tags/$tag" "refs/tags/$tag^{}") &&
+             grep -Fxq -e "$GITHUB_SHA"$'\t'"refs/tags/$tag" -e "$GITHUB_SHA"$'\t'"refs/tags/$tag^{}" <<<"$refs"; then
+            echo 'tagged=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'tagged=false' >> "$GITHUB_OUTPUT"
+          fi
   build:
+    needs: branch-route
     strategy:
       fail-fast: false
       matrix:
@@ -696,7 +728,7 @@ jobs:
             candidate.tar.gz
             candidate.zip
           if-no-files-found: error
-    if: github.ref == 'refs/heads/candidate/1.2.x' && !github.event.deleted
+    if: github.ref == 'refs/heads/candidate/1.2.x' && !github.event.deleted && needs.branch-route.outputs.tagged != 'true'
   stage:
     needs:
       - meta
@@ -796,10 +828,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: ubuntu-24.04, platform: linux-x86_64}
-          - {runner: ubuntu-24.04-arm, platform: linux-arm64}
+          - {runner: blacksmith-16vcpu-ubuntu-2404, platform: linux-x86_64}
+          - {runner: blacksmith-16vcpu-ubuntu-2404-arm, platform: linux-arm64}
           - {runner: blacksmith-12vcpu-macos-27, platform: macos-arm64}
-          - {runner: windows-latest, platform: windows-x86_64}
+          - {runner: blacksmith-16vcpu-windows-2025, platform: windows-x86_64}
           - {runner: windows-11-arm, platform: windows-arm64}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -963,8 +995,8 @@ jobs:
       fail-fast: false
       matrix:
         runner:
-          - ubuntu-24.04
-          - ubuntu-24.04-arm
+          - blacksmith-16vcpu-ubuntu-2404
+          - blacksmith-16vcpu-ubuntu-2404-arm
           - blacksmith-12vcpu-macos-27
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd

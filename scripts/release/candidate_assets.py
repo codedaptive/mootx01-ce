@@ -188,5 +188,5 @@ def verify_stage():
 
 
 if __name__ == '__main__':
-    {'protections': protections, 'preflight': preflight, 'collect': collect,
+    {'version': lambda: print(version()), 'protections': protections, 'preflight': preflight, 'collect': collect,
      'model-checksums': model_checksums, 'verify-stage': verify_stage}[sys.argv[1]]()

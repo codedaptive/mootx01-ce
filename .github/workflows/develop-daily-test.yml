@@ -33,7 +33,7 @@ concurrency:
 
 jobs:
   gate:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-16vcpu-ubuntu-2404
     outputs:
       moved: ${{ steps.check.outputs.moved }}
     steps:
