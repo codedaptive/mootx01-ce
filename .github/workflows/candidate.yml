@@ -44,7 +44,7 @@ concurrency:
 jobs:
   # ── Derive the candidate version/tag ────────────────────────────────────────
   meta:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-16vcpu-ubuntu-2404
     outputs:
       version: ${{ steps.v.outputs.version }}
       tag: ${{ steps.v.outputs.tag }}
@@ -325,9 +325,9 @@ jobs:
       matrix:
         include:
           - arch: x86_64
-            runner: ubuntu-22.04
+            runner: blacksmith-16vcpu-ubuntu-2204
           - arch: arm64
-            runner: ubuntu-22.04-arm
+            runner: blacksmith-16vcpu-ubuntu-2204-arm
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
@@ -383,7 +383,7 @@ jobs:
       matrix:
         include:
           - arch: x86_64
-            runner: windows-latest
+            runner: blacksmith-16vcpu-windows-2025
             target: x86_64-pc-windows-msvc
           - arch: arm64
             runner: windows-11-arm
@@ -708,12 +708,10 @@ jobs:
       matrix:
         include:
           - os: linux
-            runner: ubuntu-latest
+            runner: blacksmith-16vcpu-ubuntu-2404
           - os: macos
-            # The installed binary requires macOS 27 (ADR-029), which is
-            # published only under the xcode-27 label; macos-26 would install
-            # a binary it cannot then run.
-            runner: xcode-27
+            # The installed binary requires a native macOS 27 runner (ADR-029).
+            runner: blacksmith-12vcpu-macos-27
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
