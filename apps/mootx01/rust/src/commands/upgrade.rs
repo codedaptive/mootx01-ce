@@ -24,14 +24,6 @@
 //! not FAT or exFAT; no other build compiles that step): config defaults, the required model packages, plugin packages, permission tiers,
 //! the estate steps as its hook, then the service restart (Linux systemd,
 //! Windows Task Scheduler; other platforms print a manual restart note).
-//! With --no-restart nothing restarts. On the --from and new-version paths
-//! the parent stops the daemon service before placing the binary and
-//! restarts it once after the convergence, also after a failed child; the
-//! child skips the routine's restart. That hold applies only with Linux
-//! per-user systemd or on Windows; where no hold applies, the child's routine
-//! restarts the services unless --no-restart. On the already-current path,
-//! and on converge-only when the parent holds nothing, the routine restarts
-//! the services unless --no-restart.
 //!
 //! This file holds more than one item because `rust/tests/upgrade/*.rs` read
 //! text from this path. It reads the bodies of `run`, `run_convergence`,
@@ -237,6 +229,9 @@ mod is_live_mootx01;
 pub(crate) use is_live_mootx01::is_live_mootx01;
 mod place_and_report;
 use place_and_report::place_and_report;
+mod stats_store_upgrade;
+mod stats_store_upgrade_routes;
+use stats_store_upgrade_routes::StatsStoreUpgradeRoutes;
 
 const ESTATE_ONLY_STEPS: &[EstateStep] = &[
     EstateStep::Schema, EstateStep::MatrixRecords, EstateStep::RetireLegacyEncryptionOptOut,
@@ -299,9 +294,10 @@ pub fn run(
         eprintln!("mootx01 upgrade: {e}");
         return ExitCode::from(exit::FAILURE);
     }
-    let estate_only = !runs_install_routine(backfill_only, record.kind == EstateRecordKind::Transient);
+    let route = StatsStoreUpgradeRoutes::select(backfill_only, record.kind == EstateRecordKind::Transient, converge_only, check);
+    let estate_only = route == StatsStoreUpgradeRoutes::EstateOnly;
 
-    if converge_only && !estate_only {
+    if route == StatsStoreUpgradeRoutes::PlacedChild {
         let payload = std::env::var_os(super::required_models::PAYLOAD_DIR_ENV)
             .filter(|v| !v.is_empty())
             .map(PathBuf::from);
@@ -359,7 +355,7 @@ pub fn run(
         }
     };
 
-    if check {
+    if route == StatsStoreUpgradeRoutes::Check {
         println!("Latest available: v{latest} (installed: v{CURRENT_VERSION})");
         return ExitCode::from(exit::OK);
     }
@@ -369,11 +365,11 @@ pub fn run(
         Some(false) => {
             println!("Already up to date (v{CURRENT_VERSION}).");
             let payload_dirs = std::env::current_exe().map(|exe| super::payload_dirs_beside::payload_dirs_beside(&exe)).unwrap_or_default();
-            if !report_upgrade_result(run_convergence(&record, &estate_dirs, &home, &installed_binary(&home), None, payload_dirs, no_restart, now_ms)) {
-                return ExitCode::from(exit::FAILURE);
-            }
-            offer_estate_encryption_if_needed(&record, now_ms);
-            return ExitCode::from(exit::OK);
+            let code = StatsStoreUpgradeRoutes::already_current(super::upgrade_agents_hold_platform::platform_agents_hold(no_restart), no_restart, |no_restart| {
+                run_convergence(&record, &estate_dirs, &home, &installed_binary(&home), None, payload_dirs, no_restart, now_ms)
+            });
+            if code == ExitCode::from(exit::OK) { offer_estate_encryption_if_needed(&record, now_ms); }
+            return code;
         }
         None => {
             eprintln!(
@@ -401,21 +397,16 @@ pub fn run(
             return ExitCode::from(exit::FAILURE);
         }
     };
-    // The extracted archive is the release payload the re-executed binary
-    // copies the required models from, so it is removed only after the
-    // convergence. The encryption offer runs after the hold has restarted the
-    // daemon (or, with no hold, after the convergence's own restart unless
-    // `--no-restart`), so a decline leaves a fully converged install and an
-    // accept owns its own stop/start sequence; the backfill runs first
-    // (unattended correctness migration before the TTY-gated opt-in offer).
     let code = under_agents_hold(super::upgrade_agents_hold_platform::platform_agents_hold(no_restart), |held| {
         let code = place_and_report(&binary, &home);
         if code != ExitCode::from(exit::OK) { return code; }
-        println!("Upgraded to v{latest}. Run `mootx01 status` to confirm.");
         if report_upgrade_result(converge_after_install(&record, &estate_dirs, db.as_deref(), &home, no_restart, held, &tmp, now_ms)) { code } else { ExitCode::from(exit::FAILURE) }
     });
     let _ = std::fs::remove_dir_all(&tmp);
-    if code == ExitCode::from(exit::OK) { offer_estate_encryption_if_needed(&record, now_ms); }
+    if code == ExitCode::from(exit::OK) {
+        println!("Upgraded to v{latest}. Run `mootx01 status` to confirm.");
+        offer_estate_encryption_if_needed(&record, now_ms);
+    }
     code
 }
 
@@ -499,7 +490,9 @@ fn run_convergence(record: &EstateRecord,
         home: home.to_path_buf(), binary: binary.to_path_buf(), payload_dirs,
     };
     run_converging_route(&install_options(no_restart), &steps,
-        |work| hold_resident_daemon_quiesced(&record.pid_path(), &PlatformDaemon, work),
+        |work| stats_store_upgrade::stats_store_upgrade(
+            || stats_store_upgrade::upgrade_stats_store_step(&EstateCatalog::configuration_directory(), &mut io::stdout()),
+            || hold_resident_daemon_quiesced(&record.pid_path(), &PlatformDaemon, work)),
         &mut |step| execute_estate_step(record, step, now_ms))
 }
 
@@ -514,7 +507,7 @@ fn run_converging_route(
     let mut result = Ok(());
     super::install_convergence::run(options, steps, || {
         result = run_estate_route(EstateRoute::Convergence, hold, execute);
-        result.is_ok()
+        matches!(result, Ok(()) | Err(UpgradeFailure::StatsStore))
     });
     result
 }
@@ -530,7 +523,7 @@ fn run_estate_route(
         EstateRoute::EstateOnly => ESTATE_ONLY_STEPS,
         EstateRoute::Convergence => CONVERGENCE_STEPS,
     };
-    {
+    let settled = {
         let mut work = || {
             for &step in ordered {
                 let result = execute(step);
@@ -543,15 +536,15 @@ fn run_estate_route(
         };
         hold(&mut work).ok_or(UpgradeFailure::EstateStep {
             step: EstateStep::EstateQuiesce, cause: StepCause::Refused(StepRefusal::Quiesce),
-        })??;
-    }
-    // Keep this Rust-only step after the hold, with its shipped membership.
+        })?
+    };
+    if matches!(settled, Err(UpgradeFailure::EstateStep { .. })) { return settled; }
     if route == EstateRoute::Convergence {
         execute(EstateStep::CorpusCountsMigration).map_err(|cause| UpgradeFailure::EstateStep {
             step: EstateStep::CorpusCountsMigration, cause,
         })?;
     }
-    Ok(())
+    settled
 }
 
 fn execute_estate_step(record: &EstateRecord, step: EstateStep, now_ms: i64) -> StepResult {

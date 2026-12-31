@@ -68,7 +68,7 @@ fn a_shared_preference_read_error_is_not_empty_success_or_permission_to_remove_k
 fn child_failure_never_falls_back_but_unlaunchable_does() {
     let failed = std::process::Command::new("/usr/bin/false").status().unwrap();
     let result = after_reexec(ReexecOutcome::ChildFailed(failed), || panic!("must not retry old image"));
-    let UpgradeFailure::EstateStep { step, cause } = result.unwrap_err();
+    let UpgradeFailure::EstateStep { step, cause } = result.unwrap_err() else { panic!("child failure lost") };
     assert_eq!(step, EstateStep::ChildConvergence);
     let StepCause::Owner { cause, .. } = cause else { panic!("exit status erased") };
     assert_eq!(cause.as_ref().as_any().downcast_ref::<std::process::ExitStatus>(), Some(&failed));
@@ -86,10 +86,9 @@ fn child_failure_never_falls_back_but_unlaunchable_does() {
     #[cfg(unix)]
     {
         use std::os::unix::process::ExitStatusExt;
-        // Construct the wait status; no process or resident is signalled.
         let status = std::process::ExitStatus::from_raw(9);
         let failure = after_reexec(ReexecOutcome::ChildFailed(status), || panic!("signal is not a launch failure")).unwrap_err();
-        let UpgradeFailure::EstateStep { step, cause } = failure;
+        let UpgradeFailure::EstateStep { step, cause } = failure else { panic!("signalled child failure lost") };
         assert_eq!(step, EstateStep::ChildConvergence);
         let StepCause::Owner { cause, .. } = cause else { panic!("signal status erased") };
         assert_eq!(cause.as_ref().as_any().downcast_ref::<std::process::ExitStatus>().unwrap().signal(), Some(9));

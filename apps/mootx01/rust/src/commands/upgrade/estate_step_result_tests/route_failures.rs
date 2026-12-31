@@ -49,6 +49,43 @@ fn success_and_no_work_allow_restart_but_quiesce_none_never_does() {
 }
 
 #[test]
+fn stats_store_upgrade_restart_after_stats_failure() {
+    use super::super::stats_store_upgrade_routes::StatsStoreUpgradeRoutes;
+    use crate::commands::upgrade_agents_hold::UpgradeAgentsHold;
+    use std::rc::Rc;
+
+    for (held, no_restart, corpus_fails, expected) in [
+        (false, false, false, &["stats", "corpus", "restart"][..]),
+        (true, false, false, &["stats", "corpus", "hold-restart"]),
+        (false, true, false, &["stats", "corpus"]),
+        (false, false, true, &["stats", "corpus"]),
+    ] {
+        let recorder = Rc::new(InstallRecorder::default());
+        let restart = Rc::clone(&recorder);
+        let hold = held.then(|| UpgradeAgentsHold {
+            label: "daemon".into(), stop_daemon: Box::new(|| true),
+            restart: Box::new(move || restart.0.borrow_mut().push("hold-restart")),
+        });
+        let code = StatsStoreUpgradeRoutes::already_current(hold, no_restart, |skip_restart| {
+            let result = run_converging_route(&install_options(skip_restart), recorder.as_ref(),
+                |work| stats_store_upgrade::stats_store_upgrade(
+                    || { recorder.0.borrow_mut().push("stats"); false }, || Some(work())),
+                &mut |step| {
+                    if step != EstateStep::CorpusCountsMigration { return Ok(()); }
+                    recorder.0.borrow_mut().push("corpus");
+                    if corpus_fails { Err(StepCause::refused("corpus fault")) } else { Ok(()) }
+                });
+            assert!(matches!((&result, corpus_fails), (Err(UpgradeFailure::StatsStore), false) |
+                (Err(UpgradeFailure::EstateStep { step: EstateStep::CorpusCountsMigration, .. }), true)));
+            result
+        });
+        assert_eq!(code, ExitCode::FAILURE);
+        let events = recorder.0.borrow();
+        assert_eq!(events.iter().copied().filter(|e| matches!(*e, "stats" | "corpus" | "restart" | "hold-restart")).collect::<Vec<_>>(), expected);
+    }
+}
+
+#[test]
 fn schema_refusal_is_fatal_and_converging_model_policy_is_unchanged() {
     let recorder = InstallRecorder::default();
     let mut visited = Vec::new();

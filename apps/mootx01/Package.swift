@@ -101,6 +101,7 @@ let package = Package(
         // injected at the app layer because LocusKit sits below VaultKit
         // and must not import it.
         .package(name: "VaultKit", path: "../../packages/kits/VaultKit"),
+        .package(name: "ObserverSink", path: "../../packages/libs/ObserverSink"),
         .package(name: "PersistenceKit", path: "../../packages/kits/PersistenceKit"),
         .package(name: "SQLCipher", path: "../../packages/libs/SQLCipher"),
         // EstateEncryption: plaintext-to-encrypted estate conversion and the
@@ -256,6 +257,7 @@ let package = Package(
                 // VaultKit: DrawerMapping resolver for the kg_facts identity
                 // backfill run by `mootx01 upgrade`.
                 .product(name: "VaultKit", package: "VaultKit"),
+                .product(name: "ObserverSinkSchemaMigrations", package: "ObserverSink"),
                 .product(name: "PersistenceKit", package: "PersistenceKit"),
                 .product(name: "PersistenceKitSchemaMigrations", package: "PersistenceKit"),
                 .product(name: "PersistenceKitSQLite", package: "PersistenceKit"),

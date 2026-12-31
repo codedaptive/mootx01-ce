@@ -40,7 +40,7 @@ pub(super) fn assert_injected(failure: UpgradeFailure, expected: EstateStep) {
     let diagnostic = failure.to_string();
     assert!(diagnostic.starts_with(&format!("upgrade estate step {} failed: ", expected.id())));
     assert!(diagnostic.ends_with("Run `mootx01 upgrade` to retry."));
-    let UpgradeFailure::EstateStep { step, cause } = failure;
+    let UpgradeFailure::EstateStep { step, cause } = failure else { panic!("expected {expected:?} failure") };
     assert_eq!(step, expected);
     let StepCause::Owner { cause, rendered } = cause else { panic!("typed cause lost") };
     assert_eq!(cause.as_ref().as_any().downcast_ref::<InjectedCause>(), Some(&InjectedCause("estate-fault-7f3a")));

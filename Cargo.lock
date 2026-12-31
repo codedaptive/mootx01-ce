@@ -1520,7 +1520,7 @@ dependencies = [
 
 [[package]]
 name = "mootx01-cli"
-version = "1.2.0-rc2"
+version = "1.2.0-rc3"
 dependencies = [
  "aria-mcp",
  "context-distill-lib",
@@ -1538,6 +1538,7 @@ dependencies = [
  "locus-kit-schema-migrations",
  "model-runtime-kit",
  "moot-product-identity",
+ "observer-sink-schema-migrations",
  "onnx-runtime-lib",
  "persistence-kit",
  "persistence-kit-schema-migrations",

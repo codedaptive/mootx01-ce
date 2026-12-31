@@ -61,22 +61,23 @@ struct UpgradeCommand: AsyncParsableCommand {
         }
     }
 
-    /// The install routine keeps its Bool hook; typed estate failure is retained
-    /// until the routine has suppressed its later restart, then rethrown unchanged.
     static func runInstallEstatePhase(
         route: EstateRoute, options: InstallConvergence.Options, steps: InstallConvergence.Steps,
         residentServes: Bool, finding: ResidentFinding? = nil,
         daemon: EstateEncryptionMigrator.DaemonControl,
         beforeEstate: () -> Void = {}, afterEstate: () -> Void = {},
+        statsStore: () async -> Bool = { true },
         perform: (EstateStep) async throws -> Void
     ) async throws {
         var failure: (any Error)?
         await InstallConvergence.run(options, steps: steps) {
             beforeEstate()
+            let statsUpgraded = await statsStore()
             do {
                 try await runEstatePhase(route: route, residentServes: residentServes,
                                          finding: finding, daemon: daemon, perform: perform)
                 afterEstate()
+                if !statsUpgraded { failure = ExitCode.failure }
                 return true
             } catch {
                 failure = error
@@ -365,18 +366,34 @@ struct UpgradeCommand: AsyncParsableCommand {
             }
             guard let tag else {
                 print("Already up to date (\(Mootx01.currentVersion)).")
-                try await Self.runInstallEstatePhase(
-                    route: .alreadyCurrent, options: Self.installOptions(noRestart: noRestart),
-                    steps: Self.installSteps(home: home, binaryURL: MootPaths.installedBinaryURL(homeDirectory: home),
-                                             payloadDirectories: ModelsCommand.executableURL()
-                                                 .map(RequiredModels.payloadModelsDirectories(besideBinary:)) ?? []),
-                    residentServes: ResidentDaemonQuiesce.residentServes(pidURL: estate.pidURL),
-                    finding: ResidentFinding.read(pidURL: estate.pidURL),
-                    daemon: .launchd(homeDirectory: home),
-                    afterEstate: { convergeDaemonBundle(home: home) }
-                ) { step in
-                    try await performEstateStep(step, route: .alreadyCurrent, estate: estate, home: home, provideKey: provideKey, now: now)
+                func convergeCurrent(agentsHeld: Bool) async throws {
+                    var options = Self.installOptions(noRestart: noRestart)
+                    if agentsHeld { options.restartAgents = false }
+                    try await ResidentDaemonQuiesce.$agentsHeldByUpgrade.withValue(agentsHeld) {
+                        try await Self.runInstallEstatePhase(
+                            route: .alreadyCurrent, options: options,
+                            steps: Self.installSteps(home: home, binaryURL: MootPaths.installedBinaryURL(homeDirectory: home),
+                                                     payloadDirectories: ModelsCommand.executableURL()
+                                                         .map(RequiredModels.payloadModelsDirectories(besideBinary:)) ?? []),
+                            residentServes: ResidentDaemonQuiesce.residentServes(pidURL: estate.pidURL),
+                            finding: ResidentFinding.read(pidURL: estate.pidURL),
+                            daemon: .launchd(homeDirectory: home),
+                            afterEstate: { convergeDaemonBundle(home: home) },
+                            statsStore: { await Self.upgradeStatsStoreStep() }
+                        ) { step in
+                            try await performEstateStep(step, route: .alreadyCurrent, estate: estate, home: home, provideKey: provideKey, now: now)
+                        }
+                    }
                 }
+                #if os(macOS)
+                if let hold = Self.upgradeAgentsHold(noRestart: noRestart, home: home) {
+                    try await hold.around { try await convergeCurrent(agentsHeld: true) }
+                } else {
+                    try await convergeCurrent(agentsHeld: false)
+                }
+                #else
+                try await convergeCurrent(agentsHeld: false)
+                #endif
                 offerEstateEncryptionIfNeeded(estate: estate, home: home, now: now)
                 return
             }
@@ -1417,7 +1434,8 @@ struct UpgradeCommand: AsyncParsableCommand {
             finding: ResidentFinding.read(pidURL: estate.pidURL),
             daemon: .launchd(homeDirectory: home),
             beforeEstate: { removeRedundantCodexDirectEntry(home: home) },
-            afterEstate: { convergeDaemonBundle(home: home) }
+            afterEstate: { convergeDaemonBundle(home: home) },
+            statsStore: { await Self.upgradeStatsStoreStep() }
         ) { step in
             try await performEstateStep(step, route: .converge, estate: estate, home: home, provideKey: provideKey, now: now)
         }
